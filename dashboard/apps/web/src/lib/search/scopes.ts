@@ -34,6 +34,8 @@ import {
     type LucideIcon
 } from "lucide-react";
 
+import { recordSearchApps } from "@/lib/apps/app-integrations";
+
 export interface SearchScopeDefinition {
     readonly id: SearchScope;
     /** Everything that activates it, first one being the canonical spelling. */
@@ -44,9 +46,9 @@ export interface SearchScopeDefinition {
     readonly resourceKind?: SearchResourceKind;
     /** Typed instead of a command word, the way @ opens people. */
     readonly sigil?: string;
-    /** Offered only to somebody who can open one of these apps, the ones that
-     *  answer it. */
-    readonly apps?: readonly string[];
+    /** Answered by the installed apps that search their records (`searchRecords`),
+     *  so offered only to somebody who can open one of them. */
+    readonly recordSearch?: true;
 }
 
 export const SEARCH_SCOPE_LIST: readonly SearchScopeDefinition[] = [
@@ -109,9 +111,10 @@ export const SEARCH_SCOPE_LIST: readonly SearchScopeDefinition[] = [
     },
     {
         id: "records",
-        keywords: ["records", "record", "crm"],
+        // An app that answers it adds its own words (`polaris.integrations.recordWords`).
+        keywords: ["records", "record"],
         icon: Contact,
-        apps: ["crm"]
+        recordSearch: true
     },
     {
         id: "chat",
@@ -158,7 +161,7 @@ for (const id of SEARCH_SCOPES) {
 
 /** Whether somebody who can open these apps is offered this command. */
 export function scopeOffered(scope: SearchScopeDefinition, appIds: readonly string[]): boolean {
-    return !scope.apps || scope.apps.some((app) => appIds.includes(app));
+    return !scope.recordSearch || recordSearchApps().some((app) => appIds.includes(app));
 }
 
 export function searchScope(id: SearchScope): SearchScopeDefinition {

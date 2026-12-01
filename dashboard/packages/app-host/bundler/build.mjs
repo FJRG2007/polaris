@@ -115,6 +115,20 @@ function staticImports(outputs, output) {
     return [...found].sort();
 }
 
+/**
+ * How it plugs into core's shared surfaces, from `polaris.integrations`: carried
+ * into the manifest as written, so an app built into the image and one delivered
+ * later declare it alike. The dashboard checks it field by field where it reads
+ * it (`lib/apps/app-integrations.ts`); here only its shape is.
+ */
+function integrationsOf(name, value) {
+    if (value === undefined) return null;
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+        throw new Error(`${name}: polaris.integrations must be an object`);
+    }
+    return value;
+}
+
 /** What an app says about itself, in its package.json under `polaris`. */
 function readApp(dir) {
     const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
@@ -136,7 +150,8 @@ function readApp(dir) {
         prepare: app.prepare ? resolve(dir, app.prepare) : null,
         assets: app.assets ?? {},
         hostApi: hostApiOf(pkg.name, app.hostApi),
-        permissions: permissionsOf(pkg.name, app.permissions)
+        permissions: permissionsOf(pkg.name, app.permissions),
+        integrations: integrationsOf(pkg.name, app.integrations)
     };
 }
 
@@ -449,7 +464,8 @@ export async function buildAppBundle(dir, out, build = "") {
             : {}),
         ...(app.slot
             ? { slot: { module: moduleId(src, resolve(dir, app.slot[0])), name: app.slot[1] } }
-            : {})
+            : {}),
+        ...(app.integrations ? { integrations: app.integrations } : {})
     };
     writeFileSync(join(target, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 

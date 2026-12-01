@@ -7,7 +7,15 @@
     "polaris": {
         "id": "cloud-servers",
         "extension": "src/lib/cloud-extension.ts#cloudServersExtension",
-        "slot": "src/screens/extension-slot.tsx#CloudServersSlot"
+        "slot": "src/screens/extension-slot.tsx#CloudServersSlot",
+        "integrations": {
+            "screenKinds": [
+                {
+                    "route": "/apps/servers/cloud/[[...path]]",
+                    "kind": null
+                }
+            ]
+        }
     },
     "dependencies": {
         "@polaris/app-host": "0.1.0",

@@ -11,6 +11,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { pageContextFrom } from "@/components/polar/polar-panel";
 import { SCREEN_RECORDS, screenFor, screenRecordFor } from "@/lib/polar/screen";
+import { appPackages, registerPackageIntegrations } from "../helpers/app-integrations";
 import { fenceScreen, pageContextSchema, screenOf, withScreenNotes } from "@/lib/polar/shared";
 
 const WEB = join(__dirname, "..", "..");
@@ -44,20 +45,15 @@ function sample(route: string): string {
 }
 
 const signedIn = routesUnder(join(WEB, "src", "app", "(app)"));
-const bundles = [
-    "calendar",
-    "cloud-servers",
-    "crm",
-    "game-servers",
-    "places",
-    "security-scans",
-    "status-pages",
-    "translate"
-]
-    .flatMap((app) => routesUnder(join(WEB, "..", app, "src", "routes")))
+// Every installable app's screens, each described by its own manifest
+// (`polaris.integrations.screenKinds`), registered as a server with all of them
+// loaded does.
+registerPackageIntegrations();
+const bundles = appPackages()
+    .flatMap((app) => routesUnder(join(app.dir, "src", "routes")))
     // Public pages of a bundle (a booking link, a status page, a lent door)
     // have no Polar.
-    .filter((route) => !/^\/(cal|status|k)\//.test(route));
+    .filter((route) => !/^\/(cal|status|k|hospitality-link)\//.test(route));
 
 describe("screen descriptor", () => {
     it("knows what every dynamic screen's id is", () => {

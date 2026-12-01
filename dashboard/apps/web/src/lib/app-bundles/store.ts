@@ -81,6 +81,9 @@ export interface BundleManifest {
     readonly prefetch?: readonly string[];
     /** The client component that draws the app's slots in core screens. */
     readonly slot?: { readonly module: string; readonly name: string };
+    /** `polaris.integrations` from its package.json, as written: checked where it is read
+     *  (`lib/apps/app-integrations`), absent on a bundle built before bundles carried it. */
+    readonly integrations?: unknown;
 }
 
 /** Why a bundle could not be had, in words for the screen that asked. */

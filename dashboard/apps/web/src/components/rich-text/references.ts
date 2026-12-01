@@ -13,6 +13,8 @@
  * link to anywhere else stays the link it was.
  */
 
+import { appIntegrations } from "@/lib/apps/app-integrations";
+
 /** What a reference can point at. */
 export const REFERENCE_KINDS = [
     "user",
@@ -50,14 +52,14 @@ const ADDRESS = /^polaris:(user|team|task|doc|note|channel|message|event)\/([0-9
  * would swallow every message link if it were tried first.
  */
 const ROUTES: readonly { readonly kind: ReferenceKind; readonly match: RegExp }[] = [
+    // The kinds an installed app's pages stand for (an event) are not here: the
+    // app names its page in `polaris.integrations.references` (`appReferenceRoutes`).
     // A message, which is identified by its own id alone - the conversation in
     // the address is where it happens to live, and the reader is told that by
     // whoever resolves it rather than by the link.
     { kind: "message", match: /^\/chat\/c\/[0-9a-f-]{36}\/([0-9a-f-]{36})/i },
     { kind: "channel", match: /^\/chat\/c\/([0-9a-f-]{36})/i },
     { kind: "task", match: /^\/tasks\/t\/([0-9a-f-]{36})/i },
-    // A calendar event, named by the Calendar app for whoever may read it.
-    { kind: "event", match: /^\/calendar\/e\/([0-9a-f-]{36})/i },
     { kind: "doc", match: /^\/tasks\/docs\?(?:.*&)?doc=([0-9a-f-]{36})/i },
     { kind: "note", match: /^\/notes\?(?:.*&)?note=([0-9a-f-]{36})/i },
     // Where notes lived before they were an app of their own. Kept because the
@@ -65,6 +67,23 @@ const ROUTES: readonly { readonly kind: ReferenceKind; readonly match: RegExp }[
     // stopped becoming a chip would be a silent regression.
     { kind: "note", match: /^\/account\/notes\?(?:.*&)?note=([0-9a-f-]{36})/i }
 ];
+
+/** The pages installed apps declared for a reference kind, as patterns over a pasted path. */
+function appReferenceRoutes(): { kind: ReferenceKind; match: RegExp }[] {
+    return appIntegrations().flatMap((view) =>
+        view.references.map((entry) => {
+            // `[id]` is the reference; any other dynamic segment is matched and dropped.
+            const source = entry.route
+                .split("/")
+                .filter(Boolean)
+                .map((segment) =>
+                    segment === "[id]" ? "([0-9a-f-]{36})" : segment.startsWith("[") ? "[^/?#]+" : segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+                )
+                .join("/");
+            return { kind: entry.kind, match: new RegExp(`^/${source}`, "i") };
+        })
+    );
+}
 
 /** The stored target of a reference. */
 export function referenceAddress(kind: ReferenceKind, id: string): string {
@@ -88,7 +107,11 @@ export function referenceHref(kind: ReferenceKind, id: string): string | null {
     if (kind === "doc") return `/tasks/docs?doc=${id}`;
     if (kind === "note") return `/notes?note=${id}`;
     if (kind === "channel") return `/chat/c/${id}`;
-    if (kind === "event") return `/calendar/e/${id}`;
+    // An event, or any kind an installed app's page stands for: that page, while it is installed.
+    const page = appIntegrations()
+        .flatMap((view) => view.references)
+        .find((entry) => entry.kind === kind);
+    if (page) return page.route.replace("[id]", id);
     // A message deliberately has none. Its address needs the conversation it
     // lives in, which this function is not given and which is not the link's to
     // assert anyway - whoever resolves the reference for a particular reader
@@ -123,7 +146,7 @@ export function referenceFromUrl(
     }
     if (!path.startsWith("/")) return null;
 
-    for (const route of ROUTES) {
+    for (const route of [...ROUTES, ...appReferenceRoutes()]) {
         const match = route.match.exec(path);
         if (match && ID.test(match[1]!)) return { kind: route.kind, id: match[1]!.toLowerCase() };
     }

@@ -6,7 +6,13 @@
  * instead of a bare "Open" - and a producer that fixes its link gets the right
  * word with it. The first pattern that matches wins, so the specific record
  * comes before the list it sits in.
+ *
+ * These are core's own screens. An installed app names its own in
+ * `polaris.integrations.opens` (`appNoticeOpens`), asked only when none of these
+ * matched, so an app can never relabel a core screen.
  */
+
+import { appNoticeOpens } from "@/lib/apps/app-integrations";
 
 export const NOTICE_TARGET_KINDS = [
     "task",
@@ -15,8 +21,6 @@ export const NOTICE_TARGET_KINDS = [
     "server",
     "servers",
     "gameServer",
-    "event",
-    "calendar",
     "meeting",
     "conversation",
     "space",
@@ -34,8 +38,6 @@ export const NOTICE_TARGET_KINDS = [
     "service",
     "monitor",
     "ups",
-    "places",
-    "devices",
     "sessions",
     "security",
     "connections",
@@ -49,7 +51,6 @@ export const NOTICE_TARGET_KINDS = [
     "integrations",
     "issue",
     "analytics",
-    "hospitality",
     "backup",
     "home",
     "link",
@@ -67,8 +68,6 @@ const RULES: ReadonlyArray<readonly [RegExp, NoticeTargetKind]> = [
     [/^\/apps\/servers(?:[/?#]|$)/, "servers"],
     [/^\/apps\/backups(?:[/?#]|$)/, "backup"],
     [/^\/game-servers\/[^/?#]+/, "gameServer"],
-    [/^\/(?:calendar\/(?:e|booking|proposals)|cal\/vote)\/[^/?#]+/, "event"],
-    [/^\/calendar(?:[/?#]|$)/, "calendar"],
     [/^\/chat\/meetings\/[^/?#]+/, "meeting"],
     [/^\/chat\/c\/[^/?#]+\/[^/?#]+/, "message"],
     [/^\/chat\/c\/[^/?#]+/, "conversation"],
@@ -88,8 +87,6 @@ const RULES: ReadonlyArray<readonly [RegExp, NoticeTargetKind]> = [
     [/^\/watch\/service\/[^/?#]+/, "service"],
     [/^\/watch(?:[/?#]|$)/, "monitor"],
     [/^\/places\/ups\/[^/?#]+/, "ups"],
-    [/^\/places\/devices(?:[/?#]|$)/, "devices"],
-    [/^\/places(?:[/?#]|$)/, "places"],
     [/^\/account\/sessions(?:[/?#]|$)/, "sessions"],
     [/^\/account\/security(?:[/?#]|$)/, "security"],
     [/^\/account\/connections(?:[/?#]|$)/, "connections"],
@@ -103,7 +100,6 @@ const RULES: ReadonlyArray<readonly [RegExp, NoticeTargetKind]> = [
     [/^\/admin\/integrations(?:[/?#]|$)/, "integrations"],
     [/^\/telemetry\/[^/?#]+\/issues\/[^/?#]+/, "issue"],
     [/^\/analytics(?:[/?#]|$)/, "analytics"],
-    [/^\/hospitality(?:[/?#]|$)/, "hospitality"],
     [/^\/home(?:[/?#]|$)/, "home"]
 ];
 
@@ -112,6 +108,15 @@ export function noticeTargetKind(href: string): NoticeTargetKind {
     if (!href.startsWith("/") || href.startsWith("//")) return "link";
     for (const [pattern, kind] of RULES) if (pattern.test(href)) return kind;
     return "page";
+}
+
+/**
+ * The words on a notice's "Open ..." button: core's own for its screens, the
+ * installed app's for one of its pages, a bare "Open page" for anything else.
+ */
+export function noticeOpenLabel(href: string, t: (key: `notice.open.${NoticeTargetKind}`) => string): string {
+    const kind = noticeTargetKind(href);
+    return (kind === "page" ? appNoticeOpens(href) : null) ?? t(`notice.open.${kind}`);
 }
 
 /**

@@ -17,6 +17,7 @@
  * and is taken at once. Either way the space still commits, so "/task " works.
  */
 
+import { recordWords } from "@/lib/apps/app-integrations";
 import { SEARCH_SCOPE_LIST, type SearchScopeDefinition } from "@/lib/search/scopes";
 
 export interface ActiveCommand {
@@ -46,6 +47,20 @@ const TERMINAL = new Set(
     )
 );
 
+/** The scope an installed app's record words open. */
+const RECORDS = SEARCH_SCOPE_LIST.find((scope) => scope.recordSearch);
+
+/** The scope a word opens: core's own words first, then those the apps that answer records add. */
+function scopeOfWord(keyword: string): SearchScopeDefinition | undefined {
+    return BY_KEYWORD.get(keyword) ?? (RECORDS && recordWords().includes(keyword) ? RECORDS : undefined);
+}
+
+/** Whether finishing this word finishes the command: no other word continues it. */
+function terminal(keyword: string): boolean {
+    if (BY_KEYWORD.has(keyword)) return TERMINAL.has(keyword) && !recordWords().some((other) => other !== keyword && other.startsWith(keyword));
+    return ![...KEYWORDS, ...recordWords()].some((other) => other !== keyword && other.startsWith(keyword));
+}
+
 /** A command word: letters, digits and dashes, nothing that needs escaping. */
 const COMMAND = /^\/?([a-z][a-z0-9-]*)(?:\s+([\s\S]*))?$/i;
 
@@ -66,13 +81,13 @@ export function detectCommand(raw: string): ActiveCommand | null {
     const match = COMMAND.exec(text);
     if (!match) return null;
     const keyword = match[1]!.toLowerCase();
-    const scope = BY_KEYWORD.get(keyword);
+    const scope = scopeOfWord(keyword);
     if (!scope) return null;
     // A space after the word commits it either way. Without one, only a slashed
     // word no other command continues is taken; a bare word is left alone, which
     // is what keeps a one-word search from being hijacked.
     const committed = match[2] !== undefined || /\s$/.test(text);
-    if (!committed && !(text.startsWith("/") && TERMINAL.has(keyword))) return null;
+    if (!committed && !(text.startsWith("/") && terminal(keyword))) return null;
     return { scope, term: (match[2] ?? "").trimStart() };
 }
 
@@ -94,7 +109,9 @@ export function commandSuggestions(raw: string): SearchScopeDefinition[] {
     // A word already taken as a command never reaches here - the field holds the
     // query by then - so a complete keyword shown here is one still waiting for
     // its space, and Enter or Tab is how it is taken.
-    return SEARCH_SCOPE_LIST.filter((scope) =>
-        scope.keywords.some((keyword) => keyword.startsWith(token))
+    return SEARCH_SCOPE_LIST.filter(
+        (scope) =>
+            scope.keywords.some((keyword) => keyword.startsWith(token)) ||
+            (scope.recordSearch && recordWords().some((word) => word.startsWith(token)))
     );
 }

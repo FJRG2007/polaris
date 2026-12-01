@@ -17,6 +17,7 @@ import { readFile } from "node:fs/promises";
 import { sharedPiece, sharedServerModules } from "./shared-server";
 import { isBuiltin } from "node:module";
 import type { AppExtension } from "@/lib/app-extensions/types";
+import { syncIntegrations } from "./integrations";
 import { HOST_API, hostApiVerdict } from "@polaris/app-host/version";
 import {
     BUNDLE_FORMAT,
@@ -129,6 +130,7 @@ export function loadBundle(id: string): Promise<LoadedBundle> {
     const work = (async () => {
         const bundle = await evaluate(id, await ensureBundle(id));
         registry.loaded.set(id, bundle);
+        syncIntegrations(loadedBundles());
         return bundle;
     })().finally(() => registry.loading.delete(id));
     registry.loading.set(id, work);
@@ -158,11 +160,13 @@ export function swapBundle(bundle: LoadedBundle): void {
             ? { ...bundle, previous: { dir: before.dir, version: before.version } }
             : bundle
     );
+    syncIntegrations(loadedBundles());
 }
 
 /** Stop serving an app's bundle. What it already started keeps its own lifetime. */
 export function unloadBundle(id: string): void {
     registry.loaded.delete(id);
+    syncIntegrations(loadedBundles());
 }
 
 type Jsx = { jsx: (type: unknown, props: Record<string, unknown>) => unknown };
