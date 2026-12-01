@@ -44,6 +44,9 @@
     <string name="notices_channel_connection_about">Keeps messages and calls arriving while Polaris is closed. Turn it off to hide the notice: messages and calls still arrive.</string>
     <string name="notices_channel_messages">Messages</string>
     <string name="notices_channel_calls">Calls</string>
+    <string name="lock_calls_title">Show calls on the lock screen</string>
+    <string name="lock_calls_body">With the phone locked, a call only rings. Allow full-screen notifications so it opens the answer screen, as a phone call does.</string>
+    <string name="lock_calls_allow">Allow</string>
     <string name="call_incoming">Polaris call</string>
     <string name="call_answer">Answer</string>
     <string name="call_decline">Decline</string>

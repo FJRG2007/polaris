@@ -60,7 +60,15 @@ public final class HomeActivity extends Activity {
     private static final int LOCATION = 7;
     private static final String SAVED_HOST = "polaris.host";
 
+    /** The app's notice preferences: what it already asked for, and a call that rang where it could not be shown. */
+    static final String NOTICES_PREFS = "notices";
+    /** Set by {@link IncomingCall#ring} when a call rang without the full-screen permission. */
+    static final String LOCK_SCREEN_MISSED = "lock_screen_missed";
+    private static final String LOCK_SCREEN_ASKED = "lock_screen_asked";
+
     private WebView web;
+    /** The question on screen now, so two never stack. */
+    private AlertDialog question;
     private View failure;
     private TextView failureText;
     private ProgressBar loading;
@@ -143,10 +151,10 @@ public final class HomeActivity extends Activity {
     private void askToStayAwake() {
         PowerManager power = getSystemService(PowerManager.class);
         if (power == null || power.isIgnoringBatteryOptimizations(getPackageName())) return;
-        android.content.SharedPreferences asked = getSharedPreferences("notices", MODE_PRIVATE);
+        android.content.SharedPreferences asked = getSharedPreferences(NOTICES_PREFS, MODE_PRIVATE);
         if (asked.getBoolean("battery_asked", false)) return;
         asked.edit().putBoolean("battery_asked", true).apply();
-        new AlertDialog.Builder(this)
+        question = new AlertDialog.Builder(this)
                 .setTitle(R.string.battery_title)
                 .setMessage(R.string.battery_body)
                 .setPositiveButton(R.string.battery_allow, (dialog, which) -> {
@@ -156,6 +164,40 @@ public final class HomeActivity extends Activity {
                     } catch (ActivityNotFoundException missing) {
                         // A phone without the prompt: its battery settings list the app instead.
                         startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                    }
+                })
+                .setNegativeButton(R.string.battery_later, null)
+                .show();
+    }
+
+    /**
+     * Android 14 and later: ask for the full-screen permission a call needs to open its answer screen over the lock
+     * screen - once, and again after a call rang without it. Android grants it at install only to apps a store has
+     * accepted as calling apps, and without it a call on a locked phone only rings (BUG-0214). The page that grants it
+     * is Android's own, the one calling apps send people to.
+     */
+    private void askForLockScreenCalls() {
+        if (android.os.Build.VERSION.SDK_INT < 34) return;
+        android.content.SharedPreferences prefs = getSharedPreferences(NOTICES_PREFS, MODE_PRIVATE);
+        if (IncomingCall.canShowOverLock(this)) {
+            if (prefs.getBoolean(LOCK_SCREEN_MISSED, false)) prefs.edit().remove(LOCK_SCREEN_MISSED).apply();
+            return;
+        }
+        if (question != null && question.isShowing()) return;
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+        if (prefs.getBoolean(LOCK_SCREEN_ASKED, false) && !prefs.getBoolean(LOCK_SCREEN_MISSED, false)) return;
+        prefs.edit().putBoolean(LOCK_SCREEN_ASKED, true).remove(LOCK_SCREEN_MISSED).apply();
+        question = new AlertDialog.Builder(this)
+                .setTitle(R.string.lock_calls_title)
+                .setMessage(R.string.lock_calls_body)
+                .setPositiveButton(R.string.lock_calls_allow, (dialog, which) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+                                .setData(Uri.parse("package:" + getPackageName())));
+                    } catch (ActivityNotFoundException missing) {
+                        // A phone without that page: the app's notification settings hold the same switch.
+                        startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
                     }
                 })
                 .setNegativeButton(R.string.battery_later, null)
@@ -229,7 +271,9 @@ public final class HomeActivity extends Activity {
         @Override
         public void onPageFinished(WebView view, String url) {
             loading.setVisibility(View.GONE);
-            HostProfiles.cookies(host).flush();
+            // Written to disk off the main thread: flush blocks on I/O, and the page's first frames wait behind it.
+            CookieManager jar = HostProfiles.cookies(host);
+            new Thread(jar::flush, "cookies-flush").start();
         }
 
         @Override
@@ -595,7 +639,27 @@ public final class HomeActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (web == null || hostChanged()) return;
-        if (intent.getData() != null) web.loadUrl(start(intent));
+        if (intent.getData() != null) openPage(start(intent));
+    }
+
+    /**
+     * A page of this Polaris opened from a notification, an answered call or a link, while the app is already up.
+     *
+     * Through the page's own router when it has one (`window.__polarisMobileNavigate`, `lib/mobile-bridge.ts`): a
+     * client navigation keeps the page, its data and a call on it, and lands in a moment. Loading the address over the
+     * page started the whole site again on every notification tapped - seconds on a phone, and a call on it dropped
+     * (BUG-0216). A page too old to have the hook, or still loading, is loaded as before.
+     */
+    private void openPage(String address) {
+        Uri target = Uri.parse(address);
+        String path = target.getEncodedPath() == null || target.getEncodedPath().isEmpty() ? "/" : target.getEncodedPath();
+        if (target.getEncodedQuery() != null) path += "?" + target.getEncodedQuery();
+        if (target.getEncodedFragment() != null) path += "#" + target.getEncodedFragment();
+        String script = "(function(p){var go=window.__polarisMobileNavigate;if(typeof go!=='function')return false;"
+                + "go(p);return true;})(" + JSONObject.quote(path) + ")";
+        web.evaluateJavascript(script, (answer) -> {
+            if (!"true".equals(answer)) web.loadUrl(address);
+        });
     }
 
     @Override
@@ -627,6 +691,7 @@ public final class HomeActivity extends Activity {
         // On every return to the app, not only a cold start: Android keeps an app alive for days.
         UpdateCheck.maybeRun(this);
         SelfUpdate.offerPending(this);
+        askForLockScreenCalls();
     }
 
     @Override
