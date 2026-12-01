@@ -39,9 +39,9 @@ import { MAX_PHONE_TABS, usageScore, type AppUsage } from "@/lib/app-launcher";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useFavoriteApps } from "@/components/favorite-apps-context";
 import { useNotificationFeed } from "@/components/notifications/notifications-provider";
-import { setAccountSheetOpen, useAccountSheetOpen } from "@/components/account-sheet-state";
+import { setAccountSheetOpen, setPhoneTabsEditorOpen, useAccountSheetOpen, usePhoneTabsEditorOpen } from "@/components/account-sheet-state";
 import { useBottomTabsOwned } from "@/components/phone-tabs-owner";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import {
     Button,
     cn,
@@ -119,28 +119,6 @@ export function phoneTabApps({
         )
         .map((entry) => entry.id);
     return [...chosen, ...rest].slice(0, PHONE_TAB_APPS);
-}
-
-let editing = false;
-const editorListeners = new Set<() => void>();
-
-/** Open or close the screen that picks the bar's apps. Opened from the account
- *  screen, drawn by the bar, which holds the apps this account can reach. */
-export function setPhoneTabsEditorOpen(next: boolean): void {
-    if (editing === next) return;
-    editing = next;
-    for (const listener of editorListeners) listener();
-}
-
-function usePhoneTabsEditorOpen(): boolean {
-    return useSyncExternalStore(
-        (notify) => {
-            editorListeners.add(notify);
-            return () => editorListeners.delete(notify);
-        },
-        () => editing,
-        () => false
-    );
 }
 
 /**

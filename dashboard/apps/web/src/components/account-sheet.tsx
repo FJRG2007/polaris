@@ -24,8 +24,7 @@ import { PRESENCE_CHOICE_DOTS } from "@/components/presence-dots";
 import { cn, Dialog, DialogScreen } from "@polaris/ui";
 import { AccountSwitcherDialog } from "@/components/device-accounts";
 import { SHEET_ROW as ROW, SheetGroup as Group, SheetRowLabel as RowLabel } from "@/components/sheet-rows";
-import { setAccountSheetOpen, useAccountSheetOpen } from "@/components/account-sheet-state";
-import { setPhoneTabsEditorOpen } from "@/components/phone-tabs";
+import { setAccountSheetOpen, setPhoneTabsEditorOpen, useAccountSheetOpen } from "@/components/account-sheet-state";
 import { AppWindow, ArrowLeftRight, Check, ChevronRight, Compass, LogOut, MessageSquareText, PanelBottom } from "lucide-react";
 import { useDesktopAppSettings, usePhoneAppSettings } from "@/components/desktop-app";
 

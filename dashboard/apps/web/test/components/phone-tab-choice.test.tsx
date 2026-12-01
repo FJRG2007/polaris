@@ -22,7 +22,8 @@ vi.mock("@/components/app-unread", () => ({ useAppUnread: () => ({}) }));
 
 import { PhoneTabsProvider } from "@/components/phone-tabs-owner";
 import { FavoriteAppsContext, useFavoriteApps } from "@/components/favorite-apps-context";
-import { PHONE_TAB_APPS, PhoneTabBar, phoneTabApps, setPhoneTabsEditorOpen } from "@/components/phone-tabs";
+import { PHONE_TAB_APPS, PhoneTabBar, phoneTabApps } from "@/components/phone-tabs";
+import { setPhoneTabsEditorOpen } from "@/components/account-sheet-state";
 import { MAX_PHONE_TABS, launcherPrefsSchema, parseLauncherPrefs, serializeLauncherPrefs } from "@/lib/app-launcher";
 
 const DAY = 24 * 60 * 60 * 1000;
