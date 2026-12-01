@@ -446,9 +446,9 @@ describe("sealed chat between two browsers", () => {
                 await content.messageMenu(javier, before, session.text("messageList.edit"));
                 const editing = javier.getByText(session.text("composer.editingAMessage"), { exact: false }).first();
                 await editing.waitFor({ state: "visible", timeout: 10_000 });
-                // A person types once the menu has gone, not while it is still fading out under the
-                // pointer: until it unmounts it can still take the focus back, and the keys with it.
-                await expect.poll(() => javier.getByRole("menu").count(), { timeout: 10_000 }).toBe(0);
+                // Typed straight away, with the menu still fading out under the pointer, as a person
+                // does: a menu on its way out used to take the caret back, and the letters with it
+                // (BUG-0223).
                 // The composer takes the cursor once the menu has let go of it; a person types after that.
                 // A person reads the box before correcting it: the message's own words are in it first.
                 const editor = session.composer(javier);
