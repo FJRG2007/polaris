@@ -4,8 +4,12 @@
  * record the apps keep; when it stops, each other address is challenged and only a
  * proven one, or a local one that could not be asked, is offered.
  *
- * Nothing is sent to an address but a nonce, and going there is the reader's own
- * click. An address served with the local CA's certificate is never asked at all:
+ * Nothing is sent to an unproven address but a nonce. A proven one is gone to by
+ * itself under the rules in `lib/address-failover` (and back again once the domain
+ * answers); anything else is the reader's click. Chrome asks the reader before a
+ * page on the public domain may reach their network at all (Local Network Access),
+ * so while that question is open the LAN name is asked only from a click.
+ * An address served with the local CA's certificate is never asked at all:
  * once a reader has clicked through that certificate, Chrome lets a fetch to it run
  * and then marks the page that made it "Not secure" for mixed content with
  * certificate errors - every page of the public domain, for the rest of the visit
@@ -28,6 +32,7 @@
 import {
     learnInstance,
     readInstance,
+    readOrigin,
     RELEARN_MS,
     verifyAlternate,
     type InstanceRecord
@@ -106,15 +111,19 @@ export function offerHref({ origin, proven }: LocalOffer): string {
  * public names that resolve to private addresses) simply does not answer, and the
  * local-certificate address is offered in its place.
  */
-export async function findLocalAddress(): Promise<LocalOffer | null> {
+export async function findLocalAddress(
+    options: { readonly ask?: boolean; readonly timeoutMs?: number } = {}
+): Promise<LocalOffer | null> {
     const held = read();
     if (!held) return null;
     const others = held.record.addresses.filter((origin) => origin !== window.location.origin);
-    const asked = others.filter((origin) => !onLocalCertificate(origin));
+    // `ask: false` while the browser would put a permission prompt in front of the
+    // reader for it (`localNetworkAccess`): that is asked from a click, never on its own.
+    const asked = options.ask === false ? [] : others.filter((origin) => !onLocalCertificate(origin));
     const verdicts = await Promise.all(
         asked.map(async (origin) => ({
             origin,
-            verdict: await verifyAlternate(origin, held.record, undefined, LOCAL_CHALLENGE_MS)
+            verdict: await verifyAlternate(origin, held.record, undefined, options.timeoutMs ?? LOCAL_CHALLENGE_MS)
         }))
     );
     const proven =
@@ -123,6 +132,15 @@ export async function findLocalAddress(): Promise<LocalOffer | null> {
     if (proven) return { origin: proven.origin, proven: true };
     const unasked = others.find(onLocalCertificate);
     return unasked ? { origin: unasked, proven: false } : null;
+}
+
+/** Whether this Polaris names its LAN address on a public certificate - the one
+ *  address a page on the domain can prove, and so move to by itself. */
+export function hasLanName(): boolean {
+    const held = read();
+    return !!held?.record.addresses.some(
+        (origin) => origin !== window.location.origin && isLocalOrigin(origin) && !onLocalCertificate(origin)
+    );
 }
 
 /**
@@ -167,6 +185,69 @@ export async function checkLanName(): Promise<LanNameCheck> {
     const verdict = await verifyAlternate(origin, held.record, undefined, LOCAL_CHALLENGE_MS).catch(() => null);
     if (verdict?.kind === "same") return { kind: "works", host };
     return { kind: "blocked", host, ...lanNameParts(host)! };
+}
+
+/**
+ * Whether `origin` answers as this same Polaris, proven by its key. Asked by a tab
+ * a move brought to the local address, of the address it came from, to know when
+ * to go back. Never throws.
+ */
+export async function answersAsThisPolaris(origin: string): Promise<boolean> {
+    const held = read();
+    if (!held) return false;
+    const verdict = await verifyAlternate(origin, held.record, undefined, LOCAL_CHALLENGE_MS).catch(() => null);
+    return verdict?.kind === "same";
+}
+
+/** Where a tab a move brought here keeps the address it came from. Per tab. */
+export const MOVED_KEY = "polaris.movedFrom";
+/** The fragment part naming that address: never sent to any server. */
+const MOVED_PART = "polaris-moved=";
+
+function toBase64Url(text: string): string {
+    const bytes = new TextEncoder().encode(text);
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(encoded: string): string {
+    const binary = atob(encoded.replace(/-/g, "+").replace(/_/g, "/"));
+    return new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0)));
+}
+
+/** The fragment a move ends with: where it came from, then what the screen hands
+ *  over (`takeCarry`, already `#polaris-carry=...`). */
+export function moveFragment(from: string, carry: string): string {
+    const moved = `#${MOVED_PART}${toBase64Url(from)}`;
+    return carry ? `${moved}&${carry.slice(1)}` : moved;
+}
+
+/**
+ * The address a move brought this tab from, while it is one of this Polaris's own
+ * addresses and not this one; otherwise null. Read by the banner to say where the
+ * reader is and to take them back once that address answers again.
+ */
+export function movedFrom(): string | null {
+    try {
+        const from = readOrigin(window.sessionStorage.getItem(MOVED_KEY));
+        const record = read()?.record;
+        if (!from || from === window.location.origin) return null;
+        // Before the record is learned on this address, the arrival is believed:
+        // nothing is sent anywhere until `answersAsThisPolaris` proves it.
+        return !record || record.addresses.includes(from) ? from : null;
+    } catch {
+        return null;
+    }
+}
+
+/** The reader chose to stay: this tab no longer goes back by itself. */
+export function stayHere(): void {
+    try {
+        window.sessionStorage.removeItem(MOVED_KEY);
+    } catch {
+        // Nothing kept, nothing to forget.
+    }
 }
 
 /** Where the tab keeps the tickets it was given. Per tab, never `localStorage`. */
@@ -277,12 +358,15 @@ export function answerMoveCheck(safe: () => boolean): void {
 export async function moveTo(offer: LocalOffer): Promise<void> {
     const ticket = offer.proven ? heldTicket(offer.origin) : null;
     if (!ticket) {
-        window.location.assign(offerHref(offer));
+        // Only a proven address is told where the tab came from; the front door is not.
+        window.location.assign(
+            offer.proven ? `${offerHref(offer)}${moveFragment(window.location.origin, "")}` : offerHref(offer)
+        );
         return;
     }
     const form = document.createElement("form");
     form.method = "POST";
-    form.action = `${offer.origin}${REDEEM_PATH}${await takeCarry()}`;
+    form.action = `${offer.origin}${REDEEM_PATH}${moveFragment(window.location.origin, await takeCarry())}`;
     form.style.display = "none";
     const fields: readonly (readonly [string, string])[] = [
         ["ticket", ticket],
@@ -300,19 +384,39 @@ export async function moveTo(offer: LocalOffer): Promise<void> {
 }
 
 /**
- * On arrival: take a hand-over out of the fragment, keep it for the tab
- * (`CARRY_KEY`), strip it from the address bar and give it to the screen when one
+ * On arrival: take what a move put in the fragment and strip it from the address
+ * bar. The address the tab came from is kept for the tab (`MOVED_KEY`) and
+ * answered; a hand-over is kept too (`CARRY_KEY`) and given to the screen when one
  * is listening. A screen that registers later reads `CARRY_KEY` itself.
+ * The fragment is `#polaris-carry=<data>` (the desktop app's move), or
+ * `#polaris-moved=<origin>` optionally followed by `&polaris-carry=<data>`.
  */
-export function receiveCarry(): void {
+export function receiveCarry(): { readonly movedFrom: string | null } {
     const hash = window.location.hash;
-    if (!hash.startsWith(CARRY_FRAGMENT)) return;
+    if (!hash.startsWith(CARRY_FRAGMENT) && !hash.startsWith(`#${MOVED_PART}`)) return { movedFrom: null };
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`);
+    let from: string | null = null;
+    for (const part of hash.slice(1).split("&")) {
+        if (part.startsWith(MOVED_PART)) from = keepMovedFrom(part.slice(MOVED_PART.length));
+        else if (part.startsWith(CARRY_FRAGMENT.slice(1))) giveCarry(part.slice(CARRY_FRAGMENT.length - 1));
+    }
+    return { movedFrom: from };
+}
+
+function keepMovedFrom(encoded: string): string | null {
     try {
-        const encoded = hash.slice(CARRY_FRAGMENT.length).replace(/-/g, "+").replace(/_/g, "/");
-        const binary = atob(encoded);
-        const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-        const data: unknown = JSON.parse(new TextDecoder().decode(bytes));
+        const from = readOrigin(fromBase64Url(encoded));
+        if (!from || from === window.location.origin) return null;
+        window.sessionStorage.setItem(MOVED_KEY, from);
+        return from;
+    } catch {
+        return null;
+    }
+}
+
+function giveCarry(encoded: string): void {
+    try {
+        const data: unknown = JSON.parse(fromBase64Url(encoded));
         if (window.polarisCarry) {
             void window.polarisCarry.give(data);
             return;

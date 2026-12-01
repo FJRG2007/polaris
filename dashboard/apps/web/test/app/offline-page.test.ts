@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import en from "../../messages/en-US/components.json";
 import es from "../../messages/es-ES/components.json";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { onLocalCertificate, rememberInstance } from "@/lib/local-address";
+import { moveFragment, onLocalCertificate, rememberInstance } from "@/lib/local-address";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { challengeMessage } from "@polaris/core/instance-fallback";
 
@@ -263,7 +263,9 @@ describe("the way out of the page", () => {
             expect(submitted).toHaveLength(1);
             const form = submitted[0]!;
             expect(form.method.toLowerCase()).toBe("post");
-            expect(form.action).toBe(`${origin}/api/instance/handoff/redeem`);
+            // Named where it came from, the way the banner's own move does, so the
+            // page there goes back by itself once this address answers again.
+            expect(form.action).toBe(`${origin}/api/instance/handoff/redeem${moveFragment(here, "")}`);
             const fields = Object.fromEntries(new FormData(form).entries());
             expect(fields).toEqual({ ticket: "t.k", to: "/s/share-token?key=value" });
         });

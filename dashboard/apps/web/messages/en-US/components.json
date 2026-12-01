@@ -2023,7 +2023,17 @@
         "retry": "Try now",
         "useLocal": "Open on your network",
         "useOther": "Open another address",
-        "savingWhenBack": "Your changes are saved as soon as it is back."
+        "savingWhenBack": "Your changes are saved as soon as it is back.",
+        "switching": "Can't reach {host}. Switching to your local network...",
+        "switchingHeld": "Can't reach {host}. Switching to your local network once your changes are saved.",
+        "switchNow": "Switch now",
+        "allowSwitch": "Switch automatically",
+        "localBlocked": "Your browser blocks this site from your local network. Allow local network access in its site settings to switch by itself.",
+        "onLocal": "Connected through your local network while {host} is unreachable.",
+        "returningHeld": "{host} is back. Returning once your changes are saved.",
+        "returnNow": "Go back now",
+        "stayHere": "Stay here",
+        "returned": "Back on {host}"
     },
     "customEmoji": {
         "from": "From {space}"
