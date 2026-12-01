@@ -9,6 +9,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { TOUCH_ROW } from "./touch";
 import { useHospitalityT } from "./i18n";
 import { cn, settingType } from "@polaris/ui";
 import { useSearchParams } from "next/navigation";
@@ -48,7 +49,8 @@ export function SettingsLayout(props: { pages: readonly SettingsPage[]; current:
                             aria-current={current ? "page" : undefined}
                             className={cn(
                                 settingType.body,
-                                "flex min-h-11 min-w-0 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 hover:bg-card hover:text-foreground md:shrink",
+                                TOUCH_ROW,
+                                "flex min-h-8 min-w-0 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 hover:bg-card hover:text-foreground md:shrink",
                                 current ? "bg-card font-medium text-foreground" : "text-muted-foreground"
                             )}
                         >
