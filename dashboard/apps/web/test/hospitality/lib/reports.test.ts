@@ -254,7 +254,7 @@ describe("the sales report", () => {
         const sections = readFileSync(join(app, "screens", "sections.ts"), "utf8");
         expect(sections).toMatch(/path: "reports"[^\n]*manager: true/);
         const page = readFileSync(join(app, "routes", "hospitality", "[[...path]]", "page.tsx"), "utf8");
-        expect(page).toContain(`sessionCan(user, "hospitality.manage")`);
+        expect(page).toContain(`sessionCan(user, own("hospitality.manage"))`);
         expect(page).toMatch(/if \(screen\.manager && !manager\) notFound\(\)/);
     });
 });
