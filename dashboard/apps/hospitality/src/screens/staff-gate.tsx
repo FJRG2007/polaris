@@ -15,7 +15,7 @@
  * password; the server throttles wrong guesses (lib/staff.ts).
  */
 
-import { TOUCH } from "./touch";
+import { TOUCH, TOUCH_TALL } from "./touch";
 import { SWATCH } from "./swatch";
 import { Button, cn, useToast } from "@polaris/ui";
 import { PinPad, pinReady } from "./pin-pad";
@@ -147,7 +147,7 @@ export function StaffPicker(props: { duty: OnDutyView; onPicked: (id: string) =>
                         if (ready) take(asking, pin);
                     }}
                     submit={
-                        <Button type="submit" className="h-14" disabled={!ready} aria-disabled={!ready}>
+                        <Button type="submit" size="lg" className={TOUCH_TALL} disabled={!ready} aria-disabled={!ready}>
                             {t("staff.go")}
                         </Button>
                     }

@@ -272,7 +272,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                         <EmptyState
                             title={t("menu.noCategories")}
                             description={manager ? t("menu.noCategoriesHint") : undefined}
-                            action={manager ? <Button size="lg" className={TOUCH} onClick={() => setEditingCategory("new")}><Plus aria-hidden /> {t("menu.newCategory")}</Button> : undefined}
+                            action={manager ? <Button className={TOUCH} onClick={() => setEditingCategory("new")}><Plus aria-hidden /> {t("menu.newCategory")}</Button> : undefined}
                         />
                     ) : shown.length === 0 && searching ? (
                         <NoMatch query={query} onClear={() => { setQuery(""); setCategory(null); }} />
@@ -283,8 +283,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                             action={
                                 manager ? (
                                     <div className="flex min-w-0 flex-wrap justify-center gap-2">
-                                        <Button size="lg" className={TOUCH} onClick={() => setEditing("new")}><Plus aria-hidden /> {t("menu.newProduct")}</Button>
-                                        <Button size="lg" variant="outline" className={TOUCH} onClick={() => setImporting(true)}><Upload aria-hidden /> {t("menu.import")}</Button>
+                                        <Button className={TOUCH} onClick={() => setEditing("new")}><Plus aria-hidden /> {t("menu.newProduct")}</Button>
+                                        <Button variant="outline" className={TOUCH} onClick={() => setImporting(true)}><Upload aria-hidden /> {t("menu.import")}</Button>
                                     </div>
                                 ) : undefined
                             }
@@ -658,7 +658,7 @@ function ProductDialog(props: {
                                 type="button"
                                 aria-pressed={on}
                                 onClick={() => setAllergens(on ? allergens.filter((x) => x !== a) : [...allergens, a])}
-                                className={cn("min-h-11 rounded-full border px-3 text-sm", on ? "border-primary bg-primary/10" : "bg-background")}
+                                className={cn("h-8 rounded-full border px-3 text-sm", TOUCH, on ? "border-primary bg-primary/10" : "bg-background")}
                             >
                                 {t(`allergens.${a}`)}
                             </button>
@@ -714,7 +714,7 @@ function CategoryDialog(props: { category: CategoryView | null; onClose: () => v
                         aria-label={k}
                         aria-pressed={color === k}
                         onClick={() => setColor(k)}
-                        className={cn("size-11 rounded-full ring-offset-2", SWATCH[k], color === k && "ring-2 ring-primary")}
+                        className={cn("size-8 rounded-full ring-offset-2", TOUCH, SWATCH[k], color === k && "ring-2 ring-primary")}
                     />
                 ))}
             </fieldset>

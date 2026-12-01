@@ -8,7 +8,7 @@
  * waiter reads is the one the server charges.
  */
 
-import { HINT, TOUCH } from "./touch";
+import { HINT, TOUCH, TOUCH_TALL } from "./touch";
 import { useMoney } from "./menu-screen";
 import { unwrap, useHospitalityT } from "./i18n";
 import type { OrderView } from "../lib/orders";
@@ -286,7 +286,7 @@ export function CustomerForm(props: { venueId: string; customer: CustomerCard | 
                 <span className="font-medium">{t("customers.note")}</span>
                 <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
             </label>
-            <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
+            <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
                 <span className="min-w-0">
                     <span className="block font-medium">{t("customers.consent")}</span>
                     <span className="block text-muted-foreground">{t("customers.consentHint")}</span>

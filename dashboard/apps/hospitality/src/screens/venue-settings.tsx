@@ -12,7 +12,7 @@ import type { VenueView } from "../lib/catalog";
 import { useDetectedCountry, useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
 import { FormDialog, Field } from "./menu-screen";
-import { TOUCH } from "./touch";
+import { TOUCH, TOUCH_TALL } from "./touch";
 import { Plus, X } from "lucide-react";
 import { Button, Input, Select, Switch, cn } from "@polaris/ui";
 import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
@@ -181,7 +181,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                     ))}
                 </div>
             </fieldset>
-            <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
+            <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
                 <span className="min-w-0">
                     <span className="block font-medium">{t("venue.included")}</span>
                     <span className="block text-muted-foreground">{included ? t("venue.includedOn") : t("venue.includedOff")}</span>
@@ -198,7 +198,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
                     }))}
                 />
             </Field>
-            <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
+            <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
                 <span className="min-w-0">
                     <span className="block font-medium">{t("venue.freeAfterPaying")}</span>
                     <span className="block text-muted-foreground">{freeAfterPaying ? t("venue.freeOn") : t("venue.freeOff")}</span>

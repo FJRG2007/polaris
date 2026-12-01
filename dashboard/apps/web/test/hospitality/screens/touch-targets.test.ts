@@ -70,11 +70,12 @@ describe("hospitality touch targets", () => {
     });
 
     it("toggles a venue setting from its whole row, not only the 36x20 switch", () => {
-        // The switch sits inside a full-width <label> at least 56 px tall: a tap on
-        // the text flips it (rendered and tapped in headless Chromium).
+        // The switch sits inside a full-width <label>, 56 px tall in touch mode and
+        // the basic view (TOUCH_TALL): a tap on the text flips it (rendered and
+        // tapped in headless Chromium). On a desk the row keeps Polaris's density.
         for (const file of ["src/screens/venue-settings.tsx", "src/screens/payment-settings.tsx"]) {
             const venue = fs.readFileSync(path.join(app, file), "utf8");
-            const rows = venue.match(/<label className="flex min-h-14 items-center justify-between gap-3 text-sm">[\s\S]*?<\/label>/g) ?? [];
+            const rows = venue.match(/<label className=\{`flex min-h-8 items-center justify-between gap-3 text-sm \$\{TOUCH_TALL\}`\}>[\s\S]*?<\/label>/g) ?? [];
             expect(rows.length).toBe((venue.match(/<Switch /g) ?? []).length);
             for (const row of rows) expect(row).toContain("<Switch ");
         }
@@ -88,7 +89,7 @@ describe("hospitality touch targets", () => {
         expect(buttons.length).toBeGreaterThanOrEqual(4);
         for (const button of buttons) expect(button).toMatch(/className=\{cn\([^)]*TOUCH\)\}/);
         const refund = fs.readFileSync(path.join(app, "src/screens/paid-checks.tsx"), "utf8");
-        expect(refund).toMatch(/<label className="flex min-h-11 min-w-0 items-center justify-between gap-3 text-sm">\s*<span className="min-w-0 truncate">\{t\("refund\.tipBack"/);
+        expect(refund).toMatch(/<label className=\{`flex min-h-8 min-w-0 items-center justify-between gap-3 text-sm \$\{TOUCH_ROW\}`\}>\s*<span className="min-w-0 truncate">\{t\("refund\.tipBack"/);
     });
 
     it("BUG-0118: a long dialog title stops before the close button", () => {

@@ -12,7 +12,7 @@
  */
 
 import { ReceiptQrButton } from "./receipt-qr";
-import { HINT, TOUCH, WIDE } from "./touch";
+import { HINT, TOUCH, TOUCH_ROW, WIDE } from "./touch";
 import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
 import { FloorEditor, FloorPlan } from "./floor-plan";
 import { GuestRequests, waitingTables } from "./guest-requests";
@@ -914,7 +914,7 @@ function OrderPanel(props: {
                 {shown.length === 0 && drafts.length === 0 && queuedDrafts.length === 0 ? <p className={cn(HINT, "py-3 text-center")}>{t("order.noLines")}</p> : null}
                 {shown.map((l) => (
                     <div key={l.id} role="listitem" className="flex min-w-0 flex-col border-b border-border/60 last:border-b-0">
-                    <div className="flex min-h-11 min-w-0 items-center gap-2 py-1 text-sm">
+                    <div className={`flex min-h-8 min-w-0 items-center gap-2 py-1 text-sm ${TOUCH_ROW}`}>
                         <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
                         <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...(l.status === SET_STATUS ? [] : l.modifiers.map((m) => m.name)), l.note]} clash={clashOfLine(l)} />
                         {covers > 1 ? (
@@ -978,7 +978,7 @@ function OrderPanel(props: {
                     </div>
                 ))}
                 {drafts.map((d) => (
-                    <div key={d.id} role="listitem" className="flex min-h-11 min-w-0 items-center gap-2 border-b border-border/60 py-1 text-sm font-medium text-amber-700 last:border-b-0 dark:text-amber-400">
+                    <div key={d.id} role="listitem" className={`flex min-h-8 min-w-0 items-center gap-2 border-b border-border/60 py-1 text-sm font-medium text-amber-700 last:border-b-0 dark:text-amber-400 ${TOUCH_ROW}`}>
                         <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.less")} onClick={() => setDrafts((all) => all.flatMap((x) => (x.id !== d.id ? [x] : x.quantity > 1 ? [{ ...x, quantity: x.quantity - 1 }] : [])))}>
                             <Minus aria-hidden />
                         </Button>
@@ -996,7 +996,7 @@ function OrderPanel(props: {
                     </div>
                 ))}
                 {queuedDrafts.map((d) => (
-                    <div key={d.id} role="listitem" data-queued-line className="flex min-h-11 min-w-0 items-center gap-2 border-b border-border/60 py-1 text-sm last:border-b-0">
+                    <div key={d.id} role="listitem" data-queued-line className={`flex min-h-8 min-w-0 items-center gap-2 border-b border-border/60 py-1 text-sm last:border-b-0 ${TOUCH_ROW}`}>
                         <span className="w-6 shrink-0 text-end tabular-nums">{d.quantity}</span>
                         <div className="flex min-w-0 flex-1">
                             <LineName name={d.product.name} extras={[...modifiersOf(d).map((m) => m.name), d.note]} />
@@ -1052,7 +1052,7 @@ function OrderPanel(props: {
                     {props.order ? (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button className={TOUCH} variant="outline" size="lg" aria-label={t("order.moreActions")}>
+                                <Button className={TOUCH} variant="outline" aria-label={t("order.moreActions")}>
                                     <MoreHorizontal aria-hidden />
                                 </Button>
                             </DropdownMenuTrigger>
@@ -1103,19 +1103,19 @@ function OrderPanel(props: {
                         </DropdownMenu>
                     ) : null}
                     {props.order ? (
-                        <Button className={TOUCH} variant="outline" size="lg" onClick={askBill} title={t("order.bill")}>
+                        <Button className={TOUCH} variant="outline" onClick={askBill} title={t("order.bill")}>
                             {/* Named on every width: an icon alone was read as "money", not "print the bill". */}
                             <Receipt aria-hidden /> {t("order.bill")}
                         </Button>
                     ) : null}
                     {/* Shown while a course is held even with new items: a button that came and went would move the menu under the finger. */}
                     {held !== null ? (
-                        <Button className={TOUCH} variant="outline" size="lg" onClick={fireNext} disabled={sending || drafts.length > 0}>
+                        <Button className={TOUCH} variant="outline" onClick={fireNext} disabled={sending || drafts.length > 0}>
                             <SkipForward aria-hidden /> {t("courses.fireNext", { course: t(`order.courses.${courseKey(held)}`) })}
                         </Button>
                     ) : null}
                     {props.takeaway ? (
-                        <Button className={TOUCH} variant="outline" size="lg" disabled={sending || drafts.length === 0} onClick={() => { setPayNext(true); void send(); }}>
+                        <Button className={TOUCH} variant="outline" disabled={sending || drafts.length === 0} onClick={() => { setPayNext(true); void send(); }}>
                             <Euro aria-hidden /> {t("takeaway.sendPay")}
                         </Button>
                     ) : null}
@@ -1123,12 +1123,12 @@ function OrderPanel(props: {
                         {/* One filled button at a time: Send while there is something to send, Pay once there is not. */}
                         {/* New items are sent before the check is paid, so Pay waits until they are: never two filled buttons. */}
                         {props.order && drafts.length === 0 ? (
-                            <Button className={cn("flex-1", TOUCH)} variant={nothingToSend ? "primary" : "outline"} size="lg" data-primary-action onClick={() => setPaying(true)}>
+                            <Button className={cn("flex-1", TOUCH)} variant={nothingToSend ? "primary" : "outline"} data-primary-action onClick={() => setPaying(true)}>
                                 <Euro aria-hidden /> {t("order.pay")}
                             </Button>
                         ) : null}
                         {props.order && nothingToSend ? null : (
-                            <Button className={cn("flex-1", TOUCH)} variant="primary" size="lg" data-primary-action onClick={send} disabled={sending || nothingToSend}>
+                            <Button className={cn("flex-1", TOUCH)} variant="primary" data-primary-action onClick={send} disabled={sending || nothingToSend}>
                                 <Send aria-hidden /> {t("order.send")}
                             </Button>
                         )}
@@ -1348,7 +1348,7 @@ function SetDishes(props: { dishes: LineView[]; all: LineView[]; label: string; 
     return (
         <ul className="mb-1 flex min-w-0 flex-col ps-8" aria-label={props.label}>
             {props.dishes.map((dish) => (
-                <li key={dish.id} className="flex min-h-11 min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                <li key={dish.id} className={`flex min-h-8 min-w-0 items-center gap-2 text-xs text-muted-foreground ${TOUCH_ROW}`}>
                     <LineName name={dish.name} extras={[t(`order.courses.${courseKey(dish.course)}`), ...dish.modifiers.map((m) => m.name)]} clash={props.clashOf(dish.productId)} />
                     <span className="shrink-0">
                         {dish.status === "pending" && !firesNow(dish, props.all, true) ? t("courses.held") : t(`order.status.${lineStatus(dish.status)}`)}
@@ -1455,10 +1455,10 @@ function PaidPickupPanel(props: { pickup: PaidPickup; currency: string; onChange
                 <PickupButtons order={props.pickup} onChanged={props.onChanged} onClose={props.onClose} />
             </div>
             <footer className="flex min-w-0 flex-wrap items-center justify-end gap-2 border-t p-2">
-                <Button className={TOUCH} variant="outline" size="lg" disabled={printing} onClick={reprint}>
+                <Button className={TOUCH} variant="outline" disabled={printing} onClick={reprint}>
                     <Receipt aria-hidden /> {t("takeaway.receipt")}
                 </Button>
-                <ReceiptQrButton orderId={orderId} ticketNo={props.pickup.ticketNo} size="lg" />
+                <ReceiptQrButton orderId={orderId} ticketNo={props.pickup.ticketNo} size="md" />
             </footer>
         </section>
     );

@@ -6,7 +6,7 @@
  * an account from the same list to charge a check to.
  */
 
-import { TOUCH as COARSE_TOUCH } from "./touch";
+import { TOUCH } from "./touch";
 import { useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
 import { parsePrice } from "../model/catalog-csv";
@@ -18,7 +18,6 @@ import { Banknote, CreditCard, Pencil, Plus, Search, Smartphone } from "lucide-r
 import { readAccountsAction, saveAccountAction, settleAccountAction } from "../actions/till";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Skeleton, useToast } from "@polaris/ui";
 
-const TOUCH = `min-h-11 ${COARSE_TOUCH}`;
 
 /** A venue's open accounts, reloaded when the till changes anywhere. */
 export function useAccounts(venueId: string) {

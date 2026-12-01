@@ -9,7 +9,7 @@
  * Also the payment and discount dialogs the order panel opens.
  */
 
-import { HINT, TOUCH } from "./touch";
+import { HINT, TOUCH, TOUCH_ROW } from "./touch";
 import { useMoney } from "./menu-screen";
 import { parsePrice } from "../model/catalog-csv";
 import { useHospitalityLive } from "./live-client";
@@ -125,7 +125,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     <Input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} placeholder="0,00" />
                     <span className={cn(HINT, "font-normal")}>{t("till.floatHint")}</span>
                 </label>
-                <Button className={TOUCH} size="lg" data-primary-action disabled={cents === null} onClick={() => cents !== null && unwrap(() => openShiftAction({ venueId: venue.id, float: cents }), t("errors.saveFailed")).then(load).catch(fail)}>
+                <Button className={TOUCH} data-primary-action disabled={cents === null} onClick={() => cents !== null && unwrap(() => openShiftAction({ venueId: venue.id, float: cents }), t("errors.saveFailed")).then(load).catch(fail)}>
                     {t("till.open")}
                 </Button>
             </div>
@@ -265,7 +265,7 @@ function OpenChecks(props: { checks: OpenCheck[]; money: (c: number) => string; 
             <h3 className="text-base font-semibold">{t("till.checksTitle")}</h3>
             {props.checks.length === 0 ? <p className="text-sm text-muted-foreground">{t("till.checksEmpty")}</p> : null}
             {props.checks.map((c, i) => (
-                <div key={c.order.id} className="flex min-h-11 min-w-0 items-center gap-3 border-t border-border/60 pt-3 first-of-type:border-t-0 first-of-type:pt-0">
+                <div key={c.order.id} className={`flex min-h-8 min-w-0 items-center gap-3 border-t border-border/60 pt-3 first-of-type:border-t-0 first-of-type:pt-0 ${TOUCH_ROW}`}>
                     <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate font-medium" title={c.place}>{c.place || t("till.noPlace")}</span>
                         {c.order.paid > 0 ? <span className={cn(settingType.small, "truncate text-muted-foreground tabular-nums")}>{t("till.checkPaid", { paid: props.money(c.order.paid) })}</span> : null}
@@ -558,7 +558,7 @@ export function PayDialog(props: {
                                         aria-pressed={chosen.has(l.id)}
                                         onClick={() => toggle(l.id)}
                                         data-hosp-tap
-                                        className={cn("flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md border border-border px-3 py-2 text-start text-sm", chosen.has(l.id) && "border-primary bg-primary/10")}
+                                        className={cn("flex w-full min-w-0 items-center gap-2 rounded-md border border-border px-3 py-2 text-start text-sm", TOUCH_ROW, chosen.has(l.id) && "border-primary bg-primary/10")}
                                     >
                                         <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
                                         <span className="min-w-0 flex-1 truncate" title={l.name}>{l.name}</span>
@@ -605,7 +605,7 @@ export function PayDialog(props: {
                         <>
                             <div className="grid grid-cols-2 gap-2">
                                 {quickTenders(cashTotal).map((amount) => (
-                                    <Button className={TOUCH} key={amount} size="lg" variant="outline" disabled={pending} onClick={() => pay("cash", amount)}>
+                                    <Button className={TOUCH} key={amount} variant="outline" disabled={pending} onClick={() => pay("cash", amount)}>
                                         <Banknote aria-hidden /> {money(amount)}
                                     </Button>
                                 ))}
@@ -621,11 +621,11 @@ export function PayDialog(props: {
                             ) : null}
                             {typed !== null && typed > cashTotal ? <p className="text-lg font-semibold">{t("pay.change", { amount: money(changeDue(cashTotal, typed)) })}</p> : null}
                             {typed !== null && typed < cashTotal && typed > 0 ? <p className="text-sm text-muted-foreground">{t("pay.short", { amount: money(cashTotal - typed) })}</p> : null}
-                            <Button className={TOUCH} size="lg" data-primary-action disabled={pending} onClick={() => pay("card", 0)}>
+                            <Button className={TOUCH} data-primary-action disabled={pending} onClick={() => pay("card", 0)}>
                                 <CreditCard aria-hidden /> {t("pay.card", { amount: money(total) })}
                             </Button>
                             {offersBizum(props.country) ? (
-                                <Button className={TOUCH} size="lg" variant="outline" disabled={pending} onClick={() => pay("bizum", 0)}>
+                                <Button className={TOUCH} variant="outline" disabled={pending} onClick={() => pay("bizum", 0)}>
                                     <Smartphone aria-hidden /> {t("pay.bizum", { amount: money(total) })}
                                 </Button>
                             ) : null}
@@ -638,7 +638,7 @@ export function PayDialog(props: {
                                             // A tender that gives change takes what was typed as handed over, when it is more than the bill.
                                             const handed = givesChange(method, props.tenders ?? []) && typed !== null && typed > total ? typed : 0;
                                             return (
-                                                <Button className={cn(TOUCH, "min-w-0")} key={x.id} size="lg" variant="outline" disabled={pending} onClick={() => pay(method, handed)}>
+                                                <Button className={cn(TOUCH, "min-w-0")} key={x.id} variant="outline" disabled={pending} onClick={() => pay(method, handed)}>
                                                     <Wallet aria-hidden /> <span className="min-w-0 truncate" title={x.name}>{t("pay.tender", { name: x.name, amount: money(handed || total) })}</span>
                                                 </Button>
                                             );
@@ -778,7 +778,7 @@ function ClosedTill(props: { venueId: string; manager: boolean; onOpened: () => 
                         {t("till.float")}
                         <Input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} placeholder="0,00" />
                     </label>
-                    <Button className={TOUCH} size="lg" data-primary-action disabled={opening || cents === null} onClick={open}>
+                    <Button className={TOUCH} data-primary-action disabled={opening || cents === null} onClick={open}>
                         <Banknote aria-hidden /> {t("pay.openTill")}
                     </Button>
                 </>

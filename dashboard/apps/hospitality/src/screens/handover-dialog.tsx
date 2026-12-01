@@ -97,7 +97,7 @@ export function HandoverDialog(props: {
                             {servers.length === 0 ? <p className="text-sm text-muted-foreground">{t("handover.none")}</p> : null}
                             <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
                                 {servers.map((s) => (
-                                    <Button key={s.key} className={`${TOUCH} justify-between`} variant="outline" size="lg" onClick={() => setFromKey(s.key)}>
+                                    <Button key={s.key} className={`${TOUCH} justify-between`} variant="outline" onClick={() => setFromKey(s.key)}>
                                         <span className="min-w-0 truncate" title={s.name}>{s.name || t("handover.nobody")}</span>
                                         <span className="shrink-0 tabular-nums text-muted-foreground">{t("handover.tables", { count: s.orderIds.length })}</span>
                                     </Button>
@@ -111,12 +111,12 @@ export function HandoverDialog(props: {
                             </p>
                             <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
                                 {targets.map((x) => (
-                                    <Button key={x.key} className={`${TOUCH} justify-start`} variant="outline" size="lg" disabled={pending} onClick={() => give(x)}>
+                                    <Button key={x.key} className={`${TOUCH} justify-start`} variant="outline" disabled={pending} onClick={() => give(x)}>
                                         <UserRoundCheck aria-hidden />
                                         <span className="min-w-0 truncate" title={x.name}>{x.name}</span>
                                     </Button>
                                 ))}
-                                {staff === null ? <Skeleton className="h-12" /> : null}
+                                {staff === null ? <Skeleton className={`h-8 ${TOUCH}`} /> : null}
                             </div>
                             {from ? (
                                 <Button className={TOUCH} variant="ghost" onClick={() => setFromKey(null)}>{t("handover.back")}</Button>

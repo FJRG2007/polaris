@@ -106,7 +106,7 @@ export function LinkScreen() {
                 {failed ? (
                     <div className="flex flex-col items-center gap-3">
                         <p className="text-sm text-danger" role="alert">{t("link.failed")}</p>
-                        <Button className={TOUCH} size="lg" onClick={() => setRound((n) => n + 1)}>
+                        <Button className={TOUCH} onClick={() => setRound((n) => n + 1)}>
                             {t("link.retry")}
                         </Button>
                     </div>
