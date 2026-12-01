@@ -31,6 +31,7 @@ import {
     Skeleton,
     Textarea,
     cn,
+    settingType,
     useToast
 } from "@polaris/ui";
 import {
@@ -53,7 +54,8 @@ import { searchProducts } from "../model/product-search";
 import { Highlight, NoMatch, ProductSearch } from "./product-search";
 import { BulkPriceDialog, DuplicateCompare, ImportDialog, toMenuProducts } from "./catalog-dialogs";
 import { CATEGORY_COLORS } from "../model/schemas";
-import { ALLERGEN_KEYS, type Allergen } from "../model/allergens";
+import type { Allergen } from "../model/allergens";
+import { AllergenIcons, AllergenPicker } from "./allergen-icons";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import type { CategoryView, MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityFormat } from "./format";
@@ -326,9 +328,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                         {p.setMenu ? <span className="truncate rounded bg-muted px-1.5 text-xs font-medium text-muted-foreground">{t("setMenu.badge")}</span> : null}
                                                     </span>
                                                     {p.allergens.length ? (
-                                                        <span className="truncate text-xs text-muted-foreground" title={p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}>
-                                                            {p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}
-                                                        </span>
+                                                        <AllergenIcons allergens={p.allergens} name={(a) => t(`allergens.${a}`)} />
                                                     ) : null}
                                                     <div className="mt-auto flex gap-1 pt-1">
                                                         <Button
@@ -647,24 +647,10 @@ function ProductDialog(props: {
                 <ModifierEditor value={groups} check={groupCheck} onChange={setGroups} />
             )}
             {asSet ? null : <RecipeField productId={p?.id ?? null} price={cents} taxRateBp={taxRateBp} />}
-            <fieldset className={cn("flex flex-col gap-2", asSet && "hidden")}>
-                <legend className="text-sm font-medium">{t("product.allergens")}</legend>
-                <div className="flex flex-wrap gap-1.5">
-                    {ALLERGEN_KEYS.map((a) => {
-                        const on = allergens.includes(a);
-                        return (
-                            <button
-                                key={a}
-                                type="button"
-                                aria-pressed={on}
-                                onClick={() => setAllergens(on ? allergens.filter((x) => x !== a) : [...allergens, a])}
-                                className={cn("min-h-11 rounded-full border px-3 text-sm", on ? "border-primary bg-primary/10" : "bg-background")}
-                            >
-                                {t(`allergens.${a}`)}
-                            </button>
-                        );
-                    })}
-                </div>
+            <fieldset className={cn("flex min-w-0 flex-col gap-2", asSet && "hidden")}>
+                <legend className="mb-1 text-sm font-medium">{t("product.allergens")}</legend>
+                <p className={settingType.hint}>{t("product.allergensHint", { count: allergens.length })}</p>
+                <AllergenPicker value={allergens} onChange={setAllergens} name={(a) => t(`allergens.${a}`)} />
             </fieldset>
         </FormDialog>
     );
@@ -711,7 +697,8 @@ function CategoryDialog(props: { category: CategoryView | null; onClose: () => v
                     <button
                         key={k}
                         type="button"
-                        aria-label={k}
+                        aria-label={t(`category.colors.${k}`)}
+                        title={t(`category.colors.${k}`)}
                         aria-pressed={color === k}
                         onClick={() => setColor(k)}
                         className={cn("size-11 rounded-full ring-offset-2", SWATCH[k], color === k && "ring-2 ring-primary")}

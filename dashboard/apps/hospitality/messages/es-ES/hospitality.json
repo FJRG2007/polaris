@@ -115,7 +115,8 @@
         "sku": "Código",
         "image": "Imagen",
         "allergens": "Alérgenos",
-        "fixedRate": "Fijo {rate}"
+        "fixedRate": "Fijo {rate}",
+        "allergensHint": "{count, plural, =0 {Toca lo que lleva este plato.} one {# alérgeno marcado.} other {# alérgenos marcados.}}"
     },
     "category": {
         "new": "Nueva familia",
@@ -123,7 +124,20 @@
         "name": "Nombre",
         "station": "Se hace en",
         "color": "Color",
-        "image": "Imagen"
+        "image": "Imagen",
+        "colors": {
+            "slate": "Gris",
+            "red": "Rojo",
+            "orange": "Naranja",
+            "amber": "Ámbar",
+            "lime": "Lima",
+            "green": "Verde",
+            "teal": "Verde azulado",
+            "sky": "Celeste",
+            "blue": "Azul",
+            "violet": "Violeta",
+            "pink": "Rosa"
+        }
     },
     "stations": {
         "kitchen": "Cocina",
@@ -2153,8 +2167,9 @@
         "count": "{count, plural, =0 {Ninguna} one {# idioma} other {# idiomas}}",
         "name": "Nombre en {language}",
         "description": "Descripción en {language}",
-        "add": "Añadir idioma",
-        "remove": "Quitar {language}"
+        "add": "Añadir traducción",
+        "remove": "Quitar {language}",
+        "empty": "La carta muestra el texto original en todos los idiomas."
     },
     "stock": {
         "sections": "Secciones de stock",

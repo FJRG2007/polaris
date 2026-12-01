@@ -9,7 +9,7 @@
 
 import type { ReactNode } from "react";
 import { cn } from "@polaris/ui";
-import { ALLERGEN_ICON } from "./allergen-icons";
+import { AllergenBadge } from "./allergen-icons";
 import type { Allergen } from "../model/allergens";
 import { localized, type MenuLanguage } from "../model/menu-translations";
 import type { PublicMenuProduct } from "../model/public-menu";
@@ -46,15 +46,11 @@ export function MenuProductList(props: {
                             {text.description ? <p className="text-sm break-words text-muted-foreground">{text.description}</p> : null}
                             {p.allergens.length > 0 ? (
                                 <ul className="flex min-w-0 flex-wrap gap-1 pt-0.5" aria-label={props.words.allergens}>
-                                    {p.allergens.map((a) => {
-                                        const Icon = ALLERGEN_ICON[a];
-                                        return (
-                                            <li key={a} data-allergen={a} className="flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
-                                                <Icon aria-hidden className="size-3.5 shrink-0" />
-                                                {props.words.allergen(a)}
-                                            </li>
-                                        );
-                                    })}
+                                    {p.allergens.map((a) => (
+                                        <li key={a} className="flex min-w-0">
+                                            <AllergenBadge allergen={a} name={props.words.allergen(a)} />
+                                        </li>
+                                    ))}
                                 </ul>
                             ) : null}
                             {props.action ? <div className="pt-1">{props.action(p)}</div> : null}
