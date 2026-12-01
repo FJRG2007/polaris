@@ -53,6 +53,7 @@ import { callBinding } from "@/lib/chat/e2ee/sealed-chat";
 import * as callRequests from "./call-requests";
 import { callServerUrl } from "./call-address";
 import { holdSeat, keepSeat, leaveSeat, type VoiceState } from "./call-seat";
+import { restoreLeft } from "./call-departures";
 import { NEARBY_SLOTS, nearbyEnabled, scanNearby } from "./call-nearby";
 // What somebody says about their own controls, and why muting has to be said
 // out loud at all rather than read off the publication.
@@ -1532,6 +1533,10 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         forced.current = UNRESTRICTED;
         setModeration(UNRESTRICTED);
         removed.current = false;
+        // Being displaced is about one call too. Left standing, every later
+        // call in this tab skipped giving its seat back on hang-up, and the
+        // reader stayed in that room's roster until the sweep.
+        displaced.current = false;
         setError("");
         setRemote(new Map());
         setScreens(new Map());
@@ -2501,7 +2506,14 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             // phone that just took the call is sitting in, and handing it back
             // struck that phone off the roster mid-call, with a heartbeat that
             // could never revive it and a reload the only way back in.
-            if (!displaced.current) leaveSeat(inCall);
+            // The reader was taken out of this room's lists the moment they
+            // left (`call-departures`); a seat the server did not take back
+            // means they are still in it there, so they are drawn in it again.
+            if (!displaced.current) {
+                void leaveSeat(inCall).then((taken) => {
+                    if (!taken) restoreLeft(inCall);
+                });
+            }
         };
     }, [
         forget,
@@ -4908,6 +4920,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         deafened,
         moderation,
         ended,
+        // Set just before the `ended` it causes, so the render that says the
+        // call is over reads it.
+        displaced: ended && displaced.current,
         saidAt,
         error,
         microphones,

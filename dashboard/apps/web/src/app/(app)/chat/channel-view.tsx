@@ -132,6 +132,7 @@ import type { SharedKind } from "./conversation-info";
 import { useUnlockKeepAlive } from "./lock-keepalive";
 import { placed } from "./ring-back";
 import { fetchLiveCall } from "./chat-polls";
+import { liveWithoutDeparted, useDepartures } from "./call-departures";
 import { usePolarContext } from "@/components/polar/polar-panel";
 import * as polls from "./chat-reads";
 import * as chatCache from "@/lib/chat/offline/chat-cache";
@@ -350,7 +351,15 @@ export function ChannelView({
      *  added - leaves them on it instead of moving the text under their eyes. */
     const readingAt = useRef<ReadingPosition | null>(null);
     const measuring = useRef(false);
-    const [live, setLive] = useState<calls.LiveCall | null>(null);
+    const [heldLive, setLive] = useState<calls.LiveCall | null>(null);
+    // The call as the server last said, without the reader once they hang up
+    // from here: the preview drawn in the call's place must not show them in
+    // it until the leave comes back round - see `call-departures`.
+    const gone = useDepartures();
+    const live = useMemo(
+        () => liveWithoutDeparted(channelId, heldLive, gone),
+        [channelId, heldLive, gone]
+    );
     /**
      * Whether this reader has put the running call away.
      *
