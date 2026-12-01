@@ -73,9 +73,11 @@ export function roundUnits(lines: ReadonlyArray<{ readonly quantity: number }>):
  * `kind` other than plain) is shown and asked for from the waiter.
  */
 export function selfOrderable(product: object): boolean {
-    const { kind, setMenu } = product as { kind?: unknown; setMenu?: unknown };
+    const { kind, setMenu, openPrice } = product as { kind?: unknown; setMenu?: unknown; openPrice?: unknown };
     // A set menu is chosen course by course at the table, with a waiter: not from a phone's basket.
     if (setMenu !== undefined && setMenu !== null) return false;
+    // A product priced at sale has its amount typed at the till.
+    if (openPrice === true) return false;
     return kind === undefined || kind === null || kind === "" || kind === "plain";
 }
 

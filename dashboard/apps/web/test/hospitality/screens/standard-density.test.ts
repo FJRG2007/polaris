@@ -39,6 +39,8 @@ const ALLOWED: ReadonlyArray<{ file: string; line: string; why: string }> = [
     { file: "screens/pin-pad.tsx", line: 'size="lg" className={`text-xl ${TOUCH_TALL}`}', why: "the design system's large size keeps the key out of the page floor for h-8 buttons, so TOUCH_TALL reaches 56 px by hand" },
     { file: "screens/pin-pad.tsx", line: 'size="lg" className={TOUCH_TALL}', why: "as above, the erase key" },
     { file: "screens/staff-gate.tsx", line: 'size="lg" className={TOUCH_TALL}', why: "the PIN pad's submit, as above" },
+    { file: "screens/order-dialogs.tsx", line: 'size="lg" className={`text-xl ${TOUCH_TALL}`}', why: "the open price keypad's keys, built like the PIN pad's" },
+    { file: "screens/order-dialogs.tsx", line: 'size="lg" className={TOUCH_TALL}', why: "the open price keypad's erase key, as above" },
     { file: "screens/clock-screen.tsx", line: 'size="lg"', why: "the punch buttons: 36 px on a desk, PUNCH makes them 64 px by hand" }
 ];
 

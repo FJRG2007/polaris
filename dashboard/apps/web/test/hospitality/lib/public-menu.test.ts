@@ -51,8 +51,9 @@ vi.mock("@polaris/db", () => {
             findMany: vi.fn(async () => [{ id: "c1", name: "Tapas", color: "amber", imageUrl: `/api/hospitality/images?i=${encodeURIComponent(PICTURE)}`, translations: null }])
         },
         hospitalityProduct: {
-            findMany: vi.fn(async ({ where }: { where: { areaId: null } }) => {
-                expect(where).toEqual({ areaId: null });
+            findMany: vi.fn(async ({ where }: { where: { areaId: null; openPrice: false } }) => {
+                // The shared menu only, and never a product priced at sale: it has no price to show a guest.
+                expect(where).toEqual({ areaId: null, openPrice: false });
                 return [
                     { id: "p1", categoryId: "c1", areaId: null, name: "Bravas", description: "", price: 550, imageUrl: null, allergens: ["eggs"], available: true, schedule: null, translations: { en: { name: "Spicy potatoes" } } },
                     { id: "p2", categoryId: "c1", areaId: null, name: "Pulpo", description: "", price: 1450, imageUrl: null, allergens: [], available: true, schedule: null, translations: null }
