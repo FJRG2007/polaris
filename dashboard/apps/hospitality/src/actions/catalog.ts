@@ -15,6 +15,7 @@ import {
     availabilityInput,
     bulkPriceApplyInput,
     bulkPriceInput,
+    categoryDeleteInput,
     categoryInput,
     idInput,
     COUNTRY,
@@ -52,9 +53,9 @@ export async function saveCategoryAction(raw: unknown): Promise<Outcome<{ id: st
 }
 
 export async function deleteCategoryAction(raw: unknown): Promise<Outcome<object>> {
-    const input = idInput.safeParse(raw);
+    const input = categoryDeleteInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await catalog.deleteCategory(input.data.id, user.id), {}));
+    return outcome("hospitality.manage", async (user) => (await catalog.deleteCategory(input.data.id, user.id, input.data.withProducts), {}));
 }
 
 export async function saveProductAction(raw: unknown): Promise<Outcome<{ id: string }>> {

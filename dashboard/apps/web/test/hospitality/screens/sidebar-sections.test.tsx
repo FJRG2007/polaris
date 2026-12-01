@@ -5,6 +5,10 @@
  * are: declared once in `APP_SECTIONS.hospitality` (icons, labels in en-US and
  * es-ES, the manager gate), served one route each by the page, and the page
  * draws no second list of them.
+ *
+ * BUG-0202: the venue's settings are a screen of their own in that rail,
+ * Settings, a manager's like the register (the save they make needs
+ * `hospitality.manage`), instead of only a dialog under the Menu's "...".
  */
 
 import fs from "node:fs";
@@ -48,6 +52,7 @@ vi.mock("@polaris-app/hospitality/src/screens/reports-screen", () => ({ ReportsS
 vi.mock("@polaris-app/hospitality/src/screens/clock-screen", () => ({ ClockScreen: stub("clock") }));
 vi.mock("@polaris-app/hospitality/src/screens/stock-screen", () => ({ StockScreen: stub("stock") }));
 vi.mock("@polaris-app/hospitality/src/screens/customers-screen", () => ({ CustomersScreen: stub("customers") }));
+vi.mock("@polaris-app/hospitality/src/screens/settings-screen", () => ({ SettingsScreen: stub("settings") }));
 
 const { APP_SECTIONS } = await import("@/lib/apps");
 const { HOSPITALITY_SCREENS, hospitalityHref } = await import("@polaris-app/hospitality/src/screens/sections");
@@ -67,10 +72,10 @@ const page = (path: string[]) => HospitalityPage({ params: Promise.resolve<Recor
 describe("Hospitality's screens in Polaris' rail (BUG-0190)", () => {
     const rail = APP_SECTIONS.hospitality ?? [];
 
-    it("declares all fourteen screens once, in the order the page serves them", () => {
-        expect(rail).toHaveLength(14);
+    it("declares all fifteen screens once, in the order the page serves them", () => {
+        expect(rail).toHaveLength(15);
         expect(rail.map((section) => section.href)).toEqual(HOSPITALITY_SCREENS.map(hospitalityHref));
-        expect(new Set(rail.map((section) => section.href)).size).toBe(14);
+        expect(new Set(rail.map((section) => section.href)).size).toBe(15);
         for (const section of rail) {
             expect(section.icon).toBeTruthy();
             expect(section.hidden).toBeFalsy();
@@ -84,6 +89,7 @@ describe("Hospitality's screens in Polaris' rail (BUG-0190)", () => {
         }
         expect(esNav.labels.Register).toBe("Caja");
         expect(esNav.labels["Customer screen"]).toBe("Pantalla cliente");
+        expect(esNav.labels.Settings).toBe("Ajustes");
     });
 
     it("keeps the manager-only screens behind hospitality.manage, and only those", () => {
@@ -94,7 +100,8 @@ describe("Hospitality's screens in Polaris' rail (BUG-0190)", () => {
             "/hospitality/reports",
             "/hospitality/stock",
             "/hospitality/customers",
-            "/hospitality/devices"
+            "/hospitality/devices",
+            "/hospitality/settings"
         ]);
         expect(rail.every((section) => !section.needs || section.needs === "hospitality.manage")).toBe(true);
     });

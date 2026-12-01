@@ -2302,7 +2302,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
     ],
     /**
      * Hospitality's screens, one route each under `/hospitality`. The register,
-     * the reports, the stock, the customers and the devices are a manager's
+     * the reports, the stock, the customers, the devices and the settings are a manager's
      * (`hospitality.manage`): a waiter is not offered them, and the page answers
      * them with a 404 for the same reason. The routes the page serves are
      * `HOSPITALITY_SCREENS` in the app's `screens/sections.ts`, and a test holds
@@ -2322,7 +2322,8 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
         { label: "Stock", href: "/hospitality/stock", icon: Boxes, keywords: ["inventory", "recipes", "counts", "purchasing"], needs: "hospitality.manage" }, // i18n-ignore
         { label: "Customers", href: "/hospitality/customers", icon: Users, keywords: ["regulars", "loyalty", "points"], needs: "hospitality.manage" }, // i18n-ignore
         { label: "Menu", href: "/hospitality/menu", icon: BookOpen, keywords: ["products", "prices", "allergens", "rooms"] }, // i18n-ignore
-        { label: "Devices", href: "/hospitality/devices", icon: TabletSmartphone, keywords: ["link a device", "tablets", "screens"], needs: "hospitality.manage" } // i18n-ignore
+        { label: "Devices", href: "/hospitality/devices", icon: TabletSmartphone, keywords: ["link a device", "tablets", "screens"], needs: "hospitality.manage" }, // i18n-ignore
+        { label: "Settings", href: "/hospitality/settings", icon: SlidersHorizontal, keywords: ["venue", "name", "taxes", "ticket", "footer", "payments"], needs: "hospitality.manage" } // i18n-ignore
     ],
     automations: [
         {

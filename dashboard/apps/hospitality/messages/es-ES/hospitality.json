@@ -17,7 +17,7 @@
     },
     "venue": {
         "pick": "Local",
-        "settings": "Impuestos y moneda",
+        "settings": "Ajustes del local",
         "country": "País",
         "currency": "Moneda",
         "otherCountry": "Otro país",
@@ -66,7 +66,15 @@
         },
         "freeAfterPaying": "Liberar mesa al pagar",
         "freeOn": "Una mesa pagada queda libre al momento.",
-        "freeOff": "Una mesa pagada espera a que alguien la limpie."
+        "freeOff": "Una mesa pagada espera a que alguien la limpie.",
+        "ticket": "Nombre y ticket",
+        "name": "Nombre",
+        "nameHint": "Sale arriba en cada ticket.",
+        "footer": "Pie del ticket",
+        "footerHint": "Sale al pie de cada ticket, hasta {lines} líneas.",
+        "footerTooLong": "Demasiado largo: hasta {lines} líneas y {max} caracteres.",
+        "footerPlaceholder": "¡Gracias por su visita!",
+        "saved": "Ajustes guardados"
     },
     "menu": {
         "title": "Carta",
@@ -92,7 +100,8 @@
         "exportExcel": "Exportar a Excel (.xlsx)",
         "noCategories": "Empieza por una familia",
         "noCategoriesHint": "Una familia agrupa productos, como Bebidas o Tapas. Después añades sus productos.",
-        "markSoldOut": "Marcar agotado"
+        "markSoldOut": "Marcar agotado",
+        "inSetMenu": "El menú {name} todavía lo ofrece. Quítalo de ahí primero."
     },
     "setup": {
         "title": "Prepara tu local",
@@ -116,7 +125,11 @@
         "image": "Imagen",
         "allergens": "Alérgenos",
         "fixedRate": "Fijo {rate}",
-        "allergensHint": "{count, plural, =0 {Toca lo que lleva este plato.} one {# alérgeno marcado.} other {# alérgenos marcados.}}"
+        "allergensHint": "{count, plural, =0 {Toca lo que lleva este plato.} one {# alérgeno marcado.} other {# alérgenos marcados.}}",
+        "delete": "Borrar producto",
+        "deleteTitle": "¿Borrar {name}?",
+        "deleteHint": "Sale de la carta en todos los equipos. Las cuentas abiertas lo mantienen a su precio.",
+        "deleteFailed": "No se pudo borrar"
     },
     "category": {
         "new": "Nueva familia",
@@ -137,7 +150,12 @@
             "blue": "Azul",
             "violet": "Violeta",
             "pink": "Rosa"
-        }
+        },
+        "delete": "Borrar familia",
+        "deleteTitle": "¿Borrar {name}?",
+        "deleteEmpty": "No tiene productos. Sale de la carta en todos los equipos.",
+        "deleteWith": "{count, plural, one {Su # producto se borra con ella.} other {Sus # productos se borran con ella.}} Las cuentas abiertas mantienen lo que tienen.",
+        "deleteConfirmWith": "{count, plural, one {Borrar con # producto} other {Borrar con # productos}}"
     },
     "stations": {
         "kitchen": "Cocina",
@@ -307,7 +325,8 @@
         "delivery": "Reparto",
         "stock": "Stock",
         "customers": "Clientes",
-        "kiosk": "Quiosco"
+        "kiosk": "Quiosco",
+        "settings": "Ajustes"
     },
     "service": {
         "noFloor": "Aún no hay salón",
@@ -1816,7 +1835,8 @@
         "delivery": "Envía los repartos y mira dónde está cada uno",
         "stock": "Artículos, escandallos, inventarios y pedidos",
         "customers": "Habituales y programa de puntos",
-        "kiosk": "Los clientes piden aquí y pagan en caja"
+        "kiosk": "Los clientes piden aquí y pagan en caja",
+        "settings": "Nombre, impuestos, tickets y cobros"
     },
     "tipPool": {
         "title": "Reparto de propinas",
