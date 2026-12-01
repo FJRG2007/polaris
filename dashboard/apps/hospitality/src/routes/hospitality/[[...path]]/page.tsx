@@ -6,9 +6,10 @@
  * `/hospitality/menu` the menu, `/hospitality/devices` the linked devices, `/hospitality/reports` the
  * owner's sales reports, `/hospitality/clock` the staff time clock (and, for a manager, its month),
  * `/hospitality/stock` the stock, recipes, counts and purchasing, `/hospitality/customers` the customers and
- * their loyalty program. The server hands over the frame and nothing
- * else; the screens read their data in the browser, so the tabs are on screen
- * before any request has left.
+ * their loyalty program. Polaris' own rail and phone drawer list them
+ * (`screens/sections.ts`). The server hands over the frame and nothing else;
+ * the screens read their data in the browser, so the frame is on screen before
+ * any request has left.
  */
 
 import { notFound } from "next/navigation";
@@ -29,29 +30,9 @@ import { ClockScreen } from "../../../screens/clock-screen";
 import { StockScreen } from "../../../screens/stock-screen";
 import { CustomersScreen } from "../../../screens/customers-screen";
 import { TabFrame } from "../../../screens/frame";
+import { hospitalityScreen } from "../../../screens/sections";
 
 export const dynamic = "force-dynamic";
-
-const TABS = [
-    { path: "", key: "tabs.service", hint: "hint.service" },
-    { path: "kitchen", key: "tabs.kitchen", hint: "hint.kitchen" },
-    { path: "pass", key: "tabs.pass", hint: "hint.pass" },
-    { path: "calling", key: "tabs.calling", hint: "hint.calling" },
-    // Its own daily screen: the dispatcher works the board all service long (docs/app-boundaries.md).
-    { path: "delivery", key: "tabs.delivery", hint: "hint.delivery" },
-    { path: "reservations", key: "tabs.reservations", hint: "hint.reservations" },
-    { path: "display", key: "tabs.display", hint: "hint.display" },
-    { path: "till", key: "tabs.till", hint: "hint.till" },
-    { path: "reports", key: "tabs.reports", hint: "hint.reports" },
-    { path: "clock", key: "tabs.clock", hint: "hint.clock" },
-    { path: "stock", key: "tabs.stock", hint: "hint.stock" },
-    { path: "customers", key: "tabs.customers", hint: "hint.customers" },
-    { path: "menu", key: "tabs.menu", hint: "hint.menu" },
-    { path: "devices", key: "tabs.devices", hint: "hint.devices" }
-] as const;
-
-/** Tabs only a manager is offered at all. */
-const MANAGER_ONLY: ReadonlySet<string> = new Set(["till", "reports", "stock", "customers", "devices"]);
 
 export default async function HospitalityPage({ params }: { params: Promise<Record<string, string | string[]>> }) {
     const [user, raw, t] = await Promise.all([
@@ -59,19 +40,14 @@ export default async function HospitalityPage({ params }: { params: Promise<Reco
         params.then((all) => all.path),
         hospitalityT()
     ]);
-    const path = Array.isArray(raw) ? raw : raw ? [raw] : [];
-    const tab = path[0] ?? "";
-    if (path.length > 1 || !TABS.some((x) => x.path === tab)) notFound();
+    const screen = hospitalityScreen(Array.isArray(raw) ? raw : raw ? [raw] : []);
+    if (!screen) notFound();
     const manager = await host.session.sessionCan(user, "hospitality.manage");
-    // The till is a manager's: a waiter is not offered the tab at all.
-    if (MANAGER_ONLY.has(tab) && !manager) notFound();
-    const tabs = TABS.filter((x) => manager || !MANAGER_ONLY.has(x.path)).map((x) => ({
-        href: x.path ? `/hospitality/${x.path}` : "/hospitality",
-        label: t(x.key),
-        current: x.path === tab
-    }));
+    // The register is a manager's: a waiter is not offered it in the rail, and the address answers 404.
+    if (screen.manager && !manager) notFound();
+    const tab = screen.path;
     return (
-        <TabFrame label={t("tabs.label")} tab={tab} tabs={tabs} hint={t(TABS.find((x) => x.path === tab)!.hint)}>
+        <TabFrame title={t(screen.key)} tab={tab} hint={t(screen.hint)}>
             {tab === "menu" ? (
                 <HospitalityScreen manager={manager} />
             ) : tab === "kitchen" ? (
