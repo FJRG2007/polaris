@@ -460,7 +460,8 @@ export class MlsDevice {
             device: this.options.device,
             signatureKey: toText(this.member.signaturePublicKey()),
             e2eeVersion: MLS_E2EE_VERSION,
-            ciphersuite: this.ciphersuite as 0x004f
+            ciphersuite: this.ciphersuite as 0x004f,
+            holdsAccountKey: this.holdsAccountKey
         });
         const held = typeof answer.heldKeyPackages === "number" ? answer.heldKeyPackages : 0;
         if (held >= KEY_PACKAGE_LOW) return;

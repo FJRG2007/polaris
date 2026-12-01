@@ -88,6 +88,30 @@ No data change is needed. After this ships:
 
 No new APK is needed: the app shows the instance's own page.
 
+## The new-device alert
+
+The account was told "A new device can now read your encrypted chats" when the
+phone registered, so the owner took the phone to hold the keys. Registering a
+device gives it nothing to read with: what is sealed to the account opens only
+with the account's chat key, and a new device of a member already in a
+conversation is not added to its group by the others - it joins by its own
+external commit the first time it sends there (`reconcileLeaves` adds missing
+accounts, not missing devices).
+
+Live check at 19:56 UTC: the DM's group is still at epoch 1 (since 11-29
+15:23), the phone `0846c865` has no commit or Welcome in `MlsGroupEvent`, its
+three key packages are unclaimed, and no message was sent in the DM after it
+registered (the last is 19:33:01). A message sent there now would not open on
+the phone either, until it has the chat key or sends in that chat itself.
+
+Changed: `register-device` carries `holdsAccountKey` (optional; older callers
+send none and keep the plain alert). The alert's title says a device joined,
+not that it can read; its body says it opens your messages when it has the key,
+and, when it said it has none, that they will not open there yet, how to get
+the key (QR sign-in from a device that has it, or the recovery code), with the
+link going to the recovery code. Test: `mls-delivery.test.ts`, "the new-device
+alert" (failing before).
+
 ## Verified
 
 - `test/chat/e2ee/mls-delivery.test.ts`: "counts an epoch its author sealed

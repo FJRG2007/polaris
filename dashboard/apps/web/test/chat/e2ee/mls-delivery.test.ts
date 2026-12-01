@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
     keepEditHistory: true,
     editWindowMinutes: null as number | null,
     deviceNotices: [] as string[],
+    keylessNotices: [] as string[],
     limited: false,
     published: [] as { channelId: string; kind: string; actorId: string; audience?: readonly string[]; wanted?: boolean }[]
 }));
@@ -44,7 +45,7 @@ vi.mock("@/lib/chat/live", async (original) => ({
     publishChatChange: (change: (typeof state.published)[number]) => void state.published.push(change)
 }));
 vi.mock("@/lib/notifications/security-events", () => ({
-    notifySealedDeviceAdded: async (userId: string) => void state.deviceNotices.push(userId)
+    notifySealedDeviceAdded: async (userId: string, holdsAccountKey: boolean) => void (holdsAccountKey ? state.deviceNotices : state.keylessNotices).push(userId)
 }));
 // The ordinary send, reduced to the row it writes: what a sealed message adds to it is under test here.
 vi.mock("@/lib/chat/messages", () => ({
@@ -124,6 +125,7 @@ beforeEach(() => {
     state.keepEditHistory = true;
     state.editWindowMinutes = null;
     state.deviceNotices = [];
+    state.keylessNotices = [];
     state.limited = false;
     state.published = [];
 });
@@ -1270,6 +1272,7 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         await delivery.registerDevice(polar, "polar-service-a", new Uint8Array(32), 1);
         await delivery.registerDevice(polar, "polar-service-b", new Uint8Array(32), 1);
         expect(state.deviceNotices).toEqual([ALICE, ALICE]);
+        expect(state.keylessNotices).toEqual([]);
     });
 
     it("an organization only shortens the device limit, and an account gets the strictest of its organizations", async () => {
@@ -1663,5 +1666,16 @@ describe("keys for a member whose account key came late (BUG-0103)", () => {
         expect(await ask({ op: "history-key-gaps" })).toBe(429);
         expect(await ask({ op: "request-history-keys", epochs: ["1"] })).toBe(429);
         expect(state.published).toEqual([]);
+    });
+});
+
+describe("the new-device alert", () => {
+    it("says so when the new device has no chat key, so earlier messages are not promised there (BUG-0232)", async () => {
+        await device(ALICE, "alice-laptop");
+        expect((await call({ op: "register-device", device: "alice-phone-2", signatureKey: blob(7, 32), e2eeVersion: 1, holdsAccountKey: false })).status).toBe(200);
+        expect(state.keylessNotices).toEqual([ALICE]);
+        expect((await call({ op: "register-device", device: "alice-phone-3", signatureKey: blob(7, 32), e2eeVersion: 1, holdsAccountKey: true })).status).toBe(200);
+        expect(state.deviceNotices).toEqual([ALICE]);
+        expect(state.keylessNotices).toEqual([ALICE]);
     });
 });

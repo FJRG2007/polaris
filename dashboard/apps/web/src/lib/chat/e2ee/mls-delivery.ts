@@ -64,8 +64,11 @@ export class MlsDeliveryRefusal extends Error {
  * account's first device says nothing (that is just turning sealed chat on), and
  * neither do the members the server runs, whose device registers on every act.
  * A browser signed out or removed that comes back is new again, and says so.
+ * `holdsAccountKey` is the device's own word on whether it has the account's
+ * chat key (BUG-0232): without it the alert says earlier messages will not open
+ * there yet. It only changes the wording; the alert is raised either way.
  */
-export async function registerDevice(userId: string, device: string, signatureKey: Uint8Array, e2eeVersion: number): Promise<void> {
+export async function registerDevice(userId: string, device: string, signatureKey: Uint8Array, e2eeVersion: number, holdsAccountKey?: boolean): Promise<void> {
     const now = new Date();
     const known = await prisma.mlsDevice.findUnique({ where: { userId_device: { userId, device } }, select: { userId: true } });
     await prisma.mlsDevice.upsert({
@@ -76,7 +79,7 @@ export async function registerDevice(userId: string, device: string, signatureKe
     if (known || SERVICE_ACCOUNT_IDS.includes(userId)) return;
     try {
         const others = await prisma.mlsDevice.count({ where: { userId, device: { not: device } } });
-        if (others > 0) await (await import("@/lib/notifications/security-events")).notifySealedDeviceAdded(userId);
+        if (others > 0) await (await import("@/lib/notifications/security-events")).notifySealedDeviceAdded(userId, holdsAccountKey !== false);
     } catch (caught) {
         // Telling the account is never worth failing the device it is about.
         console.error("polaris: could not raise the new sealed-chat device alert:", caught);

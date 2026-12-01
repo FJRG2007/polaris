@@ -217,17 +217,21 @@ export async function notifyPhoneClaimed(userId: string, phone: string, outcome:
 }
 
 /**
- * Tell an account a new device joined its sealed chats (`registerDevice`): from
- * now on it reads every end-to-end encrypted conversation the account is in. The
- * alert lands on the sessions page, where the device can be removed.
+ * Tell an account a new device joined its sealed chats (`registerDevice`). It
+ * opens what is sealed to the account only with the account's chat key, and a
+ * new device of a member already in a conversation is not added to its group
+ * until it sends there itself (BUG-0232). So a device that said it has no chat
+ * key gets an alert that says its messages will not open yet and leads to the
+ * recovery code; otherwise the alert lands on the sessions page, where the
+ * device can be removed.
  */
-export async function notifySealedDeviceAdded(userId: string): Promise<void> {
+export async function notifySealedDeviceAdded(userId: string, holdsAccountKey = true): Promise<void> {
     const t = await wordsFor(userId, "notices");
     await notify({
         userId,
         event: "account.security",
         title: t("security.chat_device_added"),
-        body: t("security.chat_device_added_body"),
-        href: SESSIONS
+        body: t(holdsAccountKey ? "security.chat_device_added_body" : "security.chat_device_added_no_key_body"),
+        href: holdsAccountKey ? SESSIONS : "/account/security#recovery-kit"
     });
 }
