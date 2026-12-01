@@ -45,6 +45,9 @@ knew.
   `minecraft-world:<install>`: existing protected worlds, their copies and their
   restores are untouched. Game servers' source carries the words that were in
   core (`lib.worldBackup.*` in its `games.json`, en-US and es-ES).
+  The compliance evidence report names a world the same way
+  (`lib/compliance/evidence-readings.ts` asks the registry in the reader's
+  language).
 - Guard: `dashboard/apps/web/test/build/app-ids-automations-hooks.test.ts` fails
   when these surfaces name an installable app outside its allowlist, and when an
   allowlist entry goes stale.
