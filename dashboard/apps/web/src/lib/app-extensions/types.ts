@@ -28,6 +28,10 @@ export interface AppJob {
     readonly everyMs: number;
     readonly leaseMs: number | null;
     readonly run: () => Promise<unknown>;
+    /** See `ScheduledJob.timeoutMs`. */
+    readonly timeoutMs?: number;
+    /** See `ScheduledJob.heavy`. */
+    readonly heavy?: boolean;
 }
 
 /**
