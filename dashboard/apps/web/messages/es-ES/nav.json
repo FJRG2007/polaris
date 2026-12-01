@@ -528,6 +528,17 @@
         "label": "Secciones",
         "home": "Inicio",
         "notifications": "Avisos",
-        "you": "Tú"
+        "you": "Tú",
+        "edit": {
+            "open": "Pestañas",
+            "title": "Pestañas",
+            "automatic": "Elegidas por ti: las que más abres aquí, o Chat y Correo.",
+            "pinned": "Las tuyas, en el orden en que aparecen.",
+            "full": "Las dos están ocupadas. Quita una antes.",
+            "inBar": "En la barra",
+            "moveLeft": "Mover {name} a la izquierda",
+            "reset": "Elegir por mí",
+            "done": "Listo"
+        }
     }
 }

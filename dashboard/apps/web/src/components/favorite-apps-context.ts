@@ -18,6 +18,12 @@ export interface FavoriteApps {
     readonly order: readonly string[];
     /** The app to open on entering Polaris; null for the usual landing. */
     readonly home: string | null;
+    /** The apps pinned to the phone's tab bar, in order; empty when the bar
+     *  chooses for itself. */
+    readonly phoneTabs: readonly string[];
+    /** Pin these apps to the phone's tab bar, in this order; empty hands the
+     *  choice back to the bar. */
+    readonly setPhoneTabs: (ids: readonly string[]) => void;
     /** Make an app a favorite, or stop it being one. */
     readonly toggleFavorite: (id: string) => void;
     /** Choose the app to open on entering Polaris, or none. */
@@ -42,6 +48,8 @@ const NONE: FavoriteApps = {
     favorites: [],
     order: [],
     home: null,
+    phoneTabs: [],
+    setPhoneTabs: () => undefined,
     toggleFavorite: () => undefined,
     setHome: () => undefined,
     arrangeApps: () => undefined,

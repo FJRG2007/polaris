@@ -100,7 +100,8 @@ describe("the favorites store", () => {
         expect(save).toHaveBeenCalledWith({
             favorites: ["mail", "chat"],
             order: ["chat", "mail", "drive"],
-            home: null
+            home: null,
+            phoneTabs: []
         });
         await act(async () => answer({}));
         expect(store.order()).toBe("chat,mail,drive");
@@ -114,7 +115,8 @@ describe("the favorites store", () => {
         expect(save).toHaveBeenCalledWith({
             favorites: ["admin", "mail"],
             order: ["admin", "chat", "mail"],
-            home: null
+            home: null,
+            phoneTabs: []
         });
     });
 
@@ -126,7 +128,8 @@ describe("the favorites store", () => {
         expect(save).toHaveBeenCalledWith({
             favorites: ["mail"],
             order: ["chat", "mail"],
-            home: null
+            home: null,
+            phoneTabs: []
         });
         await waitFor(() => expect(store.order()).toBe("mail,chat"));
         // Back to exactly what was saved, the old favorite included.
@@ -194,7 +197,8 @@ describe("the favorites store", () => {
         expect(save).toHaveBeenCalledWith({
             favorites: ["mail"],
             order: ["chat", "admin", "mail"],
-            home: null
+            home: null,
+            phoneTabs: []
         });
     });
 
@@ -203,7 +207,7 @@ describe("the favorites store", () => {
         const store = mount(["mail"], undefined, ["chat", "mail"]);
         act(() => store.get().resetOrder());
         expect(store.order()).toBe("");
-        expect(save).toHaveBeenCalledWith({ favorites: ["mail"], order: [], home: null });
+        expect(save).toHaveBeenCalledWith({ favorites: ["mail"], order: [], home: null, phoneTabs: [] });
     });
 });
 
@@ -361,7 +365,8 @@ describe("the app menu", () => {
         expect(save).toHaveBeenCalledWith({
             favorites: [],
             order: ["chat", "drive", "mail"],
-            home: null
+            home: null,
+            phoneTabs: []
         });
         expect(tiles()).toEqual(["chat", "drive", "mail"]);
         await act(async () => fail(new Error("offline")));
@@ -379,10 +384,11 @@ describe("the app menu", () => {
         expect(save).toHaveBeenCalledWith({
             favorites: [],
             order: ["chat", "mail", "drive"],
-            home: null
+            home: null,
+            phoneTabs: []
         });
         await user.click(screen.getByRole("button", { name: "Use automatic order" }));
-        expect(save).toHaveBeenLastCalledWith({ favorites: [], order: [], home: null });
+        expect(save).toHaveBeenLastCalledWith({ favorites: [], order: [], home: null, phoneTabs: [] });
     });
 
     it("draws the options under the grid as icons named by their words", async () => {
