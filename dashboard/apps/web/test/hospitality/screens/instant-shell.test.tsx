@@ -110,11 +110,14 @@ describe("a Hospitality page answers before its data (BUG-0203)", () => {
     });
 
     it("reads no screen data on the server", () => {
-        // What the page may import: the host, its words, and the screens' frame and route table.
+        // What the page may import: the host, its words, the screens' frame and
+        // route table, and the venue's address parsing (no reads of its own).
         const imports = [...pageSource.matchAll(/from "([^"]+)"/g)].map((match) => match[1] ?? "");
         for (const spec of imports) {
             const allowed =
+                spec === "react" ||
                 spec === "next/navigation" ||
+                spec === "../../../model/venue-choice" ||
                 spec === "@polaris/app-host" ||
                 spec === "../../../lib/i18n" ||
                 spec.startsWith("../../../screens/");
