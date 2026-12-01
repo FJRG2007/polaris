@@ -359,7 +359,7 @@
         "deleteRoom": "Delete room",
         "deleteRoomTitle": "Delete {name}?",
         "deleteRoomBody": "{count, plural, =0 {It has no tables.} one {Its # table goes with it.} other {Its # tables go with it.}} Paid checks stay in the reports.",
-        "roomBusy": "{table} still has an open check. Close it or move it to another room first.",
+        "roomBusy": "Table {table} still has an open check. Close it or move it to another room first.",
         "lastRoom": "A venue needs at least one room.",
         "roomGone": "That room is no longer there.",
         "roomsChanged": "The rooms changed on another device. They are up to date now: try again.",
