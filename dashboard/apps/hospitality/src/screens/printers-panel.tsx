@@ -7,7 +7,7 @@
  * needs no Save of the venue dialog around it.
  */
 
-import { HINT, TOUCH } from "./touch";
+import { HINT, TOUCH, TOUCH_ROW } from "./touch";
 import { Plus, Printer, Trash2 } from "lucide-react";
 import { unwrap, useHospitalityT } from "./i18n";
 import type { VenuePrinting } from "../lib/printing";
@@ -127,7 +127,7 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
             {state === null ? <Skeleton className="h-10" /> : null}
             {state?.printers.length === 0 ? <p className="text-sm text-muted-foreground">{t("print.printers.empty")}</p> : null}
             {state?.printers.map((p) => (
-                <div key={p.id} className="flex min-h-11 min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5">
+                <div key={p.id} className={`flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5 ${TOUCH_ROW}`}>
                     <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-sm" title={p.name}>{p.name}</span>
                         <span className="truncate text-xs text-muted-foreground" title={p.address}>

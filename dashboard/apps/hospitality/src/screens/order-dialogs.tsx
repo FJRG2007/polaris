@@ -58,7 +58,7 @@ export function LineDialog(props: {
                                                 key={option.id}
                                                 variant={on ? "primary" : "outline"}
                                                 aria-pressed={on}
-                                                className={`h-auto min-h-11 min-w-0 flex-col items-start py-1.5 ${TOUCH}`}
+                                                className={`h-auto min-w-0 flex-col items-start py-1.5 ${TOUCH}`}
                                                 onClick={() => setIds(toggleModifier(groups, ids, option.id))}
                                             >
                                                 <span className="w-full truncate text-start" title={option.name}>{option.name}</span>
@@ -85,7 +85,7 @@ export function LineDialog(props: {
                         })}
                     </div>
                 </div>
-                <Button className={`mt-4 shrink-0 ${TOUCH}`} size="lg" data-primary-action disabled={!choice.ok} onClick={() => choice.ok && props.onConfirm(ids, note.trim())}>
+                <Button className={`mt-4 shrink-0 ${TOUCH}`} data-primary-action disabled={!choice.ok} onClick={() => choice.ok && props.onConfirm(ids, note.trim())}>
                     <Check aria-hidden /> {t("order.add")}
                 </Button>
             </DialogContent>
@@ -245,7 +245,7 @@ export function MoveDialog(props: {
                     ))}
                     {target && props.busy.has(target) ? <p className="text-sm text-muted-foreground">{t("move.joins", { table: targetName })}</p> : null}
                 </div>
-                <Button className={`mt-4 shrink-0 ${TOUCH}`} size="lg" data-primary-action disabled={!ready} onClick={() => move()}>
+                <Button className={`mt-4 shrink-0 ${TOUCH}`} data-primary-action disabled={!ready} onClick={() => move()}>
                     <ArrowRightLeft aria-hidden /> {t("move.confirm")}
                 </Button>
             </DialogContent>

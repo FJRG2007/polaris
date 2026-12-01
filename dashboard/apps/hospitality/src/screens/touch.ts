@@ -22,14 +22,45 @@ export const TOUCH = [
 ].join(" ");
 
 /**
- * A control that grows with a big screen: on a 1920 px monitor the floor's
- * tables are large, so the switches and buttons around them are too, or the
- * room switcher and the zoom read smaller than a table number.
+ * TOUCH for a row, a field or a wide control: the same floors on the height
+ * only, so the width keeps following the content. Rows of a list and labels
+ * that toggle a switch use it; in the standard view on a desk they keep their
+ * natural height.
  */
-export const WIDE = "2xl:h-12 2xl:px-4 2xl:text-base 2xl:[&_svg]:size-5";
+export const TOUCH_ROW = [
+    "[html[data-hosp-touch=on]_&]:min-h-11",
+    "[@media(any-pointer:coarse)]:[html:not([data-hosp-touch])_&]:min-h-11",
+    "[html[data-hosp-view=basic]_body_&]:min-h-14"
+].join(" ");
+
+/**
+ * The 56 px height for a finger in touch mode as well as in the basic view: a
+ * settings row whose whole width flips its switch, a key of the PIN pad. The
+ * standard view on a desk keeps the natural or design-system height.
+ */
+export const TOUCH_TALL = [
+    "[html[data-hosp-touch=on]_&]:min-h-14",
+    "[@media(any-pointer:coarse)]:[html:not([data-hosp-touch])_&]:min-h-14",
+    "[html[data-hosp-view=basic]_body_&]:min-h-14"
+].join(" ");
+
+/**
+ * A control that grows with a big screen when it is used by hand: on a 1920 px
+ * touch monitor the floor's tables are large, so the switches and buttons
+ * around them are too, or the room switcher and the zoom read smaller than a
+ * table number. Only in touch mode and the basic view: on a desk with a mouse
+ * the standard view keeps Polaris's sizes however wide the monitor is.
+ */
+export const WIDE = [
+    "[html[data-hosp-touch=on]_&]:2xl:h-12 [html[data-hosp-touch=on]_&]:2xl:px-4 [html[data-hosp-touch=on]_&]:2xl:text-base [html[data-hosp-touch=on]_&]:2xl:[&_svg]:size-5",
+    "[html[data-hosp-view=basic]_&]:2xl:h-12 [html[data-hosp-view=basic]_&]:2xl:px-4 [html[data-hosp-view=basic]_&]:2xl:text-base [html[data-hosp-view=basic]_&]:2xl:[&_svg]:size-5"
+].join(" ");
 
 /** WIDE for a square icon button. */
-export const WIDE_ICON = "2xl:size-12 2xl:[&_svg]:size-5";
+export const WIDE_ICON = [
+    "[html[data-hosp-touch=on]_&]:2xl:size-12 [html[data-hosp-touch=on]_&]:2xl:[&_svg]:size-5",
+    "[html[data-hosp-view=basic]_&]:2xl:size-12 [html[data-hosp-view=basic]_&]:2xl:[&_svg]:size-5"
+].join(" ");
 
 /**
  * The same floors for what TOUCH cannot reach: the design system's fields

@@ -7,7 +7,7 @@
  * from the menu with a searched list, each with an optional supplement.
  */
 
-import { TOUCH } from "./touch";
+import { TOUCH, TOUCH_ROW } from "./touch";
 import { useHospitalityT } from "./i18n";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { Button, Checkbox, Input, Select, cn } from "@polaris/ui";
@@ -91,7 +91,6 @@ function CourseCard(props: {
                 <label className="flex w-40 min-w-0 flex-col gap-1 text-sm">
                     <span className="font-medium">{t("setMenu.firesAs")}</span>
                     <Select
-                        className="h-11"
                         aria-label={t("setMenu.firesAs")}
                         value={String(Math.min(c.course, 3))}
                         onValueChange={(v) => props.onChange({ ...c, course: Number(v) })}
@@ -108,7 +107,7 @@ function CourseCard(props: {
                         <Plus aria-hidden />
                     </Button>
                 </div>
-                <label className="flex min-h-11 items-center gap-2 text-sm">
+                <label className={`flex min-h-8 items-center gap-2 text-sm ${TOUCH_ROW}`}>
                     <Checkbox checked={!c.required} onChange={(e) => props.onChange({ ...c, required: !e.target.checked })} />
                     {t("setMenu.optional")}
                 </label>
@@ -151,7 +150,6 @@ function CourseCard(props: {
             {props.check.course === "options" ? <p className="text-sm text-destructive">{t("setMenu.problems.options")}</p> : null}
             {/* The whole menu can be thousands of products: a searched list, never a row of buttons. */}
             <Select
-                className="h-11"
                 aria-label={t("setMenu.addDish")}
                 placeholder={t("setMenu.addDish")}
                 value=""

@@ -14,6 +14,7 @@
 import { Bean, Check, Droplet, Egg, Fish, Flower2, LeafyGreen, Milk, Nut, Shell, Snail, Sprout, TreeDeciduous, Wheat, Wine, type LucideIcon } from "lucide-react";
 import { cn } from "@polaris/ui";
 import { ALLERGEN_KEYS, type Allergen } from "../model/allergens";
+import { TOUCH } from "./touch";
 
 export const ALLERGEN_ICON: Readonly<Record<Allergen, LucideIcon>> = {
     gluten: Wheat,
@@ -194,7 +195,8 @@ export function AllergenPicker(props: { value: readonly Allergen[]; onChange: (n
                         aria-pressed={on}
                         onClick={() => props.onChange(on ? props.value.filter((x) => x !== a) : ALLERGEN_KEYS.filter((k) => k === a || props.value.includes(k)))}
                         className={cn(
-                            "flex min-h-11 min-w-0 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            "flex min-h-8 min-w-0 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            TOUCH,
                             on ? cn(tone.chip, tone.chosen, "font-medium") : "border-border bg-background text-foreground hover:bg-muted"
                         )}
                     >
