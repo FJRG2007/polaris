@@ -63,7 +63,8 @@ export const payInput = z.object({
                 .object({
                     id,
                     method: anyMethod,
-                    amount: cents.min(1),
+                    /** 0 only to close a check with nothing left to pay (all of it given away): no tip, change, items or tab. */
+                    amount: cents,
                     tip: cents.default(0),
                     /** Cash (or a tender that gives change) handed over; 0 for card. Never less than what it pays. */
                     tendered: cents.default(0),
@@ -75,6 +76,7 @@ export const payInput = z.object({
                 .refine((p) => p.tendered === 0 || (p.method === "cash" || p.method.startsWith("tender:")) && p.tendered >= p.amount + p.tip, { path: ["tendered"] })
                 .refine((p) => (p.method === "account") === (p.accountId !== null), { path: ["accountId"] })
                 .refine((p) => p.method !== "account" || (p.tip === 0 && p.tendered === 0), { path: ["tip"] })
+                .refine((p) => p.amount > 0 || (p.tip === 0 && p.tendered === 0 && p.lineIds.length === 0 && p.method !== "account"), { path: ["amount"] })
         )
         .min(1)
         .max(20)
