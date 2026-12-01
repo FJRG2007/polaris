@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { iconLinks } from "@/lib/mailbox/site-icon";
+import { iconLinks } from "@/lib/site-logo/declared-icons";
 
 /** npm's own head, trimmed to the elements that matter and with its addresses
  *  kept: the logo is on a host that has nothing to do with the sending domain,

@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { coversWhole, markColor, plateFor } from "@/lib/mailbox/mark-plate";
+import { coversWhole, markColor, plateFor } from "@/lib/site-logo/mark-plate";
 import { INK_DARK, INK_LIGHT, contrastRatio } from "@polaris/core";
 
 /** An image of one color at one opacity, as the browser hands the pixels over. */

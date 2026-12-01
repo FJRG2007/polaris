@@ -481,6 +481,11 @@ export type Request =
      */
     | { readonly kind: "changePassword"; readonly id: string; readonly password: string }
     /**
+     * A site's logo for the popup's list, asked of Polaris by the worker with the
+     * account key, since the popup has no credential to send with an image.
+     */
+    | { readonly kind: "siteLogo"; readonly host: string }
+    /**
      * Put another account in front, out of the ones already signed in here.
      *
      * The id names it; nothing else crosses. What the worker does with it is a
@@ -627,6 +632,8 @@ export type Reply =
       }
     | { readonly ok: true; readonly items: readonly ItemSummary[] }
     | { readonly ok: true; readonly value: string }
+    /** A site's logo as a `data:` URL, or null to draw letters. */
+    | { readonly ok: true; readonly logo: string | null }
     /** The site in front of somebody, and whether they have shut this out of it. */
     | { readonly ok: true; readonly host: string | null; readonly blocked: boolean }
     /** Six digits and the seconds before they turn over. */
