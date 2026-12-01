@@ -460,6 +460,7 @@
     "till": {
         "openTitle": "Open the register",
         "float": "Float",
+        "floatHint": "Cash left in the drawer to give change. Leave it empty if there is none.",
         "open": "Open register",
         "openSince": "Register opened by {name}",
         "moveTitle": "Cash in or out",

@@ -120,7 +120,11 @@ export function TillScreen({ manager }: { manager: boolean }) {
         return (
             <div className="mx-auto flex w-full max-w-md flex-col gap-4 p-4 sm:p-6">
                 <h2 className="text-xl font-semibold">{t("till.openTitle")}</h2>
-                <Input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} placeholder="0,00" aria-label={t("till.float")} />
+                <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
+                    {t("till.float")}
+                    <Input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} placeholder="0,00" />
+                    <span className={cn(HINT, "font-normal")}>{t("till.floatHint")}</span>
+                </label>
                 <Button className={TOUCH} size="lg" data-primary-action disabled={cents === null} onClick={() => cents !== null && unwrap(() => openShiftAction({ venueId: venue.id, float: cents }), t("errors.saveFailed")).then(load).catch(fail)}>
                     {t("till.open")}
                 </Button>
