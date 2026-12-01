@@ -74,7 +74,7 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
                 // The first printer added becomes the till's: a bar with one printer needs no second step.
                 if (!id && state && state.printers.length === 0 && !state.till) choose(saved.id);
                 load();
-                toast.show({ title: t("print.printers.savedTest"), actions: [{ label: t("print.test.short"), icon: <Printer aria-hidden />, run: () => test(saved.id) }] });
+                toast.show({ title: t("print.printers.savedTest"), actions: [{ label: t("print.test.short"), icon: <Printer aria-hidden />, run: async () => (test(saved.id), null) }] });
             })
             .catch(fail)
             .finally(() => setPending(false));
