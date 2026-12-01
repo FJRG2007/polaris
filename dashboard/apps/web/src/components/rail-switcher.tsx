@@ -218,7 +218,7 @@ function Switcher({ config, sheet = false }: { config: AppRailSwitcher; sheet?: 
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" collisionPadding={8} className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-56 max-w-[calc(100vw-2rem)]">
                 {items.length >= SEARCH_FROM ? <MenuSearch value={query} onChange={setQuery} placeholder={label(config.searchLabel)} /> : null}
-                <div className="max-h-[min(20rem,50dvh)] overflow-y-auto">
+                <div className="max-h-[min(20rem,50dvh)] overflow-y-auto overscroll-contain">
                     {shown.map((item) => (
                         <DropdownMenuItem key={item.id} asChild onSelect={() => writeRemembered(remember, item.id)}>
                             <Link
