@@ -99,7 +99,8 @@
         "noCategories": "Start with a category",
         "noCategoriesHint": "A category groups products, like Drinks or Tapas. Then you add its products.",
         "markSoldOut": "Mark sold out",
-        "inSetMenu": "The set menu {name} still offers it. Take it out there first."
+        "inSetMenu": "The set menu {name} still offers it. Take it out there first.",
+        "productGone": "That product is no longer on the menu."
     },
     "setup": {
         "title": "Set up your venue",
@@ -127,7 +128,14 @@
         "delete": "Delete product",
         "deleteTitle": "Delete {name}?",
         "deleteHint": "It leaves the menu on every device. Open checks keep it at their price.",
-        "deleteFailed": "Could not delete"
+        "deleteFailed": "Could not delete",
+        "duplicate": "Duplicate",
+        "duplicateSaveFirst": "Save your changes first",
+        "copyName": "{name} (copy)",
+        "duplicated": "Copy of {name} made",
+        "openPrice": "Price set at sale",
+        "openPriceHint": "The register asks the amount each time, like a Misc item.",
+        "openPriceShort": "Price at sale"
     },
     "category": {
         "new": "New category",
@@ -458,7 +466,10 @@
         "showMenu": "Menu",
         "taxes": "Tax amount",
         "check": "Check",
-        "due": "Amount due"
+        "due": "Amount due",
+        "openPriceAsk": "Type the amount",
+        "openPriceAmount": "Amount",
+        "openPriceChange": "Change the amount of {name}"
     },
     "orders": {
         "tableGone": "That table is no longer on the floor.",
@@ -480,7 +491,8 @@
         "removeSentHint": "The kitchen already has it. A manager approves taking it off.",
         "soldOutNamed": "{name} is sold out. Take it off and send again.",
         "unavailableNamed": "{name} is not sold here right now. Take it off and send again.",
-        "pricesChange": "Prices differ at that table. Review the change and move again."
+        "pricesChange": "Prices differ at that table. Review the change and move again.",
+        "openPriceNeeded": "{name} needs an amount. Take it off and add it again."
     },
     "kitchen": {
         "station": "Station",
@@ -1585,7 +1597,12 @@
         "off": "This venue does not ask who is serving.",
         "gone": "That person is no longer on the staff.",
         "noPin": "{name} has no PIN yet. A manager can add one in Taxes and currency.",
-        "wrongPin": "That PIN is not right. Try again."
+        "wrongPin": "That PIN is not right. Try again.",
+        "edit": "Edit {name}",
+        "editTitle": "Change {name}",
+        "newPin": "New PIN",
+        "pinKept": "Unchanged",
+        "clearPin": "Remove their PIN"
     },
     "reports": {
         "title": "Sales reports",
@@ -2784,5 +2801,17 @@
         "export": "Export",
         "xlsx": "Excel (.xlsx)",
         "csv": "CSV (.csv)"
+    },
+    "arrange": {
+        "open": "Arrange menu",
+        "title": "Arrange menu",
+        "which": "What to arrange",
+        "categories": "Categories",
+        "productsOf": "Products in {name}",
+        "bestFirst": "Best sellers first on the order screen",
+        "bestFirstHint": "Off keeps this order there too.",
+        "empty": "No products in this category yet.",
+        "up": "Move {name} up",
+        "down": "Move {name} down"
     }
 }

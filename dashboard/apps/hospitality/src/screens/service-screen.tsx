@@ -20,7 +20,7 @@ import { GuestRequests, waitingTables } from "./guest-requests";
 import type { GuestQueue } from "../lib/self-order";
 import { useMoney } from "./menu-screen";
 import { DiscountDialog, PayDialog } from "./till-screen";
-import { LineDialog, MoveDialog } from "./order-dialogs";
+import { LineDialog, MoveDialog, OpenPriceDialog } from "./order-dialogs";
 import { SetMenuDialog, dishFrom } from "./set-menu-picker";
 import { ApprovalDialog } from "./approval-dialog";
 import { HandoverDialog } from "./handover-dialog";
@@ -352,6 +352,8 @@ interface Draft {
     note: string;
     /** The dishes chosen when the product is a set menu. */
     set: SetPick[];
+    /** The amount typed at the till for a product priced at sale. */
+    price?: number;
 }
 
 /**
@@ -415,7 +417,7 @@ function OrderPanel(props: {
     /** The area this table sells at; null for the venue's own prices (and every takeaway). */
     const area = props.takeaway ? null : areaOfRoom(props.rooms, props.areas, props.table.roomId);
     const modifiersOf = (d: Draft) => draftModifiers(d, props.menu.products);
-    const priceOf = (d: Draft) => draftPrice(d.product, area, d.quantity, modifiersOf(d));
+    const priceOf = (d: Draft) => draftPrice(d.product, area, d.quantity, modifiersOf(d), d.price);
     const isDelivery = Boolean(props.delivery) || props.order?.channel === "delivery";
     const channel = isDelivery ? "delivery" : props.takeaway ? "takeaway" : "dineIn";
     const zone = venueZone(venue ?? {});
@@ -470,17 +472,23 @@ function OrderPanel(props: {
             });
     };
     const [cleaning, setCleaning] = useState(false);
-    /** The product whose options are being picked, and the draft it edits (null: a new one). */
-    const [picking, setPicking] = useState<{ product: ProductView; draft: Draft | null } | null>(null);
+    /** The product whose options are being picked, the draft it edits (null: a new one), and the amount typed for one priced at sale. */
+    const [picking, setPicking] = useState<{ product: ProductView; draft: Draft | null; price?: number } | null>(null);
+    /** A product priced at sale whose amount is being typed, and the draft it changes (null: a new one). */
+    const [typing, setTyping] = useState<{ product: ProductView; draft: Draft | null } | null>(null);
     /** The set menu whose dishes are being chosen, and the draft it edits (null: a new one). */
     const [choosing, setChoosing] = useState<{ product: ProductView & { readonly setMenu: SetMenu }; draft: Draft | null } | null>(null);
     const [query, setQuery] = useState("");
     const searching = query.trim() !== "";
     const categoryName = (id: string) => props.menu.categories.find((c) => c.id === id)?.name ?? "";
-    // A search looks through the whole menu, best match first; otherwise the chosen category, best sellers first.
+    // A search looks through the whole menu, best match first; otherwise the chosen category,
+    // in the order a manager gave it, or best sellers first when nobody did.
+    const inCategory = props.menu.products.filter((p) => p.categoryId === category);
     const products = searching
         ? searchProducts(props.menu.products, query, categoryName)
-        : mostSoldFirst(props.menu.products.filter((p) => p.categoryId === category));
+        : props.menu.categories.find((c) => c.id === category)?.handOrdered
+          ? inCategory
+          : mostSoldFirst(inCategory);
     const sent = props.order?.lines.filter((l) => l.status !== "void") ?? [];
     /** The check as it reads: a set menu's dishes sit under its line, not as lines of their own. */
     const shown = sent.filter((l) => !l.setOf || l.remakeOf);
@@ -550,7 +558,7 @@ function OrderPanel(props: {
     // A product taken off the menu since: the server refuses that round, and says so then.
     const queuedDrafts = offline.lines.flatMap((l): Draft[] => {
         const product = props.menu.products.find((p) => p.id === l.productId);
-        return product ? [{ id: l.id, product, quantity: l.quantity, course: l.course, seat: l.seat, modifierIds: l.modifierIds, note: l.note, set: l.set }] : [];
+        return product ? [{ id: l.id, product, quantity: l.quantity, course: l.course, seat: l.seat, modifierIds: l.modifierIds, note: l.note, set: l.set, ...(l.price !== undefined ? { price: l.price } : {}) }] : [];
     });
     const preview = orderTotals([
         ...sent,
@@ -568,6 +576,8 @@ function OrderPanel(props: {
     const add = (product: ProductView) => {
         if (!product.available || !onSale(product)) return;
         if (isSetMenu(product)) return setChoosing({ product, draft: null });
+        // "Varios": the amount first, on the keypad; each one is a line of its own.
+        if (product.openPrice) return setTyping({ product, draft: null });
         if (product.modifiers.length > 0) return setPicking({ product, draft: null });
         setDrafts((all) => {
             const same = all.find((d) => d.product.id === product.id && d.course === course && d.seat === seat && d.modifierIds.length === 0 && !d.note);
@@ -621,7 +631,7 @@ function OrderPanel(props: {
                     ? [{
                           id: `add:${drafts[0]?.id ?? orderId}`,
                           kind: "add",
-                          payload: { orderId, lines: drafts.map((d) => ({ id: d.id, productId: d.product.id, quantity: d.quantity, course: d.course, seat: d.seat, modifierIds: d.modifierIds, note: d.note, set: d.set })) }
+                          payload: { orderId, lines: drafts.map((d) => ({ id: d.id, productId: d.product.id, quantity: d.quantity, course: d.course, seat: d.seat, modifierIds: d.modifierIds, note: d.note, set: d.set, ...(d.price !== undefined ? { price: d.price } : {}) })) }
                       }]
                     : []),
                 // Later courses wait on the check for "Fire next" (model/courses).
@@ -922,7 +932,7 @@ function OrderPanel(props: {
                             <span className="line-clamp-2 w-full whitespace-normal break-words font-medium leading-snug" title={p.name}>
                                 <Highlight text={p.name} query={query} />
                             </span>
-                            <span className={cn("tabular-nums", selling ? "font-semibold text-foreground" : "text-muted-foreground")}>{!p.available ? t("menu.soldOut") : !selling ? t("schedule.notNow") : money(area?.prices[p.id] ?? p.price)}</span>
+                            <span className={cn("tabular-nums", selling ? "font-semibold text-foreground" : "text-muted-foreground")}>{!p.available ? t("menu.soldOut") : !selling ? t("schedule.notNow") : p.openPrice ? t("product.openPriceShort") : money(area?.prices[p.id] ?? p.price)}</span>
                             <ClashMark clash={allergenClash(p.allergens, allergies)} />
                         </span>
                     </button>
@@ -1012,7 +1022,14 @@ function OrderPanel(props: {
                         {soldOut.has(d.product.id) || d.set.some((pick) => soldOut.has(pick.productId)) ? <span className="shrink-0 rounded bg-destructive/10 px-1.5 text-xs font-semibold text-destructive">{t("menu.soldOut")}</span> : null}
                         {d.seat > 0 ? <span className="shrink-0 text-xs">{t("seats.short", { seat: d.seat })}</span> : null}
                         {d.product.setMenu ? null : <span className="shrink-0 text-xs">{t(`order.courses.${courseKey(d.course)}`)}</span>}
-                        <span className="w-20 shrink-0 text-end tabular-nums">{money(lineTotal({ ...priceOf(d), quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: modifiersOf(d) }))}</span>
+                        {d.product.openPrice ? (
+                            // The amount typed can be changed until it is sent.
+                            <Button variant="ghost" size="sm" className={cn("w-20 shrink-0 justify-end px-1 tabular-nums", TOUCH)} aria-label={t("order.openPriceChange", { name: d.product.name })} onClick={() => setTyping({ product: d.product, draft: d })}>
+                                {money(lineTotal({ ...priceOf(d), quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: modifiersOf(d) }))}
+                            </Button>
+                        ) : (
+                            <span className="w-20 shrink-0 text-end tabular-nums">{money(lineTotal({ ...priceOf(d), quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: modifiersOf(d) }))}</span>
+                        )}
                     </div>
                 ))}
                 {queuedDrafts.map((d) => (
@@ -1324,12 +1341,29 @@ function OrderPanel(props: {
                     onClose={() => setPicking(null)}
                     onConfirm={(modifierIds, note) => {
                         const editing = picking.draft;
+                        const typed = picking.price;
                         setDrafts((all) =>
                             editing
                                 ? all.map((d) => (d.id === editing.id ? { ...d, modifierIds, note } : d))
-                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: 1, course, seat, modifierIds, note, set: [] }]
+                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: 1, course, seat, modifierIds, note, set: [], ...(typed !== undefined ? { price: typed } : {}) }]
                         );
                         setPicking(null);
+                    }}
+                />
+            ) : null}
+            {typing ? (
+                <OpenPriceDialog
+                    product={typing.product}
+                    price={typing.draft?.price}
+                    money={money}
+                    onClose={() => setTyping(null)}
+                    onConfirm={(price) => {
+                        const { product, draft } = typing;
+                        setTyping(null);
+                        if (draft) return setDrafts((all) => all.map((d) => (d.id === draft.id ? { ...d, price } : d)));
+                        // Its options next, when it has any; otherwise straight onto the round.
+                        if (product.modifiers.length > 0) return setPicking({ product, draft: null, price });
+                        setDrafts((all) => [...all, { id: crypto.randomUUID(), product, quantity: 1, course, seat, modifierIds: [], note: "", set: [], price }]);
                     }}
                 />
             ) : null}

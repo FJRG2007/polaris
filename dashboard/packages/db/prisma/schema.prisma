@@ -20404,6 +20404,9 @@ model HospitalityCategory {
     // Where its products are made: "kitchen", "bar" or any station name.
     station   String   @default("kitchen")
     position  Float    @default(0)
+    // True once a manager put its products in an order of their own: the order
+    // screen then keeps that order instead of putting the best sellers first.
+    handOrdered Boolean @default(false)
     createdAt DateTime @default(now())
 
     products HospitalityProduct[]
@@ -20442,6 +20445,9 @@ model HospitalityProduct {
     // A set menu ("menú del día"): its courses and the dishes each one offers, with
     // any supplement (model/set-menus); null for an ordinary product.
     setMenu     Json?
+    // "Price set at sale" ("Varios"): the till asks the amount each time it is
+    // added; the stored price is not used.
+    openPrice   Boolean  @default(false)
     position    Float    @default(0)
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt

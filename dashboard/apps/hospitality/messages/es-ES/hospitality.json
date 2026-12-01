@@ -99,7 +99,8 @@
         "noCategories": "Empieza por una familia",
         "noCategoriesHint": "Una familia agrupa productos, como Bebidas o Tapas. Después añades sus productos.",
         "markSoldOut": "Marcar agotado",
-        "inSetMenu": "El menú {name} todavía lo ofrece. Quítalo de ahí primero."
+        "inSetMenu": "El menú {name} todavía lo ofrece. Quítalo de ahí primero.",
+        "productGone": "Ese producto ya no está en la carta."
     },
     "setup": {
         "title": "Prepara tu local",
@@ -127,7 +128,14 @@
         "delete": "Borrar producto",
         "deleteTitle": "¿Borrar {name}?",
         "deleteHint": "Sale de la carta en todos los equipos. Las cuentas abiertas lo mantienen a su precio.",
-        "deleteFailed": "No se pudo borrar"
+        "deleteFailed": "No se pudo borrar",
+        "duplicate": "Duplicar",
+        "duplicateSaveFirst": "Guarda antes los cambios",
+        "copyName": "{name} (copia)",
+        "duplicated": "Copia de {name} creada",
+        "openPrice": "Precio al vender",
+        "openPriceHint": "La caja pide el importe cada vez, como en Varios.",
+        "openPriceShort": "Precio libre"
     },
     "category": {
         "new": "Nueva familia",
@@ -458,7 +466,10 @@
         "showMenu": "Carta",
         "taxes": "Impuestos",
         "check": "Cuenta",
-        "due": "Por cobrar"
+        "due": "Por cobrar",
+        "openPriceAsk": "Escribe el importe",
+        "openPriceAmount": "Importe",
+        "openPriceChange": "Cambiar el importe de {name}"
     },
     "orders": {
         "tableGone": "Esa mesa ya no está en la sala.",
@@ -480,7 +491,8 @@
         "removeSentHint": "Cocina ya lo tiene. Un encargado aprueba quitarlo.",
         "soldOutNamed": "{name} está agotado. Quítalo y envía de nuevo.",
         "unavailableNamed": "{name} no se vende aquí ahora. Quítalo y envía de nuevo.",
-        "pricesChange": "En esa mesa los precios cambian. Revisa el cambio y vuelve a mover."
+        "pricesChange": "En esa mesa los precios cambian. Revisa el cambio y vuelve a mover.",
+        "openPriceNeeded": "{name} necesita un importe. Quítalo y añádelo de nuevo."
     },
     "kitchen": {
         "station": "Puesto",
@@ -1585,7 +1597,12 @@
         "off": "Este local no pregunta quién atiende.",
         "gone": "Esa persona ya no está en el personal.",
         "noPin": "{name} aún no tiene PIN. Un encargado puede ponerlo en Impuestos y moneda.",
-        "wrongPin": "Ese PIN no es correcto. Prueba otra vez."
+        "wrongPin": "Ese PIN no es correcto. Prueba otra vez.",
+        "edit": "Editar a {name}",
+        "editTitle": "Cambiar a {name}",
+        "newPin": "PIN nuevo",
+        "pinKept": "Sin cambios",
+        "clearPin": "Quitar su PIN"
     },
     "reports": {
         "title": "Informe de ventas",
@@ -2784,5 +2801,17 @@
         "export": "Exportar",
         "xlsx": "Excel (.xlsx)",
         "csv": "CSV (.csv)"
+    },
+    "arrange": {
+        "open": "Ordenar carta",
+        "title": "Ordenar carta",
+        "which": "Qué ordenar",
+        "categories": "Categorías",
+        "productsOf": "Productos de {name}",
+        "bestFirst": "Lo más vendido primero al tomar comandas",
+        "bestFirstHint": "Si lo quitas, allí también se usa este orden.",
+        "empty": "Esta categoría aún no tiene productos.",
+        "up": "Subir {name}",
+        "down": "Bajar {name}"
     }
 }

@@ -115,6 +115,8 @@ export interface QueuedLine {
     readonly modifierIds: string[];
     readonly note: string;
     readonly set: SetPick[];
+    /** The amount typed for a product priced at sale; missing for any other. */
+    readonly price?: number;
 }
 
 /**

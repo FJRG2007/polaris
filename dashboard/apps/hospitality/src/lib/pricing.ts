@@ -154,20 +154,23 @@ export async function previewReprice(
     if (open.length === 0) return { changes: [], difference: 0, keptSent: sent };
     const products = await db.hospitalityProduct.findMany({
         where: { id: { in: [...new Set(open.map((l) => l.productId as string))] } },
-        select: { id: true, price: true, available: true, areaId: true }
+        select: { id: true, price: true, available: true, areaId: true, openPrice: true }
     });
     const items = await itemsInArea(db, venueId, to, products);
+    // A product priced at sale keeps the amount typed for it; only the area's surcharge can change.
+    const typed = new Set(products.filter((p) => p.openPrice).map((p) => p.id));
     const changes: RepriceChange[] = [];
     for (const line of open) {
         const item = items.get(line.productId as string);
         if (!item) continue;
+        const unitPrice = typed.has(line.productId as string) ? line.unitPrice : item.price;
         const modifiers: PricedModifier[] = readModifiers(line.modifiers);
-        const priced = { unitPrice: item.price, quantity: line.quantity, taxRateBp: 0, modifiers };
+        const priced = { unitPrice, quantity: line.quantity, taxRateBp: 0, modifiers };
         const surcharge = surchargeOf(unitWithModifiers(priced), line.quantity, to);
-        if (item.price === line.unitPrice && surcharge === line.surcharge) continue;
+        if (unitPrice === line.unitPrice && surcharge === line.surcharge) continue;
         const was = { ...priced, unitPrice: line.unitPrice, surcharge: line.surcharge, discount: null };
         const now = { ...priced, surcharge, discount: null };
-        changes.push({ lineId: line.id, name: line.name, quantity: line.quantity, before: lineTotal(was), after: lineTotal(now), unitPrice: item.price, surcharge, ...(line.status === SET_STATUS ? { set: true as const } : {}) });
+        changes.push({ lineId: line.id, name: line.name, quantity: line.quantity, before: lineTotal(was), after: lineTotal(now), unitPrice, surcharge, ...(line.status === SET_STATUS ? { set: true as const } : {}) });
     }
     return { changes, difference: changes.reduce((s, c) => s + c.after - c.before, 0), keptSent: sent };
 }
