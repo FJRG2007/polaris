@@ -19,13 +19,14 @@ export function ViewPrefsFields(props: { className?: string }) {
     const [mode, setMode] = useHospitalityMode();
     const [touch, setTouch] = useTouchPref();
     const active = useTouchActive();
+    const handSized = active || mode === "basic";
     return (
         <div className={cn("flex min-w-0 flex-col gap-4", props.className)}>
             <div className="flex min-w-0 flex-col gap-1.5">
                 <span className={cn(settingType.title, "font-medium")}>{t("view.mode")}</span>
                 <SegmentedControl<HospitalityMode>
                     aria-label={t("view.mode")}
-                    size="lg"
+                    size={handSized ? "lg" : "md"}
                     className="w-full"
                     value={mode}
                     onValueChange={setMode}
@@ -40,7 +41,7 @@ export function ViewPrefsFields(props: { className?: string }) {
                 <span className={cn(settingType.title, "font-medium")}>{t("view.touch")}</span>
                 <SegmentedControl<TouchPref>
                     aria-label={t("view.touch")}
-                    size="lg"
+                    size={handSized ? "lg" : "md"}
                     className="w-full"
                     value={touch}
                     onValueChange={setTouch}

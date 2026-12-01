@@ -434,7 +434,7 @@ export function FloorPlan(props: {
                         return (
                             <Button
                                 key={q.table.id}
-                                className={`min-h-12 shrink-0 ${TOUCH} ${WIDE}`}
+                                className={`shrink-0 ${TOUCH} ${WIDE}`}
                                 variant="outline"
                                 title={label}
                                 onClick={() => (q.order ? props.onCloseEmpty(q.order) : props.onClean(q.table.id))}

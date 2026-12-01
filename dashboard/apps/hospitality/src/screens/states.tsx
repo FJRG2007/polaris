@@ -50,10 +50,10 @@ export function SetupStart({ onReady }: { onReady: () => void }) {
             description={t("setup.description")}
             action={
                 <div className="flex min-w-0 flex-wrap justify-center gap-2">
-                    <Button size="lg" className={TOUCH} onClick={() => seed(false)} disabled={seeding} data-primary-action>
+                    <Button className={TOUCH} onClick={() => seed(false)} disabled={seeding} data-primary-action>
                         {t("setup.start")}
                     </Button>
-                    <Button size="lg" variant="outline" className={TOUCH} onClick={() => seed(true)} disabled={seeding}>
+                    <Button variant="outline" className={TOUCH} onClick={() => seed(true)} disabled={seeding}>
                         {t("setup.empty")}
                     </Button>
                 </div>

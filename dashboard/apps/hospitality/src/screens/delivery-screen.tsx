@@ -249,7 +249,6 @@ function Card(props: {
                 <p className="flex items-center gap-1 text-sm"><Bike className="size-4" aria-hidden /> {card.driverName}</p>
             ) : (
                 <Select
-                    className="h-11"
                     aria-label={t("delivery.board.driver")}
                     placeholder={t("delivery.board.noDriver")}
                     disabled={!props.may}
