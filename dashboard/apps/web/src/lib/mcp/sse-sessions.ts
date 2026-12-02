@@ -18,6 +18,7 @@
  * process, and a client that loses one opens another.
  */
 
+import { onAppSetChanged } from "@/lib/apps/app-set-changes";
 import { createHash } from "node:crypto";
 import { SSE_PATH } from "@/lib/mcp/oauth/urls";
 import type { ServerResponse } from "node:http";
@@ -209,3 +210,25 @@ export function closeSessionsOf(owner: string): number {
 export function openSessionCount(): number {
     return sessions.size;
 }
+
+/** What an open stream is told when the installed apps change: re-read the lists. */
+export const LIST_CHANGED: readonly JSONRPCMessage[] = [
+    { jsonrpc: "2.0", method: "notifications/tools/list_changed" },
+    { jsonrpc: "2.0", method: "notifications/resources/list_changed" },
+    { jsonrpc: "2.0", method: "notifications/prompts/list_changed" }
+];
+
+/**
+ * Tell every open stream its lists changed, so a client that cached
+ * `tools/list` asks again: an app installed, uninstalled or updated adds,
+ * removes or reshapes tools without anybody reconnecting. A client that
+ * ignores it still gets the current list on its next `tools/list`, and every
+ * call is checked against the current catalog and scopes either way.
+ */
+export async function announceListsChanged(): Promise<number> {
+    let told = 0;
+    for (const id of [...sessions.keys()]) if (await deliver(id, [...LIST_CHANGED])) told++;
+    return told;
+}
+
+onAppSetChanged(() => void announceListsChanged().catch(() => undefined));
