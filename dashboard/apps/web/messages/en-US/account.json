@@ -491,6 +491,14 @@
                 "201": "Created",
                 "202": "Accepted"
             },
+            "needsScope": "Needs the {scope} scope.",
+            "commonErrors": {
+                "400": "The request did not match the schema; the message names the field",
+                "401": "The key is missing, invalid, revoked, expired, or not allowed from here",
+                "403": "The key or its owner lacks the permission this needs",
+                "404": "Not found, or not visible to this key",
+                "429": "Too many calls with this key; wait the seconds in Retry-After"
+            },
             "params": {
                 "format": "text answers in plain text instead of JSON",
                 "id": "A service id, or project/service, or project/environment/service",
@@ -503,6 +511,15 @@
                 "getMe": {
                     "summary": "Who this key acts as",
                     "description": "Needs no scope. Use it to check that a key works."
+                },
+                "getMeAvatar": {
+                    "summary": "The photo of the account this key acts as",
+                    "description": "Needs no scope. Answers the image bytes; `Accept: image/png` gets a PNG. Honors `If-None-Match`.",
+                    "responses": {
+                        "200": "The photo, as an image",
+                        "204": "No photo; draw the initials instead",
+                        "304": "Not modified"
+                    }
                 },
                 "deleteCliSession": {
                     "summary": "End a CLI sign-in",

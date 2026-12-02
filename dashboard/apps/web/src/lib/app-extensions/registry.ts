@@ -19,6 +19,7 @@ import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
 import type { GamePortsQuery } from "@/lib/apps/game-ports-query";
 import type {
+    AppApiRoute,
     AppAutomationsFilter,
     AppDeckAction,
     AppExtension,
@@ -252,6 +253,14 @@ export async function purgeInstallFiles(installedAppId: string): Promise<void> {
 /** Tell every app an install was started by hand. */
 export async function afterInstallStarts(installedAppId: string): Promise<void> {
     for (const extension of extensions()) await extension.afterStart?.(installedAppId);
+}
+
+/** Tell every installed app an install was switched on or off; one failing never stops the switch or the others. */
+export async function afterInstallPowerSwitched(ownerId: string, installedAppId: string, running: boolean): Promise<void> {
+    for (const extension of extensions()) {
+        if (!extension.afterPowerSwitched || !(await isAppInstalled(extension.id).catch(() => false))) continue;
+        await extension.afterPowerSwitched(ownerId, installedAppId, running).catch(() => undefined);
+    }
 }
 
 /** Whether an app takes a service recorded as stopped, found running, as running
@@ -997,4 +1006,30 @@ export async function appBadgeValues(userId: string): Promise<Record<string, num
     for (const answer of answers)
         for (const [id, value] of Object.entries(answer)) if (Number.isFinite(value) && !Object.hasOwn(values, id)) values[id] = value;
     return values;
+}
+
+/** One installed app's REST routes, under the app's name, for the API reference. */
+export interface AppApiRoutes {
+    readonly app: string;
+    readonly routes: readonly AppApiRoute[];
+}
+
+const API_PATH = /^\/api\/([a-z][a-z0-9-]{1,47})\/[A-Za-z0-9/{}._-]{1,200}$/;
+
+/**
+ * The REST routes each installed app documents: none of an app that is not
+ * installed, and none outside its own `/api/<id>/` or behind a scope that is
+ * not one of its own permissions.
+ */
+export async function appApiRoutes(): Promise<AppApiRoutes[]> {
+    const lists = await Promise.all(
+        extensions().map(async (extension): Promise<AppApiRoutes | null> => {
+            if (!extension.apiRoutes || !(await isAppInstalled(extension.id).catch(() => false))) return null;
+            const routes = (await extension.apiRoutes().catch(() => [])).filter(
+                (route) => API_PATH.exec(route.path)?.[1] === extension.id && route.scope.startsWith(`${extension.id}.`)
+            );
+            return routes.length ? { app: extension.id, routes } : null;
+        })
+    );
+    return lists.filter((entry): entry is AppApiRoutes => entry !== null);
 }
