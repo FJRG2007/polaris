@@ -755,7 +755,7 @@
     },
     {
         "id": "game-servers",
-        "version": "0.1.1",
+        "version": "0.1.2",
         "name": {
             "en-US": "Game servers",
             "es-ES": "Hosting juegos"

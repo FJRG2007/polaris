@@ -123,3 +123,38 @@ describe("a password generated for a new account", () => {
         expect(offer.kind).toBe("none");
     });
 });
+
+describe("a login saved under its email, or with no name at all", () => {
+    it("is the account the email signs in to when the vault keeps the email apart", () => {
+        const item = saved({ username: "ana-member-7", email: "ana@example.com", password: "old" });
+        expect(offerFor({ username: "ANA@example.com", password: "old" }, [item]).kind).toBe(
+            "none"
+        );
+        expect(offerFor({ username: "ana@example.com", password: "new" }, [item])).toMatchObject({
+            kind: "update",
+            id: "1"
+        });
+    });
+
+    it("gives the one nameless login on the site the name and the whole password", () => {
+        const item = saved({ username: null, password: "Correct-Ho" });
+        expect(
+            offerFor({ username: "ana@example.com", password: "Correct-Horse-9" }, [item])
+        ).toEqual({
+            kind: "update",
+            id: "1",
+            name: "Example",
+            username: "ana@example.com",
+            password: "Correct-Horse-9",
+            setUsername: true
+        });
+    });
+
+    it("leaves a nameless login alone when the site has another login beside it", () => {
+        const items = [
+            saved({ id: "1", username: null, password: "x" }),
+            saved({ id: "2", username: "luis", password: "y" })
+        ];
+        expect(offerFor({ username: "ana@example.com", password: "z" }, items).kind).toBe("save");
+    });
+});
