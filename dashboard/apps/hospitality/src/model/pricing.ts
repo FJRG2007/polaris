@@ -24,7 +24,16 @@ export interface Discount {
 
 export interface PricedModifier {
     readonly name: string;
+    /** The option's total on one unit of the line: all its picks when it was chosen `count` times. */
     readonly price: number;
+    /** The option it was (model/modifiers); absent on lines taken before it was stored. */
+    readonly id?: string;
+    /** Chosen more than once ("2x Bacon"); absent is once. */
+    readonly count?: number;
+    /** A removal ("No onion"). */
+    readonly remove?: boolean;
+    /** Made at a station of its own, where a line of its own carries it. */
+    readonly station?: string;
 }
 
 export interface PricedLine {

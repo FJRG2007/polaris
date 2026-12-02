@@ -26,6 +26,8 @@
  */
 
 import { z } from "zod";
+import { sharedGroups } from "./modifier-sets";
+import { withShared } from "../model/modifiers";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
@@ -213,10 +215,12 @@ export async function takeStock(venueId: string, which: TakeWhich, actor: Actor,
             const [recipes, resale, products] = await Promise.all([
                 tx.hospitalityRecipe.findMany({ where: { productId: { in: productIds } }, select: { productId: true, optionId: true, itemId: true, quantity: true } }),
                 resaleLinks(tx, { productId: { in: productIds } }),
-                tx.hospitalityProduct.findMany({ where: { id: { in: productIds } }, select: { id: true, modifiers: true } })
+                tx.hospitalityProduct.findMany({ where: { id: { in: productIds } }, select: { id: true, modifiers: true, modifierSets: true } })
             ]);
             if (recipes.length === 0 && resale.length === 0) return null;
-            const options = new Map(products.map((p) => [p.id, optionsOf(p.modifiers)]));
+            // A product's own options and those of the shared groups it uses.
+            const library = await sharedGroups(products.flatMap((p) => p.modifierSets ?? []));
+            const options = new Map(products.map((p) => [p.id, [...optionsOf(p.modifiers), ...withShared([], p.modifierSets, library).flatMap((g) => g.options.map((o) => ({ id: o.id, name: o.name })))]]));
             const sold = lines.map((l) => ({ id: l.id, productId: l.productId, quantity: l.quantity, modifiers: readNames(l.modifiers) }));
             const orderOf = new Map(lines.map((l) => [l.id, l.orderId]));
             const takes = consumption(sold, recipes, resale, options);
@@ -228,8 +232,9 @@ export async function takeStock(venueId: string, which: TakeWhich, actor: Actor,
     }
 }
 
-function readNames(raw: unknown): Array<{ name: string }> {
-    return Array.isArray(raw) ? raw.flatMap((m) => (m && typeof m === "object" && typeof (m as { name?: unknown }).name === "string" ? [{ name: (m as { name: string }).name }] : [])) : [];
+function readNames(raw: unknown): Array<{ id?: string; name: string; count?: number }> {
+    const chosen = z.array(z.object({ id: z.string().optional(), name: z.string(), count: z.number().int().positive().optional() })).safeParse(raw ?? []);
+    return chosen.success ? chosen.data : [];
 }
 
 /**

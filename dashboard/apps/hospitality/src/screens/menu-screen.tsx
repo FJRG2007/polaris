@@ -62,7 +62,7 @@ import { CATEGORY_COLORS } from "../model/schemas";
 import type { Allergen } from "../model/allergens";
 import { AllergenIcons, AllergenPicker } from "./allergen-icons";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
-import type { CategoryView, MenuView, ProductView } from "../lib/catalog";
+import type { CategoryView, MenuView, ModifierSetView, ProductView } from "../lib/catalog";
 import { useHospitalityFormat } from "./format";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { chosenVenue } from "./venue-choice";
@@ -76,6 +76,7 @@ import { ModifierEditor } from "./modifier-editor";
 import { RecipeField } from "./stock-recipes";
 import { checkDrafts, toDrafts, toGroups, type GroupDraft } from "../model/modifier-draft";
 import { SetMenuEditor } from "./set-menu-editor";
+import { useProductExtras } from "./product-extras";
 import { ArrangeDialog } from "./arrange-dialog";
 import { checkSetDrafts, setMenusOffering, toSetDrafts, toSetMenu, type SetCourseDraft } from "../model/set-menus";
 
@@ -431,6 +432,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                     onOpen={setEditing}
                     categories={menu.categories}
                     stations={menu.stations ?? []}
+                    sets={menu.modifierSets ?? []}
+                    venues={menu.venues.map((v) => ({ id: v.id, name: v.name }))}
                     defaultCategory={category ?? menu.categories[0]?.id ?? ""}
                     rates={venue?.taxRates ?? null}
                     onClose={() => setEditing(null)}
@@ -577,6 +580,10 @@ function ProductDialog(props: {
     categories: CategoryView[];
     /** The venue's stations, for where this product is made. */
     stations: StationChoice[];
+    /** The shared option groups it can use. */
+    sets: ModifierSetView[];
+    /** The venues an option can have a price of its own in. */
+    venues: Array<{ id: string; name: string }>;
     defaultCategory: string;
     /** The venue's tax classes; null on a venue made before them. */
     rates: TaxRates | null;
@@ -630,6 +637,8 @@ function ProductDialog(props: {
               ]
     );
     const setCheck = useMemo(() => checkSetDrafts(courses), [courses]);
+    // Shared groups, prices by day, "Make it a meal", buffet, and a set menu's kind (screens/product-extras).
+    const extras = useProductExtras({ product: p, asSet: props.asSet === true, products: props.products, categories: props.categories, sets: props.sets, typed: format.typed });
     // A set menu offers dishes of the menu: never another set menu, nor itself.
     const offerable = useMemo(() => props.products.filter((x) => !x.setMenu && x.id !== p?.id).map((x) => ({ id: x.id, name: x.name })), [props.products, p?.id]);
     // "Varios": no price of its own, the till asks the amount each time. Never a set menu.
@@ -642,10 +651,10 @@ function ProductDialog(props: {
         [existing, p?.id, categoryId, name, sku]
     );
     const unresolved = duplicates.length > 0 && !keepBoth;
-    const ready = name.trim() !== "" && cents !== null && categoryId !== "" && !unresolved && (asSet ? setCheck.ok : groupCheck.ok);
+    const ready = name.trim() !== "" && cents !== null && categoryId !== "" && !unresolved && (asSet ? setCheck.ok : groupCheck.ok) && extras.ok && (!asSet || groupCheck.ok);
     const categoryName = (id: string) => props.categories.find((c) => c.id === id)?.name ?? "";
     // A copy is made of the product as saved: with changes typed here, Duplicate waits for Save.
-    const snapshot = JSON.stringify([name, categoryId, price, tax, description, sku, imageUrl, allergens, translations, schedule, groups, courses, openPrice]);
+    const snapshot = JSON.stringify([name, categoryId, price, tax, description, sku, imageUrl, allergens, translations, schedule, groups, courses, openPrice, extras.snapshot]);
     const [saved] = useState(snapshot);
     const dirty = snapshot !== saved;
     return (
@@ -686,10 +695,12 @@ function ProductDialog(props: {
                             sku: sku || null,
                             station: route,
                             imageUrl: imageUrl || null,
-                            modifiers: asSet ? [] : toGroups(groups),
-                            setMenu: asSet ? toSetMenu(courses) : null,
+                            // A set menu's own options are add-ons on the whole menu (a wine pairing).
+                            modifiers: toGroups(groups),
+                            setMenu: asSet ? { ...toSetMenu(courses), ...extras.setExtras } : null,
                             available: p?.available ?? true,
-                            openPrice: asSet ? false : openPrice,
+                            openPrice: asSet || extras.isBuffet ? false : openPrice,
+                            ...extras.payload,
                             confirmDuplicate: keepBoth,
                             ...(sendTranslations ? { translations } : {})
                         }),
@@ -718,7 +729,7 @@ function ProductDialog(props: {
                     <Select value={tax} onValueChange={setTax} options={taxOptions} />
                 </Field>
             </div>
-            {asSet ? null : (
+            {asSet || extras.isBuffet ? null : (
                 <label className="flex min-w-0 items-start gap-2 text-sm">
                     <Checkbox checked={openPrice} onChange={(e) => setOpenPrice(e.target.checked)} />
                     <span className="flex min-w-0 flex-col">
@@ -784,11 +795,15 @@ function ProductDialog(props: {
             </div>
             <TranslationsField value={translations} onChange={setTranslations} description />
             <ScheduleField value={schedule} onChange={setSchedule} />
-            {asSet ? (
-                <SetMenuEditor value={courses} check={setCheck} dishes={offerable} onChange={setCourses} />
-            ) : (
-                <ModifierEditor value={groups} check={groupCheck} onChange={setGroups} />
-            )}
+            {asSet ? <SetMenuEditor value={courses} check={setCheck} dishes={offerable} onChange={setCourses} /> : null}
+            {extras.fields}
+            <ModifierEditor
+                value={groups}
+                check={groupCheck}
+                onChange={setGroups}
+                routes={routeOptions(t, props.stations, null)}
+                places={props.venues.length > 1 ? props.venues : []}
+            />
             {asSet ? null : <RecipeField productId={p?.id ?? null} price={cents} taxRateBp={taxRateBp} />}
             <fieldset className={cn("flex min-w-0 flex-col gap-2", asSet && "hidden")}>
                 <legend className="mb-1 text-sm font-medium">{t("product.allergens")}</legend>

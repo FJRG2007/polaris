@@ -68,8 +68,8 @@ export interface SoldLine {
     readonly id: string;
     readonly productId: string | null;
     readonly quantity: number;
-    /** The options chosen, as stored on the line (by name). */
-    readonly modifiers: ReadonlyArray<{ readonly name: string }>;
+    /** The options chosen, as stored on the line: by id where it was kept, else by name; `count` when chosen more than once. */
+    readonly modifiers: ReadonlyArray<{ readonly id?: string; readonly name: string; readonly count?: number }>;
 }
 
 export interface Take {
@@ -109,9 +109,12 @@ export function consumption(
         }
         const known = options.get(line.productId) ?? [];
         for (const chosen of line.modifiers) {
-            const option = known.find((o) => o.name === chosen.name);
+            // By the option's id where the line kept it, else by its name (lines taken before ids were kept).
+            const option = known.find((o) => (chosen.id ? o.id === chosen.id : o.name === chosen.name));
             if (!option) continue;
-            for (const row of byKey.get(`${line.productId}:${option.id}`) ?? []) add(row.itemId, row.quantity);
+            // An option chosen twice ("double meat") takes its stock twice.
+            const times = Math.max(1, chosen.count ?? 1);
+            for (const row of byKey.get(`${line.productId}:${option.id}`) ?? []) add(row.itemId, row.quantity * times);
         }
         for (const [itemId, quantity] of per) {
             const total = roundQuantity(quantity * line.quantity);

@@ -10,6 +10,7 @@
  * the paper never disagrees with the till.
  */
 
+import { modifierLabel } from "./modifiers";
 import { splitBasisKey, type ShiftReport } from "./cash";
 import type { Discount, PricedModifier } from "./pricing";
 import type { TicketDocumentInput } from "./print-contract";
@@ -116,6 +117,8 @@ export interface TicketWords {
     readonly remake?: string;
     /** "Menú del día", under a dish chosen in that set menu; left out, nothing is printed. */
     readonly inSet?: (name: string) => string;
+    /** "No onion": an option that takes something off; left out, "- onion". */
+    readonly without?: (name: string) => string;
     /** "Order", the label of a takeaway's number; left out, it prints as the table. */
     readonly pickup?: string;
     /** "TAKEAWAY", printed over the number on a station order. */
@@ -204,7 +207,8 @@ function pricedLines(lines: readonly PrintLine[], words?: TicketWords): NonNulla
             name: l.name,
             unitPrice: l.unitPrice,
             total: lineTotal(l),
-            modifiers: [...l.modifiers.map((m) => ({ label: m.name, amount: m.price })), ...(surcharge > 0 ? [{ label: words?.surcharge ?? "+", amount: surcharge }] : [])],
+            // A removal costs nothing and is the kitchen's business: the guest's paper leaves it out.
+            modifiers: [...l.modifiers.filter((m) => !m.remove).map((m) => ({ label: modifierLabel(m, (name) => name), amount: m.price })), ...(surcharge > 0 ? [{ label: words?.surcharge ?? "+", amount: surcharge }] : [])],
             ...(discount > 0 ? { discount: { label: (discount > own && l.promoName) || l.discount?.reason || "-", amount: -discount } } : {})
         };
     });
@@ -406,7 +410,8 @@ export function kitchenTicket(input: KitchenTicketInput): TicketDocumentInput {
             total: 0,
             modifiers: [
                 ...(l.setOf && l.setName && words.inSet ? [{ label: words.inSet(l.setName).slice(0, 200), amount: 0 }] : []),
-                ...l.modifiers.map((m) => ({ label: m.name, amount: 0 }))
+                // "2x Bacon", "No onion"; an option made at another station prints on that station's own line.
+                ...l.modifiers.filter((m) => !m.station || m.remove).map((m) => ({ label: modifierLabel(m, words.without ?? ((name) => `- ${name}`)).slice(0, 200), amount: 0 }))
             ],
             course: words.course(l.course),
             ...(l.note ? { note: l.note.slice(0, 200) } : {})

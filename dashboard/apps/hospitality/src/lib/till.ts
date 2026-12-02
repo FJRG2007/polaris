@@ -13,6 +13,8 @@
  * Server-only.
  */
 
+import { hospitalityT } from "./i18n";
+import { stationLabels } from "../model/modifiers";
 import { chargeable } from "./accounts";
 import { settleLoyalty } from "./loyalty";
 import { Prisma, prisma } from "@polaris/db";
@@ -80,6 +82,8 @@ export async function readKitchen(venueId: string, station: string | null): Prom
         include: { order: { select: { id: true, tableId: true, label: true, waiterName: true, allergies: true, channel: true } } },
         take: 500
     });
+    const t = await hospitalityT();
+    const without = (name: string) => t("extras.without", { name });
     const deliveryIds = [...new Set(lines.flatMap((l) => (l.order.channel === "delivery" ? [l.orderId] : [])))];
     const tableIds = [...new Set(lines.flatMap((l) => (l.order.tableId ? [l.order.tableId] : [])))];
     // A dish is checked against the guests' allergies only on checks that have any.
@@ -101,9 +105,8 @@ export async function readKitchen(venueId: string, station: string | null): Prom
             delivery: deliveries.has(line.orderId) ? { address: deliveries.get(line.orderId)!.address, wantedAt: deliveries.get(line.orderId)!.wantedAt } : null,
             lines: []
         };
-        const modifiers = Array.isArray(line.modifiers)
-            ? (line.modifiers as Array<{ name?: unknown }>).flatMap((m) => (typeof m?.name === "string" ? [m.name] : []))
-            : [];
+        // "2x Bacon", "No onion"; an option made at another station is on its own line there.
+        const modifiers = stationLabels(line.modifiers, without);
         (ticket.lines as KitchenTicket["lines"][number][]).push({
             id: line.id,
             name: line.name,

@@ -68,6 +68,31 @@ export type AddLinesInput = Omit<ParsedAddLines, "lines"> & {
     lines: Array<Omit<ParsedAddLines["lines"][number], "set"> & { set?: ParsedAddLines["lines"][number]["set"] }>;
 };
 
+/** A buffet round (model/buffet): the dishes the table chose, each line's id the device's, so a retry adds the round once. */
+export const buffetRoundInput = z.object({
+    orderId: id,
+    /** The buffet product the round is for. */
+    buffetId: id,
+    lines: z
+        .array(
+            z.object({
+                id,
+                productId: id,
+                quantity: z.number().int().min(1).max(99),
+                modifierIds: z.array(z.string().min(1).max(40)).max(40).default([]),
+                note: z.string().trim().max(200).default(""),
+                seat: z.number().int().min(0).max(99).default(0)
+            })
+        )
+        .min(1)
+        .max(60)
+});
+export type BuffetRoundInput = z.infer<typeof buffetRoundInput>;
+
+/** Leftovers on a buffet: one line at the buffet's charge per piece; its id is the device's. */
+export const buffetWasteInput = z.object({ orderId: id, buffetId: id, id, pieces: z.number().int().min(1).max(200) });
+export type BuffetWasteInput = z.infer<typeof buffetWasteInput>;
+
 /**
  * `course` fires that course only; null fires what is pending. With `hold`,
  * later courses wait for "Fire next" (lib/orders `fireLines`). A send queued

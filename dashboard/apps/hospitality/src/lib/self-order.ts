@@ -21,6 +21,8 @@
  * Server-only.
  */
 
+import { readBuffet } from "../model/buffet";
+import { priceAt, readDayPrices } from "../model/menu-days";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
@@ -246,14 +248,18 @@ const groupsSchema = z.array(modifierGroupSchema).catch([]);
 async function catalogFor(place: Place, productIds: readonly string[], now: number): Promise<Map<string, CatalogItem>> {
     const products = await prisma.hospitalityProduct.findMany({
         where: { id: { in: [...new Set(productIds)] } },
-        select: { id: true, name: true, price: true, available: true, areaId: true, schedule: true, modifiers: true, setMenu: true, openPrice: true }
+        select: { id: true, name: true, price: true, available: true, areaId: true, schedule: true, modifiers: true, setMenu: true, openPrice: true, buffet: true, dayPrices: true, modifierSets: true }
     });
-    const items = await itemsInArea(prisma, place.venue.id, place.area, products);
     const clock = clockAt(now, venueZone(place.venue));
+    // Today's price where it has prices by day, as the till charges it (model/menu-days).
+    const items = await itemsInArea(prisma, place.venue.id, place.area, products.map((p) => ({ ...p, price: priceAt(p.price, readDayPrices(p.dayPrices), clock) })));
     return new Map(
         products.map((p) => {
             const item = items.get(p.id);
-            const onSale = Boolean(item?.listed) && soldNow(readSchedule(p.schedule), clock, place.channel) && selfOrderable(p);
+            // A buffet (its rounds are the waiter's) and a product with shared option groups (the guest menu
+            // does not offer those yet) are ordered from the waiter, never refused after the guest chose.
+            const tillOnly = readBuffet(p.buffet) !== null || (p.modifierSets ?? []).length > 0;
+            const onSale = Boolean(item?.listed) && soldNow(readSchedule(p.schedule), clock, place.channel) && selfOrderable(p) && !tillOnly;
             return [p.id, { id: p.id, name: p.name, price: item?.price ?? p.price, available: item?.available ?? false, onSale, groups: groupsSchema.parse(p.modifiers ?? []) }];
         })
     );
