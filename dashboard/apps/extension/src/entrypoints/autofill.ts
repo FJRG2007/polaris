@@ -1492,7 +1492,7 @@ function floating(field: HTMLInputElement): {
 }
 
 /** A button in one of our panels, drawn the same way everywhere. */
-/** A labelled box on the bar, with a line under it for a hint. */
+/** A labeled box on the bar, with a line under it for a hint. */
 function field(
     label: string,
     type: "text" | "password",
@@ -1917,7 +1917,7 @@ function waitingBar(offer: OfferedCapture, before?: () => Promise<void>): void {
 
     const title = document.createElement("p");
     title.style.cssText = "margin:0 0 2px;font-weight:600;";
-    title.textContent = t(offer.kind === "locked" ? "inline.unlockToSave" : "inline.connectToSave");
+    title.textContent = t(offer.kind === "locked" ? "inline.unlockToCheck" : "inline.connectToSave");
     const who = document.createElement("p");
     who.style.cssText = "margin:0 0 10px;color:hsl(222 10% 66%);word-break:break-all;";
     who.textContent = [offer.username, offer.name].filter(Boolean).join(" - ");

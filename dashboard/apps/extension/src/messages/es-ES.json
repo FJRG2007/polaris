@@ -329,7 +329,7 @@
         "updateSaved": "¿Actualizar la contraseña guardada para {name}?",
         "thisLogin": "este acceso",
         "saveThis": "¿Guardar este acceso en Polaris?",
-        "unlockToSave": "Desbloquea Polaris para guardar el acceso",
+        "unlockToCheck": "Desbloquea Polaris para comprobar el acceso",
         "connectToSave": "Conecta Polaris para guardar el acceso",
         "connect": "Conectar",
         "update": "Actualizar",

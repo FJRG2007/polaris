@@ -150,6 +150,14 @@ describe("a login submitted with the vault locked", () => {
         });
     });
 
+    it("offers nothing once the vault opens, when that exact login is already saved", async () => {
+        const key = await connected();
+        ciphers = [await loginCipher(key, "Ada ", "new password 2")];
+        await ask(SUBMITTED);
+        await unlock();
+        expect(offerOf(await ask({ kind: "pendingCapture" }))?.kind).toBe("none");
+    });
+
     it("is offered as a save once the vault opens, when nothing is saved for the site", async () => {
         await connected();
         await ask(SUBMITTED);
