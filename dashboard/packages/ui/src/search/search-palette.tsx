@@ -11,7 +11,7 @@ import { cn } from "../lib/cn";
 import { Search, X } from "lucide-react";
 import { useUiStrings } from "../lib/ui-strings";
 import { forwardRef, type ButtonHTMLAttributes } from "react";
-import { SEARCH_BOX, SEARCH_CLOSE, SearchPanel, type SearchPanelProps } from "./search-panel";
+import { SEARCH_BOX, SEARCH_BOX_WIDE, SEARCH_CLOSE, SearchPanel, type SearchPanelProps } from "./search-panel";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../components/dialog";
 
 export {
@@ -74,7 +74,7 @@ export function SearchPalette({ open, onOpenChange, title, ...panel }: SearchPal
                 showClose={false}
                 // A list to search: the whole screen on a phone, as "new message" is in Discord and WhatsApp.
                 phone="full"
-                className={SEARCH_BOX}
+                className={cn(SEARCH_BOX, panel.aside ? SEARCH_BOX_WIDE : null)}
             >
                 <DialogTitle className="sr-only">{title}</DialogTitle>
                 <SearchPanel
