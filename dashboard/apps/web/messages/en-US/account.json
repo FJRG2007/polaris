@@ -54,6 +54,11 @@
             "hint": "Every time on screen is written in it. Automatic follows the device you are on.",
             "automatic": "Automatic"
         },
+        "region": {
+            "label": "Number format",
+            "hint": "How numbers and amounts are written. Automatic follows where your device is.",
+            "automatic": "Automatic ({region})"
+        },
         "temperature": {
             "label": "Temperature",
             "c": "Celsius",

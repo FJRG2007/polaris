@@ -8,6 +8,7 @@
  * location happened to be first in the list.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useState } from "react";
@@ -29,8 +30,8 @@ function size(bytes: number): string {
     return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
-function count(value: number, one: string, many: string): string {
-    return `${value.toLocaleString()} ${value === 1 ? one : many}`;
+function count(numberLocale: string, value: number, one: string, many: string): string {
+    return `${value.toLocaleString(numberLocale)} ${value === 1 ? one : many}`;
 }
 
 /** Where a row opens: the folder itself, or the folder a file is in. */
@@ -104,6 +105,7 @@ export function DriveInsights({
     locations: InsightLocation[];
     initial: string | null;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("drive");
     const [connectionId, setConnectionId] = useState(initial);
     const [report, setReport] = useState<DriveBreakdown | null>(null);
@@ -187,8 +189,8 @@ export function DriveInsights({
                 <>
                     <p className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
                         <span>
-                            {size(report.bytes)} across {count(report.fileCount, "file", "files")} in{" "}
-                            {count(report.folderCount, "folder", "folders")}.
+                            {size(report.bytes)} across {count(numberLocale, report.fileCount, "file", "files")} in{" "}
+                            {count(numberLocale, report.folderCount, "folder", "folders")}.
                         </span>
                         {report.partial ? (
                             <Badge variant="warning">
@@ -204,7 +206,7 @@ export function DriveInsights({
                             rows={report.folders.map((folder) => ({
                                 key: folder.path,
                                 label: folder.name,
-                                note: count(folder.files, "file", "files"),
+                                note: count(numberLocale, folder.files, "file", "files"),
                                 bytes: folder.bytes,
                                 href: connectionId ? driveHref(connectionId, folder.path) : undefined
                             }))}
@@ -226,7 +228,7 @@ export function DriveInsights({
                             rows={report.formats.map((format) => ({
                                 key: format.ext || "none",
                                 label: format.label,
-                                note: count(format.files, "file", "files"),
+                                note: count(numberLocale, format.files, "file", "files"),
                                 bytes: format.bytes
                             }))}
                         />

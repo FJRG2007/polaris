@@ -43,6 +43,25 @@ describe("readSse", () => {
         expect(messages).toEqual([{ event: "event", data: "{\"a\":\n1}", id: "2" }]);
         expect(state).toEqual({ retry: 3000, lastId: "2" });
     });
+
+    it("cancels a body still open when the reader leaves early", async () => {
+        let cancelled = false;
+        const open = new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.enqueue(new TextEncoder().encode("event: a\ndata: 1\n\n"));
+            },
+            cancel() {
+                cancelled = true;
+            }
+        });
+        for await (const message of readSse(open, { retry: null, lastId: null })) {
+            expect(message.data).toBe("1");
+            break;
+        }
+        expect(cancelled).toBe(true);
+        // Not locked any more: the connection is let go.
+        expect(open.locked).toBe(false);
+    });
 });
 
 describe("stream cursor", () => {

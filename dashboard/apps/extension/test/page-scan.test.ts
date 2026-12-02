@@ -13,7 +13,7 @@
  */
 
 import { readForm, type PageFields } from "@/lib/fields";
-import { changeNeeds, describeInput, formOf, scanInputs } from "@/lib/page-scan";
+import { changeNeeds, describeInput, formOf, identifierIn, scanInputs } from "@/lib/page-scan";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 /** jsdom lays nothing out, so every box would read as invisible: give each one
@@ -359,5 +359,44 @@ describe("how much looking a page change calls for", () => {
             mark.style.top = "10px";
         });
         expect(changeNeeds(records, (node) => node === mark, 1)).toBe("none");
+    });
+});
+
+describe("a password box showing its value", () => {
+    it("is still the password after the eye turns it into a text box", () => {
+        document.body.innerHTML = '<input type="password" name="pw">';
+        const box = document.querySelector("input")!;
+        expect(describeInput(box).type).toBe("password");
+        box.type = "text";
+        expect(describeInput(box).type).toBe("password");
+    });
+
+    it("is still the password when a text box takes its name", () => {
+        document.body.innerHTML = '<input type="password" id="secret-box">';
+        describeInput(document.querySelector("input")!);
+        document.body.innerHTML = '<input type="text" id="secret-box">';
+        expect(describeInput(document.querySelector("input")!).type).toBe("password");
+        document.body.innerHTML = '<input type="text" id="nickname">';
+        expect(describeInput(document.querySelector("input")!).type).toBe("text");
+    });
+});
+
+describe("the name a password page still carries", () => {
+    const inputs = (): HTMLInputElement[] => [...document.querySelectorAll("input")];
+
+    it("is a read-only username box, then an email-shaped hidden one", () => {
+        document.body.innerHTML = `
+            <input type="hidden" name="email" value="hidden@example.com">
+            <input type="email" name="email" readonly value="shown@example.com">`;
+        expect(identifierIn(inputs())).toBe("shown@example.com");
+        document.body.innerHTML = '<input type="hidden" name="username" value="ana@example.com">';
+        expect(identifierIn(inputs())).toBe("ana@example.com");
+    });
+
+    it("is never a token kept in a hidden box with a login-sounding name", () => {
+        document.body.innerHTML = `
+            <input type="hidden" name="login_token" value="a1b2c3d4e5f6">
+            <input type="hidden" name="user_session" value="eyJhbGciOi.x.y">`;
+        expect(identifierIn(inputs())).toBe("");
     });
 });

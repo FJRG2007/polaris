@@ -3,7 +3,10 @@
         "installing": "Installing",
         "running": "Running",
         "stopped": "Stopped",
-        "failed": "Failed"
+        "failed": "Failed",
+        "starting": "Starting",
+        "stopping": "Stopping",
+        "redeploying": "Redeploying"
     },
     "stop": "Stop",
     "start": "Start",

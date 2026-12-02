@@ -232,6 +232,7 @@ export * from "./schemas/themes.js";
 export * from "./schemas/display.js";
 export * from "./i18n/locales.js";
 export * from "./i18n/detect.js";
+export * from "./i18n/region.js";
 export * from "./i18n/messages.js";
 export * from "./i18n/catalogs.js";
 export * from "./schemas/presence-schedule.js";

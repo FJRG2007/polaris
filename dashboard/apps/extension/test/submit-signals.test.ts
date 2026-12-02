@@ -9,9 +9,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
     GENERATED_HOOK,
+    finalPassword,
     generatedPasswords,
     isShowing,
     onOrigin,
+    pressAfterTyping,
     requestSendsForm,
     stillHolds
 } from "@/lib/submit-signals";
@@ -134,5 +136,29 @@ describe("an address on the page's origin", () => {
         expect(onOrigin("https://analytics.example.test/collect", origin)).toBe(false);
         expect(onOrigin("http://login.example.test/api", origin)).toBe(false);
         expect(onOrigin("https://login.example.test:8443/api", origin)).toBe(false);
+    });
+});
+
+describe("when a press can be the login going", () => {
+    it("is only a press after the last keystroke", () => {
+        expect(pressAfterTyping(2_000, 1_000)).toBe(true);
+        expect(pressAfterTyping(1_000, 2_000)).toBe(false);
+        expect(pressAfterTyping(0, 0)).toBe(false);
+    });
+});
+
+describe("the password handed over", () => {
+    it("is what the box holds now while it is in the page", () => {
+        const box = document.createElement("input");
+        box.type = "password";
+        document.body.append(box);
+        box.value = "Correct-Horse-9";
+        expect(finalPassword("Correct-Ho", box)).toBe("Correct-Horse-9");
+        box.value = "";
+        expect(finalPassword("Correct-Ho", box)).toBe("Correct-Ho");
+        box.remove();
+        box.value = "something else";
+        expect(finalPassword("Correct-Ho", box)).toBe("Correct-Ho");
+        expect(finalPassword("Correct-Ho", null)).toBe("Correct-Ho");
     });
 });

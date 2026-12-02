@@ -54,6 +54,11 @@
             "hint": "Todas las horas en pantalla se escriben en ella. Automática sigue al dispositivo que usas.",
             "automatic": "Automática"
         },
+        "region": {
+            "label": "Formato numérico",
+            "hint": "Cómo se escriben números e importes. Automático sigue a dónde está tu equipo.",
+            "automatic": "Automático ({region})"
+        },
         "temperature": {
             "label": "Temperatura",
             "c": "Celsius",

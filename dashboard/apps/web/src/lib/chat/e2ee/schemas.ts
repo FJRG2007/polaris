@@ -219,7 +219,9 @@ export const mlsBody = z.discriminatedUnion("op", [
         signatureKey: base64Url(32, 2048),
         e2eeVersion: z.number().int().min(1).max(1000),
         // The suite whose unclaimed key packages the answer counts; older callers sent none.
-        ciphersuite: ciphersuite.default(0x004f)
+        ciphersuite: ciphersuite.default(0x004f),
+        // Whether the device holds the account's chat key (BUG-0232); only words the new-device alert, older callers sent none.
+        holdsAccountKey: z.boolean().optional()
     }),
     z.object({
         op: z.literal("publish-key-packages"),

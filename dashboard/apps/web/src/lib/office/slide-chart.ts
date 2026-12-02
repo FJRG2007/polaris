@@ -280,7 +280,8 @@ function widthOf(text: string, font: number): number {
 }
 
 /** A value as an axis or a label writes it: no more decimals than it has, up
- *  to two. */
+ *  to two. Part of the deck, not of the reader's screen, so it is not the
+ *  reader's region that decides; a caller with the deck's locale passes it. */
 export function formatValue(value: number, locale?: string): string {
     return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
 }
