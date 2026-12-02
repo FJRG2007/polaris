@@ -5,7 +5,7 @@
  * event reaches only the automations whose runner may see the thing.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const findMany = vi.fn();
 const emitted: { type: string; input: Record<string, unknown> }[] = [];
@@ -40,6 +40,11 @@ vi.mock("@/app/(app)/automations/actions", () => ({}));
 import * as core from "@polaris/core";
 import * as events from "@/lib/automations/app-events";
 import * as catalog from "@/app/(app)/automations/[id]/node-catalog";
+import { deliverApps, deliverManifests } from "../helpers/app-manifests";
+
+// The nodes Places, CRM and Game servers run come from their manifests, as the dashboard reads them.
+beforeAll(() => deliverManifests(["places", "crm", "game-servers"]));
+afterAll(() => deliverApps([]));
 
 const deploy = {
     deploymentId: "dep-1",
@@ -129,14 +134,8 @@ describe("picker", () => {
             apps: ["game-servers", "deploy", "chat", "tasks"]
         });
         expect(all.find((group) => group.id === "game-servers")!.items.map((i) => i.value)).toEqual(
-            [
-                "core.onEvent#gameServerStarted",
-                "core.onEvent#gameServerStopped",
-                "core.onEvent#gameServerCrashed",
-                "core.onEvent#playerJoined",
-                "game-servers.action.power",
-                "game-servers.action.command"
-            ]
+            // Its events come from its manifest (appEvents); its extension's steps from its manifest's automationNodes.
+            ["game-servers.action.power", "game-servers.action.command"]
         );
         for (const group of all)
             for (const item of group.items)
@@ -156,27 +155,10 @@ describe("picker", () => {
         expect(bare.map((group) => group.id)).not.toContain("game-servers");
     });
 
-    it("lists an installable app only when installed, and each app only with its permission", async () => {
+    it("lists Polaris's own event sources, each only with its permission, and no installable app", async () => {
         const user = { id: "u", email: "", name: "", isAdmin: false, sessionId: "" };
-        expect(await events.eventApps(user)).toEqual([
-            "game-servers",
-            "deploy",
-            "chat",
-            "tasks",
-            "mail",
-            "drive",
-            "calendar",
-            "code"
-        ]);
-        installed.mockResolvedValue(false);
-        expect(await events.eventApps(user)).toEqual([
-            "deploy",
-            "chat",
-            "tasks",
-            "mail",
-            "drive",
-            "code"
-        ]);
+        // An installable app's events are its manifest's (appEventViews), not here.
+        expect(await events.eventApps(user)).toEqual(["deploy", "chat", "tasks", "mail", "drive", "code"]);
         can.mockResolvedValue(false);
         expect(await events.eventApps(user)).toEqual([]);
     });

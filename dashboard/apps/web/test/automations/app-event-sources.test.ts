@@ -5,6 +5,8 @@
  */
 
 import * as core from "@polaris/core";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type MayReceive = (runner: { id: string; isAdmin: boolean }) => Promise<boolean>;
@@ -27,7 +29,13 @@ const reach = vi.fn(async () => new Map([["cal-1", "read"]]));
 
 vi.mock("@/lib/automations/app-events", () => ({
     emitAppEvent: (...args: Parameters<Emit>) => emit(...args),
-    anyListening: () => listening()
+    anyListening: () => listening(),
+    // An app's event about one of its installs: received only by who may see that install.
+    emitInstallEvent: (event: { name: string; payload: unknown; installId: string; key: string }) =>
+        emit(event.name, event.payload, {
+            key: `${event.installId}:${event.key}`,
+            mayReceive: async () => (await access()) !== null
+        })
 }));
 vi.mock("@/lib/session", () => ({ sessionCan: () => canRead() }));
 vi.mock("@/lib/drive-authz", () => ({ authorizeDrive: () => authorize() }));
@@ -71,6 +79,17 @@ const INSTALL = "4b7f8a43-6a1f-4bd0-9a5d-0d3f5d0c1b11";
 
 function matches(name: string, payload: unknown): boolean {
     return core.isAppEventName(name) && core.parseAppEventPayload(name, payload) !== null;
+}
+
+// The apps' events come from their manifests (BUG-0231 part 3), as the catalog registers them.
+for (const folder of ["game-servers", "calendar"]) {
+    const catalog = (JSON.parse(readFileSync(join(__dirname, "../../..", folder, "package.json"), "utf8")) as {
+        polaris: { id: string; catalog: { events: core.AppEventDefinition[]; eventNamespaces?: string[]; permissions?: string[] } };
+    }).polaris;
+    core.registerAppEvents(catalog.id, catalog.catalog.events, catalog.id, {
+        namespaces: catalog.catalog.eventNamespaces ?? [],
+        permissions: catalog.catalog.permissions ?? []
+    });
 }
 
 beforeEach(() => {

@@ -4094,7 +4094,7 @@ export function FilesView({
                                     ? sizeLabel(detailsTarget)
                                     : t("filesView.details.bytes", {
                                           size: formatBytes(BigInt(detailsTarget.size)),
-                                          bytes: Number(detailsTarget.size).toLocaleString()
+                                          bytes: Number(detailsTarget.size).toLocaleString(format.numberLocale)
                                       })}
                             </dd>
                             <dt className="text-muted-foreground">

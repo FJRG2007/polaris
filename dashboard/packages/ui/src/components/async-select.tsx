@@ -19,6 +19,7 @@
 import { cn } from "../lib/cn";
 import { useTranslations } from "../i18n";
 import { MenuSearch } from "./menu-search";
+import { NewOptionIcon, type NewOption } from "./new-option";
 import { Check, ChevronDown } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useAsyncOptions, type AsyncLoad } from "../lib/use-async-options";
@@ -73,6 +74,12 @@ export interface AsyncSelectProps<T> extends AsyncPickerBaseProps<T> {
     onValueChange: (value: string, item: T | null) => void;
     /** The chosen value's words, when the screen already has them. */
     selectedLabel?: string;
+    /**
+     * The "New ..." entry, drawn last with the + every picker's has, whatever
+     * is searched. Picking it calls `onValueChange` with its value and a null
+     * item; the screen opens what makes one.
+     */
+    create?: NewOption;
 }
 
 export interface AsyncMultiSelectProps<T> extends AsyncPickerBaseProps<T> {
@@ -145,8 +152,10 @@ function AsyncPicker<T>({
     contentClassName,
     id,
     "aria-label": ariaLabel,
-    onItems
+    onItems,
+    create
 }: AsyncPickerBaseProps<T> & {
+    create?: NewOption;
     multiple: boolean;
     chosen: ReadonlySet<string>;
     toggle: (value: string, item: T | null) => void;
@@ -196,7 +205,13 @@ function AsyncPicker<T>({
             ? (emptyText ?? t("asyncSelect.empty"))
             : "";
 
-    const row = (value: string, label: string, item: T | null, detail?: string | null) => (
+    const row = (
+        value: string,
+        label: string,
+        item: T | null,
+        detail?: string | null,
+        icon?: ReactNode
+    ) => (
         <DropdownMenuItem
             key={value}
             disabled={item !== null && itemDisabled?.(item)}
@@ -209,7 +224,9 @@ function AsyncPicker<T>({
             }}
             className="h-8 pe-8"
         >
-            {item !== null && itemIcon ? (
+            {icon ? (
+                <span className="flex shrink-0 items-center">{icon}</span>
+            ) : item !== null && itemIcon ? (
                 <span className="flex shrink-0 items-center">{itemIcon(item)}</span>
             ) : null}
             <span
@@ -330,6 +347,7 @@ function AsyncPicker<T>({
                         ) : null}
                     </div>
                 )}
+                {create ? row(create.value, create.label, null, null, <NewOptionIcon />) : null}
             </DropdownMenuContent>
         </DropdownMenu>
     );

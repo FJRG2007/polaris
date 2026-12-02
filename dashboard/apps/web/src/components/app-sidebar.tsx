@@ -32,6 +32,7 @@ import { IntentLink } from "@/components/intent-link";
 import { AppLogo, cn } from "@polaris/ui";
 import * as nav from "@/lib/apps";
 import { railApps } from "@/lib/app-launcher";
+import type { MouseEvent } from "react";
 import { ChevronLeft, ChevronRight, LayoutGrid, Star } from "lucide-react";
 import { SHEET_ROW, SheetGroup, SheetRowLabel } from "@/components/sheet-rows";
 import { useLauncherMarks, type LauncherMarks } from "@/components/launcher-waiting";
@@ -42,12 +43,11 @@ import { useFavoriteApps } from "@/components/favorite-apps-context";
 import { usePathname } from "next/navigation";
 import { hasOrgPermission } from "@polaris/core";
 import { railCount } from "@/lib/waiting-counts";
-import { useOrgNav } from "@/components/use-org-nav";
 import { badgeLabel } from "@/lib/notification-badge";
 import { useAppUnread } from "@/components/app-unread";
 import { useAdminWaiting } from "@/components/admin-waiting";
 import { useNavLabel } from "@/components/i18n/use-nav-label";
-import { useInstalledNav } from "@/components/use-installed-nav";
+import { useInstalledNav, useOrgNav } from "@/components/rail-nav-seed";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import { useDesktopAppSettings, usePhoneAppSettings } from "@/components/desktop-app";
@@ -84,7 +84,9 @@ export function AppSidebar({
     const app = nav.resolveActiveApp(pathname);
     const { favorites, order, openLauncher } = useFavoriteApps();
     // Null everywhere except inside an organization, where it says what this
-    // reader may open. Absent until it arrives, which draws the baseline rail.
+    // reader may open. Handed down by the server render that drew the screen (see
+    // `rail-nav-seed`), so it is never later than the screen; absent only for an
+    // organization this reader cannot open, which draws the baseline rail.
     const org = useOrgNav(nav.orgSlugForPath(pathname));
     // The same, for an installed app: the path carries an id, and what that id is
     // called and which of its screens this reader may open only the server knows.
@@ -94,6 +96,10 @@ export function AppSidebar({
     const subapp =
         (installedId && installed ? nav.installedAppSubapp(installedId, installed) : null) ??
         nav.resolveSubapp(pathname);
+    // A game server's screens are one page that switches in place, as its own tab
+    // bar on a phone does: the panel keeps its live reading across the switch
+    // rather than being drawn again from the server.
+    const inPlaceBase = subapp && installedId && subapp.id === `installed:${installedId}` ? subapp.base : undefined;
 
     // Hidden sections still nest under a root, so the whole list decides what is
     // an exact match even though only some of it is drawn.
@@ -183,6 +189,7 @@ export function AppSidebar({
                                 pathname={pathname}
                                 sections={sections}
                                 inApp={inApp}
+                                inPlaceBase={inPlaceBase}
                                 mark={marks.markAction}
                                 sheet
                             />
@@ -245,6 +252,7 @@ export function AppSidebar({
                             pathname={pathname}
                             sections={sections}
                             inApp={subapp !== null || app.id !== nav.OVERVIEW_APP_ID}
+                            inPlaceBase={inPlaceBase}
                             mark={marks.markAction}
                         />
                     ))}
@@ -327,7 +335,8 @@ function RailLink({
     sections,
     inApp,
     mark,
-    sheet = false
+    sheet = false,
+    inPlaceBase
 }: {
     item: nav.AppSection;
     /** A name somebody chose, drawn as it is rather than translated. */
@@ -340,6 +349,8 @@ function RailLink({
     mark?: LauncherMarks["markAction"];
     /** A row of the phone screen rather than of the column. */
     sheet?: boolean;
+    /** The page whose screens this row switches between without a navigation. */
+    inPlaceBase?: string;
 }) {
     const active = nav.isSectionActive(pathname, item.href, sections);
     const Icon = item.icon;
@@ -368,6 +379,7 @@ function RailLink({
     const link = (
         <IntentLink
             href={href}
+            onClick={inPlaceBase ? (event) => switchInPlace(event, inPlaceBase, href, pathname) : undefined}
             aria-current={active ? "page" : undefined}
             className={cn(
                 sheet
@@ -443,4 +455,17 @@ function RailLink({
     ) : (
         row
     );
+}
+
+/**
+ * Move between the screens of one page by its address alone. A plain click only,
+ * and only from inside that page: a modified click still opens a new tab, and
+ * arriving from anywhere else is a navigation like any other.
+ */
+function switchInPlace(event: MouseEvent<HTMLAnchorElement>, base: string, href: string, pathname: string): void {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (pathname !== base && !pathname.startsWith(`${base}/`)) return;
+    event.preventDefault();
+    if (href !== pathname) window.history.pushState(null, "", href);
 }

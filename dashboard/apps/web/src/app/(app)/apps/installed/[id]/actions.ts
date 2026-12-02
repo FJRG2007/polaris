@@ -17,6 +17,7 @@ import { recordAudit } from "@/lib/audit-service";
 import { z } from "zod";
 import { installRef, uninstallAccess } from "@/lib/apps/install-access";
 import {
+    afterInstallPowerSwitched,
     afterInstallStarts,
     beforeInstallStops,
     InstallFilesLeftError
@@ -27,7 +28,6 @@ import { deployApplication, setApplicationRunning } from "@/lib/deploy-service";
 import type { DeployStrategy } from "@/lib/deploy/releases";
 import { deployBehaviour } from "@/lib/deploy/deploy-behaviour";
 import { requirePermissionOn, resourceAccess, type ResourceAccess } from "@/lib/resource-access";
-import { announceGameServer } from "@/lib/automations/game-server-events";
 import { GAME_SERVERS_BASE, INSTALLED_BASE } from "@/lib/apps";
 
 /** An install's screens, at either address it can be drawn at. */
@@ -90,7 +90,7 @@ export async function setInstalledAppRunningAction(
         if (!running) await beforeInstallStops(access.ownerId, id);
         if (running) await afterInstallStarts(id);
         await setApplicationRunning(applicationId, access.ownerId, running, user.id);
-        await announceGameServer(access.ownerId, id, running);
+        await afterInstallPowerSwitched(access.ownerId, id, running);
         revalidateInstall(id);
         return {};
     } catch (caught) {

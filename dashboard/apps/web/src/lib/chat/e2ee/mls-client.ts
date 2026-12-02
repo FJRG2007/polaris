@@ -398,6 +398,8 @@ export class MlsDevice {
     private readonly legacyShared = new Map<string, number>();
     /** When this run next tries to fill its path in each conversation, by channel. */
     private readonly fillDue = new Map<string, number>();
+    /** History keys whose envelope for this account was checked this run, by `${channelId}/${epoch}` (BUG-0232). */
+    private readonly ownChecked = new Set<string>();
 
     private constructor(
         private readonly options: MlsDeviceOptions,
@@ -435,6 +437,23 @@ export class MlsDevice {
         return device;
     }
 
+    /** Whether this device holds the account key's HPKE pair, and so opens what is sealed to the account. */
+    get holdsAccountKey(): boolean {
+        return this.options.account !== undefined;
+    }
+
+    /**
+     * Take the account key's HPKE pair that reached this browser after the
+     * device opened (BUG-0232): a sign-in, a QR hand-over or a recovery code
+     * on a page that already had sealed chat open. From then on the device
+     * opens the account's envelopes and seals its own. One already held is kept.
+     */
+    adoptAccount(account: NonNullable<MlsDeviceOptions["account"]>): void {
+        if (this.options.account) return;
+        this.options.account = account;
+        this.ownChecked.clear();
+    }
+
     /** Register (or refresh) the device and top its one-use key packages up when they run low. */
     async register(): Promise<void> {
         const answer = await this.send({
@@ -442,7 +461,8 @@ export class MlsDevice {
             device: this.options.device,
             signatureKey: toText(this.member.signaturePublicKey()),
             e2eeVersion: MLS_E2EE_VERSION,
-            ciphersuite: this.ciphersuite as 0x004f
+            ciphersuite: this.ciphersuite as 0x004f,
+            holdsAccountKey: this.holdsAccountKey
         });
         const held = typeof answer.heldKeyPackages === "number" ? answer.heldKeyPackages : 0;
         if (held >= KEY_PACKAGE_LOW) return;
@@ -505,6 +525,41 @@ export class MlsDevice {
         }
         await this.distributeHistoryKey(channelId, []);
         return groupId;
+    }
+
+    /**
+     * Join the conversation's existing group on opening it, the way a linked
+     * device does on WhatsApp, Signal or Wire (BUG-0232, owner's decision
+     * 2026-12-01): a Welcome waiting in the log, else an external commit. A
+     * new device of an account already in the group is never added by the
+     * others (`reconcileLeaves` adds accounts), so without this it received
+     * nothing until it sent there itself. From the join on it receives what
+     * is sent; what came before still opens only with the account key.
+     *
+     * Only for an account already in the group: one that is not is added by
+     * the member who sends next (`reconcileLeaves`), and joining on its own
+     * then would race the device creating the group and adding it - the
+     * creator's add loses the epoch and its first message waits on the
+     * joiner's history key (seen in the two-browser test). So the join is
+     * built locally and sent only when the tree it joins holds another leaf
+     * of this account.
+     *
+     * Once: a device already in the group, or a conversation with no group
+     * (nothing sealed yet - opening never creates one), makes no commit. Tabs
+     * of one browser take turns on the device and the next one reopens the
+     * store the first wrote, so it finds the group; two devices at once race
+     * on the epoch and `rejoin` retries the loser from the newer GroupInfo.
+     * Answers whether this call joined.
+     */
+    async joinOnOpen(channelId: string): Promise<boolean> {
+        if (this.groupOf(channelId)) return false;
+        const answer = await this.send({ op: "group", channelId });
+        if (!(answer.group as { groupInfo?: string | null } | null)?.groupInfo) return false;
+        await this.pull(channelId);
+        if (this.groupOf(channelId)) return false;
+        const own = `${this.options.userId}/`;
+        const accountIn = (groupId: Uint8Array) => this.member.members(groupId).filter((m) => decoder.decode(m.identity).startsWith(own)).length > 1;
+        return (await this.externalJoin(channelId, accountIn)) !== null;
     }
 
     /**
@@ -865,11 +920,8 @@ export class MlsDevice {
         // Passed on beside the message, never ahead of it: best effort, and it touches no group state.
         void this.shareLegacyKey(channelId);
         void this.shareEpochKeys(channelId);
-        const groupId = this.requireGroup(channelId);
-        const epoch = this.member.epoch(groupId);
-        const key = await this.historyKey(channelId, epoch);
-        // Never sent in the clear instead: the caller shows the send as failed.
-        if (!key) throw new Error("this device holds no history key for the conversation's current epoch");
+        // Never sent in the clear instead: without a key the caller shows the send as failed.
+        const { groupId, epoch, key } = await this.writingKey(channelId);
         const binding = { conversationId: channelId, epoch, messageId: clientKey, senderLeaf: this.member.ownLeaf(groupId) };
         const ciphertext = await content.sealMessage(key, binding, await plaintext);
         const signature = this.member.signContent(await content.messageSignaturePayload(binding, ciphertext));
@@ -886,10 +938,8 @@ export class MlsDevice {
         this.requireGroup(channelId);
         await this.pull(channelId);
         await this.reconcile(channelId);
-        const epoch = this.member.epoch(this.requireGroup(channelId));
-        const key = await this.historyKey(channelId, epoch);
-        // Never voted in the clear instead: the caller shows the vote as not counted.
-        if (!key) throw new Error("this device holds no history key for the conversation's current epoch");
+        // Never voted in the clear instead: without a key the caller shows the vote as not counted.
+        const { epoch, key } = await this.writingKey(channelId);
         const ballotId = randomUuid();
         const binding = { conversationId: channelId, epoch, pollId, ballotId, voter };
         const sealed = await content.sealBallot(key, binding, content.encodeBallot(picks));
@@ -905,10 +955,8 @@ export class MlsDevice {
         this.requireGroup(channelId);
         await this.pull(channelId);
         await this.reconcile(channelId);
-        const epoch = this.member.epoch(this.requireGroup(channelId));
-        const key = await this.historyKey(channelId, epoch);
-        // Never reacted in the clear instead: the caller shows the reaction as not taken.
-        if (!key) throw new Error("this device holds no history key for the conversation's current epoch");
+        // Never reacted in the clear instead: without a key the caller shows the reaction as not taken.
+        const { epoch, key } = await this.writingKey(channelId);
         const setId = randomUuid();
         const binding = { conversationId: channelId, epoch, messageId, setId, reactor };
         const sealed = await content.sealReactions(key, binding, content.encodeReactions(emoji));
@@ -1104,11 +1152,8 @@ export class MlsDevice {
         const revision = current + 1;
         await this.pull(channelId);
         await this.reconcile(channelId);
-        const groupId = this.requireGroup(channelId);
-        const epoch = this.member.epoch(groupId);
-        const key = await this.historyKey(channelId, epoch);
-        // Never sent in the clear instead: the caller puts the old text back.
-        if (!key) throw new Error("this device holds no history key for the conversation's current epoch");
+        // Never sent in the clear instead: without a key the caller puts the old text back.
+        const { groupId, epoch, key } = await this.writingKey(channelId);
         const binding = { conversationId: channelId, epoch, messageId: clientKey, senderLeaf: this.member.ownLeaf(groupId), revision };
         const ciphertext = await content.sealMessage(key, binding, plaintext);
         const signature = this.member.signContent(await content.messageSignaturePayload(binding, ciphertext));
@@ -1193,6 +1238,45 @@ export class MlsDevice {
         return true;
     }
 
+    /**
+     * The current epoch's history key, for something about to be sealed. A
+     * device that moved the group on sends the epoch's key as its very next
+     * message, so a writer that read the commit before that message finds no
+     * key yet - another device joining mid-send (BUG-0232). The writer then
+     * reads the log again, which normally brings the key; failing that, it
+     * moves the group on itself with an update commit and seals under the key
+     * it makes for that epoch. Never a second key for an epoch somebody else
+     * made, and never a wait on a timer. Throws only when no key could be had.
+     */
+    private async writingKey(channelId: string): Promise<{ groupId: Uint8Array; epoch: bigint; key: Uint8Array }> {
+        for (let attempt = 0; attempt <= COMMIT_ATTEMPTS; attempt++) {
+            const groupId = this.requireGroup(channelId);
+            const epoch = this.member.epoch(groupId);
+            const key = await this.historyKey(channelId, epoch);
+            if (key) return { groupId, epoch, key };
+            if (attempt === 0) {
+                await this.pull(channelId);
+                continue;
+            }
+            const out = this.member.selfUpdate(groupId);
+            if (!out.groupInfo) throw new Error("an MLS update commit came back without its GroupInfo");
+            const body: CommitBody = {
+                op: "commit",
+                channelId,
+                device: this.options.device,
+                epoch: epoch.toString(),
+                commit: toText(out.commit),
+                groupInfo: toText(out.groupInfo),
+                welcomes: [],
+                ...(out.ratchetTree ? { ratchetTree: toText(out.ratchetTree) } : {})
+            };
+            // A lost race brings the winner's commit, and maybe its key, on the next read.
+            if (await this.settleCommit(body, groupId)) await this.distributeHistoryKey(channelId, []);
+            else await this.pull(channelId);
+        }
+        throw new Error("this device holds no history key for the conversation's current epoch");
+    }
+
     private async pull(channelId: string): Promise<void> {
         const cursorKey = this.note(`cursor/${channelId}`);
         for (;;) {
@@ -1210,6 +1294,15 @@ export class MlsDevice {
 
     /** Leave the device's group state for this conversation behind and join it again from the latest GroupInfo. */
     async rejoin(channelId: string): Promise<Uint8Array> {
+        return (await this.externalJoin(channelId)) as Uint8Array;
+    }
+
+    /**
+     * `rejoin`'s external commit. With `wanted`, the join is checked against
+     * the tree it would join before it is sent, and dropped (null) when the
+     * check says no - nothing reaches the server then.
+     */
+    private async externalJoin(channelId: string, wanted?: (groupId: Uint8Array) => boolean): Promise<Uint8Array | null> {
         for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
             const answer = await this.send({ op: "group", channelId });
             const group = answer.group as { groupId: string; epoch: string; groupInfo: string | null; treeParts?: number | null } | null;
@@ -1222,6 +1315,10 @@ export class MlsDevice {
             // behind, or the previous attempt's refused join) would refuse the join.
             this.forget(fromText(group.groupId));
             const joined = this.member.joinByExternalCommit(fromText(group.groupInfo), tree);
+            if (wanted && !wanted(joined.groupId)) {
+                this.forget(joined.groupId);
+                return null;
+            }
             const parts = this.member.groupInfoParts(joined.groupId);
             const body: CommitBody = {
                 op: "commit",
@@ -1318,7 +1415,10 @@ export class MlsDevice {
      */
     async historyKey(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
         const held = this.historyKeys.get(`${channelId}/${epoch}`);
-        if (held) return held;
+        if (held) {
+            this.sealOwnCopy(channelId, epoch, held);
+            return held;
+        }
         // A page of rows of one epoch asks for its key once, not once per row (BUG-0104).
         const slot = `${channelId}/${epoch}`;
         const asking = this.askingKeys.get(slot);
@@ -1338,6 +1438,7 @@ export class MlsDevice {
         });
         if (kept) {
             this.historyKeys.set(`${channelId}/${epoch}`, kept);
+            this.sealOwnCopy(channelId, epoch, kept);
             return kept;
         }
         const account = this.options.account;
@@ -1354,8 +1455,34 @@ export class MlsDevice {
             if (key) break;
         }
         if (!key) throw new Error("a history key sealed to this account opened with none of its key generations");
+        // Opened from the account's own envelope: there is nothing to seal back.
+        this.ownChecked.add(`${channelId}/${epoch}`);
         await this.keepHistoryKey(channelId, epoch, key);
         return key;
+    }
+
+    /**
+     * Make sure the account has its own envelope of a key this device holds
+     * (BUG-0232). A device that made or read a key before its account key
+     * reached it sealed it to nobody of its own, so the account's other
+     * devices found nothing, and the server, which names a key's holders by
+     * their envelopes, never asked it to pass the key on. Checked once per key
+     * and run, in the background, once the account key is here; the first
+     * envelope written wins, so a race with another device changes nothing.
+     */
+    private sealOwnCopy(channelId: string, epoch: bigint, key: Uint8Array): void {
+        const slot = `${channelId}/${epoch}`;
+        if (!this.options.account || this.ownChecked.has(slot)) return;
+        this.ownChecked.add(slot);
+        void (async () => {
+            const answer = await this.send({ op: "history-keys", channelId, from: epoch.toString() });
+            const found = (answer.historyKeys as { epoch: string }[]).some((entry) => entry.epoch === epoch.toString());
+            if (!found) await this.sealHistoryKey(channelId, epoch, key, []);
+        })().catch((caught: unknown) => {
+            // Asked again on the next run: nothing is lost but the copy, and only until then.
+            this.ownChecked.delete(slot);
+            console.warn("polaris: a history key could not be sealed to this account:", caught);
+        });
     }
 
     /** Hold a history key for this run and keep it for the next. */
@@ -1402,7 +1529,10 @@ export class MlsDevice {
             sealed.add(recipient);
             envelopes.push({ recipient, envelope: toText(await content.sealHistoryKey(publicKey, key, { recipient, conversationId: channelId, epoch })) });
         };
-        if (this.options.account) await seal(this.options.userId, this.options.account.hpkePublicKey);
+        if (this.options.account) {
+            await seal(this.options.userId, this.options.account.hpkePublicKey);
+            this.ownChecked.add(`${channelId}/${epoch}`);
+        }
         // Never sealed to this account under a key the server handed out: its own is `account`.
         sealed.add(this.options.userId);
         const recipients = others.filter((id) => !sealed.has(id));

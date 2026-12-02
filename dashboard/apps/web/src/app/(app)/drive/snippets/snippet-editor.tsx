@@ -15,6 +15,7 @@
  * not offered as an edit.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import Link from "next/link";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -83,6 +84,7 @@ function resolvedLanguage(file: EditorFile): string {
 }
 
 export function SnippetEditor({ snippet }: { snippet?: EditorSnippet }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("drive");
     const router = useRouter();
     const editing = snippet !== undefined;
@@ -350,7 +352,7 @@ export function SnippetEditor({ snippet }: { snippet?: EditorSnippet }) {
                             className="max-w-[12rem]"
                         />
                         <span className="ms-auto text-xs text-muted-foreground">
-                            {used.toLocaleString()} / {MAX_SNIPPET_TOTAL_CHARS.toLocaleString()}
+                            {used.toLocaleString(numberLocale)} / {MAX_SNIPPET_TOTAL_CHARS.toLocaleString(numberLocale)}
                         </span>
                     </div>
 

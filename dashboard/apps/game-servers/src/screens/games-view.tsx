@@ -37,6 +37,7 @@ import { NewServerDialog } from "./new-server-dialog";
 import { DnsLeftoversNotice } from "./dns-leftovers-notice";
 import { CopyStatus, DuplicateServerDialog } from "./duplicate-parts";
 import { useGamePresence } from "../components/use-game-presence";
+import { requestPower } from "../components/power-request";
 import type { GameServerFacts, GameServerLive } from "../lib/games-service";
 import {
     useCallback,
@@ -50,10 +51,8 @@ import {
 import {
     deleteGameServerAction,
     installGameServersAction,
-    redeployGameServerAction,
     retryDuplicateAction,
-    setGameServerPrefAction,
-    setGameServerRunningAction
+    setGameServerPrefAction
 } from "./actions";
 import {
     Archive,
@@ -98,7 +97,9 @@ import {
     ShortcutHint,
     rowClickIntent,
     shortcutPressed,
-    pollWhileVisible
+    pollWhileVisible,
+    useOptimisticValue,
+    useToast
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import { copyText } from "@polaris/ui/clipboard";
@@ -115,6 +116,10 @@ const { mergeUnchanged } = hostUi.structuralMerge;
  *  arrives on the live stream, which pushes it as it changes. This is also the
  *  backstop if that stream cannot be held open at all. */
 const POLL_MS = 20000;
+
+/** How long a row that was just started keeps saying Starting while the live
+ *  reading still has its container down from before the start. */
+const SETTLE_MS = 60_000;
 
 /** How often a list with a copy in progress re-reads it. */
 const COPY_POLL_MS = 4000;
@@ -363,14 +368,13 @@ export function GamesView({
         const before = { favorite: server.favorite, archived: server.archived };
         setPrefs((held) => new Map(held).set(server.id, { ...before, ...patch }));
         setError(null);
-        startTransition(async () => {
-            const result = await setGameServerPrefAction(server.id, patch);
-            if (result.error) {
-                setPrefs((held) => new Map(held).set(server.id, before));
-                setError(result.error);
-                return;
-            }
-            router.refresh();
+        // Not a page-wide transition: that held every button on every row disabled
+        // until a whole re-render of the page came back. The row already shows the
+        // change, and the action revalidates the page on its own.
+        void setGameServerPrefAction(server.id, patch).then((result) => {
+            if (!result.error) return;
+            setPrefs((held) => new Map(held).set(server.id, before));
+            setError(result.error);
         });
     }
 
@@ -529,7 +533,7 @@ export function GamesView({
                                         canRemove={server.canRemove}
                                         pending={pending}
                                         factsFresh={factsFresh}
-                                        onRun={run}
+                                        onSettled={() => void loadFacts()}
                                         onPref={(patch) => setPref(server, patch)}
                                         onDelete={() => {
                                             setDeleteError(null);
@@ -761,7 +765,7 @@ function ServerRow({
     canRemove,
     pending,
     factsFresh,
-    onRun,
+    onSettled,
     onPref,
     onDelete,
     onDuplicate,
@@ -774,7 +778,8 @@ function ServerRow({
     pending: boolean;
     /** Whether the facts were read on this visit rather than kept from an earlier one. */
     factsFresh: boolean;
-    onRun: (action: () => Promise<{ error?: string }>) => void;
+    /** Told when a power action on this row went through, to re-read the facts. */
+    onSettled: () => void;
     onPref: (patch: { favorite?: boolean; archived?: boolean }) => void;
     onDelete: () => void;
     onDuplicate: () => void;
@@ -790,8 +795,59 @@ function ServerRow({
     const definition = GAMES.find((game) => game.id === server.game) ?? null;
     const href = `/game-servers/${server.id}`;
     const files = filesHref(server.applicationId, server.game);
-    const running = facts?.running ?? false;
     const address = facts?.address ?? null;
+    const toast = useToast();
+    // Start and Stop land on the row the moment they are pressed: the button
+    // flips and the badge says Starting or Stopping while the request runs, and
+    // a refusal puts the row back and says why. Nothing else on the page waits
+    // for it - a stop is seconds of writing the world out and waiting for the
+    // container, and holding the table for that read as a frozen page.
+    const [settling, setSettling] = useState(false);
+    const [redeploying, setRedeploying] = useState(false);
+    const [running, setRunning, powering] = useOptimisticValue(
+        facts?.running ?? false,
+        (next: boolean) =>
+            requestPower(server.id, next ? "start" : "stop", t("errors.couldNotChangeTheServer")),
+        {
+            onSaved: (next) => {
+                // Up as far as Polaris is concerned, but the live reading may
+                // still have the container down from before; it says Starting
+                // until that reading moves rather than flashing Not running.
+                setSettling(next);
+                onSettled();
+            },
+            onRefused: (message) => toast.show({ title: server.name, body: message })
+        }
+    );
+    useEffect(() => {
+        if (live?.containerRunning !== false) setSettling(false);
+    }, [live]);
+    useEffect(() => {
+        if (!settling) return;
+        const timer = setTimeout(() => setSettling(false), SETTLE_MS);
+        return () => clearTimeout(timer);
+    }, [settling]);
+    const power = list.rowPower({ redeploying, powering, running, settling });
+    const busy = powering || redeploying;
+    // The reading with what this viewer just did laid over it, for the badge.
+    const shown = list.withPower(
+        {
+            ...server,
+            facts: facts && facts.running !== running ? { ...facts, running } : facts
+        },
+        power
+    );
+
+    function redeploy(): void {
+        setRedeploying(true);
+        void requestPower(server.id, "redeploy", t("errors.couldNotRedeployTheServer")).then(
+            (result) => {
+                setRedeploying(false);
+                if (result.error) toast.show({ title: server.name, body: result.error });
+                else onSettled();
+            }
+        );
+    }
     // Start and stop act on what the server is meant to be doing, which is the
     // first read - so they are offered as soon as it lands rather than waiting on
     // the containers to be asked who is playing. A kept copy is not that read: the
@@ -856,7 +912,7 @@ function ServerRow({
                         </div>
                     </td>
                     <td className="px-3 py-2">
-                        <StatusCell server={server} />
+                        <StatusCell server={shown} />
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">
                         <PlayersCell facts={facts} live={live} />
@@ -918,12 +974,12 @@ function ServerRow({
                                             ? t("list.stopNamed", { name: server.name })
                                             : t("list.startNamed", { name: server.name })
                                     }
-                                    disabled={pending || !known || !server.applicationId}
-                                    onClick={() =>
-                                        onRun(() => setGameServerRunningAction(server.id, !running))
-                                    }
+                                    disabled={busy || !known || !server.applicationId}
+                                    onClick={() => setRunning(!running)}
                                 >
-                                    {running ? (
+                                    {busy ? (
+                                        <Loader2 className="size-4 animate-spin" />
+                                    ) : running ? (
                                         <Square className="size-4" />
                                     ) : (
                                         <Play className="size-4" />
@@ -1019,17 +1075,15 @@ function ServerRow({
                     <>
                         <ContextMenuSeparator />
                         <ContextMenuItem
-                            disabled={pending || !known || !server.applicationId}
-                            onSelect={() =>
-                                onRun(() => setGameServerRunningAction(server.id, !running))
-                            }
+                            disabled={busy || !known || !server.applicationId}
+                            onSelect={() => setRunning(!running)}
                         >
                             {running ? <Square className="size-4" /> : <Play className="size-4" />}
                             {running ? t("list.stop") : t("list.start")}
                         </ContextMenuItem>
                         <ContextMenuItem
-                            disabled={pending || !server.applicationId}
-                            onSelect={() => onRun(() => redeployGameServerAction(server.id))}
+                            disabled={busy || !server.applicationId}
+                            onSelect={redeploy}
                         >
                             <RefreshCw className="size-4" /> {t("list.redeploy")}
                         </ContextMenuItem>

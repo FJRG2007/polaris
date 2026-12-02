@@ -280,6 +280,8 @@
         "down": "Not running",
         "starting": "Starting",
         "online": "Online",
+        "stopping": "Stopping",
+        "redeploying": "Redeploying",
         "stopped": "Stopped",
         "unknown": "Loading",
         "upSince": "up since",

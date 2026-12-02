@@ -23,12 +23,29 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/session", () => ({}));
 vi.mock("@/lib/auth", () => ({}));
 const saveRuleAction = vi.fn(async (..._args: unknown[]) => ({ id: "r1" }));
+const previewFilterAction = vi.fn(async (..._args: unknown[]) => ({
+    preview: {
+        matched: 3,
+        scanned: 120,
+        complete: true,
+        sample: [
+            {
+                id: "m1",
+                threadId: "t1",
+                subject: "[acme/web] Run failed: CI - main (9b1e0d4)",
+                from: { name: "GitHub", address: "notifications@github.example" },
+                sentAt: "2026-11-29T10:00:00.000Z"
+            }
+        ]
+    }
+}));
 vi.mock("@/app/(app)/mail/actions", () => ({
     saveRuleAction: (...args: unknown[]) => saveRuleAction(...args),
     deleteRuleAction: async () => ({}),
     duplicateRuleAction: async () => ({}),
     reorderRulesAction: async () => ({}),
     runRuleOverInboxAction: async () => ({}),
+    previewFilterAction: (...args: unknown[]) => previewFilterAction(...args),
     setRuleEnabledAction: async () => ({})
 }));
 
@@ -68,7 +85,10 @@ function screenFor(params: URLSearchParams) {
 
 const SUBJECT = "[acme/api] Run failed: CI - main (3f2a9c1)";
 
-beforeEach(() => saveRuleAction.mockClear());
+beforeEach(() => {
+    saveRuleAction.mockClear();
+    previewFilterAction.mockClear();
+});
 afterEach(cleanup);
 
 describe("filter messages like this", () => {
@@ -124,7 +144,8 @@ describe("filter messages like this", () => {
                                     expect.objectContaining({
                                         kind: "from",
                                         operator: "is",
-                                        value: "notifications@github.example"
+                                        value: "notifications@github.example",
+                                        part: "address"
                                     }),
                                     expect.objectContaining({
                                         kind: "subject",
@@ -146,6 +167,69 @@ describe("filter messages like this", () => {
         expect(
             screen.getByRole("button", { name: "Save the filter" }).getAttribute("aria-disabled")
         ).toBe("true");
+    });
+
+    it("carries the sender's name, which names a filter written without a subject", () => {
+        const href = filterLikeHref("acc-2", "jose@acme.example", "", "José Álvarez");
+        const url = new URL(href, "https://polaris.example");
+        expect(url.searchParams.get("name")).toBe("José Álvarez");
+        screenFor(url.searchParams);
+        expect((screen.getByRole("textbox", { name: "Name it" }) as HTMLInputElement).value).toBe(
+            "Messages from José Álvarez"
+        );
+    });
+
+    it("explains the filter beside the form and names what in the inbox it catches", async () => {
+        vi.useFakeTimers();
+        try {
+            screenFor(
+                new URLSearchParams({
+                    account: "acc-2",
+                    from: "notifications@github.example",
+                    similar: SUBJECT
+                })
+            );
+            expect(screen.getByText("What this filter does")).toBeTruthy();
+            expect(
+                screen.getByText(
+                    /If the sender \(address only\) is exactly "notifications@github\.example"/
+                )
+            ).toBeTruthy();
+            // Asked once the filter has stopped changing, with its conditions only.
+            expect(previewFilterAction).not.toHaveBeenCalled();
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(700);
+            });
+            expect(previewFilterAction).toHaveBeenCalledTimes(1);
+            expect(previewFilterAction.mock.calls[0]![0]).toBe("acc-2");
+            expect(previewFilterAction.mock.calls[0]![1]).toEqual(
+                expect.objectContaining({ match: "all" })
+            );
+            expect(screen.getByText("3 of 120 messages match.")).toBeTruthy();
+            const row = screen.getByRole("link", { name: /Run failed: CI - main \(9b1e0d4\)/ });
+            expect(row.getAttribute("href")).toBe("/mail/t/t1");
+            expect(row.getAttribute("target")).toBe("_blank");
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("waits for the conditions to be finished before looking at the inbox", async () => {
+        vi.useFakeTimers();
+        try {
+            screenFor(new URLSearchParams({ account: "acc-2", from: "a@example.com" }));
+            const value = screen.getByRole("textbox", { name: "What to look for" });
+            fireEvent.change(value, { target: { value: "" } });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(700);
+            });
+            expect(
+                screen.getByText("Finish the conditions to see which messages it catches.")
+            ).toBeTruthy();
+            expect(previewFilterAction).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("opens on a plain screen when nothing asked for a filter", () => {

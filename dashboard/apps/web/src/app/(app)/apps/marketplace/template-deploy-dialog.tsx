@@ -125,9 +125,7 @@ export function TemplateDeployDialog({
                                 className="w-full"
                                 value={projectId}
                                 selectedLabel={project.name}
-                                fixed={[
-                                    { value: NEW_PROJECT, label: t("templateDeploy.createProject") }
-                                ]}
+                                create={{ value: NEW_PROJECT, label: t("templateDeploy.createProject") }}
                                 onValueChange={(id, item) =>
                                     id === NEW_PROJECT ? setCreating(true) : pickProject(item)
                                 }
