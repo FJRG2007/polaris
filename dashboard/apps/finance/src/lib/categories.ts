@@ -6,6 +6,7 @@
  * Server-only.
  */
 
+import { logChange, nameOf } from "./history";
 import { cents, financeDb } from "./db";
 import { foldText } from "../model/text";
 import { conceptIdentityKey } from "../model/concept";
@@ -27,7 +28,7 @@ export async function listCategories(actor: FinanceActor): Promise<CategoryView[
     return rows.map((row) => ({ id: row.id, name: row.name, kind: row.kind, color: row.color, movements: cents(row.movements), rules: cents(row.rules) }));
 }
 
-export async function saveCategory(actor: FinanceActor, input: CategoryInput): Promise<string> {
+async function writeSaveCategory(actor: FinanceActor, input: CategoryInput): Promise<string> {
     const db = await financeDb();
     try {
         if (input.id) {
@@ -60,7 +61,7 @@ export async function saveCategory(actor: FinanceActor, input: CategoryInput): P
  * Removing a category leaves its movements uncategorized (the column is set to
  * null) and takes its rules with it; the movements themselves are untouched.
  */
-export async function removeCategory(actor: FinanceActor, id: string): Promise<void> {
+async function writeRemoveCategory(actor: FinanceActor, id: string): Promise<void> {
     const db = await financeDb();
     const count = cents(await db.execute("DELETE FROM category WHERE id = $1::uuid AND shelf_key = $2", id, actor.shelf.key));
     if (count === 0) throw new FinanceRefusal("errors.notFound");
@@ -101,4 +102,17 @@ export async function removeRule(actor: FinanceActor, id: string): Promise<void>
     const db = await financeDb();
     const count = cents(await db.execute("DELETE FROM category_rule WHERE id = $1::uuid AND shelf_key = $2", id, actor.shelf.key));
     if (count === 0) throw new FinanceRefusal("errors.notFound");
+}
+
+export async function saveCategory(actor: FinanceActor, input: CategoryInput): Promise<string> {
+    const result = await writeSaveCategory(actor, input);
+    await logChange(actor, "category", result, input.id ? "update" : "create", input.name);
+    return result;
+}
+
+export async function removeCategory(actor: FinanceActor, id: string): Promise<void> {
+    const name = await nameOf("category", id, actor.shelf.key);
+    const result = await writeRemoveCategory(actor, id);
+    await logChange(actor, "category", id, "delete", name);
+    return result;
 }

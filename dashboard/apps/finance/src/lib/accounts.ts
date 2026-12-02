@@ -8,6 +8,7 @@
  * Server-only.
  */
 
+import { logChange, nameOf } from "./history";
 import { cents, financeDb } from "./db";
 import { FinanceRefusal } from "./errors";
 import { isUniqueViolation } from "./setup";
@@ -62,7 +63,7 @@ export async function listAccounts(actor: FinanceActor): Promise<AccountView[]> 
     }));
 }
 
-export async function saveAccount(actor: FinanceActor, input: AccountInput): Promise<string> {
+async function writeSaveAccount(actor: FinanceActor, input: AccountInput): Promise<string> {
     const db = await financeDb();
     const values = [actor.shelf.key, input.name, input.kind, input.bankName, input.iban, input.cardLast4, input.currency, input.openingBalanceCents] as const;
     try {
@@ -89,7 +90,7 @@ export async function saveAccount(actor: FinanceActor, input: AccountInput): Pro
 }
 
 /** Archived, never erased: its movements stay, and the account comes back if it is restored. */
-export async function archiveAccount(actor: FinanceActor, id: string): Promise<void> {
+async function writeArchiveAccount(actor: FinanceActor, id: string): Promise<void> {
     const db = await financeDb();
     const count = cents(await db.execute("UPDATE account SET archived = true, updated_at = now() WHERE id = $1::uuid AND shelf_key = $2", id, actor.shelf.key));
     if (count === 0) throw new FinanceRefusal("errors.notFound");
@@ -105,4 +106,17 @@ export async function requireAccount(actor: FinanceActor, id: string): Promise<{
     );
     if (!row) throw new FinanceRefusal("errors.notFound");
     return row;
+}
+
+export async function saveAccount(actor: FinanceActor, input: AccountInput): Promise<string> {
+    const result = await writeSaveAccount(actor, input);
+    await logChange(actor, "account", result, input.id ? "update" : "create", input.name);
+    return result;
+}
+
+export async function archiveAccount(actor: FinanceActor, id: string): Promise<void> {
+    const name = await nameOf("account", id, actor.shelf.key);
+    const result = await writeArchiveAccount(actor, id);
+    await logChange(actor, "account", id, "delete", name);
+    return result;
 }

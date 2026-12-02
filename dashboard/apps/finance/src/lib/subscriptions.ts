@@ -11,7 +11,9 @@
  * Server-only.
  */
 
+import { logChange, nameOf } from "./history";
 import { FinanceRefusal } from "./errors";
+import { linkCharges, readPeriods } from "./charges";
 import { cents, day, financeDb } from "./db";
 import type { FinanceActor } from "./access";
 import { detectRecurring } from "../model/recurring";
@@ -122,7 +124,7 @@ async function requireOwn(actor: FinanceActor, ids: { accountId: string | null; 
     if (cents(row?.missing) > 0) throw new FinanceRefusal("errors.notFound");
 }
 
-export async function saveSubscription(actor: FinanceActor, input: SubscriptionInput): Promise<string> {
+async function writeSaveSubscription(actor: FinanceActor, input: SubscriptionInput): Promise<string> {
     await requireOwn(actor, input);
     const db = await financeDb();
     const values = [
@@ -158,7 +160,7 @@ export async function saveSubscription(actor: FinanceActor, input: SubscriptionI
     return row.id;
 }
 
-export async function removeSubscription(actor: FinanceActor, id: string): Promise<void> {
+async function writeRemoveSubscription(actor: FinanceActor, id: string): Promise<void> {
     const db = await financeDb();
     if (cents(await db.execute("DELETE FROM subscription WHERE id = $1::uuid AND shelf_key = $2", id, actor.shelf.key)) === 0) throw new FinanceRefusal("errors.notFound");
 }
@@ -245,6 +247,8 @@ export async function refreshRecurring(actor: FinanceActor, now = today()): Prom
             found.dayEnd
         );
     }
+    // The same movements pay subscription periods; a failure here must not lose the patterns found.
+    await linkCharges(actor, await listSubscriptions(actor, now), now).catch((caught: unknown) => console.error("polaris: finance could not link subscription charges:", caught));
 }
 
 export async function listRecurring(actor: FinanceActor): Promise<RecurringView[]> {
@@ -307,12 +311,28 @@ export async function decideRecurring(actor: FinanceActor, id: string, decision:
 }
 
 export async function readSubscriptionsPage(actor: FinanceActor): Promise<SubscriptionsPageView> {
-    const [subscriptions, recurring] = await Promise.all([listSubscriptions(actor), listRecurring(actor)]);
+    const now = today();
+    const [subscriptions, recurring] = await Promise.all([listSubscriptions(actor, now), listRecurring(actor)]);
+    const periods = await readPeriods(actor, subscriptions, now);
     const monthly = new Map<string, number>();
     for (const one of subscriptions) if (one.running) monthly.set(one.currency, (monthly.get(one.currency) ?? 0) + one.effectiveMonthlyCents);
     return {
         subscriptions,
         recurring: recurring.filter((pattern) => !pattern.subscriptionId),
-        monthly: [...monthly].map(([currency, total]) => ({ currency, cents: total }))
+        monthly: [...monthly].map(([currency, total]) => ({ currency, cents: total })),
+        periods
     };
+}
+
+export async function saveSubscription(actor: FinanceActor, input: SubscriptionInput): Promise<string> {
+    const result = await writeSaveSubscription(actor, input);
+    await logChange(actor, "subscription", result, input.id ? "update" : "create", input.name);
+    return result;
+}
+
+export async function removeSubscription(actor: FinanceActor, id: string): Promise<void> {
+    const name = await nameOf("subscription", id, actor.shelf.key);
+    const result = await writeRemoveSubscription(actor, id);
+    await logChange(actor, "subscription", id, "delete", name);
+    return result;
 }

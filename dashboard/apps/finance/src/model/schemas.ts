@@ -258,3 +258,58 @@ export const venueLinkInput = z.object({
 
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 export const venueMetricsInput = z.object({ linkId: uuid, from: month, to: month }).refine((value) => value.from <= value.to, { path: ["to"] });
+
+const positiveCents = z.number().int().min(1).max(MAX_CENTS);
+
+/** A movement linked by hand to the period of a subscription it paid. */
+export const chargeLinkInput = z.object({ subscriptionId: uuid, movementId: uuid });
+export const chargeUnlinkInput = z.object({ subscriptionId: uuid, periodStart: isoDay });
+export const chargeCandidatesInput = z.object({ subscriptionId: uuid, periodStart: isoDay });
+
+/** One occurrence of a recurring movement skipped, moved or for another amount. */
+export const exceptionInput = z
+    .object({
+        patternId: uuid,
+        occurrence: isoDay,
+        action: z.enum(["skip", "move", "amount"]),
+        movedTo: isoDay.nullable().default(null),
+        amountCents: positiveCents.nullable().default(null)
+    })
+    .refine((value) => value.action !== "move" || (value.movedTo !== null && value.movedTo !== value.occurrence), { path: ["movedTo"] })
+    .refine((value) => value.action !== "amount" || value.amountCents !== null, { path: ["amountCents"] });
+export type ExceptionInput = z.infer<typeof exceptionInput>;
+export const exceptionRemoveInput = z.object({ patternId: uuid, occurrence: isoDay });
+
+export const groupBudgetInput = z.object({ id: uuid.optional(), name, limitCents: positiveCents, currency, categoryIds: z.array(uuid).min(1).max(100) });
+export type GroupBudgetInput = z.infer<typeof groupBudgetInput>;
+
+/** A wish's address is optional; when given it must be a web address. */
+const webUrl = z
+    .string()
+    .trim()
+    .max(2000)
+    .refine((value) => value === "" || /^https?:\/\/[^\s]+$/i.test(value), { message: "url" });
+
+export const wishInput = z.object({ id: uuid.optional(), name, url: webUrl.default(""), targetCents: positiveCents.nullable().default(null), currency, priority: z.number().int().min(1).max(3).default(2), note: text(500).default("") });
+export type WishInput = z.infer<typeof wishInput>;
+export const wishPriceInput = z.object({ wishId: uuid, cents: positiveCents, seenOn: isoDay, store: text(120).default("") });
+export type WishPriceInput = z.infer<typeof wishPriceInput>;
+export const wishBoughtInput = z.object({ wishId: uuid, boughtOn: isoDay.nullable(), boughtCents: z.number().int().min(0).max(MAX_CENTS).nullable().default(null) });
+export type WishBoughtInput = z.infer<typeof wishBoughtInput>;
+
+export const ventureInput = z.object({ id: uuid.optional(), name, currency, note: text(500).default(""), closed: z.boolean().default(false) });
+export type VentureInput = z.infer<typeof ventureInput>;
+export const riskEntryInput = z.object({ ventureId: uuid, kind: z.enum(["invest", "return", "value"]), amountCents: z.number().int().min(0).max(MAX_CENTS), date: isoDay });
+export type RiskEntryInput = z.infer<typeof riskEntryInput>;
+
+export const extraRemoveInput = z.object({ kind: z.enum(["group", "wish", "venture"]), id: uuid });
+
+export const periodsInput = z.object({ granularity: z.enum(["month", "quarter", "year"]).default("month") });
+
+/** The PDF report covers whole periods between two months, at most five years. */
+export const reportInput = z
+    .object({ from: month, to: month })
+    .refine((value) => value.from <= value.to, { path: ["to"] })
+    .refine((value) => Number(value.to.slice(0, 4)) * 12 + Number(value.to.slice(5)) - (Number(value.from.slice(0, 4)) * 12 + Number(value.from.slice(5))) < 60, { path: ["from"] });
+
+export const historyInput = z.object({ before: z.object({ at: z.string().min(10).max(40), id: uuid }).nullable().default(null) });

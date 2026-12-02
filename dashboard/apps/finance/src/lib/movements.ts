@@ -7,6 +7,7 @@
  * Server-only.
  */
 
+import { logChange, nameOf } from "./history";
 import { shelfSettings } from "./setup";
 import { host } from "@polaris/app-host";
 import { checkBudgets } from "./notify";
@@ -192,6 +193,7 @@ export async function saveMovement(actor: FinanceActor, input: MovementInput): P
             .catch((caught: unknown) => console.error("polaris: finance could not announce a movement:", caught));
     }
     if (view.type === "expense" && view.categoryId) void checkBudgets(actor, [view.categoryId]);
+    await logChange(actor, "movement", view.id, input.id ? "update" : "create", view.concept);
     return view;
 }
 
@@ -210,7 +212,7 @@ async function releaseTransfer(actor: FinanceActor, group: string): Promise<void
     await db.execute("UPDATE movement SET transfer_group = NULL, updated_at = now() WHERE shelf_key = $1 AND transfer_group = $2::uuid", actor.shelf.key, group);
 }
 
-export async function removeMovement(actor: FinanceActor, id: string): Promise<void> {
+async function writeRemoveMovement(actor: FinanceActor, id: string): Promise<void> {
     const db = await financeDb();
     // A refund whose purchase is gone is plain income again.
     await db.execute("UPDATE movement SET refunded = false, updated_at = now() WHERE refund_of = $1::uuid AND shelf_key = $2", id, actor.shelf.key);
@@ -315,4 +317,11 @@ export async function readOverview(actor: FinanceActor, now = new Date()): Promi
         recent: recent.map(movementView),
         can: actor.can
     };
+}
+
+export async function removeMovement(actor: FinanceActor, id: string): Promise<void> {
+    const name = await nameOf("movement", id, actor.shelf.key);
+    const result = await writeRemoveMovement(actor, id);
+    await logChange(actor, "movement", id, "delete", name);
+    return result;
 }

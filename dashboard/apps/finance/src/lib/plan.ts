@@ -7,6 +7,7 @@
  * Server-only.
  */
 
+import { logChange, nameOf } from "./history";
 import { FinanceRefusal } from "./errors";
 import { SIGNED_CENTS } from "./accounts";
 import { cents, day, financeDb } from "./db";
@@ -16,6 +17,8 @@ import { shelfSettings, isUniqueViolation } from "./setup";
 import { addDays, occurrencesBetween } from "../model/cycle";
 import type { DebtInput, GoalInput } from "../model/schemas";
 import { listRecurring, listSubscriptions } from "./subscriptions";
+import { listGroupBudgets, listVentures, listWishes, readExceptions } from "./extras";
+import { applyExceptions } from "../model/exceptions";
 import type { BudgetView, DebtView, GoalView, InsightsView, PlanView } from "../model/views";
 import { amortize, budgetUse, forecastBalance, goalProgress, monthEnd, type ScheduledFlow } from "../model/plan";
 
@@ -33,7 +36,7 @@ async function requireRow(table: "category" | "debt" | "savings_goal" | "contact
 export async function readPlan(actor: FinanceActor, now = today()): Promise<PlanView> {
     const db = await financeDb();
     const from = `${now.slice(0, 8)}01`;
-    const [budgets, debts, goals] = await Promise.all([
+    const [budgets, debts, goals, groups, wishes, ventures] = await Promise.all([
         db.query<{ id: string; category_id: string; name: string; limit_cents: unknown; currency: string; spent: unknown }>(
             `SELECT b.id::text AS id, b.category_id::text AS category_id, c.name, b.limit_cents, b.currency,
                     COALESCE((SELECT SUM(m.amount_cents) FROM movement m WHERE m.shelf_key = b.shelf_key AND m.category_id = b.category_id AND m.currency = b.currency
@@ -54,9 +57,15 @@ export async function readPlan(actor: FinanceActor, now = today()): Promise<Plan
                     COALESCE((SELECT SUM(c.amount_cents) FROM savings_contribution c WHERE c.goal_id = g.id), 0) AS saved
                FROM savings_goal g WHERE g.shelf_key = $1 AND g.archived = false ORDER BY g.name LIMIT 500`,
             actor.shelf.key
-        )
+        ),
+        listGroupBudgets(actor, now),
+        listWishes(actor),
+        listVentures(actor)
     ]);
     return {
+        groups,
+        wishes,
+        ventures,
         budgets: budgets.map((row): BudgetView => {
             const limit = cents(row.limit_cents);
             const spent = cents(row.spent);
@@ -98,7 +107,7 @@ export async function readPlan(actor: FinanceActor, now = today()): Promise<Plan
     };
 }
 
-export async function saveBudget(actor: FinanceActor, input: { id?: string; categoryId: string; limitCents: number; currency: string }): Promise<void> {
+async function writeSaveBudget(actor: FinanceActor, input: { id?: string; categoryId: string; limitCents: number; currency: string }): Promise<void> {
     await requireRow("category", input.categoryId, actor.shelf.key);
     const db = await financeDb();
     try {
@@ -114,7 +123,7 @@ export async function saveBudget(actor: FinanceActor, input: { id?: string; cate
     }
 }
 
-export async function saveDebt(actor: FinanceActor, input: DebtInput): Promise<void> {
+async function writeSaveDebt(actor: FinanceActor, input: DebtInput): Promise<void> {
     await requireRow("contact", input.contactId, actor.shelf.key);
     const db = await financeDb();
     const values = [actor.shelf.key, input.name, input.direction, input.kind, input.principalCents, input.currency, input.annualRateBps, input.monthlyPaymentCents, input.startDate, input.contactId, input.note] as const;
@@ -143,7 +152,7 @@ export async function addDebtPayment(actor: FinanceActor, input: { debtId: strin
     await db.execute("INSERT INTO debt_payment (debt_id, amount_cents, date) VALUES ($1::uuid, $2, $3::date)", input.debtId, input.amountCents, input.date);
 }
 
-export async function saveGoal(actor: FinanceActor, input: GoalInput): Promise<void> {
+async function writeSaveGoal(actor: FinanceActor, input: GoalInput): Promise<void> {
     const db = await financeDb();
     if (input.id) {
         const count = cents(
@@ -171,10 +180,44 @@ export async function addContribution(actor: FinanceActor, input: { goalId: stri
 }
 
 /** Removes one of the shelf's budgets, debts or goals (its payments and contributions go with it). */
-export async function removePlanItem(actor: FinanceActor, kind: "budget" | "debt" | "goal", id: string): Promise<void> {
+async function writeRemovePlanItem(actor: FinanceActor, kind: "budget" | "debt" | "goal", id: string): Promise<void> {
     const db = await financeDb();
     const table = kind === "budget" ? "budget" : kind === "debt" ? "debt" : "savings_goal";
     if (cents(await db.execute(`DELETE FROM ${table} WHERE id = $1::uuid AND shelf_key = $2`, id, actor.shelf.key)) === 0) throw new FinanceRefusal("errors.notFound");
+}
+
+interface ScheduleInputs {
+    readonly currency: string;
+    readonly now: string;
+    readonly horizon: string;
+    readonly subscriptions: Awaited<ReturnType<typeof listSubscriptions>>;
+    readonly recurring: Awaited<ReturnType<typeof listRecurring>>;
+    readonly exceptions: Awaited<ReturnType<typeof readExceptions>>;
+    readonly debts: readonly DebtView[];
+}
+
+/** What is scheduled from `now` to `horizon` in `currency`: running subscriptions at their effective cost, confirmed recurring movements with their exceptions, debt payments. */
+function buildSchedule({ currency, now, horizon, subscriptions, recurring, exceptions, debts }: ScheduleInputs): ScheduledFlow[] {
+    const scheduled: ScheduledFlow[] = [];
+    for (const one of subscriptions) {
+        if (!one.running || one.currency !== currency || one.effectiveCents === 0) continue;
+        for (const date of occurrencesBetween(one.nextBilling, one.cycle, now, one.endDate && one.endDate < horizon ? one.endDate : horizon)) scheduled.push({ date, cents: -one.effectiveCents, label: one.name, sourceId: `subscription-${one.id}` });
+    }
+    for (const pattern of recurring) {
+        if (pattern.status !== "confirmed" || pattern.subscriptionId || pattern.currency !== currency) continue;
+        // Looked for from a month back, so an occurrence moved forward into the window still counts.
+        const dates = occurrencesBetween(pattern.nextExpected, pattern.cycle, addDays(now, -31), horizon);
+        for (const one of applyExceptions(dates, pattern.type === "income" ? pattern.averageCents : -pattern.averageCents, exceptions.get(pattern.id) ?? [], now, horizon)) {
+            scheduled.push({ date: one.date, cents: one.cents, label: pattern.concept, patternId: pattern.id, scheduled: one.scheduled, exception: one.exception, sourceId: `recurring-${pattern.id}` });
+        }
+    }
+    for (const debt of debts) {
+        if (debt.monthlyPaymentCents <= 0) continue;
+        const left = Math.ceil(debt.remainingCents / debt.monthlyPaymentCents);
+        const anchor = debt.startDate;
+        for (const date of occurrencesBetween(anchor, "monthly", now, horizon, left)) scheduled.push({ date, cents: debt.direction === "owe" ? -debt.monthlyPaymentCents : debt.monthlyPaymentCents, label: debt.name, sourceId: `debt-${debt.id}` });
+    }
+    return scheduled;
 }
 
 export async function readInsights(actor: FinanceActor, now = today()): Promise<InsightsView> {
@@ -182,7 +225,7 @@ export async function readInsights(actor: FinanceActor, now = today()): Promise<
     const settings = await shelfSettings(actor);
     const currency = settings.currency.trim();
     const since = `${addDays(`${now.slice(0, 8)}01`, -90).slice(0, 8)}01`;
-    const [balances, flows, plan, subscriptions, recurring] = await Promise.all([
+    const [balances, flows, plan, subscriptions, recurring, exceptions] = await Promise.all([
         db.query<{ currency: string; cents: unknown }>(
             `SELECT a.currency, SUM(a.opening_balance_cents + COALESCE((SELECT SUM(${SIGNED_CENTS}) FROM movement m WHERE m.account_id = a.id AND m.excluded_from_balance = false), 0)) AS cents
                FROM account a WHERE a.shelf_key = $1 AND a.archived = false AND a.kind <> 'loan' GROUP BY a.currency`,
@@ -198,7 +241,8 @@ export async function readInsights(actor: FinanceActor, now = today()): Promise<
         ),
         readPlan(actor, now),
         listSubscriptions(actor, now),
-        listRecurring(actor)
+        listRecurring(actor),
+        readExceptions(actor)
     ]);
     const balance = cents(balances.find((row) => row.currency.trim() === currency)?.cents);
     const income = Math.round(cents(flows[0]?.income) / 3);
@@ -208,23 +252,7 @@ export async function readInsights(actor: FinanceActor, now = today()): Promise<
     const owedToYou = debts.filter((debt) => debt.direction === "owed").reduce((sum, debt) => sum + debt.remainingCents, 0);
     const reserved = plan.goals.filter((goal) => goal.reserved && goal.currency === currency).reduce((sum, goal) => sum + Math.max(0, goal.savedCents), 0);
 
-    // What is scheduled: running subscriptions at their effective cost, confirmed recurring movements, debt payments.
-    const horizon = addDays(now, FORECAST_DAYS);
-    const scheduled: ScheduledFlow[] = [];
-    for (const one of subscriptions) {
-        if (!one.running || one.currency !== currency || one.effectiveCents === 0) continue;
-        for (const date of occurrencesBetween(one.nextBilling, one.cycle, now, one.endDate && one.endDate < horizon ? one.endDate : horizon)) scheduled.push({ date, cents: -one.effectiveCents, label: one.name });
-    }
-    for (const pattern of recurring) {
-        if (pattern.status !== "confirmed" || pattern.subscriptionId || pattern.currency !== currency) continue;
-        for (const date of occurrencesBetween(pattern.nextExpected, pattern.cycle, now, horizon)) scheduled.push({ date, cents: pattern.type === "income" ? pattern.averageCents : -pattern.averageCents, label: pattern.concept });
-    }
-    for (const debt of debts) {
-        if (debt.monthlyPaymentCents <= 0) continue;
-        const left = Math.ceil(debt.remainingCents / debt.monthlyPaymentCents);
-        const anchor = debt.startDate;
-        for (const date of occurrencesBetween(anchor, "monthly", now, horizon, left)) scheduled.push({ date, cents: debt.direction === "owe" ? -debt.monthlyPaymentCents : debt.monthlyPaymentCents, label: debt.name });
-    }
+    const scheduled = buildSchedule({ currency, now, horizon: addDays(now, FORECAST_DAYS), subscriptions, recurring, exceptions, debts });
     const forecast = forecastBalance(balance, scheduled, now, FORECAST_DAYS);
     const end = monthEnd(now);
     const atMonthEnd = forecast.days.find((one) => one.date === end) ?? forecast.end;
@@ -252,6 +280,45 @@ export async function readInsights(actor: FinanceActor, now = today()): Promise<
         safeToSpendCents: balance - committed - reserved,
         forecast: { days: forecast.days.filter((_, index) => index % 3 === 0 || index === forecast.days.length - 1), lowest: forecast.lowest, monthEnd: atMonthEnd },
         upcoming: scheduled.filter((flow) => flow.date <= addDays(now, 30)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 20),
+        skipped: recurring
+            .filter((pattern) => pattern.status === "confirmed" && !pattern.subscriptionId && pattern.currency === currency)
+            .flatMap((pattern) => (exceptions.get(pattern.id) ?? []).filter((one) => one.action === "skip" && one.occurrence >= now && one.occurrence <= addDays(now, 30)).map((one) => ({ patternId: pattern.id, scheduled: one.occurrence, label: pattern.concept })))
+            .sort((a, b) => a.scheduled.localeCompare(b.scheduled))
+            .slice(0, 20),
         health: { score: health.score, status: health.status, factors: health.factors, alerts: health.alerts }
     };
+}
+
+/** Everything scheduled in the shelf's currency for the next `days` days, for the calendar feed. */
+export async function readSchedule(actor: FinanceActor, days: number, now = today()): Promise<{ currency: string; flows: ScheduledFlow[] }> {
+    const { currency } = await shelfSettings(actor);
+    const code = currency.trim();
+    const [plan, subscriptions, recurring, exceptions] = await Promise.all([readPlan(actor, now), listSubscriptions(actor, now), listRecurring(actor), readExceptions(actor)]);
+    const debts = plan.debts.filter((debt) => !debt.closed && debt.currency === code);
+    return { currency: code, flows: buildSchedule({ currency: code, now, horizon: addDays(now, days), subscriptions, recurring, exceptions, debts }).sort((a, b) => a.date.localeCompare(b.date)) };
+}
+
+export async function saveBudget(actor: FinanceActor, input: { id?: string; categoryId: string; limitCents: number; currency: string }): Promise<void> {
+    const result = await writeSaveBudget(actor, input);
+    await logChange(actor, "budget", input.id ?? null, input.id ? "update" : "create", await nameOf("category", input.categoryId, actor.shelf.key));
+    return result;
+}
+
+export async function saveDebt(actor: FinanceActor, input: DebtInput): Promise<void> {
+    const result = await writeSaveDebt(actor, input);
+    await logChange(actor, "debt", input.id ?? null, input.id ? "update" : "create", input.name);
+    return result;
+}
+
+export async function saveGoal(actor: FinanceActor, input: GoalInput): Promise<void> {
+    const result = await writeSaveGoal(actor, input);
+    await logChange(actor, "goal", input.id ?? null, input.id ? "update" : "create", input.name);
+    return result;
+}
+
+export async function removePlanItem(actor: FinanceActor, kind: "budget" | "debt" | "goal", id: string): Promise<void> {
+    const name = kind === "budget" ? "" : await nameOf(kind === "debt" ? "debt" : "savings_goal", id, actor.shelf.key);
+    const result = await writeRemovePlanItem(actor, kind, id);
+    await logChange(actor, kind, id, "delete", name);
+    return result;
 }

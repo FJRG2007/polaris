@@ -71,6 +71,12 @@ export interface ScheduledFlow {
     /** Signed: money out is negative. */
     readonly cents: number;
     readonly label: string;
+    /** For a confirmed recurring movement: its pattern and the day it was scheduled for, so one occurrence can be skipped, moved or changed. */
+    readonly patternId?: string;
+    readonly scheduled?: string;
+    readonly exception?: "skip" | "move" | "amount" | null;
+    /** Where it comes from, for the calendar feed's stable ids. */
+    readonly sourceId?: string;
 }
 
 export interface ForecastDay {

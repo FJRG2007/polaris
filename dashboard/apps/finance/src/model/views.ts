@@ -198,6 +198,22 @@ export interface SubscriptionsPageView {
     readonly recurring: readonly RecurringView[];
     /** Effective monthly cost of the running ones, per currency. */
     readonly monthly: readonly { currency: string; cents: number }[];
+    /** The last periods of each running subscription, newest first, paid or not. */
+    readonly periods: readonly SubscriptionPeriodsView[];
+}
+
+export interface SubscriptionPeriodsView {
+    readonly subscriptionId: string;
+    readonly periods: readonly { periodStart: string; paid: boolean; movementId: string | null; movementDate: string | null; amountCents: number | null }[];
+}
+
+export interface ChargeCandidateView {
+    readonly id: string;
+    readonly date: string;
+    readonly concept: string;
+    readonly amountCents: number;
+    /** It reads as a charge of the subscription (payee and amount). */
+    readonly likely: boolean;
 }
 
 export interface BudgetView {
@@ -248,6 +264,77 @@ export interface PlanView {
     readonly budgets: readonly BudgetView[];
     readonly debts: readonly DebtView[];
     readonly goals: readonly GoalView[];
+    readonly groups: readonly GroupBudgetView[];
+    readonly wishes: readonly WishView[];
+    readonly ventures: readonly VentureView[];
+}
+
+/** A monthly limit over several categories. */
+export interface GroupBudgetView {
+    readonly id: string;
+    readonly name: string;
+    readonly limitCents: number;
+    readonly currency: string;
+    readonly categoryIds: readonly string[];
+    readonly categoryNames: readonly string[];
+    readonly spentCents: number;
+    readonly percent: number;
+    readonly status: "ok" | "near" | "over";
+}
+
+export interface WishView {
+    readonly id: string;
+    readonly name: string;
+    readonly url: string;
+    readonly targetCents: number | null;
+    readonly currency: string;
+    readonly priority: 1 | 2 | 3;
+    readonly note: string;
+    readonly boughtOn: string | null;
+    readonly boughtCents: number | null;
+    /** The ten newest prices seen. */
+    readonly prices: readonly { cents: number; seenOn: string; store: string }[];
+    readonly latestCents: number | null;
+    readonly lowestCents: number | null;
+    readonly lowestStore: string;
+    readonly atTarget: boolean;
+    readonly changeBps: number | null;
+}
+
+export interface VentureView {
+    readonly id: string;
+    readonly name: string;
+    readonly currency: string;
+    readonly note: string;
+    readonly closed: boolean;
+    /** The twenty newest entries. */
+    readonly entries: readonly { id: string; kind: "invest" | "return" | "value"; amountCents: number; date: string }[];
+    readonly investedCents: number;
+    readonly returnedCents: number;
+    readonly valueCents: number;
+    readonly valuedOn: string | null;
+    readonly gainCents: number;
+    readonly multiple: number | null;
+}
+
+/** One page of the change history, newest first. */
+export interface HistoryView {
+    readonly rows: readonly { id: string; at: string; actorName: string; entity: string; entityId: string | null; action: "create" | "update" | "delete"; summary: string }[];
+    readonly next: { at: string; id: string } | null;
+}
+
+/** Income and expenses per period, in the shelf's currency, oldest first. */
+export interface PeriodsView {
+    readonly currency: string;
+    readonly granularity: "month" | "quarter" | "year";
+    readonly periods: readonly { key: string; from: string; to: string; incomeCents: number; expenseCents: number }[];
+    readonly categories: readonly { name: string; cents: number }[];
+}
+
+export interface CalendarFeedView {
+    /** Whether a feed address exists; the address itself is shown once, when it is made. */
+    readonly active: boolean;
+    readonly createdAt: string | null;
 }
 
 export interface InsightsView {
@@ -263,7 +350,9 @@ export interface InsightsView {
     /** Left to spend this month once what is scheduled until its end and the reserved savings are set aside. */
     readonly safeToSpendCents: number;
     readonly forecast: { readonly days: readonly { date: string; balanceCents: number }[]; readonly lowest: { date: string; balanceCents: number }; readonly monthEnd: { date: string; balanceCents: number } };
-    readonly upcoming: readonly { date: string; cents: number; label: string }[];
+    readonly upcoming: readonly { date: string; cents: number; label: string; patternId?: string; scheduled?: string; exception?: "skip" | "move" | "amount" | null }[];
+    /** Occurrences of the next 30 days skipped by hand, so they can be put back. */
+    readonly skipped: readonly { patternId: string; scheduled: string; label: string }[];
     readonly health: {
         readonly score: number;
         readonly status: "excellent" | "good" | "fair" | "poor" | "critical";
