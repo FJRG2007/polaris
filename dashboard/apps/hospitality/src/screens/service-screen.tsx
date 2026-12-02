@@ -21,6 +21,8 @@ import type { GuestQueue } from "../lib/self-order";
 import { useMoney } from "./menu-screen";
 import { DiscountDialog, PayDialog } from "./till-screen";
 import { LineDialog, MoveDialog, OpenPriceDialog } from "./order-dialogs";
+import { BarTabDialog } from "./bar-tab-dialog";
+import { isBarTab } from "../model/bar-tabs";
 import { SetMenuDialog, dishFrom } from "./set-menu-picker";
 import { ApprovalDialog } from "./approval-dialog";
 import { HandoverDialog } from "./handover-dialog";
@@ -50,7 +52,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bike } from "lucide-react";
-import { ArrowLeft, ArrowRightLeft, BadgePercent, Ban, BellRing, Euro, LayoutGrid, ListOrdered, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
+import { Beer, ArrowLeft, ArrowRightLeft, BadgePercent, Ban, BellRing, Euro, LayoutGrid, ListOrdered, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, PaidPickup, RoomView, ServiceArea, ServiceView, TableView } from "../lib/orders";
 import { areaOfRoom, draftPrice, minimumLeft, onSaleAt } from "../model/check-view";
 import { venueZone } from "../model/availability";
@@ -88,6 +90,9 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     /** A delivery being taken: its details ride with the check's first round. */
     const [deliveryDraft, setDeliveryDraft] = useState<DeliveryDetails | null>(null);
     const [askingDelivery, setAskingDelivery] = useState(false);
+    /** A bar tab being opened: the name or the place at the bar it goes by, sent with its first round. */
+    const [tabDraft, setTabDraft] = useState<string | null>(null);
+    const [askingTab, setAskingTab] = useState(false);
     const [editing, setEditing] = useState(false);
     const [handing, setHanding] = useState(false);
     const [failed, setFailed] = useState<string | null>(null);
@@ -123,6 +128,8 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const table = service?.rooms.flatMap((r) => r.tables).find((x) => x.id === tableId) ?? (takeawayId ? takeawayTable(takeawayId) : null);
     const takeaways = useMemo(() => (service?.orders ?? []).filter((o) => o.pickupNo !== null), [service]);
     const deliveries = useMemo(() => (service?.orders ?? []).filter((o) => o.channel === "delivery"), [service]);
+    /** The people at the bar: open checks with no table, no number to call and no address (a "cuenta de barra"). */
+    const barTabs = useMemo(() => (service?.orders ?? []).filter(isBarTab), [service]);
     /** Paid at the counter, not collected yet: still on the strip until it is handed over. */
     const paidPickups = service?.pickups ?? [];
     const [paidId, setPaidId] = useState<string | null>(null);
@@ -158,11 +165,12 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
         toast.show({ title: t("chat.tableUnknown", { name: askedTable }) });
     }, [service, askedTable, t, toast]);
 
-    const pick = (next: { table?: string | null; takeaway?: string | null; paid?: string | null; delivery?: DeliveryDetails | null }) => {
+    const pick = (next: { table?: string | null; takeaway?: string | null; paid?: string | null; delivery?: DeliveryDetails | null; tab?: string | null }) => {
         setTableId(next.table ?? null);
         setTakeawayId(next.takeaway ?? null);
         setPaidId(next.paid ?? null);
         setDeliveryDraft(next.delivery ?? null);
+        setTabDraft(next.tab ?? null);
     };
     const busy = useMemo(() => new Set((service?.orders ?? []).flatMap((o) => (o.tableId ? [o.tableId] : []))), [service]);
 
@@ -214,6 +222,25 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <ShoppingBag aria-hidden /> {t("takeaway.new")}
                         </Button>
                     )}
+                    {editing ? null : (
+                        <Button className={cn(TOUCH, WIDE)} variant="outline" size={basic ? "lg" : "md"} onClick={() => setAskingTab(true)}>
+                            <Beer aria-hidden /> {t("barTabs.new")}
+                        </Button>
+                    )}
+                    {editing ? null : barTabs.map((o) => (
+                        <Button
+                            className={cn(TOUCH, WIDE)}
+                            key={o.id}
+                            variant={o.id === takeawayId ? "secondary" : "ghost"}
+                            size={basic ? "lg" : "md"}
+                            aria-label={t("barTabs.title", { name: o.label || t("barTabs.noName") })}
+                            title={o.label}
+                            onClick={() => pick({ takeaway: o.id })}
+                        >
+                            <Beer className="text-muted-foreground" aria-hidden />
+                            <span className="max-w-28 truncate">{o.label || t("barTabs.noName")}</span>
+                        </Button>
+                    ))}
                     {editing ? null : (
                         <Button className={cn(TOUCH, WIDE)} variant="outline" size={basic ? "lg" : "md"} onClick={() => setAskingDelivery(true)}>
                             <Bike aria-hidden /> {t("delivery.new")}
@@ -306,6 +333,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     venueId={venueId}
                     table={table}
                     takeaway={takeawayId}
+                    tab={tabDraft}
                     delivery={deliveryDraft}
                     deliveryTerms={service.deliveryTerms}
                     order={takeawayId ? service.orders.find((o) => o.id === takeawayId) : byTable.get(table.id)}
@@ -319,7 +347,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     orders={service.orders}
                     onOptimistic={patchWaiter}
                     busy={busy}
-                    onMoved={(id) => { setTableId(id); load(); }}
+                    onMoved={(id) => { pick({ table: id }); load(); }}
                     onClose={() => pick({})}
                     onChanged={load}
                     onPaidTakeaway={(id) => pick({ paid: id })}
@@ -328,6 +356,16 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
             ) : null}
             {paidPickup && !table ? <PaidPickupPanel key={paidPickup.id} pickup={paidPickup} currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} onChanged={load} onClose={() => pick({})} /> : null}
             {handing ? <HandoverDialog venueId={venueId} orders={service.orders} onOptimistic={patchWaiter} onDone={load} onClose={() => setHanding(false)} /> : null}
+            {askingTab ? (
+                <BarTabDialog
+                    taken={barTabs.map((o) => o.label)}
+                    onClose={() => setAskingTab(false)}
+                    onDone={(label) => {
+                        setAskingTab(false);
+                        pick({ takeaway: crypto.randomUUID(), tab: label });
+                    }}
+                />
+            ) : null}
             {askingDelivery ? (
                 <DeliveryDialog
                     venueId={venueId}
@@ -381,6 +419,8 @@ function OrderPanel(props: {
     table: TableView;
     /** Set for a takeaway: the order's id, and no table behind it. */
     takeaway?: string | null;
+    /** A bar tab not opened yet: the name it goes by (its id is `takeaway`). */
+    tab?: string | null;
     /** A delivery not taken yet: who, where and when, sent with its first round. */
     delivery?: DeliveryDetails | null;
     /** The venue's delivery terms, for a delivery not taken yet. */
@@ -417,10 +457,12 @@ function OrderPanel(props: {
     const [drafts, setDrafts] = useState<Draft[]>([]);
     /** The area this table sells at; null for the venue's own prices (and every takeaway). */
     const area = props.takeaway ? null : areaOfRoom(props.rooms, props.areas, props.table.roomId);
+    /** A check at the bar: no table, no number, eaten here - it opens by name, takes rounds, moves to a table. */
+    const barTab = Boolean(props.takeaway) && !props.delivery && (props.tab != null || (props.order !== undefined && isBarTab(props.order)));
     const modifiersOf = (d: Draft) => draftModifiers(d, props.menu.products);
     const priceOf = (d: Draft) => draftPrice(d.product, area, d.quantity, modifiersOf(d), d.price);
     const isDelivery = Boolean(props.delivery) || props.order?.channel === "delivery";
-    const channel = isDelivery ? "delivery" : props.takeaway ? "takeaway" : "dineIn";
+    const channel = isDelivery ? "delivery" : props.takeaway && !barTab ? "takeaway" : "dineIn";
     const zone = venueZone(venue ?? {});
     /** The minute products with selling hours are judged at; moves on by itself. */
     const [now, setNow] = useState(() => Date.now());
@@ -627,7 +669,7 @@ function OrderPanel(props: {
             const ops = [
                 ...(props.order || offline.orderId
                     ? []
-                    : [{ id: `open:${orderId}`, kind: "open", payload: { id: orderId, venueId: props.venueId, tableId: props.takeaway ? null : props.table.id, covers, takeaway: Boolean(props.takeaway) && !props.delivery, ...(props.delivery ? { delivery: props.delivery } : {}) } }]),
+                    : [{ id: `open:${orderId}`, kind: "open", payload: { id: orderId, venueId: props.venueId, tableId: props.takeaway ? null : props.table.id, covers, takeaway: Boolean(props.takeaway) && !props.delivery && !barTab, ...(barTab && props.tab ? { label: props.tab } : {}), ...(props.delivery ? { delivery: props.delivery } : {}) } }]),
                 ...(drafts.length
                     ? [{
                           id: `add:${drafts[0]?.id ?? orderId}`,
@@ -794,6 +836,7 @@ function OrderPanel(props: {
                     <h2 className="truncate text-lg font-semibold">
                         {isDelivery
                             ? t("delivery.title", { name: props.order?.delivery?.name ?? props.delivery?.name ?? props.order?.label ?? "" })
+                            : barTab ? t("barTabs.title", { name: props.order?.label || props.tab || t("barTabs.noName") })
                             : props.takeaway ? (props.order?.pickupNo ? t("takeaway.no", { no: props.order.pickupNo }) : t("takeaway.new")) : `${t("floor.table")} ${props.table.name}`}
                     </h2>
                     {props.order?.updatedByName ? (
@@ -1104,7 +1147,7 @@ function OrderPanel(props: {
                                         <Ban aria-hidden /> {t("void.title")}
                                     </DropdownMenuItem>
                                 ) : null}
-                                {closable || props.takeaway || !mayChecks ? null : (
+                                {closable || (props.takeaway && !barTab) || !mayChecks ? null : (
                                     <DropdownMenuItem className={TOUCH} disabled={drafts.length > 0} onSelect={() => setWalking(true)}>
                                         <UserX aria-hidden /> {t("walkout.title")}
                                     </DropdownMenuItem>
@@ -1132,7 +1175,7 @@ function OrderPanel(props: {
                                 <DropdownMenuItem className={TOUCH} disabled={!sent.some((l) => l.sentAt)} onSelect={repeat}>
                                     <Repeat aria-hidden /> {t("order.repeat")}
                                 </DropdownMenuItem>
-                                {props.takeaway ? null : (
+                                {props.takeaway && !barTab ? null : (
                                     <DropdownMenuItem className={TOUCH} disabled={drafts.length > 0} onSelect={() => setMoving(true)}>
                                         <ArrowRightLeft aria-hidden /> {t("order.move")}
                                     </DropdownMenuItem>
@@ -1152,7 +1195,7 @@ function OrderPanel(props: {
                             <SkipForward aria-hidden /> {t("courses.fireNext", { course: t(`order.courses.${courseKey(held)}`) })}
                         </Button>
                     ) : null}
-                    {props.takeaway ? (
+                    {props.takeaway && !barTab ? (
                         <Button className={TOUCH} variant="outline" disabled={sending || drafts.length === 0} onClick={() => { setPayNext(true); void send(); }}>
                             <Euro aria-hidden /> {t("takeaway.sendPay")}
                         </Button>

@@ -138,7 +138,9 @@
         "duplicated": "Copy of {name} made",
         "openPrice": "Price set at sale",
         "openPriceHint": "The register asks the amount each time, like a Misc item.",
-        "openPriceShort": "Price at sale"
+        "openPriceShort": "Price at sale",
+        "route": "Made at",
+        "routeCategory": "Same as its category ({route})"
     },
     "category": {
         "new": "New category",
@@ -164,11 +166,41 @@
         "deleteTitle": "Delete {name}?",
         "deleteEmpty": "It has no products. It leaves the menu on every device.",
         "deleteWith": "{count, plural, one {Its # product goes with it.} other {Its # products go with it.}} Open checks keep what they have.",
-        "deleteConfirmWith": "{count, plural, one {Delete with # product} other {Delete with # products}}"
+        "deleteConfirmWith": "{count, plural, one {Delete with # product} other {Delete with # products}}",
+        "stationHint": "Served directly: drinks and tapas the waiter serves without a ticket."
     },
     "stations": {
         "kitchen": "Kitchen",
-        "bar": "Bar"
+        "bar": "Bar",
+        "direct": "Served directly",
+        "title": "Stations",
+        "hint": "Where orders are made. A dish goes to the first kitchen that serves the room it was ordered in; a drink to the first bar.",
+        "allRooms": "Serves all rooms",
+        "kinds": {
+            "kitchen": "Kitchen",
+            "bar": "Bar",
+            "other": "Other station"
+        },
+        "kindHints": {
+            "kitchen": "Gets what the menu sends to the kitchen, from the rooms it serves.",
+            "bar": "Gets what the menu sends to the bar, from the rooms it serves.",
+            "other": "Gets only what a category or product names it for, such as a pizza oven."
+        },
+        "edit": "Edit {name}",
+        "add": "Add station",
+        "editTitle": "Edit station",
+        "newTitle": "New station",
+        "remove": "Remove",
+        "name": "Name",
+        "namePlaceholder": "Pizza oven, grill",
+        "kind": "Type",
+        "rooms": "Rooms it serves",
+        "roomsHint": "None ticked: every room. A room with no station of this type still has its orders made by the first one.",
+        "gone": "That station is no longer there.",
+        "nameNeeded": "Give the station a name.",
+        "tooMany": "A venue can have up to {count} stations.",
+        "lastOne": "A venue keeps at least one station. To serve everything directly, switch off Preparation in Service steps.",
+        "busy": "{count, plural, one {# item is} other {# items are}} still being made there. Remove it once they are ready."
     },
     "prices": {
         "title": "Change prices",
@@ -348,6 +380,7 @@
         "done": "Done",
         "table": "Table",
         "roomName": "Room name",
+        "roomNameRequired": "Give the room a name to save it.",
         "addTable": "Table",
         "tableName": "Table name",
         "removeTable": "Remove table",
@@ -1018,7 +1051,8 @@
             "busy": "The printer has too many tickets waiting. Try again in a moment.",
             "again": "Print ticket",
             "failed": "The ticket could not be printed.",
-            "backup": "Printed on the backup printer: the usual one is not answering."
+            "backup": "Printed on the backup printer: the usual one is not answering.",
+            "noDrawer": "This printer cannot open the cash drawer: open it with its key."
         },
         "problems": {
             "paper-out": "Out of paper",
@@ -2893,5 +2927,49 @@
         "empty": "No products in this category yet.",
         "up": "Move {name} up",
         "down": "Move {name} down"
+    },
+    "steps": {
+        "title": "Service steps",
+        "hint": "Switch off what this venue does not do. Screens skip the steps that are off.",
+        "prep": {
+            "title": "Preparation at stations",
+            "on": "Orders go to the kitchen and bar screens and printers.",
+            "off": "No kitchen or bar: everything is served by whoever takes the order."
+        },
+        "pass": {
+            "title": "Pass",
+            "on": "What a station finishes waits at the pass until a runner takes it out.",
+            "off": "What a station finishes counts as served."
+        },
+        "cleaning": {
+            "title": "Table cleaning",
+            "on": "A paid table waits until someone marks it clean.",
+            "off": "A paid table is ready for guests at once."
+        },
+        "prepOffHint": "Preparation is off in Settings, so orders are served directly and nothing comes here.",
+        "passOffHint": "The pass is off in Settings: what the stations finish is served at once."
+    },
+    "barTabs": {
+        "new": "Tab at the bar",
+        "title": "Bar: {name}",
+        "noName": "No name",
+        "newTitle": "Open a tab at the bar",
+        "open": "Open the tab",
+        "name": "Name or place",
+        "namePlaceholder": "Paco, the man in blue",
+        "spotsHint": "Or tap a free place at the bar.",
+        "spot": "Bar {n}"
+    },
+    "settingsPages": {
+        "venue": "Venue and ticket",
+        "device": "This device",
+        "taxes": "Taxes and rounding",
+        "service": "Service",
+        "stations": "Stations and steps",
+        "payments": "Payments and tips",
+        "invoicing": "Invoices",
+        "staff": "Staff",
+        "printers": "Printers",
+        "guests": "Guest menu and ordering"
     }
 }

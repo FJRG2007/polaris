@@ -32,6 +32,7 @@ vi.mock("@polaris/db", () => {
     };
     return {
         prisma: {
+            hospitalityStation: { findMany: vi.fn(async () => []) },
             hospitalityOrder: { findUnique: vi.fn(async () => db.order) },
             hospitalityPrintRoute: {
                 createMany: vi.fn(async ({ data }: { data: Array<{ jobKey: string; printerId: string }> }) => {
