@@ -1609,6 +1609,7 @@
         "download": "Download",
         "system": "Which system it is for",
         "notInRelease": "Not in this release",
+        "checking": "Checking the latest version",
         "fromVersion": "From version {version}, not in the newest yet",
         "unreachable": "GitHub did not answer just now, so the files cannot be listed here. Try again in a minute, or <link>open the release page</link>.",
         "whatChanged": "What changed",
