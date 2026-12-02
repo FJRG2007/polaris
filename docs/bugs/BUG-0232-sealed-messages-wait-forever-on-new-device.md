@@ -223,6 +223,31 @@ Changed:
   shown at once, so a send started before the server answers it now waits for
   that answer and asks again, instead of going out on the answer from before.
 
+## A device that joined first did not open what came after the next join
+
+Found by the browser scenarios (`late-device.e2e.ts` a and c, run
+46900710997). Two devices joined a sealed chat on opening it, one after the
+other, and a message was sealed after both. The second joiner opened it; the
+first kept waiting, and reported itself stuck with `holdsAccountKey=false`.
+
+The second join moved the group on an epoch, and the message was sealed under
+that epoch's history key. The first joiner was still an epoch behind, and
+opening a sealed row never read the group's log: `historyKey` looked only in
+the keys this device held, then in the envelopes sealed to its account. A
+device without the account key had nothing to ask the server with, and nothing
+read the log on that screen, so the key the second joiner sent to the group
+never reached it. The trace of the phone in scenario c shows it: `read-sealed`
+and `request-history-keys` for epoch 3, and no `events` read after its own
+join at epoch 1.
+
+- `mls-client.ts` `keyFromLog`: a key for an epoch past the one this device is
+  at is read off the group's log, where the device that moved the group on
+  sends it, when neither the device nor its account holds it. A device already
+  at or past the epoch reads nothing more.
+- `mls-delivery.test.ts`, "a device that joined before another opens what is
+  sealed after it, with no account key and no sync first" (CI's MLS job: it
+  needs the native binding).
+
 ## Verified
 
 - `test/chat/e2ee/mls-delivery.test.ts`: "counts an epoch its author sealed

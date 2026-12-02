@@ -1410,7 +1410,8 @@ export class MlsDevice {
     /**
      * The conversation's history key for an epoch: the one this device read or
      * made (this run, or kept from an earlier one), else the envelope sealed to
-     * this account. Null when none of them exists.
+     * this account, else - for an epoch past the one this device is at - the
+     * group's log read up to it. Null when none of them exists.
      */
     async historyKey(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
         const held = this.historyKeys.get(`${channelId}/${epoch}`);
@@ -1441,10 +1442,10 @@ export class MlsDevice {
             return kept;
         }
         const account = this.options.account;
-        if (!account) return null;
+        if (!account) return this.keyFromLog(channelId, epoch);
         const answer = await this.send({ op: "history-keys", channelId, from: epoch.toString() });
         const found = (answer.historyKeys as { epoch: string; envelope: string }[]).find((k) => k.epoch === epoch.toString());
-        if (!found) return null;
+        if (!found) return this.keyFromLog(channelId, epoch);
         const binding = { recipient: this.options.userId, conversationId: channelId, epoch };
         const envelope = fromText(found.envelope);
         let key: Uint8Array | null = null;
@@ -1458,6 +1459,29 @@ export class MlsDevice {
         this.ownChecked.add(`${channelId}/${epoch}`);
         await this.keepHistoryKey(channelId, epoch, key);
         return key;
+    }
+
+    /**
+     * A key for an epoch this device's copy of the group has not reached yet,
+     * read where the group sends it: the device that moved the group on sends
+     * the epoch's key to the group as its next message. A row sealed in a later
+     * epoch than this device is at means commits wait in the log - another
+     * device joining after this one did (BUG-0232) - and nothing else reads the
+     * log here before the row is opened. A device without the account key had
+     * no other way to the key, and waited for good. Null for an epoch this
+     * device is already at or past, or a group it is not in: the log holds no
+     * key for those that it has not read already.
+     */
+    private async keyFromLog(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
+        const groupId = this.groupOf(channelId);
+        if (!groupId || epoch <= this.member.epoch(groupId)) return null;
+        try {
+            await this.pull(channelId);
+        } catch (caught) {
+            console.warn("polaris: the conversation's log could not be read for a history key:", caught);
+            return null;
+        }
+        return this.historyKeys.get(`${channelId}/${epoch}`) ?? null;
     }
 
     /**

@@ -577,6 +577,27 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(await heard(second)).toEqual(["alice-laptop: both of you"]);
     });
 
+    it("a device that joined before another opens what is sealed after it, with no account key and no sync first (BUG-0232)", async () => {
+        const alice = await open(ALICE, "alice-laptop");
+        const phone = await open(BOB, "bob-phone-1");
+        await Promise.all([alice.register(), phone.register()]);
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        await phone.sync(CHANNEL);
+        const first = await open(BOB, "bob-tablet-1");
+        const second = await open(BOB, "bob-laptop-2");
+        await Promise.all([first.register(), second.register()]);
+        expect(await first.joinOnOpen(CHANNEL)).toBe(true);
+        expect(await second.joinOnOpen(CHANNEL)).toBe(true);
+        const id = await alice.sendSealed(CHANNEL, new TextEncoder().encode("after both joined"));
+        // Before: the first joiner was an epoch behind, held no account key to ask
+        // the server with, and never read the log for the second join - waiting for good.
+        for (const reader of [first, second, phone]) {
+            const [row] = await reader.readSealed(CHANNEL, [id]);
+            expect(new TextDecoder().decode(row!.opened!)).toBe("after both joined");
+        }
+    });
+
     it("rejoins after losing the store it joined by Welcome with, and removes its old leaf", async () => {
         const alice = await open(ALICE, "alice-laptop");
         const lost = await open(BOB, "bob-phone-1");
