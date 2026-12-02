@@ -18,7 +18,7 @@ import * as polar from "@/lib/polar-panel";
 import * as polarOffline from "@/lib/polar-offline";
 import { decryptBytes } from "@polaris/vault-crypto";
 import type { SymmetricKey } from "@polaris/vault-crypto";
-import { ACCOUNT_LOCALE, words } from "@/lib/locale-store";
+import { ACCOUNT_LOCALE, currentLocale, words } from "@/lib/locale-store";
 import { offerFor, type CaptureOffer } from "@/lib/capture";
 import { generatePassword } from "@polaris/core/password-generator";
 import { EMAIL_FIELD } from "@polaris/core/vault-items";
@@ -5115,7 +5115,14 @@ async function launcherEntries(): Promise<messages.Reply> {
         results: await say("launcher.results"),
         hintMove: await say("launcher.hintMove"),
         hintClose: await say("launcher.hintClose"),
-        close: await say("launcher.close")
+        close: await say("launcher.close"),
+        emoji: {
+            command: await say("launcher.emoji.command"),
+            placeholder: await say("launcher.emoji.placeholder"),
+            hint: await say("launcher.emoji.hint"),
+            empty: await say("launcher.emoji.empty"),
+            locale: await currentLocale()
+        }
     };
     const first: messages.LauncherEntry = { label: await say("launcher.openPolaris"), context: "", href: "/" };
     const fresh = launcherIndex && launcherIndex.origin === origin && Date.now() - launcherIndex.at < LAUNCHER_INDEX_TTL_MS;

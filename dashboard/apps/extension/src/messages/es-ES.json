@@ -584,7 +584,13 @@
         "results": "Resultados",
         "hintMove": "Arriba y abajo para moverte, Intro para abrir",
         "hintClose": "Esc para cerrar",
-        "close": "Cerrar"
+        "close": "Cerrar",
+        "emoji": {
+            "command": "Emoji y símbolos",
+            "placeholder": "Buscar emoji y símbolos",
+            "hint": "Flechas para moverte, Intro para insertar, Esc para volver",
+            "empty": "Ningún emoji ni símbolo coincide."
+        }
     },
     "integrity": {
         "title": "Esta página de Polaris fue modificada",

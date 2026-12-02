@@ -586,6 +586,14 @@ export interface LauncherWords {
     readonly hintClose: string;
     /** The phone's close button, read out rather than drawn. */
     readonly close: string;
+    /** Emoji & Symbols, from a worker that has it; the catalog names follow `locale`. */
+    readonly emoji?: {
+        readonly command: string;
+        readonly placeholder: string;
+        readonly hint: string;
+        readonly empty: string;
+        readonly locale: string;
+    };
 }
 
 /** Hosts a list added, unnamed rows it gave a name, and rows left out because

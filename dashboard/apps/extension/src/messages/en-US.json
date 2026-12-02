@@ -584,7 +584,13 @@
         "results": "Search results",
         "hintMove": "Up and down to move, Enter to open",
         "hintClose": "Esc to close",
-        "close": "Close"
+        "close": "Close",
+        "emoji": {
+            "command": "Emoji & Symbols",
+            "placeholder": "Search emoji and symbols",
+            "hint": "Arrows to move, Enter to insert, Esc to go back",
+            "empty": "No emoji or symbol matches that."
+        }
     },
     "integrity": {
         "title": "This Polaris page was changed",
