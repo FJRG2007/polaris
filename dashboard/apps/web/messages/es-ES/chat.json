@@ -321,7 +321,8 @@
         "roomMentionAdminsOnly": "Solo los administradores de este espacio pueden usar @everyone y @here",
         "moderationRulesRefused": "No se pudieron guardar esas reglas. Revisa cada regla y vuelve a intentarlo.",
         "moderationRulesUnsigned": "Esas reglas no están firmadas con tu clave de cifrado actual. Recarga la página y guarda de nuevo.",
-        "moderationRulesStale": "Otra persona cambió estas reglas antes. Cierra el editor y vuelve a abrirlo."
+        "moderationRulesStale": "Otra persona cambió estas reglas antes. Cierra el editor y vuelve a abrirlo.",
+        "historyPageInvalid": "Esa página del historial ya no está. Vuelve a abrirlo."
     },
     "media": {
         "refused": {
@@ -1777,7 +1778,9 @@
         "nothingEarlierWasRecordedFor": "No se registró nada anterior de este.",
         "earlierVersionsAreNotKept": "En este tipo de conversación no se guardan versiones anteriores.",
         "until": "Hasta <time></time>",
-        "notOpenedHere": "Esta versión no se pudo abrir en este dispositivo."
+        "notOpenedHere": "Esta versión no se pudo abrir en este dispositivo.",
+        "tryAgain": "Reintentar",
+        "couldNotRead": "No se pudo leer el historial. Revisa tu conexión y vuelve a intentarlo."
     },
     "directProfile": {
         "more": "Más",

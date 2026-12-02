@@ -51,7 +51,7 @@ vi.mock("@polaris/db", () => ({
             findUnique: async ({ where }: { where: { id: string } }) =>
                 pick({ id: where.id })[0] ?? null
         },
-        chatReaction: { findMany: async () => [] },
+        chatReaction: { findMany: async () => [], groupBy: async () => [] },
         chatAttachment: { findMany: async () => [] },
         // The starred list reads through the star; decorating a page asks
         // which of its messages are starred, which answers nothing here.

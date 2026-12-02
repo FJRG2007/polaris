@@ -1594,7 +1594,7 @@ const CASES: Case[] = [
                 )
             ).editHistory("messageId-1"),
         action: "editHistoryAction",
-        args: ["messageId-1", null]
+        args: ["messageId-1", null, null]
     },
     {
         name: "the conversations waiting in another workspace",

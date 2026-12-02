@@ -321,7 +321,8 @@
         "roomMentionAdminsOnly": "Only the admins of this space can use @everyone and @here",
         "moderationRulesRefused": "Those rules could not be saved. Check each rule and try again.",
         "moderationRulesUnsigned": "Those rules are not signed with your current encryption key. Reload this page and save again.",
-        "moderationRulesStale": "Somebody else changed these rules first. Close the editor and open it again."
+        "moderationRulesStale": "Somebody else changed these rules first. Close the editor and open it again.",
+        "historyPageInvalid": "That page of the history is no longer there. Open it again."
     },
     "media": {
         "refused": {
@@ -1777,7 +1778,9 @@
         "nothingEarlierWasRecordedFor": "Nothing earlier was recorded for this one.",
         "earlierVersionsAreNotKept": "Earlier versions are not kept in this kind of conversation.",
         "until": "Until <time></time>",
-        "notOpenedHere": "This version could not be opened on this device."
+        "notOpenedHere": "This version could not be opened on this device.",
+        "tryAgain": "Try again",
+        "couldNotRead": "The history could not be read. Check your connection and try again."
     },
     "directProfile": {
         "more": "More",

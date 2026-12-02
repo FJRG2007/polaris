@@ -12390,6 +12390,9 @@ model ChatMessageEdit {
     message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
 
     @@index([messageId, replacedAt])
+    // The history dialog's page order, (replacedAt, id) newest first, read
+    // straight off the index however many versions a message has.
+    @@index([messageId, replacedAt, id])
 }
 
 // What a link posted in a conversation turned out to be.
