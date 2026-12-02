@@ -58,7 +58,7 @@ Status: **have**, **partial**, **missing**, **n/a** (not Polaris's to do, hidden
 | File search | Inline in root search; Search Files with a details panel of metadata, Recently Used, content search, Quick Look, sort by date/name, Open in Terminal, exclude from index (manual/file-search) | Web: Drive results in the palette scopes; desktop: no local files | Desktop local file index (Windows Search / Spotlight / locate), a details panel (size, kind, created/modified, dimensions, EXIF for images), preview, Drive files with the same panel on web | D W | partial |
 | Clipboard history | Searchable history, text/images/files, pin, paste into front app, retention, exclude apps (manual/clipboard-history) | Encrypted text history on desktop, retention, clear | Images and files, pins, paste into the front app, excluded apps | D | partial |
 | Snippets | Keyword expansion anywhere, dynamic placeholders (manual/snippets, manual/dynamic-placeholders) | Drive snippets are shared code files | Expansion text with keywords; extension expands in page fields; desktop needs a keyboard hook | D W E | missing |
-| Quicklinks | Saved URL with `{query}`, opened by name, shareable in teams (manual/quicklinks) | None | Account-stored quicklinks, team-shared | D W E M | missing |
+| Quicklinks | Saved URL with `{query}`, opened by name, shareable in teams (manual/quicklinks) | Settings > Search: add, edit, delete, import and export Raycast's JSON, share with an organization (its admins change them); the palette finds them by name or alias, the text after the alias fills the first argument and the rest are asked in the field; placeholders `{argument}` (name, default, options), `{query}`, `{clipboard}`, `{date}`/`{time}`/`{datetime}`/`{day}` with offset/format/locale, `{uuid}`, modifiers; desktop 0.1.167 opens one in the chosen browser (feat/comet-quicklinks) | File paths and app deeplinks (refused: the instance page must not make the desktop open arbitrary handlers); Autofill from the open tab; tags; extension launcher | D W E M | partial |
 | Notes / floating notes | Quick notes synced, floating window (manual/notes) | The Notes app | "Create note" command and a floating always-on-top note (desktop) | D W | partial |
 | Focus | Block apps and sites for a period (manual/focus) | Notification quiet hours per account | Timed focus from the launcher; site blocking in the extension | D W E M | missing |
 | Applications | Launch, quit, configure apps (manual/applications) | Programs and store games with icons | Quit / show in folder actions | D | partial |
@@ -95,7 +95,7 @@ Status: **have**, **partial**, **missing**, **n/a** (not Polaris's to do, hidden
 | Themes | Curated themes, Theme Studio (manual/themes) | Follows the dashboard theme | Launcher-specific themes | D W E | partial |
 | Cloud sync | Data across devices (manual/cloud-sync) | Account-stored data follows the person | Desktop-only lists stay on the computer by design | W E | have |
 | Import / export | Settings backup (manual/import-export) | Whole-Polaris export | Launcher settings on the computer | W D | partial |
-| Teams | Shared quicklinks, snippets, extensions (manual/teams) | Orgs | Once quicklinks and snippets exist | W | missing |
+| Teams | Shared quicklinks, snippets, extensions (manual/teams) | Quicklinks shared with an organization (feat/comet-quicklinks) | Snippets | W | partial |
 | iOS keyboard, widgets, share | (manual/ios) | Mobile shell | Native surfaces | M | missing |
 
 ### From the changelog, GitHub and community posts

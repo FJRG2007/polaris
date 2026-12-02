@@ -20,7 +20,8 @@ export const LAUNCHER_CHANNELS = {
     plugins: "launcher:plugins",
     act: "launcher:act",
     paste: "launcher:paste",
-    hotkeys: "launcher:hotkeys"
+    hotkeys: "launcher:hotkeys",
+    openLink: "launcher:open-link"
 } as const;
 
 /** A key the account bound to a launcher row: pressed anywhere, it opens the row's page. */
@@ -86,6 +87,9 @@ export interface PolarisLauncher {
     /** Hold these keys system-wide, each opening its page; replaces the last list. Answers how many were taken (a key
      *  another program holds is skipped). Absent on desktops that predate it. */
     hotkeys?(keys: readonly LauncherCommandKey[]): Promise<number>;
+    /** Open a quicklink's web or mail address in the browser it names (`quicklink-browser`), the default one when that
+     *  is not installed; false when the address is not one. Absent on desktops that predate it. */
+    openLink?(url: string, browser: string): Promise<boolean>;
 }
 
 /** Longest text the main window may hand the launcher to open with, as its own field caps it. */

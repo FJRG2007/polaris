@@ -60,6 +60,12 @@ vi.mock("@/app/(app)/launcher-item-actions", () => ({
     orderLauncherFavoritesAction: vi.fn(async () => ({ items: stored })),
     resetLauncherRankingAction: vi.fn(async () => ({ ok: true }))
 }));
+vi.mock("@/app/(app)/quicklink-actions", () => ({
+    listQuicklinksAction: async () => ({ quicklinks: [], orgs: [] }),
+    saveQuicklinkAction: async () => ({ quicklinks: [] }),
+    deleteQuicklinkAction: async () => ({ quicklinks: [] }),
+    importQuicklinksAction: async () => ({ quicklinks: [], added: 0, skipped: 0, rejected: 0 })
+}));
 
 // jsdom draws nothing, so it has no scrolling to do.
 Element.prototype.scrollIntoView = () => undefined;
