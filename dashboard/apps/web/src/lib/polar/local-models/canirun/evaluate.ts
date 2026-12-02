@@ -2,7 +2,7 @@
  * "Can it run?" for one machine, ported from CanIRun.ai so a verdict here reads
  * the same as on their site: the same fit tiers (runs, tight, falls back to
  * system RAM, does not fit), the same tokens-per-second roofline, the same
- * memory percentage, score, grade letter and grade colour.
+ * memory percentage, score, grade letter and grade color.
  *
  * CanIRun.ai is by Miguel Angel Duran (midudev), MIT licensed:
  * https://github.com/midudev/canirun.ai - `packages/compatibility/src/index.ts`
@@ -42,7 +42,7 @@ export interface CanIRunHardware {
 export type ModelStatus = "can-run" | "tight" | "can-run-slow" | "cannot-run" | "unknown";
 export type Grade = "S" | "A" | "B" | "C" | "D" | "F" | "?";
 
-/** Their grade colours, as their site draws them. */
+/** Their grade colors, as their site draws them. */
 export const GRADE_COLORS: Record<Grade, string> = {
     S: "#22c55e",
     A: "#4ade80",
@@ -88,7 +88,7 @@ export interface ModelEvaluation {
     readonly grade: Grade;
 }
 
-const DEVICES = devices as { gpus: Record<string, [number, number]>; apple: Record<string, [number, number]> };
+const DEVICES = devices as unknown as { gpus: Record<string, [number, number]>; apple: Record<string, [number, number]> };
 
 /** Their model list, as last refreshed. */
 export function canIRunModels(): readonly CanIRunModel[] {

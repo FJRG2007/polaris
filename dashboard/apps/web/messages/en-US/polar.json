@@ -3074,7 +3074,6 @@
                 "needs": "Needs {needed} GB",
                 "memPct": "{percent}% of memory",
                 "speed": "~{speed} tok/s",
-                "noSpeed": "No tok/s for image or video",
                 "disk": "{size} GB on disk",
                 "sizes": "Sizes",
                 "install": "Install",

@@ -3013,7 +3013,7 @@
             "notAnsweringTitle": "El servidor de modelos no responde",
             "notAnsweringHint": "Se detuvo o aún está arrancando. Vuelve a iniciarlo; tus modelos y ajustes se mantienen.",
             "restart": "Volver a iniciar",
-            "restarting": "Volviendo a iniciar el servidor de modelos",
+            "restarting": "Reiniciando el servidor",
             "computer": {
                 "offlineTitle": "{name} no está conectado",
                 "offlineHint": "Abre la app de Polaris en ese ordenador e inicia sesión. Aparecerá aquí en cuanto se conecte.",
@@ -3061,8 +3061,8 @@
                     "B": "Aceptable",
                     "C": "Muy justo",
                     "D": "Apenas va",
-                    "F": "Demasiado pesado",
-                    "?": "Desconocido"
+                    "F": "Excesivo",
+                    "?": "Sin datos"
                 },
                 "status": {
                     "can-run": "Cabe en memoria",
@@ -3074,12 +3074,11 @@
                 "needs": "Necesita {needed} GB",
                 "memPct": "{percent}% de la memoria",
                 "speed": "~{speed} tok/s",
-                "noSpeed": "Sin tok/s en imagen o vídeo",
                 "disk": "{size} GB en disco",
                 "sizes": "Tamaños",
                 "install": "Instalar",
                 "installHint": "Instala la versión por defecto de Ollama de este modelo.",
-                "installStarted": "Instalación iniciada",
+                "installStarted": "Instalando",
                 "uses": {
                     "chat": "Chat",
                     "code": "Código",
@@ -3087,7 +3086,7 @@
                     "vision": "Visión",
                     "image": "Imagen",
                     "video": "Vídeo",
-                    "edge": "Dispositivos pequeños",
+                    "edge": "Pequeños",
                     "multilingual": "Multilingüe",
                     "rag": "Documentos",
                     "decision": "Enrutado"

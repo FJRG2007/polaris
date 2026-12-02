@@ -2,7 +2,7 @@
 
 /**
  * "What runs here": every model in the CanIRun.ai list graded for the chosen
- * machine, the way their site grades it - the grade letter in their colour,
+ * machine, the way their site grades it - the grade letter in their color,
  * the memory a size needs against what the machine has, the share of it, and
  * the tokens per second it should reach - with the runtime that runs it there
  * and the fastest one for that hardware. Install pulls a model that has an
@@ -19,7 +19,7 @@ import type { MachineVerdicts, ModelVerdict, QuantVerdict } from "@/lib/polar/lo
 
 type Say = ReturnType<typeof useTranslations<"polar">>;
 
-/** Their grade colours (`GRADES` in CanIRun.ai). Kept here so the client does not load the model list. */
+/** Their grade colors (`GRADES` in CanIRun.ai). Kept here so the client does not load the model list. */
 const GRADE_COLORS: Record<Grade, string> = { S: "#22c55e", A: "#4ade80", B: "#a3e635", C: "#f59e0b", D: "#f97316", F: "#ef4444", "?": "#56565f" };
 const USES = ["chat", "code", "reasoning", "vision", "image", "video"] as const;
 const SHOWN = 12;
