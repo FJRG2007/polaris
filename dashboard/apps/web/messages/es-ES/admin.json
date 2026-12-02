@@ -2600,6 +2600,18 @@
                         "help": "Una cuenta de ArcGIS Location Platform y una clave de API con el privilegio de mapas base. Los primeros 2 millones de teselas al mes son gratis."
                     }
                 }
+            },
+            "myinstants": {
+                "summary": "Más búsquedas para la pestaña MyInstants del panel de sonidos.",
+                "description": "La búsqueda de MyInstants del panel de sonidos funciona sin clave, con 100 búsquedas al día para este servidor. Una clave lo sube a 100 por hora. Se busca desde este servidor, nunca desde un navegador, y el sonido elegido se guarda aquí como cualquier subida.",
+                "apiKeyLabel": "Clave API",
+                "apiKeyHelp": "La clave de producción que te envió MyInstants.",
+                "links": {
+                    "0": {
+                        "label": "Pedir una clave",
+                        "help": "MyInstants da claves de producción a quien las pide; la página de la API explica cómo."
+                    }
+                }
             }
         },
         "applePush": {
@@ -2637,6 +2649,10 @@
             "works": "{provider} dibujó una tesela de prueba. Los mapas la usan desde ahora.",
             "testAndSave": "Probar y guardar",
             "done": "Hecho"
+        },
+        "myinstants": {
+            "switch": "Usar la clave al buscar en MyInstants",
+            "hint": "Sin clave se puede buscar igual, 100 veces al día. Con una, el panel de sonidos tiene 100 por hora."
         }
     },
     "organizations": {

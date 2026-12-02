@@ -2600,6 +2600,18 @@
                         "help": "An ArcGIS Location Platform account, and an API key with the basemaps privilege. The first 2 million tiles a month are free."
                     }
                 }
+            },
+            "myinstants": {
+                "summary": "A higher search allowance for the soundboard's MyInstants tab.",
+                "description": "The soundboard's MyInstants search works without a key, on an allowance of 100 searches a day for this server. A key raises it to 100 an hour. Searches go from this server, never from a browser, and a chosen sound is stored here like any upload.",
+                "apiKeyLabel": "API key",
+                "apiKeyHelp": "The production key MyInstants sent you.",
+                "links": {
+                    "0": {
+                        "label": "Ask for a key",
+                        "help": "MyInstants hands out production keys on request; the API page says how to ask."
+                    }
+                }
             }
         },
         "applePush": {
@@ -2637,6 +2649,10 @@
             "works": "{provider} drew a test tile. Maps use it from now on.",
             "testAndSave": "Test and save",
             "done": "Done"
+        },
+        "myinstants": {
+            "switch": "Use the key for MyInstants searches",
+            "hint": "Searches still work without a key, on 100 a day. With one, the soundboard gets 100 an hour."
         }
     },
     "organizations": {
