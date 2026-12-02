@@ -35,6 +35,18 @@ vi.mock("@/lib/polar/access", () => ({
     polarAccessFor: async () => ({ use: state.use, spend: true, web: false, connectors: false })
 }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true, retryAfterMs: 0 }) }));
+// Keys made outside Polar's gateway screen carry no client profile, and the
+// gateway's options are their defaults (no cache).
+vi.mock("@/lib/polar/gateway/profiles", () => ({
+    profileForKey: async () => null,
+    verifyUrlToken: async () => null,
+    capReached: () => null,
+    profileSpend: async () => ({ requests: 0, tokens: 0 })
+}));
+vi.mock("@/lib/polar/gateway/settings", async (actual) => ({
+    ...(await actual<typeof import("@/lib/polar/gateway/settings")>()),
+    gatewaySettings: async () => (await actual<typeof import("@/lib/polar/gateway/settings")>()).DEFAULT_GATEWAY_SETTINGS
+}));
 vi.mock("@/lib/polar/router/store", async () => {
     const { POLAR_ROUTING_DEFAULTS } = await import("@/lib/polar/routing");
     return { polarRouting: async () => POLAR_ROUTING_DEFAULTS };
@@ -75,6 +87,7 @@ function fakeModel() {
 
 vi.mock("@/lib/polar/models", () => ({
     answeredBy: <T>(resolved: T) => resolved,
+    withServerModels: async <T>(options: T) => options,
     polarModelOptions: async () => [
         { provider: "openrouter", name: "OpenRouter", payers: ["own"], models: [OPTION] }
     ],
@@ -302,7 +315,11 @@ describe("POST /v1/messages", () => {
         expect(state.resolvedWith[0]).toMatchObject({ provider: "auto", model: "auto", intelligence: "deep" });
         expect(state.calls[0]!.reasoning).toBe("high");
         // The router applies the route's preference to the first step.
-        expect(state.resolveOptions[0]).toEqual({ keyId: null, reasoning: "client", fallBack: true });
+        expect(state.resolveOptions[0]).toMatchObject({ keyId: null, reasoning: "client", fallBack: true });
+        // And what the call needs and which conversation it continues (`profile-route.ts`).
+        expect(state.resolveOptions[0]).toMatchObject({
+            ask: { surface: "api", taskType: "auto", needs: { tools: false, vision: false } }
+        });
     });
 
     it("answers HEAD and OPTIONS probes behind the key check", async () => {
@@ -396,12 +413,18 @@ describe("the other endpoints", () => {
         expect((await chained.json()).error.type).toBe("invalid_request_error");
     });
 
-    it("lists the tier ids and every provider/model", async () => {
+    it("lists the routing aliases, the tier ids and every provider/model", async () => {
         const response = await listModels(
             new Request("http://polaris.test/api/v1/models", { headers: { authorization: "Bearer plk_good" } })
         );
         const list = await response.json();
         expect(list.data.map((model: { id: string }) => model.id)).toEqual([
+            "auto",
+            "auto:fast",
+            "auto:smart",
+            "auto:reliable",
+            "auto:balanced",
+            "auto:cheap",
             "claude-fable-5-2",
             "claude-opus-5-5",
             "claude-sonnet-5-5",
@@ -410,7 +433,7 @@ describe("the other endpoints", () => {
             "claude-3-freecc-no-thinking/openrouter/qwen/qwen3-coder",
             "openrouter/qwen/qwen3-coder"
         ]);
-        expect(list.data[6]).toMatchObject({ object: "model", type: "model", owned_by: "openrouter" });
-        expect(list).toMatchObject({ object: "list", has_more: false, first_id: "claude-fable-5-2" });
+        expect(list.data[12]).toMatchObject({ object: "model", type: "model", owned_by: "openrouter" });
+        expect(list).toMatchObject({ object: "list", has_more: false, first_id: "auto" });
     });
 });

@@ -35,6 +35,9 @@ export function transcriptRoots(env: Record<string, string | undefined>, home: s
     const roots = [join(home, ".claude", "projects")];
     const configured = env.CLAUDE_CONFIG_DIR?.trim();
     if (configured && isAbsolute(configured)) roots.push(join(configured, "projects"));
+    // Polaris's own agent keeps one file per conversation here (its
+    // `transcriptDir`), the shape the session's history reads.
+    roots.push(join(home, ".polaris-agent", "sessions"));
     return [...new Set(roots)];
 }
 

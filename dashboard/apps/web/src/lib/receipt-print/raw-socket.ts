@@ -112,13 +112,14 @@ export async function readPrinterModel(address: string, port: number): Promise<s
 /**
  * Check the printer, then write the job. A printer that does not answer the
  * status query at all is still printed to: plenty of print servers in front of
- * an old printer pass the job through and never answer.
+ * an old printer pass the job through and never answer. `askStatus: false`
+ * skips the query, for a printer in Star mode, to which `DLE EOT` means nothing.
  */
-export async function sendJob(address: string, port: number, payload: Uint8Array): Promise<SendOutcome> {
+export async function sendJob(address: string, port: number, payload: Uint8Array, askStatus = true): Promise<SendOutcome> {
     const socket = await open(address, port);
     if (!socket) return { kind: "not-sent", problem: "unreachable" };
     try {
-        const state = await status(socket);
+        const state: print.PrinterStatus = askStatus ? await status(socket) : { problem: null, paperLow: false };
         if (state.problem && state.problem !== "not-a-printer") return { kind: "not-sent", problem: state.problem };
         const written = await new Promise<boolean>((resolve) => {
             const timer = setTimeout(() => resolve(false), WRITE_TIMEOUT_MS);

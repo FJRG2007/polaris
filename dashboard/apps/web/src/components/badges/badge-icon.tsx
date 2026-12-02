@@ -34,10 +34,6 @@ const GLYPHS: Record<string, string> = {
     calls: "M5 12h2M9 9v6M12 6v12M15 9v6M18 11v2",
     // A tick in a box.
     tasks: "M6 6h12v12H6zM9 12l2 2 4-4",
-    // A cross pad and two buttons.
-    arcade: "M7 10h2V8h2v2h2v2h-2v2H9v-2H7zM15 10.5h.01M17.5 12.5h.01",
-    // A cube: a world on a server.
-    servers: "M12 5l6 3.5v7L12 19l-6-3.5v-7zM6 8.5l6 3.5 6-3.5M12 12v7",
     // A stopwatch: hours in games.
     gameTime: "M12 7a6 6 0 1 0 0 12a6 6 0 1 0 0-12zM12 10v3l2 1.5M10 4.5h4",
     // Four tiles: many different games.
@@ -67,12 +63,15 @@ export function badgeColors(
 
 export function BadgeIcon({
     icon,
+    glyph: own,
     kind,
     level,
     locked = false,
     className
 }: {
     icon: string;
+    /** An installed app's ladder draws its own glyph: one SVG path on the 24 grid. */
+    glyph?: string;
     kind: string;
     level: number;
     locked?: boolean;
@@ -80,7 +79,7 @@ export function BadgeIcon({
 }) {
     const [light, dark] = badgeColors(kind, level, locked);
     const id = `badge-${kind}-${icon}-${level}-${locked ? "l" : "u"}`;
-    const glyph = GLYPHS[icon] ?? GLYPHS.star!;
+    const glyph = own ?? GLYPHS[icon] ?? GLYPHS.star!;
     return (
         <svg
             viewBox="0 0 32 32"

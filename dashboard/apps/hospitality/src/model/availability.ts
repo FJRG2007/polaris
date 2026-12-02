@@ -10,8 +10,20 @@
 
 import { z } from "zod";
 
-export const CHANNELS = ["dineIn", "takeaway"] as const;
+/**
+ * Where an order is eaten: at a table, taken away from the counter, or taken
+ * to the customer. A product whose hours were saved before delivery existed
+ * and named takeaway was given delivery too (migration
+ * `20290125000800_hospitality_delivery`), so nothing changed what it shows.
+ */
+export const CHANNELS = ["dineIn", "takeaway", "delivery"] as const;
 export type Channel = (typeof CHANNELS)[number];
+
+/** The channel of a stored order: a delivery says so; otherwise a table's check is dine-in and any other takeaway. */
+export function channelOf(order: { readonly tableId: string | null; readonly channel?: string | null }): Channel {
+    if (order.channel === "delivery") return "delivery";
+    return order.tableId ? "dineIn" : "takeaway";
+}
 
 const minute = z.number().int().min(0).max(1439);
 
@@ -22,7 +34,7 @@ export const scheduleSchema = z.object({
     from: minute.nullable().default(null),
     to: minute.nullable().default(null),
     /** Empty is every channel. */
-    channels: z.array(z.enum(CHANNELS)).max(2).default([])
+    channels: z.array(z.enum(CHANNELS)).max(3).default([])
 });
 export type Schedule = z.infer<typeof scheduleSchema>;
 

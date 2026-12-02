@@ -28,7 +28,7 @@ export interface ToolScope {
 }
 
 /** Tools that act in the person's name with no approval of their own. */
-const ACTING = new Set(["polar_remember", "polar_forget", "browser"]);
+const ACTING = new Set(["polar_remember", "polar_update_memory", "polar_forget", "browser"]);
 
 /** The names a child may use, out of the parent's. */
 export function scopedToolNames(

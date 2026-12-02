@@ -11,6 +11,18 @@
 import { z } from "zod";
 import * as codepage from "./codepage.js";
 
+/**
+ * The language the printer speaks. "escpos" is Epson's, which nearly every
+ * receipt printer understands (Epson, Xprinter, Munbyn, HOIN, Rongta, Bixolon,
+ * Citizen, Sunmi, and Star in its ESC/POS emulation); "star" is Star Line Mode
+ * and StarPRNT; "page" is no command language at all: the ticket is laid out as
+ * a page and printed through the operating system's driver (the print dialog,
+ * AirPrint, or a Star TSP100 that only takes graphics).
+ */
+export const COMMAND_SETS = ["escpos", "star", "page"] as const;
+
+export type CommandSet = (typeof COMMAND_SETS)[number];
+
 export const PAPER_WIDTHS = ["58", "76", "80"] as const;
 
 export type PaperWidth = (typeof PAPER_WIDTHS)[number];
@@ -30,7 +42,10 @@ export const printerProfileSchema = z
         /** `ESC t` number when this printer does not use Epson's numbering. */
         codepageNumber: z.number().int().min(0).max(255).optional(),
         /** Impact printers (TM-U220) have no QR, no raster image and no buzzer. */
-        impact: z.boolean().optional()
+        impact: z.boolean().optional(),
+        commandSet: z.enum(COMMAND_SETS).optional(),
+        /** False on a printer with a tear bar and no cutter: a cut becomes a feed to the tear bar. */
+        cutter: z.boolean().optional()
     })
     .strict();
 
@@ -42,4 +57,8 @@ export function columnsOf(profile: PrinterProfile): number {
 
 export function codepageNumberOf(profile: PrinterProfile): number {
     return profile.codepageNumber ?? codepage.ESC_T_NUMBER[profile.codepage];
+}
+
+export function commandSetOf(profile: PrinterProfile): CommandSet {
+    return profile.commandSet ?? "escpos";
 }

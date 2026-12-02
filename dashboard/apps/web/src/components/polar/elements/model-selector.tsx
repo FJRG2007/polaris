@@ -37,6 +37,8 @@ import {
 } from "@polaris/ui";
 import { SheetMenuItem } from "@/components/polar/elements/sheet-menu";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import type { NamespaceTranslator } from "@/lib/i18n/types";
+import type { RouteAliasEntry } from "@/lib/polar/routing";
 import { applyOrder, polarSourceKey } from "@/lib/polar/picker-order";
 import { usePickerPrefs } from "@/components/polar/elements/use-picker-prefs";
 import { SourceOrderList } from "@/components/polar/elements/source-order";
@@ -245,8 +247,17 @@ function EffortSubmenu<T extends string>({ effort }: { effort: ModelEffort<T> })
     );
 }
 
+/** What the picker calls a routing alias: a strategy in the reader's words,
+ *  a profile by its own name. */
+export function routeAliasLabel(alias: RouteAliasEntry, t: NamespaceTranslator<"polar">): string {
+    if (alias.kind === "strategy" && alias.strategy) return t(`gatewayRouting.picker.strategies.${alias.strategy}`);
+    if (alias.kind === "profile") return t("gatewayRouting.picker.profile", { name: alias.name ?? alias.id });
+    return t("picker.automatic");
+}
+
 export function ModelSelector({
     providers: given,
+    routes = [],
     choice,
     onChoice,
     open,
@@ -258,6 +269,8 @@ export function ModelSelector({
     effort = null
 }: {
     providers: ModelSelectorProvider[];
+    /** The routing aliases offered under Automatic (`auto:fast`, a profile). */
+    routes?: readonly RouteAliasEntry[];
     choice: ModelChoice | null;
     onChoice: (choice: ModelChoice) => void;
     /** Opened from outside as well as by its own button, when given. */
@@ -298,6 +311,8 @@ export function ModelSelector({
     const provider = providers.find((entry) => entry.provider === choice?.provider);
     const model = provider?.models.find((entry) => entry.model === choice?.model);
     const automatic = isAutomatic(choice);
+    const route = automatic ? routes.find((entry) => entry.id === choice?.model.toLowerCase()) : undefined;
+    const automaticLabel = route ? routeAliasLabel(route, t) : t("picker.automatic");
     const [query, setQuery] = useState("");
     const index = useMemo(() => modelIndex(providers), [providers]);
     const searching = query.trim().length > 0;
@@ -324,7 +339,7 @@ export function ModelSelector({
                     title={triggerClassName ? (model?.name ?? t("picker.title")) : t("picker.title")}
                     aria-label={
                         triggerLabel
-                            ? `${triggerLabel}: ${automatic ? t("picker.automatic") : (model?.name ?? t("picker.none"))}`
+                            ? `${triggerLabel}: ${automatic ? automaticLabel : (model?.name ?? t("picker.none"))}`
                             : undefined
                     }
                     className={triggerClassName ?? MODEL_TRIGGER}
@@ -334,7 +349,7 @@ export function ModelSelector({
                     ) : null}
                     {triggerContent ?? (
                         <span className="min-w-0 truncate text-foreground">
-                            {automatic ? t("picker.automatic") : (model?.name ?? t("picker.none"))}
+                            {automatic ? automaticLabel : (model?.name ?? t("picker.none"))}
                         </span>
                     )}
                 </button>
@@ -432,8 +447,22 @@ export function ModelSelector({
                                     {t("picker.automaticHint")}
                                 </span>
                             </span>
-                            <Mark on={automatic} />
+                            <Mark on={automatic && !route} />
                         </DropdownMenuItem>
+                        {routes.map((entry) => (
+                            <DropdownMenuItem
+                                key={entry.id}
+                                onSelect={() =>
+                                    onChoice({ ...automaticChoice(choice?.intelligence), model: entry.id })
+                                }
+                                className="ps-7"
+                            >
+                                <span className="min-w-0 truncate" title={entry.id}>
+                                    {routeAliasLabel(entry, t)}
+                                </span>
+                                <Mark on={route?.id === entry.id} />
+                            </DropdownMenuItem>
+                        ))}
                         <DropdownMenuSeparator />
                     </>
                 ) : null}

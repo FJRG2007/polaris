@@ -74,7 +74,9 @@ describe("a calendar handed to a role", () => {
 
 describe("the calendar subject", () => {
     it("is only ever handed to a role, as view or edit, never as a link", () => {
-        expect(core.GRANT_CAPABILITIES["calendar.calendar"]).toEqual(["view", "edit"]);
+        // Declared by the Calendar's manifest, registered when its code loads (BUG-0230).
+        expect(core.grantCapabilities("calendar.calendar")).toEqual(["view", "edit"]);
+        expect(core.appShareSubject("calendar.calendar")?.app).toBe("calendar");
         expect(core.subjectPrincipals("calendar.calendar")).toEqual(["role"]);
         expect(core.subjectPrincipals("watch.alarm")).toEqual(core.GRANT_PRINCIPALS);
         expect(core.isGrantLinkSubject("calendar.calendar")).toBe(false);

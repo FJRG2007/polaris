@@ -1,0 +1,229 @@
+/**
+ * What a person does to their own Code sessions besides talking to them: the
+ * Sessions screen's list (filtered by tag and status, active or archived),
+ * archiving and unarchiving, the child sessions one of them started, and a
+ * message from one of their sessions to another.
+ *
+ * Everything is scoped to the session's starter (`startedById`), never to the
+ * repository's owner: archive, tags and messages are the starter's own, the
+ * way Polar's Code history is. Lists are bounded and read a page at a time on
+ * the `startedById` indexes.
+ *
+ * Server-only.
+ */
+
+import * as core from "@polaris/core";
+import { prisma, type Prisma } from "@polaris/db";
+import * as runtime from "@/lib/agents/session-runtime";
+import * as queue from "@/lib/agents/session-queue";
+import { readSessionCursor, sessionCursor } from "@/lib/agents/session-cursor";
+import { deliverIntoSession, type DeliveryResult } from "@/lib/agents/session-deliver";
+import {
+    SESSION_LIST_PAGE,
+    statusOf,
+    type SessionListQuery,
+    type SessionListRow
+} from "@/lib/agents/session-lifecycle-shared";
+
+const OVER: core.AgentSessionState[] = ["stopped", "failed"];
+
+/** The where clause of a Sessions screen page. Pure, so the scope is asserted. */
+export function sessionListWhere(userId: string, query: SessionListQuery): Prisma.AgentSessionWhereInput {
+    const and: Prisma.AgentSessionWhereInput[] = [];
+    switch (query.status) {
+        case "live":
+            and.push({ state: { notIn: OVER } });
+            break;
+        case "needs_you":
+            and.push({ state: { in: ["waiting", "idle"] }, turnFailedAt: null });
+            break;
+        case "working":
+            and.push({ state: { in: ["queued", "starting", "working"] }, turnFailedAt: null });
+            break;
+        case "failed":
+            and.push({ OR: [{ state: "failed" }, { turnFailedAt: { not: null }, state: { not: "stopped" } }] });
+            break;
+        case "done":
+            and.push({ state: "stopped" });
+            break;
+        default:
+            break;
+    }
+    const after = query.after ? readSessionCursor(query.after) : null;
+    if (after)
+        and.push({ OR: [{ createdAt: { lt: after.at } }, { createdAt: after.at, id: { lt: after.id } }] });
+    if (query.q) and.push({ title: { contains: query.q, mode: "insensitive" } });
+    return {
+        startedById: userId,
+        polarHiddenAt: query.view === "archived" ? { not: null } : null,
+        ...(query.tag ? { tags: { has: query.tag } } : {}),
+        ...(and.length > 0 ? { AND: and } : {})
+    };
+}
+
+const ROW_SELECT = {
+    id: true,
+    title: true,
+    state: true,
+    tags: true,
+    turnFailedAt: true,
+    polarHiddenAt: true,
+    createdAt: true,
+    repo: { select: { repoFullName: true } }
+} as const;
+
+type RowRecord = Prisma.AgentSessionGetPayload<{ select: typeof ROW_SELECT }>;
+
+/** One stored session as a row; `label` words its state. Pure. */
+export function rowOf(record: RowRecord, label: (state: core.AgentSessionState) => string): SessionListRow {
+    const state = (core.AGENT_SESSION_STATES as readonly string[]).includes(record.state)
+        ? (record.state as core.AgentSessionState)
+        : "failed";
+    return {
+        id: record.id,
+        title: record.title,
+        repo: record.repo?.repoFullName ?? "",
+        state,
+        stateLabel: label(state),
+        live: !core.isSessionOver(state),
+        failed: statusOf({ state, turnFailed: Boolean(record.turnFailedAt) }) === "failed",
+        tags: record.tags,
+        archived: Boolean(record.polarHiddenAt),
+        createdAt: record.createdAt.toISOString()
+    };
+}
+
+/** A page of the person's sessions under the filters, newest first. */
+export async function listSessionRows(
+    userId: string,
+    query: SessionListQuery,
+    label: (state: core.AgentSessionState) => string
+): Promise<{ rows: SessionListRow[]; next: string | null }> {
+    const records = await prisma.agentSession.findMany({
+        where: sessionListWhere(userId, query),
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: SESSION_LIST_PAGE + 1,
+        select: ROW_SELECT
+    });
+    const page = records.slice(0, SESSION_LIST_PAGE);
+    const last = page.at(-1);
+    return {
+        rows: page.map((record) => rowOf(record, label)),
+        next:
+            records.length > SESSION_LIST_PAGE && last
+                ? sessionCursor({ id: last.id, createdAt: last.createdAt.toISOString() })
+                : null
+    };
+}
+
+/** Archive (take out of the Code history) or bring back one of the person's
+ *  sessions. Archiving only a finished one: a live one is still being worked
+ *  on. False when nothing changed. */
+export async function setArchived(userId: string, sessionId: string, archived: boolean): Promise<boolean> {
+    const { count } = await prisma.agentSession.updateMany({
+        where: archived
+            ? { id: sessionId, startedById: userId, state: { in: OVER }, polarHiddenAt: null }
+            : { id: sessionId, startedById: userId, polarHiddenAt: { not: null } },
+        data: { polarHiddenAt: archived ? new Date() : null }
+    });
+    return count > 0;
+}
+
+/** Most children a session's details list. */
+export const CHILDREN_LISTED = 50;
+
+/** Whether `sessionId` is one of the person's own sessions. */
+async function ownSession(userId: string, sessionId: string): Promise<boolean> {
+    const row = await prisma.agentSession.findFirst({
+        where: { id: sessionId, startedById: userId },
+        select: { id: true }
+    });
+    return row !== null;
+}
+
+/** The sessions one of the person's sessions started (its agent asked for
+ *  them) or that were forked from it, newest first. */
+export async function listChildSessions(
+    userId: string,
+    parentId: string,
+    label: (state: core.AgentSessionState) => string
+): Promise<SessionListRow[] | null> {
+    if (!(await ownSession(userId, parentId))) return null;
+    const records = await prisma.agentSession.findMany({
+        where: { startedById: userId, OR: [{ spawnedById: parentId }, { parentId }] },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: CHILDREN_LISTED,
+        select: ROW_SELECT
+    });
+    return records.map((record) => rowOf(record, label));
+}
+
+export type ChildRefusal = "notFound" | "notLive" | "notFinished" | "failed";
+
+/** Interrupt, stop or archive a child of one of the person's sessions. */
+export async function actOnChild(
+    userId: string,
+    parentId: string,
+    childId: string,
+    action: "interrupt" | "stop" | "archive"
+): Promise<{ ok: true } | { refusal: ChildRefusal }> {
+    const child = await prisma.agentSession.findFirst({
+        where: { id: childId, startedById: userId, OR: [{ spawnedById: parentId }, { parentId }] },
+        select: { id: true, state: true }
+    });
+    if (!child) return { refusal: "notFound" };
+    const state = child.state as core.AgentSessionState;
+    try {
+        if (action === "archive") {
+            return (await setArchived(userId, child.id, true)) ? { ok: true } : { refusal: "notFinished" };
+        }
+        if (core.isSessionOver(state)) return { refusal: "notLive" };
+        if (action === "interrupt") {
+            if (core.isSessionQueued(state)) return { refusal: "notLive" };
+            await runtime.interruptSession(child.id);
+            return { ok: true };
+        }
+        if (!(await queue.cancelQueued(child.id))) await runtime.stopSession(child.id);
+        void queue.sweepSessionQueue().catch(() => 0);
+        return { ok: true };
+    } catch (error) {
+        console.error(`[agent-session] ${childId}: ${action} from its parent failed:`, error);
+        return { refusal: "failed" };
+    }
+}
+
+/**
+ * A message one of the person's sessions sends another of theirs, as the
+ * receiving agent reads it: who sent it and how to answer, since the receiver
+ * cannot otherwise tell it from its person. Pure.
+ */
+export function messageFromSession(sender: { id: string; title: string } | null, text: string): string {
+    if (!sender) return text;
+    return `[Message from the agent session "${sender.title.replace(/["\n\r]/g, " ").slice(0, 80)}" (${sender.id}). To reply, send a message back to session ${sender.id}.]\n\n${text}`;
+}
+
+export type SendRefusal = "notFound" | "self";
+
+/**
+ * Send `text` to one of the person's sessions, from another of theirs (or
+ * from them, with `fromId` null). Both must be sessions the person started.
+ * Queued behind a running turn; a finished session starts again with it.
+ */
+export async function sendBetweenSessions(
+    userId: string,
+    fromId: string | null,
+    toId: string,
+    text: string
+): Promise<DeliveryResult | { refusal: SendRefusal }> {
+    if (fromId === toId) return { refusal: "self" };
+    let sender: { id: string; title: string } | null = null;
+    if (fromId) {
+        sender = await prisma.agentSession.findFirst({
+            where: { id: fromId, startedById: userId },
+            select: { id: true, title: true }
+        });
+        if (!sender) return { refusal: "notFound" };
+    }
+    if (!(await ownSession(userId, toId))) return { refusal: "notFound" };
+    return deliverIntoSession(toId, userId, messageFromSession(sender, text));
+}

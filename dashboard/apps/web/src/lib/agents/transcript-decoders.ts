@@ -115,7 +115,10 @@ const claudeLineSchema = z.object({
         .object({
             content: z.union([z.string(), z.array(z.unknown())])
         })
-        .optional()
+        .optional(),
+    /** What the tool reported beside its answer: for an Edit or a Write, the
+     *  change it made (`claudePatchText`). */
+    toolUseResult: z.unknown().optional()
 });
 
 /** What Claude Code puts in a user turn that nobody typed. */
@@ -160,6 +163,48 @@ export function toolInputSummary(input: unknown): string {
     } catch {
         return "";
     }
+}
+
+const hunkSchema = z.object({
+    oldStart: z.number().int().nonnegative(),
+    oldLines: z.number().int().nonnegative(),
+    newStart: z.number().int().nonnegative(),
+    newLines: z.number().int().nonnegative(),
+    lines: z.array(z.string())
+});
+const patchResultSchema = z.object({
+    filePath: z.string().max(4_096).optional(),
+    type: z.string().optional(),
+    content: z.string().optional(),
+    structuredPatch: z.array(z.unknown()).optional()
+});
+
+/**
+ * An Edit's or a Write's change as the unified diff Claude Code recorded
+ * beside its answer (`toolUseResult.structuredPatch`, or a created file's
+ * content), so the thread can draw what changed: the answer itself only says
+ * the file was updated. Null for any other result. Pure.
+ */
+export function claudePatchText(result: unknown): string | null {
+    const parsed = patchResultSchema.safeParse(result);
+    if (!parsed.success) return null;
+    const { filePath = "", type, content, structuredPatch } = parsed.data;
+    const hunks = (structuredPatch ?? []).flatMap((hunk) => {
+        const read = hunkSchema.safeParse(hunk);
+        return read.success ? [read.data] : [];
+    });
+    if (hunks.length > 0) {
+        const out = [`--- a/${filePath}`, `+++ b/${filePath}`];
+        for (const hunk of hunks) {
+            out.push(`@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`, ...hunk.lines);
+        }
+        return out.join("\n");
+    }
+    if (type === "create" && typeof content === "string") {
+        const lines = content.replace(/\n$/, "").split("\n");
+        return ["--- /dev/null", `+++ b/${filePath}`, `@@ -0,0 +1,${lines.length} @@`, ...lines.map((line) => `+${line}`)].join("\n");
+    }
+    return null;
 }
 
 /** A tool result's content as one string: a string, or text blocks joined. */
@@ -282,13 +327,20 @@ function decodeClaude(line: string, sidechain: boolean): HistoryRow[] {
             return;
         }
         if (value.type === "tool_result" && "content" in value && record.type === "user") {
+            // The line's `toolUseResult` belongs to its one result; an edit's
+            // is the diff it made, which says more than "the file was updated".
+            const patch =
+                !value.is_error &&
+                (items as readonly unknown[]).filter((item) => (item as { type?: unknown } | null)?.type === "tool_result").length === 1
+                    ? claudePatchText(record.toolUseResult)
+                    : null;
             rows.push({
                 vendorId,
                 role: "agent",
                 kind: "result",
                 subject: value.is_error ? "error" : "",
                 ref: value.tool_use_id ?? "",
-                body: clip(resultText(value.content).trim(), MAX_TOOL_RESULT_CHARS),
+                body: clip((patch ?? resultText(value.content)).trim(), MAX_TOOL_RESULT_CHARS),
                 at
             });
         }

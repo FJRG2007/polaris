@@ -89,16 +89,19 @@ export function webhookUrlProblem(url: string): string | null {
     return isTelegram(url) && !telegramTarget(url) ? TELEGRAM_URL_HINT : null;
 }
 
-/** The groups the settings page renders events under. */
+/**
+ * The groups the settings page renders events under that are Polaris's own. An
+ * installed app adds its own beside them (`registerAppNotificationKinds`), so
+ * the whole list is `notificationGroups()`.
+ */
 export const NOTIFICATION_GROUPS = [
     "deploy",
     "watch",
     "tasks",
-    "calendar",
     "security",
     "drive",
+    // UPS and NAS alerts, which are core's own; the Places app files its kinds here too.
     "places",
-    "hospitality",
     "mail",
     "network",
     "people",
@@ -110,17 +113,19 @@ export const NOTIFICATION_GROUPS = [
     "system"
 ] as const;
 
-export type NotificationGroup = (typeof NOTIFICATION_GROUPS)[number];
+/** One of core's own groups. */
+export type CoreNotificationGroup = (typeof NOTIFICATION_GROUPS)[number];
 
-export const NOTIFICATION_GROUP_LABEL: Record<NotificationGroup, string> = {
+/** A group's id: one of core's own, or one an installed app registered. */
+export type NotificationGroup = CoreNotificationGroup | (string & {});
+
+export const NOTIFICATION_GROUP_LABEL: Record<CoreNotificationGroup, string> = {
     deploy: "Deploy",
     watch: "Watch",
     tasks: "Tasks",
-    calendar: "Calendar",
     security: "Security",
     drive: "Drive",
     places: "Places",
-    hospitality: "Hospitality",
     mail: "Mail",
     network: "Network",
     people: "People",
@@ -139,6 +144,12 @@ export interface NotificationEventInfo {
     id: string;
     group: NotificationGroup;
     label: string;
+    /**
+     * The label and description in other languages, for a kind an installed app
+     * declared (`notificationEventWords`). Core's own are translated where they
+     * are drawn, from the dashboard's catalogs.
+     */
+    words?: Readonly<Record<string, { readonly label: string; readonly description: string }>>;
     /** One line under the label on the settings row. */
     description: string;
     level: NotificationLevel;
@@ -317,83 +328,6 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description: "A reminder you set on a task, and work falling due today.",
         level: "warning",
         target: "/tasks/t/[taskId]",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "calendar.reminder",
-        group: "calendar",
-        label: "Event reminder",
-        description: "A reminder set on an event or a task in your calendars.",
-        level: "info",
-        target: "/calendar/e/[id]",
-        // Mail stays off here: a reminder can ask for mail itself (an email
-        // alarm), and those are sent whatever this rule says.
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "calendar.clock",
-        group: "calendar",
-        label: "Alarm or timer went off",
-        description: "An alarm or a timer you set in Calendar's Time area went off.",
-        level: "warning",
-        target: "/calendar/time",
-        // Somebody set it to be interrupted at that moment. Mail arrives too
-        // late to be the ring, so it stays off unless they choose it.
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "calendar.invitation",
-        group: "calendar",
-        label: "Invitation",
-        description: "Somebody invited you to an event, or changed or canceled one you are in.",
-        level: "info",
-        target: "/calendar/e/[id]",
-        defaults: { inapp: true, email: true }
-    },
-    {
-        id: "calendar.reply",
-        group: "calendar",
-        label: "Invitation answered",
-        description: "Somebody accepted, declined or answered maybe to an event you organized.",
-        level: "info",
-        target: "/calendar/e/[id]",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "calendar.shared",
-        group: "calendar",
-        label: "Calendar shared with you",
-        description: "Somebody shared one of their calendars with you or with a team you are in.",
-        level: "info",
-        target: "/calendar",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "calendar.booking",
-        group: "calendar",
-        label: "New booking",
-        description: "Somebody booked, moved or canceled time on one of your booking pages.",
-        level: "info",
-        target: "/calendar/booking/[id]",
-        defaults: { inapp: true, email: true }
-    },
-    {
-        id: "calendar.proposal",
-        group: "calendar",
-        label: "Proposal answered",
-        description: "Somebody voted on the times of a meeting you proposed.",
-        level: "info",
-        target: "/calendar/proposals/[id]",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "calendar.syncFailed",
-        group: "calendar",
-        label: "A linked calendar stopped syncing",
-        description:
-            "A calendar you linked from Google, Microsoft or a CalDAV server refused Polaris or could not be reached.",
-        level: "warning",
-        target: "/calendar/settings/accounts",
         defaults: { inapp: true, email: false }
     },
     {
@@ -762,111 +696,6 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description: "The scanner did not finish. The file was kept.",
         level: "info",
         target: "/drive/drop-points/[id]",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "hospitality.offlineStep",
-        group: "hospitality",
-        label: "A refund or reopen needs a manager",
-        description: "A refund or reopen taken with no network came back without a manager's approval, or was refused.",
-        // Money already left the drawer when the step was taken, so somebody who
-        // runs the venue has to look at it: on the bell by default.
-        level: "warning",
-        target: "/hospitality/till",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.sighting",
-        group: "places",
-        label: "A camera saw something",
-        description: "Somebody, a vehicle, an animal or a parcel came into view of a camera.",
-        level: "info",
-        target: "/places/events",
-        // Off, and deliberately. A camera pointed at a room somebody works in
-        // sees them all day, and every one of those is already written down in
-        // Places. An alert is how you ask to be told about the few that matter,
-        // so the bell is not the place to repeat the whole log.
-        defaults: { inapp: false, email: false }
-    },
-    {
-        id: "places.alert",
-        group: "places",
-        label: "An alert you wrote went off",
-        description: "Something one of your alerts asked about happened.",
-        level: "warning",
-        target: "/places/events",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.tamper",
-        group: "places",
-        label: "A camera was interfered with",
-        description: "A camera reported being covered, moved or unplugged.",
-        level: "warning",
-        target: "/places/events",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.offline",
-        group: "places",
-        label: "A camera stopped answering",
-        description: "A camera went quiet, or came back after being quiet.",
-        level: "warning",
-        target: "/places/events",
-        // On, unlike a sighting. Nothing else reports this: a camera that has
-        // stopped looks exactly like a quiet night, so the one place it can be
-        // noticed is here.
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.connection",
-        group: "places",
-        label: "A device connection needs attention",
-        description:
-            "A connection's key was refused, or its plan at the maker ran out, so its devices stopped responding.",
-        level: "warning",
-        target: "/places/devices/accounts",
-        // On: every device on the account stops at once, and from the house it
-        // only looks like a button that does nothing.
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.litter-bin",
-        group: "places",
-        label: "A litter box bin is full",
-        description: "A litter box filled its waste bin and needs emptying.",
-        level: "warning",
-        target: "/places/devices",
-        // On: a full bin stops the box cleaning, and nothing else says so.
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.litter-low",
-        group: "places",
-        label: "A litter box is low on litter",
-        description: "A litter box is running out of litter.",
-        level: "info",
-        target: "/places/devices",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.litter-fault",
-        group: "places",
-        label: "A litter box stopped on a fault",
-        description: "A litter box reported an error and may have stopped working.",
-        level: "warning",
-        target: "/places/devices",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.automation",
-        group: "places",
-        label: "An automation told you something",
-        description: "A step in one of your automations asked to let you know.",
-        level: "info",
-        target: "/places/devices/automations/[id]",
-        // On: nobody writes "tell me" into an automation hoping not to be told.
-        unreadWhenViewing: true,
         defaults: { inapp: true, email: false }
     },
     {
@@ -1287,6 +1116,15 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "agent.schedule",
+        group: "agents",
+        label: "A scheduled task finished",
+        description: "The turn one of your scheduled tasks asked for finished, or the task could not run.",
+        level: "info",
+        target: "/polar/scheduled",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "agent.work",
         group: "agents",
         label: "A session's work could not be pushed",
@@ -1374,6 +1212,17 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         target: "/polar",
         defaults: { inapp: true, email: false }
     },
+    {
+        id: "polar.keyBudget",
+        group: "polar",
+        label: "An AI key is near or at its own limit",
+        description: "A provider key reached 80% or all of a daily or monthly cap you set on it.",
+        // A warning at most: the router already steps over a capped key, so
+        // nothing has failed; what is left to decide is whether to raise it.
+        level: "warning",
+        target: "/polar/settings/providers",
+        defaults: { inapp: true, email: false }
+    },
     // Alerts other systems post to an automation's alert address (lib/alerts). One event per
     // severity, so each can be muted or scheduled on its own; only urgent
     // breaks through quiet hours and do not disturb.
@@ -1430,61 +1279,235 @@ const EVENT_BY_ID = new Map(NOTIFICATION_EVENTS.map((event) => [event.id, event]
 /**
  * Kinds of alert an installed app declares in its manifest, registered when the
  * manifest is read (docs/addons-delivery.md): an app never edits the list
- * above, which stays the built-in default. Each is `<app id>.<kind>`, filed
- * under the "apps" group with the app's name, and goes when the app does - an
- * alert of a withdrawn kind is refused like any undeclared one.
+ * above, which stays the built-in default. By default each is `<app id>.<kind>`,
+ * filed under the "apps" group with the app's name, and goes when the app does -
+ * an alert of a withdrawn kind is refused like any undeclared one.
+ *
+ * An app that brings a whole notifications section of its own (its
+ * `polaris.integrations`, see `AppNotificationKindOptions.own`) keeps its kinds
+ * in its own group, under the names it gave them, in every language it wrote.
  */
 export interface AppNotificationKindDefinition {
-    /** `<app id>.<kind>`. */
+    /** `<app id>.<kind>`, or `<namespace>.<kind>` for an app that registers its own (`own`). */
     readonly id: string;
     readonly label: string;
     readonly description: string;
     readonly level: NotificationLevel;
-    /** The page it opens; must be one of the app's own (`/x/<id>` or `/<id>`). */
+    /** The page it opens; must be one of the app's own (`/x/<id>` or `/<id>`, or what `own` says). */
     readonly target: string;
-    readonly defaults?: { readonly inapp: boolean; readonly email: boolean };
+    readonly defaults?: { readonly inapp: boolean; readonly email: boolean; };
+    /** With `own`: the group it is filed under, one of its namespaces. */
+    readonly group?: string;
+    /** With `own`: the label and description in other languages. */
+    readonly words?: Readonly<Record<string, { readonly label: string; readonly description: string; }>>;
+    /** The page it links to does not show what it says (see `NotificationEventInfo`). */
+    readonly unreadWhenViewing?: boolean;
 }
 
-type RegisteredKind = NotificationEventInfo & { readonly app: string };
+/** A group an app brings for its own kinds, shown beside core's. */
+export interface AppNotificationGroupDefinition {
+    readonly id: string;
+    readonly label: string;
+    /** The label in other languages. */
+    readonly words?: Readonly<Record<string, string>>;
+    /** The group it is listed after; before "apps" when absent or unknown. */
+    readonly after?: string;
+}
+
+export interface AppNotificationKindOptions {
+    /**
+     * Which registration this is. Each source replaces and retains its own
+     * kinds only, so the published catalog's and the loaded bundles' never wipe
+     * each other. "catalog" when absent.
+     */
+    readonly source?: string;
+    /**
+     * Keep each kind's own group and label instead of filing it under "apps"
+     * with the app's name in front: an app's own notifications section.
+     */
+    readonly own?: {
+        /** What its kinds' ids and groups may start with besides its id: the top
+         *  segments of the routes it serves, for an app whose id is not the name its pages go by. */
+        readonly namespaces: readonly string[];
+        /** Whether a page is one of its own. */
+        readonly ownsTarget: (target: string) => boolean;
+        readonly groups?: readonly AppNotificationGroupDefinition[];
+    };
+}
+
+type RegisteredKind = NotificationEventInfo & { readonly app: string; readonly source: string; };
+
+interface RegisteredGroup {
+    readonly id: string;
+    readonly app: string;
+    readonly source: string;
+    readonly label: string;
+    readonly words: Readonly<Record<string, string>>;
+    readonly after?: string;
+}
 
 const kindRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.notifications.app-kinds")] ??=
     new Map()) as Map<string, RegisteredKind>;
 
-const KIND_ID = /^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/;
+const groupRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.notifications.app-groups")] ??=
+    new Map()) as Map<string, RegisteredGroup>;
+
+/** What an alert kind's id looks like: `<namespace>.<kind>` (`server.space`, `ups.onBattery`, `<app>.sync-failed`). */
+const KIND_ID = /^[a-z][a-z0-9-]{1,47}\.[a-z][a-zA-Z0-9.-]{0,63}$/;
+/** What a group's id looks like. */
+const GROUP_ID = /^[a-z][a-z0-9-]{1,47}$/;
 const LEVELS: readonly NotificationLevel[] = ["info", "success", "warning", "danger"];
+/** Core's groups no app may keep its kinds in as its own: Polaris's, and the shared ones. */
+const RESERVED_GROUPS: ReadonlySet<string> = new Set(["security", "alerts", "apps", "system"]);
+const CORE_GROUPS: ReadonlySet<string> = new Set(NOTIFICATION_GROUPS);
+
+/** Whether `value` is a non-empty text of at most `max` characters. */
+const textOf = (max: number) => (value: unknown): value is string =>
+    typeof value === "string" && value.trim().length > 0 && value.length <= max;
+
+/** The entries of an app's per-language words that are a language tag and a valid value, at most 16. */
+function cleanWords<T>(words: Readonly<Record<string, T>> | undefined, valid: (value: T) => boolean): Record<string, T> {
+    const out: Record<string, T> = {};
+    for (const [locale, value] of Object.entries(words ?? {}).slice(0, 16)) {
+        if (/^[a-z]{2}(-[A-Z]{2})?$/.test(locale) && valid(value)) out[locale] = value;
+    }
+    return out;
+}
 
 /** Register (or replace) the kinds an app declares; one outside its id, a built-in id or a page not its own is left out. */
 export function registerAppNotificationKinds(
     app: string,
     appName: string,
-    definitions: readonly AppNotificationKindDefinition[]
+    definitions: readonly AppNotificationKindDefinition[],
+    options: AppNotificationKindOptions = {}
 ): void {
-    for (const [id, kind] of kindRegistry) if (kind.app === app) kindRegistry.delete(id);
+    const source = options.source ?? "catalog";
+    for (const [id, kind] of kindRegistry) if (kind.app === app && kind.source === source) kindRegistry.delete(id);
+    for (const [id, group] of groupRegistry) if (group.app === app && group.source === source) groupRegistry.delete(id);
+    const own = options.own;
+    const namespaces = new Set([app, ...(own?.namespaces ?? [])]);
+    for (const group of (own?.groups ?? []).slice(0, 4)) {
+        if (!GROUP_ID.test(group.id) || !namespaces.has(group.id) || CORE_GROUPS.has(group.id)) continue;
+        if (groupRegistry.has(group.id) || !textOf(40)(group.label)) continue;
+        groupRegistry.set(group.id, {
+            id: group.id,
+            app,
+            source,
+            label: group.label,
+            words: cleanWords(group.words, textOf(40)),
+            ...(group.after && GROUP_ID.test(group.after) ? { after: group.after } : {})
+        });
+    }
     for (const definition of definitions.slice(0, 32)) {
-        if (!KIND_ID.test(definition.id) || !definition.id.startsWith(`${app}.`)) continue;
+        if (!KIND_ID.test(definition.id) || !namespaces.has(definition.id.split(".")[0]!)) continue;
         if (EVENT_BY_ID.has(definition.id) || !LEVELS.includes(definition.level)) continue;
+        const taken = kindRegistry.get(definition.id);
+        if (taken && taken.app !== app) continue;
         const target = definition.target;
-        if (!(target === `/x/${app}` || target.startsWith(`/x/${app}/`) || target === `/${app}` || target.startsWith(`/${app}/`))) continue;
+        const ownsTarget = own
+            ? own.ownsTarget(target)
+            : target === `/x/${app}` || target.startsWith(`/x/${app}/`) || target === `/${app}` || target.startsWith(`/${app}/`);
+        if (!ownsTarget) continue;
+        // Its own group only when it is one of its namespaces and a group exists there.
+        const wanted = own ? definition.group : undefined;
+        const group =
+            wanted && namespaces.has(wanted) && !RESERVED_GROUPS.has(wanted) && (CORE_GROUPS.has(wanted) || groupRegistry.get(wanted)?.app === app)
+                ? wanted
+                : null;
+        const words = group
+            ? cleanWords(definition.words, (value) => textOf(160)(value?.label) && textOf(300)(value?.description))
+            : {};
         kindRegistry.set(definition.id, {
             id: definition.id,
             app,
-            group: "apps",
-            label: `${appName}: ${definition.label}`.slice(0, 160),
+            source,
+            group: group ?? "apps",
+            label: (group ? definition.label : `${appName}: ${definition.label}`).slice(0, 160),
             description: definition.description.slice(0, 300),
+            ...(Object.keys(words).length > 0 ? { words } : {}),
             level: definition.level,
             target,
+            ...(definition.unreadWhenViewing ? { unreadWhenViewing: true } : {}),
             // Never critical: only Polaris's own alerts break through do not disturb.
             defaults: definition.defaults ?? { inapp: true, email: false }
         });
     }
 }
 
-/** Forget every app's registered kinds except those of `keep`. */
-export function retainAppNotificationKinds(keep: Iterable<string>): void {
+/** Forget every app's kinds registered from `source` except those of `keep`. */
+export function retainAppNotificationKinds(keep: Iterable<string>, source = "catalog"): void {
     const kept = new Set(keep);
-    for (const [id, kind] of kindRegistry) if (!kept.has(kind.app)) kindRegistry.delete(id);
+    for (const [id, kind] of kindRegistry) if (kind.source === source && !kept.has(kind.app)) kindRegistry.delete(id);
+    for (const [id, group] of groupRegistry) if (group.source === source && !kept.has(group.app)) groupRegistry.delete(id);
 }
 
+/**
+ * Every group, in the order the settings page lists them: core's, with each
+ * group an installed app registered after the one it names, else before "apps".
+ */
+export function notificationGroups(): readonly NotificationGroup[] {
+    if (groupRegistry.size === 0) return NOTIFICATION_GROUPS;
+    const groups: string[] = [...NOTIFICATION_GROUPS];
+    let pending = [...groupRegistry.values()].sort((left, right) => left.id.localeCompare(right.id));
+    while (pending.length > 0) {
+        // One that follows another app's group waits for it; a cycle goes before "apps".
+        const ready = pending.filter((group) => !group.after || groups.includes(group.after) || !groupRegistry.has(group.after));
+        const batch = ready.length > 0 ? ready : pending;
+        for (const group of batch) {
+            const at = group.after ? groups.indexOf(group.after) : -1;
+            groups.splice(at === -1 ? groups.indexOf("apps") : at + 1, 0, group.id);
+        }
+        pending = pending.filter((group) => !batch.includes(group));
+    }
+    return groups;
+}
+
+/** Whether a group is core's or one an installed app registered now. */
+export function isNotificationGroup(id: string): boolean {
+    return CORE_GROUPS.has(id) || groupRegistry.has(id);
+}
+
+/** The app that registered a group, or null for one of core's (or none). */
+export function notificationGroupApp(id: string): string | null {
+    return groupRegistry.get(id)?.app ?? null;
+}
+
+/** The entry for `locale`, else for its language, else none. */
+function wordIn<T>(words: Readonly<Record<string, T>> | undefined, locale: string): T | undefined {
+    if (!words) return undefined;
+    const language = locale.split("-")[0];
+    const near = Object.keys(words).find((key) => key.split("-")[0] === language);
+    return words[locale] ?? (near ? words[near] : undefined);
+}
+
+/** A group's name in `locale`: an app's in the words it gave, core's in English (translated where drawn). */
+export function notificationGroupLabel(id: string, locale = "en-US"): string {
+    const registered = groupRegistry.get(id);
+    if (registered) return wordIn(registered.words, locale) ?? registered.label;
+    return CORE_GROUPS.has(id) ? NOTIFICATION_GROUP_LABEL[id as CoreNotificationGroup] : id;
+}
+
+/** An app kind's label and description in `locale`, or null for one with no words of its own there. */
+export function notificationEventWords(id: string, locale: string): { label: string; description: string; } | null {
+    return wordIn(kindRegistry.get(id)?.words, locale) ?? null;
+}
+
+/**
+ * Whether a stored rule or hold may name this id: one declared now, or one
+ * shaped like an app's kind that no app has registered yet - its bundle still
+ * loading, or the app uninstalled and coming back. Keeping those keeps an
+ * account's settings across that moment; they apply again once the kind is
+ * back and never apply to anything before. New ones are only ever written for
+ * kinds declared now.
+ */
+export function storedEventIdKept(id: string): boolean {
+    return isNotificationEvent(id) || KIND_ID.test(id);
+}
+
+/** The same for a group (see `storedEventIdKept`). */
+export function storedGroupIdKept(id: string): boolean {
+    return isNotificationGroup(id) || GROUP_ID.test(id);
+}
 /** Every kind an alert can be now: the built-in ones, then those installed apps registered. */
 export function notificationEvents(): readonly NotificationEventInfo[] {
     return kindRegistry.size === 0 ? NOTIFICATION_EVENTS : [...NOTIFICATION_EVENTS, ...kindRegistry.values()];
@@ -1583,17 +1606,27 @@ export function isMuted(rule: NotificationRule): boolean {
 }
 
 /** Parse the stored JSON blob, tolerating anything that is no longer valid -
- *  a rule naming a deleted event just stops applying. */
+ *  a rule naming an event nobody declares just stops applying. */
 export function parseNotificationPreferences(
     raw: string | null | undefined
 ): NotificationPreferences {
     if (!raw) return {};
+    let stored: unknown;
     try {
-        const parsed = notificationPreferencesSchema.safeParse(JSON.parse(raw));
-        return parsed.success ? parsed.data : {};
+        stored = JSON.parse(raw);
     } catch {
         return {};
     }
+    // Rule by rule: one that no longer parses drops alone, and one for a kind
+    // no app has registered right now is kept for when it is (`storedEventIdKept`).
+    const map = z.record(z.string(), z.unknown()).safeParse(stored);
+    if (!map.success) return {};
+    const preferences: NotificationPreferences = {};
+    for (const [id, entry] of Object.entries(map.data)) {
+        const rule = notificationRuleSchema.safeParse(entry);
+        if (rule.success && storedEventIdKept(id)) preferences[id] = rule.data;
+    }
+    return preferences;
 }
 
 export function stringifyNotificationPreferences(preferences: NotificationPreferences): string {

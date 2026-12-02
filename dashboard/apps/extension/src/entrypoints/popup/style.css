@@ -333,6 +333,32 @@ li {
     border-bottom: 1px solid hsl(var(--border));
 }
 
+/* The square beside a login: the site's logo, or its letters. One size for every
+   row so the names beside them start on one edge. */
+.site-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    overflow: hidden;
+    border-radius: 6px;
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--surface));
+    color: hsl(var(--muted-foreground));
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    user-select: none;
+}
+
+.site-logo img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+}
+
 /*
  * One login, as lines rather than as a name with buttons after it.
  *

@@ -1,16 +1,20 @@
 /**
  * Photos and videos sent to be seen once.
  *
- * What makes it "once" is the server, not a screen: the bytes and the still are
- * refused to everything except the Polaris phone app, and to the app only
+ * What makes it "once" is the server, not a screen: the bytes are refused to
+ * the ordinary file route, and handed out only by the opening route, which
+ * writes the open before a byte is sent - the row's primary key refuses the
+ * second one, from any device of the same account. The phone app opens it
  * against a fresh challenge signed with a key that phone made in its own
- * keystore and registered for this account. The open is written before a byte
- * is sent, and the row's primary key refuses the second one. The phone draws it
- * in a window Android keeps out of screenshots and recordings.
+ * keystore, and draws it in a window Android keeps out of screenshots. A
+ * browser or the desktop app opens it with the signed-in session, in a viewer
+ * with no download, copy or forward, which hides it while the window is in the
+ * background and, on the desktop app, keeps the window out of captures (as
+ * Signal Desktop opens view-once media; WhatsApp keeps it to the phone).
  *
  * What it cannot stop, and does not claim to: a camera pointed at the screen,
- * or somebody who builds their own client that signs with a key of its own.
- * The name and the time drawn across the picture are for the first of those.
+ * a screenshot tool a browser cannot see, or somebody who builds their own
+ * client. The name and the time drawn across the picture are for those.
  *
  * Server-only.
  */
@@ -168,20 +172,23 @@ export type ViewOnceFile = NonNullable<Awaited<ReturnType<typeof viewOnceFile>>>
  * Prove the open and record it, in that order and before any byte is read.
  *
  * Access to the conversation is the caller's to check first; this is the part
- * that makes it once and makes it a phone.
+ * that makes it once. `proof` is the phone app's signed challenge; null is a
+ * browser or the desktop app opening it with the session alone.
  */
 export async function claimViewOnce(
     userId: string,
     file: ViewOnceFile,
-    proof: DeviceProof
+    proof: DeviceProof | null
 ): Promise<void> {
     if (file.message.authorId === userId) throw new ViewOnceRefused("own");
-    let keyId: string;
-    try {
-        keyId = await proveDevice(userId, "view-once", file.id, proof);
-    } catch (error) {
-        if (error instanceof DeviceProofRefused) throw new ViewOnceRefused(error.reason);
-        throw error;
+    let keyId: string | null = null;
+    if (proof) {
+        try {
+            keyId = await proveDevice(userId, "view-once", file.id, proof);
+        } catch (error) {
+            if (error instanceof DeviceProofRefused) throw new ViewOnceRefused(error.reason);
+            throw error;
+        }
     }
     try {
         await prisma.chatAttachmentOpen.create({ data: { attachmentId: file.id, userId } });
@@ -191,7 +198,7 @@ export async function claimViewOnce(
         }
         throw error;
     }
-    await deviceUsed(keyId);
+    if (keyId) await deviceUsed(keyId);
 }
 
 /** Who is looking and when, for the phone to draw across the picture. */

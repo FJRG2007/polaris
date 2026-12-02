@@ -128,6 +128,16 @@ export async function leaveAccount(target: string, signedOut?: "this" | "all"): 
             // The chat account key leaves this browser with its account (proposal 3.3);
             // it comes back at the next sign-in from the password, a passkey or a device.
             await forgetDeviceLock(indexedDbDeviceLockStore(), account).catch(() => undefined);
+            // With the copies a first key or a rotation keeps beside it while they publish.
+            await import("@/lib/chat/e2ee/account-key-client")
+                .then((keys) =>
+                    Promise.all(
+                        [keys.firstKeySlot(account), keys.nextGenerationSlot(account)].map((slot) =>
+                            forgetDeviceLock(indexedDbDeviceLockStore(), slot)
+                        )
+                    )
+                )
+                .catch(() => undefined);
             // Its chat MLS device too, with the history keys it kept (sealed, but still this account's).
             await import("@/lib/chat/e2ee/mls-browser")
                 .then((mls) => mls.forgetBrowserDevice(account))

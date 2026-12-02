@@ -9,7 +9,8 @@ import { getTranslations } from "@/lib/i18n/request";
 import type { SessionUser } from "@/lib/session";
 import { polarPreferences } from "@/lib/polar/preferences";
 import { agentOptionsFor } from "@/lib/agents/agent-readiness";
-import { engineFor, NATIVE_ENGINE, sessionEngineSchema } from "@/lib/polar/native/engine-choice";
+import { computerFor } from "@/lib/computers/computer-service";
+import { engineFor, NATIVE_ENGINE, sessionEngineSchema, type EnginePlace } from "@/lib/polar/native/engine-choice";
 import {
     codePickSchema,
     codeSourcesFor,
@@ -21,7 +22,8 @@ import {
     accountSourceKey,
     machineSourceKey,
     polarSourceKey,
-    type CodePick
+    type CodePick,
+    type CodeSource
 } from "@/lib/polar/agents/code-sources";
 
 /** A start sent before Code was model-first named the tool and account; it is
@@ -42,8 +44,43 @@ function legacyPick(body: Record<string, unknown>): CodePick | null {
     return { source, provider: model?.provider ?? "", model: model?.model ?? null };
 }
 
+/** The placement a start names, or null for none (the start's own default). */
+function placeOf(raw: unknown): EnginePlace | null {
+    return raw === "local" || raw === "host" || raw === "computer" ? raw : null;
+}
+
+/**
+ * The model a native session calls through Polaris's compatible API: the
+ * picked model under the Polar provider that serves it (a Polar source names
+ * its provider, any other source the pick's), paid as the source pays. Null
+ * is the source's default, which the launch sends as Polar's Automatic.
+ */
+export function nativeModelChoice(
+    source: Pick<CodeSource, "polarProvider" | "payer">,
+    pick: Pick<CodePick, "provider" | "model">
+): core.SessionModelChoice | null {
+    const provider = source.polarProvider ?? pick.provider;
+    if (!pick.model || !provider) return null;
+    return { provider, model: pick.model, payer: source.payer ?? null };
+}
+
 /** Every CLI id the catalog knows, for the engine choice. */
 const KNOWN_ENGINES = core.AGENT_CLIS.map((cli) => cli.id);
+
+/**
+ * Whether the person's computer a start names runs Polaris's own agent: its
+ * desktop app announced `native-agent`. False for anything else, and when it
+ * cannot be read, which keeps the engine on its CLI there.
+ */
+async function computerRunsNative(userId: string, place: EnginePlace | null, runnerId: unknown): Promise<boolean> {
+    if (place !== "computer" || typeof runnerId !== "string" || !runnerId) return false;
+    try {
+        return (await computerFor(userId, runnerId))?.nativeAgent ?? false;
+    } catch (error) {
+        console.error("[polar] computer capabilities unreadable", error);
+        return false;
+    }
+}
 
 /** The person's stored engine; Automatic when it cannot be read, so a start
  *  never fails over a setting. */
@@ -109,17 +146,33 @@ export async function resolvedStart(
     // The person's engine, or this session's override from the composer;
     // either is honored only where it can run the pick, else Automatic.
     const override = sessionEngineSchema.safeParse(rawEngine);
+    const place = placeOf(rest.place);
     const engine = engineFor({
         source,
         fallback: resolved.cli,
         setting: await engineSetting(user.id),
         override: override.success ? override.data : null,
         known: KNOWN_ENGINES,
-        installed: null
+        installed: null,
+        place,
+        computerNative: await computerRunsNative(user.id, place, rest.runnerId)
     });
+    if (engine === NATIVE_ENGINE) {
+        return {
+            input: {
+                ...rest,
+                cli: NATIVE_ENGINE,
+                // Nothing signs the native agent in: its model calls go through
+                // Polaris with the session's token, on the person's own keys.
+                accountId: null,
+                useMachineLogin: false,
+                modelChoice: nativeModelChoice(source, pick)
+            }
+        };
+    }
     // Another CLI that serves the source resolves its own model and sign-in.
     const chosen =
-        engine === resolved.cli || engine === NATIVE_ENGINE
+        engine === resolved.cli
             ? resolved
             : (resolveCodeEngine(
                   { ...source, engines: [engine, ...source.engines.filter((entry) => entry !== engine)] },
@@ -129,7 +182,7 @@ export async function resolvedStart(
     return {
         input: {
             ...rest,
-            cli: engine === NATIVE_ENGINE ? NATIVE_ENGINE : chosen.cli,
+            cli: chosen.cli,
             accountId: chosen.accountId,
             useMachineLogin: chosen.useMachineLogin,
             modelChoice: chosen.modelChoice

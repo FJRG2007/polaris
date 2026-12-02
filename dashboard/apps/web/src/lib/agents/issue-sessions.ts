@@ -16,6 +16,7 @@ import { after } from "next/server";
 import * as core from "@polaris/core";
 import * as runtime from "./session-runtime";
 import * as sessions from "./session-service";
+import { defaultEnvironmentFor } from "@/lib/agents/environments/store";
 import * as github from "@/lib/github-service";
 import { appBaseUrl } from "@/lib/domain-service";
 import { agentChoicesFor } from "./agent-readiness";
@@ -85,6 +86,9 @@ export async function startIssueSession(input: IssueSessionInput): Promise<strin
     }
 
     const { session, token: reportToken } = await sessions.createSession({
+        // The repository owner's environment for it, as a session they
+        // started from the Code screen would run in.
+        environmentId: await defaultEnvironmentFor({ startedById: repo.ownerId, repoId: repo.id, place: "local" }),
         repoId: repo.id,
         startedById: repo.ownerId,
         title: input.title.slice(0, 200) || repo.repoFullName,

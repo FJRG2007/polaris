@@ -45,26 +45,30 @@ import { bindingOfEvent, normalizeBinding, isBindable } from "./key-binding.js";
 // The table
 // ---------------------------------------------------------------------------
 
-/** The apps a shortcut is listed under, in the order the settings list them. */
+/**
+ * Polaris's own lists a shortcut is listed under, in the order the settings
+ * list them. An installable app's list joins after them from its manifest
+ * (`registerAppShortcuts`), so core names no app's keys.
+ */
 export const SHORTCUT_APPS = [
     "general",
     "mail",
     "tasks",
-    "calendar",
     "drive",
     "viewer",
     "chat",
-    "places",
     "databases",
     "vault",
     "office",
     "code"
 ] as const;
 
-export type ShortcutApp = (typeof SHORTCUT_APPS)[number];
+/** A list's name: one of `SHORTCUT_APPS`, or the list an installed app registered. */
+export type ShortcutApp = string;
 
 export interface ShortcutDefinition {
-    /** `app.group.action`. Its words are `shortcuts.actions.<id>` in the catalog. */
+    /** `app.group.action`. Its words are `shortcuts.actions.<id>` in the catalog,
+     *  or the app's own manifest for one an app registered. */
     readonly id: string;
     readonly app: ShortcutApp;
     /** The box it is listed in on the help sheet: `shortcuts.groups.<group>`. */
@@ -81,7 +85,7 @@ export interface ShortcutDefinition {
 type Entry = [id: string, group: string, scope: string, defaults: string[], fixed?: string[]];
 
 /** Every definition of one app, from a compact table. */
-function app(name: ShortcutApp, entries: readonly Entry[]): ShortcutDefinition[] {
+function app(name: (typeof SHORTCUT_APPS)[number], entries: readonly Entry[]): ShortcutDefinition[] {
     return entries.map(([id, group, scope, defaults, fixed]) => ({
         id: `${name}.${id}`,
         app: name,
@@ -149,46 +153,6 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
         ["calendar.next", "tasksCalendar", "tasks.calendar", ["j"]],
         ["calendar.previous", "tasksCalendar", "tasks.calendar", ["k"]]
     ]),
-    // The union of Nextcloud's and Google's.
-    ...app("calendar", [
-        ["previous", "calendarMove", "calendar", ["k", "p"]],
-        ["next", "calendarMove", "calendar", ["j", "n"]],
-        ["today", "calendarMove", "calendar", ["t"]],
-        ["goTo", "calendarMove", "calendar", ["g"]],
-        ["view.day", "calendarViews", "calendar", ["1", "d"]],
-        ["view.week", "calendarViews", "calendar", ["2", "w"]],
-        ["view.month", "calendarViews", "calendar", ["3", "m"]],
-        ["view.year", "calendarViews", "calendar", ["4", "y"]],
-        ["view.list", "calendarViews", "calendar", ["5", "l", "a"]],
-        ["view.days", "calendarViews", "calendar", ["6", "x"]],
-        ["create", "calendarEvents", "calendar", ["c"]],
-        ["open", "calendarEvents", "calendar", ["e"]],
-        ["delete", "calendarEvents", "calendar", ["Delete", "Backspace"]],
-        ["undo", "calendarEvents", "calendar", ["z"]],
-        ["copy", "calendarEvents", "calendar.grid", ["Mod+c"]],
-        ["paste", "calendarEvents", "calendar.grid", ["Mod+v"]],
-        ["search", "calendarApp", "calendar", ["/"]],
-        ["refresh", "calendarApp", "calendar", ["r"]],
-        ["settings", "calendarApp", "calendar", ["s"]],
-        ["addCalendar", "calendarApp", "calendar", ["+"]],
-        ["help", "calendarApp", "calendar", ["?"]],
-        ["close", "calendarApp", "calendar", [], ["Escape"]],
-        [
-            "grid.moveFocus",
-            "calendarGrid",
-            "calendar.grid",
-            [],
-            ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]
-        ],
-        ["grid.createHere", "calendarGrid", "calendar.grid", [], ["Enter"]],
-        ["grid.menu", "calendarGrid", "calendar.grid", ["Shift+F10"], ["ContextMenu"]],
-        ["editor.save", "calendarEditor", "calendar.editor", ["Mod+Enter", "Mod+s"]],
-        ["editor.delete", "calendarEditor", "calendar.editor", ["Mod+Delete", "Mod+Backspace"]],
-        ["editor.duplicate", "calendarEditor", "calendar.editor", ["Mod+d"]],
-        ["stopwatch.startStop", "calendarClock", "clock", [], ["Space"]],
-        ["stopwatch.lap", "calendarClock", "clock", ["l"]],
-        ["stopwatch.reset", "calendarClock", "clock", ["r"]]
-    ]),
     ...app("drive", [
         ["newFolder", "driveCreate", "drive", ["n"]],
         ["newFile", "driveCreate", "drive", ["f"]],
@@ -224,12 +188,6 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
         ["dictate", "chatComposer", "chat", ["Alt+m"]],
         ["toggleMic", "chatCalls", "call", ["F9"]],
         ["toggleDeafen", "chatCalls", "call", ["F10"]]
-    ]),
-    ...app("places", [
-        ["clips.selectAll", "placesClips", "places.clips", ["Mod+a"]],
-        ["clips.delete", "placesClips", "places.clips", ["Delete"]],
-        ["clips.open", "placesClips", "places.clips", [], ["Enter"]],
-        ["clips.clearSelection", "placesClips", "places.clips", [], ["Escape"]]
     ]),
     ...app("databases", [["run", "databasesQuery", "databases", ["Mod+Enter"]]]),
     // On the entry that has focus in the list.
@@ -308,11 +266,106 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     ])
 ];
 
-const BY_ID = new Map(SHORTCUTS.map((definition) => [definition.id, definition]));
+// ---------------------------------------------------------------------------
+// The apps' own keys
+// ---------------------------------------------------------------------------
+
+/** One installed app's list of shortcuts, as its manifest declares it. */
+export interface AppShortcutList {
+    /** The app that declared it. */
+    readonly app: string;
+    /** The list's name and every id's first word: `places` for `places.clips.open`. */
+    readonly list: string;
+    readonly definitions: readonly Omit<ShortcutDefinition, "app">[];
+}
+
+const SHORTCUT_LIST = /^[a-z][a-zA-Z0-9]{1,23}$/;
+const SHORTCUT_TAIL = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*){0,3}$/;
+const SHORTCUT_SCOPE = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*){0,3}$/;
+/** What a stored change's id has to look like to be kept for an app that is not here now. */
+const SHORTCUT_ID = /^[a-z][a-zA-Z0-9]{1,23}(\.[a-z][a-zA-Z0-9]*){1,4}$/;
+
+const CORE_LISTS: ReadonlySet<string> = new Set(SHORTCUT_APPS);
+
+interface ShortcutTable {
+    all: readonly ShortcutDefinition[];
+    byId: Map<string, ShortcutDefinition>;
+    lists: readonly string[];
+    key: string;
+    listeners: Set<() => void>;
+}
+
+const table = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.shortcuts.apps")] ??= {
+    all: SHORTCUTS,
+    byId: new Map(SHORTCUTS.map((definition) => [definition.id, definition])),
+    lists: [...SHORTCUT_APPS],
+    key: "[]",
+    listeners: new Set()
+}) as ShortcutTable;
+
+/**
+ * Replace every app's shortcuts with `lists`, from the installed apps'
+ * manifests. A list named like one of Polaris's own, or one another app
+ * already holds, is left out; so is an action listening everywhere (`global`),
+ * an id that is not under its list, and a key that is not one - an app adds
+ * keys to its own screens and never takes one from another.
+ */
+export function registerAppShortcuts(lists: readonly AppShortcutList[]): void {
+    const key = JSON.stringify(lists);
+    if (key === table.key) return;
+    const all: ShortcutDefinition[] = [...SHORTCUTS];
+    const byId = new Map(SHORTCUTS.map((definition) => [definition.id, definition]));
+    const names: string[] = [...SHORTCUT_APPS];
+    for (const list of lists) {
+        if (!SHORTCUT_LIST.test(list.list) || CORE_LISTS.has(list.list) || names.includes(list.list)) continue;
+        const own: ShortcutDefinition[] = [];
+        for (const definition of list.definitions) {
+            const tail = definition.id.startsWith(`${list.list}.`) ? definition.id.slice(list.list.length + 1) : "";
+            if (!SHORTCUT_TAIL.test(tail) || byId.has(definition.id)) continue;
+            if (!SHORTCUT_SCOPE.test(definition.scope) || definition.scope === "global") continue;
+            const keys = [...definition.defaults, ...(definition.fixed ?? [])];
+            if (keys.length > MAX_BINDINGS_PER_SHORTCUT * 2 || keys.some((binding) => normalizeBinding(binding) === null)) continue;
+            const entry: ShortcutDefinition = {
+                id: definition.id,
+                app: list.list,
+                group: definition.group,
+                scope: definition.scope,
+                defaults: definition.defaults.slice(0, MAX_BINDINGS_PER_SHORTCUT),
+                ...(definition.fixed?.length ? { fixed: definition.fixed } : {})
+            };
+            own.push(entry);
+            byId.set(entry.id, entry);
+        }
+        if (own.length === 0) continue;
+        all.push(...own);
+        names.push(list.list);
+    }
+    table.all = all;
+    table.byId = byId;
+    table.lists = names;
+    table.key = key;
+    for (const listener of table.listeners) listener();
+}
+
+/** Every shortcut there is now: Polaris's own, then those of the installed apps. */
+export function allShortcuts(): readonly ShortcutDefinition[] {
+    return table.all;
+}
+
+/** Every list there is now, in the order the settings list them. */
+export function shortcutLists(): readonly string[] {
+    return table.lists;
+}
+
+/** Called when the installed apps' shortcuts change; returns the unsubscribe. */
+export function onShortcutsChanged(listener: () => void): () => void {
+    table.listeners.add(listener);
+    return () => table.listeners.delete(listener);
+}
 
 /** One definition by its id, or undefined for one that does not exist. */
 export function shortcutDefinition(id: string): ShortcutDefinition | undefined {
-    return BY_ID.get(id);
+    return table.byId.get(id);
 }
 
 /** Whether somebody may move an action's keys: it has keys of its own to move. */
@@ -334,6 +387,15 @@ export const NO_SHORTCUT_OVERRIDES: ShortcutOverrides = {};
 /** The most keys one action may hold. */
 export const MAX_BINDINGS_PER_SHORTCUT = 4;
 
+/** The most moved actions one account or device keeps. */
+export const MOST_SHORTCUT_OVERRIDES = 512;
+
+/** Whether `id` could be an installed app's action that is not registered now:
+ *  under a list that is not one of Polaris's own. */
+function isAppShortcutId(id: string): boolean {
+    return SHORTCUT_ID.test(id) && !CORE_LISTS.has(id.split(".")[0]!);
+}
+
 /** Every action's keys, from the defaults up: the account's changes, then this
  *  device's. Fixed keys are not in it - they never move. */
 export function resolveShortcuts(
@@ -341,7 +403,7 @@ export function resolveShortcuts(
     device: ShortcutOverrides = NO_SHORTCUT_OVERRIDES
 ): ReadonlyMap<string, readonly string[]> {
     const out = new Map<string, readonly string[]>();
-    for (const definition of SHORTCUTS) {
+    for (const definition of table.all) {
         const chosen = device[definition.id] ?? account[definition.id] ?? definition.defaults;
         out.set(
             definition.id,
@@ -356,7 +418,7 @@ export function keysOf(
     resolved: ReadonlyMap<string, readonly string[]>,
     id: string
 ): readonly string[] {
-    const definition = BY_ID.get(id);
+    const definition = table.byId.get(id);
     if (!definition) return [];
     return [...(resolved.get(id) ?? definition.defaults), ...(definition.fixed ?? [])];
 }
@@ -384,7 +446,7 @@ export function shortcutConflicts(
     resolved: ReadonlyMap<string, readonly string[]>
 ): ShortcutConflict[] {
     const holders: { binding: string; id: string; scope: string; fixed: boolean }[] = [];
-    for (const definition of SHORTCUTS) {
+    for (const definition of table.all) {
         for (const binding of resolved.get(definition.id) ?? [])
             holders.push({ binding, id: definition.id, scope: definition.scope, fixed: false });
         for (const binding of definition.fixed ?? [])
@@ -403,7 +465,7 @@ export function shortcutConflicts(
             found.set(left.binding, ids);
         }
     }
-    const order = new Map(SHORTCUTS.map((definition, at) => [definition.id, at]));
+    const order = new Map(table.all.map((definition, at) => [definition.id, at]));
     return [...found].map(([binding, ids]) => ({
         binding,
         ids: [...ids].sort((left, right) => (order.get(left) ?? 0) - (order.get(right) ?? 0))
@@ -417,11 +479,11 @@ export function conflictsFor(
     id: string,
     binding: string
 ): string[] {
-    const definition = BY_ID.get(id);
+    const definition = table.byId.get(id);
     const normalized = normalizeBinding(binding);
     if (!definition || !normalized) return [];
     const out: string[] = [];
-    for (const other of SHORTCUTS) {
+    for (const other of table.all) {
         if (other.id === id || !scopesOverlap(definition.scope, other.scope)) continue;
         const held = [...(resolved.get(other.id) ?? []), ...(other.fixed ?? [])];
         if (held.includes(normalized)) out.push(other.id);
@@ -445,9 +507,12 @@ export function cleanShortcutOverrides(
 ): ShortcutOverrides {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return NO_SHORTCUT_OVERRIDES;
     const kept: Record<string, readonly string[]> = {};
-    for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
-        const definition = BY_ID.get(id);
-        if (!definition || !isRebindable(definition) || !Array.isArray(value)) continue;
+    for (const [id, value] of Object.entries(raw as Record<string, unknown>).slice(0, MOST_SHORTCUT_OVERRIDES)) {
+        const definition = table.byId.get(id);
+        // An app that is not here right now - not installed yet, or its bundle
+        // not loaded - keeps what somebody moved in it, for when it is.
+        if (!definition && !isAppShortcutId(id)) continue;
+        if ((definition && !isRebindable(definition)) || !Array.isArray(value)) continue;
         const bindings = [
             ...new Set(
                 value.flatMap((entry) =>
@@ -455,7 +520,7 @@ export function cleanShortcutOverrides(
                 )
             )
         ].slice(0, MAX_BINDINGS_PER_SHORTCUT);
-        if (sameBindings(bindings, definition.defaults)) continue;
+        if (definition && sameBindings(bindings, definition.defaults)) continue;
         kept[id] = bindings;
     }
     return shortcutConflicts(resolveShortcuts(under, kept)).length > 0
@@ -476,11 +541,11 @@ export function sameBindings(left: readonly string[], right: readonly string[]):
 export const shortcutOverridesSchema = z
     .record(z.string().max(80), z.array(z.string().max(40)).max(MAX_BINDINGS_PER_SHORTCUT))
     .superRefine((value, context) => {
-        if (Object.keys(value).length > SHORTCUTS.length)
+        if (Object.keys(value).length > MOST_SHORTCUT_OVERRIDES)
             context.addIssue({ code: "custom", message: "Too many shortcuts." });
         for (const [id, bindings] of Object.entries(value)) {
-            const definition = BY_ID.get(id);
-            if (!definition || !isRebindable(definition)) {
+            const definition = table.byId.get(id);
+            if (definition ? !isRebindable(definition) : !isAppShortcutId(id)) {
                 context.addIssue({ code: "custom", message: "Not a shortcut.", path: [id] });
                 continue;
             }
@@ -501,7 +566,7 @@ export function withBindings(
     id: string,
     bindings: readonly string[]
 ): ShortcutOverrides {
-    const definition = BY_ID.get(id);
+    const definition = table.byId.get(id);
     const next: Record<string, readonly string[]> = { ...overrides };
     if (!definition || sameBindings(bindings, definition.defaults)) delete next[id];
     else next[id] = bindings.flatMap((binding) => normalizeBinding(binding) ?? []);
@@ -554,7 +619,7 @@ export function overridesFromMailKeymap(
     for (const [command, key] of Object.entries(keymap)) {
         if (typeof key !== "string") continue;
         const id = `mail.${command}`;
-        const definition = BY_ID.get(id);
+        const definition = table.byId.get(id);
         if (!definition || !isRebindable(definition)) continue;
         // Mail told `A` from `a` by the character: the capital was Shift.
         const binding = normalizeBinding(

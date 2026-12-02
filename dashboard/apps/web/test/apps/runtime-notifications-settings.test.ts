@@ -104,6 +104,8 @@ describe("an app's settings page, from its manifest", () => {
     it("is dropped when it points anywhere else", () => {
         deliver([{ ...bakery, settingsAt: "/x/other/settings" }]);
         expect(findApp("bakery")?.settingsAt).toBeUndefined();
-        expect(readAppCatalog({ schema: 1, kind: "apps", issued: "2026-11-28T00:00:00.000Z", apps: [{ ...bakery, settingsAt: "/admin/users" }] })?.apps).toEqual([]);
+        // Read, so the rest of the entry still arrives, but never pointed at a page that is not its own.
+        deliver([{ ...bakery, settingsAt: "/admin/users" }]);
+        expect(findApp("bakery")?.settingsAt).toBeUndefined();
     });
 });

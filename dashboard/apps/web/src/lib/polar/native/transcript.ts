@@ -36,6 +36,9 @@ export interface TranscriptRecord {
     readonly cwd: string;
     readonly subtype?: string;
     readonly isCompactSummary?: boolean;
+    /** A slash command the agent answered itself, and its answer: shown in
+     *  the history, never replayed to the model (`resume.ts`). */
+    readonly isLocalCommand?: boolean;
     readonly content?: string;
     readonly message?: {
         readonly role: "user" | "assistant";
@@ -44,7 +47,7 @@ export interface TranscriptRecord {
     };
 }
 
-type RecordBody = Pick<TranscriptRecord, "type" | "subtype" | "content" | "message" | "isCompactSummary">;
+type RecordBody = Pick<TranscriptRecord, "type" | "subtype" | "content" | "message" | "isCompactSummary" | "isLocalCommand">;
 
 export const INTERRUPTED_TEXT = "[Request interrupted by user]";
 
@@ -101,6 +104,18 @@ export class TranscriptWriter {
             });
         }
         return boundary;
+    }
+
+    /** A command the agent ran itself: the line as typed, as Claude Code
+     *  records one, then what it answered. */
+    localCommand(name: string, args: string, output: string): void {
+        const clean = (text: string) => text.replace(/[<>]/g, (char) => (char === "<" ? "&lt;" : "&gt;"));
+        this.emit({
+            type: "user",
+            isLocalCommand: true,
+            message: { role: "user", content: [{ type: "text", text: `<command-name>/${clean(name)}</command-name><command-args>${clean(args)}</command-args>` }] }
+        });
+        if (output.trim()) this.emit({ type: "assistant", isLocalCommand: true, message: { role: "assistant", content: [{ type: "text", text: output }], model: "<synthetic>" } });
     }
 
     interrupted(): string {

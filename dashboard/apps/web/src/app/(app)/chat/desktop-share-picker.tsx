@@ -405,6 +405,12 @@ function Picker({ request }: { request: Request }) {
                             { value: "device", label: t("sharePicker.devices") }
                         ]}
                     />
+                    {/* Windows Graphics Capture cannot film a game in exclusive
+                        fullscreen; Discord says the same of its own window
+                        capture (support article 9410427556375). */}
+                    {tab === "window" ? (
+                        <p className="text-xs text-muted-foreground">{t("sharePicker.gameHint")}</p>
+                    ) : null}
                     <div className="max-h-[55vh] min-h-40 overflow-y-auto overscroll-contain">
                         {loading ? (
                             <ul

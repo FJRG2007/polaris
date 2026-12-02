@@ -21,6 +21,8 @@
  * Server-only.
  */
 
+import { loadStations } from "./stations";
+import { DIRECT, DIRECT_ROUTE, stationLabel, stationPrepMode, stepsOf } from "../model/stations";
 import { prisma } from "@polaris/db";
 import type { Actor } from "./audit";
 import { hospitalityT, type HospitalityTranslator } from "./i18n";
@@ -35,16 +37,57 @@ import { allergenList } from "../model/allergens";
 import { HospitalityRefusal } from "./outcome";
 import { refundTicket } from "../model/refund-ticket";
 import type { TicketDocumentInput } from "../model/print-contract";
-import type { PrintLine, PrintOrder, TicketWords } from "../model/order-tickets";
-import { billTicket, kitchenTicket, receiptTicket, shiftTicket, testPage } from "../model/order-tickets";
+import type { Codepage, CommandSet, PrinterTransport } from "../model/print-schemas";
+import type { PrintDelivery, PrintLine, PrintOrder, SlipWords, TicketWords } from "../model/order-tickets";
+import { billTicket, deliverySlip, kitchenTicket, receiptTicket, shiftTicket, testPage } from "../model/order-tickets";
+import { addressLine, deliveryPayment, mapLink } from "../model/delivery";
+import { validZone, venueZone } from "../model/availability";
 import type { ShiftReport } from "../model/cash";
 
 export interface PrinterView {
     readonly id: string;
     readonly name: string;
+    readonly transport: PrinterTransport;
     readonly address: string;
     readonly paper: string;
+    readonly commandSet: CommandSet;
+    readonly codepage: Codepage;
+    readonly cutter: boolean;
+    /** The device that sends this printer's jobs; null for a network printer. */
+    readonly holder: string | null;
+    /** What it is plugged into, as that device named it. */
+    readonly deviceLabel: string | null;
     readonly problem: string | null;
+}
+
+type HostPrinter = Awaited<ReturnType<typeof host.receiptPrinters.listPrinters>>[number];
+
+function printerView(p: HostPrinter): PrinterView {
+    return {
+        id: p.id,
+        name: p.name,
+        transport: p.transport,
+        address: p.address,
+        paper: p.paper,
+        commandSet: p.commandSet,
+        codepage: p.codepage,
+        cutter: p.cutter,
+        holder: p.holder,
+        deviceLabel: p.deviceLabel,
+        problem: p.problem
+    };
+}
+
+export interface PrinterFields {
+    readonly name: string;
+    readonly transport: PrinterTransport;
+    readonly address: string;
+    readonly paper: "58" | "76" | "80";
+    readonly commandSet: CommandSet;
+    readonly codepage: Codepage;
+    readonly cutter: boolean;
+    readonly holder: string | null;
+    readonly deviceLabel: string | null;
 }
 
 export interface VenuePrinting {
@@ -55,6 +98,8 @@ export interface VenuePrinting {
     readonly stations: Record<string, string>;
     /** Every station a category or product sends its lines to: kitchen and bar first, then the venue's own names. */
     readonly stationNames: string[];
+    /** The name each of those is shown by (the venue's own name for one of its stations). Missing from an older server. */
+    readonly stationLabels?: Record<string, string>;
     /** The backup of each printer that has one, only where both are still there. */
     readonly backup: Record<string, string>;
 }
@@ -84,33 +129,77 @@ export function printerDown(problem: string | null | undefined): boolean {
 }
 
 /** Kitchen and bar always (the menu offers them), then every other name in use, once, in alphabetical order. */
-export function stationNames(used: ReadonlyArray<string | null>): string[] {
-    const own = new Set(used.map((name) => name?.trim() ?? "").filter((name) => name !== "" && name !== "kitchen" && name !== "bar"));
-    return ["kitchen", "bar", ...[...own].sort((a, b) => a.localeCompare(b))];
+export function stationNames(used: ReadonlyArray<string | null>, venueKeys: readonly string[] = []): string[] {
+    const own = new Set(used.map((name) => name?.trim() ?? "").filter((name) => name !== "" && name !== "kitchen" && name !== "bar" && name !== DIRECT_ROUTE && !venueKeys.includes(name)));
+    // A venue's own stations in its order; a name only the menu uses after them.
+    const listed = venueKeys.length > 0 ? [...venueKeys] : ["kitchen", "bar"];
+    return [...listed, ...[...own].sort((a, b) => a.localeCompare(b))];
 }
 
 export async function readVenuePrinting(venueId: string): Promise<VenuePrinting> {
-    const [printers, venue, categories, products] = await Promise.all([
+    const [printers, venue, categories, products, own, t] = await Promise.all([
         host.receiptPrinters.listPrinters(),
         prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } }),
         prisma.hospitalityCategory.findMany({ distinct: ["station"], select: { station: true } }),
-        prisma.hospitalityProduct.findMany({ where: { station: { not: null } }, distinct: ["station"], select: { station: true } })
+        prisma.hospitalityProduct.findMany({ where: { station: { not: null } }, distinct: ["station"], select: { station: true } }),
+        loadStations(prisma, venueId),
+        hospitalityT()
     ]);
+    const names = stationNames([...categories, ...products].map((row) => row.station), own.map((s) => s.key));
     const map = printerMap(venue.printers);
     const till = map.till ?? null;
     const known = new Set(printers.map((p) => p.id));
     return {
-        printers: printers.map((p) => ({ id: p.id, name: p.name, address: p.address, paper: p.paper, problem: p.problem })),
+        printers: printers.map(printerView),
         till: till && known.has(till) ? till : null,
         stations: Object.fromEntries(Object.entries(stationMap(map)).filter(([, id]) => known.has(id))),
-        stationNames: stationNames([...categories, ...products].map((row) => row.station)),
+        stationNames: names,
+        stationLabels: Object.fromEntries(names.map((key) => [key, stationLabel(key, own, (kind) => t(`stations.${kind}`))])),
         backup: Object.fromEntries(Object.entries(backupMap(map)).filter(([from, to]) => from !== to && known.has(from) && known.has(to)))
     };
 }
 
-export async function addPrinter(input: { name: string; address: string; paper: "58" | "76" | "80" }): Promise<PrinterView> {
-    const saved = await host.receiptPrinters.savePrinter({ name: input.name, address: input.address, paper: input.paper, role: "receipt" });
-    return { id: saved.id, name: saved.name, address: saved.address, paper: saved.paper, problem: saved.problem };
+function saveInput(input: PrinterFields) {
+    return {
+        name: input.name,
+        transport: input.transport,
+        address: input.address,
+        paper: input.paper,
+        commandSet: input.commandSet,
+        codepage: input.codepage,
+        cutter: input.cutter,
+        holder: input.holder,
+        deviceLabel: input.deviceLabel,
+        role: "receipt" as const
+    };
+}
+
+export async function addPrinter(input: PrinterFields): Promise<PrinterView> {
+    return printerView(await host.receiptPrinters.savePrinter(saveInput(input)));
+}
+
+/** Changes a saved printer: its name, connection, paper or language. Its till, station and backup choices stay. */
+export async function updatePrinter(id: string, input: PrinterFields): Promise<PrinterView> {
+    const known = (await host.receiptPrinters.listPrinters()).some((p) => p.id === id);
+    if (!known) throw new HospitalityRefusal("print.printerGone");
+    return printerView(await host.receiptPrinters.savePrinter({ id, ...saveInput(input) }));
+}
+
+/** Network printers answering on the venue's local network, the ones already saved left out. */
+export async function discoverPrinters(): Promise<{ address: string; model: string | null }[]> {
+    const saved = (await host.receiptPrinters.listPrinters()).filter((p) => p.transport === "lan").map((p) => p.address);
+    const found = await host.receiptPrinters.discoverPrinters(saved);
+    return found.filter((p) => !saved.includes(p.address)).map((p) => ({ address: p.address, model: p.model }));
+}
+
+/** The due jobs of the printers this device holds, claimed for it to send. */
+export function claimDeviceJobs(holder: string) {
+    return host.receiptPrinters.claimDeviceJobs(holder);
+}
+
+/** What became of a job this device was handed. */
+export function settleDeviceJob(holder: string, jobId: string, outcome: Parameters<typeof host.receiptPrinters.settleDeviceJob>[2]): Promise<boolean> {
+    return host.receiptPrinters.settleDeviceJob(holder, jobId, outcome);
 }
 
 export async function removePrinter(id: string): Promise<void> {
@@ -161,7 +250,7 @@ export async function setBackupPrinter(venueId: string, printerId: string, backu
 }
 
 /** `backup`: it came out, on the backup printer, because the usual one could not take it. */
-export type PrintOutcome = "printed" | "backup" | "noPrinter" | "busy";
+export type PrintOutcome = "printed" | "backup" | "noPrinter" | "busy" | "noDrawer";
 
 type Labels = ReturnType<typeof ticketLabels>;
 
@@ -184,7 +273,8 @@ async function claimRoute(jobKey: string, printerId: string): Promise<string> {
     return held?.printerId ?? printerId;
 }
 
-function refusedAs(result: { ok: false; reason: "missing" | "busy" }): PrintOutcome {
+function refusedAs(result: { ok: false; reason: "missing" | "busy" | "no-drawer" }): PrintOutcome {
+    if (result.reason === "no-drawer") return "noDrawer";
     return result.reason === "busy" ? "busy" : "noPrinter";
 }
 
@@ -315,12 +405,32 @@ export function ticketWords(t: HospitalityTranslator, tenders: readonly Tender[]
         course: (course) => (course >= 0 && course <= 3 ? t(`order.courses.${course}` as never) : String(course)),
         seat: (seat) => t("seats.seat", { seat }),
         remake: t("remake.ticket"),
+        inSet: (name) => t("setMenu.ticket", { name }),
         pickup: t("print.order.pickup"),
-        takeaway: t("print.order.takeaway")
+        takeaway: t("print.order.takeaway"),
+        delivery: t("delivery.ticket.banner"),
+        customer: t("delivery.ticket.customer"),
+        phone: t("delivery.ticket.phone"),
+        address: t("delivery.ticket.address"),
+        wanted: t("delivery.ticket.wanted"),
+        deliveryNote: t("delivery.ticket.notes")
     };
 }
 
-function ticketLabels(t: HospitalityTranslator) {
+export function slipWords(t: HospitalityTranslator, tenders: readonly Tender[] = []): SlipWords {
+    return {
+        ...ticketWords(t, tenders),
+        slipTitle: t("delivery.slip.title"),
+        payment: (payment) => t(`delivery.payments.${payment}`),
+        paymentLabel: t("delivery.slip.payment"),
+        toCollect: t("delivery.slip.collect"),
+        changeToCarry: t("delivery.slip.change"),
+        paysWith: t("delivery.slip.paysWith"),
+        mapScan: t("delivery.slip.map")
+    };
+}
+
+export function ticketLabels(t: HospitalityTranslator) {
     return {
         subtotal: t("print.labels.subtotal"),
         total: t("print.order.total"),
@@ -331,7 +441,7 @@ function ticketLabels(t: HospitalityTranslator) {
     };
 }
 
-const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true, tipsEnabled: true, tipPercents: true, country: true } as const;
+const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true, tipsEnabled: true, tipPercents: true, invoiceRequestDays: true, country: true } as const;
 
 /**
  * The locale a venue's papers are printed with: the words stay in the language
@@ -340,7 +450,7 @@ const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: tru
  * the till is in English, and never the region of whoever happens to reprint it.
  * A venue with no country yet follows the language, as it always did.
  */
-async function ticketLocale(country: string | null | undefined): Promise<string> {
+export async function ticketLocale(country: string | null | undefined): Promise<string> {
     const language = await host.i18nRequest.getLocale();
     // A venue's country may carry a subdivision ("ES-CN"); the country decides.
     return numberLocaleFor(language, country ? country.slice(0, 2).toUpperCase() : null);
@@ -363,8 +473,8 @@ export async function printableOrder(orderId: string) {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
         select: {
-            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, serviceBp: true, version: true, closedAt: true,
-            lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true, promoOff: true, promoName: true, surcharge: true }, orderBy: { createdAt: "asc" } },
+            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, serviceBp: true, version: true, closedAt: true, channel: true,
+            lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true, promoOff: true, promoName: true, surcharge: true, setOf: true, setName: true }, orderBy: { createdAt: "asc" } },
             payments: { select: { method: true, amount: true, rounding: true, tip: true, tendered: true }, orderBy: { createdAt: "asc" } }
         }
     });
@@ -376,6 +486,7 @@ export async function printableOrder(orderId: string) {
     const lines: PrintLine[] = order.lines.map((l) => ({ ...l, modifiers: readModifiers(l.modifiers), discount: readDiscount(l.discount) }));
     const allergies = allergenList(order.allergies ?? []);
     const named = allergies.length > 0 ? await hospitalityT().then((t) => allergies.map((key) => t(`allergens.${key}`))) : [];
+    const delivery = order.channel === "delivery" ? await printableDelivery(orderId, order.venueId) : null;
     const print: PrintOrder = {
         allergies: named,
         ticketNo: order.ticketNo,
@@ -388,9 +499,25 @@ export async function printableOrder(orderId: string) {
         taxIncluded: order.taxIncluded,
         serviceBp: order.serviceBp,
         lines,
-        payments: order.payments
+        payments: order.payments,
+        delivery
     };
     return { order, venue, print };
+}
+
+/** A delivery as its papers print it, the time it is wanted on the venue's clock in the reader's language. */
+async function printableDelivery(orderId: string, venueId: string): Promise<PrintDelivery | null> {
+    const [row, venue] = await Promise.all([
+        prisma.hospitalityDelivery.findUnique({ where: { orderId } }),
+        prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { timeZone: true, country: true } })
+    ]);
+    if (!row) return null;
+    const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue?.country)]);
+    const zone = venueZone(venue ?? {});
+    const wanted = row.wantedAt
+        ? new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: validZone(zone) ? zone : "UTC" }).format(row.wantedAt)
+        : t("delivery.asap");
+    return { name: row.name, phone: row.phone, address: addressLine(row), notes: row.notes, wanted, mapUrl: mapLink(row), payment: deliveryPayment(row.payment), changeFor: row.changeFor };
 }
 
 /** A paper of the venue's, on the printer chosen for it or that printer's backup. */
@@ -412,7 +539,9 @@ export async function printReceipt(orderId: string, actor: Actor, again: boolean
     const document = receiptTicket({ venue, order: print, locale, at: order.closedAt ?? new Date(), words: ticketWords(t, readTenders(venue.tenders)), kickDrawer: !again, drawer: (m) => inDrawer(m, readTenders(venue.tenders)) });
     // The QR opens the same receipt on the customer's phone; a link that could not be made prints without it.
     // A takeaway's QR is also how the guest hears it is ready (`lib/pickup-push`), so the paper says so.
-    const scan = order.pickupNo !== null ? t("receipt.scanPickup") : t("receipt.scan");
+    // A venue that takes invoice requests online (lib/invoices) says the QR is where to ask.
+    const invoices = venue.invoiceRequestDays !== 0 && Boolean(venue.taxId?.trim() && venue.address?.trim());
+    const scan = order.pickupNo !== null ? t("receipt.scanPickup") : invoices ? t("receipt.scanInvoice") : t("receipt.scan");
     const scannable = link ? { ...document, qr: link, footer: [...(document.footer ?? []), { text: scan, align: "center" as const }] } : document;
     return send(venue.printers, till, scannable, t, again ? `receipt:${orderId}:${randomUUID()}` : `receipt:${orderId}`);
 }
@@ -467,6 +596,17 @@ export async function readReceiptLayout(token: string): Promise<ReceiptBlock[] |
 }
 
 /**
+ * A finished paper (a full invoice) on a venue's till printer, or that
+ * printer's backup. The key decides whether a retry prints again.
+ */
+export async function printOnTill(venueId: string, document: TicketDocumentInput, key: string): Promise<PrintOutcome> {
+    const venue = await prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } });
+    const till = printerMap(venue.printers).till;
+    if (!till) return "noPrinter";
+    return send(venue.printers, till, document, await hospitalityT(), key);
+}
+
+/**
  * The bill on the till printer. One copy per state of the check (the key
  * carries its version): asking twice for the same bill prints it once, and a
  * bill asked for after another round prints the new total.
@@ -479,6 +619,22 @@ export async function printBill(orderId: string, actor: Actor, again: boolean): 
     const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue.country)]);
     const document = billTicket({ venue, order: print, locale, at: new Date(), words: ticketWords(t, readTenders(venue.tenders)), tips: billTips(venue) });
     return send(venue.printers, till, document, t, again ? `bill:${orderId}:${randomUUID()}` : `bill:${orderId}:${order.version}`);
+}
+
+/**
+ * The driver's slip on the till printer: the address, the phone, what to
+ * collect and the change to carry. Printed whenever asked (a slip lost on the
+ * way is printed again), each time a fresh copy.
+ */
+export async function printDeliverySlip(orderId: string, actor: Actor): Promise<PrintOutcome> {
+    const { order, venue, print } = await orderForPrint(orderId, actor);
+    if (!print.delivery) throw new HospitalityRefusal("delivery.gone");
+    if (order.status === "void") throw new HospitalityRefusal("orders.closed");
+    const till = printerMap(venue.printers).till;
+    if (!till) return "noPrinter";
+    const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue.country)]);
+    const document = deliverySlip({ venue, order: print, locale, at: new Date(), words: slipWords(t, readTenders(venue.tenders)) });
+    return send(venue.printers, till, document, t, `slip:${orderId}:${randomUUID()}`);
 }
 
 /**
@@ -498,34 +654,49 @@ export async function printShift(
     return send(venue.printers, till, document, t, again ? `z:${input.shiftId}:${randomUUID()}` : `z:${input.shiftId}`);
 }
 
-/** What a firing printed, per station; empty when no station that got lines has a printer. */
-export type KitchenPrint = Record<string, PrintOutcome>;
+/**
+ * How one station's order came out. `unset`: the station only prints (no
+ * kitchen screen) and has no printer chosen, so nobody there has the order.
+ */
+export type KitchenOutcome = PrintOutcome | "unset";
+
+/** What a firing printed, per station; empty when no station that got lines has a printer and none only prints. */
+export type KitchenPrint = Record<string, KitchenOutcome>;
 
 /**
  * The lines just fired, one order per station on that station's printer. The
  * key is the station and the fired lines, so a retried send prints nothing
- * more; a station with no printer chosen prints nothing (its screen shows it).
- * `again` prints a fresh copy (the waiter's "Print again"), only for the
- * stations in `only` when given.
+ * more. A station with no printer chosen prints nothing: its screen shows the
+ * order, or, at a station that only prints, it answers `unset` so the waiter
+ * is told the paper never came out. `again` prints a fresh copy (the waiter's
+ * "Print again"), only for the stations in `only` when given.
  */
 export async function printKitchen(orderId: string, lineIds: readonly string[], actor: Actor, again = false, only?: readonly string[]): Promise<KitchenPrint> {
     if (lineIds.length === 0) return {};
-    const { venue, print } = await orderForPrint(orderId, actor);
+    const { venue, print, order } = await orderForPrint(orderId, actor);
     const stations = stationMap(printerMap(venue.printers));
     const fired = new Set(lineIds);
     const byStation = new Map<string, PrintLine[]>();
     for (const line of print.lines) {
-        if (!fired.has(line.id) || line.status === "void" || (only && !only.includes(line.station))) continue;
+        // A line served by whoever took it has no station and no paper.
+        if (!fired.has(line.id) || line.status === "void" || line.station === DIRECT || (only && !only.includes(line.station))) continue;
         byStation.set(line.station, [...(byStation.get(line.station) ?? []), line]);
     }
     const outcomes: KitchenPrint = {};
+    if (byStation.size === 0) return outcomes;
+    const [own, steps] = await Promise.all([
+        loadStations(prisma, order.venueId),
+        prisma.hospitalityVenue.findUnique({ where: { id: order.venueId }, select: { prepStep: true, prepMode: true } })
+    ]);
+    const printOnly = (station: string) => stationPrepMode(station, own, stepsOf(steps).prepMode) === "print";
+    for (const station of byStation.keys()) if (!stations[station] && printOnly(station)) outcomes[station] = "unset";
     if (![...byStation.keys()].some((station) => stations[station])) return outcomes;
     const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue.country)]);
     const words = ticketWords(t, readTenders(venue.tenders));
     for (const [station, lines] of byStation) {
         const printerId = stations[station];
         if (!printerId) continue;
-        const stationName = station === "kitchen" || station === "bar" ? t(`stations.${station}`) : station;
+        const stationName = stationLabel(station, own, (kind) => t(`stations.${kind}`));
         const document = kitchenTicket({ stationName, order: print, lines, locale, at: new Date(), words });
         const ids = lines.map((l) => l.id).sort().join(",");
         const key = `kitchen:${station}:${createHash("sha256").update(ids).digest("hex").slice(0, 40)}${again ? `:${randomUUID()}` : ""}`;
@@ -544,13 +715,27 @@ export async function quietly<T>(what: string, print: () => Promise<T>): Promise
     }
 }
 
+/**
+ * Opens the cash drawer wired to the till printer, printing nothing. One kick
+ * per key: a retried request (the same no sale, the same cash move) never
+ * opens it twice. "noPrinter" when the venue has no till printer, which is
+ * also a venue with no drawer to open.
+ */
+export async function kickDrawer(venueId: string, key: string): Promise<PrintOutcome> {
+    const venue = await prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } });
+    const till = printerMap(venue.printers).till;
+    if (!till) return "noPrinter";
+    const result = await host.receiptPrinters.openDrawer(till, key);
+    return result.ok ? "printed" : refusedAs(result);
+}
+
 /** A test page on one printer, naming it, so the one on the counter is sure to be the one chosen. */
 export async function printTestPage(printerId: string): Promise<PrintOutcome> {
     const printer = (await host.receiptPrinters.listPrinters()).find((p) => p.id === printerId);
     if (!printer) throw new HospitalityRefusal("print.printerGone");
     const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
     const document = testPage({
-        printer,
+        printer: { name: printer.name, paper: printer.paper, address: !printer.transport || printer.transport === "lan" ? printer.address : (printer.deviceLabel ?? t(`print.transports.${printer.transport}`)) },
         locale,
         at: new Date(),
         words: {

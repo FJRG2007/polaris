@@ -76,7 +76,20 @@ const MONOGRAM_PROVIDERS = [
     "orcarouter",
     "synthetic",
     "cortecs",
-    "edenai"
+    "edenai",
+    // The free-tier providers added with the gateway's list; none publishes a
+    // mark that could be sourced.
+    "llm7",
+    "aihorde",
+    "pollinations",
+    "routeway",
+    "navy",
+    "sealion",
+    "agnes",
+    "aion",
+    "reka",
+    "qianfan",
+    "xfyun"
 ];
 // Every cataloged agent has a mark: Aider and Crush are drawn from the files
 // Agent Orchestrator ships for them, like the agents added from its catalog.

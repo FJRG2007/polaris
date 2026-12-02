@@ -10,7 +10,17 @@
 import { useId, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
+    Activity,
+    Bot,
     CircleHelp,
+    Coins,
+    FolderPlus,
+    Info,
+    KeyRound,
+    Palette,
+    Plug,
+    Stethoscope,
+    Undo2,
     ClipboardCopy,
     Cpu,
     Download,
@@ -75,15 +85,46 @@ const COMMAND_ICONS: Record<CodeCommand, SuggestionListItem["icon"]> = {
     btw: MessageCircleQuestion,
     config: SlidersHorizontal,
     hooks: Webhook,
+    cost: Coins,
+    effort: Activity,
+    permissions: KeyRound,
+    agents: Bot,
+    mcp: Plug,
+    rewind: Undo2,
+    "add-dir": FolderPlus,
+    status: Info,
+    todos: ListTodo,
+    doctor: Stethoscope,
+    "output-style": Palette,
+    skills: Wand2,
     exit: LogOut
 };
 
-type CommandLine = Exclude<CodeCommand, "security-review"> | "securityReview" | "clearDraft";
+/** The commands Polaris's own agent added, worded under `polar.nativeParity.commands`. */
+const NATIVE_LINES = {
+    cost: "cost",
+    effort: "effort",
+    permissions: "permissions",
+    agents: "agents",
+    mcp: "mcp",
+    rewind: "rewind",
+    "add-dir": "addDir",
+    status: "status",
+    todos: "todos",
+    doctor: "doctor",
+    "output-style": "outputStyle",
+    skills: "skills"
+} as const satisfies Partial<Record<CodeCommand, string>>;
 
-/** The catalog key of a command's line, under `polar.slash.code`. */
-function commandKey(command: CodeCommand, place: codeCommands.CodeCommandPlace): CommandLine {
-    if (command === "clear" && place === "start") return "clearDraft";
-    return command === "security-review" ? "securityReview" : command;
+type NativeLine = keyof typeof NATIVE_LINES;
+type CommandLine = Exclude<CodeCommand, "security-review" | NativeLine> | "securityReview" | "clearDraft";
+
+/** The catalog key of a command's line, under `polar`. */
+function commandKey(command: CodeCommand, place: codeCommands.CodeCommandPlace): string {
+    if (command in NATIVE_LINES) return `nativeParity.commands.${NATIVE_LINES[command as NativeLine]}`;
+    if (command === "clear" && place === "start") return "slash.code.clearDraft";
+    const line: CommandLine = command === "security-review" ? "securityReview" : (command as CommandLine);
+    return `slash.code.${line}`;
 }
 
 export interface CodeSlashSkill {
@@ -172,7 +213,7 @@ export function useCodeSlash({
             ? {
                   key: `command:${match.command}`,
                   label: `/${match.command}`,
-                  detail: t(`slash.code.${commandKey(match.command, place)}`),
+                  detail: t(commandKey(match.command, place) as never),
                   icon: COMMAND_ICONS[match.command],
                   group: t("slash.groups.code")
               }

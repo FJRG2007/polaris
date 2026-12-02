@@ -171,6 +171,10 @@ describe("where a picture is looked for", () => {
         expect(sources.artRefFor("unknown.exe", null, null)).toBeNull();
     });
 
+    it("draws GTA V Enhanced from Rockstar's launcher, whose store has no catalog and whose key is a short code", () => {
+        expect(sources.artRefFor("gta5_enhanced.exe", "rockstar:gtav-enhanced", null)).toBe("steam:3240220");
+    });
+
     it("keeps every curated id a store id", () => {
         for (const ref of Object.values(sources.CURATED_ART)) expect(core.GAME_STORE_REF.test(ref)).toBe(true);
     });

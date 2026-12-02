@@ -82,4 +82,12 @@ describe("hospitality pass screen", () => {
         expect(await screen.findByText("pass.empty")).toBeTruthy();
         expect(screen.getByText("pass.emptyHint")).toBeTruthy();
     });
+
+    it("says orders only print, so nothing comes to the pass, with a manager's way to change it", async () => {
+        state.answer = { ok: true, venueId: "venue-a", tickets: [], messages: [], passStep: true, prepMode: "print" };
+        render(<ToastProvider><ExpoScreen manager /></ToastProvider>);
+        expect(await screen.findByText(/steps\.printOnlyHint/)).toBeTruthy();
+        expect(screen.getByRole("link", { name: "steps.change" }).getAttribute("href")).toBe("/hospitality/settings/stations");
+        expect(screen.queryByText("pass.emptyHint")).toBeNull();
+    });
 });

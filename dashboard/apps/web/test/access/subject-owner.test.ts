@@ -42,6 +42,16 @@ vi.mock("@/lib/privacy-service", () => ({
         new Map(people.map((one) => [one.id, `@${one.username}`]))
 }));
 
+// The CRM's subjects are its own (BUG-0230): registered from its manifest, read
+// by its resolvers, reached through its extension like on a running server.
+vi.mock("@/lib/app-extensions/installed", () => ({
+    installedExtensions: () => [
+        { id: "crm", shareResolvers: async () => (crm as { crmShareResolvers: unknown }).crmShareResolvers }
+    ]
+}));
+vi.mock("@polaris/app-host", () => ({ host: {} }));
+const crm = await import("@polaris-app/crm/src/lib/share-resolvers");
+
 const { subjectHasOwner, subjectOwner, subjectOwnerIds } =
     await import("@/lib/access/subject-owner");
 
@@ -78,8 +88,10 @@ describe("subjectOwnerIds", () => {
     });
 
     it("asks nothing for things nobody owns, or for ids that are not ids", async () => {
-        expect(subjectHasOwner("place.device")).toBe(false);
-        expect(subjectHasOwner("task.space")).toBe(true);
+        expect(await subjectHasOwner("place.device")).toBe(false);
+        expect(await subjectHasOwner("task.space")).toBe(true);
+        expect(await subjectHasOwner("crm.record")).toBe(true);
+        expect(await subjectHasOwner("nobody.declared")).toBe(false);
         expect((await subjectOwnerIds("place.device", [A])).size).toBe(0);
         expect((await subjectOwnerIds("task.space", ["not-an-id"])).size).toBe(0);
         expect(calls).toHaveLength(0);

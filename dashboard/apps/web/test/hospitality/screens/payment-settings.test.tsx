@@ -72,3 +72,28 @@ describe("venue tips editor", () => {
         expect(screen.getByText("tips.badPercents")).toBeTruthy();
     });
 });
+
+describe("venue tip pool editor", () => {
+    it("asks for points only when they are used, and blocks a save while one cannot be read", async () => {
+        const { TipPoolEditor } = await import("@polaris-app/hospitality/src/screens/payment-settings");
+        const { DEFAULT_TIP_POOL } = await import("@polaris-app/hospitality/src/model/tip-pool");
+        const seen: unknown[] = [];
+        render(<TipPoolEditor value={{ ...DEFAULT_TIP_POOL, mode: "points" }} onChange={(value) => seen.push(value)} />);
+        expect(screen.getByText("tipPool.hints.points")).toBeTruthy();
+        const kitchen = screen.getByLabelText(/tipPool.roles.kitchen/) as HTMLInputElement;
+        expect(kitchen.value).toBe("0.5");
+        fireEvent.change(kitchen, { target: { value: "0,75" } });
+        expect(seen.at(-1)).toMatchObject({ mode: "points", points: { kitchen: 0.75, waiter: 1 } });
+        fireEvent.change(kitchen, { target: { value: "12" } });
+        expect(seen.at(-1)).toBeNull();
+        expect(screen.getByText("tipPool.badPoints")).toBeTruthy();
+    });
+
+    it("hides the points for any other rule", async () => {
+        const { TipPoolEditor } = await import("@polaris-app/hospitality/src/screens/payment-settings");
+        const { DEFAULT_TIP_POOL } = await import("@polaris-app/hospitality/src/model/tip-pool");
+        render(<TipPoolEditor value={DEFAULT_TIP_POOL} onChange={() => undefined} />);
+        expect(screen.getByText("tipPool.hints.none")).toBeTruthy();
+        expect(screen.queryByLabelText(/tipPool.roles.kitchen/)).toBeNull();
+    });
+});

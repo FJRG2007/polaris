@@ -15,6 +15,7 @@ import * as crypto from "@/lib/vault/crypto";
 import { VaultImport } from "./vault-import";
 import { VaultExport } from "./vault-export";
 import { VaultPasskeys } from "./vault-passkeys";
+import { LOGOS_KEY, readLogosChoice } from "../item-icon";
 import { type FormEvent, useEffect, useState } from "react";
 import { useVaultSession } from "../vault-session";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -46,10 +47,6 @@ import { passwordToSend } from "@/lib/password-proof-client";
 
 const MIN_LENGTH = 12;
 
-/** Where this browser's choice about site icons is kept. The same key the list
- *  reads - see `vault-app`. */
-const FAVICON_KEY = "polaris.vault.favicons";
-
 export function VaultSettings() {
     const { state, name, key: vaultKey, lock, unlockTimeout } = useVaultSession();
     const t = useTranslations("vault");
@@ -62,16 +59,12 @@ export function VaultSettings() {
     const { email, kdf } = state;
     const protectedKey = state.protectedKey ?? "";
     const [lockAfter, setLockAfter] = useState(String(unlockTimeout));
-    /** Whether the list may fetch a site's own icon. Read after mount, like every
-     *  other browser-kept preference: what is in this browser's storage is not
-     *  what the server built the markup from. */
+    /** Whether the list draws site logos. Read after mount, like every other
+     *  browser-kept preference: what is in this browser's storage is not what the
+     *  server built the markup from. */
     const [favicons, setFavicons] = useState(false);
     useEffect(() => {
-        try {
-            setFavicons(window.localStorage.getItem(FAVICON_KEY) === "on");
-        } catch {
-            // Storage off, or a private window. Off is the right default anyway.
-        }
+        setFavicons(readLogosChoice());
     }, []);
     const [current, setCurrent] = useState("");
     const [next, setNext] = useState("");
@@ -301,7 +294,7 @@ export function VaultSettings() {
                             onChange={(next) => {
                                 setFavicons(next);
                                 try {
-                                    window.localStorage.setItem(FAVICON_KEY, next ? "on" : "off");
+                                    window.localStorage.setItem(LOGOS_KEY, next ? "on" : "off");
                                 } catch {
                                     // The list is still drawn; it simply will not
                                     // remember, which is the right thing to lose.

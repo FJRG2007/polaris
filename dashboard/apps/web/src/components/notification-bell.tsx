@@ -18,7 +18,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Bell, Check } from "lucide-react";
+import { ArrowRight, Bell, Check, ChevronDown, Copy, ExternalLink, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { badgeLabel } from "@/lib/notification-badge";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -28,6 +28,8 @@ import { useNotificationFeed } from "@/components/notifications/notifications-pr
 import { NotificationFace } from "@/components/notifications/notification-face";
 import { describeAudience } from "@/components/notifications/notification-visuals";
 import { usePhone } from "@/components/use-phone";
+import { copyText } from "@/lib/context-menu/editing";
+import { NoticeDetail, noticeText, useNoticeTarget } from "@/components/notifications/notice-detail";
 import type { NotificationView } from "@/lib/notification-service";
 import {
     DropdownMenu,
@@ -35,16 +37,12 @@ import {
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
-    DropdownMenuTrigger
+    DropdownMenuTrigger,
+    cn
 } from "@polaris/ui";
 
 /** How many alerts the dropdown previews before sending the user to the page. */
 const PREVIEW_COUNT = 8;
-
-/** Where a notice goes when it is pressed: its own page, or the full list. */
-function noticeHref(item: NotificationView): string {
-    return item.href && item.href.startsWith("/") ? item.href : "/account/notifications";
-}
 
 /** A notice's face, title and the line under it, as the menu lists it. */
 function NoticeSummary({ item }: { item: NotificationView }) {
@@ -78,11 +76,140 @@ function NoticeSummary({ item }: { item: NotificationView }) {
     );
 }
 
+/**
+ * One notice in the menu. Pressing it opens it in place - the whole message,
+ * its details and an "Open ..." that names where it goes - instead of leaving
+ * for a page that may not say why it was raised. Every control is a menu item,
+ * so the arrow keys reach them the way they reach the rows.
+ */
+function NoticeRow({
+    item,
+    expanded,
+    onToggle,
+    onRead,
+    onRemove,
+    onLeave
+}: {
+    item: NotificationView;
+    expanded: boolean;
+    onToggle: () => void;
+    onRead: () => void;
+    onRemove: () => void;
+    /** Closes the menu once a link has been followed. */
+    onLeave: () => void;
+}) {
+    const t = useTranslations("components");
+    const target = useNoticeTarget(item);
+    const [copied, setCopied] = useState<"done" | "failed" | null>(null);
+    const detailId = `notice-${item.id}`;
+    const actionClass = "gap-1.5 text-xs";
+
+    return (
+        <div className={cn(expanded && "rounded-md bg-muted/40")}>
+            <div className="flex items-start">
+                <DropdownMenuItem
+                    aria-expanded={expanded}
+                    aria-controls={expanded ? detailId : undefined}
+                    title={expanded ? t("notice.hideDetails") : t("notice.showDetails")}
+                    // Stays open: this unfolds the row, it does not leave.
+                    onSelect={(event) => {
+                        event.preventDefault();
+                        onToggle();
+                    }}
+                    className="min-w-0 flex-1 items-start gap-2"
+                >
+                    <NoticeSummary item={item} />
+                    <ChevronDown
+                        aria-hidden="true"
+                        className={cn(
+                            "mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-transform",
+                            expanded && "rotate-180"
+                        )}
+                    />
+                </DropdownMenuItem>
+                {!item.read ? (
+                    <DropdownMenuItem
+                        aria-label={t("bell.markReadNamed", {
+                            title: item.title
+                        })}
+                        title={t("bell.markRead")}
+                        // The menu stays open: this is a control over the list
+                        // itself, and closing after each one would make
+                        // clearing three alerts three trips.
+                        onSelect={(event) => {
+                            event.preventDefault();
+                            onRead();
+                        }}
+                        // Drawn on every unread row rather than revealed on
+                        // hover: a phone has no hover, and this is the same
+                        // control the notifications page keeps visible.
+                        className="mt-1 shrink-0 px-1.5 text-muted-foreground/70 hover:text-success"
+                    >
+                        <Check className="size-3.5" />
+                    </DropdownMenuItem>
+                ) : null}
+            </div>
+            {expanded ? (
+                <div className="flex flex-col gap-2 px-2 pb-2 ps-7">
+                    <NoticeDetail row={item} id={detailId} />
+                    <div className="flex flex-wrap items-center gap-1">
+                        {target ? (
+                            <DropdownMenuItem asChild onSelect={onLeave} className={cn(actionClass, "font-medium text-primary")}>
+                                {target.external ? (
+                                    <a href={target.href} target="_blank" rel="noreferrer noopener">
+                                        <ExternalLink className="size-3.5 shrink-0" />
+                                        {target.label}
+                                    </a>
+                                ) : (
+                                    <Link href={target.href}>
+                                        <ArrowRight className="size-3.5 shrink-0" />
+                                        {target.label}
+                                    </Link>
+                                )}
+                            </DropdownMenuItem>
+                        ) : null}
+                        <DropdownMenuItem
+                            className={actionClass}
+                            onSelect={(event) => {
+                                event.preventDefault();
+                                void copyText(noticeText(item, (key) => t(`notice.fields.${key}` as const))).then(
+                                    (done) => setCopied(done ? "done" : "failed")
+                                );
+                            }}
+                        >
+                            <Copy className="size-3.5 shrink-0" />
+                            <span aria-live="polite">
+                                {copied === "done"
+                                    ? t("notice.copied")
+                                    : copied === "failed"
+                                      ? t("notice.copyFailed")
+                                      : t("notice.copy")}
+                            </span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                            className={cn(actionClass, "text-muted-foreground hover:text-danger")}
+                            onSelect={(event) => {
+                                event.preventDefault();
+                                onRemove();
+                            }}
+                        >
+                            <Trash2 className="size-3.5 shrink-0" />
+                            {t("notice.delete")}
+                        </DropdownMenuItem>
+                    </div>
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
 export function NotificationBell() {
-    const { items, unread, markAllRead, markRead } = useNotificationFeed();
+    const { items, unread, markAllRead, markRead, remove } = useNotificationFeed();
     const t = useTranslations("components");
     const badge = badgeLabel(unread);
     const [open, setOpen] = useState(false);
+    // The one notice opened in place; closing the menu folds it back.
+    const [openId, setOpenId] = useState<string | null>(null);
     const router = useRouter();
     const phone = usePhone();
 
@@ -112,7 +239,14 @@ export function NotificationBell() {
         // account menu is: a modal menu takes the pointer away from everything
         // behind it, its own trigger included, so the second press of a double
         // never reaches the bell it was aimed at.
-        <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
+        <DropdownMenu
+            open={open}
+            onOpenChange={(next) => {
+                setOpen(next);
+                if (!next) setOpenId(null);
+            }}
+            modal={false}
+        >
             <DropdownMenuTrigger
                 data-tour="shell.notifications"
                 className="relative grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground "
@@ -136,7 +270,7 @@ export function NotificationBell() {
             </DropdownMenuTrigger>
             {/* A column, so on a short screen it is the list that gives up height
                 and scrolls, while the heading and "View all" stay on screen. */}
-            <DropdownMenuContent align="end" className="flex w-80 flex-col">
+            <DropdownMenuContent align="end" className="flex w-96 max-w-[calc(100vw-2rem)] flex-col">
                 <div className="flex items-center justify-between px-2 py-1.5">
                     <DropdownMenuLabel className="p-0">{t("bell.heading")}</DropdownMenuLabel>
                     {unread > 0 ? (
@@ -158,46 +292,27 @@ export function NotificationBell() {
                         {t("bell.empty")}
                     </p>
                 ) : (
-                    <div className="max-h-80 min-h-0 overflow-auto overscroll-contain">
-                        {items.slice(0, PREVIEW_COUNT).map((item) => {
-                            return (
-                                <div key={item.id} className="flex items-start">
-                                    <DropdownMenuItem
-                                        asChild
-                                        onSelect={() => markRead(item.id)}
-                                        className="min-w-0 flex-1"
-                                    >
-                                        <Link href={noticeHref(item)}>
-                                            <NoticeSummary item={item} />
-                                        </Link>
-                                    </DropdownMenuItem>
-                                    {!item.read ? (
-                                        <DropdownMenuItem
-                                            aria-label={t("bell.markReadNamed", {
-                                                title: item.title
-                                            })}
-                                            title={t("bell.markRead")}
-                                            // The menu stays open: this is a
-                                            // control over the list itself, and
-                                            // closing after each one would make
-                                            // clearing three alerts three trips.
-                                            onSelect={(event) => {
-                                                event.preventDefault();
-                                                markRead(item.id);
-                                            }}
-                                            // Drawn on every unread row rather
-                                            // than revealed on hover: a phone has
-                                            // no hover, and this is the same
-                                            // control the notifications page
-                                            // keeps visible on its own rows.
-                                            className="mt-1 shrink-0 px-1.5 text-muted-foreground/70 hover:text-success"
-                                        >
-                                            <Check className="size-3.5" />
-                                        </DropdownMenuItem>
-                                    ) : null}
-                                </div>
-                            );
-                        })}
+                    <div className="max-h-[min(32rem,70vh)] min-h-0 overflow-auto overscroll-contain">
+                        {items.slice(0, PREVIEW_COUNT).map((item) => (
+                            <NoticeRow
+                                key={item.id}
+                                item={item}
+                                expanded={openId === item.id}
+                                onToggle={() => {
+                                    const opening = openId !== item.id;
+                                    setOpenId(opening ? item.id : null);
+                                    // Reading it is what marks it read, as
+                                    // opening a thread does in GitHub's inbox.
+                                    if (opening && !item.read) markRead(item.id);
+                                }}
+                                onRead={() => markRead(item.id)}
+                                onRemove={() => {
+                                    setOpenId(null);
+                                    remove(item.id);
+                                }}
+                                onLeave={() => setOpen(false)}
+                            />
+                        ))}
                     </div>
                 )}
                 <DropdownMenuSeparator />

@@ -33,6 +33,16 @@ import { overrideSummaries } from "@/lib/polar/skills/override-store";
 import { PolarAgents } from "./polar-agents";
 import { PolarCustomTools } from "./polar-custom-tools";
 import { PolarHooks } from "./polar-hooks";
+import { PolarEnvironments } from "./polar-environments";
+import { PolarGateway } from "./polar-gateway";
+import { gatewayView } from "@/lib/polar/gateway/profiles";
+import { gatewaySettings } from "@/lib/polar/gateway/settings";
+import { listEnvironments } from "@/lib/agents/environments/store";
+import { actorForUser } from "@/lib/agents/environments/actor";
+import type { SessionUser } from "@/lib/session";
+import { PolarLocalModels } from "./local-models/polar-local-models";
+import { PolarQuality } from "./polar-quality";
+import { qualitySettings } from "@/lib/polar/quality/settings";
 import { listHookProjects, listHookSets } from "@/lib/polar/user-hooks/store";
 import * as customTools from "@/lib/polar/custom-tools/store";
 import { listAgents } from "@/lib/polar/agents/store";
@@ -71,7 +81,11 @@ export async function sectionMetadata(id: PolarSettingsSection): Promise<Metadat
         extras: t("settings.helper.title"),
         writing: t("settings.writing.title"),
         routing: t("settings.nav.routing"),
+        quality: t("gatewayQuality.nav"),
+        "local-models": t("localModels.studio.nav"),
+        api: t("gatewayApi.nav"),
         "coding-tools": t("settings.nav.codingTools"),
+        environments: t("environments.nav"),
         providers: t("settings.nav.providers"),
         usage: t("settings.nav.usage"),
         data: t("settings.data.title")
@@ -117,6 +131,56 @@ async function HooksSection({ userId, readOnly }: { userId: string; readOnly: bo
             projects={projects}
             readOnly={readOnly}
         />
+    );
+}
+
+/** The quality settings, with the models a Fusion panel may name. */
+async function QualitySection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
+    const access = await polarAccessFor(userId);
+    const [initial, providers] = await Promise.all([
+        qualitySettings(userId),
+        polarModelOptions(userId, access).catch(() => [])
+    ]);
+    const models = providers
+        .flatMap((provider) =>
+            provider.models.map((option) => ({
+                value: `${option.provider}/${option.model}`,
+                label: `${option.providerName}: ${option.name}`
+            }))
+        )
+        .slice(0, 1000);
+    return <PolarQuality initial={initial} models={models} readOnly={readOnly} />;
+}
+
+/** The gateway's keys, tokens and profiles, the models a profile may pin, and
+ *  for an administrator the deployment's options. */
+async function GatewaySection({ user }: { user: SessionUser }) {
+    const access = await polarAccessFor(user.id);
+    const admin = user.isAdmin && !user.viewingAs;
+    const [initial, providers, options] = await Promise.all([
+        gatewayView(user.id),
+        polarModelOptions(user.id, access).catch(() => []),
+        admin ? gatewaySettings() : Promise.resolve(null)
+    ]);
+    const models = providers
+        .flatMap((provider) => provider.models.map((option) => `${option.provider}/${option.model}`))
+        .slice(0, 1000);
+    return <PolarGateway initial={initial} models={models} options={options} readOnly={Boolean(user.viewingAs)} />;
+}
+
+/** The Code environments this person may use, once read. Secrets by name only. */
+async function EnvironmentsSection({ user }: { user: SessionUser }) {
+    const actor = await actorForUser(user);
+    const initial = await listEnvironments(actor);
+    // The variables are Deploy's editor, in its words (its raw editor finds with the Drive viewer's bar).
+    return (
+        <Messages namespaces={["deployConfig", "driveViewer"]}>
+            <PolarEnvironments
+                initial={initial}
+                manageOrganization={actor.manageOrganization}
+                readOnly={Boolean(user.viewingAs)}
+            />
+        </Messages>
     );
 }
 
@@ -342,6 +406,12 @@ export async function SettingsSectionPage({
             );
         case "routing":
             return <PolarRoutingSettings part="fallbacks" />;
+        case "quality":
+            return (
+                <Suspense fallback={<ListSkeleton />}>
+                    <QualitySection userId={user.id} readOnly={Boolean(user.viewingAs)} />
+                </Suspense>
+            );
         case "coding-tools":
             return (
                 <div className="flex flex-col gap-8">
@@ -354,10 +424,29 @@ export async function SettingsSectionPage({
                     <PolarRoutingSettings part="tools" />
                 </div>
             );
+        case "api":
+            return (
+                <Suspense fallback={<ListSkeleton />}>
+                    <GatewaySection user={user} />
+                </Suspense>
+            );
+        case "environments":
+            return (
+                <Suspense fallback={<ListSkeleton />}>
+                    <EnvironmentsSection user={user} />
+                </Suspense>
+            );
         case "providers":
             return <ProvidersSection userId={user.id} />;
         case "usage":
             return <PolarUsageSettings />;
+        case "local-models":
+            if (!access.servers) redirect(settingsSection(FIRST_SETTINGS_SECTION));
+            return (
+                <Messages namespaces={["servers", "account"]}>
+                    <PolarLocalModels />
+                </Messages>
+            );
         case "data":
             return <DataSettings />;
     }

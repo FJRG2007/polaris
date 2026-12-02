@@ -9,13 +9,14 @@
  */
 
 import { registerPluginIpc } from "./plugins/electron";
+import { registerReceiptPrinterIpc } from "./receipt-printers-electron";
 import { z } from "zod";
 import { readHostPath, type HostPageOutcome, type LocalSettingsState } from "@/shared/settings-route";
 import { overlayHeight, titleBarColorsSchema } from "@/shared/title-bar";
 import { runningPrograms } from "./game-detect";
 import { chooseShare, endShare, listShareSources, SOURCE_ID } from "./screen-share";
 import { canDrawOnShare, drawOnShare, stopDrawing } from "./annotate-overlay";
-import { strokeSchema } from "@/shared/annotate";
+import { markSchema, strokeSchema } from "@/shared/annotate";
 import { setCallHotkeys } from "./call-hotkeys";
 import {
     followTextSize as followWidgetTextSize,
@@ -43,7 +44,7 @@ import { openExternal } from "./open-external";
 import { clipboardText, dictionaryWord, pagePoint, savableImageUrl } from "./context-menu";
 import { FolderRefusal, zipFolder } from "./folder-zip";
 import { cancelApiKey, keyFormState, submitApiKey } from "./key-flow";
-import { kindOf, openPolarisWindow, type WindowKind } from "./windows";
+import { kindOf, openPolarisWindow, protectFromCapture, type WindowKind } from "./windows";
 import { installTool } from "./install-tool";
 import { runner } from "./runner";
 import * as vpn from "./vpn";
@@ -277,6 +278,7 @@ export function registerIpc(host: IpcHost): void {
     };
     const from = (event: IpcMainInvokeEvent, kind: WindowKind): boolean => kindOf(event.sender) === kind;
     registerPluginIpc(fromPolaris, (path) => host.showPolaris(path));
+    registerReceiptPrinterIpc(fromPolaris);
 
     ipcMain.handle(CHANNELS.notify, async (event, raw: unknown): Promise<boolean> => {
         if (!fromPolaris(event)) return false;
@@ -343,6 +345,13 @@ export function registerIpc(host: IpcHost): void {
 
     ipcMain.handle(CHANNELS.closeNotice, (event, tag: unknown) => {
         if (fromPolaris(event) && typeof tag === "string" && tag.length <= 200) closeNotice(tag);
+    });
+
+    // The window that asked, only: a view-once file is on screen in it.
+    ipcMain.handle(CHANNELS.protectFromCapture, (event, on: unknown) => {
+        if (!fromPolaris(event) || typeof on !== "boolean") return;
+        const window = BrowserWindow.fromWebContents(event.sender);
+        if (window) protectFromCapture(window, on);
     });
 
     ipcMain.handle(CHANNELS.pickFolder, async (event): Promise<PickedFolder> => {
@@ -541,6 +550,13 @@ export function registerIpc(host: IpcHost): void {
         if (!fromPolaris(event)) return false;
         const stroke = strokeSchema.safeParse(raw);
         return stroke.success ? drawOnShare(stroke.data) : false;
+    });
+
+    // The same, with the name of whoever drew it (see `markSchema`).
+    ipcMain.handle(CHANNELS.markOnShare, (event, raw: unknown): boolean => {
+        if (!fromPolaris(event)) return false;
+        const mark = markSchema.safeParse(raw);
+        return mark.success ? drawOnShare(mark.data) : false;
     });
 
     ipcMain.handle(CHANNELS.canDrawOnShare, (event): boolean => fromPolaris(event) && canDrawOnShare());

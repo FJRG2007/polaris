@@ -3,16 +3,18 @@
 /**
  * The owner's sales report. Only whoever runs the venue (`hospitality.manage`)
  * reads it - a linked device never does, whatever its role - and the screen
- * offers the tab from the same check. The input is validated first.
+ * offers the tab from the same check. The input is validated first. With
+ * `all`, every venue's report added up per currency, when there is more than one.
  */
 
 import * as reports from "../lib/reports";
 import { reportInput } from "../model/report-ranges";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import type { SalesReport } from "../model/report-shape";
+import type { AllVenuesReport } from "../model/report-venues";
 
-export async function readReportAction(raw: unknown): Promise<Outcome<{ report: SalesReport | null }>> {
+export async function readReportAction(raw: unknown): Promise<Outcome<{ report: SalesReport | null; all: AllVenuesReport | null; venues: reports.VenueChoice[] }>> {
     const input = reportInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async () => ({ report: await reports.readReport(input.data) }));
+    return outcome("hospitality.manage", async () => reports.readReports(input.data));
 }

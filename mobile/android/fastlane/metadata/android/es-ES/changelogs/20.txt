@@ -1,0 +1,1 @@
+Una llamada con el móvil bloqueado abre la pantalla de respuesta (la app pide el permiso que necesita), deja de sonar en cuanto se contesta o se rechaza en cualquier dispositivo, y tocar una notificación ya no recarga toda la app.

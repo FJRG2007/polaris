@@ -22,11 +22,21 @@ export const dynamic = "force-dynamic";
  * acting on one belongs.
  */
 export default async function WatchSubjectPage({
-    params
+    params,
+    searchParams
 }: {
     params: Promise<{ kind: string; id: string }>;
+    searchParams: Promise<{ alarm?: string | string[] }>;
 }) {
-    const [{ kind, id }, user] = await Promise.all([params, requirePermission("deploy.read")]);
+    const [{ kind, id }, user, query] = await Promise.all([
+        params,
+        requirePermission("deploy.read"),
+        searchParams
+    ]);
+    // An alarm's notice names the alarm it is about; the redirects below keep
+    // it, so the page still opens on that alarm after resolving the address.
+    const alarm = typeof query.alarm === "string" ? query.alarm : null;
+    const keep = alarm ? `?alarm=${encodeURIComponent(alarm)}` : "";
     if (kind !== "server" && kind !== "service") notFound();
 
     // Whether a card may be opened to see what is behind it depends on what is
@@ -42,7 +52,7 @@ export default async function WatchSubjectPage({
         // The reserved subject id is how the samples are filed, not how the
         // machine is addressed. Links that were made before that was true still
         // have to arrive somewhere.
-        if (id === LOCAL_HOST_SUBJECT) redirect(`/watch/server/${LOCAL_SERVER_ID}`);
+        if (id === LOCAL_HOST_SUBJECT) redirect(`/watch/server/${LOCAL_SERVER_ID}${keep}`);
 
         const [owned, hosts, identity] = await Promise.all([
             listAlarms(user.id),
@@ -66,7 +76,7 @@ export default async function WatchSubjectPage({
         if (!addressed) notFound();
         // Old links arrive by id or by the reserved word; the address reads as the name.
         if (addressed.address !== id)
-            redirect(`/watch/server/${encodeURIComponent(addressed.address)}`);
+            redirect(`/watch/server/${encodeURIComponent(addressed.address)}${keep}`);
 
         // The machine Polaris runs on is measured directly rather than over SSH to
         // itself, so its history lives under the local subject whatever the address.

@@ -17,9 +17,24 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@polaris/app-host", () => ({
     host: {
+        crmHost: {
+            crmOrgAccess: vi.fn(async () => ({ role: "member", permissions: state.orgPermissions }))
+        },
         accessGrants: { grantedSubjects: vi.fn(async () => new Map(state.granted)) }
     }
 }));
+// Who may hand a CRM thing out is the CRM's to answer (BUG-0230): its resolvers,
+// reached through its extension as the running dashboard reaches them.
+vi.mock("@/lib/app-extensions/installed", () => ({
+    installedExtensions: () => [
+        {
+            id: "crm",
+            shareResolvers: async () =>
+                (await import("@polaris-app/crm/src/lib/share-resolvers")).crmShareResolvers
+        }
+    ]
+}));
+
 vi.mock("@polaris/db", () => {
     const delegate = {
         findFirst: vi.fn(async ({ where }: { where: { id: string; deletedAt: null } }) => {

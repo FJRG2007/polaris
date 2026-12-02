@@ -678,7 +678,11 @@ impl<'a> Socket<'a> {
         let next_ack = self.remote_seq_no + self.rx_buffer.len();
 
         let last_win = (self.remote_last_win as usize) << self.remote_win_shift;
-        let last_win_adjusted = last_ack + last_win - next_ack;
+        // Upstream 336a1dd ("tcp: clamp scaled window at the advertised edge"):
+        // a FIN past a zero-window edge, or bytes accepted past an edge a later
+        // advertisement moved back, put `next_ack` beyond `last_ack + last_win`,
+        // and the sequence subtraction underflowed. What is left is then nothing.
+        let last_win_adjusted = last_win.saturating_sub(next_ack - last_ack);
 
         Some(u16::try_from(last_win_adjusted >> self.remote_win_shift).unwrap_or(u16::MAX))
     }
@@ -1579,7 +1583,17 @@ impl<'a> Socket<'a> {
         }
 
         let window_start = self.remote_seq_no + self.rx_buffer.len();
-        let window_end = self.remote_seq_no + self.rx_buffer.capacity();
+        // Upstream f56ed8b ("tcp: Reject bytes outside the receive window",
+        // smoltcp-rs/smoltcp#1079): the window ends where it was last advertised,
+        // not where the buffer happens to have room. The advertised edge can move
+        // back by up to `(1 << remote_win_shift) - 1` bytes when the scaled window
+        // rounds down, so a sender filling the old edge sent bytes this end then
+        // accepted past its newer one, and `last_scaled_window` underflowed.
+        let window_end = if let Some(last_ack) = self.remote_last_ack {
+            last_ack + ((self.remote_last_win as usize) << self.remote_win_shift)
+        } else {
+            window_start
+        };
         let segment_start = repr.seq_number;
         let segment_end = repr.seq_number + repr.payload.len();
 
@@ -6388,6 +6402,152 @@ mod test {
     }
 
     #[test]
+    fn test_recv_out_of_recv_win() {
+        // Upstream f56ed8b (smoltcp-rs/smoltcp#1079).
+        let mut s = socket_established();
+        s.set_ack_delay(Some(ACK_DELAY_DEFAULT));
+        s.remote_mss = 32;
+
+        // No ACKs are sent due to the ACK delay.
+        send!(
+            s,
+            TcpRepr {
+                control: TcpControl::Psh,
+                seq_number: REMOTE_SEQ + 1,
+                ack_number: Some(LOCAL_SEQ + 1),
+                payload: &[0; 32],
+                ..SEND_TEMPL
+            }
+        );
+        recv_nothing!(s);
+
+        // RMSS+1 bytes of data has been received, so ACK is sent without delay.
+        send!(
+            s,
+            TcpRepr {
+                control: TcpControl::Psh,
+                seq_number: REMOTE_SEQ + 33,
+                ack_number: Some(LOCAL_SEQ + 1),
+                payload: &[0; 1],
+                ..SEND_TEMPL
+            }
+        );
+        recv!(
+            s,
+            Ok(TcpRepr {
+                seq_number: LOCAL_SEQ + 1,
+                ack_number: Some(REMOTE_SEQ + 34),
+                window_len: 31,
+                ..RECV_TEMPL
+            })
+        );
+
+        // This frees up a byte in the receive buffer. However, the remote shouldn't be aware of
+        // this since no ACKs are sent.
+        s.recv_slice(&mut [0; 1]).unwrap();
+        recv_nothing!(s);
+
+        // Now, if the remote wants to send one byte outside of the receive window that we
+        // previously advertised, it should not succeed.
+        send!(
+            s,
+            TcpRepr {
+                control: TcpControl::Psh,
+                seq_number: REMOTE_SEQ + 34,
+                ack_number: Some(LOCAL_SEQ + 1),
+                payload: &[0; 32],
+                ..SEND_TEMPL
+            }
+        );
+        recv!(
+            s,
+            Ok(TcpRepr {
+                seq_number: LOCAL_SEQ + 1,
+                ack_number: Some(REMOTE_SEQ + 65),
+                window_len: 1, // The last byte isn't accepted.
+                ..RECV_TEMPL
+            })
+        );
+    }
+
+    #[test]
+    fn test_recv_past_a_scaled_window_that_rounded_back() {
+        // Polaris: the relay's crash. A 128 KiB receive buffer scales its window
+        // by 4, and the advertised edge rounds down, so taking one byte with
+        // nothing read moves the edge back by 3. A sender still filling the edge
+        // it was given before must not have those bytes accepted, or the next
+        // poll computed `last_ack + last_win - next_ack` below zero and the
+        // whole process aborted.
+        let mut s = socket_established_with_buffer_sizes(64, 131072);
+        assert_eq!(s.remote_win_shift, 2);
+        let old_edge = REMOTE_SEQ + 1 + 131072;
+
+        send!(
+            s,
+            TcpRepr {
+                seq_number: REMOTE_SEQ + 1,
+                ack_number: Some(LOCAL_SEQ + 1),
+                payload: &[0; 4],
+                ..SEND_TEMPL
+            }
+        );
+        recv!(
+            s,
+            [TcpRepr {
+                seq_number: LOCAL_SEQ + 1,
+                ack_number: Some(REMOTE_SEQ + 1 + 4),
+                window_len: 32767,
+                ..RECV_TEMPL
+            }]
+        );
+        send!(
+            s,
+            TcpRepr {
+                seq_number: REMOTE_SEQ + 1 + 4,
+                ack_number: Some(LOCAL_SEQ + 1),
+                payload: &[0; 1],
+                ..SEND_TEMPL
+            }
+        );
+        // 131067 bytes free advertise as 32766 << 2: the edge is 3 bytes back.
+        recv!(
+            s,
+            [TcpRepr {
+                seq_number: LOCAL_SEQ + 1,
+                ack_number: Some(REMOTE_SEQ + 1 + 5),
+                window_len: 32766,
+                ..RECV_TEMPL
+            }]
+        );
+        let new_edge = REMOTE_SEQ + 1 + 5 + (32766 << 2);
+        assert_eq!(old_edge - new_edge, 3);
+
+        // The sender fills the edge it was first given.
+        let fill = vec![0; old_edge - (REMOTE_SEQ + 1 + 5)];
+        send!(
+            s,
+            TcpRepr {
+                seq_number: REMOTE_SEQ + 1 + 5,
+                ack_number: Some(LOCAL_SEQ + 1),
+                payload: &fill,
+                ..SEND_TEMPL
+            }
+        );
+        // Only what fits the newer edge is taken; the rest is sent again later.
+        assert_eq!(s.last_scaled_window(), Some(0));
+        recv!(
+            s,
+            [TcpRepr {
+                seq_number: LOCAL_SEQ + 1,
+                ack_number: Some(new_edge),
+                window_len: 0,
+                ..RECV_TEMPL
+            }]
+        );
+        assert_eq!(s.state, State::Established);
+    }
+
+    #[test]
     fn test_close_wait_no_window_update() {
         let mut s = socket_established();
         send!(
@@ -6582,6 +6742,7 @@ mod test {
             }
         );
         assert_eq!(s.state, State::CloseWait);
+        assert_eq!(s.last_scaled_window(), Some(0));
 
         recv!(
             s,

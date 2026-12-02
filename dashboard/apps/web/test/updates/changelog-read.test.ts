@@ -23,6 +23,14 @@ const meetingParticipant = vi.hoisted(() => ({ findMany: vi.fn(async () => [] as
 vi.mock("@polaris/db", () => ({
     prisma: { auditLog, session, hospitalityOrderLine, hospitalityPayment, meetingParticipant }
 }));
+// Hospitality answers through its extension, as it does on a server that
+// installed it: its own reads, against the tables mocked above.
+vi.mock("@/lib/app-extensions/installed", async () => {
+    const { hospitalityExtension } = await import("@polaris-app/hospitality/src/lib/hospitality-extension");
+    return { installedExtensions: () => [hospitalityExtension] };
+});
+vi.mock("@/lib/apps/install-presence", () => ({ isAppInstalled: async () => true }));
+vi.mock("@/lib/app-bundles/code", () => ({ withBundleSlot: (slot: unknown) => slot, bundleClientUrl: () => null }));
 const catalog = vi.hoisted(() => ({
     plugins: [{ id: "hercules-stream100", name: "Hercules Stream 100", claims: [{ name: "Hercules Stream 100" }] }]
 }));

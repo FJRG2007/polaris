@@ -14,6 +14,8 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
+import { bundledApp } from "@/lib/apps/bundled-apps";
+import { entryText } from "@/lib/apps/runtime-catalog-schema";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { InstalledAppReaderView } from "@/lib/apps/install-service";
 import { uninstallInstalledAppAction } from "@/app/(app)/apps/installed/[id]/actions";
@@ -29,14 +31,18 @@ import {
 
 type Words = NamespaceTranslator<"marketplace">;
 
+/** What the app's own manifest says uninstalling it does, in the reader's language (BUG-0228). */
+function appWarning(t: Words, catalogId: string, name: string): string | null {
+    const words = bundledApp(catalogId)?.uninstallWarning;
+    return words ? entryText(words, t.locale).replaceAll("{name}", name) : null;
+}
+
 /**
  * What uninstalling an app says it will do when its data is kept. An app that
  * runs things of its own says what happens to those.
  */
 export function uninstallDescription(t: Words, catalogId: string, name: string): string {
-    if (catalogId === "game-servers") return t("uninstall.games", { name });
-    if (catalogId === "home") return t("uninstall.home", { name });
-    return t("uninstall.other", { name });
+    return appWarning(t, catalogId, name) ?? t("uninstall.other", { name });
 }
 
 /**
@@ -45,7 +51,8 @@ export function uninstallDescription(t: Words, catalogId: string, name: string):
  */
 function deletingDescription(t: Words, catalogId: string, name: string): string {
     const warning = t("detail.deleteDataWarning", { name });
-    return catalogId === "game-servers" ? `${t("uninstall.games", { name })} ${warning}` : warning;
+    const own = bundledApp(catalogId)?.uninstallWarningWhenDeleting ? appWarning(t, catalogId, name) : null;
+    return own ? `${own} ${warning}` : warning;
 }
 
 /**

@@ -36,6 +36,13 @@ export const MAX_VOLUME = 2;
 /** What somebody nobody has adjusted is played at. */
 export const DEFAULT_VOLUME = 1;
 
+/**
+ * The whole call's output volume, kept beside the per-person ones as one more
+ * entry. Not a person's id (those are account and seat ids) nor a stream's key
+ * (`streamVolumeKey`), so it never shadows somebody.
+ */
+export const OUTPUT_VOLUME_KEY = "@output";
+
 /** The browser event this module fires at itself, so two call screens open in
  *  one tab agree without either of them polling. The storage event covers other
  *  tabs and deliberately does not fire in the one that wrote. */

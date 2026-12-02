@@ -215,7 +215,7 @@ describe("native session, end to end with a scripted model", () => {
         const native = session(model, hooks.sink);
         await native.turn("set up storage", new AbortController().signal);
         expect(readAsk(hooks.decisions[0])?.ask.kind).toBe("question");
-        expect(JSON.stringify(native.history())).toContain('\\"Which DB?\\" = \\"Postgres\\"');
+        expect(JSON.stringify(native.history())).toContain('\\"Which DB?\\"=\\"Postgres\\"');
     });
 
     it("runs a subagent with its own context and returns only its report", async () => {

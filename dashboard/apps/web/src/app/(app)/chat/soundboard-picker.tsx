@@ -136,29 +136,36 @@ const PANEL_WIDTH = 440;
 const PANEL_HEIGHT = 420;
 const EDGE_GAP = 8;
 
-/** Where the panel goes: above the button where there is room, never off the
- *  side of the window. */
-function place(button: DOMRect): {
-    left: number;
-    bottom?: number;
-    top?: number;
-    maxHeight: number;
-} {
-    const width = Math.min(PANEL_WIDTH, window.innerWidth - EDGE_GAP * 2);
+/** The least room below the button that still holds a usable grid: under it,
+ *  and with more room above, the panel flips up. */
+const MIN_BELOW = 240;
+
+/**
+ * Where the panel goes: under its button, as Discord's opens, sliding sideways
+ * to stay in the window and capped to the room there (the grid scrolls inside).
+ * It flips above only when the room below cannot hold a usable grid and there
+ * is more room above.
+ */
+export function placeSoundboard(
+    button: Pick<DOMRect, "left" | "width" | "top" | "bottom">,
+    viewport: { width: number; height: number }
+): { left: number; width: number; top?: number; bottom?: number; maxHeight: number } {
+    const width = Math.min(PANEL_WIDTH, viewport.width - EDGE_GAP * 2);
     const left = Math.max(
         EDGE_GAP,
-        Math.min(button.left + button.width / 2 - width / 2, window.innerWidth - width - EDGE_GAP)
+        Math.min(button.left + button.width / 2 - width / 2, viewport.width - width - EDGE_GAP)
     );
     const above = button.top - EDGE_GAP * 2;
-    const below = window.innerHeight - button.bottom - EDGE_GAP * 2;
-    if (above >= 240 || above >= below) {
+    const below = viewport.height - button.bottom - EDGE_GAP * 2;
+    if (below < Math.min(MIN_BELOW, PANEL_HEIGHT) && above > below) {
         return {
             left,
-            bottom: window.innerHeight - button.top + EDGE_GAP,
+            width,
+            bottom: viewport.height - button.top + EDGE_GAP,
             maxHeight: Math.min(above, PANEL_HEIGHT)
         };
     }
-    return { left, top: button.bottom + EDGE_GAP, maxHeight: Math.min(below, PANEL_HEIGHT) };
+    return { left, width, top: button.bottom + EDGE_GAP, maxHeight: Math.max(0, Math.min(below, PANEL_HEIGHT)) };
 }
 
 /** Why this seat may not play, from this browser's own controls first. */
@@ -188,7 +195,7 @@ export function SoundboardButton({ meetingId, call }: { meetingId: string; call:
     );
     const trigger = useRef<HTMLButtonElement>(null);
     const panel = useRef<HTMLDivElement>(null);
-    const [at, setAt] = useState<ReturnType<typeof place> | null>(null);
+    const [at, setAt] = useState<ReturnType<typeof placeSoundboard> | null>(null);
 
     // Asked when the call opens, so the button already knows whether it is
     // allowed before anybody presses it, and again each time the picker opens.
@@ -232,7 +239,7 @@ export function SoundboardButton({ meetingId, call }: { meetingId: string; call:
 
     const reposition = useCallback(() => {
         const button = trigger.current?.getBoundingClientRect();
-        if (button) setAt(place(button));
+        if (button) setAt(placeSoundboard(button, { width: window.innerWidth, height: window.innerHeight }));
     }, []);
     useLayoutEffect(() => {
         if (open) reposition();
@@ -253,7 +260,11 @@ export function SoundboardButton({ meetingId, call }: { meetingId: string; call:
         document.addEventListener("mousedown", onDown);
         document.addEventListener("keydown", onKey);
         window.addEventListener("resize", reposition);
+        // The call scrolling under an open panel (a docked call in a long
+        // channel) would otherwise leave it hanging away from its button.
+        window.addEventListener("scroll", reposition, true);
         return () => {
+            window.removeEventListener("scroll", reposition, true);
             document.removeEventListener("mousedown", onDown);
             document.removeEventListener("keydown", onKey);
             window.removeEventListener("resize", reposition);
@@ -294,7 +305,7 @@ export function SoundboardButton({ meetingId, call }: { meetingId: string; call:
                             left: at.left,
                             top: at.top,
                             bottom: at.bottom,
-                            width: Math.min(PANEL_WIDTH, window.innerWidth - EDGE_GAP * 2),
+                            width: at.width,
                             height: at.maxHeight
                         }}
                         className="pointer-events-auto fixed z-50 flex flex-col overflow-hidden rounded-lg border border-border-strong bg-elevated shadow-popover"

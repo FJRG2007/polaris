@@ -214,6 +214,13 @@ export interface RuntimePorts {
     wipePath(ref: string, path: string): Promise<void>;
     /** Open an interactive exec/attach stream. */
     exec(spec: ExecSpec): Promise<ExecStream>;
+    /**
+     * Whether `exec` honors `tty: false` with plain pipes and no terminal, so a
+     * program that behaves differently on a terminal (a console tool's line
+     * editor) speaks its non-terminal protocol. Absent on a runtime that always
+     * allocates one; a caller that needs pipes then does without the stream.
+     */
+    readonly execPipes?: boolean;
     /** Run a command inside a container to completion and report how it went.
      *  The counterpart to `exec` for work whose result decides what happens next -
      *  provisioning a database inside an engine that is already running has to

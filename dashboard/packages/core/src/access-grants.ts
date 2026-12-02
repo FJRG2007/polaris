@@ -81,11 +81,6 @@ export const GRANT_SUBJECTS = [
     "place.room",
     "watch.connectivity",
     "watch.alarm",
-    "status.page",
-    "calendar.calendar",
-    "calendar.booking",
-    "crm.record",
-    "crm.dashboard",
     "automation.automation",
     "analytics.site",
     "telemetry.project",
@@ -102,10 +97,118 @@ export const GRANT_SUBJECTS = [
     "terminal.instance"
 ] as const;
 
-export type GrantSubject = (typeof GRANT_SUBJECTS)[number];
+/** A subject Polaris itself owns: the rows of the lists in this file. */
+export type CoreGrantSubject = (typeof GRANT_SUBJECTS)[number];
+
+/**
+ * What a grant can be about: one of Polaris's own subjects, or one an installed
+ * app declared in its manifest (`shareSubjects`, see `registerAppShareSubjects`).
+ * An app's subject is only a string to the compiler; whether it is one is asked
+ * of the registry at runtime.
+ */
+export type GrantSubject = CoreGrantSubject | (string & {});
+
+export function isCoreGrantSubject(value: unknown): value is CoreGrantSubject {
+    return (GRANT_SUBJECTS as readonly unknown[]).includes(value);
+}
 
 export function isGrantSubject(value: unknown): value is GrantSubject {
-    return (GRANT_SUBJECTS as readonly unknown[]).includes(value);
+    return isCoreGrantSubject(value) || (typeof value === "string" && appShareSubject(value) !== null);
+}
+
+// ---------------------------------------------------------------------------
+// Subjects an installed app brings (BUG-0230)
+// ---------------------------------------------------------------------------
+
+/**
+ * One subject an app declares in its manifest (`polaris.shareSubjects` in its
+ * package.json): what one of its things is called as a grant's subject, and
+ * the vocabulary of a grant on it. Polaris lists none of them: a CRM record is
+ * the CRM's to name, and an app it has never heard of shares its own things the
+ * same way. Who may share one, who owns it and where it opens are the app's
+ * code (its extension's `shareResolvers`), never core's.
+ */
+export interface AppShareSubject {
+    /** `<area>.<thing>`, the word stored on every grant row; never a core one. */
+    readonly subject: string;
+    /** What a grant may hand over, weakest first (see `GRANT_CAPABILITIES`). */
+    readonly capabilities: readonly string[];
+    /** What a grant may be used for (see `GRANT_ACTIONS`); none by default. */
+    readonly actions?: readonly string[];
+    /** Who a grant may be to, where that is not everybody (see `GRANT_SUBJECT_PRINCIPALS`). */
+    readonly principals?: readonly GrantPrincipal[];
+    /** The table its id names, for the orphan sweep; absent or null when the id
+     *  is not one row's (a composite name). */
+    readonly table?: string | null;
+    /** What one is called in a sentence ("a record in the CRM"), per locale;
+     *  `en-US` at least. */
+    readonly label: Readonly<Record<string, string>>;
+}
+
+type AppShareRegistry = Map<string, { app: string; subjects: readonly AppShareSubject[] }>;
+
+const shareRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.access-grants.apps")] ??=
+    new Map()) as AppShareRegistry;
+
+const SHARE_SUBJECT = /^[a-z][a-z0-9-]{0,47}\.[a-z][a-zA-Z0-9-]{0,47}$/;
+const CAPABILITY = /^[a-z][a-zA-Z0-9-]{0,31}$/;
+
+/**
+ * Register (or replace) the subjects an app declares. A malformed one, one with
+ * no capability, one Polaris itself owns, or one another app already declared
+ * is ignored: an app adds subjects, it never takes over somebody else's.
+ */
+export function registerAppShareSubjects(app: string, subjects: readonly AppShareSubject[]): void {
+    const kept = subjects.filter((entry) => {
+        if (!SHARE_SUBJECT.test(entry.subject) || isCoreGrantSubject(entry.subject)) return false;
+        if (entry.capabilities.length === 0 || !entry.capabilities.every((one) => CAPABILITY.test(one))) return false;
+        if (typeof entry.label?.["en-US"] !== "string") return false;
+        if (entry.principals && !entry.principals.every((one) => (GRANT_PRINCIPALS as readonly string[]).includes(one)))
+            return false;
+        const owner = appShareSubjectOwner(entry.subject);
+        return owner === null || owner === app;
+    });
+    if (kept.length === 0) shareRegistry.delete(app);
+    else shareRegistry.set(app, { app, subjects: kept });
+}
+
+/** Forget every app's subjects except those of `keep`. */
+export function retainAppShareSubjects(keep: Iterable<string>): void {
+    const kept = new Set(keep);
+    for (const app of [...shareRegistry.keys()]) if (!kept.has(app)) shareRegistry.delete(app);
+}
+
+function appShareSubjectOwner(subject: string): string | null {
+    for (const entry of shareRegistry.values()) {
+        if (entry.subjects.some((candidate) => candidate.subject === subject)) return entry.app;
+    }
+    return null;
+}
+
+/** The app subject registered under this word, with the app that declared it, or null. */
+export function appShareSubject(subject: string): (AppShareSubject & { readonly app: string }) | null {
+    for (const entry of shareRegistry.values()) {
+        const found = entry.subjects.find((candidate) => candidate.subject === subject);
+        if (found) return { ...found, app: entry.app };
+    }
+    return null;
+}
+
+/** Every subject the installed apps registered. */
+export function appShareSubjects(): (AppShareSubject & { readonly app: string })[] {
+    return [...shareRegistry.values()].flatMap((entry) => entry.subjects.map((subject) => ({ ...subject, app: entry.app })));
+}
+
+/** What a grant on this subject may hand over, weakest first; none for an unknown one. */
+export function grantCapabilities(subject: GrantSubject): readonly string[] {
+    if (isCoreGrantSubject(subject)) return GRANT_CAPABILITIES[subject];
+    return appShareSubject(subject)?.capabilities ?? [];
+}
+
+/** What a grant on this subject may be used for; none for an unknown one. */
+export function grantSubjectActions(subject: GrantSubject): readonly string[] {
+    if (isCoreGrantSubject(subject)) return GRANT_ACTIONS[subject];
+    return appShareSubject(subject)?.actions ?? [];
 }
 
 /**
@@ -130,8 +233,7 @@ export type GrantPrincipal = (typeof GRANT_PRINCIPALS)[number];
  * from the notice its grantee is sent, goes to a person alone: a team or a role
  * is not told one by one, so its members would hold something they cannot find.
  */
-export const GRANT_SUBJECT_PRINCIPALS: Partial<Record<GrantSubject, readonly GrantPrincipal[]>> = {
-    "calendar.calendar": ["role"],
+export const GRANT_SUBJECT_PRINCIPALS: Partial<Record<CoreGrantSubject, readonly GrantPrincipal[]>> = {
     "note.note": ["user"],
     "task.task": ["user"],
     "agents.session": ["user"],
@@ -140,6 +242,7 @@ export const GRANT_SUBJECT_PRINCIPALS: Partial<Record<GrantSubject, readonly Gra
 
 /** The principals a grant on this subject may be to. */
 export function subjectPrincipals(subject: GrantSubject): readonly GrantPrincipal[] {
+    if (!isCoreGrantSubject(subject)) return appShareSubject(subject)?.principals ?? GRANT_PRINCIPALS;
     return GRANT_SUBJECT_PRINCIPALS[subject] ?? GRANT_PRINCIPALS;
 }
 
@@ -201,22 +304,6 @@ export const GRANT_CAPABILITIES = {
     // One status page: its components, checks, incidents and maintenance, and
     // its title and address. Deleting it and its custom domain stay with the
     // people who run status pages.
-    "status.page": ["edit"],
-    // A calendar, handed to an organization's role: seeing every detail, or
-    // also changing its events. People and teams keep their own table
-    // (CalendarShare, with its four levels); a grant here is only ever a role.
-    "calendar.calendar": ["view", "edit"],
-    // A booking page, handed to a co-host: seeing it and every booking made
-    // through it, or also changing how it books and canceling bookings. The
-    // calendars it books into, duplicating and deleting stay with its owner.
-    "calendar.booking": ["view", "edit"],
-    // One CRM record - a company, a person or an opportunity - named
-    // "<kind>:<id>", handed to somebody outside its shelf: its fields, read.
-    // Its timeline, the records around it and every change stay on the shelf.
-    "crm.record": ["view"],
-    // One CRM dashboard: its charts, counted over its shelf as somebody who
-    // may read only the kinds of record they count. Changing it stays on the shelf.
-    "crm.dashboard": ["view"],
     // One automation: its steps, its versions and its runs. Changing, publishing,
     // switching and running it stay on its shelf, as it runs as whoever published it.
     "automation.automation": ["view"],
@@ -276,9 +363,9 @@ export const GRANT_CAPABILITIES = {
     // between a read-only and a read-write seat. Renaming, signing it out and
     // sharing it stay with its owner.
     "terminal.instance": ["view", "control"]
-} as const satisfies Record<GrantSubject, readonly string[]>;
+} as const satisfies Record<CoreGrantSubject, readonly string[]>;
 
-export type GrantCapability = (typeof GRANT_CAPABILITIES)[GrantSubject][number];
+export type GrantCapability = (typeof GRANT_CAPABILITIES)[CoreGrantSubject][number];
 
 /**
  * What a grant may be used FOR, per subject - the cut inside a capability.
@@ -317,11 +404,6 @@ export const GRANT_ACTIONS = {
     "place.room": ["watch", "open", "close", "operate"],
     "watch.connectivity": [],
     "watch.alarm": [],
-    "status.page": [],
-    "calendar.calendar": [],
-    "calendar.booking": [],
-    "crm.record": [],
-    "crm.dashboard": [],
     "automation.automation": [],
     "analytics.site": [],
     "telemetry.project": [],
@@ -336,7 +418,7 @@ export const GRANT_ACTIONS = {
     "mail.mailbox": [],
     "place.panel": ["watch", "open", "close", "operate"],
     "terminal.instance": []
-} as const satisfies Record<GrantSubject, readonly string[]>;
+} as const satisfies Record<CoreGrantSubject, readonly string[]>;
 
 /**
  * The actions one grant really allows.
@@ -352,8 +434,8 @@ export function grantActions(
     capability: string,
     actions: readonly string[]
 ): string[] {
-    const all = GRANT_ACTIONS[subject] as readonly string[];
-    const ladder = GRANT_CAPABILITIES[subject] as readonly string[];
+    const all = grantSubjectActions(subject);
+    const ladder = grantCapabilities(subject);
     const controls = ladder.includes("control") && atLeast(subject, capability, "control");
     const reachable = all.filter((action) => action === "watch" || controls);
     return actions.length === 0
@@ -374,7 +456,7 @@ export function allowsAction(
 /** Whether `held` is `wanted` or stronger, in that subject's own ladder. An
  *  unknown word is weaker than everything, which is the safe way to be wrong. */
 export function atLeast(subject: GrantSubject, held: string, wanted: string): boolean {
-    const ladder = GRANT_CAPABILITIES[subject] as readonly string[];
+    const ladder = grantCapabilities(subject);
     const have = ladder.indexOf(held);
     const need = ladder.indexOf(wanted);
     return have >= 0 && need >= 0 && have >= need;
@@ -382,7 +464,7 @@ export function atLeast(subject: GrantSubject, held: string, wanted: string): bo
 
 /** The strongest of a handful, or "" when there are none. */
 export function strongest(subject: GrantSubject, held: readonly string[]): string {
-    const ladder = GRANT_CAPABILITIES[subject] as readonly string[];
+    const ladder = grantCapabilities(subject);
     let best = "";
     for (const one of held) {
         if (ladder.indexOf(one) > ladder.indexOf(best)) best = one;
@@ -771,7 +853,7 @@ export const GRANT_LINK_SUBJECTS = [
     "watch.connectivity",
     "agents.artifact",
     "terminal.instance"
-] as const satisfies readonly GrantSubject[];
+] as const satisfies readonly CoreGrantSubject[];
 
 export type GrantLinkSubject = (typeof GRANT_LINK_SUBJECTS)[number];
 

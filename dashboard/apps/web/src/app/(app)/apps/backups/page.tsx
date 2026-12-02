@@ -12,13 +12,14 @@
  */
 
 import { PageHeader } from "@polaris/ui";
-import { getTranslations } from "@/lib/i18n/request";
+import { getLocale, getTranslations } from "@/lib/i18n/request";
+import { appResourceKinds } from "@/lib/backups/sources/registry";
 import { requireAdmin } from "@/lib/session";
 import { BackupsView } from "./backups-view";
 
 export default async function BackupsPage() {
     await requireAdmin();
-    const t = await getTranslations("backups");
+    const [t, locale] = await Promise.all([getTranslations("backups"), getLocale()]);
 
     return (
         <div className="mx-auto flex w-full max-w-6xl flex-col">
@@ -26,7 +27,9 @@ export default async function BackupsPage() {
                 title={t("page.title")}
                 description={t("page.description")}
             />
-            <BackupsView />
+            {/* The kinds the installed apps bring, worded by each app: read from
+                code already loaded, so the page still awaits no data. */}
+            <BackupsView appKinds={appResourceKinds(locale)} />
         </div>
     );
 }

@@ -145,7 +145,7 @@ describe("serverPath", () => {
 });
 
 describe("allowPermission", () => {
-    it("grants notifications, the clipboard, the microphone and camera, full screen and screen sharing to the server only", () => {
+    it("grants notifications, the clipboard, the microphone and camera, full screen, screen sharing and USB and serial devices (a receipt printer) to the server only", () => {
         for (const permission of [
             "notifications",
             "clipboard-read",
@@ -153,7 +153,9 @@ describe("allowPermission", () => {
             "media",
             "fullscreen",
             "display-capture",
-            "geolocation"
+            "geolocation",
+            "usb",
+            "serial"
         ]) {
             expect(allowPermission(permission, "https://polaris.example.com/chat", SERVER)).toBe(true);
             expect(allowPermission(permission, "https://evil.test/", SERVER)).toBe(false);
@@ -161,7 +163,7 @@ describe("allowPermission", () => {
     });
 
     it("denies everything else, and everything before a server is set", () => {
-        for (const permission of ["midi", "hid", "serial", "usb", "openExternal"]) {
+        for (const permission of ["midi", "hid", "openExternal"]) {
             expect(allowPermission(permission, "https://polaris.example.com/", SERVER)).toBe(false);
         }
         expect(allowPermission("notifications", "https://polaris.example.com/", null)).toBe(false);
