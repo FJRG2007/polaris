@@ -40,6 +40,9 @@ vi.mock("@polaris/db", () => {
         prisma: {
             hospitalityOrderLine: { findUnique: vi.fn(async () => db.line) },
             hospitalityOrder: { findUnique: vi.fn(async () => db.order) },
+            // The venue's preparation mode: the kitchen screen, as every venue had before modes.
+            hospitalityVenue: { findUnique: vi.fn(async () => ({ prepStep: true, prepMode: "screen" })) },
+            hospitalityStation: { findMany: vi.fn(async () => []) },
             $transaction: vi.fn(async (run: (t: unknown) => Promise<unknown>) => run(tx))
         }
     };
@@ -98,6 +101,14 @@ describe("hospitality remake a line", () => {
             })
         ]);
         expect(db.audit).toHaveBeenCalledWith(expect.anything(), waiter, expect.objectContaining({ kind: "line.remake", subjectId: REMAKE, payload: expect.objectContaining({ reason: "Sent back", of: LINE }) }));
+    });
+
+    it("serves the remake as it is made at a station that only prints: its ticket is the whole step", async () => {
+        const { prisma } = await import("@polaris/db");
+        vi.mocked(prisma.hospitalityVenue.findUnique).mockResolvedValueOnce({ prepStep: true, prepMode: "print" } as never);
+        const answer = await orders.remakeLine(remake(), waiter);
+        expect(answer).toEqual({ orderId: ORDER, fired: [REMAKE] });
+        expect(db.created).toEqual([expect.objectContaining({ id: REMAKE, station: "grill", status: "served", servedAt: expect.any(Date) })]);
     });
 
     it("a retry with the same id makes one remake and fires nothing again", async () => {

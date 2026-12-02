@@ -19,6 +19,7 @@ import { useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
 import { useHospitalityLive } from "./live-client";
 import { TOUCH } from "./touch";
+import { useKitchenPrintNotice } from "./print-notice";
 
 /** Asked again this often too, for a screen whose live channel is down. */
 const QUEUE_POLL_MS = 30_000;
@@ -32,6 +33,7 @@ export function waitingTables(queue: GuestQueue | null): Set<string> {
 export function GuestRequests(props: { venueId: string; currency: string; onQueue?: (queue: GuestQueue) => void; onChanged: () => void }) {
     const t = useHospitalityT();
     const toast = useToast();
+    const kitchenNotice = useKitchenPrintNotice();
     const format = useHospitalityFormat();
     const [sound] = useSoundOn("service");
     const [queue, setQueue] = useState<GuestQueue | null>(null);
@@ -82,8 +84,10 @@ export function GuestRequests(props: { venueId: string; currency: string; onQueu
     const accept = (roundId: string) => {
         setBusy(roundId);
         unwrap(() => acceptGuestRoundAction({ roundId }), t("errors.saveFailed"))
-            .then(() => {
+            .then((answer) => {
                 toast.show({ title: t("selfOrder.accepted") });
+                // A station's paper that did not come out is said, as on a waiter's own Send.
+                if (answer.lineIds) kitchenNotice(answer.orderId, answer.lineIds, answer.printed ?? {});
                 done();
             })
             .catch(fail);

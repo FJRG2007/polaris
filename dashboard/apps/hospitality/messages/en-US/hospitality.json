@@ -201,8 +201,15 @@
         "gone": "That station is no longer there.",
         "nameNeeded": "Give the station a name.",
         "tooMany": "A venue can have up to {count} stations.",
-        "lastOne": "A venue keeps at least one station. To serve everything directly, switch off Preparation in Service steps.",
-        "busy": "{count, plural, one {# item is} other {# items are}} still being made there. Remove it once they are ready."
+        "lastOne": "A venue keeps at least one station. To serve everything directly, choose No kitchen under Preparation.",
+        "busy": "{count, plural, one {# item is} other {# items are}} still being made there. Remove it once they are ready.",
+        "prepMode": "Orders",
+        "prepModes": {
+            "venue": "Like the venue: {mode}",
+            "screen": "Kitchen screen",
+            "print": "Print the ticket only"
+        },
+        "prepModeHint": "For example, the bar prints only while the kitchen uses its screen."
     },
     "prices": {
         "title": "Change prices",
@@ -1101,7 +1108,8 @@
             "missing": "The printer chosen for it was removed. Pick another one in the venue settings.",
             "failed": "The order could not be printed.",
             "again": "Print again",
-            "backup": "Order for {stations} printed on the backup printer"
+            "backup": "Order for {stations} printed on the backup printer",
+            "unset": "It only prints and has no printer chosen. A manager picks one in Settings > Printers."
         },
         "backupSelf": "A printer cannot be its own backup.",
         "transports": {
@@ -2936,7 +2944,17 @@
         "prep": {
             "title": "Preparation at stations",
             "on": "Orders go to the kitchen and bar screens and printers.",
-            "off": "No kitchen or bar: everything is served by whoever takes the order."
+            "off": "No kitchen or bar: everything is served by whoever takes the order.",
+            "modes": {
+                "screen": "Kitchen screen",
+                "print": "Print the ticket only",
+                "none": "No kitchen"
+            },
+            "hints": {
+                "screen": "Orders print and wait on the kitchen screen until marked ready.",
+                "print": "Orders print at each station. Nothing to mark ready or pass.",
+                "none": "No kitchen or bar: everything is served by whoever takes the order."
+            }
         },
         "pass": {
             "title": "Pass",
@@ -2949,7 +2967,11 @@
             "off": "A paid table is ready for guests at once."
         },
         "prepOffHint": "Preparation is off in Settings, so orders are served directly and nothing comes here.",
-        "passOffHint": "The pass is off in Settings: what the stations finish is served at once."
+        "passOffHint": "The pass is off in Settings: what the stations finish is served at once.",
+        "printOnlyHint": "Orders only print at the stations, so nothing is tracked here.",
+        "printOnlyStation": "This station only prints its orders, so they do not come here.",
+        "change": "Change in Settings",
+        "askManager": "A manager can change it in Settings."
     },
     "barTabs": {
         "new": "Tab at the bar",

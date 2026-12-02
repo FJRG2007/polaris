@@ -10,8 +10,8 @@
 
 import { prisma } from "@polaris/db";
 import { hospitalityT } from "../lib/i18n";
-import { loadStations } from "../lib/stations";
-import { stationKindOf, stationLabel, type StationChoice } from "../model/stations";
+import { loadStations, prepModeAt } from "../lib/stations";
+import { stationKindOf, stationLabel, stationPrepMode, type PrepMode, type StationChoice } from "../model/stations";
 import * as till from "../lib/till";
 import * as accounts from "../lib/accounts";
 import * as refunds from "../lib/refunds";
@@ -38,20 +38,22 @@ export async function readKitchenAction(raw: unknown): Promise<Outcome<{ tickets
 /** The kitchen screen's load in one request: which venue, its tickets, the station's pace and its messages. */
 export async function readKitchenScreenAction(
     raw: unknown
-): Promise<Outcome<{ venueId: string | null; tickets: till.KitchenTicket[]; pace: KitchenPace | null; messages: messages.StationMessage[]; stations: StationChoice[]; prepStep: boolean }>> {
+): Promise<Outcome<{ venueId: string | null; tickets: till.KitchenTicket[]; pace: KitchenPace | null; messages: messages.StationMessage[]; stations: StationChoice[]; prepStep: boolean; prepMode: PrepMode; printOnly: string[] }>> {
     const input = kitchenScreenInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => {
         const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId);
-        if (!venue) return { venueId: null, tickets: [], pace: null, messages: [], stations: [], prepStep: true };
+        if (!venue) return { venueId: null, tickets: [], pace: null, messages: [], stations: [], prepStep: true, prepMode: "screen" as const, printOnly: [] };
         ownVenue(user, venue.id);
         const station = input.data.station;
-        const [own, t, steps] = await Promise.all([loadStations(prisma, venue.id), hospitalityT(), prisma.hospitalityVenue.findUnique({ where: { id: venue.id }, select: { prepStep: true } })]);
+        const [own, t, prepMode] = await Promise.all([loadStations(prisma, venue.id), hospitalityT(), prepModeAt(prisma, venue.id)]);
         // A station of the venue's own ("Barra terraza") hears what is said to its kind ("bar").
         const at = stationKindOf(station, own);
         const [tickets, pace, said] = await Promise.all([till.readKitchen(venue.id, station), pass.readPace(venue.id, station), messages.readMessages(venue.id, at)]);
         const stations = own.map((s) => ({ key: s.key, kind: s.kind, label: stationLabel(s.key, own, (kind) => t(`stations.${kind}`)) }));
-        return { venueId: venue.id, tickets, pace, messages: said, stations, prepStep: steps?.prepStep !== false };
+        // The stations whose orders only print, so the screen says why nothing new comes to them.
+        const printOnly = own.flatMap((s) => (stationPrepMode(s.key, own, prepMode) === "print" ? [s.key] : []));
+        return { venueId: venue.id, tickets, pace, messages: said, stations, prepStep: prepMode !== "none", prepMode, printOnly };
     }, "kitchen");
 }
 

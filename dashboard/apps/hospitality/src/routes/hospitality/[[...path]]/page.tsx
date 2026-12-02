@@ -74,9 +74,9 @@ export default async function HospitalityPage({ params, searchParams }: { params
             {tab === "menu" ? (
                 <HospitalityScreen manager={manager} />
             ) : tab === "kitchen" ? (
-                <KitchenScreen />
+                <KitchenScreen manager={manager} />
             ) : tab === "pass" ? (
-                <ExpoScreen />
+                <ExpoScreen manager={manager} />
             ) : tab === "calling" ? (
                 <CallingScreen />
             ) : tab === "delivery" ? (

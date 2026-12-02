@@ -64,7 +64,12 @@ vi.mock("@polaris/db", () => {
             hospitalityPriceOverride: { findMany: vi.fn(async () => db.overrides) },
             hospitalityOrderLine: lineTable,
             hospitalityVenue: { findUnique: vi.fn(async () => ({ taxRates: { reduced: 1000, standard: 2100 } })) },
-            $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run({ hospitalityOrderLine: lineTable, hospitalityOrder: { findUnique: vi.fn(async () => null) } }))
+            $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run({
+                hospitalityOrderLine: lineTable,
+                hospitalityOrder: { findUnique: vi.fn(async () => null) },
+                hospitalityVenue: { findUnique: vi.fn(async () => ({ prepStep: true, prepMode: "screen" })) },
+                hospitalityStation: { findMany: vi.fn(async () => []) }
+            }))
         }
     };
 });

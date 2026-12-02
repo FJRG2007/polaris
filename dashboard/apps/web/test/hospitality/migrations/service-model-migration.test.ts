@@ -40,7 +40,7 @@ describe("hospitality service model migration", () => {
         expect(schema).toMatch(/prepStep\s+Boolean @default\(true\)/);
         expect(schema).toMatch(/passStep\s+Boolean @default\(true\)/);
         // An existing venue's cleaning step is its freeAfterPaying, unchanged.
-        expect(stepsOf({ prepStep: true, passStep: true, freeAfterPaying: false })).toEqual({ prep: true, pass: true, cleaning: true });
+        expect(stepsOf({ prepStep: true, passStep: true, freeAfterPaying: false })).toEqual({ prep: true, prepMode: "screen", pass: true, cleaning: true });
     });
 
     it("declares in the schema the key, the rooms and the unique key the SQL makes", () => {

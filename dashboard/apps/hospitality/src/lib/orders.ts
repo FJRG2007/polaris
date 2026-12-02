@@ -30,7 +30,7 @@ import * as events from "./events";
 import { applyReprice, areaOfTable, itemsInArea, previewReprice, repriceOrder, type MovePreview } from "./pricing";
 import { channelOf, clockAt, readSchedule, soldNow, venueZone, type Channel } from "../model/availability";
 import { briefsOf, cancelWithOrder, checkMinimum, kitchenMoves, openDelivery, termsOf, type DeliveryBrief } from "./delivery";
-import { routerFor } from "./stations";
+import { prepModesFor, routerFor } from "./stations";
 import { callWhenReady } from "./pickup";
 import { DIRECT } from "../model/stations";
 import type { DeliveryTerms } from "../model/delivery";
@@ -620,18 +620,25 @@ export async function fireLines(orderId: string, course: number | null, actor: A
         if (order.channel === "delivery") await checkMinimum(tx, orderId);
         // A line nobody prepares (a caña, a tapa from the counter) is served as it is sent: no ticket, no screen.
         const direct = going.filter((l) => l.station === DIRECT).map((l) => l.id);
-        const made = ids.filter((id) => !direct.includes(id));
+        const modeOf = await prepModesFor(tx, order.venueId);
+        // A line whose station only prints is handled once its ticket is out: no screen, no pass. Never
+        // marked ready (nobody said it was), so it leaves the station's prep times alone.
+        const printed = going.filter((l) => l.station !== DIRECT && modeOf(l.station) !== "screen").map((l) => l.id);
+        const made = ids.filter((id) => !direct.includes(id) && !printed.includes(id));
         if (made.length > 0) await tx.hospitalityOrderLine.updateMany({ where: { id: { in: made }, status: "pending" }, data: { status: "sent", sentAt } });
+        if (printed.length > 0) await tx.hospitalityOrderLine.updateMany({ where: { id: { in: printed }, status: "pending" }, data: { status: "served", sentAt, servedAt: sentAt } });
         if (direct.length > 0) {
             await tx.hospitalityOrderLine.updateMany({ where: { id: { in: direct }, status: "pending" }, data: { status: "served", sentAt, readyAt: sentAt, servedAt: sentAt } });
-            // A takeaway of only such things is ready to hand over at once.
-            await callWhenReady(tx, [orderId], actor, order.venueId);
+            // A takeaway of only such things is ready to hand over at once; one with a printed dish is
+            // still being cooked from the paper, so its number is called by hand.
+            if (printed.length === 0) await callWhenReady(tx, [orderId], actor, order.venueId);
         }
         // A set menu is under way once its first dish is: from then on it keeps its price, like a line sent.
         const sets = [...new Set(going.flatMap((l) => (l.setOf ? [l.setOf] : [])))];
         if (sets.length > 0) await tx.hospitalityOrderLine.updateMany({ where: { id: { in: sets }, orderId, sentAt: null }, data: { sentAt } });
         await audit(tx, actor, { venueId: order.venueId, orderId, kind: "lines.send", payload: { course, hold, count: ids.length } });
-        if (order.channel === "delivery") await kitchenMoves(tx, [orderId], actor, order.venueId);
+        // A delivery cooked from the paper is not ready the moment it prints: the dispatcher moves it on.
+        if (order.channel === "delivery" && printed.length === 0) await kitchenMoves(tx, [orderId], actor, order.venueId);
         return ids;
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
@@ -654,6 +661,9 @@ export async function remakeLine(input: RemakeInput, actor: Actor): Promise<{ or
     const order = await liveOrder(line.orderId, actor);
     // A set menu's own line is never made: its dishes are, each remade on its own.
     if (line.status === "pending" || line.status === "void" || line.status === SET_STATUS) throw new HospitalityRefusal("remake.notSent");
+    // At a station that only prints, the remake is its ticket and nothing waits on a screen.
+    const sentAt = new Date();
+    const printOnly = (await prepModesFor(prisma, order.venueId))(line.station) === "print";
     const made = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor);
         const created = await tx.hospitalityOrderLine.createMany({
@@ -670,8 +680,9 @@ export async function remakeLine(input: RemakeInput, actor: Actor): Promise<{ or
                 course: line.course,
                 seat: line.seat,
                 station: line.station,
-                status: "sent",
-                sentAt: new Date(),
+                status: printOnly ? "served" : "sent",
+                sentAt,
+                servedAt: printOnly ? sentAt : null,
                 remakeOf: line.id,
                 // A dish of a set menu stays the set menu's: off the bill, and named for the kitchen.
                 setOf: line.setOf,

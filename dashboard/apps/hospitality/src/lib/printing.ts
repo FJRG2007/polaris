@@ -22,7 +22,7 @@
  */
 
 import { loadStations } from "./stations";
-import { DIRECT, DIRECT_ROUTE, stationLabel } from "../model/stations";
+import { DIRECT, DIRECT_ROUTE, stationLabel, stationPrepMode, stepsOf } from "../model/stations";
 import { prisma } from "@polaris/db";
 import type { Actor } from "./audit";
 import { hospitalityT, type HospitalityTranslator } from "./i18n";
@@ -640,15 +640,22 @@ export async function printShift(
     return send(venue.printers, till, document, t, again ? `z:${input.shiftId}:${randomUUID()}` : `z:${input.shiftId}`);
 }
 
-/** What a firing printed, per station; empty when no station that got lines has a printer. */
-export type KitchenPrint = Record<string, PrintOutcome>;
+/**
+ * How one station's order came out. `unset`: the station only prints (no
+ * kitchen screen) and has no printer chosen, so nobody there has the order.
+ */
+export type KitchenOutcome = PrintOutcome | "unset";
+
+/** What a firing printed, per station; empty when no station that got lines has a printer and none only prints. */
+export type KitchenPrint = Record<string, KitchenOutcome>;
 
 /**
  * The lines just fired, one order per station on that station's printer. The
  * key is the station and the fired lines, so a retried send prints nothing
- * more; a station with no printer chosen prints nothing (its screen shows it).
- * `again` prints a fresh copy (the waiter's "Print again"), only for the
- * stations in `only` when given.
+ * more. A station with no printer chosen prints nothing: its screen shows the
+ * order, or, at a station that only prints, it answers `unset` so the waiter
+ * is told the paper never came out. `again` prints a fresh copy (the waiter's
+ * "Print again"), only for the stations in `only` when given.
  */
 export async function printKitchen(orderId: string, lineIds: readonly string[], actor: Actor, again = false, only?: readonly string[]): Promise<KitchenPrint> {
     if (lineIds.length === 0) return {};
@@ -662,8 +669,15 @@ export async function printKitchen(orderId: string, lineIds: readonly string[], 
         byStation.set(line.station, [...(byStation.get(line.station) ?? []), line]);
     }
     const outcomes: KitchenPrint = {};
+    if (byStation.size === 0) return outcomes;
+    const [own, steps] = await Promise.all([
+        loadStations(prisma, order.venueId),
+        prisma.hospitalityVenue.findUnique({ where: { id: order.venueId }, select: { prepStep: true, prepMode: true } })
+    ]);
+    const printOnly = (station: string) => stationPrepMode(station, own, stepsOf(steps).prepMode) === "print";
+    for (const station of byStation.keys()) if (!stations[station] && printOnly(station)) outcomes[station] = "unset";
     if (![...byStation.keys()].some((station) => stations[station])) return outcomes;
-    const [t, locale, own] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale(), loadStations(prisma, order.venueId)]);
+    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
     const words = ticketWords(t, readTenders(venue.tenders));
     for (const [station, lines] of byStation) {
         const printerId = stations[station];

@@ -9,6 +9,7 @@
 
 import * as selfOrder from "../lib/self-order";
 import { ownVenue } from "../lib/audit";
+import type { KitchenPrint } from "../lib/printing";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import {
     guestCallOnly,
@@ -48,12 +49,12 @@ export async function readGuestQueueAction(raw: unknown): Promise<Outcome<{ queu
 }
 
 /** A guest's round on the check and to the kitchen, as a waiter's Send. */
-export async function acceptGuestRoundAction(raw: unknown): Promise<Outcome<{ orderId: string; fired: number }>> {
+export async function acceptGuestRoundAction(raw: unknown): Promise<Outcome<{ orderId: string; fired: number; lineIds: string[]; printed: KitchenPrint | null }>> {
     const input = guestRoundOnly.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => {
         const done = await selfOrder.acceptGuestRound(input.data.roundId, user);
-        return { orderId: done.orderId, fired: done.fired.length };
+        return { orderId: done.orderId, fired: done.fired.length, lineIds: done.fired, printed: done.printed ?? null };
     }, "service");
 }
 

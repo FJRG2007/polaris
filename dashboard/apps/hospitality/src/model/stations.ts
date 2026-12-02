@@ -13,6 +13,14 @@
  *
  * Every venue keeps working as it did before stations were set up: a venue with
  * no station rows sends each line to its route's name, as lines always went.
+ *
+ * How a station prepares is the venue's preparation mode, which one station may
+ * override: "screen" (the order prints and waits on the kitchen screen until it
+ * is bumped), "print" (the order prints at the station and nothing more is
+ * tracked: the line is served as it is sent, no screen, no pass) or "none" (no
+ * kitchen at all: every line is served by whoever takes it, nothing printed).
+ * A venue row from before modes existed reads from its prepStep: on is
+ * "screen", off is "none".
  */
 
 /** A line with no station: served by whoever took it, never on a screen or a printer. */
@@ -26,6 +34,14 @@ export type StationKind = (typeof STATION_KINDS)[number];
 /** Routes a category or product picks from, before the venue's own stations. */
 export const BUILT_IN_ROUTES = ["kitchen", "bar", DIRECT_ROUTE] as const;
 
+/** How a venue's orders are prepared: tracked on a screen, printed only, or not at all. */
+export const PREP_MODES = ["screen", "print", "none"] as const;
+export type PrepMode = (typeof PREP_MODES)[number];
+
+/** What one station may choose instead of the venue's mode; empty follows the venue. */
+export const STATION_PREP_MODES = ["", "screen", "print"] as const;
+export type StationPrepMode = (typeof STATION_PREP_MODES)[number];
+
 export interface Station {
     readonly id: string;
     readonly key: string;
@@ -35,6 +51,8 @@ export interface Station {
     /** Empty: every room. */
     readonly roomIds: readonly string[];
     readonly position: number;
+    /** Empty: the venue's mode. Missing on a row read before stations had one. */
+    readonly prepMode?: StationPrepMode;
 }
 
 /** A station a screen offers: its key and the name it is shown by. */
@@ -45,17 +63,52 @@ export interface StationChoice {
 }
 
 export interface ServiceSteps {
-    /** Orders go to the stations; off, every line is served by whoever takes it. */
+    /** Orders go to the stations; off, every line is served by whoever takes it. Always `prepMode !== "none"`. */
     readonly prep: boolean;
+    /** How the stations prepare them (see the top of this file). */
+    readonly prepMode: PrepMode;
     /** What a station finishes waits at the pass; off, the station's bump is served. */
     readonly pass: boolean;
     /** A paid table is left to clean before it takes guests again. */
     readonly cleaning: boolean;
 }
 
+type VenueSteps = { prepStep?: boolean | null; prepMode?: string | null; passStep?: boolean | null; freeAfterPaying?: boolean | null };
+
+/**
+ * The preparation mode a venue row has. prepStep off is "none" whatever the
+ * mode says, so a row written before modes existed (or by a server that only
+ * knew the switch) keeps exactly the behavior it had.
+ */
+export function prepModeOf(venue: Pick<VenueSteps, "prepStep" | "prepMode"> | null | undefined): PrepMode {
+    if (venue?.prepStep === false) return "none";
+    return venue?.prepMode === "print" ? "print" : "screen";
+}
+
 /** The steps a venue row has; a row from before steps existed reads as every step on. */
-export function stepsOf(venue: { prepStep?: boolean | null; passStep?: boolean | null; freeAfterPaying?: boolean | null } | null | undefined): ServiceSteps {
-    return { prep: venue?.prepStep !== false, pass: venue?.passStep !== false, cleaning: venue?.freeAfterPaying !== true };
+export function stepsOf(venue: VenueSteps | null | undefined): ServiceSteps {
+    const prepMode = prepModeOf(venue);
+    return { prep: prepMode !== "none", prepMode, pass: venue?.passStep !== false, cleaning: venue?.freeAfterPaying !== true };
+}
+
+/** The columns a venue row stores for a mode: prepStep stays the switch older readers know. */
+export function prepColumns(mode: PrepMode): { prepStep: boolean; prepMode: PrepMode } {
+    return { prepStep: mode !== "none", prepMode: mode };
+}
+
+export function readStationPrepMode(raw: string | null | undefined): StationPrepMode {
+    return raw === "screen" || raw === "print" ? raw : "";
+}
+
+/**
+ * How the station a line went to prepares it: its own choice, else the
+ * venue's. A key with no station row (a venue never set up) follows the venue.
+ * "none" only when the venue has no preparation, and then no line reaches a
+ * station anyway.
+ */
+export function stationPrepMode(key: string, stations: readonly Pick<Station, "key" | "prepMode">[], venueMode: PrepMode): PrepMode {
+    if (venueMode === "none" || key === DIRECT) return "none";
+    return stations.find((s) => s.key === key)?.prepMode || venueMode;
 }
 
 export function readKind(raw: string): StationKind {
@@ -132,7 +185,11 @@ export function startingStations(usedRoutes: ReadonlyArray<string | null>): Arra
     ];
 }
 
-/** A line status at the moment it is fired: a direct line is served there and then. */
-export function firedStatus(station: string): "sent" | "served" {
-    return station === DIRECT ? "served" : "sent";
+/**
+ * A line status at the moment it is fired: a direct line is served there and
+ * then, and so is one whose station only prints (the paper is the whole step:
+ * nobody bumps it on a screen or takes it from a pass).
+ */
+export function firedStatus(station: string, mode: PrepMode = "screen"): "sent" | "served" {
+    return station === DIRECT || mode !== "screen" ? "served" : "sent";
 }

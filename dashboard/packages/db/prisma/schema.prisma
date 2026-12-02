@@ -20949,6 +20949,10 @@ model HospitalityVenue {
     // finishes waits at the pass for a runner (false: the station's bump is served).
     prepStep          Boolean @default(true)
     passStep          Boolean @default(true)
+    // How the stations prepare (model/stations): screen (tracked on the kitchen screen),
+    // print (the ticket prints, nothing is tracked) or none (prepStep off). prepStep
+    // stays the switch: off always reads as none.
+    prepMode          String  @default("screen")
     // The venue's reasons to void and to comp; empty shows the built-in ones.
     voidReasons       String[] @default([])
     compReasons       String[] @default([])
@@ -21175,6 +21179,8 @@ model HospitalityStation {
     // The printer layer's id of its ticket printer, if any.
     printerId String?
     position  Float    @default(0)
+    // Empty: the venue's prepMode; screen or print for this station only.
+    prepMode  String   @default("")
     createdAt DateTime @default(now())
 
     @@unique([venueId, key])

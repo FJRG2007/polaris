@@ -8,7 +8,7 @@
 import * as stations from "../lib/stations";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import type { ServiceSteps } from "../model/stations";
-import { removeStationInput, stationInput, stationsRead, stepInput } from "../model/station-schemas";
+import { prepModeInput, removeStationInput, stationInput, stationsRead, stepInput } from "../model/station-schemas";
 
 export async function readStationsAction(raw: unknown): Promise<Outcome<stations.StationsView>> {
     const input = stationsRead.safeParse(raw);
@@ -32,4 +32,10 @@ export async function setStepAction(raw: unknown): Promise<Outcome<{ steps: Serv
     const input = stepInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => ({ steps: await stations.setStep(input.data, user) }));
+}
+
+export async function setPrepModeAction(raw: unknown): Promise<Outcome<{ steps: ServiceSteps }>> {
+    const input = prepModeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ steps: await stations.setPrepMode(input.data, user) }));
 }
