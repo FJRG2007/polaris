@@ -14,6 +14,17 @@ import { cookies, headers } from "next/headers";
 import type { NextResponse } from "next/server";
 import * as wire from "@polaris/core/host-cookies";
 
+/** `POLARIS_SECURE_COOKIES`. Only a naming preference for plain HTTP: an
+ *  environment that does not load (a test, a script) gets the bare names, and a
+ *  running server has already refused to start on one. */
+function secureFallback(): boolean {
+    try {
+        return loadEnv().POLARIS_SECURE_COOKIES;
+    } catch {
+        return false;
+    }
+}
+
 /** Headers as both Next.js's read-only ones and a `Headers` can be read. */
 type HeaderReader = { get(name: string): string | null } & Iterable<[string, string]>;
 
@@ -22,18 +33,18 @@ export function transportOf(request: {
     headers: HeaderReader;
     url?: string;
 }): wire.CookieTransport {
-    return wire.cookieTransport(request.headers, loadEnv().POLARIS_SECURE_COOKIES, request.url);
+    return wire.cookieTransport(request.headers, secureFallback(), request.url);
 }
 
 /** The headers with the Cookie header translated to stems, for an API route
- *  that reads a Polaris cookie or hands its headers to auth. A copy, always. */
-export function stemmedHeaders(source: HeaderReader): Headers {
-    const copy = new Headers(Array.from(source));
+ *  that reads a Polaris cookie or hands its headers to auth. A copy when there
+ *  was anything to translate; the same headers, untouched, when there was not. */
+export function stemmedHeaders<H extends HeaderReader>(source: H): H | Headers {
     const read = wire.readWireCookies(source.get("cookie"));
-    if (read.changed) {
-        if (read.header) copy.set("cookie", read.header);
-        else copy.delete("cookie");
-    }
+    if (!read.changed) return source;
+    const copy = new Headers(Array.from(source));
+    if (read.header) copy.set("cookie", read.header);
+    else copy.delete("cookie");
     return copy;
 }
 
@@ -58,7 +69,7 @@ export async function clearOwnedCookie(name: string): Promise<void> {
 /** The transport of a page at `origin`, for a flow that has already moved the
  *  browser onto it: what the browser sees, whatever the proxy reported. */
 export function transportAt(origin: string): wire.CookieTransport {
-    return { https: origin.startsWith("https:"), secureFallback: loadEnv().POLARIS_SECURE_COOKIES };
+    return { https: origin.startsWith("https:"), secureFallback: secureFallback() };
 }
 
 /** Set a cookie on a route handler's response. */

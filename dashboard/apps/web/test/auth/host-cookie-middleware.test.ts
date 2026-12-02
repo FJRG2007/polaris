@@ -24,13 +24,9 @@ describe("middleware cookies", () => {
     });
 
     it("leaves a header with nothing to translate as it was", () => {
-        const response = middleware(
-            new NextRequest("http://polaris.local/home", {
-                headers: { cookie: "polaris.session_token=a; theme=dark" }
-            })
+        expect(forwardedCookie("polaris.session_token=a; theme=dark")).toBe(
+            "polaris.session_token=a; theme=dark"
         );
-        const overridden = response.headers.get("x-middleware-override-headers") ?? "";
-        expect(overridden.split(",")).not.toContain("cookie");
     });
 
     it("is not run for the API", () => {
