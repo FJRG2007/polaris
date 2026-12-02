@@ -29,6 +29,8 @@ import { dropSnapshots } from "@/lib/snapshot-cache";
 import { PlainNames } from "@/components/person-name";
 import { usePathname, useRouter } from "next/navigation";
 import type { SearchHit } from "@/lib/search/lookup-service";
+import { FileDetailPanel } from "@/components/search-file-details";
+import { fileDownloadUrl, fileOpenUrl, fileShareHref, fileToHit, type FileHit } from "@/lib/search/file-hits";
 import { sealedChatActive } from "@/lib/chat/e2ee/sealed-chat";
 import { commandSuggestions, detectCommand } from "@/lib/search/parse";
 import {
@@ -175,7 +177,7 @@ function HostPalette({ open, onOpenChange, title, ...panel }: SearchPaletteProps
  *  spent searching would otherwise keep every distinct query it ever ran, and
  *  a sign-out without a reload would leave one account's names in the next
  *  account's memory. */
-const lookupCache = new Map<string, { at: number; hits: SearchHit[] }>();
+const lookupCache = new Map<string, { at: number; hits: SearchHit[]; next?: number | null }>();
 
 /** This device's sealed messages for one lookup, with the module that merges them in. */
 interface SealedLookup {
@@ -184,13 +186,13 @@ interface SealedLookup {
 }
 const MAX_LOOKUP_CACHE = 40;
 
-function rememberLookup(key: string, hits: SearchHit[]): void {
+function rememberLookup(key: string, hits: SearchHit[], next?: number | null): void {
     // Insertion order, so the first key is the one held longest.
     if (lookupCache.size >= MAX_LOOKUP_CACHE) {
         const oldest = lookupCache.keys().next().value;
         if (oldest !== undefined) lookupCache.delete(oldest);
     }
-    lookupCache.set(key, { at: Date.now(), hits });
+    lookupCache.set(key, { at: Date.now(), hits, next });
 }
 
 /** One line of the panel. Everything the arrow keys move through is one of these. */
@@ -210,10 +212,15 @@ type Row =
 const EMOJI_COMMAND_WORDS = "emoji emojis symbols emoticon smiley unicode character símbolos emoticono carácter";
 
 /** What Ctrl+K offers on a row (Raycast's action panel): open it, then the rest. */
-export type RowAction = "open" | "openNewTab" | "copyLink" | "copyName";
+export type RowAction = "open" | "openNewTab" | "copyLink" | "copyName" | "openInDrive" | "download" | "share";
 
 /** A page, an app or a record has actions; a host's window cannot open a tab, so it is not offered there. */
 function rowActionsOf(row: Row, hosted: boolean): RowAction[] {
+    if (row.kind === "hit" && row.hit.file) {
+        // A folder opens in Drive; a file opens on its own, then everything else.
+        if (row.hit.file.kind === "dir") return ["openInDrive", "copyLink", "share"];
+        return hosted ? ["openInDrive", "copyLink", "share"] : ["open", "openInDrive", "copyLink", "download", "share"];
+    }
     const named = row.kind === "entry" || row.kind === "hit" || (row.kind === "recent" && Boolean(row.entry.href));
     if (!named) return [];
     return hosted ? ["open", "copyLink", "copyName"] : ["open", "openNewTab", "copyLink", "copyName"];
@@ -304,6 +311,9 @@ export function CommandPalette({
     const [resources, setResources] = useState<SearchResource[]>(indexCache?.resources ?? []);
     const [loading, setLoading] = useState(false);
     const [hits, setHits] = useState<SearchHit[]>([]);
+    /** The Files command's next page, or null when the last one is in. */
+    const [fileNext, setFileNext] = useState<number | null>(null);
+    const [fileMore, setFileMore] = useState(false);
     const [searching, setSearching] = useState(false);
     /** The chat lock code's length when the reader hid the "Locked chats" entry
      *  (the list then opens by typing the code here); null when they did not,
@@ -747,10 +757,21 @@ export function CommandPalette({
             setSearching(false);
             return;
         }
+        const files = scope.id === "files";
+        if (files && !term) {
+            // Every drive walked for nothing typed is a lot of work to list
+            // everything; the field asks for a name instead.
+            setHits([]);
+            setFileNext(null);
+            setFailure(null);
+            setSearching(false);
+            return;
+        }
         const key = `${scope.id}:${term.toLowerCase()}`;
         const cached = lookupCache.get(key);
         if (cached && Date.now() - cached.at < LOOKUP_TTL_MS) {
             setHits(cached.hits);
+            setFileNext(cached.next ?? null);
             setFailure(null);
             setSearching(false);
             return;
@@ -773,19 +794,28 @@ export function CommandPalette({
                               return null;
                           })
                         : Promise.resolve(null);
-                void fetch(`/api/search/lookup?scope=${scope.id}&q=${encodeURIComponent(term)}`, {
+                const address = files
+                    ? `/api/search/files?q=${encodeURIComponent(term)}`
+                    : `/api/search/lookup?scope=${scope.id}&q=${encodeURIComponent(term)}`;
+                void fetch(address, {
                     cache: "no-store",
                     signal: controller.signal
                 })
                     .then(async (response) => {
-                        const body: { hits?: SearchHit[]; error?: string } = await response.json();
+                        const body: { hits?: (SearchHit | FileHit)[]; next?: number | null; error?: string } =
+                            await response.json();
                         if (!response.ok)
                             throw new Error(body.error ?? "That search could not be run");
                         const extra = await sealed;
-                        const found = extra ? extra.lookup.withSealedHits(scope.id, body.hits ?? [], extra.hits) : (body.hits ?? []);
+                        const page = files
+                            ? (body.hits as FileHit[] | undefined ?? []).map(fileToHit)
+                            : ((body.hits ?? []) as SearchHit[]);
+                        const found = extra ? extra.lookup.withSealedHits(scope.id, page, extra.hits) : page;
                         if (controller.signal.aborted) return;
-                        rememberLookup(key, found);
+                        const next = files ? (body.next ?? null) : null;
+                        rememberLookup(key, found, next);
                         setHits(found);
+                        setFileNext(next);
                         setFailure(null);
                     })
                     .catch((caught: unknown) => {
@@ -814,6 +844,31 @@ export function CommandPalette({
             setSearching(false);
         };
     }, [open, scope, trimmed, codeShaped]);
+
+    /** The Files command's next page, appended under what is already listed. */
+    const loadMoreFiles = useCallback(() => {
+        if (scope?.id !== "files" || fileNext === null || fileMore || searching) return;
+        const term = trimmed;
+        const key = `files:${term.toLowerCase()}`;
+        setFileMore(true);
+        fetch(`/api/search/files?q=${encodeURIComponent(term)}&cursor=${fileNext}`, { cache: "no-store" })
+            .then(async (response) => {
+                const body: { hits?: FileHit[]; next?: number | null } = await response.json();
+                if (!response.ok) throw new Error("page failed");
+                setHits((current) => {
+                    const seen = new Set(current.map((hit) => hit.id));
+                    const merged = [...current, ...(body.hits ?? []).map(fileToHit).filter((hit) => !seen.has(hit.id))];
+                    rememberLookup(key, merged, body.next ?? null);
+                    return merged;
+                });
+                setFileNext(body.next ?? null);
+            })
+            .catch((caught: unknown) => {
+                console.error(caught);
+                setFileNext(null);
+            })
+            .finally(() => setFileMore(false));
+    }, [scope, fileNext, fileMore, searching, trimmed]);
 
     // Keyed on the joined ids: the array is rebuilt on every render of the layout
     // above, so identity alone would rebuild the index for nothing.
@@ -1278,6 +1333,16 @@ export function CommandPalette({
             return;
         }
 
+        if (row.kind === "hit" && row.hit.file && row.hit.file.kind === "file" && !host) {
+            // A file opens on its own, the way the browser shows it; a folder
+            // falls through to Drive at that folder.
+            openedRef.current = true;
+            remember({ kind: "result", scope: "files", term: trimmed, label: row.hit.label, href: row.hit.href });
+            window.open(fileOpenUrl(row.hit.file), "_blank", "noopener");
+            setOpen(false);
+            return;
+        }
+
         if (row.kind === "recent" && !row.entry.href) {
             // A remembered query is put back in the field and run again.
             setScope(row.entry.scope ? searchScope(row.entry.scope) : null);
@@ -1315,6 +1380,23 @@ export function CommandPalette({
     }
 
     const activeRow = rows[active];
+    /** The Drive file the keys are on, for the detail panel beside the list. */
+    const activeFile = activeRow?.kind === "hit" ? (activeRow.hit.file ?? null) : null;
+
+    // The next page of files once the keys come near the end of the list, or
+    // the list is scrolled there.
+    useEffect(() => {
+        if (scope?.id === "files" && fileNext !== null && rows.length > 0 && active >= rows.length - 4) loadMoreFiles();
+    }, [scope, fileNext, rows.length, active, loadMoreFiles]);
+    useEffect(() => {
+        const list = listRef.current;
+        if (!list || scope?.id !== "files") return;
+        const onScroll = () => {
+            if (list.scrollTop + list.clientHeight >= list.scrollHeight - 48) loadMoreFiles();
+        };
+        list.addEventListener("scroll", onScroll, { passive: true });
+        return () => list.removeEventListener("scroll", onScroll);
+    }, [scope, loadMoreFiles]);
     /** The host row the keys are on, when it has actions the host can do. */
     const actionable =
         host?.act && hostVersion !== null && activeRow?.kind === "host" && activeRow.row.actions?.length ? activeRow.row : null;
@@ -1442,6 +1524,31 @@ export function CommandPalette({
         const target = rowTarget(row);
         if (action === "open") return go(row);
         if (!target) return;
+        const file = row.kind === "hit" ? row.hit.file : undefined;
+        if (action === "openInDrive") {
+            openedRef.current = true;
+            navigate(target.href);
+            setOpen(false);
+            return;
+        }
+        if (action === "download" && file) {
+            const anchor = document.createElement("a");
+            anchor.href = fileDownloadUrl(file);
+            anchor.download = file.name;
+            anchor.rel = "noopener";
+            document.body.append(anchor);
+            anchor.click();
+            anchor.remove();
+            return;
+        }
+        if (action === "share" && file) {
+            // Drive's own Share dialog, opened on the item in its folder: one
+            // dialog at a time, and the one people already know.
+            openedRef.current = true;
+            navigate(fileShareHref(file));
+            setOpen(false);
+            return;
+        }
         if (action === "openNewTab") {
             openedRef.current = true;
             window.open(target.href, "_blank", "noopener");
@@ -1588,6 +1695,19 @@ export function CommandPalette({
                 listId="polaris-search-results"
                 listLabel={emoji.active ? t("search.emoji.title") : quick.active ? t("search.quickAi.label") : t("search.results")}
                 listRef={listRef}
+                aside={
+                    // Raycast's list with detail: the selected file beside the list.
+                    scope?.id === "files" && !quick.active ? (
+                        (() => {
+                            const shown = rowPanel?.row.kind === "hit" ? (rowPanel.row.hit.file ?? null) : activeFile;
+                            return shown ? (
+                                <FileDetailPanel file={shown} />
+                            ) : (
+                                <p className="p-3 text-xs text-muted-foreground">{t("search.files.noSelection")}</p>
+                            );
+                        })()
+                    ) : undefined
+                }
                 lead={
                     emoji.active ? (
                         <button
@@ -1827,7 +1947,9 @@ export function CommandPalette({
                         <SearchSkeleton />
                     ) : rows.length === 0 ? (
                         <SearchMessage>
-                            {scope
+                            {scope?.id === "files" && !trimmed
+                                ? t("search.files.typeName")
+                                : scope
                                 ? trimmed
                                     ? t("search.noScopeMatch", {
                                           scope: scopeWords(t, scope.id).label.toLowerCase(),

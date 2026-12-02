@@ -304,6 +304,10 @@
             "records": {
                 "label": "Records",
                 "placeholder": "Search companies, people and opportunities"
+            },
+            "files": {
+                "label": "Files",
+                "placeholder": "Search files in Drive"
             }
         },
         "hits": {
@@ -330,7 +334,10 @@
             "copyLink": "Copy the Link",
             "copyName": "Copy the Name",
             "copied": "Copied to clipboard",
-            "copyFailed": "Could not copy to the clipboard"
+            "copyFailed": "Could not copy to the clipboard",
+            "openInDrive": "Open in Drive",
+            "download": "Download",
+            "share": "Share the File"
         },
         "calculator": "Calculator",
         "host": {
@@ -499,6 +506,39 @@
             "database": "Managed Database",
             "server": "Server",
             "runner": "Runner"
+        },
+        "files": {
+            "typeName": "Type a file name, *.pdf or a path",
+            "noSelection": "Select a file to see its details",
+            "details": "Details of {name}",
+            "preview": "Preview of {name}",
+            "detailsFailed": "The file's details could not be read",
+            "kind": "Kind",
+            "size": "Size",
+            "location": "Where",
+            "created": "Created",
+            "modified": "Modified",
+            "duration": "Length",
+            "dimensions": "Dimensions",
+            "pixels": "{width} x {height} px",
+            "camera": "Camera",
+            "lens": "Lens",
+            "taken": "Taken",
+            "exposure": "Exposure",
+            "position": "Location",
+            "positionHidden": "Hidden",
+            "kinds": {
+                "folder": "Folder",
+                "file": "File",
+                "images": "Image",
+                "audio": "Audio",
+                "video": "Video",
+                "documents": "Document",
+                "spreadsheets": "Spreadsheet",
+                "presentations": "Presentation",
+                "text": "Text",
+                "archives": "Archive"
+            }
         }
     },
     "editor": {

@@ -304,6 +304,10 @@
             "records": {
                 "label": "Registros",
                 "placeholder": "Busca empresas, personas y oportunidades"
+            },
+            "files": {
+                "label": "Archivos",
+                "placeholder": "Buscar archivos en Drive"
             }
         },
         "hits": {
@@ -330,7 +334,10 @@
             "copyLink": "Copiar enlace",
             "copyName": "Copiar nombre",
             "copied": "Copiado al portapapeles",
-            "copyFailed": "No se pudo copiar"
+            "copyFailed": "No se pudo copiar",
+            "openInDrive": "Abrir en Drive",
+            "download": "Descargar",
+            "share": "Compartir"
         },
         "calculator": "Calculadora",
         "host": {
@@ -499,6 +506,39 @@
             "database": "Base de datos",
             "server": "Servidor",
             "runner": "Runner"
+        },
+        "files": {
+            "typeName": "Escribe un nombre, *.pdf o una ruta",
+            "noSelection": "Elige un archivo para ver sus datos",
+            "details": "Datos de {name}",
+            "preview": "Vista de {name}",
+            "detailsFailed": "No se pudieron leer los datos",
+            "kind": "Tipo",
+            "size": "Tamaño",
+            "location": "Dónde",
+            "created": "Creado",
+            "modified": "Cambiado",
+            "duration": "Duración",
+            "dimensions": "Medidas",
+            "pixels": "{width} x {height} px",
+            "camera": "Cámara",
+            "lens": "Lente",
+            "taken": "Hecha",
+            "exposure": "Exposición",
+            "position": "Lugar",
+            "positionHidden": "Oculto",
+            "kinds": {
+                "folder": "Carpeta",
+                "file": "Archivo",
+                "images": "Imagen",
+                "audio": "Audio",
+                "video": "Vídeo",
+                "documents": "Documento",
+                "spreadsheets": "Hoja",
+                "presentations": "Presentación",
+                "text": "Texto",
+                "archives": "Comprimido"
+            }
         }
     },
     "editor": {

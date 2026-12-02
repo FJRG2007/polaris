@@ -23,6 +23,9 @@ import type { KeyboardEvent, MouseEvent, ReactNode, Ref } from "react";
 /** The palette's box on top of a dialog's: wider, edge to edge inside, and the whole screen on a phone. */
 export const SEARCH_BOX = "max-w-xl overflow-hidden p-0 max-sm:flex max-sm:flex-col";
 
+/** The box with a detail panel beside the list (Raycast's list with detail). */
+export const SEARCH_BOX_WIDE = "sm:max-w-3xl";
+
 /** The phone's close, which has no Escape key and no corner X. */
 export const SEARCH_CLOSE =
     "-me-1 flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground sm:hidden";
@@ -54,6 +57,9 @@ export interface SearchPanelProps {
     footer?: ReactNode;
     /** The phone's close button, after everything in the field's row. */
     closeButton?: ReactNode;
+    /** Beside the list: the selected row's details. Hidden on a phone, where
+     *  there is no room beside anything. */
+    aside?: ReactNode;
     children: ReactNode;
 }
 
@@ -76,6 +82,7 @@ export function SearchPanel({
     toolbar,
     footer,
     closeButton,
+    aside,
     children
 }: SearchPanelProps) {
     return (
@@ -115,14 +122,24 @@ export function SearchPanel({
                 {closeButton}
             </div>
             {toolbar}
-            <div
-                ref={listRef}
-                id={listId}
-                role="listbox"
-                aria-label={listLabel}
-                className="max-h-[min(60vh,26rem)] overflow-y-auto overscroll-contain p-2 max-sm:max-h-none max-sm:min-h-0 max-sm:flex-1"
-            >
-                {children}
+            <div className={cn(aside ? "flex min-h-0 max-sm:flex-1" : "contents")}>
+                <div
+                    ref={listRef}
+                    id={listId}
+                    role="listbox"
+                    aria-label={listLabel}
+                    className={cn(
+                        "max-h-[min(60vh,26rem)] overflow-y-auto overscroll-contain p-2 max-sm:max-h-none max-sm:min-h-0 max-sm:flex-1",
+                        aside && "min-w-0 flex-1 sm:basis-[45%]"
+                    )}
+                >
+                    {children}
+                </div>
+                {aside ? (
+                    <div className="hidden max-h-[min(60vh,26rem)] min-w-0 flex-1 border-s border-border sm:flex sm:basis-[55%] sm:flex-col">
+                        {aside}
+                    </div>
+                ) : null}
             </div>
             {footer ? (
                 <div className="flex items-center justify-between gap-3 border-t border-border px-3 py-2 text-xs text-muted-foreground">
@@ -161,7 +178,7 @@ export function SearchSheet({
                 role="dialog"
                 aria-modal="true"
                 aria-label={title}
-                className={cn(DIALOG_SURFACE, SEARCH_BOX, PHONE_CLASSES.full)}
+                className={cn(DIALOG_SURFACE, SEARCH_BOX, panel.aside ? SEARCH_BOX_WIDE : null, PHONE_CLASSES.full)}
             >
                 <SearchPanel
                     {...panel}
