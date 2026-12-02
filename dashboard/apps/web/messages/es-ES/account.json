@@ -499,6 +499,15 @@
                     "summary": "Quién es esta clave",
                     "description": "No necesita permisos. Sirve para comprobar que una clave funciona."
                 },
+                "getMeAvatar": {
+                    "summary": "La foto de la cuenta de esta clave",
+                    "description": "No necesita permisos. Responde con la imagen; `Accept: image/png` la da en PNG. Respeta `If-None-Match`.",
+                    "responses": {
+                        "200": "La foto, como imagen",
+                        "204": "Sin foto; dibuja las iniciales",
+                        "304": "Sin cambios"
+                    }
+                },
                 "deleteCliSession": {
                     "summary": "Cerrar sesión CLI",
                     "description": "Solo una clave emitida por `plr login` puede cerrarse a sí misma; cualquier otra recibe un 409.",

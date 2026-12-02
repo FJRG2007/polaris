@@ -1,4 +1,6 @@
+use super::profile::Profile;
 use super::*;
+use crate::polaris_hosts::Host;
 
 #[test]
 fn an_address_reduces_to_its_origin() {

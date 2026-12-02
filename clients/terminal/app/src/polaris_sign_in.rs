@@ -14,7 +14,7 @@ mod desktop;
 mod device_identity;
 mod profile;
 
-pub use profile::{HostStatus, Profile};
+pub use profile::HostStatus;
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use ptermui_extras::secure_storage::AppContextExt as _;
 
 use crate::polaris_account::{self, PolarisAccount};
-use crate::polaris_hosts::{self, Host, Hosts};
+use crate::polaris_hosts::{self, Hosts};
 use crate::settings::PolarisControlSettings;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
