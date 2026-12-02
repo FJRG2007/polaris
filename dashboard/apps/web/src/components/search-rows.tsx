@@ -19,7 +19,7 @@ import { Avatar } from "@/components/avatar";
 import type { LucideIcon } from "lucide-react";
 import type { ClockCommand, RecentSearch } from "@polaris/core";
 import { LAUNCHER_COMMANDS, typedUrl } from "@polaris/core";
-import { AlarmClock, AppWindow, Calculator, Clipboard, Clock, Copy, CornerDownLeft, Gamepad2, Globe, Link, Power, Sparkles, Timer, Watch, X } from "lucide-react";
+import { AlarmClock, AppWindow, Calculator, Clipboard, Clock, CornerDownLeft, Gamepad2, Globe, Link, Power, Timer, Watch, X } from "lucide-react";
 import type { HostRow, HostRowAction, HostRowKind } from "@/lib/search/search-host";
 import type { CommandEntry } from "@/lib/search/entries";
 import type { SearchHit } from "@/lib/search/lookup-service";
@@ -152,56 +152,6 @@ export function clockCommandText(
     return command.label
         ? t("search.clock.labelled", { action: said, label: command.label })
         : said;
-}
-
-/** The answer to a sum typed into the field; choosing it puts the answer in the
- *  field, and its own button copies it. */
-export function CalculationRow({
-    expression,
-    answer,
-    label,
-    copyLabel,
-    copyTitle,
-    onCopy,
-    ...row
-}: RowProps & {
-    expression: string;
-    answer: string;
-    label: string;
-    copyLabel: string;
-    copyTitle: string;
-    onCopy: () => void;
-}) {
-    return (
-        <Row {...row} label={label} keepFocus>
-            <Calculator className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold tabular-nums" title={answer}>
-                    = {answer}
-                </span>
-                <span className="block truncate text-xs text-muted-foreground" title={expression}>
-                    {expression}
-                </span>
-            </span>
-            <button
-                type="button"
-                title={copyTitle}
-                aria-label={copyLabel}
-                onClick={(event) => {
-                    // The row's own action is to use the answer, not this.
-                    event.stopPropagation();
-                    onCopy();
-                }}
-                className="-my-2 flex size-10 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
-            >
-                <Copy className="size-4" aria-hidden="true" />
-            </button>
-            <CornerDownLeft
-                className="size-3.5 shrink-0 text-muted-foreground"
-                aria-hidden="true"
-            />
-        </Row>
-    );
 }
 
 /** A typed "timer 10m", "alarm 7:30" or "stopwatch", ready to run. */
@@ -401,21 +351,6 @@ export function HostResultRow({ row, query, ...props }: RowProps & { row: HostRo
     return (
         <Row {...props} label={label}>
             <SearchItem icon={icon} label={label} context={context} />
-        </Row>
-    );
-}
-
-/** "Ask Polar": the question answered in the panel itself (Quick AI, `quick-ai.tsx`), Tab or Enter. */
-export function AskRow({ question, ...props }: RowProps & { question: string }) {
-    const t = useTranslations("components");
-    const label = t("search.quickAi.row", { query: question.slice(0, 120) });
-    return (
-        <Row {...props} label={label} keepFocus>
-            <SearchItem
-                icon={<AppLogo appId="polar" size={18} fallback={<Sparkles className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />} />}
-                label={label}
-                context={t("search.quickAi.rowHint")}
-            />
         </Row>
     );
 }

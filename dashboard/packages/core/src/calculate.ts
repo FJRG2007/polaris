@@ -63,6 +63,16 @@ export interface Calculation {
     readonly ratesDate?: string;
     /** Written as a fraction, numerator over denominator: [7, 4] is "7/4". */
     readonly fraction?: readonly [number, number];
+    /** What a conversion started from: "100 usd in gbp" is 100 in USD, "5 km
+     *  in mi" is 5 in km. Only a conversion carries it. */
+    readonly source?: CalculationSource;
+}
+
+/** The amount a conversion converted, in what it was measured in. */
+export interface CalculationSource {
+    readonly value: number;
+    readonly currency: string | null;
+    readonly unit?: string;
 }
 
 /** What a question is answered with, besides what is typed. */
@@ -733,6 +743,7 @@ type Answer = {
     readonly asPercent?: boolean;
     readonly base?: number;
     readonly fraction?: readonly [number, number];
+    readonly source?: Part;
 };
 
 /** "nearest hundredth", "nearest whole number": the step a rounding phrase rounds to. */
@@ -942,7 +953,7 @@ function answerOf(tokens: readonly Token[], context: CalculatorContext): Answer 
             throw error;
         }
         const ratesDate = evaluator.ratesDate ?? worked.ratesDate;
-        return { part: { ...converted, base: undefined }, ...(ratesDate ? { ratesDate } : {}) };
+        return { part: { ...converted, base: undefined }, source: worked.part, ...(ratesDate ? { ratesDate } : {}) };
     }
 
     const worked = run(tokens);
@@ -1013,7 +1024,7 @@ export function calculation(input: string, context: CalculatorContext = {}): Cal
         const { part } = answer;
         if (!Number.isFinite(part.value)) return null;
         const value = tidy(part.value);
-        const extra = answer.ratesDate ? { ratesDate: answer.ratesDate } : {};
+        const extra = { ...(answer.ratesDate ? { ratesDate: answer.ratesDate } : {}), ...sourceOf(answer.source) };
         if (answer.fraction) return { value, currency: null, fraction: answer.fraction };
         if (answer.asPercent) return { value, currency: null, unit: "%" };
         const base = answer.base ?? part.base;
@@ -1022,12 +1033,20 @@ export function calculation(input: string, context: CalculatorContext = {}): Cal
         }
         if (part.measure === null) return { value, currency: null, ...extra };
         if ("money" in part.measure) return { value, currency: part.measure.money, ...extra };
-        return { value, currency: null, unit: part.measure.unit.id };
+        return { value, currency: null, unit: part.measure.unit.id, ...extra };
     } catch (error) {
         if (error instanceof RateMissing && error.asked) return { value: 0, currency: error.to, unavailable: "rates", from: error.from };
         if (error instanceof NotArithmetic || error instanceof RateMissing) return null;
         throw error;
     }
+}
+
+/** A conversion's starting amount, as `Calculation.source`, when it was measured in something. */
+function sourceOf(part: Part | undefined): { source?: CalculationSource } {
+    if (!part || part.measure === null || !Number.isFinite(part.value)) return {};
+    const value = tidy(part.value);
+    if ("money" in part.measure) return { source: { value, currency: part.measure.money } };
+    return { source: { value, currency: null, unit: part.measure.unit.id } };
 }
 
 /** Floating point noise off the end: 0.1 + 0.2 is 0.3. */
@@ -1167,3 +1186,4 @@ export function calculationCopy(result: Calculation, locale?: string): string {
 export type { CurrencyRates } from "./calculator-rates.js";
 export type { FeedFetch, RateSource } from "./calculator-rates.js";
 export { parseCurrencyRates, parseRateFeed, RATE_FEED_URL, RATES_FRESH_MS, rateSource } from "./calculator-rates.js";
+export { unitById } from "./calculator-units.js";
