@@ -109,6 +109,12 @@ describe("Polar Code end to end", () => {
                 "Say hello back."
             ].join("\n");
             sessionId = await s.startSession(prompt);
+            // The page opens once the session's container is up and has asked
+            // the model: starting it adds a container network on this same
+            // host, and Chrome aborts a navigation under a network change
+            // (net::ERR_NETWORK_CHANGED) - a CI artifact, as a person's browser
+            // is not on the container host.
+            await s.stubReceived("E2E-START", BOOT_MS);
             await page.goto(`/polar?session=${sessionId}`);
             await shot("started");
             await acknowledged("E2E-START", BOOT_MS);

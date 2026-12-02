@@ -234,3 +234,4 @@ Security findings are not kept here; they live in
 | BUG-0242 | The extension saved a cut-short password with no username, then offered to save it again | Browser extension | Fixed | dashboard/apps/extension/src/entrypoints/autofill.ts, dashboard/apps/extension/src/entrypoints/background.ts, dashboard/apps/extension/src/lib/capture.ts, dashboard/apps/extension/src/lib/page-scan.ts, dashboard/packages/core/src/vault-uris.ts | 2026-12-01 |
 | BUG-0250 | A Code session opened on a second tab never sent its message | Polar Code | Fixed, watching | dashboard/apps/web/src/components/polar/session-watch.ts, dashboard/apps/web/src/lib/shared-stream.ts | 2026-11-30 |
 | BUG-0147 | `plr run` printed its result and then never exited | CLI | Fixed, watching | dashboard/packages/sdk/src/sse.ts | 2026-11-30 |
+| BUG-0254 | `plr run` reported success with an empty result, before the agent's answer | CLI | Fixed, watching | dashboard/packages/cli/src/commands/run.ts | 2026-12-02 |
