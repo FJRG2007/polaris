@@ -61,8 +61,6 @@
         }
     },
     "uninstall": {
-        "games": "{name} sale del selector y deja de hacer sus comprobaciones. Elimina antes tus servidores de juegos; desinstalar nunca borra mundos.",
-        "home": "{name} sale del selector, y sus contenedores de cámaras y reconocimiento se detienen. Tus lugares, cámaras y grabaciones se conservan para cuando vuelvas a instalarla.",
         "other": "{name} sale del selector. Lo que creaste en ella se conserva para cuando vuelvas a instalarla.",
         "title": "¿Desinstalar {name}?",
         "confirm": "Desinstalar",
@@ -152,7 +150,8 @@
         "needsSettings": "Ajustes que rellenas: {fields}.",
         "needsOnce": "Una instalación sirve a todos en este Polaris.",
         "needsPermission": "Instalarla requiere permiso para gestionar apps.",
-        "settings": "Ajustes"
+        "settings": "Ajustes",
+        "settingsNeedUpdate": "La versión de esta app que se ejecuta aquí aún no tiene ajustes en esta página. Actualízala en Apps, más abajo, para verlos."
     },
     "templateDeploy": {
         "title": "Desplegar {name}",

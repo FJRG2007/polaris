@@ -34,9 +34,11 @@ export function draftPrice(
     product: { readonly id: string; readonly price: number },
     area: CheckArea | null,
     quantity: number,
-    modifiers: readonly PricedModifier[]
+    modifiers: readonly PricedModifier[],
+    /** The amount typed at the till for a product priced at sale. */
+    typed?: number
 ): { unitPrice: number; surcharge: number } {
-    const unitPrice = area?.prices[product.id] ?? product.price;
+    const unitPrice = typed ?? area?.prices[product.id] ?? product.price;
     return { unitPrice, surcharge: surchargeOf(unitWithModifiers({ unitPrice, modifiers }), quantity, area) };
 }
 

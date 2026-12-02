@@ -404,6 +404,41 @@
                 "contacts": "De amigos y colegas",
                 "none": "De nadie"
             }
+        },
+        "e2ee": {
+            "title": "Chat cifrado extremo a extremo",
+            "hint": "Pruébalo en algunos chats antes de que llegue a todos. El resto de chats sigue exactamente igual.",
+            "off": "No",
+            "pilot": "Probar en chats elegidos",
+            "pilotTitle": "¿Probar el chat cifrado de extremo a extremo?",
+            "pilotBody": "Todavía no cambia ningún chat. Abre un chat, luego sus detalles, y elige Cifrar este chat de extremo a extremo (prueba). Los dispositivos de cada persona se preparan para el cifrado la próxima vez que abran el chat.",
+            "pilotConfirm": "Empezar la prueba",
+            "offTitle": "¿Dejar de probar el chat cifrado de extremo a extremo?",
+            "offBody": "No se cifra ningún chat nuevo. Los chats ya cifrados siguen cifrados y funcionando, porque sus mensajes no tienen una copia sin cifrar a la que volver.",
+            "offConfirm": "Dejar de probar",
+            "heldNote": "En pausa. Los chats ya cifrados siguen funcionando; no se cifra nada nuevo.",
+            "fixedOn": "Activado para todos los chats de esta instalación.",
+            "fixedHeld": "En pausa para todos los chats de esta instalación. Los chats ya cifrados siguen funcionando.",
+            "howToChoose": "Para añadir un chat, ábrelo, luego sus detalles, y elige Cifrar este chat de extremo a extremo (prueba).",
+            "waitingOnBackup": "Los mensajes anteriores de estos chats se cifran cuando haya una copia de la base de datos de Polaris del último día. Hasta entonces solo se cifran los nuevos.",
+            "empty": "Aún no se está probando ningún chat.",
+            "direct": "Mensaje directo o de grupo",
+            "stateSealed": "Cifrado",
+            "stateWaiting": "Elegido, aún sin cifrar",
+            "stateFailed": "Los mensajes anteriores no se pudieron cifrar y siguen como estaban; se reintenta en la próxima pasada",
+            "stateRolledBack": "Mensajes anteriores restaurados como estaban",
+            "remove": "Quitar",
+            "rollBackTitle": "¿Restaurar los mensajes anteriores de este chat?",
+            "rollBackBody": "Los mensajes cifrados al entrar el chat en la prueba recuperan su texto desde la copia guardada 30 días. Los escritos cifrados desde entonces siguen cifrados, y los nuevos se siguen cifrando.",
+            "errors": {
+                "notPilot": "Activa primero Probar en chats elegidos.",
+                "notFound": "Ese chat ya no existe.",
+                "openChannel": "Los canales públicos no tienen cifrado de extremo a extremo.",
+                "full": "Se pueden probar hasta 50 chats a la vez.",
+                "sealedAlready": "Este chat ya está cifrado, así que sigue en la prueba. Sus mensajes anteriores aún se pueden restaurar desde Apps de Polaris > Chat > Ajustes.",
+                "envSet": "El cifrado de esta instalación lo fija un ajuste interno, así que no se puede cambiar aquí.",
+                "failed": "No se ha guardado. Inténtalo de nuevo."
+            }
         }
     },
     "consumption": {
@@ -3147,7 +3182,8 @@
             },
             "agents": {
                 "read": "Ver repositorios y ejecuciones de agentes de código",
-                "manage": "Activar repositorios e iniciar ejecuciones de agentes"
+                "manage": "Activar repositorios e iniciar ejecuciones de agentes",
+                "environments": "Gestionar los entornos de Code de la organización"
             },
             "home": {
                 "read": "Ver las cámaras y lo que han detectado",
@@ -3332,13 +3368,8 @@
                 "failed": "No se pudo devolver. No cambió nada; inténtalo otra vez."
             }
         },
-        "playerAddresses": {
-            "title": "Mostrar las direcciones de los jugadores a quienes gestionan servidores de juego",
-            "hint": "Desactivado por defecto. Quienes gestionan siguen permitiendo, quitando y comparando direcciones, que ven como un código por servidor. Activado, ven las direcciones reales desde las que se conectan e inician sesión."
-        },
         "errors": {
             "checkForm": "Revisa el formulario.",
-            "onOrOff": "Elige activado o desactivado.",
             "saveFailed": "No se ha podido guardar. Inténtalo de nuevo.",
             "riskNotAccepted": "Para desactivarlo, acepta antes el riesgo."
         },
@@ -3372,41 +3403,6 @@
                 "no-stamp": "Este servidor se compiló desde el código fuente, así que no hay versión firmada con la que comparar.",
                 "no-manifest": "No hay registro firmado para esta versión o no se pudo contactar con GitHub. Las versiones anteriores a la publicación de registros no se pueden comprobar.",
                 "nothing-loaded": "No se encontraron archivos de código que comprobar."
-            }
-        },
-        "chatE2ee": {
-            "title": "Chat cifrado extremo a extremo",
-            "hint": "Pruébalo en algunos chats antes de que llegue a todos. El resto de chats sigue exactamente igual.",
-            "off": "No",
-            "pilot": "Probar en chats elegidos",
-            "pilotTitle": "¿Probar el chat cifrado de extremo a extremo?",
-            "pilotBody": "Todavía no cambia ningún chat. Abre un chat, luego sus detalles, y elige Cifrar este chat de extremo a extremo (prueba). Los dispositivos de cada persona se preparan para el cifrado la próxima vez que abran el chat.",
-            "pilotConfirm": "Empezar la prueba",
-            "offTitle": "¿Dejar de probar el chat cifrado de extremo a extremo?",
-            "offBody": "No se cifra ningún chat nuevo. Los chats ya cifrados siguen cifrados y funcionando, porque sus mensajes no tienen una copia sin cifrar a la que volver.",
-            "offConfirm": "Dejar de probar",
-            "heldNote": "En pausa. Los chats ya cifrados siguen funcionando; no se cifra nada nuevo.",
-            "fixedOn": "Activado para todos los chats de esta instalación.",
-            "fixedHeld": "En pausa para todos los chats de esta instalación. Los chats ya cifrados siguen funcionando.",
-            "howToChoose": "Para añadir un chat, ábrelo, luego sus detalles, y elige Cifrar este chat de extremo a extremo (prueba).",
-            "waitingOnBackup": "Los mensajes anteriores de estos chats se cifran cuando haya una copia de la base de datos de Polaris del último día. Hasta entonces solo se cifran los nuevos.",
-            "empty": "Aún no se está probando ningún chat.",
-            "direct": "Mensaje directo o de grupo",
-            "stateSealed": "Cifrado",
-            "stateWaiting": "Elegido, aún sin cifrar",
-            "stateFailed": "Los mensajes anteriores no se pudieron cifrar y siguen como estaban; se reintenta en la próxima pasada",
-            "stateRolledBack": "Mensajes anteriores restaurados como estaban",
-            "remove": "Quitar",
-            "rollBackTitle": "¿Restaurar los mensajes anteriores de este chat?",
-            "rollBackBody": "Los mensajes cifrados al entrar el chat en la prueba recuperan su texto desde la copia guardada 30 días. Los escritos cifrados desde entonces siguen cifrados, y los nuevos se siguen cifrando.",
-            "errors": {
-                "notPilot": "Activa primero Probar en chats elegidos.",
-                "notFound": "Ese chat ya no existe.",
-                "openChannel": "Los canales públicos no tienen cifrado de extremo a extremo.",
-                "full": "Se pueden probar hasta 50 chats a la vez.",
-                "sealedAlready": "Este chat ya está cifrado, así que sigue en la prueba. Sus mensajes anteriores aún se pueden restaurar desde Seguridad en Administración.",
-                "envSet": "El cifrado de esta instalación lo fija un ajuste interno, así que no se puede cambiar aquí.",
-                "failed": "No se ha guardado. Inténtalo de nuevo."
             }
         },
         "captcha": {

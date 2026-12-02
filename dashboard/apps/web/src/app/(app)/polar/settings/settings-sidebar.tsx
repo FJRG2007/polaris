@@ -30,7 +30,11 @@ import {
     Wrench,
     X,
     Bot,
-    Webhook
+    Webhook,
+    Combine,
+    Cpu,
+    Container,
+    Cable
 } from "lucide-react";
 import { SettingsBack } from "./settings-back";
 import { useWide } from "@/components/polar/use-wide";
@@ -53,7 +57,11 @@ const ICONS: Record<PolarSettingsSection, ComponentType<{ className?: string }>>
     writing: PenLine,
     providers: KeyRound,
     routing: Shuffle,
+    quality: Combine,
+    "local-models": Cpu,
+    api: Cable,
     "coding-tools": SquareTerminal,
+    environments: Container,
     usage: Gauge,
     data: Database
 };
@@ -64,9 +72,9 @@ const GROUPS: readonly { id: GroupId; sections: readonly PolarSettingsSection[] 
     { id: "personal", sections: ["memory", "display", "extras", "writing"] },
     {
         id: "abilities",
-        sections: ["tools", "connectors", "skills", "agents", "hooks", "browser", "coding-tools"]
+        sections: ["tools", "connectors", "skills", "agents", "hooks", "browser", "coding-tools", "environments"]
     },
-    { id: "models", sections: ["providers", "routing", "usage"] },
+    { id: "models", sections: ["providers", "routing", "quality", "local-models", "api", "usage"] },
     { id: "privacy", sections: ["permissions", "data"] }
 ];
 
@@ -92,7 +100,11 @@ function SettingsNav({
         extras: t("settings.helper.title"),
         writing: t("settings.writing.title"),
         routing: t("settings.nav.routing"),
+        quality: t("gatewayQuality.nav"),
+        "local-models": t("localModels.studio.nav"),
+        api: t("gatewayApi.nav"),
         "coding-tools": t("settings.nav.codingTools"),
+        environments: t("environments.nav"),
         providers: t("settings.nav.providers"),
         usage: t("settings.nav.usage"),
         data: t("settings.data.title")

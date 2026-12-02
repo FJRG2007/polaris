@@ -24,8 +24,11 @@ class FakeTerminal {
         this.options = options;
         terms.push(this);
     }
+    parent: HTMLElement | null = null;
     loadAddon() {}
-    open() {}
+    open(parent: HTMLElement) {
+        this.parent = parent;
+    }
     attachCustomKeyEventHandler() {}
     write(data: string | Uint8Array) {
         this.written.push(data);
@@ -113,6 +116,20 @@ describe("terminal view", () => {
         expect(sent).toEqual([]);
         expect(screen.queryByRole("button", { name: "terminal.toolbar.showKeys" })).toBeNull();
         expect(screen.getByRole("button", { name: "terminal.toolbar.find" })).toBeTruthy();
+    });
+
+    // The fit addon sizes the terminal to the computed width of the element it
+    // was opened in, padding included, so padding there drew the screen over
+    // xterm's scrollbar: the wheel scrolled, the thumb could not be dragged.
+    it("opens the terminal in an unpadded box, so its scrollbar stays uncovered", async () => {
+        const transport: Transport = vi.fn(() => () => undefined);
+        render(<TerminalView transport={transport} transportKey="a" />);
+        await waitFor(() => expect(transport).toHaveBeenCalled());
+        const mount = terms[0]!.parent;
+        expect(mount?.hasAttribute("data-terminal-mount")).toBe(true);
+        const padding = /(^|\s)p[xytrbse]?-\S+/;
+        expect(mount!.className).not.toMatch(padding);
+        expect(mount!.parentElement!.className).toMatch(padding);
     });
 
     it("tears the old connection down when the key changes", async () => {

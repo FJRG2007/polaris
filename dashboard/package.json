@@ -43,6 +43,7 @@
         "vitest": "4.1.11"
     },
     "overrides": {
+        "cross-spawn": "^7.1.0",
         "esbuild": ">=0.25.0",
         "postcss": "^8.5.29",
         "react": "$react",

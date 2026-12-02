@@ -333,6 +333,16 @@ export async function GET(request: Request): Promise<Response> {
                 // to those people by the publisher; never to the person's own
                 // screens, and never to anybody who no longer reaches the
                 // conversation. Not coalesced, for the reason `read` is not.
+                // Sealed chat: a device of somebody here is waiting for the keys of earlier messages
+                // (`wanted`), or this person was just given some. Only to the people it was addressed to.
+                if (change.kind === "keys") {
+                    if (!change.channelId || change.actorId === actor.id) return;
+                    if (!change.audience?.includes(actor.id)) return;
+                    if (!scope.reachable().has(change.channelId)) return;
+                    send({ kind: "keys", channelId: change.channelId, ...(change.wanted ? { wanted: true } : {}) });
+                    return;
+                }
+
                 if (change.kind === "delivered") {
                     if (!change.channelId || change.actorId === actor.id) return;
                     if (!change.audience?.includes(actor.id)) return;

@@ -42,6 +42,8 @@ const day = z.string().refine(validDay);
 export const reportInput = z
     .object({
         venueId: z.string().uuid().nullable().default(null),
+        /** Every venue the manager runs, added up per currency (the venue is then ignored). */
+        all: z.boolean().optional(),
         preset: z.enum(REPORT_PRESETS).default("today"),
         from: day.optional(),
         to: day.optional(),

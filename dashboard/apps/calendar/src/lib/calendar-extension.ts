@@ -6,6 +6,8 @@
  * reaches the session and the database before anybody asked for a calendar.
  */
 
+import "./share-subjects";
+import manifest from "../../package.json";
 import type { AppHostTypes } from "@polaris/app-host";
 
 type AppExtension = AppHostTypes["AppExtension"];
@@ -88,5 +90,11 @@ export const calendarExtension: AppExtension = {
     mcpSearch: async () => (await import("./mcp-tools")).calendarMcpSearch(),
 
     // Its timers on a Stream Deck or in Companion, through the clock tools.
-    deckActions: async () => (await import("./deck-actions")).calendarDeckActions()
+    deckActions: async () => (await import("./deck-actions")).calendarDeckActions(),
+
+    // What its public pages preview as in a chat, as its manifest words it.
+    linkPreview: manifest.polaris.linkPreview,
+
+    // Who may hand out a calendar or a booking page, who owns it and where it opens.
+    shareResolvers: async () => (await import("./share-resolvers")).calendarShareResolvers
 };

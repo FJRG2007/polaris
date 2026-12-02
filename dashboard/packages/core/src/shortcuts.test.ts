@@ -128,10 +128,12 @@ describe("moving keys", () => {
             keys.cleanShortcutOverrides({
                 "drive.newFolder": ["Shift+N", "Shift+N", "Mod+w"],
                 "drive.open": ["o"],
+                "drive.nothing": ["z"],
                 "nope.nothing": ["z"],
                 "tasks.new": ["n"]
             })
-        ).toEqual({ "drive.newFolder": ["Shift+n"] });
+            // An id under a list that is not Polaris's own is an app's that is not here now: kept for it.
+        ).toEqual({ "drive.newFolder": ["Shift+n"], "nope.nothing": ["z"] });
         expect(keys.cleanShortcutOverrides({ "tasks.calendar.day": ["t"] })).toEqual({});
         expect(keys.cleanShortcutOverrides("garbage")).toEqual({});
     });

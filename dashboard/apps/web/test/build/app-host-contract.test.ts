@@ -182,6 +182,9 @@ const EAGER_UI = [
     // later, and the dialog it renders is itself loaded with `dynamic`.
     "filePicker.useChooseFiles",
     "gameLogo.GameLogo",
+    // Host API 1.6: the app bar's slot for a screen's chooser - a portal into a
+    // div the shell already draws, with nothing behind it to load.
+    "headerPortal.HeaderPortal",
     // The language a page is drawn in: a hook over a context the root layout
     // already provides.
     "i18nProvider.useLocale",

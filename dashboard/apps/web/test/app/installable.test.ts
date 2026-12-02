@@ -174,6 +174,38 @@ describe("the service worker", () => {
         expect(worker.kept()).toEqual([]);
     });
 
+    it("keeps a linked device's screen for a reload with the server down, never a receipt under it", async () => {
+        let online = true;
+        const page = answer(200);
+        const worker = boot(async () => {
+            if (!online) throw new TypeError("offline");
+            return page;
+        });
+        await worker.request("/hospitality-link");
+        await worker.request("/hospitality-link/r/abcdefghijklmnopqrstuvwxyz012345");
+        await worker.request("/hospitality-linked");
+        expect(worker.kept()).toEqual(["/hospitality-link"]);
+        online = false;
+        expect(await worker.request("/hospitality-link")).toBe(page);
+        // A receipt is a guest's page: never answered from the device's copy.
+        expect(await worker.request("/hospitality-link/r/abcdefghijklmnopqrstuvwxyz012345")).toBe(worker.offline);
+        // A gateway answering for a server that is down is the same as no answer.
+        const gateway = boot(async () => answer(502));
+        gateway.seed("polaris-shell-v1", "/hospitality-link", page);
+        expect(await gateway.request("/hospitality-link")).toBe(page);
+    });
+
+    it("keeps a linked device's screen when it asks, on the load that registered the worker", async () => {
+        const loaded: string[] = [];
+        const worker = boot(async (url) => {
+            loaded.push(new URL(url).pathname);
+            return answer(200);
+        });
+        await worker.message({ type: "keep-pages", paths: ["/hospitality-link", "/hospitality-link/r/abc", "/hospitality"] });
+        expect(loaded).toEqual(["/hospitality-link"]);
+        expect(worker.kept()).toEqual(["/hospitality-link"]);
+    });
+
     it("keeps a bounded number of pages, the least recently loaded going first", async () => {
         const worker = boot(async () => answer(200));
         const most = Number(/const PAGES_KEPT = (\d+);/.exec(workerSource)?.[1]);

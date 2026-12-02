@@ -70,7 +70,7 @@ const waiter = { id: "u1", name: "Ana" };
 
 function orderRow(over: Record<string, unknown> = {}): Record<string, unknown> {
     return {
-        id: O1, venueId: VENUE, tableId: "t1", label: "", status: "paid", ticketNo: "T2026-000001", covers: 2, waiterName: "Ana", note: "", discount: null, taxIncluded: true, version: 3,
+        id: O1, venueId: VENUE, tableId: "t1", label: "", pickupNo: null, status: "paid", ticketNo: "T2026-000001", covers: 2, waiterName: "Ana", note: "", discount: null, taxIncluded: true, version: 3,
         closedAt: new Date("2026-11-28T21:00:00Z"), receiptToken: null,
         lines: [{ id: "l1", name: "Paella", quantity: 2, unitPrice: 1500, taxRateBp: 1000, modifiers: null, discount: null, note: "", course: 0, station: "kitchen", status: "served" }],
         payments: [{ method: "card", amount: 3000, rounding: 0, tip: 0, tendered: null }],
@@ -122,6 +122,13 @@ describe("receipt link", () => {
         const doc = db.printTicket.mock.calls[0]?.[1] as { qr?: string; footer: { text: string }[] };
         expect(doc.qr).toMatch(/\/hospitality-link\/r\/[A-Za-z0-9_-]{32}$/);
         expect(doc.footer.at(-1)?.text).toBe("Scan for your receipt");
+    });
+
+    it("tells a takeaway's guest the QR also says when the order is ready", async () => {
+        db.order = orderRow({ tableId: null, pickupNo: 7 });
+        await expect(printing.printReceipt(O1, waiter, false)).resolves.toBe("printed");
+        const doc = db.printTicket.mock.calls[0]?.[1] as { footer: { text: string }[] };
+        expect(doc.footer.at(-1)?.text).toBe("Scan to see when your order is ready");
     });
 
     it("leaves the QR off, and still prints, when the link cannot be made", async () => {

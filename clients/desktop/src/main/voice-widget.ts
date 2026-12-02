@@ -78,8 +78,14 @@ let lockLabel: string | null = null;
 let takingClicks = false;
 /** The look chosen in the settings, read when the widget opens and when it changes. */
 let look: WidgetLook | null = null;
+/** How long a face that did not arrive waits before it is asked for again: a
+ *  slow answer, or somebody who sets a picture mid-call, must not leave the
+ *  initials up for the rest of the call. */
+const FACE_RETRY_MS = 60_000;
 /** Each face asked for in this call, by address: a data URL, or null for none. */
 const faces = new Map<string, string | null>();
+/** When each face that came back empty was asked for, so it can be asked again. */
+const missedAt = new Map<string, number>();
 const fetching = new Set<string>();
 /** Whether a face arrived since the widget was last sent them. */
 let facesChanged = true;
@@ -120,6 +126,7 @@ function endCall(): void {
 
 function forgetFaces(): void {
     faces.clear();
+    missedAt.clear();
     fetching.clear();
     facesChanged = true;
 }
@@ -377,12 +384,24 @@ function toggleLock(): void {
     if (!widget || widget.window.isDestroyed()) return;
     unlocked = !unlocked;
     takingClicks = false;
-    const { window } = widget;
-    // Unlocked it takes clicks and can be dragged; locked, clicks go through.
+    setLock(widget.window, unlocked);
+    draw();
+}
+
+/**
+ * Unlocked, the layer takes clicks and can be dragged; locked, clicks go
+ * through. On Windows Electron's setFocusable also sets skipTaskbar to its
+ * opposite (native_window_views.cc), so without the reset an unlocked widget
+ * shows up in the taskbar as "Voice - Polaris". It never belongs there.
+ */
+export function setLock(
+    window: Pick<BrowserWindow, "setFocusable" | "setSkipTaskbar" | "setIgnoreMouseEvents">,
+    unlocked: boolean
+): void {
     window.setFocusable(unlocked);
+    window.setSkipTaskbar(true);
     if (unlocked) window.setIgnoreMouseEvents(false);
     else window.setIgnoreMouseEvents(true, { forward: true });
-    draw();
 }
 
 /** The account's text size changed: the widget takes its new size at once. */
@@ -409,13 +428,20 @@ function fetchFaces(): void {
     const asking = holder;
     for (const person of state.participants) {
         const url = faceAddress(person.picture);
-        if (!url || faces.has(url) || fetching.has(url)) continue;
+        if (!url || fetching.has(url)) continue;
+        if (faces.get(url)) continue;
+        const missed = missedAt.get(url);
+        if (missed !== undefined && Date.now() - missed < FACE_RETRY_MS) continue;
         fetching.add(url);
         void fetchFace(asking, url).then((face) => {
             // The call, or the page in it, changed while this was on its way.
             if (holder !== asking || !fetching.delete(url)) return;
             faces.set(url, face);
-            if (!face) return;
+            if (!face) {
+                missedAt.set(url, Date.now());
+                return;
+            }
+            missedAt.delete(url);
             facesChanged = true;
             draw();
         });
@@ -431,7 +457,11 @@ async function fetchFace(contents: WebContents, url: string): Promise<string | n
     try {
         const answer = await contents.session.fetch(url, {
             signal: AbortSignal.timeout(FACE_WAIT_MS),
-            cache: "force-cache",
+            // Revalidated, never taken from the cache as it is: "force-cache"
+            // kept serving the blank pixel of somebody who had no picture when
+            // first asked, so their face never appeared. The ETag makes an
+            // unchanged face a 304 with no body.
+            cache: "no-cache",
             headers: { Accept: ICON_ACCEPT }
         });
         if (!answer.ok) return null;

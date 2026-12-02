@@ -18,6 +18,8 @@ import { OfflineWrites } from "@/components/offline-writes";
 import { PageTiming } from "@/components/telemetry/page-timing";
 import { getLocale } from "@/lib/i18n/request";
 import { heldRuntimeAppViews } from "@/lib/apps/runtime-catalog";
+import { loadedBundles } from "@/lib/app-bundles/loader";
+import { integrationViewsOf } from "@/lib/app-bundles/integrations";
 import { RuntimeAppsRegistrar } from "@/components/app-bundles/runtime-apps-registrar";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
@@ -28,7 +30,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                 dashboard's pieces when they render. */}
             <ProvideAppHostUi />
             {/* Apps published after this image: what the held catalog lists, never waiting on it. */}
-            <RuntimeAppsRegistrar apps={heldRuntimeAppViews(locale)} />
+            {/* And how each installed app plugs into the shared surfaces (`polaris.integrations`). */}
+            <RuntimeAppsRegistrar apps={heldRuntimeAppViews(locale)} integrations={integrationViewsOf(loadedBundles(), locale)} />
             <SessionKeeper />
             {/* How long this screen took to load, into Polaris' own Telemetry. */}
             <PageTiming />

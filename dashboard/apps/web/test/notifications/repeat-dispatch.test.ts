@@ -5,6 +5,11 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { registerPackageIntegrations } from "../helpers/app-integrations";
+
+// The Places, Calendar and Hospitality kinds are the apps' own (`polaris.integrations`),
+// registered the way a server with their bundles loaded has them.
+registerPackageIntegrations();
 
 const deliveries: Array<{ kind: string; status: string; detail: string | null }> = [];
 const sentMail = vi.fn(async () => ({}));

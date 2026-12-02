@@ -31,8 +31,6 @@ export const PERMISSIONS = [
     "alerts.topics",
     "automations.secrets",
     "status.manage",
-    "hospitality.use",
-    "hospitality.manage",
     "chat.use",
     "chat.spaces",
     "chat.groups",
@@ -49,6 +47,7 @@ export const PERMISSIONS = [
     "games.manage",
     "agents.read",
     "agents.manage",
+    "agents.environments",
     "polar.use",
     "polar.spend",
     "polar.servers",
@@ -243,6 +242,8 @@ export const MAX_ROLE_NAME_LENGTH = 32;
 export interface PermissionMeta {
     readonly area: string;
     readonly label: string;
+    /** The sentence under it in a picker, for an app's own permission that declares one. */
+    readonly hint?: string;
     /** The app whose install brings this permission. Absent: every Polaris has it. */
     readonly app?: string;
 }
@@ -299,14 +300,6 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
         app: "status-pages",
         label: "Run status pages and their checks"
     },
-    // Hospitality: taking orders and using the till is staff work, given person
-    // by person; the menu, the floor, prices and the reports are a manager's.
-    "hospitality.use": { area: "Hospitality", app: "hospitality", label: "Take orders and use the register" },
-    "hospitality.manage": {
-        area: "Hospitality",
-        app: "hospitality",
-        label: "Run the menu, the floor and the reports"
-    },
     "chat.use": { area: "Chat", label: "Talk in channels and direct messages" },
     // The four things somebody with the chat can do beyond talking in it. Split
     // out because "has the chat" and "may start a server in it" are different
@@ -360,6 +353,10 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
     },
     "agents.read": { area: "Apps", label: "See coding-agent repositories and runs" },
     "agents.manage": { area: "Apps", label: "Enable repositories and start agent runs" },
+    // The organization's Code environments are used by everybody's sessions:
+    // what their containers reach and the secrets they carry. Keeping them is
+    // an administrative grant; a person's own environments need only Polar.
+    "agents.environments": { area: "Apps", label: "Keep the organization's Code environments" },
     // Polar, the assistant. Decided by roles, group policies and overrides
     // alone, like every other app; the built-in roles hold `polar.use`, and an
     // install that predates that had its old audiences carried into them.
@@ -417,6 +414,8 @@ export interface AppPermissionDefinition {
     /** `<app id>.<action>`: an app may only declare permissions under its own id. */
     readonly key: string;
     readonly label: string;
+    /** What it lets the holder do, in a sentence: shown under it in the permission pickers. */
+    readonly hint?: string;
     /** Other permissions of the same app this one carries with it. */
     readonly implies?: readonly string[];
     /** It changes something: the read-only policy template denies it. */
@@ -499,7 +498,9 @@ export function permissionMeta(permission: Permission): PermissionMeta {
     const builtIn = (PERMISSION_META as Readonly<Record<string, PermissionMeta>>)[permission];
     if (builtIn) return builtIn;
     const found = appDefinition(permission);
-    return found ? { area: found.area, app: found.app, label: found.definition.label } : { area: "Other", label: permission };
+    if (!found) return { area: "Other", label: permission };
+    const { hint } = found.definition;
+    return { area: found.area, app: found.app, label: found.definition.label, ...(hint ? { hint } : {}) };
 }
 
 /** Every app some permission arrives with, each once. */
@@ -557,6 +558,7 @@ export const IMPLIED_PERMISSIONS: Readonly<Partial<Record<Permission, readonly P
     // works today and nobody loses a screen they had.
     "games.manage": ["games.read", "games.moderate", "games.console"],
     "agents.manage": ["agents.read"],
+    "agents.environments": ["agents.read", "agents.manage"],
     "home.control": ["home.read"],
     "home.manage": ["home.read", "home.control"],
     "tasks.manage": ["tasks.read"],

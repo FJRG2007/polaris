@@ -72,19 +72,12 @@ import {
     type PlayerAccess
 } from "./access";
 import { host } from "@polaris/app-host";
+import { playerAddressesShared } from "../player-address-setting";
 import { addressRef, addressRefKey, isAddressRef, resolveAddressRef } from "./address-refs";
 
 const { patchInstallConfig, readInstallConfig } = host.appsInstallConfig;
-const { getSetting } = host.settingStore;
 const { requireUser } = host.session;
 const { countryForAddress } = host.geoip;
-
-/**
- * The instance setting an administrator sets under Management > Security. The
- * same key the host's `lib/player-address-policy.ts` writes; only an explicit
- * "true" shares them, so an instance that never chose keeps them hidden.
- */
-const PLAYER_ADDRESSES_SETTING = "games.share-player-addresses";
 
 /** What a session-followed address reads as to somebody not allowed to see it. */
 export const HIDDEN_SIGN_IN_ADDRESS = gameMessage("games", "lib.hiddenSignIn");
@@ -105,7 +98,7 @@ export async function viewerSeesSignInAddresses(viewer?: {
     } catch {
         return false;
     }
-    return (await getSetting(PLAYER_ADDRESSES_SETTING).catch(() => null)) === "true";
+    return playerAddressesShared();
 }
 
 /**

@@ -39,6 +39,10 @@ describe("the commands on offer", () => {
             "btw",
             "config",
             "hooks",
+            "effort",
+            "agents",
+            "add-dir",
+            "doctor",
             "exit"
         ]);
     });
@@ -245,5 +249,28 @@ describe("the commands added for Claude Code parity", () => {
         // What is left says why instead of doing nothing.
         expect(body).toContain("slash.code.notHere");
         expect(body).toContain("slash.code.notInChat");
+    });
+});
+
+describe("Polaris's own agent", () => {
+    it("is handed every command it answers itself, with the words after it", () => {
+        const native = codeCommands.codeCommandsFor("thread", "polaris-native");
+        for (const command of ["clear", "compact", "cost", "effort", "permissions", "agents", "mcp", "rewind", "add-dir", "status", "todos", "doctor", "output-style", "skills", "btw"] as const) {
+            expect(native).toContain(command);
+        }
+        expect(codeCommands.forwardedText("compact", "keep the API", "polaris-native")).toBe("/compact keep the API");
+        expect(codeCommands.forwardedText("btw", "why?", "polaris-native")).toBe("/btw why?");
+        expect(codeCommands.forwardedText("rewind", "2 code", "polaris-native")).toBe("/rewind 2 code");
+        // Another CLI keeps answering /btw on the screen, and lacks the native-only ones.
+        expect(codeCommands.forwardedText("btw", "why?", "claude")).toBeNull();
+        expect(codeCommands.codeCommandsFor("thread", "codex")).not.toContain("rewind");
+        expect(codeCommands.forwardedText("effort", "high", "claude")).toBe("/effort high");
+    });
+
+    it("has a line for each new command in both languages", async () => {
+        const en = (await import("../../messages/en-US/polar.json")).default as { nativeParity: { commands: Record<string, string> } };
+        const es = (await import("../../messages/es-ES/polar.json")).default as { nativeParity: { commands: Record<string, string> } };
+        expect(Object.keys(es.nativeParity.commands).sort()).toEqual(Object.keys(en.nativeParity.commands).sort());
+        expect(Object.keys(en.nativeParity.commands)).toHaveLength(12);
     });
 });

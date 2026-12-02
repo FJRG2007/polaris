@@ -52,6 +52,9 @@ const MCP_LEVELS: Readonly<Record<string, ScopeLevels<McpScope>>> = {
     [DATABASES]: { read: ["databases.read"], write: ["databases.read", "databases.write"] }
 };
 
+/** The areas that have levels of their own here, for the test that holds optional apps' to a list. */
+export const MCP_LEVEL_AREAS: readonly string[] = Object.keys(MCP_LEVELS);
+
 /** The scopes, in the order given, in their areas; `other` is the title of
  *  the area for what none lists. Empty areas are left out. */
 export function mcpScopeAreas(scopes: readonly McpScope[], other: string): McpScopeArea[] {

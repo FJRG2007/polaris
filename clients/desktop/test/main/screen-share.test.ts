@@ -20,9 +20,10 @@ vi.mock("@/main/permissions", () => ({ allowPermission: () => true }));
 
 const { chooseShare, hideFromSharing, installScreenShare, listShareSources } = await import("@/main/screen-share");
 
+const toJPEG = vi.fn(() => Buffer.from("jpeg"));
 const image = (empty: boolean) => ({
     isEmpty: () => empty,
-    toJPEG: () => Buffer.from("jpeg"),
+    toJPEG,
     resize: () => ({ toDataURL: () => "data:image/png;base64,aWNvbg==" })
 });
 
@@ -106,5 +107,53 @@ describe.runIf(process.platform !== "darwin")("listing what can be shared", () =
         );
         expect(getSources).not.toHaveBeenCalled();
         expect(granted).toEqual({ video: { id: "window:1:0", name: "Editor" } });
+    });
+
+    it("never asks for a picture larger than a tile, on any round", async () => {
+        await listShareSources({ thumbnails: false });
+        await listShareSources({ thumbnails: true, kind: "window" });
+        await listShareSources({ thumbnails: true, kind: "screen" });
+        await listShareSources();
+        for (const [options] of getSources.mock.calls as [{ thumbnailSize: { width: number; height: number; }; }][]) {
+            expect(options.thumbnailSize.width).toBeLessThanOrEqual(320);
+            expect(options.thumbnailSize.height).toBeLessThanOrEqual(180);
+        }
+    });
+
+    it("films once when two rounds of the same kind overlap", async () => {
+        let release = (_value: unknown) => undefined as unknown;
+        getSources.mockReturnValueOnce(new Promise((resolve) => (release = resolve)));
+        const first = listShareSources({ thumbnails: true, kind: "window" }, Date.now() + 9_000_000);
+        const second = listShareSources({ thumbnails: true, kind: "window" }, Date.now() + 9_000_000);
+        release([{ id: "window:1:0", name: "Editor", thumbnail: image(false), appIcon: null, display_id: "" }]);
+        const [one, two] = await Promise.all([first, second]);
+        expect(getSources).toHaveBeenCalledTimes(1);
+        expect(one?.sources).toEqual(two?.sources);
+    });
+
+    it("lists screens first, then windows, and turns many into pictures a few at a time", async () => {
+        const windows = Array.from({ length: 30 }, (_, index) => ({
+            id: `window:${index + 10}:0`, name: `Window ${index}`, thumbnail: image(false), appIcon: null, display_id: ""
+        }));
+        getSources.mockResolvedValue([...windows, { id: "screen:0:0", name: "Screen 1", thumbnail: image(false), appIcon: null, display_id: "1" }]);
+        const immediate = vi.spyOn(globalThis, "setImmediate");
+        const listed = await listShareSources({ thumbnails: true }, Date.now() + 10_000_000);
+        expect(listed?.sources[0]?.id).toBe("screen:0:0");
+        expect(listed?.sources).toHaveLength(31);
+        expect(listed?.sources.every((source) => source.thumbnail?.startsWith("data:image/jpeg;base64,"))).toBe(true);
+        expect(immediate.mock.calls.length).toBeGreaterThanOrEqual(3);
+        immediate.mockRestore();
+    });
+
+    it("stops making pictures once something is picked, and keeps the names", async () => {
+        let release = (_value: unknown) => undefined as unknown;
+        getSources.mockReturnValueOnce(new Promise((resolve) => (release = resolve)));
+        toJPEG.mockClear();
+        const round = listShareSources({ thumbnails: true, kind: "window" }, Date.now() + 11_000_000);
+        chooseShare("window:1:0", false);
+        release([{ id: "window:1:0", name: "Editor", thumbnail: image(false), appIcon: null, display_id: "" }]);
+        const listed = await round;
+        expect(toJPEG).not.toHaveBeenCalled();
+        expect(listed?.sources.map((source) => [source.id, source.thumbnail])).toEqual([["window:1:0", null]]);
     });
 });

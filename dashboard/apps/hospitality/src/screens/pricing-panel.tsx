@@ -12,7 +12,9 @@
  * instead of opening a second dialog over it.
  */
 
-import { TOUCH } from "./touch";
+import Link from "next/link";
+import { TOUCH, TOUCH_ROW, TOUCH_TALL } from "./touch";
+import { useHandSized } from "./view-prefs";
 import { Field, useMoney } from "./menu-screen";
 import { useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
@@ -22,6 +24,7 @@ import type { CategoryView, ProductView } from "../lib/catalog";
 import type { PricingView, AreaView } from "../lib/pricing-admin";
 import { bulkPreview, minuteText, parseMinute } from "../model/check-view";
 import { CHANNELS, type Channel, type Schedule } from "../model/availability";
+import { DeliveryTermsForm } from "./delivery-settings";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { PROMOTION_KINDS, promotionSchema, STACKING, type PromotionInput } from "../model/promotions";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Input, SegmentedControl, Select, Skeleton, Switch, cn, useToast } from "@polaris/ui";
@@ -47,7 +50,7 @@ export function Chip(props: { on: boolean; onClick: () => void; children: ReactN
             aria-pressed={props.on}
             aria-label={props.label}
             onClick={props.onClick}
-            className={cn("min-h-11 min-w-11 rounded-full border px-3 text-sm", props.on ? "border-primary bg-primary/10" : "bg-background")}
+            className={cn("h-8 rounded-full border px-3 text-sm", TOUCH, props.on ? "border-primary bg-primary/10" : "bg-background")}
         >
             {props.children}
         </button>
@@ -135,7 +138,7 @@ export function ScheduleField(props: { value: Schedule | null; onChange: (next: 
         <fieldset className="flex min-w-0 flex-col gap-2">
             <div className="flex min-w-0 items-center justify-between gap-3">
                 <legend className="text-sm font-medium">{t("schedule.title")}</legend>
-                <label className="flex min-h-11 items-center gap-2 text-sm">
+                <label className={`flex min-h-8 items-center gap-2 text-sm ${TOUCH_ROW}`}>
                     {t("schedule.always")}
                     <Switch checked={always} onChange={(on: boolean) => props.onChange(on ? null : { days: [], from: null, to: null, channels: [] })} aria-label={t("schedule.always")} />
                 </label>
@@ -149,6 +152,7 @@ export function PricingDialog(props: { venueId: string; currency: string; produc
     const t = useHospitalityT();
     const toast = useToast();
     const [tab, setTab] = useState<Tab>("areas");
+    const handSized = useHandSized();
     const [view, setView] = useState<PricingView | null>(null);
     const [failed, setFailed] = useState(false);
     const [editingArea, setEditingArea] = useState<AreaView | "new" | null>(null);
@@ -182,7 +186,7 @@ export function PricingDialog(props: { venueId: string; currency: string; produc
                 </DialogHeader>
                 {editing ? null : (
                     <SegmentedControl
-                        size="lg"
+                        size={handSized ? "lg" : "md"}
                         aria-label={t("pricing.open")}
                         value={tab}
                         onValueChange={setTab}
@@ -232,7 +236,10 @@ export function PricingDialog(props: { venueId: string; currency: string; produc
                     ) : tab === "promotions" ? (
                         <OfferList view={view} onAdd={() => setEditingOffer("new")} onEdit={setEditingOffer} onChanged={saved} onFail={fail} />
                     ) : (
-                        <ChargesForm key={`${view.serviceBp}:${view.promoStacking}:${view.timeZone}`} view={view} onSaved={saved} onFail={fail} />
+                        <>
+                            <ChargesForm key={`${view.serviceBp}:${view.promoStacking}:${view.timeZone}`} view={view} onSaved={saved} onFail={fail} />
+                            <DeliveryTermsForm venueId={props.venueId} onFail={fail} />
+                        </>
                     )}
                 </div>
             </DialogContent>
@@ -242,8 +249,8 @@ export function PricingDialog(props: { venueId: string; currency: string; produc
 
 function Row(props: { title: string; detail: string; onClick: () => void; aside?: ReactNode }) {
     return (
-        <div className="flex min-h-14 min-w-0 items-center gap-2 rounded-lg border px-3">
-            <button type="button" className="flex min-h-14 min-w-0 flex-1 flex-col items-start justify-center text-start" onClick={props.onClick}>
+        <div className="flex min-w-0 items-center gap-2 rounded-lg border px-3">
+            <button type="button" className={`flex min-w-0 flex-1 flex-col items-start justify-center py-2 text-start ${TOUCH_TALL}`} onClick={props.onClick}>
                 <span className="w-full truncate font-medium" title={props.title}>{props.title}</span>
                 <span className="w-full truncate text-sm text-muted-foreground" title={props.detail}>{props.detail}</span>
             </button>
@@ -337,7 +344,12 @@ function AreaEditor(props: {
             <fieldset className="flex min-w-0 flex-col gap-1.5">
                 <legend className="text-sm font-medium">{t("areas.rooms")}</legend>
                 {props.rooms.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t("areas.noRooms")}</p>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <p className="text-sm text-muted-foreground">{t("areas.noRooms")}</p>
+                        <Button asChild variant="outline" size="sm" className={TOUCH}>
+                            <Link href="/hospitality?floor=edit">{t("floor.edit")}</Link>
+                        </Button>
+                    </div>
                 ) : (
                     <div className="flex flex-wrap gap-1.5">
                         {props.rooms.map((r) => (
@@ -470,7 +482,7 @@ function AreaPrices(props: { area: AreaView; products: ProductView[]; money: (ce
                 {shown.map((p) => {
                     const after = preview.find((r) => r.productId === p.id)?.after;
                     return (
-                        <li key={p.id} className="flex min-h-14 min-w-0 items-center gap-2 border-b py-1 last:border-b-0">
+                        <li key={p.id} className={`flex min-h-10 min-w-0 items-center gap-2 border-b py-1 last:border-b-0 ${TOUCH_TALL}`}>
                             <span className="min-w-0 flex-1">
                                 <span className="block truncate font-medium" title={p.name}>{p.name}</span>
                                 <span className="block truncate text-xs text-muted-foreground">
@@ -490,7 +502,7 @@ function AreaPrices(props: { area: AreaView; products: ProductView[]; money: (ce
                                     <Undo2 aria-hidden />
                                 </Button>
                             ) : (
-                                <span className="size-11 shrink-0" aria-hidden />
+                                <span className={`size-8 shrink-0 ${TOUCH}`} aria-hidden />
                             )}
                         </li>
                     );
@@ -706,7 +718,7 @@ function OfferEditor(props: {
                 <Input value={draft.code ?? ""} onChange={(e) => set({ code: e.target.value.toUpperCase() || null })} maxLength={30} autoCapitalize="characters" />
             </Field>
             <p className="-mt-2 text-sm text-muted-foreground">{t("promotions.codeHint")}</p>
-            <label className="flex min-h-11 min-w-0 items-center justify-between gap-3 text-sm">
+            <label className={`flex min-h-8 min-w-0 items-center justify-between gap-3 text-sm ${TOUCH_ROW}`}>
                 <span className="min-w-0">
                     <span className="block font-medium">{t("promotions.manual")}</span>
                     <span className="block text-muted-foreground">{t("promotions.manualHint")}</span>
@@ -724,7 +736,7 @@ function OfferEditor(props: {
                     </div>
                 </fieldset>
             ) : null}
-            <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
+            <label className={`flex min-h-8 items-center justify-between gap-3 text-sm font-medium ${TOUCH_ROW}`}>
                 {t("promotions.active")}
                 <Switch checked={draft.active} onChange={(on: boolean) => set({ active: on })} aria-label={t("promotions.active")} />
             </label>

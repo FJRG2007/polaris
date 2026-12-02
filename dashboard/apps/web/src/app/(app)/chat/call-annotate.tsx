@@ -6,10 +6,12 @@
  * Somebody watching a share presses the pen on it and the person sharing is
  * asked; once they allow it, strokes drawn over the picture appear on every
  * screen showing that share, and fade a few seconds after the pen comes up.
- * Whoever is sharing can take every pen back at once, and ending the share
- * takes them back too. Inside the desktop app the sharer also sees the strokes
- * on their own display (see the app's `annotate-overlay`); in a browser only
- * the others do, and the strip says so.
+ * Whoever is sharing can take every pen back at once, or turn drawing off for
+ * the share so nobody can ask, and ending the share takes them back too.
+ * Each pen is tagged with the name of whoever holds it, the way Slack does.
+ * Inside the desktop app the sharer also sees the strokes on their own screen,
+ * over the shared display or window (see the app's `annotate-overlay`); in a
+ * browser only the others do, and the strip says so.
  *
  * The wire and the rules are `lib/chat/call-annotate`. This holds the boards,
  * one per share, outside React state: points arrive many times a second and
@@ -61,6 +63,10 @@ interface Annotate {
     setDrawing: (owner: string | null) => void;
     readonly color: number;
     setColor: (color: number) => void;
+    /** Whether this browser turned drawing off on its own share. */
+    readonly off: boolean;
+    turnOff: () => void;
+    turnOn: () => void;
     /** Points drawn here: onto this board at once and out to the room. */
     draw: (owner: string, id: string, points: readonly Point[], end: boolean) => void;
     board: (owner: string) => Board;
@@ -79,7 +85,12 @@ export function AnnotateProvider({ call, children }: { call: CallState; children
     const [asks, setAsks] = useState<readonly string[]>([]);
     const [asked, setAsked] = useState<ReadonlyMap<string, AskState>>(new Map());
     const [drawing, setDrawing] = useState<string | null>(null);
-    const [color, setColor] = useState(0);
+    const [picked, setColor] = useState<number | null>(null);
+    const color = picked ?? annotation.seatColor(me ?? "");
+    const [off, setOff] = useState(false);
+    const offRef = useRef(off);
+    offRef.current = off;
+    const gate = useRef(annotation.createRateGate());
     const boards = useRef(new Map<string, Board>());
     const listeners = useRef(new Set<() => void>());
     const changed = useCallback(() => {
@@ -105,6 +116,7 @@ export function AnnotateProvider({ call, children }: { call: CallState; children
         if (sharing) return;
         setAllowed([]);
         setAsks([]);
+        setOff(false);
         void desktopBridge()
             ?.stopDrawing?.()
             .catch(() => undefined);
@@ -121,16 +133,29 @@ export function AnnotateProvider({ call, children }: { call: CallState; children
     allowedRef.current = allowed;
     const sharingRef = useRef(sharing);
     sharingRef.current = sharing;
+    const nameOf = useCallback(
+        (seat: string) =>
+            call.meeting?.participants.find((person) => person.id === seat)?.name ?? null,
+        [call.meeting]
+    );
+    const nameOfRef = useRef(nameOf);
+    nameOfRef.current = nameOf;
 
     useEffect(() => {
         if (!listenAnnotate) return;
         return listenAnnotate((from, raw) => {
+            // One seat flooding the room is dropped before anything is parsed.
+            if (!gate.current(from, Date.now())) return;
             const parsed = annotation.annotateMessageSchema.safeParse(raw);
             if (!parsed.success) return;
             const message = parsed.data;
             if (message.kind === "draw-ask") {
                 // Only a share that is going out can be drawn on.
                 if (!sharingRef.current) return;
+                if (offRef.current) {
+                    sendAnnotate?.([from], { kind: "draw-answer", allowed: false });
+                    return;
+                }
                 if (allowedRef.current.includes(from)) {
                     sendAnnotate?.([from], { kind: "draw-answer", allowed: true });
                     return;
@@ -154,15 +179,18 @@ export function AnnotateProvider({ call, children }: { call: CallState; children
             changed();
             if (message.on === me) {
                 const desktop = desktopBridge();
-                void desktop
-                    ?.drawOnShare?.({
-                        key: `${from}/${message.id}`,
-                        color:
-                            annotation.STROKE_COLORS[message.color] ?? annotation.STROKE_COLORS[0],
-                        points: message.points,
-                        end: message.end
-                    })
-                    .catch(() => undefined);
+                const stroke = {
+                    key: `${from}/${message.id}`,
+                    color: annotation.STROKE_COLORS[message.color] ?? annotation.STROKE_COLORS[0],
+                    points: message.points,
+                    end: message.end
+                };
+                const name = nameOfRef.current(from)?.slice(0, 64);
+                // An app older than names refuses one, so it gets the stroke alone.
+                const shown = desktop?.markOnShare
+                    ? desktop.markOnShare(name ? { ...stroke, name } : stroke)
+                    : desktop?.drawOnShare?.(stroke);
+                void shown?.catch(() => undefined);
             }
         });
     }, [board, changed, listenAnnotate, me, sendAnnotate]);
@@ -189,6 +217,16 @@ export function AnnotateProvider({ call, children }: { call: CallState; children
                 sendAnnotate?.([seat], { kind: "draw-answer", allowed: false });
             },
             stopAll: () => setAllowed([]),
+            off,
+            turnOff: () => {
+                setOff(true);
+                setAllowed([]);
+                for (const seat of asks) {
+                    sendAnnotate?.([seat], { kind: "draw-answer", allowed: false });
+                }
+                setAsks([]);
+            },
+            turnOn: () => setOff(false),
             canDraw,
             askState: (owner) => asked.get(owner) ?? "none",
             ask: (owner) => {
@@ -230,20 +268,20 @@ export function AnnotateProvider({ call, children }: { call: CallState; children
                 listeners.current.add(listener);
                 return () => listeners.current.delete(listener);
             },
-            nameOf: (seat) =>
-                call.meeting?.participants.find((person) => person.id === seat)?.name ?? null
+            nameOf
         }),
         [
             allowed,
             asked,
             asks,
             board,
-            call.meeting,
             canDraw,
             changed,
             color,
             drawing,
             me,
+            nameOf,
+            off,
             sendAnnotate
         ]
     );
@@ -349,6 +387,20 @@ export function AnnotateLayer({
                 }
                 context.stroke();
             }
+            for (const tip of annotation.penTips(board)) {
+                const name = annotate.nameOf(tip.from);
+                if (!name) continue;
+                context.globalAlpha = annotation.strokeAlpha(tip, now);
+                drawNameTag(
+                    context,
+                    name,
+                    tip.color,
+                    box.left + tip.at[0] * box.width,
+                    box.top + tip.at[1] * box.height,
+                    width,
+                    height
+                );
+            }
             context.globalAlpha = 1;
             // Keep painting while anything is still fading.
             if (left) frame = requestAnimationFrame(paint);
@@ -426,6 +478,31 @@ export function AnnotateLayer({
             onPointerCancel={active ? () => flush(true) : undefined}
         />
     );
+}
+
+/** A name in a pill of the pen's color beside the pen, kept inside the
+ *  canvas. Canvas text, so a name is never markup. */
+function drawNameTag(
+    context: CanvasRenderingContext2D,
+    name: string,
+    color: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number
+): void {
+    context.font = "600 11px system-ui, sans-serif";
+    const text = name.length > 32 ? `${name.slice(0, 31)}...` : name;
+    const padding = 5;
+    const boxWidth = context.measureText(text).width + padding * 2;
+    const boxHeight = 18;
+    const left = Math.min(Math.max(0, x + 8), width - boxWidth);
+    const top = Math.min(Math.max(0, y + 8), height - boxHeight);
+    context.fillStyle = color;
+    context.fillRect(left, top, boxWidth, boxHeight);
+    context.fillStyle = color === "#ffffff" || color === "#f59e0b" ? "#111111" : "#ffffff";
+    context.textBaseline = "middle";
+    context.fillText(text, left + padding, top + boxHeight / 2);
 }
 
 const TILE_BUTTON =
@@ -553,8 +630,22 @@ export function AnnotateStrip() {
                         <X className="size-3.5" />
                         {t("annotate.decline")}
                     </Button>
+                    <Button size="sm" variant="ghost" onClick={annotate.turnOff}>
+                        <PenOff className="size-3.5" />
+                        {t("annotate.turnOff")}
+                    </Button>
                 </div>
             ))}
+            {annotate.off && (
+                <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs">
+                    <PenOff className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <span className="min-w-0 flex-1">{t("annotate.off")}</span>
+                    <Button size="sm" variant="secondary" onClick={annotate.turnOn}>
+                        <Pencil className="size-3.5" />
+                        {t("annotate.turnOn")}
+                    </Button>
+                </div>
+            )}
             {annotate.allowed.length > 0 && (
                 <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs">
                     <Pencil className="size-4 shrink-0 text-primary" aria-hidden />
@@ -566,6 +657,9 @@ export function AnnotateStrip() {
                     <Button size="sm" variant="secondary" onClick={annotate.stopAll}>
                         <PenOff className="size-3.5" />
                         {t("annotate.stopAll")}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={annotate.turnOff}>
+                        {t("annotate.turnOff")}
                     </Button>
                 </div>
             )}

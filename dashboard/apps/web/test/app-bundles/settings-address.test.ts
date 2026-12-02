@@ -26,7 +26,8 @@ vi.mock("@/lib/app-bundles/code", () => ({
         drawn.push(url);
         return { params: {}, load: async () => ({ default: () => null }) };
     },
-    knownApps: () => ["calendar", "translate"]
+    knownApps: () => ["calendar", "translate"],
+    prefetchUrls: () => []
 }));
 vi.mock("@/lib/app-bundles/loader", () => ({ loadedBundle: () => undefined }));
 vi.mock("@/lib/app-bundles/shared-server", () => ({ provideShared: () => {} }));
@@ -48,6 +49,11 @@ describe("an app's settings address", () => {
             "not found"
         );
         await expect(renderAppPage("/translate", "translate", at("settings"))).rejects.toThrow(
+            "not found"
+        );
+        // Game servers' pages are named under `/apps/games` by its bundle.
+        expect(findApp("game-servers")?.settingsAt).toBe("/apps/games/admin");
+        await expect(renderAppPage("/apps/games", "game-servers", at("admin"))).rejects.toThrow(
             "not found"
         );
     });

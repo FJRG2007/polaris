@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 const openExternal = vi.fn();
 vi.mock("electron", () => ({ shell: { openExternal }, clipboard: { writeText: vi.fn() }, BrowserWindow: {}, app: {} }));
 
-const { RouteUnavailable, linkNotice, openOutside, openOutsideOutcome, outsideAddress, routesFor } = await import("../../src/main/open-external");
+const { REPEAT_MS, RouteUnavailable, isRepeat, linkNotice, openOutside, openOutsideOutcome, outsideAddress, routesFor } = await import("../../src/main/open-external");
 const { BrowserRefused, ShellUnavailable } = await import("../../src/main/default-browser");
 
 /** What `launchDetached` rejects with when the started browser turned the link down. */
@@ -279,5 +279,30 @@ describe("no system alert for a link", () => {
         const { readFileSync } = await import("node:fs");
         const source = readFileSync(new URL("../../src/main/open-external.ts", import.meta.url), "utf8");
         expect(source).not.toMatch(/dialog|showMessageBox/);
+    });
+});
+
+// One click that reaches `openExternal` twice (the preload's click hold and the
+// window-open handler, will-navigate and will-redirect, a link delivered twice)
+// opens one browser tab, not two.
+describe("one tab per click", () => {
+    const address = "https://polaris.example/tasks/fixture-task";
+
+    it("does not open the same address again within the repeat window", () => {
+        expect(isRepeat(address, 1000, null)).toBe(false);
+        expect(isRepeat(address, 1000, { address, at: 1000 })).toBe(true);
+        expect(isRepeat(address, 1000 + REPEAT_MS - 1, { address, at: 1000 })).toBe(true);
+    });
+
+    it("opens it again when clicked again later, and another address at once", () => {
+        expect(isRepeat(address, 1000 + REPEAT_MS, { address, at: 1000 })).toBe(false);
+        expect(isRepeat("https://polaris.example/tasks/other-fixture", 1001, { address, at: 1000 })).toBe(false);
+        // A clock that went back is not a repeat.
+        expect(isRepeat(address, 500, { address, at: 1000 })).toBe(false);
+    });
+
+    it("compares the address the system is handed, so two spellings of one link are one", () => {
+        const first = outsideAddress(" https://polaris.example/tasks/fixture-task ") as string;
+        expect(isRepeat(outsideAddress(address) as string, 1001, { address: first, at: 1000 })).toBe(true);
     });
 });

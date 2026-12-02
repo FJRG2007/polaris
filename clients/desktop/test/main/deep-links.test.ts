@@ -114,4 +114,37 @@ describe("a link reaching the app", () => {
         links.arrive({ server: KEPT, path: "/three" });
         expect(said.filter((line) => line.startsWith("ask"))).toHaveLength(1 + 1);
     });
+
+    it("opens a link the system delivers twice only once: cold start, then second-instance", () => {
+        const { said, steps } = harness();
+        let now = 1000;
+        const links = new DeepLinks(steps, { server: UNKNOWN, path: "/chat" }, () => now);
+        links.opened();
+        now += 300;
+        links.arrive({ server: UNKNOWN, path: "/chat" });
+        expect(said).toEqual([`browser ${UNKNOWN}/chat`]);
+    });
+
+    it("opens a link the running app receives twice only once: second-instance and open-url", () => {
+        const { said, steps } = harness();
+        let now = 5000;
+        const links = new DeepLinks(steps, null, () => now);
+        links.opened();
+        links.arrive({ server: HERE, path: "/tasks/fixture-task" });
+        now += 50;
+        links.arrive({ server: HERE, path: "/tasks/fixture-task" });
+        expect(said).toEqual(["show /tasks/fixture-task"]);
+    });
+
+    it("opens the same link again when it is clicked again later, and a different one at once", () => {
+        const { said, steps } = harness();
+        let now = 0;
+        const links = new DeepLinks(steps, null, () => now);
+        links.opened();
+        links.arrive({ server: UNKNOWN, path: "/one" });
+        links.arrive({ server: UNKNOWN, path: "/two" });
+        now += 5000;
+        links.arrive({ server: UNKNOWN, path: "/one" });
+        expect(said).toEqual([`browser ${UNKNOWN}/one`, `browser ${UNKNOWN}/two`, `browser ${UNKNOWN}/one`]);
+    });
 });

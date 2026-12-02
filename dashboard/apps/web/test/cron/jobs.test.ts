@@ -257,6 +257,10 @@ describe("the work Polaris runs on a schedule", () => {
             // Two passes would race for the same due rows; each row is claimed on
             // its own, so this saves the time, not a duplicate.
             "outbound-webhooks",
+            // Two runners would probe the same stored keys twice, and race each
+            // other's writes of what the provider said.
+            "polar-key-budgets",
+            "polar-key-probe",
             // Two passes would each repoint the same records to the new address
             // and each announce that it moved.
             "public-ip-follow",

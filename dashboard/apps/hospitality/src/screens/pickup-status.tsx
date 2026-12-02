@@ -175,16 +175,16 @@ export function PickupStatus(props: { token: string; initial: Status; vapidKey: 
             aria-live="polite"
             className={cn(
                 "flex min-w-0 flex-col items-center gap-3 rounded-lg border p-4 text-center shadow-sm print:hidden",
-                ready ? "border-green-600 bg-green-600 text-white" : "bg-background"
+                ready ? "border-green-700 bg-green-700 text-white" : "bg-background"
             )}
         >
-            <p className={cn("text-sm", ready ? "text-white/90" : "text-muted-foreground")}>{words.number}</p>
+            <p className={cn("text-sm", ready ? "text-white" : "text-muted-foreground")}>{words.number}</p>
             <p className="text-6xl font-bold tabular-nums leading-none">#{status.no}</p>
             <p className="flex min-w-0 items-center gap-2 text-lg font-semibold">
                 <Icon className="size-6 shrink-0" aria-hidden />
                 <span className="min-w-0 break-words">{ready ? words.ready : collected ? words.collected : words.preparing}</span>
             </p>
-            {!collected ? <p className={cn("text-sm", ready ? "text-white/90" : "text-muted-foreground")}>{ready ? words.readyHint : words.preparingHint}</p> : null}
+            {!collected ? <p className={cn("text-sm", ready ? "text-white" : "text-muted-foreground")}>{ready ? words.readyHint : words.preparingHint}</p> : null}
             {!collected && !ready ? (
                 alert === "off" || alert === "asking" || alert === "failed" ? (
                     <div className="flex min-w-0 flex-col items-center gap-2">

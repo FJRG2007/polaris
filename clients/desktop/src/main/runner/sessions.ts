@@ -14,6 +14,7 @@
  */
 
 import * as launch from "./launch";
+import * as native from "./native-agent";
 import { randomUUID } from "node:crypto";
 import type { Checkout } from "./workspace";
 import type { RunnerFrame, ServerFrame } from "./connection";
@@ -48,8 +49,15 @@ export interface SessionDeps {
     readonly git: (args: string[], options: { cwd: string; env: Record<string, string>; }) => Promise<number>;
     readonly exists: (file: string) => boolean;
     readonly mkdir: (dir: string) => Promise<void>;
-    readonly writeFile: (file: string, text: string) => Promise<void>;
+    /** Writes a text file; `mode` for one only its owner may read. */
+    readonly writeFile: (file: string, text: string, mode?: number) => Promise<void>;
     readonly maxSessions: number;
+    /** Polaris's own agent's bundle, fetched and checked (`native-agent`).
+     *  Absent: such a start fails, as on a runner without the feature. */
+    readonly nativeBundle?: (bundle: native.NativeBundle) => Promise<native.BundleAnswer>;
+    /** This app's own binary, for running the agent when the computer has no
+     *  Node at all. */
+    readonly nodeFallback?: native.NodeFallback | null;
     readonly setTimer?: (run: () => void, ms: number) => unknown;
     readonly log?: (message: string) => void;
 }
@@ -136,6 +144,12 @@ export class SessionHost {
                 return true;
             case "session.settings": {
                 const held = this.#held.get(frame.sessionId);
+                // Polaris's own agent takes each change as its own slash
+                // command, after the turn in progress.
+                if (held?.cli === native.NATIVE_CLI) {
+                    for (const line of native.nativeSettingsLines(frame)) this.#prompt(frame.sessionId, line);
+                    return true;
+                }
                 // Claude Code switches model in place; the rest of a running
                 // session's settings take effect on its next start.
                 if (held?.cli === "claude" && frame.model && /^[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]{0,199}$/.test(frame.model))
@@ -214,7 +228,8 @@ export class SessionHost {
         const fail = (detail: string) => this.stop(start.sessionId, "failed", detail);
         try {
             const requestId = randomUUID();
-            const agents = start.cli === launch.CUSTOM_CLI ? [] : [start.cli];
+            // Polaris's own agent needs only the base tools (Node among them).
+            const agents = start.cli === launch.CUSTOM_CLI || start.cli === native.NATIVE_CLI ? [] : [start.cli];
             const prepared = await deps.prepare(agents, (progress) => {
                 deps.send({ type: "toolchain.progress", requestId, sessionId: start.sessionId, ...progress });
             });
@@ -237,8 +252,26 @@ export class SessionHost {
             await deps.mkdir(stateDir);
             const settingsFile = `${stateDir}/claude-settings.json`;
             if (start.cli === "claude") await deps.writeFile(settingsFile, JSON.stringify(launch.claudeRunnerSettings(start.workflowSize ?? null)));
-            const cli = launch.cliLaunch(start, prepared.env, deps.platform, deps.exists, settingsFile);
-            if (!cli.ok) return fail(`cli:${cli.reason}`);
+            let cli: { command: string; args: string[]; env: Record<string, string>; };
+            if (start.cli === native.NATIVE_CLI) {
+                if (!start.native || !deps.nativeBundle) return fail("native:launch");
+                const bundle = await deps.nativeBundle(start.native.bundle);
+                if (held.stopped) return;
+                if (!bundle.ok) return fail(`native:${bundle.reason}`);
+                // Its MCP registration, read from the state folder as in a
+                // container; it holds the session's token, so only for its owner.
+                await deps.writeFile(`${stateDir}/mcp.json`, JSON.stringify(native.nativeMcpConfig(start.native)), 0o600);
+                const answer = native.nativeLaunch(start, bundle.file, prepared.env, deps.platform, deps.exists, deps.nodeFallback ?? null, {
+                    workdir: plan.workspace.workdir,
+                    stateDir
+                });
+                if (!answer.ok) return fail(`native:${answer.reason}`);
+                cli = answer;
+            } else {
+                const answer = launch.cliLaunch(start, prepared.env, deps.platform, deps.exists, settingsFile);
+                if (!answer.ok) return fail(`cli:${answer.reason}`);
+                cli = answer;
+            }
             if (held.stopped) return;
 
             const terminal = deps.spawnTerminal(cli.command, cli.args, { cwd: plan.workspace.workdir, env: cli.env, cols: start.cols, rows: start.rows });
