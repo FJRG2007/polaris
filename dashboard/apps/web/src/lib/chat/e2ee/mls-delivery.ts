@@ -64,8 +64,11 @@ export class MlsDeliveryRefusal extends Error {
  * account's first device says nothing (that is just turning sealed chat on), and
  * neither do the members the server runs, whose device registers on every act.
  * A browser signed out or removed that comes back is new again, and says so.
+ * `holdsAccountKey` is the device's own word on whether it has the account's
+ * chat key (BUG-0232): without it the alert says earlier messages will not open
+ * there yet. It only changes the wording; the alert is raised either way.
  */
-export async function registerDevice(userId: string, device: string, signatureKey: Uint8Array, e2eeVersion: number): Promise<void> {
+export async function registerDevice(userId: string, device: string, signatureKey: Uint8Array, e2eeVersion: number, holdsAccountKey?: boolean): Promise<void> {
     const now = new Date();
     const known = await prisma.mlsDevice.findUnique({ where: { userId_device: { userId, device } }, select: { userId: true } });
     await prisma.mlsDevice.upsert({
@@ -76,7 +79,7 @@ export async function registerDevice(userId: string, device: string, signatureKe
     if (known || SERVICE_ACCOUNT_IDS.includes(userId)) return;
     try {
         const others = await prisma.mlsDevice.count({ where: { userId, device: { not: device } } });
-        if (others > 0) await (await import("@/lib/notifications/security-events")).notifySealedDeviceAdded(userId);
+        if (others > 0) await (await import("@/lib/notifications/security-events")).notifySealedDeviceAdded(userId, holdsAccountKey !== false);
     } catch (caught) {
         // Telling the account is never worth failing the device it is about.
         console.error("polaris: could not raise the new sealed-chat device alert:", caught);
@@ -489,15 +492,35 @@ export const EPOCH_GAP_EPOCHS = 16;
  * epoch's newest sealed message was sent - so nobody gets a key to messages
  * sent before they were let in. Epochs with no sealed message are left out:
  * there is nothing to read with their keys. At most `limit` gaps in all.
+ *
+ * `holder` holds an epoch when an envelope of it is sealed to them, or when
+ * they sealed a message in it themselves (BUG-0232): a device that sealed
+ * before its account had a key wrote no envelope for its own account, yet it
+ * holds the key on the device, and is the only one that can pass it on.
+ * Naming an epoch it does not hold costs nothing: that device seals nothing.
  */
 export async function epochKeyGaps(channelId: string, holder: string, audience: readonly string[], limit = MAX_CLAIM_USERS) {
     if (!audience.length) return [];
-    const held = await prisma.chatHistoryKey.findMany({
-        where: { channelId, recipient: holder, epoch: { lt: SWEEP_EPOCH_FLOOR } },
-        orderBy: { epoch: "desc" },
-        select: { epoch: true },
-        take: EPOCH_GAP_EPOCHS
-    });
+    const [enveloped, authored] = await Promise.all([
+        prisma.chatHistoryKey.findMany({
+            where: { channelId, recipient: holder, epoch: { lt: SWEEP_EPOCH_FLOOR } },
+            orderBy: { epoch: "desc" },
+            select: { epoch: true },
+            take: EPOCH_GAP_EPOCHS
+        }),
+        prisma.chatMessage.groupBy({
+            by: ["e2eeEpoch"],
+            where: { channelId, authorId: holder, e2eeEpoch: { lt: SWEEP_EPOCH_FLOOR } },
+            orderBy: { e2eeEpoch: "desc" },
+            take: EPOCH_GAP_EPOCHS
+        })
+    ]);
+    const epochs = new Set<bigint>(enveloped.map((row) => row.epoch));
+    for (const row of authored) if (row.e2eeEpoch !== null) epochs.add(row.e2eeEpoch);
+    const held = [...epochs]
+        .sort((one, other) => (one < other ? 1 : one > other ? -1 : 0))
+        .slice(0, EPOCH_GAP_EPOCHS)
+        .map((epoch) => ({ epoch }));
     if (!held.length) return [];
     const sent = await prisma.chatMessage.groupBy({
         by: ["e2eeEpoch"],
