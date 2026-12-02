@@ -7,6 +7,7 @@
 import type { ZodTypeAny } from "zod";
 import { curlCommand } from "./curl";
 import { DOCUMENTED_ROUTES, type DocumentedRoute } from "./routes";
+import type { AppApiRoutes } from "@/lib/app-extensions/registry";
 import { isOptional, toJsonSchema, type JsonSchema } from "./json-schema";
 
 /** What a key looks like in an example. Never a real one. */
@@ -125,11 +126,28 @@ function operation(route: DocumentedRoute): JsonSchema {
 /** The whole document. `baseUrl` is the instance's own address, without a trailing slash. */
 export function buildOpenApi(
     baseUrl: string,
-    routes: readonly DocumentedRoute[] = DOCUMENTED_ROUTES
+    routes: readonly DocumentedRoute[] = DOCUMENTED_ROUTES,
+    /** The installed apps' own routes, each under its app's name (`appApiRoutes`). */
+    apps: readonly AppApiRoutes[] = []
 ): JsonSchema {
     const paths: Record<string, Record<string, JsonSchema>> = {};
     for (const route of routes) {
         (paths[route.path] ??= {})[route.method.toLowerCase()] = operation(route);
+    }
+    for (const { app, routes: own } of apps) {
+        for (const route of own) {
+            const method = route.method.toLowerCase();
+            // Never over one of Polaris's own: an app documents only its own paths.
+            if (paths[route.path]?.[method]) continue;
+            (paths[route.path] ??= {})[method] = {
+                tags: [app],
+                summary: route.summary,
+                description: `Needs the \`${route.scope}\` scope.`,
+                operationId: `${method}${route.path.split(/[^A-Za-z0-9]+/).filter(Boolean).map((word) => word[0]!.toUpperCase() + word.slice(1)).join("")}`,
+                parameters: pathParams(route.path).map((name) => ({ name, in: "path", required: true, schema: { type: "string" } })),
+                responses: { 200: { description: "OK" }, ...Object.fromEntries(Object.entries(COMMON_ERRORS).map(([code, description]) => [code, { description }])) }
+            };
+        }
     }
     return {
         openapi: "3.1.0",
@@ -140,7 +158,10 @@ export function buildOpenApi(
                 "Calls an API key can make. A key acts as the person who made it, and never with more than they can do themselves."
         },
         servers: [{ url: baseUrl }],
-        tags: [{ name: "Account" }, { name: "Deploy" }, { name: "MCP" }, { name: "Polar" }, { name: "Alerts" }, { name: "Analytics" }],
+        tags: [
+            ...["Account", "Deploy", "MCP", "Polar", "Alerts", "Analytics"].map((name) => ({ name })),
+            ...apps.map(({ app }) => ({ name: app }))
+        ],
         components: {
             securitySchemes: {
                 apiKey: {

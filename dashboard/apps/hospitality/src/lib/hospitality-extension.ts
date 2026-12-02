@@ -19,6 +19,8 @@ export const hospitalityExtension: AppExtension = {
     automationSteps: async () => (await import("./automation-steps")).hospitalitySteps,
     // The MCP tools its manifest declares, done once the host has checked them.
     mcpToolHandlers: async () => (await import("./mcp-tools")).hospitalityMcpTools,
+    // Its REST API in the Polaris API reference, while it is installed.
+    apiRoutes: async () => (await import("./api-reference")).hospitalityApiRoutes,
     // What `polaris_search` finds in it, as its manifest declares.
     mcpSearchHandlers: async () => (await import("./mcp-search")).hospitalityMcpSearch,
     // The MCP resources its manifest declares; its prompts are the manifest's own words.
