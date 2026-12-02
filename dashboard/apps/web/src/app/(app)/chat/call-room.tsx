@@ -1536,7 +1536,7 @@ export function CallRoom({
                                 chosenId={null}
                                 devicesLabel={t("callRoom.devices.screen")}
                                 onChoose={() => undefined}
-                                ladder={SCREEN_LADDER}
+                                ladder={call.screenLadder ?? SCREEN_LADDER}
                                 quality={call.screenQuality}
                                 level={call.screenLevel}
                                 onQuality={call.setScreenQuality}
