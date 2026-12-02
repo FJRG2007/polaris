@@ -19,7 +19,7 @@ import { nextCronRun, parseCron } from "./cron.js";
 import { wallClock, zonedInstant } from "./schemas/display.js";
 import { durationSchema, durationSeconds } from "./automation-schema.js";
 import { automationNodeId } from "./automation-nodes.js";
-import { isAppEventName, type AppEventApp } from "./automation-app-events.js";
+import { isAppOwnedEventName, type AppEventApp } from "./automation-app-events.js";
 import { AGENT_RUN_MODES, AGENT_WORK_TARGETS } from "./agents.js";
 import { webhookConfigSchema } from "./automation-webhook.js";
 
@@ -129,7 +129,7 @@ export function isReservedEventName(name: string): boolean {
         name.startsWith(RESERVED_EVENT_PREFIX) ||
         name === PUBLIC_IP_CHANGED_EVENT ||
         (NAS_EVENT_NAMES as readonly string[]).includes(name) ||
-        isAppEventName(name)
+        isAppOwnedEventName(name)
     );
 }
 
@@ -2063,16 +2063,11 @@ export function normalizeAutomationName(value: string): string {
     return value.trim().replace(/\s+/g, " ");
 }
 
-/** Ready-made automations somebody can start from. */
-export const AUTOMATION_TEMPLATES = [
-    "internetBack",
-    "gameServerCrashed",
-    "playerJoined",
-    "deployFailed",
-    "calendarStarting",
-    "forwardAlerts"
-] as const;
-export type AutomationTemplate = (typeof AUTOMATION_TEMPLATES)[number];
+/** Ready-made automations Polaris itself offers. An installable app's come from its manifest (`registerAppTemplates`). */
+export const AUTOMATION_TEMPLATES = ["internetBack", "deployFailed", "forwardAlerts"] as const;
+export type BuiltInTemplate = (typeof AUTOMATION_TEMPLATES)[number];
+/** A built-in template, or `<app id>.<name>` for one an app's manifest declares. */
+export type AutomationTemplate = BuiltInTemplate | (string & {});
 
 /** A template's words, in the reader's language, with the trigger's data already in them. */
 export interface TemplateWords {
@@ -2081,7 +2076,7 @@ export interface TemplateWords {
 }
 
 interface TemplateSpec {
-    /** The apps whose events or steps it uses: offered only where all of them are here. */
+    /** The parts of Polaris whose events or steps it uses: offered only where all of them are here. */
     readonly apps: readonly AppEventApp[];
     /** What each placeholder in its words stands for, as an expression over the trigger. */
     readonly params: Readonly<Record<string, string>>;
@@ -2117,41 +2112,16 @@ const notice = (words: TemplateWords) => ({
     config: { title: words.title, body: words.body }
 });
 
-export const AUTOMATION_TEMPLATE_SPECS: Readonly<Record<AutomationTemplate, TemplateSpec>> = {
+export const AUTOMATION_TEMPLATE_SPECS: Readonly<Record<BuiltInTemplate, TemplateSpec>> = {
     internetBack: {
         apps: [],
         params: { duration: "{{trigger.duration}}" },
         graph: (timeZone, words) => internetBackGraph(timeZone, words)
     },
-    // The chat channel is left for the reader to pick: the step asks for it.
-    gameServerCrashed: {
-        apps: ["game-servers", "chat"],
-        params: { server: payload("name"), cause: payload("cause") },
-        graph: (timeZone, words) =>
-            eventThen(timeZone, "game-server.crashed", {
-                type: "core.message",
-                config: {
-                    webhookId: "",
-                    stamp: "",
-                    body: `${words.title}
-${words.body}`
-                }
-            })
-    },
-    playerJoined: {
-        apps: ["game-servers"],
-        params: { player: payload("player"), server: payload("name") },
-        graph: (timeZone, words) => eventThen(timeZone, "game-server.player-joined", notice(words))
-    },
     deployFailed: {
         apps: ["deploy"],
         params: { service: payload("name"), error: payload("error") },
         graph: (timeZone, words) => eventThen(timeZone, "deploy.failed", notice(words))
-    },
-    calendarStarting: {
-        apps: ["calendar"],
-        params: { event: payload("title"), calendar: payload("calendar") },
-        graph: (timeZone, words) => eventThen(timeZone, "calendar.event-starting", notice(words))
     },
     forwardAlerts: {
         apps: [],
@@ -2175,11 +2145,80 @@ ${words.body}`
     }
 };
 
-/** The templates that fit where these apps are here, in gallery order. */
-export function availableTemplates(apps: readonly string[]): AutomationTemplate[] {
-    return AUTOMATION_TEMPLATES.filter((template) =>
+/** One template an app's manifest declares: an "On event" trigger on one of its events, then one step. */
+export interface AppTemplateDefinition {
+    /** `<name>`, offered as `<app id>.<name>`. */
+    readonly key: string;
+    /** One of the app's own events. */
+    readonly event: string;
+    /** What follows it: a bell notice, or a chat message whose channel the reader picks. */
+    readonly step: "notify" | "message";
+    /** Parts of Polaris it also needs (`chat` for a message). */
+    readonly needs: readonly string[];
+    /** What each `{placeholder}` in its words stands for: a field of the event's payload. */
+    readonly params: Readonly<Record<string, string>>;
+    /** Its words in every language the manifest has, `en-US` always among them. */
+    readonly words: Readonly<Record<string, { name: string; description: string; noticeTitle: string; noticeBody: string }>>;
+}
+
+interface RegisteredTemplate extends AppTemplateDefinition {
+    readonly app: string;
+}
+
+const templateRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.automation.app-templates")] ??=
+    new Map()) as Map<string, RegisteredTemplate>;
+
+const TEMPLATE_NAME = /^[a-zA-Z][a-zA-Z0-9-]{0,47}$/;
+const PLACEHOLDER = /^[a-zA-Z][a-zA-Z0-9]{0,31}$/;
+
+/** Register (or replace) the templates an app declares; one on an event that is not the app's is left out. */
+export function registerAppTemplates(app: string, definitions: readonly AppTemplateDefinition[]): void {
+    for (const [key, template] of templateRegistry) if (template.app === app) templateRegistry.delete(key);
+    for (const definition of definitions) {
+        if (!TEMPLATE_NAME.test(definition.key) || !definition.words["en-US"]) continue;
+        if (Object.keys(definition.params).some((name) => !PLACEHOLDER.test(name))) continue;
+        templateRegistry.set(`${app}.${definition.key}`, { ...definition, app });
+    }
+}
+
+/** Forget every app's templates except those of `keep`. */
+export function retainAppTemplates(keep: Iterable<string>): void {
+    const kept = new Set(keep);
+    for (const [key, template] of templateRegistry) if (!kept.has(template.app)) templateRegistry.delete(key);
+}
+
+/** An app template's app and words in `locale` (English where it has none), or null for any other key. */
+export function appTemplateView(
+    key: string,
+    locale: string
+): { app: string; event: string; name: string; description: string; noticeTitle: string; noticeBody: string } | null {
+    const template = templateRegistry.get(key);
+    if (!template) return null;
+    const words = template.words[locale] ?? template.words["en-US"]!;
+    return { app: template.app, event: template.event, ...words };
+}
+
+/**
+ * The templates that fit here, in gallery order: the built-in ones whose parts
+ * of Polaris are all in `apps`, then each app template whose event is in
+ * `events` (its app installed and its trigger offered to this reader) and whose
+ * other needs are in `apps`.
+ */
+export function availableTemplates(apps: readonly string[], events: readonly string[] = []): AutomationTemplate[] {
+    const builtIn = AUTOMATION_TEMPLATES.filter((template) =>
         AUTOMATION_TEMPLATE_SPECS[template].apps.every((app) => apps.includes(app))
     );
+    const own = [...templateRegistry]
+        .filter(([, template]) => isAppOwnedEventName(template.event) && events.includes(template.event) && template.needs.every((app) => apps.includes(app)))
+        .map(([key]) => key);
+    return [...builtIn, ...own];
+}
+
+/** What a template's words fill their placeholders with, as expressions over the trigger. */
+export function templateParams(template: AutomationTemplate): Readonly<Record<string, string>> {
+    if ((AUTOMATION_TEMPLATES as readonly string[]).includes(template)) return AUTOMATION_TEMPLATE_SPECS[template as BuiltInTemplate].params;
+    const own = templateRegistry.get(template);
+    return own ? Object.fromEntries(Object.entries(own.params).map(([name, field]) => [name, payload(field)])) : {};
 }
 
 /** A template's graph, with its words already in the reader's language. */
@@ -2188,7 +2227,15 @@ export function templateGraph(
     timeZone: string,
     words: TemplateWords
 ): AutomationGraph {
-    return AUTOMATION_TEMPLATE_SPECS[template].graph(timeZone, words);
+    if ((AUTOMATION_TEMPLATES as readonly string[]).includes(template)) return AUTOMATION_TEMPLATE_SPECS[template as BuiltInTemplate].graph(timeZone, words);
+    const own = templateRegistry.get(template);
+    if (!own) return emptyGraph(timeZone);
+    // A chat message leaves the channel for the reader to pick: the step asks for it.
+    const step =
+        own.step === "message"
+            ? { type: "core.message", config: { webhookId: "", stamp: "", body: `${words.title}\n${words.body}` } }
+            : notice(words);
+    return eventThen(timeZone, own.event, step);
 }
 
 /**
@@ -2225,7 +2272,7 @@ export const automationCreateSchema = z.object({
     /** Null for the personal shelf. */
     orgId: z.string().uuid().nullable().default(null),
     /** Start from a ready-made graph instead of an empty one. */
-    template: z.enum(AUTOMATION_TEMPLATES).optional()
+    template: z.string().regex(/^[a-zA-Z][a-zA-Z0-9.-]{0,96}$/).optional()
 });
 
 export const automationSettingsSchema = z

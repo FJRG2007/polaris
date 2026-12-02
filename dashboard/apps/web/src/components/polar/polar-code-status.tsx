@@ -6,6 +6,7 @@
  * queued while the agent works, and the transcript download.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { saveFile } from "@/components/transfers/move-file";
 import * as codeStatus from "@/lib/polar/code-status";
 import type { PolarCodeThread } from "@/lib/polar/code";
@@ -43,8 +44,8 @@ export function CodeStatusLine({
     /** Stops the agent's turn, which ends the subagents it is waiting on. */
     onStopAll?: (() => void) | null;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
-    const locale = useLocale();
     if (parts.length === 0) return null;
     return (
         <div
@@ -92,7 +93,7 @@ export function CodeStatusLine({
             case "context":
                 return t("code.status.context", { percent: part.percent });
             case "cost":
-                return formatUsd(part.usd, locale);
+                return formatUsd(part.usd, numberLocale);
             case "agents":
                 return counterText(t, part.counter);
         }
@@ -110,6 +111,7 @@ export function CodeContextCard({
     model: string | null;
     onClose: () => void;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
     const parts = context?.parts ?? null;
@@ -145,8 +147,8 @@ export function CodeContextCard({
                 <>
                     <p>
                         {t("code.context.used", {
-                            used: formatTokens(context.used, locale),
-                            window: formatTokens(context.window, locale),
+                            used: formatTokens(context.used, locale, numberLocale),
+                            window: formatTokens(context.window, locale, numberLocale),
                             percent: codeStatus.contextPercent(context.used, context.window)
                         })}
                     </p>
@@ -168,7 +170,7 @@ export function CodeContextCard({
                             {rows.map(([label, value]) => (
                                 <div key={label} className="contents">
                                     <dt className="min-w-0 truncate text-muted-foreground" title={label}>{label}</dt>
-                                    <dd className="text-end tabular-nums">{formatTokens(value, locale)}</dd>
+                                    <dd className="text-end tabular-nums">{formatTokens(value, locale, numberLocale)}</dd>
                                 </div>
                             ))}
                         </dl>

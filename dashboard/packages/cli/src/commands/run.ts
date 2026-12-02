@@ -53,6 +53,34 @@ function explain(caught: unknown, url: string): never {
 
 const EXIT_CODES: Readonly<Record<TurnOutcome, number>> = { done: 0, failed: 1, waiting: EXIT_WAITING, ended: 1 };
 
+/** How long a turn that ended with nothing said yet waits for its messages,
+ *  which the server reads from the transcript a moment after the end.
+ *  `POLARIS_RUN_SETTLE_MS` changes it (0 to 60000; 0 does not wait). */
+export const SETTLE_MS = 10_000;
+
+function settleMs(env: Readonly<Record<string, string | undefined>>): number {
+    const asked = Number(env.POLARIS_RUN_SETTLE_MS);
+    return env.POLARIS_RUN_SETTLE_MS !== undefined && Number.isFinite(asked) ? Math.min(60_000, Math.max(0, asked)) : SETTLE_MS;
+}
+
+/** The next frame, or null once `wait` runs out first. */
+async function settled<T>(frames: AsyncIterator<T>, wait: number): Promise<IteratorResult<T> | null> {
+    if (wait <= 0) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), wait);
+    });
+    try {
+        const pending = frames.next();
+        // Abandoned when the wait wins: its rejection, once the stream is
+        // canceled, has nobody else to hear it.
+        pending.catch(() => undefined);
+        return await Promise.race([pending, late]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 /** How a frame ends the run: an exit code, or null to keep following. */
 export function outcomeOf(frame: StreamFrame): number | null {
     const outcome = turnOutcome(frame);
@@ -137,18 +165,37 @@ export async function run(context: Context, flags: Flags, args: readonly string[
     // The first session frame is the state it had when the stream opened -
     // still "waiting" on a session this run just answered - not news.
     let opened = false;
+    // The turn's own messages are read from the agent's transcript after it
+    // reports the end of the turn, so `turn.end` usually comes first: a turn
+    // that ended with nothing said yet waits a little for what it said.
+    let settleBy: number | null = null;
+    let answered = false;
+    let abandoned = false;
+    const leave = new AbortController();
+    const frames = client.sessions.events(id, { after, signal: leave.signal })[Symbol.asyncIterator]();
     try {
-        for await (const frame of client.sessions.events(id, { after })) {
+        for (;;) {
+            const next = settleBy === null ? await frames.next() : await settled(frames, settleBy - Date.now());
+            if (next === null) abandoned = true;
+            if (next === null || next.done) break;
+            const frame = next.value;
             if (headless === null) show(context, frame, json);
-            for (const message of turn.push(frame))
+            for (const message of turn.push(frame)) {
+                if (message.type === "assistant") answered = true;
                 if (headless === "stream-json") context.io.out(`${JSON.stringify(message)}\n`);
+            }
+            if (settleBy !== null) {
+                if (answered) break;
+                continue;
+            }
             const snapshot = frame.type === "session" && !opened;
             if (frame.type === "session") opened = true;
             const ends = snapshot ? null : turnOutcome(frame);
             if (ends !== null) {
                 outcome = ends;
                 code = EXIT_CODES[ends];
-                break;
+                if (ends !== "done" || answered) break;
+                settleBy = Date.now() + settleMs(context.host.env);
             }
         }
     } catch (caught) {
@@ -156,6 +203,12 @@ export async function run(context: Context, flags: Flags, args: readonly string[
             context.io.out(`${JSON.stringify(turn.result("ended", "The session's event stream was lost before the turn ended."))}\n`);
         explain(caught, connection.url);
     }
+    // Let go of the stream, which the server keeps open on an idle session
+    // (BUG-0147). A frame still awaited when the wait ran out holds the
+    // generator, so its fetch is canceled under it rather than waited for.
+    leave.abort();
+    const closed = frames.return?.(undefined).catch(() => undefined);
+    if (!abandoned) await closed;
     if (flags.stop) {
         try {
             await client.sessions.stop(id);

@@ -631,6 +631,7 @@ function ProjectCard({
     onAdd: () => void;
 }) {
     const t = useGameText("minecraft");
+    const numberLocale = hostUi.displayFormat.useDisplayFormat().numberLocale;
     return (
         <li className="flex items-start gap-3 rounded-md border border-border p-3">
             <ProjectIcon installedAppId={installedAppId} project={project} />
@@ -642,7 +643,7 @@ function ProjectCard({
                 <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
                     <span className="flex items-center gap-1">
                         <Download className="size-3" />
-                        {project.downloads.toLocaleString()}
+                        {project.downloads.toLocaleString(numberLocale)}
                     </span>
                     {project.author && (
                         <span className="truncate">

@@ -36,6 +36,7 @@ import * as backupsSourcesTypes from "@/lib/backups/sources/types";
 import { readInstallConfig } from "@/lib/apps/install-config-value";
 import type { InstalledSlotHost } from "@/components/app-extensions/installed-client";
 import type {
+    AppApiRoute,
     AppAutomationsFilter,
     AppDeckAction,
     AppExtension,
@@ -725,6 +726,7 @@ declare module "@polaris/app-host" {
         AppJob: AppJob;
         AppWidgetDefinition: AppWidgetDefinition;
         AppStepHandler: AppStepHandler;
+        AppApiRoute: AppApiRoute;
         AppMcpToolHandler: AppMcpToolHandler;
         AppMcpSearchHandler: AppMcpSearchHandler;
         AppMcpResourceHandler: AppMcpResourceHandler;

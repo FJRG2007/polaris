@@ -53,6 +53,7 @@ export function TerminalCard({
                 </p>
                 {files}
                 <p className="text-xs text-muted-foreground">{t("downloads.terminal.unsigned")}</p>
+                <p className="text-xs text-muted-foreground">{t("downloads.terminal.updateOnce")}</p>
             </div>
 
             <div className="flex min-w-0 flex-col gap-2">

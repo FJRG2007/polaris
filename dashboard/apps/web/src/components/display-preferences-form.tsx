@@ -22,6 +22,7 @@ import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { Button, Card, CardBody, LanguageSelect, Select, type SelectOption } from "@polaris/ui";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { localeChoices } from "@/lib/i18n/language-choices";
+import { useDetectedRegion } from "@/components/display-format";
 import {
     CURRENCIES,
     THEMES,
@@ -29,6 +30,9 @@ import {
     weekdayNames,
     createDisplayFormat,
     AUTOMATIC_TIME_ZONE,
+    AUTOMATIC_REGION,
+    REGION_CODES,
+    numberLocaleFor,
     displayPreferencesSchema,
     resolveDisplayPreferences,
     userDisplayPreferencesSchema,
@@ -46,6 +50,34 @@ const INHERIT = "inherit";
 /** A sample instant for the previews - a day past the 12th, so day-first and
  *  month-first read differently, and an afternoon hour so 12h and 24h do too. */
 const SAMPLE = new Date(2026, 6, 31, 14, 5, 9);
+
+/** A sample amount with a thousands group and a fraction, so every region's
+ *  separators and symbol placement show ("12.345,67 €", "€12,345.67"). */
+const SAMPLE_AMOUNT = 12345.67;
+
+/**
+ * Every region, named in the reader's language and sorted the way that language
+ * sorts, each with the sample amount as it would be written there. Automatic
+ * leads and names where it puts this reader.
+ */
+function regionOptions(t: Translate, locale: Locale, currency: string, detected: string): FieldOption[] {
+    let names: Intl.DisplayNames | null = null;
+    try {
+        names = new Intl.DisplayNames([locale], { type: "region" });
+    } catch {
+        names = null;
+    }
+    const name = (code: string) => names?.of(code) ?? code;
+    const sample = (code: string) =>
+        new Intl.NumberFormat(numberLocaleFor(locale, code), { style: "currency", currency }).format(SAMPLE_AMOUNT);
+    const automatic = t("display.region.automatic", { region: name(detected) });
+    return [
+        { value: AUTOMATIC_REGION, label: t("display.withSample", { label: automatic, sample: sample(detected) }), short: automatic },
+        ...REGION_CODES.map((code) => ({ code, label: name(code) }))
+            .sort((left, right) => left.label.localeCompare(right.label, locale))
+            .map(({ code, label }) => ({ value: code, label: t("display.withSample", { label, sample: sample(code) }), short: label }))
+    ];
+}
 
 /**
  * Every zone this runtime knows, or the handful worth offering when it will not
@@ -102,7 +134,8 @@ const FIELD_KEYS = [
     "timeZone",
     "temperature",
     "language",
-    "currency"
+    "currency",
+    "region"
 ] as const satisfies readonly (keyof UserDisplayPreferences)[];
 
 /** An option whose label shows an example, and whose short name is the label
@@ -116,7 +149,12 @@ function sampled(value: string, short: string, sample: string, t: Translate): Fi
  * module, because the words depend on the locale the page is drawn in - a
  * module-level list would be frozen in whichever language loaded it first.
  */
-function buildFields(t: Translate, locale: Locale, partial: string): FieldSpec[] {
+function buildFields(
+    t: Translate,
+    locale: Locale,
+    partial: string,
+    money: { currency: string; detected: string }
+): FieldSpec[] {
     const days = weekdayNames(locale, "long");
     return [
         {
@@ -207,6 +245,12 @@ function buildFields(t: Translate, locale: Locale, partial: string): FieldSpec[]
                 }),
                 short: entry.code
             }))
+        },
+        {
+            key: "region",
+            label: t("display.region.label"),
+            hint: t("display.region.hint"),
+            options: regionOptions(t, locale, money.currency, money.detected)
         }
     ];
 }
@@ -250,15 +294,20 @@ export function DisplayPreferencesForm({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [done, setDone] = useState(false);
+    const detected = useDetectedRegion();
 
+    const effective = useMemo(() => resolveDisplayPreferences(fallback, values), [fallback, values]);
     const fields = useMemo(() => {
-        return buildFields(t, locale, tc("languagePicker.partial")).filter(
+        return buildFields(t, locale, tc("languagePicker.partial"), { currency: effective.currency, detected }).filter(
             (field) => (allowTheme || field.key !== "theme") && (allowLanguage || field.key !== "language")
         );
-    }, [t, tc, locale, allowTheme, allowLanguage]);
+    }, [t, tc, locale, allowTheme, allowLanguage, effective.currency, detected]);
     const languages = useMemo(() => localeChoices(tc("languagePicker.partial")), [tc]);
-    const effective = useMemo(() => resolveDisplayPreferences(fallback, values), [fallback, values]);
-    const format = useMemo(() => createDisplayFormat(effective), [effective]);
+    // Automatic previews as what it means for whoever is looking at the form.
+    const format = useMemo(
+        () => createDisplayFormat(effective.region === AUTOMATIC_REGION ? { ...effective, region: detected } : effective),
+        [effective, detected]
+    );
     const changed = !same(values, saved);
     // The schema the server checks the save against, so a value it would refuse
     // is never sent: the platform's set is complete, an account's may be partial.
@@ -367,7 +416,7 @@ export function DisplayPreferencesForm({
                             }
                         />
                         <Sample label={t("display.sample.temperature")} value={format.temperature(21.4)} />
-                        <Sample label={t("display.sample.amount")} value={format.currency(1234.5)} />
+                        <Sample label={t("display.sample.amount")} value={format.currency(SAMPLE_AMOUNT)} />
                     </dl>
 
                     <div className="flex items-center justify-between gap-2">

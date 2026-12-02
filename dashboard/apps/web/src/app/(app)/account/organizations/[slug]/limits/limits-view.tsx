@@ -12,11 +12,12 @@
  * the old ones back if the server refuses them.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import * as quotas from "@/lib/orgs/quotas";
 import { runAction } from "@/lib/run-action";
 import { Loader2, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     Button,
     Card,
@@ -61,8 +62,8 @@ function draftsOf(limits: quotas.OrgQuotaLimits): Drafts {
 }
 
 export function LimitsView({ orgId, canEdit }: { orgId: string; canEdit: boolean }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("accountOrgs");
-    const locale = useLocale();
     const toast = useToast();
     const [view, setView] = useState<OrgQuotaView | null>(null);
     const [drafts, setDrafts] = useState<Drafts | null>(null);
@@ -70,8 +71,8 @@ export function LimitsView({ orgId, canEdit }: { orgId: string; canEdit: boolean
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const number = useMemo(
-        () => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }),
-        [locale]
+        () => new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 2 }),
+        [numberLocale]
     );
 
     const load = useCallback(async () => {

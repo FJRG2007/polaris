@@ -210,8 +210,7 @@ async function onePass(accountId: string, force: boolean): Promise<void> {
             // stays refused: flipping to unreachable and back would announce the
             // same refusal a second time.
             await recordAccountAttempt(accountId);
-        }
-        else if (failureIsNews(account)) await recordAccountState(accountId, "unreachable");
+        } else if (failureIsNews(account)) await recordAccountState(accountId, "unreachable");
         else await recordAccountAttempt(accountId);
         if (!auth) {
             // The server's own words are useful once, in the log. They name hosts
@@ -525,7 +524,9 @@ export async function catchUpFolder(
         // the last read stored, not the one this started with.
         if (attempt > 0) await client.noop();
         const current =
-            attempt === 0 ? folder : await prisma.mailFolder.findUnique({ where: { id: folderId } });
+            attempt === 0
+                ? folder
+                : await prisma.mailFolder.findUnique({ where: { id: folderId } });
         if (!current) return new Set(arrived);
         await syncFolder(client, account, current, edge);
         const stored = await prisma.mailMessage.findMany({
@@ -1007,9 +1008,7 @@ async function storeMessages(
                 draft: message.flags.has("\\Draft"),
                 deleted: message.flags.has("\\Deleted"),
                 important: message.flags.has(IMPORTANT),
-                ...(trashedAt
-                    ? { trashedAt: trashedAt.get(shape.messageId) ?? new Date() }
-                    : {}),
+                ...(trashedAt ? { trashedAt: trashedAt.get(shape.messageId) ?? new Date() } : {}),
                 hasAttachments: message.structure.hasAttachments,
                 wantsReceipt: Boolean(
                     message.headers["disposition-notification-to"] ??
@@ -1050,7 +1049,14 @@ async function storeMessages(
                 });
             }
             if (folder.role === "inbox") {
-                await applyRulesToMessage(account.id, row.id);
+                const filtered = await applyRulesToMessage(
+                    account.id,
+                    row.id,
+                    snippets.get(message.uid) ?? ""
+                );
+                // A filter that said "never send this to spam" is the owner's
+                // word on it, so the junk filter does not get a second one.
+                const neverSpam = filtered.actions.some((step) => step.kind === "never-spam");
                 // After the rules and before the away reply. After, because a
                 // rule is a decision its owner made and a second opinion about
                 // it would at best agree - and a message a rule has already
@@ -1060,7 +1066,10 @@ async function storeMessages(
                 // With the part that was already read for the preview: the
                 // filter's links and its account wording are in the body, and a
                 // row has no body until somebody opens the message.
-                if (await judgeArrival(account.id, row.id, snippets.get(message.uid) ?? ""))
+                if (
+                    !neverSpam &&
+                    (await judgeArrival(account.id, row.id, snippets.get(message.uid) ?? ""))
+                )
                     judged.push(row.id);
                 // The away reply reads the folder itself, so a message about to
                 // be filed as junk is still in the inbox here - it is filed at
