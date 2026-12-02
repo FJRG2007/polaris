@@ -44,14 +44,21 @@ function cardWords(t: Translate): core.CalculationCardWords {
 /**
  * The pills of an answer, in the reader's language. `now` and `readerZone` are
  * the moment and the zone the question was asked in, which a time's left pill
- * is written in. The desktop launcher's own panel works out the same card.
+ * is written in; `numberLocale` is the reader's region for the answer's
+ * digits. The desktop launcher's own panel works out the same card.
  */
 export function calculationCardView(
     result: core.Calculation,
     query: string,
-    { locale, now, readerZone, t }: { locale: string; now: number; readerZone: string | undefined; t: Translate }
+    {
+        locale,
+        numberLocale,
+        now,
+        readerZone,
+        t
+    }: { locale: string; numberLocale?: string; now: number; readerZone: string | undefined; t: Translate }
 ): CalculationCardView {
-    return core.calculationCardView(result, query, { locale, now, readerZone, words: cardWords(t) });
+    return core.calculationCardView(result, query, { locale, numberLocale, now, readerZone, words: cardWords(t) });
 }
 
 /** The card, as `@polaris/ui` draws it for every surface. */

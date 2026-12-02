@@ -153,6 +153,19 @@ describe("the rollout state", () => {
         expect(await pilot.setSealedPilot("off")).toBe("held");
         expect(await conversationSealed(CHOSEN)).toBe(true);
     });
+
+    it("is answered at once by every copy of the module after a chat is chosen", async () => {
+        // The production build gives a server action and a route handler each their own copy of
+        // `flag.ts`: the switch forgot the kept read in its copy while the send route kept the old
+        // pilot list for five seconds and took a plain message into a chat just chosen.
+        choosePilot([]);
+        vi.resetModules();
+        const route = await import("@/lib/chat/e2ee/flag");
+        expect(route).not.toBe(flag);
+        expect(await route.sealingAllowed(CHOSEN)).toBe(false);
+        await pilot.addPilotChat(CHOSEN);
+        expect(await route.sealingAllowed(CHOSEN)).toBe(true);
+    });
 });
 
 describe("only chosen conversations", () => {

@@ -139,12 +139,19 @@ export interface CalculationCardView {
 
 /**
  * The pills of an answer. `now` and `readerZone` are the moment and the zone
- * the question was asked in, which a time's left pill is written in.
+ * the question was asked in, which a time's left pill is written in;
+ * `numberLocale` is the reader's region for the answer's digits.
  */
 export function calculationCardView(
     result: Calculation,
     query: string,
-    { locale, now, readerZone, words }: { locale: string; now: number; readerZone: string | undefined; words: CalculationCardWords }
+    {
+        locale,
+        numberLocale,
+        now,
+        readerZone,
+        words
+    }: { locale: string; numberLocale?: string; now: number; readerZone: string | undefined; words: CalculationCardWords }
 ): CalculationCardView {
     if (result.unavailable) {
         return {
@@ -153,7 +160,7 @@ export function calculationCardView(
             answerPill: words.rateMissing(result.from ?? "", result.currency ?? "")
         };
     }
-    const answer = formatCalculation(result, locale);
+    const answer = formatCalculation(result, locale, numberLocale);
     if (result.time) {
         const { at, timeZone, show } = result.time;
         if (show === "date") {

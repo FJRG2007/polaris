@@ -514,5 +514,8 @@ function format(value: number, unit: StatValue["unit"]): string {
     if (unit === "percent") return `${value.toFixed(1)}%`;
     if (unit === "ms") return `${value.toFixed(1)}ms`;
     if (!Number.isInteger(value)) return value.toFixed(2);
+    // Fixed "en-US", like the toFixed figures beside it: the panel reads the way
+    // the database's own tools print these, and one row in another notation
+    // would read as a different unit.
     return value.toLocaleString("en-US");
 }

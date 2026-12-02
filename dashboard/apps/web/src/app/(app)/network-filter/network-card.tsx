@@ -6,6 +6,7 @@
  * gets. A device opens the query log narrowed to it.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import Link from "next/link";
 import { logHref } from "./dns-insights";
 import { useEffect, useState } from "react";
@@ -17,6 +18,7 @@ import { DNS_RANGE_IDS, type DnsRange } from "@/lib/dns-blocker/query-log";
 import { Button, Card, CardBody, CardHeader, CardTitle, Select, Skeleton } from "@polaris/ui";
 
 export function DnsNetworkCard({ onName }: { onName: (address: string) => void }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("dnsBlocker");
     const [range, setRange] = useState<DnsRange>("24h");
     const [devices, setDevices] = useState<NetworkDevice[] | null>(null);
@@ -148,10 +150,10 @@ export function DnsNetworkCard({ onName }: { onName: (address: string) => void }
                                                 {when(device.last)}
                                             </td>
                                             <td className="p-1 text-end align-top tabular-nums">
-                                                {device.queries.toLocaleString()}
+                                                {device.queries.toLocaleString(numberLocale)}
                                             </td>
                                             <td className="whitespace-nowrap p-1 text-end align-top tabular-nums">
-                                                {device.blocked.toLocaleString()} ({share}%)
+                                                {device.blocked.toLocaleString(numberLocale)} ({share}%)
                                             </td>
                                             <td
                                                 className="max-w-[10rem] truncate p-1 align-top text-xs"

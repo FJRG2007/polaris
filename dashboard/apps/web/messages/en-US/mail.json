@@ -292,7 +292,10 @@
         "noCapitals": "That comparison has no capitals to tell apart",
         "alternativeInvalid": "One of those patterns is not valid",
         "alternativeUnsafe": "One of those patterns could take too long to check. Make it simpler",
-        "tooManyValues": "That is more values than one condition can hold"
+        "tooManyValues": "That is more values than one condition can hold",
+        "addressedAs": "Choose how it was addressed",
+        "ageDays": "Give an age as a whole number of days",
+        "spamScore": "Give a score as a number, like 5 or 4.5"
     },
     "noSubject": "(no subject)",
     "notify": {

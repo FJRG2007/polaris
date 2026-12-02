@@ -83,20 +83,33 @@ type StoredRollout = { readonly rollout: string | null; readonly pilot: string |
 
 /** How long a read of the stored choice is kept: the gates below ask it on every request. */
 const ROLLOUT_TTL_MS = 5_000;
-let kept: { readonly at: number; readonly stored: StoredRollout } | null = null;
+
+/**
+ * The kept read, held on globalThis rather than in a module binding: the
+ * production build gives a server action and a route handler each their own
+ * copy of this module, so `forgetChatE2eeRollout` run by the pilot switch (an
+ * action) left `/api/e2ee/mls` and `/api/chat/send` answering the old pilot
+ * list for up to five seconds - a chat just chosen was told "not sealed" and
+ * took its next message in the clear (two-browser run 46756740651, scenario 5).
+ */
+const KEPT = Symbol.for("polaris.chat.e2ee.rollout");
+type Kept = { readonly at: number; readonly stored: StoredRollout } | null;
+const holder = globalThis as { [KEPT]?: Kept };
 
 async function storedRollout(): Promise<StoredRollout> {
+    const kept = holder[KEPT] ?? null;
     if (kept && Date.now() - kept.at < ROLLOUT_TTL_MS) return kept.stored;
     try {
         // Imported here, so a caller with the environment flag set never reaches the database.
         const { getSettings } = await import("@/lib/setting-store");
         const rows = await getSettings([CHAT_E2EE_ROLLOUT_SETTING, CHAT_E2EE_PILOT_SETTING]);
         const stored = { rollout: rows.get(CHAT_E2EE_ROLLOUT_SETTING) ?? null, pilot: rows.get(CHAT_E2EE_PILOT_SETTING) ?? null };
-        kept = { at: Date.now(), stored };
+        holder[KEPT] = { at: Date.now(), stored };
         return stored;
     } catch (caught) {
         // A read that fails keeps the last answer: a pilot never flickers off for one slow query.
-        if (kept) return kept.stored;
+        const last = holder[KEPT];
+        if (last) return last.stored;
         console.error("polaris: the chat encryption rollout could not be read:", caught);
         return { rollout: null, pilot: null };
     }
@@ -104,7 +117,7 @@ async function storedRollout(): Promise<StoredRollout> {
 
 /** Drop the kept read after the rollout is written, so this process answers the new choice at once. */
 export function forgetChatE2eeRollout(): void {
-    kept = null;
+    holder[KEPT] = null;
 }
 
 /**

@@ -99,6 +99,9 @@ function toRule(row: {
 /** Everything a rule needs to know about a message. The body is the plain text
  *  only, and only what has already been fetched: a rule that matched on a body
  *  would otherwise download every arriving message to decide. */
+/** How many of a message's attachments a filter looks at. */
+const ATTACHMENTS_LOOKED_AT = 50;
+
 const SUBJECT_COLUMNS = {
     subject: true,
     snippet: true,
@@ -109,31 +112,68 @@ const SUBJECT_COLUMNS = {
     fromJson: true,
     toJson: true,
     ccJson: true,
-    headers: true
+    replyToJson: true,
+    headers: true,
+    sentAt: true,
+    seen: true,
+    flagged: true,
+    // Bounded: a filter on an attachment name is one comparison per file, and
+    // a message with hundreds of parts must not cost hundreds.
+    attachments: {
+        where: { inline: false },
+        select: { name: true, contentType: true },
+        take: ATTACHMENTS_LOOKED_AT
+    }
 } as const;
 
-async function subjectFor(messageId: string): Promise<core.MailRuleSubject | null> {
+async function subjectFor(
+    messageId: string,
+    me: readonly string[]
+): Promise<core.MailRuleSubject | null> {
     const message = await prisma.mailMessage.findUnique({
         where: { id: messageId },
         select: SUBJECT_COLUMNS
     });
     if (!message) return null;
-    return asSubject(message);
+    return asSubject(message, me);
+}
+
+/**
+ * The addresses a mailbox is written to at: its own and each address it sends
+ * as. What "addressed to me" looks for, read once per pass.
+ */
+export async function mailboxAddresses(accountId: string): Promise<string[]> {
+    const account = await prisma.mailAccount.findUnique({
+        where: { id: accountId },
+        select: { address: true, identities: { select: { address: true }, take: 50 } }
+    });
+    if (!account) return [];
+    return [account.address ?? "", ...(account.identities ?? []).map((one) => one.address)]
+        .map((one) => one.trim().toLowerCase())
+        .filter(Boolean);
 }
 
 /** A message row, as a rule reads it. */
-function asSubject(message: {
-    subject: string;
-    snippet: string;
-    bodyText: string | null;
-    listId: string;
-    hasAttachments: boolean;
-    size: number;
-    fromJson: unknown;
-    toJson: unknown;
-    ccJson: unknown;
-    headers?: unknown;
-}): core.MailRuleSubject {
+export function asSubject(
+    message: {
+        subject: string;
+        snippet: string;
+        bodyText: string | null;
+        listId: string;
+        hasAttachments: boolean;
+        size: number;
+        fromJson: unknown;
+        toJson: unknown;
+        ccJson: unknown;
+        replyToJson?: unknown;
+        headers?: unknown;
+        sentAt?: Date;
+        seen?: boolean;
+        flagged?: boolean;
+        attachments?: readonly { name: string; contentType: string }[];
+    },
+    me: readonly string[] = []
+): core.MailRuleSubject {
     const headers =
         message.headers && typeof message.headers === "object" && !Array.isArray(message.headers)
             ? (message.headers as Record<string, unknown>)
@@ -147,7 +187,14 @@ function asSubject(message: {
         listId: message.listId,
         hasAttachments: message.hasAttachments,
         size: message.size,
-        headers
+        headers,
+        replyTo: addressesFrom(message.replyToJson),
+        attachments: message.attachments ?? [],
+        ...(message.sentAt ? { sentAt: message.sentAt.getTime() } : {}),
+        now: Date.now(),
+        seen: message.seen === true,
+        flagged: message.flagged === true,
+        me
     };
 }
 
@@ -167,7 +214,11 @@ export interface RuleOutcome {
  */
 export async function applyRulesToMessage(
     accountId: string,
-    messageId: string
+    messageId: string,
+    /** The start of the text the sync already read for the preview. A row has
+     *  no body until somebody opens it, and the stored snippet is one line, so
+     *  without this "the message text contains" saw only that line. */
+    preview = ""
 ): Promise<RuleOutcome> {
     const rows = await prisma.mailRule.findMany({
         where: { accountId, enabled: true },
@@ -176,8 +227,10 @@ export async function applyRulesToMessage(
     });
     if (rows.length === 0) return { actions: [], applied: false };
 
-    const subject = await subjectFor(messageId);
-    if (!subject) return { actions: [], applied: false };
+    const stored = await subjectFor(messageId, await mailboxAddresses(accountId));
+    if (!stored) return { actions: [], applied: false };
+    const read = preview ? core.snippetFrom(preview, core.MAIL_FILTER_LIMITS.patternText) : "";
+    const subject = read.length > stored.text.length ? { ...stored, text: read } : stored;
 
     const outcome = core.mailFiltersFor(rows.map(toRule), subject, timedPatternTest);
     if (outcome.matched.length === 0) return { actions: [], applied: false };
@@ -212,6 +265,10 @@ export async function filterHeaderNames(accountId: string, limit = 16): Promise<
             for (const item of group.items) {
                 const name = (item.header ?? "").trim().toLowerCase();
                 if (item.kind === "header" && core.MAIL_HEADER_NAME.test(name)) names.add(name);
+                // The score a server's spam filter writes is in a header of its
+                // own, which nothing else here asks for.
+                if (item.kind === "spam-score")
+                    for (const header of core.MAIL_SPAM_SCORE_HEADERS) names.add(header);
             }
         }
     }
@@ -315,6 +372,13 @@ async function performAction(
             break;
         case "forward":
             await forwardMessage(accountId, messageId, action.to);
+            break;
+        case "important":
+            await actOnMessages(userId, [messageId], "important");
+            break;
+        case "never-spam":
+            // Nothing to do to the message: the sync reads this step off the
+            // outcome and leaves it out of the junk filter (see `sync.ts`).
             break;
         case "mute":
             await prisma.mailMessage
@@ -847,6 +911,7 @@ export async function applyRuleToInbox(
         })
     ).map((folder) => folder.id);
     if (inbox.length === 0) return 0;
+    const me = await mailboxAddresses(accountId);
     let matched = 0;
     let cursor: string | undefined;
     for (let read = 0; read < limit; read += EXISTING_PAGE) {
@@ -861,7 +926,7 @@ export async function applyRuleToInbox(
         cursor = page.at(-1)!.id;
         for (const message of page) {
             // Whether it is switched on is not asked: this run was asked for.
-            if (!core.mailFilterMatches(rule.definition, asSubject(message), timedPatternTest))
+            if (!core.mailFilterMatches(rule.definition, asSubject(message, me), timedPatternTest))
                 continue;
             await performActions(accountId, message.id, actions).catch((caught) =>
                 console.error(caught)
@@ -877,6 +942,89 @@ export async function applyRuleToInbox(
         });
     }
     return matched;
+}
+
+/** What the editor's side panel shows of a filter being written: which mail
+ *  already in the inbox it would catch. */
+export interface FilterPreview {
+    /** How many of the messages looked at it matched. */
+    readonly matched: number;
+    /** How many messages were looked at, newest first. */
+    readonly scanned: number;
+    /** Whether that was the whole inbox. */
+    readonly complete: boolean;
+    readonly sample: readonly {
+        readonly id: string;
+        readonly threadId: string;
+        readonly subject: string;
+        readonly from: core.MailAddress | null;
+        readonly sentAt: string;
+    }[];
+}
+
+/** How many inbox messages a preview reads, and how many matches it names. */
+const PREVIEW_LIMIT = 1000;
+const PREVIEW_SAMPLE = 5;
+
+/**
+ * Which messages already in the inbox a filter would catch, without doing
+ * anything to them. Asked for as the filter is typed, so it is bounded: the
+ * newest thousand messages, read a page at a time with only what a filter
+ * looks at, and the first few matches named.
+ */
+export async function previewFilter(
+    userId: string,
+    accountId: string,
+    definition: core.MailFilterDefinition
+): Promise<FilterPreview> {
+    await ownedAccount(userId, accountId);
+    const inbox = (
+        await prisma.mailFolder.findMany({
+            where: { accountId, role: "inbox" },
+            select: { id: true }
+        })
+    ).map((folder) => folder.id);
+    if (inbox.length === 0) return { matched: 0, scanned: 0, complete: true, sample: [] };
+    const me = await mailboxAddresses(accountId);
+    const sample: FilterPreview["sample"][number][] = [];
+    let matched = 0;
+    let scanned = 0;
+    let complete = false;
+    let cursor: string | undefined;
+    while (scanned < PREVIEW_LIMIT) {
+        const page = await prisma.mailMessage.findMany({
+            where: { folderId: { in: inbox } },
+            select: { id: true, threadId: true, ...SUBJECT_COLUMNS },
+            orderBy: [{ sentAt: "desc" }, { id: "desc" }],
+            take: Math.min(EXISTING_PAGE, PREVIEW_LIMIT - scanned),
+            ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})
+        });
+        scanned += page.length;
+        if (page.length === 0) {
+            complete = true;
+            break;
+        }
+        cursor = page.at(-1)!.id;
+        for (const message of page) {
+            if (!core.mailFilterMatches(definition, asSubject(message, me), timedPatternTest))
+                continue;
+            matched += 1;
+            if (sample.length < PREVIEW_SAMPLE) {
+                sample.push({
+                    id: message.id,
+                    threadId: message.threadId,
+                    subject: message.subject,
+                    from: addressesFrom(message.fromJson)[0] ?? null,
+                    sentAt: message.sentAt.toISOString()
+                });
+            }
+        }
+        if (page.length < EXISTING_PAGE) {
+            complete = true;
+            break;
+        }
+    }
+    return { matched, scanned, complete, sample };
 }
 
 export async function deleteRule(userId: string, accountId: string, ruleId: string): Promise<void> {
