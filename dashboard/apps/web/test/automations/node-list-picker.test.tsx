@@ -23,7 +23,7 @@ import { NodeList } from "@/app/(app)/automations/[id]/automation-editor";
 
 afterEach(cleanup);
 
-const DETAIL = { appNodes: {}, eventApps: ["game-servers"] } as unknown as AutomationDetail;
+const DETAIL = { appNodes: {}, eventApps: ["game-servers", "deploy"] } as unknown as AutomationDetail;
 
 function list(only: "triggers" | "steps") {
     const onChange = vi.fn<(steps: core.ListStep[]) => void>();
@@ -51,14 +51,14 @@ describe("the list view's add picker", () => {
         fireEvent.click(screen.getByRole("button", { name: "Add trigger" }));
         expect(screen.queryByText("Logic")).toBeNull();
         fireEvent.change(screen.getByPlaceholderText("Search nodes"), {
-            target: { value: "keeps crashing" }
+            target: { value: "deploy failed" }
         });
-        fireEvent.click(screen.getByText("Game server keeps crashing"));
+        fireEvent.click(screen.getByText("Deploy failed"));
         const [steps] = onChange.mock.calls[0]!;
         expect(steps).toHaveLength(1);
         expect(steps[0]!.node).toMatchObject({
             type: "core.onEvent",
-            config: { name: "game-server.crashed", outcomes: [] }
+            config: { name: "deploy.failed", outcomes: [] }
         });
         expect(onAdded).toHaveBeenCalledWith("core.onEvent");
     });

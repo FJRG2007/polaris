@@ -16,16 +16,15 @@ import {
     Share2,
     Copy,
     Trash2,
-    UserPlus,
     Wifi,
     Workflow,
     Rocket,
-    Gamepad2,
-    CalendarClock,
+    Puzzle,
     Siren,
     X,
     type LucideIcon
 } from "lucide-react";
+import { findApp } from "@/lib/apps/catalog";
 import {
     Badge,
     Button,
@@ -927,12 +926,9 @@ function TagsDialog({
     );
 }
 
-const TEMPLATE_ICONS: Record<core.AutomationTemplate, LucideIcon> = {
+const TEMPLATE_ICONS: Record<core.BuiltInTemplate, LucideIcon> = {
     internetBack: Wifi,
-    gameServerCrashed: Gamepad2,
-    playerJoined: UserPlus,
     deployFailed: Rocket,
-    calendarStarting: CalendarClock,
     forwardAlerts: Siren
 };
 
@@ -949,8 +945,17 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
     const [pending, start] = useTransition();
     const shelves = useCachedAction("polaris.automations.shelves", creatableShelvesAction);
     const loaded = shelves.data?.ok ? shelves.data : null;
-    // A cached answer from before templates existed has none.
-    const templates = loaded?.templates ?? [];
+    // A cached answer from before templates existed has none; one from before app templates has no words for them.
+    const appTemplates = new Map((loaded?.appTemplates ?? []).map((card) => [card.key, card]));
+    const templates = (loaded?.templates ?? []).filter(
+        (template) => appTemplates.has(template) || Object.hasOwn(TEMPLATE_ICONS, template)
+    );
+    const templateWords = (template: core.AutomationTemplate) => {
+        const own = appTemplates.get(template);
+        if (own) return { name: own.name, description: own.description };
+        const key = template as core.BuiltInTemplate;
+        return { name: t(`templates.${key}.name`), description: t(`templates.${key}.description`) };
+    };
 
     const create = (template?: core.AutomationTemplate) =>
         start(async () => {
@@ -958,7 +963,7 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
             const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
             const answer = await createAutomationAction(
                 {
-                    name: template ? t(`templates.${template}.name`) : t("create.untitled"),
+                    name: template ? templateWords(template).name : t("create.untitled"),
                     description: "",
                     orgId: orgId === "personal" ? null : orgId,
                     template
@@ -1024,13 +1029,17 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
                         ) : (
                             <ul className="space-y-1">
                                 {templates.map((template) => {
-                                    const Icon = TEMPLATE_ICONS[template];
+                                    // An app's template wears the app's own icon, from its manifest.
+                                    const own = appTemplates.get(template);
+                                    const Icon =
+                                        (own ? findApp(own.app)?.icon : TEMPLATE_ICONS[template as core.BuiltInTemplate]) ?? Puzzle;
+                                    const words = templateWords(template);
                                     return (
                                         <StartOption
                                             key={template}
                                             icon={<Icon aria-hidden="true" />}
-                                            label={t(`templates.${template}.name`)}
-                                            description={t(`templates.${template}.description`)}
+                                            label={words.name}
+                                            description={words.description}
                                             disabled={pending}
                                             onPick={() => create(template)}
                                         />

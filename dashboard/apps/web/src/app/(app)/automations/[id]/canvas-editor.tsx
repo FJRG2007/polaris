@@ -20,7 +20,6 @@ import {
     Send,
     Server,
     Workflow,
-    Gamepad2,
     Contact,
     ListChecks,
     MessagesSquare,
@@ -48,7 +47,6 @@ import {
     ZoomOut,
     Mail,
     HardDrive,
-    CalendarClock,
     FolderGit2,
     Puzzle,
     type LucideIcon
@@ -100,6 +98,7 @@ import {
     hasAppLogo
 } from "@polaris/ui";
 import { aliasedAppId } from "@/lib/app-aliases";
+import { findApp } from "@/lib/apps/catalog";
 
 type Change = (
     update: (graph: core.AutomationGraph) => core.AutomationGraph,
@@ -832,13 +831,11 @@ const GROUP_ICONS: Partial<Record<catalog.CatalogGroupId, LucideIcon>> = {
     places: House,
     crm: Contact,
     polar: Sparkles,
-    "game-servers": Gamepad2,
     deploy: Rocket,
     chat: MessagesSquare,
     tasks: ListChecks,
     mail: Mail,
     drive: HardDrive,
-    calendar: CalendarClock,
     code: FolderGit2,
     logic: GitBranch,
     timing: Hourglass,
@@ -887,7 +884,8 @@ export function Palette({
             catalog
                 .catalogGroups({ triggers: !stepsOnly, steps: !triggersOnly, apps, appSteps, appEvents })
                 .map((group) => {
-                    const Icon = GROUP_ICONS[group.id] ?? Puzzle;
+                    // An app's group wears the app's own icon, from its manifest.
+                    const Icon = GROUP_ICONS[group.id] ?? findApp(group.id)?.icon ?? Puzzle;
                     const appName = stepApps.get(group.id);
                     return {
                         id: group.id,

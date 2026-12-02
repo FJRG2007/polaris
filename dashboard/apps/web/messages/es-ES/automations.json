@@ -1096,29 +1096,11 @@
             "noticeBody": "Estuvo caído {duration}.",
             "description": "Recibe un aviso cuando vuelva la conexión, con cuánto tiempo estuvo caída."
         },
-        "gameServerCrashed": {
-            "name": "Avisar en el chat si cae un servidor",
-            "description": "Cuando un servidor de Hosting juegos se detiene tras fallar una y otra vez, publica un mensaje en un canal del chat.",
-            "noticeTitle": "{server} ha caído",
-            "noticeBody": "Se detuvo tras fallar una y otra vez. {cause}"
-        },
-        "playerJoined": {
-            "name": "Avisarme cuando entre un jugador",
-            "description": "Recibe un aviso cuando alguien entra en uno de tus servidores de Hosting juegos.",
-            "noticeTitle": "{player} ha entrado",
-            "noticeBody": "En {server}."
-        },
         "deployFailed": {
             "name": "Avisarme si falla un despliegue",
             "description": "Recibe un aviso con el error cuando un servicio no se despliega.",
             "noticeTitle": "{service} no se ha desplegado",
             "noticeBody": "{error}"
-        },
-        "calendarStarting": {
-            "name": "Avisarme antes de un evento",
-            "description": "Recibe un aviso cuando salta el recordatorio de un evento del calendario.",
-            "noticeTitle": "{event} empieza pronto",
-            "noticeBody": "En {calendar}."
         },
         "forwardAlerts": {
             "name": "Recibir alertas de otros sistemas",
@@ -1168,18 +1150,13 @@
             "nasBackupFailed": "Falló la copia del NAS",
             "nasBackupOverdue": "Copia del NAS atrasada",
             "automationFinished": "Terminó otra automatización",
-            "gameServerStarted": "Servidor iniciado",
-            "gameServerStopped": "Servidor detenido",
             "deploySucceeded": "Deploy completado",
             "deployFailed": "Deploy fallido",
             "taskCreated": "Tarea creada",
             "taskCompleted": "Tarea completada",
             "chatMessage": "Mensaje de chat",
-            "gameServerCrashed": "Servidor de juego se cuelga",
-            "playerJoined": "Entra un jugador",
             "mailReceived": "Correo recibido",
             "driveFileUploaded": "Archivo subido a Drive",
-            "calendarEventStarting": "Evento del calendario pronto",
             "codeMentioned": "App mencionada",
             "codeIssueOpened": "Issue abierta",
             "codeIssueLabeled": "Issue etiquetada",

@@ -59,10 +59,6 @@ export const EVENT_PRESETS = {
     nasBackupFailed: { name: "nas.backup-failed", outcomes: [] },
     nasBackupOverdue: { name: "nas.backup-overdue", outcomes: [] },
     automationFinished: { name: core.AUTOMATION_FINISHED_EVENT, outcomes: [] },
-    gameServerStarted: { name: "game-server.started", outcomes: [] },
-    gameServerStopped: { name: "game-server.stopped", outcomes: [] },
-    gameServerCrashed: { name: "game-server.crashed", outcomes: [] },
-    playerJoined: { name: "game-server.player-joined", outcomes: [] },
     deploySucceeded: { name: "deploy.succeeded", outcomes: [] },
     deployFailed: { name: "deploy.failed", outcomes: [] },
     taskCreated: { name: "task.created", outcomes: [] },
@@ -70,7 +66,6 @@ export const EVENT_PRESETS = {
     chatMessage: { name: "chat.message", outcomes: [] },
     mailReceived: { name: "mail.received", outcomes: [] },
     driveFileUploaded: { name: "drive.file-uploaded", outcomes: [] },
-    calendarEventStarting: { name: "calendar.event-starting", outcomes: [] },
     codeMentioned: { name: "code.mentioned", outcomes: [] },
     codeIssueOpened: { name: "code.issue-opened", outcomes: [] },
     codeIssueLabeled: { name: "code.issue-labeled", outcomes: [] },
@@ -118,13 +113,11 @@ const preset = (key: PresetKey): CatalogItem => ({
 
 /** Each app's events, in the order its group lists them. */
 const APP_EVENT_PRESETS: Readonly<Record<core.AppEventApp, readonly PresetKey[]>> = {
-    "game-servers": ["gameServerStarted", "gameServerStopped", "gameServerCrashed", "playerJoined"],
     deploy: ["deploySucceeded", "deployFailed"],
     chat: ["chatMessage"],
     tasks: ["taskCreated", "taskCompleted"],
     mail: ["mailReceived"],
     drive: ["driveFileUploaded"],
-    calendar: ["calendarEventStarting"],
     code: [
         "codePullRequestOpened",
         "codePullRequestUpdated",
@@ -139,7 +132,7 @@ const APP_EVENT_PRESETS: Readonly<Record<core.AppEventApp, readonly PresetKey[]>
 };
 
 /** Each app's steps, in the order its group lists them. */
-const APP_STEPS: Readonly<Partial<Record<core.AppEventApp, readonly string[]>>> = {
+const APP_STEPS: Readonly<Record<string, readonly string[]>> = {
     "game-servers": ["game-servers.action.power", "game-servers.action.command"],
     deploy: ["core.redeploy"],
     code: ["core.agentWork"]
@@ -266,9 +259,8 @@ export function catalogGroups(options: {
     if (places) groups.push({ id: "places", items: PLACES_STEPS.map(plain) });
     if (crm) groups.push({ id: "crm", items: CRM_STEPS.map(plain) });
     // An app's steps only where the app is here to do them; merged into its events' group.
-    for (const app of core.APP_EVENT_APPS) {
-        const steps = APP_STEPS[app];
-        if (steps && options.apps.includes(app)) groups.push({ id: app, items: steps.map(plain) });
+    for (const [app, steps] of Object.entries(APP_STEPS)) {
+        if (options.apps.includes(app)) groups.push({ id: app, items: steps.map(plain) });
     }
     // The steps installed apps declare in their manifests, under each app.
     for (const step of options.appSteps ?? []) groups.push({ id: step.app, items: [plain(step.type)] });

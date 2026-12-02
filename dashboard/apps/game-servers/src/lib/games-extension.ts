@@ -111,6 +111,14 @@ export const gameServersExtension: AppExtension = {
     afterStart: async (installedAppId) =>
         (await import("./games-health")).clearCrashLoop(installedAppId),
 
+    // Its game-server.started/stopped events, when one of its servers is switched from the install screen.
+    afterPowerSwitched: async (ownerId, installedAppId, running) => {
+        const { prisma } = await import("@polaris/db");
+        const install = await prisma.installedApp.findUnique({ where: { id: installedAppId }, select: { catalogId: true } }).catch(() => null);
+        if (!install || !isGameServerApp(install.catalogId)) return;
+        await host.automations.announceGameServer(ownerId, installedAppId, running);
+    },
+
     // A server that took Symbiote on before it moved behind the pack link still
     // lists the old address, which no longer answers.
     onBoot: () => {

@@ -88,6 +88,8 @@ export function catalogEntry(pkg, bundle, hostApi, published) {
         permissions: about.permissions ?? [],
         permissionDefs: about.permissionDefs ?? [],
         events: about.events ?? [],
+        ...(about.eventNamespaces ? { eventNamespaces: about.eventNamespaces } : {}),
+        ...(about.automationTemplates ? { automationTemplates: about.automationTemplates } : {}),
         notificationKinds: about.notificationKinds ?? [],
         automationSteps: about.automationSteps ?? [],
         sections: about.sections ?? [],

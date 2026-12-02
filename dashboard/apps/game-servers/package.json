@@ -158,7 +158,126 @@
                 "en-US": "{name} leaves the switcher and stops running its checks. Delete your game servers first; worlds are never deleted by uninstalling.",
                 "es-ES": "{name} sale del selector y deja de hacer sus comprobaciones. Elimina antes tus servidores de juegos; desinstalar nunca borra mundos."
             },
-            "uninstallWarningWhenDeleting": true
+            "uninstallWarningWhenDeleting": true,
+            "eventNamespaces": [
+                "game-server"
+            ],
+            "events": [
+                {
+                    "name": "game-server.started",
+                    "label": {
+                        "en-US": "Game server started",
+                        "es-ES": "Servidor iniciado"
+                    },
+                    "fields": {
+                        "installId": "id",
+                        "name": "string",
+                        "game": "string"
+                    },
+                    "permission": "games.read"
+                },
+                {
+                    "name": "game-server.stopped",
+                    "label": {
+                        "en-US": "Game server stopped",
+                        "es-ES": "Servidor detenido"
+                    },
+                    "fields": {
+                        "installId": "id",
+                        "name": "string",
+                        "game": "string"
+                    },
+                    "permission": "games.read"
+                },
+                {
+                    "name": "game-server.crashed",
+                    "label": {
+                        "en-US": "Game server keeps crashing",
+                        "es-ES": "Servidor de juego se cuelga"
+                    },
+                    "fields": {
+                        "installId": "id",
+                        "name": "string",
+                        "game": "string",
+                        "restarts": "number",
+                        "cause": "string"
+                    },
+                    "nullable": [
+                        "cause"
+                    ],
+                    "permission": "games.read"
+                },
+                {
+                    "name": "game-server.player-joined",
+                    "label": {
+                        "en-US": "Player joined",
+                        "es-ES": "Entra un jugador"
+                    },
+                    "fields": {
+                        "installId": "id",
+                        "name": "string",
+                        "game": "string",
+                        "player": "string"
+                    },
+                    "permission": "games.read"
+                }
+            ],
+            "automationTemplates": [
+                {
+                    "key": "gameServerCrashed",
+                    "event": "game-server.crashed",
+                    "step": "message",
+                    "needs": [
+                        "chat"
+                    ],
+                    "params": {
+                        "server": "name",
+                        "cause": "cause"
+                    },
+                    "name": {
+                        "en-US": "Post in chat when a game server crashes",
+                        "es-ES": "Avisar en el chat si cae un servidor"
+                    },
+                    "description": {
+                        "en-US": "When a game server stops after crashing again and again, post a message to a chat channel.",
+                        "es-ES": "Cuando un servidor de Hosting juegos se detiene tras fallar una y otra vez, publica un mensaje en un canal del chat."
+                    },
+                    "noticeTitle": {
+                        "en-US": "{server} crashed",
+                        "es-ES": "{server} ha caído"
+                    },
+                    "noticeBody": {
+                        "en-US": "It stopped after crashing again and again. {cause}",
+                        "es-ES": "Se detuvo tras fallar una y otra vez. {cause}"
+                    }
+                },
+                {
+                    "key": "playerJoined",
+                    "event": "game-server.player-joined",
+                    "step": "notify",
+                    "needs": [],
+                    "params": {
+                        "player": "player",
+                        "server": "name"
+                    },
+                    "name": {
+                        "en-US": "Notify me when a player joins",
+                        "es-ES": "Avisarme cuando entre un jugador"
+                    },
+                    "description": {
+                        "en-US": "Get a notice when somebody joins one of your game servers.",
+                        "es-ES": "Recibe un aviso cuando alguien entra en uno de tus servidores de Hosting juegos."
+                    },
+                    "noticeTitle": {
+                        "en-US": "{player} joined",
+                        "es-ES": "{player} ha entrado"
+                    },
+                    "noticeBody": {
+                        "en-US": "On {server}.",
+                        "es-ES": "En {server}."
+                    }
+                }
+            ]
         }
     },
     "dependencies": {
