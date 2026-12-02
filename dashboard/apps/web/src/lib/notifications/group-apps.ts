@@ -4,7 +4,8 @@
  * (Account > Notifications, the history filter, the webhook event picker) for
  * the mark it wears, and by the server for which groups an account sees.
  *
- * An app group is named through `aliasedAppId`, the same table every other
+ * A group an installed app registered (`registerAppNotificationKinds`) is that
+ * app's. One of core's is named through `aliasedAppId`, the same table every other
  * screen resolves an app's logo with, and it agrees with the app registry's
  * `notificationGroups` (the mute ownership) - `test/notifications/group-apps`
  * holds both to that, and fails when a group is added without a mark.
@@ -13,7 +14,7 @@
  */
 
 import { aliasedAppId } from "@/lib/app-aliases";
-import { NOTIFICATION_GROUPS, type NotificationGroup } from "@polaris/core";
+import { notificationGroupApp, notificationGroups, type NotificationGroup } from "@polaris/core";
 
 /** Groups that are not one app's alerts, and what each is drawn as. */
 export const NON_APP_GROUPS = {
@@ -43,21 +44,26 @@ function isNonApp(group: NotificationGroup): group is NonAppGroup {
     return Object.hasOwn(NON_APP_GROUPS, group);
 }
 
+/** The app whose alerts a group holds: the one that registered it, else by name. */
+function groupApp(group: NotificationGroup): string {
+    return notificationGroupApp(group) ?? aliasedAppId(group);
+}
+
 /** The mark a group wears beside its name. */
 export function notificationGroupMark(group: NotificationGroup): NotificationGroupMark {
-    return isNonApp(group) ? { kind: NON_APP_GROUPS[group] } : { kind: "app", appId: aliasedAppId(group) };
+    return isNonApp(group) ? { kind: NON_APP_GROUPS[group] } : { kind: "app", appId: groupApp(group) };
 }
 
 /** The app whose access decides whether the account sees the group, or null
  *  for one every account sees. */
 export function notificationGroupGate(group: NotificationGroup): string | null {
     if (isNonApp(group) || SHOWN_TO_ANYONE.has(group)) return null;
-    return aliasedAppId(group);
+    return groupApp(group);
 }
 
 /** The groups an account that can open `reachable` (app ids) sees, in order. */
 export function visibleNotificationGroups(reachable: ReadonlySet<string>): NotificationGroup[] {
-    return NOTIFICATION_GROUPS.filter((group) => {
+    return notificationGroups().filter((group) => {
         const gate = notificationGroupGate(group);
         return gate === null || reachable.has(gate);
     });

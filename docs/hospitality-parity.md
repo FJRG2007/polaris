@@ -8,7 +8,7 @@ feature pages and documentation, one pass, 2026-11-28.
 Products: **Sq** Square for Restaurants, **To** Toast, **Ls** Lightspeed
 Restaurant, **Rv** Revo XEF, **Ag** Agora, **La** Last.app, **Lo** Loyverse,
 **Od** Odoo POS (restaurant), **TB** TouchBistro, **Su** SumUp / Zettle,
-**Gl** Glop, **Ht** Hosteltactil, **uC** uniCenta, **Fl** Floreant, **Ch** chromis.
+**Gl** Glop, **Ht** Hosteltactil, **Qa** Qamarero, **uC** uniCenta, **Fl** Floreant, **Ch** chromis.
 
 Status: **done** (in the app), **partial**, **planned (Mn)**, **no** (out of
 scope, reason given). Brought up to date with the code on 2026-11-30.
@@ -104,6 +104,32 @@ Gaps that stay open, by what they cost a venue:
 | Messages between kitchen, bar and floor | To Ls Rv | done (P2: presets or a short text, acknowledged with Got it, seen-by shown to the sender) |
 | New-ticket sound, screen kept awake | Sq To Ls Od | done (P2: chime per new ticket with a mute switch, Wake Lock on kitchen, pass and calling screens) |
 | Kitchen ticket printing per station | all | done (ESC/POS over the network, a durable print queue deduplicated by job, station and backup printers) |
+
+## Service model (2026-12-01)
+
+How Spanish bars serve: rounds of drinks and counter tapas served by the waiter
+or barman with no ticket, dishes "marchados" to a kitchen, several bars (barra,
+sala, terraza) sharing one kitchen, regulars on a "cuenta de barra". What the
+products were checked against, 2026-12-01: Toast's prep stations and item
+routing rules by service area (doc.toasttab.com, "Routing with prep stations",
+"Using item routing rules"); Qamarero's print routes by category and zone
+(intercom.help/qamarero, "Configurar rutas de impresion"); Lightspeed's bar
+tabs and direct-sale mode, Square's open tabs (their bar POS pages). Agora,
+Revo XEF, Last.app, Cuiner, Glop, ICG and Camarero10 publish no documentation
+of these settings that could be read; their columns are left out rather than
+guessed. Settings: the Settings page, Service steps and Stations.
+
+| Feature | Products | Polaris |
+| --- | --- | --- |
+| Drinks and counter tapas served by whoever takes the order, no ticket | Ls | done: route "Served directly" on a category, overridable per product; the line is served the moment it is sent, never on a screen or printer, its stock still taken; a takeaway of only such lines is ready at once |
+| Stations per venue (kitchen, bar, others) with their printers and screens | To | done: a venue's stations with a stable key, kitchen / bar / other; the kitchen screen, pass labels and printers list them by name |
+| Rooms mapped to stations (each room its own bar, one shared kitchen, a terrace kitchen) | To Qa | done: a station serves some rooms (none: all); a line goes to the first station of its route's kind serving the room of its table; a room no station lists still gets its dishes made by the first one |
+| Service steps on or off per venue (preparation, pass, table cleaning) | - | done: preparation off serves everything directly (a pub with no kitchen), pass off makes a station's bump served, cleaning off frees a paid table at once; kitchen and pass screens say when their step is off |
+| Preparation by printed ticket only, no kitchen screen (per venue, or per station: the bar prints while the kitchen uses its screen) | To Sq | done: Preparation is Kitchen screen, Print the ticket only or No kitchen; a print-only line still routes and prints at its station's printer, is served as it is sent (no screen, no pass, never marked ready), and the check pays with nobody bumping it; a print-only station with no printer, or one that is offline, is said to the waiter at Send with Print again; the kitchen and pass screens say orders only print, with the link to change it for a manager. Checked 2026-12-02 against Toast's "KDS workflow with a single expediter KDS device and prep station printers" (prep stations on printers, tracking only at the expo screen) and Square's "Configure printer profile for kitchen routing" (station printers by category, no KDS needed). Agora, Revo XEF and Last.app: no readable documentation found |
+| Bar tabs by name or place at the counter | Ls Sq | done: Bar tab on the floor opens a check by name or one tap on a free "Bar N"; open tabs listed on the floor; rounds, split, pay and walk-out as at a table; Move puts it on a table |
+| Per-variant routing (a size or option to another station) | To | no: routing is per product; a variant made elsewhere is a product of its own |
+| Reusable modifier groups shared by many products | Sq To Ls | planned: groups are still kept on each product |
+| Print the X report, reprint a past Z | - | planned: not part of this change |
 
 ## Payments and cash
 

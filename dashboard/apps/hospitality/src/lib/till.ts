@@ -31,6 +31,7 @@ import { channelOf } from "../model/availability";
 import { tellGuestsReady } from "./pickup-push";
 import { repriceOrder } from "./pricing";
 import { takeStock } from "./stock";
+import { passStepOf } from "./stations";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
 import { kicksDrawerNow, shiftReport, type ShiftReport, type TipSplit } from "../model/cash";
 import { readTipPool, type PoolMember, type TipPool } from "../model/tip-pool";
@@ -156,6 +157,8 @@ export async function markLines(lineIds: readonly string[], ready: boolean, acto
     const venueId = lines[0]?.order.venueId ?? null;
     for (const line of lines) ownVenue(actor, line.order.venueId);
     const readyAt = new Date();
+    // A venue with no pass (the cook or the barman takes it out): what the station finishes is served.
+    const pass = await passStepOf(prisma, venueId);
     const { called, moving } = await prisma.$transaction(async (tx) => {
         // Only the lines this press moves: one already ready, pressed again, tells nobody.
         const moving = ready
@@ -166,8 +169,8 @@ export async function markLines(lineIds: readonly string[], ready: boolean, acto
               })
             : [];
         const done = await tx.hospitalityOrderLine.updateMany({
-            where: { id: { in: [...lineIds] }, status: ready ? "sent" : "ready" },
-            data: ready ? { status: "ready", readyAt } : { status: "sent", readyAt: null }
+            where: { id: { in: [...lineIds] }, status: ready ? "sent" : pass ? "ready" : { in: ["ready", "served"] } },
+            data: ready ? (pass ? { status: "ready", readyAt } : { status: "served", readyAt, servedAt: readyAt }) : { status: "sent", readyAt: null, servedAt: null }
         });
         if (done.count > 0 && venueId) {
             await audit(tx, actor, { venueId, orderId: lines[0]?.orderId ?? null, kind: "kitchen.mark", payload: { lineIds, ready } });

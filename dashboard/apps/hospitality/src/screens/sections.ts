@@ -7,6 +7,8 @@
  * switch from its role instead (`model/device-roles`).
  */
 
+import { settingsPage } from "../model/settings-sections";
+
 export type HospitalityScreenId =
     | ""
     | "kitchen"
@@ -56,8 +58,12 @@ export const HOSPITALITY_SCREENS: readonly HospitalityScreenRoute[] = [
     { path: "settings", key: "tabs.settings", hint: "hint.settings", manager: true }
 ];
 
-/** The screen at `path` (the segments after `/hospitality`), or null when there is none. */
+/**
+ * The screen at `path` (the segments after `/hospitality`), or null when there
+ * is none. Settings has a page per part (`/hospitality/settings/taxes`).
+ */
 export function hospitalityScreen(path: readonly string[]): HospitalityScreenRoute | null {
+    if (path.length === 2 && path[0] === "settings" && settingsPage(path[1]) !== null && path[1] !== "") return HOSPITALITY_SCREENS.find((x) => x.path === "settings") ?? null;
     if (path.length > 1) return null;
     const tab = path[0] ?? "";
     return HOSPITALITY_SCREENS.find((x) => x.path === tab) ?? null;

@@ -19,7 +19,7 @@ import { invoiceBook, type BookWords } from "../model/invoices";
 import { sheetsToCsv, sheetsToXlsx } from "../model/report-xlsx";
 import type { ReportPreset } from "../model/report-ranges";
 import type { HospitalityTranslator } from "../lib/i18n";
-import { Button, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Skeleton, cn, settingType, useToast } from "@polaris/ui";
 
 /** Invoices listed on screen; the export carries the whole book. */
 const SHOWN = 20;

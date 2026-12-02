@@ -37,6 +37,7 @@ import { TabFrame } from "../../../screens/frame";
 import { hospitalityScreen } from "../../../screens/sections";
 import { ScreenSkeleton } from "../../../screens/screen-skeleton";
 import { NewVenueDialog } from "../../../screens/new-venue";
+import { VenuePicker } from "../../../screens/venue-picker";
 import { NEW_VENUE_PARAM, NEW_VENUE_VALUE, VENUE_PARAM, venueIdOrNull, venueMemoryKey } from "../../../model/venue-choice";
 
 type Query = Record<string, string | string[] | undefined>;
@@ -62,20 +63,20 @@ export default async function HospitalityPage({ params, searchParams }: { params
     // The register is a manager's: a waiter is not offered it in the rail, and the address answers 404.
     if (screen.manager && !manager) notFound();
     const tab = screen.path;
-    // The venue picked in the rail (BUG-0194): only which screen state to start
+    // The venue picked in the app bar (BUG-0194): only which screen state to start
     // afresh - every action still resolves the venue on the server.
     const venue = venueIdOrNull(one(query[VENUE_PARAM])) ?? "";
     const creating = manager && one(query[NEW_VENUE_PARAM]) === NEW_VENUE_VALUE;
     return (
-        <TabFrame title={t(screen.key)} tab={tab} hint={t(screen.hint)} venueKey={venueMemoryKey(user.id)}>
+        <TabFrame title={t(screen.key)} tab={tab} hint={t(screen.hint)} venueKey={venueMemoryKey(user.id)} picker={<VenuePicker manager={manager} />}>
             {creating ? <NewVenueDialog /> : null}
             <Fragment key={venue}>
             {tab === "menu" ? (
                 <HospitalityScreen manager={manager} />
             ) : tab === "kitchen" ? (
-                <KitchenScreen />
+                <KitchenScreen manager={manager} />
             ) : tab === "pass" ? (
-                <ExpoScreen />
+                <ExpoScreen manager={manager} />
             ) : tab === "calling" ? (
                 <CallingScreen />
             ) : tab === "delivery" ? (

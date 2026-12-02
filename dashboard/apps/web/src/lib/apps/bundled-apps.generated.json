@@ -546,7 +546,7 @@
     },
     {
         "id": "game-servers",
-        "version": "0.1.1",
+        "version": "0.1.2",
         "name": {
             "en-US": "Game servers",
             "es-ES": "Hosting juegos"
@@ -1572,22 +1572,6 @@
         ],
         "icon": "UtensilsCrossed",
         "opensAt": "/hospitality",
-        "railSwitcher": {
-            "source": "/api/hospitality/venue-switcher",
-            "param": "venue",
-            "label": {
-                "en-US": "Venue",
-                "es-ES": "Local"
-            },
-            "createLabel": {
-                "en-US": "New venue",
-                "es-ES": "Nuevo local"
-            },
-            "searchLabel": {
-                "en-US": "Search venues",
-                "es-ES": "Buscar locales"
-            }
-        },
         "store": {
             "released": "2026-11-28",
             "rank": 8

@@ -13,13 +13,14 @@
  */
 
 import { TOUCH } from "./touch";
-import { LoadFailed } from "./states";
+import { LoadFailed, StepNote } from "./states";
 import { useOfflineQueue } from "./offline";
 import { pickupLabel } from "../model/pickup";
 import { AllergyBanner } from "./allergy-banner";
 import type { PassTicket } from "../lib/kitchen-pass";
 import { chime, useSoundOn, useWakeLock } from "./chime";
 import { readPassScreenAction } from "../actions/kitchen";
+import type { PrepMode, StationChoice } from "../model/stations";
 import type { StationMessage } from "../lib/kitchen-messages";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageButton, MessageStrip } from "./station-messages";
@@ -35,13 +36,20 @@ function minutesSince(iso: string, now: number): number {
 
 const complete = (ticket: PassTicket) => ticket.lines.length > 0 && ticket.lines.every((l) => l.status === "ready");
 
-export function ExpoScreen() {
+/** `manager` offers the link to change the steps where the screen says why nothing comes. */
+export function ExpoScreen({ manager = false }: { manager?: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
     const [mode] = useHospitalityMode();
     const [venueId, setVenueId] = useState<string | null>(null);
     const [tickets, setTickets] = useState<PassTicket[] | null>(() => readCache<PassTicket[]>("pass"));
     const [messages, setMessages] = useState<StationMessage[]>([]);
+    const [stations, setStations] = useState<StationChoice[]>(() => readCache<StationChoice[]>("stations") ?? []);
+    // Off in the venue's service steps: the stations' bumps are served, nothing waits here.
+    const [passOn, setPassOn] = useState(true);
+    // Orders that only print (or no kitchen at all) never reach the pass.
+    const [prepMode, setPrepMode] = useState<PrepMode>("screen");
+    const note = prepMode === "none" ? t("steps.prepOffHint") : prepMode === "print" ? t("steps.printOnlyHint") : passOn ? null : t("steps.passOffHint");
     const [undo, setUndo] = useState<string[] | null>(null);
     const [now, setNow] = useState(() => Date.now());
     const [failed, setFailed] = useState<string | null>(null);
@@ -65,6 +73,12 @@ export function ExpoScreen() {
                 setTickets(answer.tickets);
                 setMessages(answer.messages);
                 writeCache("pass", answer.tickets);
+                if (answer.stations) {
+                    setStations(answer.stations);
+                    writeCache("stations", answer.stations);
+                }
+                setPassOn(answer.passStep !== false);
+                setPrepMode(answer.prepMode ?? "screen");
             })
             .catch((caught: Error) => (shown.current === null ? setFailed(caught.message) : toast.show({ title: t("errors.loadFailed"), body: caught.message })));
     }, [t, toast]);
@@ -118,6 +132,11 @@ export function ExpoScreen() {
                 ) : null}
             </div>
             <MessageStrip at="floor" messages={messages} onChange={load} sound={sound} className="px-4 pb-3 sm:px-6" />
+            {note ? (
+                <div className="px-4 pb-3 sm:px-6">
+                    <StepNote text={note} manager={manager} />
+                </div>
+            ) : null}
             <div data-pass-tickets className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
                 {failed && tickets === null ? (
                     <LoadFailed message={failed} onRetry={load} />
@@ -126,7 +145,7 @@ export function ExpoScreen() {
                         {[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}
                     </div>
                 ) : tickets.length === 0 ? (
-                    <EmptyState title={t("pass.empty")} description={t("pass.emptyHint")} />
+                    <EmptyState title={t("pass.empty")} description={note ? undefined : t("pass.emptyHint")} />
                 ) : (
                     <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                         {tickets.map((ticket, index) => {
@@ -169,7 +188,7 @@ export function ExpoScreen() {
                                                     {line.modifiers.length ? <span className="text-sm 2xl:text-xl">{line.modifiers.join(", ")}</span> : null}
                                                     {line.note ? <span className="text-sm font-medium text-amber-700 dark:text-amber-400 2xl:text-xl">{line.note}</span> : null}
                                                 </span>
-                                                <span className="shrink-0 rounded border px-1 text-xs 2xl:text-base">{line.station === "bar" ? t("stations.bar") : line.station === "kitchen" ? t("stations.kitchen") : line.station}</span>
+                                                <span className="shrink-0 rounded border px-1 text-xs 2xl:text-base">{stations.find((s) => s.key === line.station)?.label ?? (line.station === "bar" ? t("stations.bar") : line.station === "kitchen" ? t("stations.kitchen") : line.station)}</span>
                                             </li>
                                         ))}
                                     </ul>

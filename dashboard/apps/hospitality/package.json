@@ -959,22 +959,6 @@
             ],
             "icon": "UtensilsCrossed",
             "opensAt": "/hospitality",
-            "railSwitcher": {
-                "source": "/api/hospitality/venue-switcher",
-                "param": "venue",
-                "label": {
-                    "en-US": "Venue",
-                    "es-ES": "Local"
-                },
-                "createLabel": {
-                    "en-US": "New venue",
-                    "es-ES": "Nuevo local"
-                },
-                "searchLabel": {
-                    "en-US": "Search venues",
-                    "es-ES": "Buscar locales"
-                }
-            },
             "store": {
                 "released": "2026-11-28",
                 "rank": 8
@@ -1001,6 +985,36 @@
                 {
                     "route": "/hospitality/[[...path]]",
                     "kind": null
+                }
+            ],
+            "notificationGroups": [
+                {
+                    "id": "hospitality",
+                    "label": {
+                        "en-US": "Hospitality",
+                        "es-ES": "Hostelería"
+                    },
+                    "after": "places"
+                }
+            ],
+            "notificationKinds": [
+                {
+                    "id": "hospitality.offlineStep",
+                    "group": "hospitality",
+                    "label": {
+                        "en-US": "A refund or reopen needs a manager",
+                        "es-ES": "Un reembolso o reapertura necesita a un encargado"
+                    },
+                    "description": {
+                        "en-US": "A refund or reopen taken with no network came back without a manager's approval, or was refused.",
+                        "es-ES": "Un reembolso o reapertura hecho sin red llegó sin la aprobación de un encargado, o fue rechazado."
+                    },
+                    "level": "warning",
+                    "target": "/hospitality/till",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
                 }
             ]
         }

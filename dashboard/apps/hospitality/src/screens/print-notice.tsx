@@ -11,7 +11,7 @@ import { Printer } from "lucide-react";
 import { useToast } from "@polaris/ui";
 import { useHospitalityT } from "./i18n";
 import { printKitchenAction } from "../actions/orders";
-import type { KitchenPrint, PrintOutcome } from "../lib/printing";
+import type { KitchenOutcome, KitchenPrint, PrintOutcome } from "../lib/printing";
 
 type Again = () => Promise<{ ok: true; printed: PrintOutcome } | { ok: false; error: string }>;
 
@@ -47,7 +47,7 @@ export function usePrintNotice() {
  * known: every station is printed again. Paper that came out on a backup
  * printer is not a failure.
  */
-export function kitchenFailures(printed: KitchenPrint | null): Array<{ station: string | null; outcome: PrintOutcome | null }> {
+export function kitchenFailures(printed: KitchenPrint | null): Array<{ station: string | null; outcome: KitchenOutcome | null }> {
     if (printed === null) return [{ station: null, outcome: null }];
     return Object.entries(printed)
         .filter(([, outcome]) => outcome !== "printed" && outcome !== "backup")
@@ -62,7 +62,10 @@ export function kitchenOnBackup(printed: KitchenPrint | null): string[] {
 /**
  * Tells the waiter when the order they just sent did not come out at a
  * station's printer, and offers "Print again" for those stations only. Says
- * nothing when it printed, or when no station that got lines has a printer.
+ * nothing when it printed, or when no station that got lines has a printer -
+ * unless the station only prints: there the paper is the only way the order
+ * reaches anyone, so a missing printer is said too, with "Print again" for
+ * once a manager has chosen one.
  * The note stays until dismissed: a kitchen that never got the paper is
  * waiting on it.
  */
@@ -78,8 +81,8 @@ export function useKitchenPrintNotice() {
             const failed = kitchenFailures(printed);
             if (failed.length === 0) return;
             const named = failed.flatMap((f) => (f.station === null ? [] : [f.station]));
-            const why = (outcome: PrintOutcome | null) =>
-                outcome === "busy" ? t("print.slip.busy") : outcome === "noPrinter" ? t("print.kitchen.missing") : t("print.kitchen.failed");
+            const why = (outcome: KitchenOutcome | null) =>
+                outcome === "busy" ? t("print.slip.busy") : outcome === "noPrinter" ? t("print.kitchen.missing") : outcome === "unset" ? t("print.kitchen.unset") : t("print.kitchen.failed");
             const run = async () => {
                 const answer = await printKitchenAction({ orderId, lineIds: fired.slice(0, 200), stations: named.length ? named : undefined }).catch(() => null);
                 if (!answer) return t("print.kitchen.failed");

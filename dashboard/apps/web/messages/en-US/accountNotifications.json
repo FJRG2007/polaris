@@ -290,38 +290,6 @@
             "label": "Task reminder",
             "description": "A reminder you set on a task, and work falling due today."
         },
-        "calendarReminder": {
-            "label": "Event reminder",
-            "description": "A reminder set on an event or a task in your calendars."
-        },
-        "calendarClock": {
-            "label": "Alarm or timer went off",
-            "description": "An alarm or a timer you set in Calendar's Time area went off."
-        },
-        "calendarInvitation": {
-            "label": "Invitation",
-            "description": "Somebody invited you to an event, or changed or canceled one you are in."
-        },
-        "calendarReply": {
-            "label": "Invitation answered",
-            "description": "Somebody accepted, declined or answered maybe to an event you organized."
-        },
-        "calendarShared": {
-            "label": "Calendar shared with you",
-            "description": "Somebody shared one of their calendars with you or with a team you are in."
-        },
-        "calendarBooking": {
-            "label": "New booking",
-            "description": "Somebody booked, moved or canceled time on one of your booking pages."
-        },
-        "calendarProposal": {
-            "label": "Proposal answered",
-            "description": "Somebody voted on the times of a meeting you proposed."
-        },
-        "calendarSyncFailed": {
-            "label": "A linked calendar stopped syncing",
-            "description": "A calendar you linked from Google, Microsoft or a CalDAV server refused Polaris or could not be reached."
-        },
         "watchAlarm": {
             "label": "Alarm fired",
             "description": "A watched service, domain or resource breached its condition."
@@ -426,10 +394,6 @@
             "label": "Upload could not be scanned",
             "description": "The scanner did not finish. The file was kept."
         },
-        "placesSighting": {
-            "label": "A camera saw something",
-            "description": "Somebody, a vehicle, an animal or a parcel came into view of a camera."
-        },
         "securityVulnerability": {
             "label": "A serious vulnerability in a running image",
             "description": "A scan found a new critical or high vulnerability in an image one of your servers runs."
@@ -445,30 +409,6 @@
         "securitySsh": {
             "label": "A server that takes passwords",
             "description": "A server still lets anyone try a password over SSH, and turning that off waits on you."
-        },
-        "placesAlert": {
-            "label": "An alert you wrote went off",
-            "description": "Something one of your alerts asked about happened."
-        },
-        "hospitalityOfflineStep": {
-            "label": "A refund or reopen needs a manager",
-            "description": "A refund or reopen taken with no network came back without a manager's approval, or was refused."
-        },
-        "placesTamper": {
-            "label": "A camera was interfered with",
-            "description": "A camera reported being covered, moved or unplugged."
-        },
-        "placesOffline": {
-            "label": "A camera stopped answering",
-            "description": "A camera went quiet, or came back after being quiet."
-        },
-        "placesConnection": {
-            "label": "A device connection needs attention",
-            "description": "A connection's key was refused, or its plan with the maker ran out."
-        },
-        "placesAutomation": {
-            "label": "An automation told you something",
-            "description": "A step in one of your automations asked to let you know."
         },
         "serverSpace": {
             "label": "A server is running out of room",
@@ -715,11 +655,9 @@
         "deploy": "Deploy",
         "watch": "Watch",
         "tasks": "Tasks",
-        "calendar": "Calendar",
         "security": "Security",
         "drive": "Drive",
         "places": "Places",
-        "hospitality": "Hospitality",
         "mail": "Mail",
         "network": "Network",
         "people": "People",

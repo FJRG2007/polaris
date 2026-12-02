@@ -26,6 +26,7 @@
  * file browser uses, so what somebody has learned in Drive works here.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { TabStrip } from "./tab-strip";
 import { StatsPanel } from "./stats-panel";
 import { dataText } from "@/lib/data/words";
@@ -592,13 +593,14 @@ function Bench({
  * the tooltip, the way the table header of a desktop client says "estimated".
  */
 function RowEstimate({ rows }: { rows: number }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("databases");
     const locale = useLocale();
     const short = new Intl.NumberFormat(locale, {
         notation: "compact",
         maximumFractionDigits: 1
     }).format(rows);
-    const full = t("bench.rowsEstimate", { count: new Intl.NumberFormat(locale).format(rows) });
+    const full = t("bench.rowsEstimate", { count: new Intl.NumberFormat(numberLocale).format(rows) });
     return (
         <span className="shrink-0 text-xs text-muted-foreground" title={full} aria-label={full}>
             ~{short}

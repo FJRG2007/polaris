@@ -1,6 +1,7 @@
 /**
  * How a value reads in a cell, in the reader's language and the house formats
- * (`useDisplayFormat`). Pure, so a cell, a total and an export agree.
+ * (`useDisplayFormat`), with numbers and money as the reader's region writes
+ * them (`DisplayFormat.numberLocale`). Pure, so a cell, a total and an export agree.
  *
  * Client-safe.
  */
@@ -9,7 +10,8 @@ import type { DisplayFormat } from "@polaris/core";
 import { addressLine, readChoices, readLinks } from "../model/values";
 import type { FieldDef, FieldValue, Money } from "../model/objects";
 
-/** An amount in its own currency: "1.200,00 EUR" reads "1.200,00 €" in Spanish. */
+/** An amount in its own currency: "1.200,00 EUR" reads "1.200,00 €" in Spain.
+ *  `locale` is the number locale (`DisplayFormat.numberLocale`). */
 export function formatMoney(money: Money, locale: string): string {
     if (money.amount === null) return "";
     try {
@@ -53,8 +55,7 @@ export function currencyName(code: string, locale: string): string {
 export function plainText(
     field: FieldDef,
     value: FieldValue | undefined,
-    format: DisplayFormat,
-    locale: string
+    format: DisplayFormat
 ): string {
     if (value === null || value === undefined) return "";
     switch (field.kind) {
@@ -63,11 +64,11 @@ export function plainText(
             return [name.first, name.last].filter(Boolean).join(" ");
         }
         case "currency":
-            return formatMoney(value as Money, locale);
+            return formatMoney(value as Money, format.numberLocale);
         case "money":
             return formatMoney(
                 { amount: value as number, currency: field.options?.[0] ?? "" },
-                locale
+                format.numberLocale
             );
         case "number":
             return format.number(value as number);

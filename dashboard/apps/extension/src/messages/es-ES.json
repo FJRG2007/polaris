@@ -15,6 +15,7 @@
         "sessionEnded": "Esa sesión ha terminado. Vuelve a iniciar sesión.",
         "notSaved": "No se pudo guardar.",
         "typePassword": "Escribe primero la nueva contraseña.",
+        "typeUsername": "Escribe primero el usuario o el email.",
         "itemMissing": "Ese elemento no está aquí. Sincroniza y vuelve a intentarlo.",
         "noItemKey": "Esta bóveda no tiene la clave de ese elemento.",
         "changedElsewhere": "Alguien cambió este elemento en otro sitio. Se ha actualizado; vuelve a intentarlo.",
@@ -328,13 +329,17 @@
         "updateSaved": "¿Actualizar la contraseña guardada para {name}?",
         "thisLogin": "este acceso",
         "saveThis": "¿Guardar este acceso en Polaris?",
-        "unlockToSave": "Desbloquea Polaris para guardar el acceso",
+        "unlockToCheck": "Desbloquea Polaris para comprobar el acceso",
         "connectToSave": "Conecta Polaris para guardar el acceso",
         "connect": "Conectar",
         "update": "Actualizar",
         "notNow": "Ahora no",
         "copiedClears": "Copiado. El portapapeles se vacía en {seconds} segundos.",
-        "neverHere": "Aquí nunca"
+        "neverHere": "Aquí nunca",
+        "usernameLabel": "Usuario o email",
+        "passwordLabel": "Contraseña",
+        "passwordKept": "{count, plural, one {Capturada: # carácter} other {Capturada: # caracteres}}",
+        "passwordReplace": "Escribe para cambiarla"
     },
     "servers": {
         "listLabel": "Tus hosts",

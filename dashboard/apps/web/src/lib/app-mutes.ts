@@ -5,7 +5,8 @@
  * Stored in the account's notification holds, the same as a mute set in
  * Account > Notifications, so both screens show and lift the same thing and
  * dispatch enforces it with no second rule. An app maps to the notification
- * groups the registry gives it (`notificationGroups` in `lib/apps`), plus a
+ * groups the registry gives it (`notificationGroups` in `lib/apps`) and the
+ * ones an installed app registered for its own kinds (`polaris.integrations`), plus a
  * hold of its own when its alerts are not catalog events - Chat. An app with
  * neither has nothing to mute and is not offered the option.
  *
@@ -24,8 +25,9 @@ export function appMuteTargets(appId: string): core.HoldTarget[] {
     const own: core.HoldTarget[] = APP_HOLDS.includes(appId)
         ? [{ kind: "app", id: appId as core.AppHoldId }]
         : [];
-    const groups = POLARIS_APPS.find((app) => app.id === appId)?.notificationGroups ?? [];
-    return [...own, ...groups.map((id): core.HoldTarget => ({ kind: "group", id }))];
+    const groups = new Set<string>(POLARIS_APPS.find((app) => app.id === appId)?.notificationGroups ?? []);
+    for (const group of core.notificationGroups()) if (core.notificationGroupApp(group) === appId) groups.add(group);
+    return [...own, ...[...groups].map((id): core.HoldTarget => ({ kind: "group", id }))];
 }
 
 /** Whether the app has any alerts a mute could hold back. */

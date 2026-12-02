@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * "New venue", opened from the end of the venue switcher in Polaris' rail
- * (`?new=venue` on any hospitality screen, a manager only). A name and a
+ * "New venue", opened from the venue picker in the app bar (`?new=venue` on
+ * any hospitality screen, a manager only). A name and a
  * country are all it asks: the currency and taxes come from the country, and
  * a first room of tables is laid so the venue can take orders at once. Saved,
  * the screen moves to the new venue and keeps it as this person's pick.

@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/game-servers",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "private": true,
     "type": "module",
     "description": "Game servers: Minecraft, ARK and FiveM servers, their players, worlds and settings. An installable Polaris app.",
@@ -8,6 +8,35 @@
         "id": "game-servers",
         "extension": "src/lib/games-extension.ts#gameServersExtension",
         "slot": "src/screens/extension-slot.tsx#GameServersSlot",
+        "integrations": {
+            "badges": [
+                {
+                    "id": "servers",
+                    "unit": "hours",
+                    "thresholds": [
+                        1,
+                        5,
+                        20,
+                        75,
+                        150,
+                        300,
+                        500,
+                        1000,
+                        2000,
+                        5000
+                    ],
+                    "name": {
+                        "en-US": "Explorer",
+                        "es-ES": "Explorador"
+                    },
+                    "description": {
+                        "en-US": "Hours on game servers linked to you.",
+                        "es-ES": "Horas en servidores de juego tuyos."
+                    },
+                    "glyph": "M12 5l6 3.5v7L12 19l-6-3.5v-7zM6 8.5l6 3.5 6-3.5M12 12v7"
+                }
+            ]
+        },
         "prepare": "scripts/stage-assets.mjs",
         "assets": {
             "mcicons": ".assets/mcicons",

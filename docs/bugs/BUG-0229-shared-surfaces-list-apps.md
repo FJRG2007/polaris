@@ -1,7 +1,7 @@
 # BUG-0229: Shared screens listed the apps they knew, so any other app went missing
 
 - Area: Apps, notifications, search, Polar, rich text
-- Status: Partly fixed (notification kinds and Overview cards remain, see below)
+- Status: Partly fixed (Overview cards remain, see Part 2)
 - Reported: 2026-12-01 (app-boundary audit at origin/main 68989509d3)
 
 ## Seen
@@ -90,3 +90,88 @@ Each is listed with its reason in the guard's allowlist.
 Targeted vitest and the web typecheck locally; CI runs the rest. The image's
 bundle build and a real instance with these apps installed were not exercised
 here.
+
+## Part 2: notification kinds and groups
+
+### Cause
+
+`packages/core/src/schemas/notifications.ts` listed Calendar's eight kinds
+(`calendar.*`), Places' nine (`places.*`) and Hospitality's
+`hospitality.offlineStep` in `NOTIFICATION_EVENTS`, with the groups
+`calendar` and `hospitality` in `NOTIFICATION_GROUPS` and
+`NOTIFICATION_GROUP_LABEL`; the stored hold schema
+(`notification-holds.ts`) accepted only `z.enum(NOTIFICATION_GROUPS)`, and the
+labels lived in `messages/*/accountNotifications.json` under
+`events.calendar*`, `events.places*`, `events.hospitality*` and
+`groups.calendar|hospitality`. An installed app outside the list could only
+file its kinds under the generic "Apps" group with its name in front.
+
+Two latent data-loss paths came with any move: `parseNotificationPreferences`
+dropped an account's whole rule set when one key named an event nobody
+declared, and `parseNotificationHolds` dropped each hold on an unknown event or
+group - so a server where an app's bundle had not loaded yet (boot, a failed
+fetch retrying) would have erased those rows on the next save.
+
+### Changed
+
+- `polaris.integrations` gains `notificationGroups` (`id`, localized `label`,
+  `after`) and `notificationKinds` (`id`, optional `group`, localized `label` and
+  `description`, `level`, `target`, `defaults`, `unreadWhenViewing`). Calendar,
+  Places and Hospitality declare theirs in their package.json, with the ids,
+  groups, levels, pages, defaults and en-US/es-ES words they had. Places'
+  litter-box kinds gained Spanish words (they had none).
+- `registerAppIntegrations` registers them in core through
+  `registerAppNotificationKinds(app, name, kinds, { source: "integrations", own })`:
+  `own` keeps each kind's group and unprefixed label, and `source` gives the
+  registration its own retain key, so the catalog's
+  `retainAppNotificationKinds` (source `catalog`) never wipes them. A kind's id
+  and group must be the app id or a top segment of a route its bundle serves
+  (Places is `home` and serves `/places`); `security`, `alerts`, `apps` and
+  `system` cannot be claimed as an app's own; the page must be the app's.
+- Core: `NotificationGroup` is core's groups or a registered one;
+  `notificationGroups()` lists them with each app group after the one it names
+  (Calendar after Tasks, Hospitality after Places, as before);
+  `isNotificationGroup`, `notificationGroupApp`, `notificationGroupLabel`,
+  `notificationEventWords`. `places` stays a core group: core's UPS and NAS
+  alerts are in it.
+- `group-apps.ts` (mark and access gate), `event-names.ts` (labels in the
+  reader's language, same on server and browser), `event-groups.tsx` and
+  `app-mutes.ts` (an app's right-click mute covers the groups it registered)
+  read the registered groups.
+- Carry-over: stored rules and holds keep any well-formed id nobody declares
+  right now; it applies to nothing until the app registers it, and new ones are
+  still validated against the live catalog. Stored ids are unchanged
+  (`group:calendar`, `event:hospitality.offlineStep`, `calendar.invitation`),
+  so no row is rewritten.
+
+### Tests
+
+- `dashboard/apps/web/test/notifications/app-kinds-carryover.test.ts`: a bar
+  manager's stored holds and rules (realistic rows) parse identically before
+  and after the apps register, keep muting and scheduling, and keep their rules;
+  every moved kind keeps its id, group, level, page and defaults and its en-US
+  and es-ES names; the group order and names; marks and gates; the catalog's
+  retain does not wipe them; an app cannot claim another namespace, a reserved
+  group or another app's page.
+- `packages/core/test/notification-holds.test.ts`,
+  `packages/core/test/notifications.test.ts`: a broken entry drops alone, an
+  undeclared but well-formed one is kept without applying.
+- The guard drops the notification entries from its allowlist and covers
+  `notification-holds.ts`, `group-apps.ts`, `app-mutes.ts` and
+  `event-names.ts` too; only UPS's `/places` page remains, with its reason.
+
+### Still not done
+
+The Calendar and game-server Overview cards stay core's (guard allowlist,
+`OVERVIEW`). Moving them needs two things the app widget protocol does not
+have yet: a card an app puts on every Overview by default at a catalog
+position (built-in cards are on by default; app cards only once added), and a
+card drawn in the browser (Coming up formats times in the reader's zone, and
+the game-server card polls live). Rendering them as generic `AppWidgetView`
+items would change what saved layouts show.
+
+### Not exercised
+
+No real instance: bundle build into the image, the browser registration on
+Account > Notifications and the webhook picker, and an install whose Calendar
+bundle loads late were covered by tests only.
