@@ -15,6 +15,7 @@
 import Link from "next/link";
 import { TOUCH, TOUCH_ROW, TOUCH_TALL } from "./touch";
 import { useHandSized } from "./view-prefs";
+import { PickList } from "./pick-list";
 import { Field, useMoney } from "./menu-screen";
 import { useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
@@ -710,7 +711,16 @@ function OfferEditor(props: {
                 channels={draft.channels}
                 onChange={(next) => set({ days: next.days, fromMinute: next.from, toMinute: next.to, channels: next.channels })}
             />
-            {props.areas.length > 0 ? (
+            {props.areas.length >= 12 ? (
+                <PickList
+                    title={t("promotions.areas")}
+                    noneText={t("promotions.allAreas")}
+                    emptyText={t("promotions.allAreas")}
+                    items={props.areas}
+                    chosen={draft.areaIds}
+                    onChange={(areaIds) => set({ areaIds })}
+                />
+            ) : props.areas.length > 0 ? (
                 <fieldset className="flex min-w-0 flex-col gap-1.5">
                     <legend className="text-sm font-medium">{t("promotions.areas")}</legend>
                     <div className="flex min-w-0 flex-wrap gap-2">

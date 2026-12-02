@@ -14,6 +14,7 @@ import { useHospitalityFormat } from "./format";
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
 import { hostUi } from "@polaris/app-host/client";
 import { useHospitalityLive } from "./live-client";
+import { PickList } from "./pick-list";
 import type { MoveView } from "../lib/venue-moves";
 import { ArrowRightLeft, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -147,7 +148,7 @@ function RoomRow(props: { room: RoomSettingsView; onChange: (patch: Partial<Room
                 <span className="shrink-0 text-sm text-muted-foreground">{t("roomsPage.tables", { count: r.tables })}</span>
                 {r.areaName ? <span className="min-w-0 truncate text-sm text-muted-foreground" title={r.areaName}>{t("roomsPage.area", { area: r.areaName })}</span> : null}
                 <Badge variant={r.openNow && !r.closed ? "success" : "neutral"} className="shrink-0">{state}</Badge>
-                <Button variant="outline" className={cn(TOUCH, "ml-auto")} onClick={props.onMove}>
+                <Button variant="outline" className={cn(TOUCH, "ms-auto")} onClick={props.onMove}>
                     <ArrowRightLeft aria-hidden />
                     {t("roomsPage.move")}
                 </Button>
@@ -338,7 +339,7 @@ function MoveDialog(props: { venueId: string; venueName: string; view: RoomsSett
                     <div className="flex min-w-0 flex-col gap-4">
                         <section className="flex min-w-0 flex-col gap-1 text-sm">
                             <h3 className="font-medium">{t("moves.whatMoves")}</h3>
-                            <ul className="flex min-w-0 list-disc flex-col gap-0.5 pl-5">
+                            <ul className="flex min-w-0 list-disc flex-col gap-0.5 ps-5">
                                 {p.rooms.map((r) => <li key={r.id} className="min-w-0 break-words">{r.name} - {t("moves.tables", { count: r.tables })}</li>)}
                                 {p.areas.map((a) => <li key={a.id} className="min-w-0 break-words">{t("moves.areaMoves", { name: a.name })}</li>)}
                                 {p.stations.map((s) => <li key={s.id} className="min-w-0 break-words">{t("moves.stationMoves", { name: s.name })}</li>)}
@@ -349,8 +350,8 @@ function MoveDialog(props: { venueId: string; venueName: string; view: RoomsSett
                             {p.plan.merge ? <p className="font-medium">{t("moves.merge")}</p> : null}
                             <p className={HINT}>{t("moves.historyStays", { venue: props.venueName })}</p>
                         </section>
-                        <PickList title={t("moves.staff")} items={p.staff} chosen={staffIds ?? []} onChange={(next) => { setStaffIds(next); review(next, deviceIds); }} />
-                        <PickList title={t("moves.devices")} items={p.devices} chosen={deviceIds ?? []} onChange={(next) => { setDeviceIds(next); review(staffIds, next); }} />
+                        <PickList title={t("moves.staff")} noneText={t("moves.noneToPick")} items={p.staff} chosen={staffIds ?? []} onChange={(next) => { setStaffIds(next); review(next, deviceIds); }} />
+                        <PickList title={t("moves.devices")} noneText={t("moves.noneToPick")} items={p.devices} chosen={deviceIds ?? []} onChange={(next) => { setDeviceIds(next); review(staffIds, next); }} />
                         {p.seriesClash ? <p role="alert" className="text-sm text-danger">{t("moves.seriesTaken", { prefix: p.seriesClash })}</p> : null}
                         {blockers.length > 0 ? (
                             <div role="alert" className="flex min-w-0 flex-col gap-1 rounded-md border border-danger/40 p-3 text-sm">
@@ -369,24 +370,5 @@ function MoveDialog(props: { venueId: string; venueName: string; view: RoomsSett
                 ) : null}
             </DialogContent>
         </Dialog>
-    );
-}
-
-function PickList(props: { title: string; items: ReadonlyArray<{ id: string; name: string }>; chosen: readonly string[]; onChange: (next: string[]) => void }) {
-    const t = useHospitalityT();
-    return (
-        <fieldset className="flex min-w-0 flex-col gap-1 text-sm">
-            <legend className="mb-1 font-medium">{props.title}</legend>
-            {props.items.length === 0 ? <span className="text-muted-foreground">{t("moves.noneToPick")}</span> : null}
-            {props.items.map((x) => (
-                <label key={x.id} className={cn("flex min-w-0 items-center gap-3", TOUCH_ROW)}>
-                    <Checkbox
-                        checked={props.chosen.includes(x.id)}
-                        onChange={(e) => props.onChange(e.target.checked ? [...props.chosen, x.id] : props.chosen.filter((id) => id !== x.id))}
-                    />
-                    <span className="min-w-0 truncate" title={x.name}>{x.name}</span>
-                </label>
-            ))}
-        </fieldset>
     );
 }

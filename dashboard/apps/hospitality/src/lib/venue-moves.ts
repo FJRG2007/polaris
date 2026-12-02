@@ -166,8 +166,6 @@ export async function moveRooms(input: scenarios.MoveInput, actor: Actor): Promi
     const done = await prisma.hospitalityVenueMove.findUnique({ where: { id: input.id }, select: { toVenueId: true } });
     if (done) return { venueId: done.toVenueId };
     if (input.roomIds.length === 0) throw new HospitalityRefusal("moves.noRooms");
-    const clash = await newVenueClash(prisma, input);
-    if (clash) throw new HospitalityRefusal("moves.seriesTaken", { prefix: clash });
     const result = await prisma.$transaction(
         async (tx) => {
             // Read inside the transaction, right before writing: a check opened meanwhile stops it.
@@ -176,6 +174,8 @@ export async function moveRooms(input: scenarios.MoveInput, actor: Actor): Promi
             const target = await readTarget(tx, input);
             const plan = scenarios.planMove(source, target, input);
             refuseBlocker(plan.blockers[0]);
+            const clash = await newVenueClash(tx, input);
+            if (clash) throw new HospitalityRefusal("moves.seriesTaken", { prefix: clash });
             const toVenueId = target.kind === "existing" ? target.venueId : await makeVenue(tx, input);
             await apply(tx, plan, input.venueId, toVenueId);
             await tx.hospitalityVenueMove.create({
@@ -311,17 +311,26 @@ export async function listMoves(venueId: string): Promise<MoveView[]> {
     if (rows.length === 0) return [];
     const plans = new Map(rows.map((r) => [r.id, scenarios.readPlan(r.plan)]));
     const roomIds = [...new Set(rows.flatMap((r) => plans.get(r.id)?.roomIds ?? []))];
-    const [venues, rooms, later] = await Promise.all([
+    const [venues, rooms, later, placed] = await Promise.all([
         prisma.hospitalityVenue.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => [r.fromVenueId, r.toVenueId]))] } }, select: { id: true, name: true } }),
         prisma.hospitalityRoom.findMany({ where: { id: { in: roomIds } }, select: { id: true, name: true } }),
         // Moves of the same rooms from anywhere, to tell which one is the latest for each room.
-        prisma.hospitalityVenueMove.findMany({ where: { undoneAt: null, at: { gte: rows[rows.length - 1]!.at } }, select: { id: true, at: true, plan: true }, take: 200 })
+        prisma.hospitalityVenueMove.findMany({
+            where: { undoneAt: null, fromVenueId: { in: [...new Set(rows.map((r) => r.toVenueId))] }, at: { gt: rows[rows.length - 1]!.at } },
+            orderBy: { at: "asc" },
+            select: { id: true, at: true, plan: true },
+            take: 500
+        }),
+        prisma.hospitalityRoom.findMany({ where: { id: { in: roomIds } }, select: { id: true, venueId: true } })
     ]);
     const venueName = new Map(venues.map((v) => [v.id, v.name]));
     const roomName = new Map(rooms.map((r) => [r.id, r.name]));
+    const roomVenue = new Map(placed.map((r) => [r.id, r.venueId]));
     return rows.map((r) => {
         const plan = plans.get(r.id);
-        const superseded = later.some((m) => m.id !== r.id && m.at > r.at && (scenarios.readPlan(m.plan)?.roomIds ?? []).some((x) => plan?.roomIds.includes(x)));
+        const superseded =
+            (plan?.roomIds ?? []).some((x) => roomVenue.has(x) && roomVenue.get(x) !== r.toVenueId) ||
+            later.some((m) => m.id !== r.id && m.at > r.at && (scenarios.readPlan(m.plan)?.roomIds ?? []).some((x) => plan?.roomIds.includes(x)));
         return {
             id: r.id,
             at: r.at.toISOString(),
@@ -337,6 +346,15 @@ export async function listMoves(venueId: string): Promise<MoveView[]> {
             undoable: r.undoneAt === null && plan !== null && !superseded
         };
     });
+}
+
+/** Refuses an undo when the venue the stations return to has given one of their names to a station of its own meanwhile. */
+async function refuseStationClash(tx: Prisma.TransactionClient, plan: scenarios.MovePlan, venueId: string): Promise<void> {
+    if (plan.stationIds.length === 0) return;
+    const returning = await tx.hospitalityStation.findMany({ where: { id: { in: [...plan.stationIds] } }, select: { key: true, name: true }, take: 100 });
+    if (returning.length === 0) return;
+    const clash = await tx.hospitalityStation.findFirst({ where: { venueId, key: { in: returning.map((s) => s.key) }, id: { notIn: [...plan.stationIds] } }, select: { key: true, name: true } });
+    if (clash) throw new HospitalityRefusal("moves.undoStationTaken", { name: clash.name || clash.key });
 }
 
 /**
@@ -356,13 +374,20 @@ export async function undoMove(input: scenarios.UndoMoveInput, actor: Actor): Pr
             if (move.undoneAt) return null;
             const plan = scenarios.readPlan(move.plan);
             if (!plan) throw new HospitalityRefusal("moves.gone");
-            const later = await tx.hospitalityVenueMove.findMany({ where: { undoneAt: null, at: { gt: move.at } }, select: { plan: true }, take: 200 });
+            const [placed, later] = await Promise.all([
+                tx.hospitalityRoom.findMany({ where: { id: { in: [...plan.roomIds] } }, select: { venueId: true } }),
+                tx.hospitalityVenueMove.findMany({ where: { undoneAt: null, fromVenueId: move.toVenueId, at: { gt: move.at } }, orderBy: { at: "asc" }, select: { plan: true }, take: 500 })
+            ]);
+            if (placed.some((r) => r.venueId !== move.toVenueId)) throw new HospitalityRefusal("moves.laterMove");
             if (later.some((m) => (scenarios.readPlan(m.plan)?.roomIds ?? []).some((r) => plan.roomIds.includes(r)))) throw new HospitalityRefusal("moves.laterMove");
             // What blocks a move blocks its undo, read where the rooms are now.
             const source = await readSource(tx, move.toVenueId, new Date());
             const back = scenarios.planMove(source, { kind: "existing", venueId: move.fromVenueId, stationKeys: [] }, { roomIds: plan.roomIds, staffIds: plan.staff.map((p) => p.id), deviceIds: plan.devices.map((d) => d.id) });
             refuseBlocker(back.blockers[0]);
-            await apply(tx, plan, move.toVenueId, move.fromVenueId, true);
+            await refuseStationClash(tx, plan, move.fromVenueId);
+            // Bookings taken for these rooms while they were away return with them.
+            const bookingIds = [...new Set([...plan.bookingIds, ...back.bookingIds])];
+            await apply(tx, { ...plan, bookingIds }, move.toVenueId, move.fromVenueId, true);
             await tx.hospitalityVenueMove.update({ where: { id: move.id }, data: { undoneAt: new Date(), undoneByName: actor.name }, select: { id: true } });
             for (const venueId of [move.fromVenueId, move.toVenueId]) await audit(tx, actor, { venueId, subjectId: move.id, kind: "rooms.moveUndo", payload: { moveId: move.id, rooms: plan.roomIds } });
             return [move.fromVenueId, move.toVenueId];

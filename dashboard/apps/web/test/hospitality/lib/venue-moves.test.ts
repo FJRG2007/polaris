@@ -20,6 +20,7 @@ vi.mock("@polaris/db", () => {
         if (cond === null || typeof cond !== "object" || cond instanceof Date || Array.isArray(cond)) return same(value, cond);
         const c = cond as Record<string, unknown>;
         if ("in" in c && !(c.in as unknown[]).some((x) => same(value, x))) return false;
+        if ("notIn" in c && (c.notIn as unknown[]).some((x) => same(value, x))) return false;
         if ("not" in c && (c.not === null ? value === null || value === undefined : same(value, c.not))) return false;
         if ("gte" in c && !(value !== null && (value as number) >= (c.gte as number))) return false;
         if ("gt" in c && !(value !== null && (value as number) > (c.gt as number))) return false;
@@ -226,5 +227,34 @@ describe("moving a room to a venue of its own", () => {
         rows("hospitalityOrder").push({ id: u(604), venueId, tableId: u(111), status: "billed" });
         await expect(moves.undoMove({ venueId: A, moveId: u(803) }, manager)).rejects.toMatchObject({ key: "moves.blockLiveCheck" });
         expect(one("hospitalityRoom", TERRACE).venueId).toBe(venueId);
+    });
+
+    it("refuses Undo when a station of the same name was made where the rooms return, and changes nothing", async () => {
+        await moves.moveRooms({ id: u(804), venueId: A, roomIds: [TERRACE], target: newVenue("TS", "FS"), staffIds: null, deviceIds: null }, manager);
+        const venueId = one("hospitalityRoom", TERRACE).venueId as string;
+        rows("hospitalityStation").push({ id: u(203), venueId: A, key: "terrace-bar", name: "New bar", kind: "bar", areaId: null, roomIds: [] });
+        await expect(moves.undoMove({ venueId: A, moveId: u(804) }, manager)).rejects.toMatchObject({ key: "moves.undoStationTaken", values: { name: "New bar" } });
+        expect(one("hospitalityRoom", TERRACE).venueId).toBe(venueId);
+        expect(one("hospitalityStation", u(202)).venueId).toBe(venueId);
+    });
+
+    it("brings back on Undo the bookings taken for the moved rooms while they were away", async () => {
+        await moves.moveRooms({ id: u(805), venueId: A, roomIds: [TERRACE], target: newVenue("TS", "FS"), staffIds: null, deviceIds: null }, manager);
+        const venueId = one("hospitalityRoom", TERRACE).venueId as string;
+        rows("hospitalityReservation").push({ id: u(502), venueId, status: "booked", tableId: null, roomId: TERRACE, at: new Date(Date.now() + 172_800_000) });
+        await moves.undoMove({ venueId: A, moveId: u(805) }, manager);
+        expect(one("hospitalityReservation", u(501)).venueId).toBe(A);
+        expect(one("hospitalityReservation", u(502)).venueId).toBe(A);
+    });
+
+    it("refuses Undo of a move whose rooms a later move took on, until that one is undone", async () => {
+        const { venueId } = await moves.moveRooms({ id: u(806), venueId: A, roomIds: [TERRACE], target: newVenue("TS", "FS"), staffIds: null, deviceIds: null }, manager);
+        await moves.moveRooms({ id: u(807), venueId, roomIds: [TERRACE], target: { kind: "existing", venueId: OTHER }, staffIds: [], deviceIds: [] }, manager);
+        expect((await moves.listMoves(A))[0]).toMatchObject({ id: u(806), undoable: false });
+        await expect(moves.undoMove({ venueId: A, moveId: u(806) }, manager)).rejects.toMatchObject({ key: "moves.laterMove" });
+        expect(one("hospitalityRoom", TERRACE).venueId).toBe(OTHER);
+        await moves.undoMove({ venueId: OTHER, moveId: u(807) }, manager);
+        await moves.undoMove({ venueId: A, moveId: u(806) }, manager);
+        expect(one("hospitalityRoom", TERRACE).venueId).toBe(A);
     });
 });

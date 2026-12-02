@@ -3026,6 +3026,10 @@
         "move": "Move to another venue",
         "empty": "No rooms yet. Draw them on the floor."
     },
+    "pick": {
+        "add": "Add",
+        "remove": "Remove {name}"
+    },
     "moves": {
         "title": "Move rooms to another venue",
         "rooms": "Rooms",
@@ -3058,9 +3062,9 @@
         "blocked": "Can't move yet",
         "confirm": "Move",
         "moved": "Moved to {venue}",
-        "undo": "Undo",
-        "undone": "Move undone",
-        "history": "Moves",
+        "undo": "Undo move",
+        "undone": "Room move undone",
+        "history": "Past moves",
         "line": "{rooms} from {from} to {to}",
         "by": "{when}, by {name}",
         "undoneTag": "Undone",
@@ -3072,6 +3076,7 @@
         "blockOpenTill": "The till of {area} is open. Close its Z first.",
         "blockOnClock": "{name} is clocked in. Clock out first.",
         "gone": "That move no longer exists.",
-        "laterMove": "These rooms moved again later. Undo that move first."
+        "laterMove": "These rooms moved again later. Undo that move first.",
+        "undoStationTaken": "A station called {name} was added where they return. Rename one of them first."
     }
 }

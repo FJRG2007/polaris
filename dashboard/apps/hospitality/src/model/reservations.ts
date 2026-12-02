@@ -68,7 +68,7 @@ export const reservationInput = z
     )
     .superRefine((value, ctx) => {
         if (value.kind === "booking" && value.at === null) ctx.addIssue({ code: "custom", path: ["at"], message: "required" });
-        if (value.tableId !== null && value.roomId !== null) ctx.addIssue({ code: "custom", path: ["roomId"], message: "tableOrRoom" });
+        if (value.tableId !== null && value.roomId !== null) ctx.addIssue({ code: "custom", path: ["roomId"], message: "conflict" });
         if (value.kind === "waitlist" && value.roomId !== null) ctx.addIssue({ code: "custom", path: ["roomId"], message: "booking" });
         if (value.kind === "waitlist" && value.quotedMinutes === null) ctx.addIssue({ code: "custom", path: ["quotedMinutes"], message: "required" });
     });

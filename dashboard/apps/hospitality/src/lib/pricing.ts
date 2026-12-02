@@ -78,10 +78,11 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
         }
     });
     if (!order || order.payments.length > 0 || order.status === "paid" || order.status === "void") return;
-    const [promotions, venue, products] = await Promise.all([
+    const [promotions, venue, products, area] = await Promise.all([
         tx.hospitalityPromotion.findMany({ where: { venueId: order.venueId, active: true }, select: PROMOTION_SELECT, orderBy: { position: "asc" }, take: 200 }),
         tx.hospitalityVenue.findUnique({ where: { id: order.venueId }, select: { promoStacking: true, timeZone: true, country: true } }),
-        tx.hospitalityProduct.findMany({ where: { id: { in: order.lines.flatMap((l) => (l.productId ? [l.productId] : [])) } }, select: { id: true, categoryId: true } })
+        tx.hospitalityProduct.findMany({ where: { id: { in: order.lines.flatMap((l) => (l.productId ? [l.productId] : [])) } }, select: { id: true, categoryId: true } }),
+        order.tableId ? areaOfTable(tx, order.tableId) : Promise.resolve(null)
     ]);
     const category = new Map(products.map((p) => [p.id, p.categoryId]));
     // A delivery's fee is a line of the check but no dish: no offer takes anything off it.
@@ -104,7 +105,7 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
         code: order.promoCode,
         manualIds: order.promoIds,
         stacking: venue?.promoStacking,
-        areaId: order.areaId
+        areaId: order.tableId ? (area?.id ?? null) : order.areaId
     });
     for (const line of order.lines) {
         const next = result.lines.get(line.id) ?? { off: 0, name: "" };
