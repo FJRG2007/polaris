@@ -20,7 +20,7 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { newUserCode } from "@/lib/device-code";
 import { relayNode, sendToRunner } from "./computer-commands";
 import { generateToken, hashToken } from "@polaris/core/tokens";
@@ -352,4 +352,18 @@ export async function computerFor(
  *  (`native-agent`); an older desktop app does not. Pure. */
 export function runsNativeAgent(raw: unknown): boolean {
     return core.runnerHasFeature(raw as { features?: string[] } | null, "native-agent");
+}
+
+/**
+ * One step on the models of one of `userId`'s own computers, from the local
+ * models screen: the same frame the computers page sends (`local.install`),
+ * only to a computer of theirs that is online and whose app installs models.
+ * `gone` for a computer that is not theirs (or no longer paired), `offline`
+ * for one that is not connected or cannot take the step.
+ */
+export async function localInstallOn(userId: string, runnerId: string, action: core.LocalInstallAction): Promise<"gone" | "offline" | null> {
+    const computer = (await listComputers(userId)).find((one) => one.id === runnerId);
+    if (!computer) return "gone";
+    if (!computer.online || !computer.localModels?.install) return "offline";
+    return (await sendToRunner(computer.id, { type: "local.install", requestId: randomUUID(), action })) ? null : "offline";
 }

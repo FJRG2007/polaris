@@ -8,7 +8,11 @@
  *   models) also browses Hugging Face, downloads, loads, unloads, removes,
  *   and sets each model's and each server's settings.
  *
- * Somebody viewing as another person reads and never writes.
+ * - Somebody who may pair computers (`agents.manage`) also picks their own
+ *   paired computers and installs, runs and removes models there.
+ *
+ * Somebody viewing as another person reads and never writes, and does not see
+ * that person's computers.
  *
  * Server-only.
  */
@@ -25,6 +29,8 @@ export interface LocalModelsCaller {
     readonly admin: boolean;
     /** May change anything at all: not viewing as somebody else. */
     readonly writes: boolean;
+    /** May pick their own paired computers (`agents.manage`). */
+    readonly computers: boolean;
 }
 
 export function refuse(code: string, status: number): NextResponse {
@@ -34,14 +40,17 @@ export function refuse(code: string, status: number): NextResponse {
 /**
  * The caller, or the response that turns them away. `user` is what the route
  * itself read with `polarCaller()`, as every Polar route does; this adds the
- * servers permission and, for `admin`, `system.manage`.
+ * servers permission and, for `admin`, `system.manage`; for `computer`,
+ * `agents.manage`.
  */
-export async function localModelsCaller(user: SessionUser, need: "use" | "admin"): Promise<LocalModelsCaller | NextResponse> {
-    const [access, manages] = await Promise.all([polarAccessFor(user.id), sessionCan(user, "system.manage")]);
+export async function localModelsCaller(user: SessionUser, need: "use" | "admin" | "computer"): Promise<LocalModelsCaller | NextResponse> {
+    const [access, manages, pairs] = await Promise.all([polarAccessFor(user.id), sessionCan(user, "system.manage"), sessionCan(user, "agents.manage")]);
     const admin = manages && !user.viewingAs;
+    const computers = pairs && !user.viewingAs;
     if (need === "admin" && !admin) return refuse("forbidden", 403);
-    if (!admin && !access.servers) return refuse("forbidden", 403);
-    return { user, admin, writes: !user.viewingAs };
+    if (need === "computer" && !computers) return refuse("forbidden", 403);
+    if (!admin && !access.servers && !computers) return refuse("forbidden", 403);
+    return { user, admin, writes: !user.viewingAs, computers };
 }
 
 /** A JSON body of at most `most` bytes, or the response refusing it; counted against `bucket`. */

@@ -42,9 +42,19 @@ vi.mock("@/lib/polar/local-models/runtime", () => ({
         return null;
     }),
     unloadModel: vi.fn(async () => null),
+    restartEngine: vi.fn(async () => {
+        state.calls.push("restart");
+        return null;
+    }),
     saveModelSetting: vi.fn(async () => ({ notes: [], ignored: [] })),
     saveEngineSettings: vi.fn(async () => null),
     engineSettings: vi.fn()
+}));
+vi.mock("@/lib/computers/computer-service", () => ({
+    localInstallOn: vi.fn(async (userId: string, runnerId: string, step: { kind: string }) => {
+        state.calls.push(`computer:${userId}:${runnerId}:${step.kind}`);
+        return runnerId === GONE ? "gone" : null;
+    })
 }));
 vi.mock("@/lib/polar/local-models/downloads", () => ({
     startDownload: vi.fn(async () => "disk"),
@@ -90,6 +100,7 @@ import { GET as search } from "@/app/api/polar/local-models/hf/route";
 import { POST as action } from "@/app/api/polar/local-models/action/route";
 import { POST as presets } from "@/app/api/polar/local-models/presets/route";
 
+const GONE = "0190f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e99";
 const ENGINE = "0190f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e5f";
 const P1 = "0190f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e51";
 
@@ -196,5 +207,38 @@ describe("presets", () => {
         state.user = { id: "u1", isAdmin: false, viewingAs: { mode: "user" } };
         expect((await presets(post("http://x/p", { kind: "create", preset: { name: "x" } }))).status).toBe(403);
         expect(state.presets).toEqual([]);
+    });
+});
+
+describe("acting on one of the caller's computers", () => {
+    const PC = "0190f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e52";
+    const pull = { kind: "local", step: { kind: "pull", tag: "qwen3:8b", sizeBytes: 5_000_000_000 } };
+
+    it("needs the permission that pairs computers, never while viewing as somebody else", async () => {
+        expect((await action(post("http://x/a", { server: `computer:${PC}`, action: pull }))).status).toBe(403);
+        state.manages = true;
+        state.user = { id: "u1", isAdmin: true, viewingAs: { mode: "user" } };
+        expect((await action(post("http://x/a", { server: `computer:${PC}`, action: pull }))).status).toBe(403);
+        expect(state.calls).toEqual([]);
+    });
+
+    it("sends only the runner's own steps, as the caller, and words a computer that is not theirs", async () => {
+        state.manages = true;
+        expect((await action(post("http://x/a", { server: `computer:${PC}`, action: pull }))).status).toBe(200);
+        expect((await action(post("http://x/a", { server: `computer:${PC}`, action: { kind: "load", tag: "qwen3:8b" } }))).status).toBe(400);
+        expect((await action(post("http://x/a", { server: "computer:../x", action: pull }))).status).toBe(400);
+        const gone = await action(post("http://x/a", { server: `computer:${GONE}`, action: pull }));
+        expect(gone.status).toBe(409);
+        expect(await gone.json()).toEqual({ error: "gone" });
+        expect(state.calls).toEqual([`computer:u1:${PC}:pull`, `computer:u1:${GONE}:pull`]);
+    });
+});
+
+describe("a model server that stopped answering", () => {
+    it("is started again by an administrator only", async () => {
+        expect((await action(post("http://x/a", { server: "local", action: { kind: "restart" } }))).status).toBe(403);
+        state.manages = true;
+        expect((await action(post("http://x/a", { server: "local", action: { kind: "restart" } }))).status).toBe(200);
+        expect(state.calls).toEqual(["restart"]);
     });
 });
