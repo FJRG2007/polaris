@@ -241,6 +241,16 @@ export async function registerNode(): Promise<void> {
         console.error("polaris: could not carry the VPN's access into roles:", error)
     );
 
+    // A game an older desktop app reported under a folder's or a runtime's
+    // name ("bin", "java") is deleted, card and playtime alike, so it leaves
+    // Recent activity on every install without anybody doing a thing.
+    const { purgeGenericGames } = await import("./lib/presence-activity/service");
+    void purgeGenericGames()
+        .then(({ activities, playtimes }) => {
+            if (activities + playtimes > 0) console.log(`polaris: removed ${activities + playtimes} game(s) named after a folder or a runtime`);
+        })
+        .catch((error) => console.error("polaris: could not remove the games named after a folder:", error));
+
     // A password kept under any id but its account's is refused at sign-in with
     // the right password; whatever wrote it (an old install, a transfer from
     // one), it does not survive a start.

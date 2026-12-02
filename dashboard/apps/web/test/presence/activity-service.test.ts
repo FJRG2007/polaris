@@ -154,7 +154,7 @@ function defaults(): Record<string, unknown> {
     };
 }
 
-const { activitiesFor, reportGame } = await import("@/lib/presence-activity/service");
+const { activitiesFor, reportGame, purgeGenericGames } = await import("@/lib/presence-activity/service");
 
 const VIEWER = { id: "viewer", isAdmin: false };
 const NOW = new Date("2026-09-28T12:00:00.000Z");
@@ -243,6 +243,44 @@ describe("a report from the desktop app", () => {
         await reportGame("ada", { game: null }, new Date(NOW.getTime() + 60 * 60_000));
         expect(fake.rows).toHaveLength(0);
         expect(fake.announced).toEqual([]);
+    });
+});
+
+describe("a game named after a folder or a runtime", () => {
+    it("is nothing running: no card, no playtime, not remembered", async () => {
+        await reportGame("ada", game("celeste.exe", "Celeste"), NOW);
+        fake.playtime = [];
+        expect(await reportGame("ada", game("fixture.exe", "bin"), NOW)).toEqual({ shown: false, reason: "none" });
+        expect(fake.rows).toHaveLength(0);
+        expect(fake.playtime).toHaveLength(0);
+        const seen = JSON.parse(String(fake.settings.get("ada")?.seenGames)) as { name: string }[];
+        expect(seen.map((entry) => entry.name)).toEqual(["Celeste"]);
+    });
+
+    it("is never drawn when an older build stored it", async () => {
+        fake.rows.push({
+            userId: "ada",
+            source: "game",
+            key: "fixture.exe",
+            name: "bin",
+            details: "",
+            state: "",
+            imageUrl: null,
+            linkUrl: null,
+            startedAt: NOW,
+            endsAt: null,
+            expiresAt: new Date(NOW.getTime() + 60_000)
+        });
+        expect((await activitiesFor(VIEWER, ["ada"], NOW)).get("ada") ?? []).toHaveLength(0);
+    });
+
+    it("is deleted from cards and playtime by the same list and pattern", async () => {
+        expect(await purgeGenericGames()).toEqual({ activities: 1, playtimes: 1 });
+        expect(fake.playtime).toHaveLength(2);
+        for (const values of fake.playtime) {
+            expect(values[0]).toEqual(expect.arrayContaining(["bin", "x64", "java", "javaw", "node", "python", "electron", "unity", "ue4"]));
+            expect(new RegExp(String(values[1])).test("jdk-21")).toBe(true);
+        }
     });
 });
 

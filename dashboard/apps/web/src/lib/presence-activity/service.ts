@@ -182,7 +182,9 @@ export async function reportGame(
     report: core.GameReport,
     now: Date = new Date()
 ): Promise<GameReportOutcome> {
-    const game = report.game;
+    // A folder's or a runtime's name ("bin") is nothing running; the schema
+    // already reads it so, and this holds for a caller that skipped it.
+    const game = report.game && !core.isGenericGameName(report.game.name) ? report.game : null;
     if (!game) {
         await clearActivity(userId, "game", now);
         return { shown: false, reason: "none" };
@@ -217,6 +219,36 @@ export async function reportGame(
         addPlaytime(userId, game.key, game.name, now)
     ]);
     return { shown: true };
+}
+
+/**
+ * Delete the games stored under a folder's or a runtime's name ("bin", "java",
+ * `core.isGenericGameName`) - the card one shows and the playtime that puts it
+ * in Recent activity. Older desktop apps reported them before the name was
+ * checked; reports are dropped now, and this takes away what was kept.
+ *
+ * Idempotent and run at every start, so an install that skipped versions is
+ * cleaned the same and a row an old app slipped in before is gone after the
+ * next one. Matched in the database on the same list and pattern the check
+ * uses, so it reads only the rows it deletes.
+ */
+export async function purgeGenericGames(): Promise<{ activities: number; playtimes: number }> {
+    const names = [...core.GENERIC_GAME_NAMES];
+    const pattern = core.VERSIONED_RUNTIME_PATTERN;
+    const [activities, playtimes] = await Promise.all([
+        prisma.$executeRaw`
+            DELETE FROM "UserActivity"
+            WHERE "source" = 'game'
+              AND (btrim(regexp_replace(lower(btrim("name")), '[.]exe$', '')) = ANY(${names}::text[])
+                OR btrim(regexp_replace(lower(btrim("name")), '[.]exe$', '')) ~ ${pattern}::text
+                OR btrim("name") = '')`,
+        prisma.$executeRaw`
+            DELETE FROM "UserGameTime"
+            WHERE btrim(regexp_replace(lower(btrim("name")), '[.]exe$', '')) = ANY(${names}::text[])
+               OR btrim(regexp_replace(lower(btrim("name")), '[.]exe$', '')) ~ ${pattern}::text
+               OR btrim("name") = ''`
+    ]);
+    return { activities, playtimes };
 }
 
 /**
@@ -328,6 +360,8 @@ export async function activitiesFor(
         const own = settings.get(row.userId) ?? core.DEFAULT_ACTIVITY_SETTINGS;
         if (!core.activitySourceOn(own, source)) continue;
         if (source === "game" && own.hiddenGames.includes(row.key)) continue;
+        // Stored by an older desktop app before such names were refused.
+        if (source === "game" && core.isGenericGameName(row.name)) continue;
         push(answer, row.userId, {
             source,
             key: row.key,

@@ -258,6 +258,7 @@ export * from "./schemas/privacy.js";
 export * from "./badges.js";
 export * from "./name-tags.js";
 export * from "./schemas/activity.js";
+export * from "./generic-game-names.js";
 export * from "./schemas/retention.js";
 export * from "./schemas/billing.js";
 export * from "./billing.js";

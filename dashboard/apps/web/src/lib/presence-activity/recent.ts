@@ -164,7 +164,7 @@ async function playedOnComputerRecently(
     hidden: readonly string[],
     since: Date
 ): Promise<RecentActivityView[]> {
-    const rows = await prisma.userGameTime.findMany({
+    const stored = await prisma.userGameTime.findMany({
         where: {
             userId: personId,
             lastReportAt: { gte: since },
@@ -173,9 +173,13 @@ async function playedOnComputerRecently(
         select: { key: true, name: true, lastReportAt: true },
         orderBy: { lastReportAt: "desc" },
         // Room for the Minecraft a server visit stands in for, which may have
-        // been reported under more than one program.
-        take: RECENT_LIMIT * 2
+        // been reported under more than one program, and for the rows an older
+        // desktop app stored under a folder's name, left out below.
+        take: RECENT_LIMIT * 4
     });
+    // "bin", "java": a folder or runtime an older desktop app reported as a
+    // game, never shown even before `purgeGenericGames` has deleted it.
+    const rows = stored.filter((row) => !core.isGenericGameName(row.name));
     if (rows.length === 0) return [];
     const learned = await prisma.gameArtKey
         .findMany({
