@@ -61,6 +61,7 @@ on:
       - "!dashboard/experiments/**"
       - ".github/workflows/dashboard-ci.yml"
       - ".github/scripts/ci-workspaces.mjs"
+      - ".github/scripts/npm-lock-reaches*"
   # Main only, and only the `apps` jobs (see the scopes above).
   push:
     branches: [main]
@@ -71,6 +72,7 @@ on:
       - "!dashboard/experiments/**"
       - ".github/workflows/dashboard-ci.yml"
       - ".github/scripts/ci-workspaces.mjs"
+      - ".github/scripts/npm-lock-reaches*"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -240,7 +242,7 @@ jobs:
           [ -n "$workspaces" ] || { echo "::error::No workspace with tests was found."; exit 1; }
           npm run test $workspaces
           npm run test:scripts
-          node --test ../.github/scripts/ci-workspaces.test.mjs
+          node --test ../.github/scripts/ci-workspaces.test.mjs ../.github/scripts/npm-lock-reaches.test.mjs
 
   # The apps that ship on their own, each released by its own workflow and none in
   # an image: typecheck, lint and tests, the same as `checks` runs for the rest.
