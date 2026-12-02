@@ -437,6 +437,22 @@ export async function saveEngineSettings(actorId: string, serverId: string, inpu
     return null;
 }
 
+/**
+ * Start the model server again when it stopped answering: its container
+ * exited, the machine rebooted without it, or it hung. A restart of its
+ * service, the way Deploy restarts one; its models and settings stay.
+ */
+export async function restartEngine(serverId: string): Promise<RuntimeRefusal | null> {
+    const engine = await engineOn(serverId);
+    if (!engine) return "absent";
+    const applicationId = await engineApplication(engine);
+    if (!applicationId) return "absent";
+    const { restartApplication } = await import("@/lib/deploy-service");
+    await restartApplication(applicationId, engine.ownerId);
+    registry().ps.delete(engine.id);
+    return null;
+}
+
 // ---- load and unload ------------------------------------------------------------------
 
 /** The name a model answers under on its server: its profile, else itself. */

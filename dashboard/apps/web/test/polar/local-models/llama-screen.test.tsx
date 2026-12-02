@@ -16,6 +16,8 @@ import type { LocalModelsScreen } from "@/lib/polar/local-models/screen";
 import type { ModelRow, RunnerView, ServerRuntimeView } from "@/lib/polar/local-models/runtime";
 
 vi.mock("@/app/(app)/apps/servers/server-models", () => ({ ServerModels: () => <div>staff picks list</div> }));
+// Server actions the screen imports for pairing and a computer's catalog; never called in these tests.
+vi.mock("@/app/(app)/account/computers/actions", () => ({ openPairingAction: vi.fn(), modelCatalogueAction: vi.fn() }));
 
 import { PolarLocalModels } from "@/app/(app)/polar/settings/local-models/polar-local-models";
 

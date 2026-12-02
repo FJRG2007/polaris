@@ -370,6 +370,12 @@ export async function serverModelAction(
             return null;
         case "remove":
             return (await removeModel(engine, action.tag)) ? null : "unreachable";
+        // A server loads, unloads and keeps settings through its own steps
+        // (`loadModel`, `saveModelSetting`), not a computer's.
+        case "load":
+        case "unload":
+        case "settings":
+            return "unknown";
     }
 }
 

@@ -141,6 +141,7 @@ export * from "./local-models/index.js";
 export * from "./runner-relay.js";
 export * from "./toolchain/index.js";
 export * from "./toolchain/ollama.js";
+export * from "./toolchain/llama.js";
 export * from "./agents.js";
 export * from "./agent-clis.js";
 export * from "./agent-hook-files.js";

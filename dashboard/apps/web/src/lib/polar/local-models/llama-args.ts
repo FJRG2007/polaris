@@ -57,9 +57,22 @@ const VARIANT_TAG: Record<LlamaVariant, string> = {
  */
 export const ROCM_TARGETS: readonly string[] = ["gfx908", "gfx90a", "gfx942", "gfx1030", "gfx1100", "gfx1101", "gfx1102", "gfx1150", "gfx1151", "gfx1200", "gfx1201"];
 
-/** The image of one variant, pinned. Pure. */
+/**
+ * Each variant's manifest digest at `LLAMA_BUILD`, so a tag moved on the
+ * registry never changes what runs. Read from ghcr.io (the multi-arch index
+ * `docker-content-digest`); the images are published by ggml-org/llama.cpp's
+ * own release workflow, the project's only official registry.
+ */
+const VARIANT_DIGEST: Record<LlamaVariant, string> = {
+    cpu: "sha256:998e17af1ae710081e5a6e6db962f29dd81db31b33eccf281f1767ff0f7729c7",
+    cuda: "sha256:972893f6c06ff28bca0d49ea5871941c67ccc2882a2acb0c501e01df3f5fb60e",
+    vulkan: "sha256:e3fa0455f7674b00ddc38a2ecb2f4f323ba4dbbcad9b0a886edfe977ddbc7b0c",
+    rocm: "sha256:f70f0546dc932db9db3046a3a60342121ca01e733e2c333523f65a258bb21d65"
+};
+
+/** The image of one variant, pinned by tag and digest. Pure. */
 export function llamaImage(variant: LlamaVariant): string {
-    return `${LLAMA_IMAGE_REPO}:${VARIANT_TAG[variant]}-${LLAMA_BUILD}`;
+    return `${LLAMA_IMAGE_REPO}:${VARIANT_TAG[variant]}-${LLAMA_BUILD}@${VARIANT_DIGEST[variant]}`;
 }
 
 /** The variant an image is, from its tag; the CPU build for anything else. Pure. */

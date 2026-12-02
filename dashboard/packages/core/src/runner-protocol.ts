@@ -19,7 +19,7 @@
 import { z } from "zod";
 import { AGENT_SESSION_EVENTS } from "./agent-sessions.js";
 import { AGENT_CONCURRENCY_MAX, AGENT_EFFORT_LEVELS, SESSION_PERMISSION_MODES, WORKFLOW_SIZE_GUIDELINES } from "./agent-clis.js";
-import { localHardwareSchema, ollamaTagSchema } from "./local-models/index.js";
+import { isHfModelRef, localHardwareSchema, localModelRefSchema, ollamaTagSchema } from "./local-models/index.js";
 
 /** The protocol version this build speaks. A runner announces the range it
  *  speaks in `hello`; the server refuses one that does not include this. */
@@ -130,6 +130,46 @@ export const localJobSchema = z.object({
 export type LocalJob = z.infer<typeof localJobSchema>;
 export const LOCAL_JOB_LIMIT = 8;
 
+/** The model runtimes the desktop app installs itself (`local-runtime`):
+ *  Ollama, and llama.cpp's own `llama-server`, which runs the same GGUF files
+ *  with every setting and on AMD and Intel cards (Vulkan) too. */
+export const LOCAL_ENGINES = ["ollama", "llamacpp"] as const;
+export type LocalEngine = (typeof LOCAL_ENGINES)[number];
+export const LOCAL_TASK_STEPS = [...LOCAL_JOB_STEPS, "load"] as const;
+export const LOCAL_TASK_FAILURES = [...LOCAL_JOB_FAILURES, "memory", "port"] as const;
+
+/** A job as a `local-runtime` app reports it (`capabilities.localTasks`): the
+ *  runtime it is about, Hub references, and loading a model. A separate field
+ *  from `localJobs`, which an older server reads and would refuse these in. */
+export const localTaskSchema = z.object({
+    kind: z.enum(["runtime", "pull", "load"]),
+    engine: z.enum(LOCAL_ENGINES).optional(),
+    tag: localModelRefSchema.optional(),
+    step: z.enum(LOCAL_TASK_STEPS),
+    received: z.number().int().min(0).optional(),
+    total: z.number().int().min(0).optional(),
+    code: z.enum(LOCAL_TASK_FAILURES).optional()
+});
+export type LocalTask = z.infer<typeof localTaskSchema>;
+
+/** How a computer runs one model (`local-runtime`), kept by its app and used
+ *  whenever it loads it. Absent fields are the runtime's own choice. */
+export const localModelSettingsSchema = z
+    .object({
+        engine: z.enum(LOCAL_ENGINES).optional(),
+        contextLength: z.number().int().min(512).max(1_048_576).optional(),
+        /** Layers on the GPU; -1 is "as many as fit". */
+        gpuLayers: z.number().int().min(-1).max(1024).optional(),
+        /** Minutes it stays loaded after its last answer; -1 is until unloaded. */
+        keepAliveMinutes: z.number().int().min(-1).max(1440).optional(),
+        flashAttention: z.enum(["auto", "on", "off"]).optional(),
+        kvCacheType: z.enum(["f16", "q8_0", "q4_0"]).optional()
+    })
+    .strict();
+export type LocalModelSettings = z.infer<typeof localModelSettingsSchema>;
+export const LOCAL_SETTINGS_LIMIT = 100;
+export const LOCAL_LOADED_LIMIT = 16;
+
 export const runnerCapabilitiesSchema = frame("capabilities", {
     os: z.object({
         platform: z.enum(RUNNER_PLATFORMS),
@@ -195,7 +235,35 @@ export const runnerCapabilitiesSchema = frame("capabilities", {
      *  one the person installed on their own is only seen in `localModels`. */
     localRuntime: z.object({ version: shortText(40), running: z.boolean() }).optional(),
     /** Installs and pulls under way or just ended, newest last. */
-    localJobs: z.array(localJobSchema).max(LOCAL_JOB_LIMIT).optional()
+    localJobs: z.array(localJobSchema).max(LOCAL_JOB_LIMIT).optional(),
+    /** Every runtime Polaris installed here (`local-runtime`). */
+    localRuntimes: z
+        .array(z.object({ engine: z.enum(LOCAL_ENGINES), version: shortText(40), running: z.boolean() }))
+        .max(LOCAL_ENGINES.length)
+        .optional(),
+    /** The models in memory right now and the runtime holding each
+     *  (`local-runtime`): Ollama's `/api/ps` and the `llama-server` Polaris started. */
+    localLoaded: z
+        .array(
+            z.object({
+                engine: z.enum(LOCAL_ENGINES),
+                tag: shortText(240),
+                sizeBytes: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+                /** Of that, what sits in GPU memory. */
+                vramBytes: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+                /** ISO time it unloads by itself, absent for never. */
+                until: shortText(40).optional()
+            })
+        )
+        .max(LOCAL_LOADED_LIMIT)
+        .optional(),
+    /** Every job, Hub pulls and loads included (`local-runtime`). */
+    localTasks: z.array(localTaskSchema).max(LOCAL_JOB_LIMIT).optional(),
+    /** The settings kept per model (`local-runtime`). */
+    localSettings: z
+        .array(z.object({ tag: localModelRefSchema, settings: localModelSettingsSchema }))
+        .max(LOCAL_SETTINGS_LIMIT)
+        .optional()
 });
 
 /**
@@ -227,8 +295,15 @@ export const runnerCapabilitiesSchema = frame("capabilities", {
  *   fetches the bundle from the address it dials, checks the digest, and runs
  *   it with Node in a terminal like any other agent. A runner without it is
  *   never sent such a start.
+ * - `local-runtime`: on top of `local-install`, takes Hub references
+ *   (`hf.co/<owner>/<repo>:<QUANT>`) in pull, stop and remove; loads and
+ *   unloads a model and keeps its settings (`load`, `unload`, `settings`);
+ *   installs and runs llama.cpp's `llama-server` as well as Ollama (`engine`
+ *   on `runtime` and `uninstall`); and reports `localRuntimes`, `localLoaded`,
+ *   `localTasks` and `localSettings`. A step only this feature knows is never
+ *   sent to a runner without it (`localActionNeedsRuntime`).
  */
-export const RUNNER_FEATURES = ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent"] as const;
+export const RUNNER_FEATURES = ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent", "local-runtime"] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
 /** Whether a runner's capabilities announce `feature`. */
@@ -747,13 +822,26 @@ export const serverLocalConfigSchema = frame("local.config", {
  *  again resumes: a pause), or delete a model. The runner answers through
  *  `capabilities.localJobs`. */
 export const localInstallActionSchema = z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("runtime") }),
-    z.object({ kind: z.literal("uninstall"), models: z.boolean() }),
-    z.object({ kind: z.literal("pull"), tag: ollamaTagSchema, sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }),
-    z.object({ kind: z.literal("stop"), tag: ollamaTagSchema, keep: z.boolean() }),
-    z.object({ kind: z.literal("remove"), tag: ollamaTagSchema })
+    z.object({ kind: z.literal("runtime"), engine: z.enum(LOCAL_ENGINES).optional() }),
+    z.object({ kind: z.literal("uninstall"), models: z.boolean(), engine: z.enum(LOCAL_ENGINES).optional() }),
+    z.object({ kind: z.literal("pull"), tag: localModelRefSchema, sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }),
+    z.object({ kind: z.literal("stop"), tag: localModelRefSchema, keep: z.boolean() }),
+    z.object({ kind: z.literal("remove"), tag: localModelRefSchema }),
+    /** Into memory now, with its kept settings, on the runtime they name. */
+    z.object({ kind: z.literal("load"), tag: localModelRefSchema }),
+    z.object({ kind: z.literal("unload"), tag: localModelRefSchema }),
+    z.object({ kind: z.literal("settings"), tag: localModelRefSchema, settings: localModelSettingsSchema })
 ]);
 export type LocalInstallAction = z.infer<typeof localInstallActionSchema>;
+
+/** Whether a step needs `local-runtime`: an older app refuses the whole frame
+ *  (a Hub reference fails its tag rule, a new kind its union), or would quietly
+ *  act on Ollama instead of the runtime asked for. Pure. */
+export function localActionNeedsRuntime(action: LocalInstallAction): boolean {
+    if (action.kind === "load" || action.kind === "unload" || action.kind === "settings") return true;
+    if (action.kind === "runtime" || action.kind === "uninstall") return action.engine !== undefined && action.engine !== "ollama";
+    return isHfModelRef(action.tag) || !ollamaTagSchema.safeParse(action.tag).success;
+}
 
 export const serverLocalInstallSchema = frame("local.install", {
     requestId: id,

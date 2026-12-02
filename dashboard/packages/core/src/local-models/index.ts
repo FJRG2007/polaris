@@ -57,6 +57,20 @@ export type LocalHardware = z.infer<typeof localHardwareSchema>;
 export const OLLAMA_TAG = /^[a-z0-9][a-z0-9._-]{0,79}(\/[a-z0-9][a-z0-9._-]{0,79})?:[a-z0-9][a-z0-9._-]{0,79}$/;
 export const ollamaTagSchema = z.string().max(170).regex(OLLAMA_TAG);
 
+/** One quantization of a Hugging Face repository as Ollama pulls and lists it:
+ *  `hf.co/<owner>/<repo>:<QUANT>`, the characters the Hub allows, never a `..`. */
+const HF_REPO_PART = "[A-Za-z0-9](?:[A-Za-z0-9._-]{0,94}[A-Za-z0-9_-])?";
+export const HF_MODEL_REF = new RegExp(`^hf\\.co/${HF_REPO_PART}/${HF_REPO_PART}:[A-Za-z0-9][A-Za-z0-9._-]{0,40}$`);
+
+/** Whether `tag` names a model pulled from the Hub. Pure. */
+export function isHfModelRef(tag: unknown): tag is string {
+    return typeof tag === "string" && tag.length <= 240 && HF_MODEL_REF.test(tag) && !tag.includes("..");
+}
+
+export const hfModelRefSchema = z.string().max(240).refine(isHfModelRef);
+/** A model on a computer: a registry tag, or a Hub quantization (`local-runtime`). */
+export const localModelRefSchema = z.union([ollamaTagSchema, hfModelRefSchema]);
+
 export const MODEL_USES = ["chat", "code", "reasoning", "vision"] as const;
 
 export const modelVariantSchema = z.object({

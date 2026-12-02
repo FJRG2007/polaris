@@ -71,6 +71,16 @@ in [CITATION.cff](CITATION.cff).
   Apache-2.0, with their notices kept beside the files. The marks remain their
   owners' trademarks.
 
+- **CanIRun.ai** (github.com/midudev/canirun.ai), Copyright (c) Miguel Angel
+  Duran (midudev), MIT License as its README states, commit 13239a6f1004. The model
+  grading of Polar's local models screen
+  (`dashboard/apps/web/src/lib/polar/local-models/canirun/evaluate.ts`) is
+  ported from its `packages/compatibility/src/index.ts` and
+  `src/lib/compatibility-api.ts`; the GPU and Apple chip tables
+  (`canirun/devices.json`) are copied from the former, and the model list
+  (`canirun/models.json`) is read from its public API by
+  `dashboard/apps/web/scripts/refresh-canirun-models.mjs`.
+
 - **OpenCode** (github.com/sst/opencode), Copyright (c) its contributors, MIT
   License, commit b083c4d510e4. Polar's voice handoff and spoken session search
   (`dashboard/apps/web/src/lib/polar/voice-handoff.ts`) and the voice

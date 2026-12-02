@@ -76,8 +76,36 @@ describe("localModelsOf install", () => {
             hardware: laptop,
             runtime: { version: "0.40.16", running: true },
             jobs: [{ kind: "runtime", step: "done" }],
-            installed: ["qwen3:8b"]
+            installed: ["qwen3:8b"],
+            runtimeFeature: false,
+            tasks: [{ kind: "runtime", step: "done" }],
+            runtimes: [],
+            loaded: [],
+            settings: []
         });
+    });
+
+    it("reads runtimes, loaded models, every job and kept settings only from an app with local-runtime", () => {
+        const hf = "hf.co/unsloth/Qwen3-8B-GGUF:Q4_K_M";
+        const reported = {
+            ...base,
+            localJobs: [],
+            localTasks: [{ kind: "load", engine: "llamacpp", tag: hf, step: "load" }],
+            localRuntimes: [{ engine: "llamacpp", version: "b12927-cuda", running: true }],
+            localLoaded: [{ engine: "llamacpp", tag: hf }],
+            localSettings: [{ tag: hf, settings: { engine: "llamacpp" } }]
+        };
+        const old = localModelsOf(reported)?.install;
+        expect(old?.runtimeFeature).toBe(false);
+        expect([old?.tasks, old?.runtimes, old?.loaded, old?.settings]).toEqual([[], [], [], []]);
+        const current = localModelsOf({ ...reported, features: [...base.features, "local-runtime"] })?.install;
+        expect(current?.runtimeFeature).toBe(true);
+        expect(current?.tasks).toEqual(reported.localTasks);
+        expect(current?.runtimes).toEqual(reported.localRuntimes);
+        expect(current?.loaded).toEqual(reported.localLoaded);
+        expect(current?.settings).toEqual(reported.localSettings);
+        // A malformed field costs only itself.
+        expect(localModelsOf({ ...reported, features: [...base.features, "local-runtime"], localLoaded: [{ engine: "vllm", tag: hf }] })?.install?.tasks).toEqual(reported.localTasks);
     });
 
     it("keeps the rest when one field is malformed, and is null without the feature", () => {

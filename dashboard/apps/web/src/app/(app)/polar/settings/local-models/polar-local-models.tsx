@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Polar settings > Local models: the models on the deployment's own servers,
- * to LM Studio's standard. Everybody who may use them sees what is there,
+ * Polar settings > Local models: the models on the deployment's own servers
+ * and on the reader's own computers (paired through the desktop app; opened
+ * inside the app, its own computer is picked first), to LM Studio's standard. Everybody who may use them sees what is there,
  * what is loaded, how much memory it holds and how fast it answers, and picks
  * a preset of their own for each model. An administrator also discovers
  * models on Hugging Face with a fit estimate for each quantization on the
@@ -62,6 +63,12 @@ import {
 import { SERVER_MODELS_PROVIDER, serverModelId } from "@/lib/polar/server-models/rows";
 import { ServerModels } from "@/app/(app)/apps/servers/server-models";
 import { InferenceFields, LoadFields } from "./local-model-fields";
+import { desktopBridge, type DesktopComputer } from "@/lib/desktop-bridge";
+import { computerTargetId } from "@/lib/polar/local-models/targets";
+import { openPairingAction } from "@/app/(app)/account/computers/actions";
+import { CanIRun, GradeBadge, VerdictNumbers } from "./can-i-run";
+import { ComputerTarget, type ComputerTab } from "./computer-target";
+import type { QuantVerdict } from "@/lib/polar/local-models/canirun/verdicts";
 
 type Say = ReturnType<typeof useTranslations<"polar">>;
 type Tab = "models" | "discover" | "downloads" | "server" | "presets";
@@ -82,7 +89,7 @@ function refusalText(t: Say, code: unknown): string {
     if (llama) return t(`localModels.studio.llama.errors.${llama}`);
     const known = [
         "absent", "unreachable", "unknown-model", "too-large", "invalid", "not-found", "blocked", "disk", "busy",
-        "rate-limited", "unavailable", "exists", "missing", "limit", "forbidden", "gone", "public", "unknown", "swarm", "view-as", "too-large-body"
+        "rate-limited", "unavailable", "exists", "missing", "limit", "forbidden", "gone", "public", "unknown", "swarm", "view-as", "too-large-body", "offline", "outdated"
     ] as const;
     const hit = known.find((entry) => entry === code);
     return hit ? t(`localModels.studio.errors.${hit}`) : t("localModels.studio.errors.unreachable");
@@ -106,6 +113,14 @@ export function PolarLocalModels() {
     const [failed, setFailed] = useState(false);
     const [tab, setTab] = useState<Tab>("models");
     const reading = useRef(0);
+    const desktop = useDesktopComputer();
+
+    // Opened inside the desktop app: its own computer is the one picked first.
+    useEffect(() => {
+        if (server || !desktop?.runnerId || !screen) return;
+        const own = computerTargetId(desktop.runnerId);
+        if (screen.servers.some((entry) => entry.serverId === own)) setServer(own);
+    }, [desktop?.runnerId, screen, server]);
 
     const read = useCallback(() => {
         const ticket = ++reading.current;
@@ -142,14 +157,26 @@ export function PolarLocalModels() {
         [screen?.serverId, read, t, toast]
     );
 
+    /** One step on a computer's models, sent to its app. */
+    const step = useCallback(
+        async (action: core.LocalInstallAction, done?: string): Promise<boolean> => Boolean(await act({ kind: "local", step: action }, done)),
+        [act]
+    );
+
     if (!screen) {
         return failed ? <p className={settingType.hint}>{t("localModels.studio.unread")}</p> : <Skeleton className="h-40 w-full" />;
     }
 
     const current = screen.servers.find((entry) => entry.serverId === screen.serverId) ?? null;
+    const onComputer = current?.kind === "computer" && screen.computer !== null;
+    const ownId = desktop?.runnerId ? computerTargetId(desktop.runnerId) : null;
+    const label = (entry: LocalModelsScreen["servers"][number]): string => {
+        const name = entry.serverId === ownId ? t("localModels.studio.thisComputer") : (entry.name ?? t("localModels.studio.thisServer"));
+        return entry.online === false ? t("localModels.studio.computerOffline", { name }) : name;
+    };
     const tabs: { value: Tab; label: string }[] = [
         { value: "models", label: t("localModels.studio.tabs.models") },
-        ...(screen.admin
+        ...(screen.admin || onComputer
             ? ([
                   { value: "discover", label: t("localModels.studio.tabs.discover") },
                   { value: "downloads", label: t("localModels.studio.tabs.downloads") },
@@ -168,6 +195,10 @@ export function PolarLocalModels() {
                 </h2>
                 <p className={settingType.hint}>{screen.admin ? t("localModels.studio.introAdmin") : t("localModels.studio.intro")}</p>
             </div>
+            {/* Inside the desktop app on a computer not paired yet: pair it here. */}
+            {desktop && !ownId ? (
+                <UseThisComputer t={t} bridge={desktop.bridge} onPaired={(runnerId) => (runnerId ? setServer(computerTargetId(runnerId)) : read())} />
+            ) : null}
             {screen.servers.length === 0 ? (
                 <EmptyState icon={<Cpu className="size-5" />} title={t("localModels.studio.noServers")} description={t("localModels.studio.noServersHint")} />
             ) : (
@@ -181,17 +212,26 @@ export function PolarLocalModels() {
                                 setServer(value);
                                 setScreen((held) => (held ? { ...held, serverId: value, view: null, downloads: [] } : held));
                             }}
-                            options={screen.servers.map((entry) => ({ value: entry.serverId, label: entry.name ?? t("localModels.studio.thisServer") }))}
+                            options={screen.servers.map((entry) => ({ value: entry.serverId, label: label(entry) }))}
                         />
                         {current && current.engine !== "running" ? <EngineBadge t={t} engine={current.engine} /> : null}
                     </div>
-                    {current && current.engine !== "running" && screen.admin ? (
+                    {onComputer && screen.computer && screen.serverId ? (
+                        <>
+                            <SegmentedControl aria-label={t("localModels.studio.title")} value={shownTab} onValueChange={setTab} options={tabs} />
+                            {shownTab === "presets" ? (
+                                <PresetsTab t={t} screen={screen} onChanged={read} />
+                            ) : (
+                                <ComputerTarget t={t} computer={screen.computer} serverId={screen.serverId} tab={shownTab as ComputerTab} step={step} onChanged={read} />
+                            )}
+                        </>
+                    ) : current && current.engine !== "running" && screen.admin ? (
                         <EngineOff t={t} engine={current.engine} onTurnOn={() => void act({ kind: "turn-on" }, t("localModels.studio.turningOn"))} />
                     ) : (
                         <>
                             <SegmentedControl aria-label={t("localModels.studio.title")} value={shownTab} onValueChange={setTab} options={tabs} />
                             {shownTab === "models" ? <ModelsTab t={t} screen={screen} act={act} onChanged={read} /> : null}
-                            {shownTab === "discover" && screen.serverId ? <DiscoverTab t={t} serverId={screen.serverId} act={act} /> : null}
+                            {shownTab === "discover" && screen.serverId ? <DiscoverTab t={t} serverId={screen.serverId} act={act} step={step} /> : null}
                             {shownTab === "downloads" ? <DownloadsTab t={t} downloads={screen.downloads} act={act} /> : null}
                             {shownTab === "server" && screen.view ? <ServerTab t={t} settings={screen.view.engine} act={act} /> : null}
                             {shownTab === "presets" ? <PresetsTab t={t} screen={screen} onChanged={read} /> : null}
@@ -266,7 +306,22 @@ function ModelsTab({
     const [removing, setRemoving] = useState<ModelRow | null>(null);
     const view = screen.view;
     if (!view) return <Skeleton className="h-24 w-full" />;
-    if (!view.running) return <p className={settingType.hint}>{t("localModels.studio.notAnswering")}</p>;
+    if (!view.running) {
+        // An administrator can start it again from here instead of waiting for it.
+        if (!screen.admin) return <p className={settingType.hint}>{t("localModels.studio.notAnswering")}</p>;
+        return (
+            <EmptyState
+                icon={<Cpu className="size-5" />}
+                title={t("localModels.studio.notAnsweringTitle")}
+                description={t("localModels.studio.notAnsweringHint")}
+                action={
+                    <Button type="button" onClick={() => void act({ kind: "restart" }, t("localModels.studio.restarting"))}>
+                        {t("localModels.studio.restart")}
+                    </Button>
+                }
+            />
+        );
+    }
     const loaded = view.models.filter((model) => model.loaded);
     const loadedBytes = loaded.reduce((sum, model) => sum + (model.loaded?.sizeBytes ?? 0), 0);
     const vramBytes = loaded.reduce((sum, model) => sum + (model.loaded?.vramBytes ?? 0), 0);
@@ -608,17 +663,21 @@ function ToggleRow({ label, hint, checked, onChange }: { label: string; hint: st
 interface RepoAnswer {
     repo: HfRepo;
     fits: { quant: string; estimate: core.FitEstimate | null; maxContext: number | null }[];
+    /** CanIRun.ai's grade of each quantization on the server; absent from an older answer. */
+    grades?: QuantVerdict[];
     context: number;
 }
 
 function DiscoverTab({
     t,
     serverId,
-    act
+    act,
+    step
 }: {
     t: Say;
     serverId: string;
     act: (action: Record<string, unknown>, done?: string) => Promise<Record<string, unknown> | null>;
+    step: (action: core.LocalInstallAction, done?: string) => Promise<boolean>;
 }) {
     const [query, setQuery] = useState("");
     const [format, setFormat] = useState<"gguf" | "mlx">("gguf");
@@ -690,9 +749,12 @@ function DiscoverTab({
             {format === "mlx" ? <p className={settingType.hint}>{t("localModels.studio.mlxHint")}</p> : null}
             {error ? <p className={settingType.error}>{error}</p> : null}
             {hits === null ? (
-                <div className="flex flex-col gap-2">
-                    <h3 className={cn(settingType.body, "font-medium")}>{t("localModels.studio.staffPicks")}</h3>
-                    <ServerModels serverId={serverId} />
+                <div className="flex flex-col gap-6">
+                    <CanIRun t={t} serverId={serverId} onInstall={(tag, sizeBytes) => step({ kind: "pull", tag, sizeBytes })} />
+                    <div className="flex flex-col gap-2">
+                        <h3 className={cn(settingType.body, "font-medium")}>{t("localModels.studio.staffPicks")}</h3>
+                        <ServerModels serverId={serverId} />
+                    </div>
                 </div>
             ) : hits.length === 0 ? (
                 <p className={settingType.hint}>{t("localModels.studio.noHits")}</p>
@@ -756,7 +818,7 @@ function RepoPanel({
     }, [id, format, serverId, context, t]);
     if (error) return <p className={settingType.error}>{error}</p>;
     if (!answer) return <Skeleton className="h-16 w-full" />;
-    const { repo, fits } = answer;
+    const { repo, fits, grades } = answer;
     return (
         <div className="flex min-w-0 flex-col gap-2 rounded-md bg-muted/40 p-2">
             <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground", settingType.small)}>
@@ -785,6 +847,8 @@ function RepoPanel({
                                 <Badge>{quant.quant}</Badge>
                                 <span className={cn(settingType.small, "text-muted-foreground")}>{core.formatBytes(quant.sizeBytes)}</span>
                                 <FitBadge t={t} estimate={rated?.estimate ?? null} />
+                                {graded(grades, quant.quant) ? <GradeBadge t={t} grade={graded(grades, quant.quant)!.grade} /> : null}
+                                {graded(grades, quant.quant) ? <VerdictNumbers t={t} verdict={graded(grades, quant.quant)!} /> : null}
                                 {rated?.estimate && rated.estimate.tokensPerSecond > 0 ? (
                                     <span className={cn(settingType.small, "text-muted-foreground")}>{t("localModels.studio.estimatedSpeed", { speed: rated.estimate.tokensPerSecond })}</span>
                                 ) : null}
@@ -1093,5 +1157,64 @@ function PresetDialog({ t, preset, onClose, onSaved }: { t: Say; preset: PresetV
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** One quantization's CanIRun.ai grade, from the repository's answer. */
+function graded(grades: RepoAnswer["grades"], quant: string): QuantVerdict | null {
+    return grades?.find((entry) => entry.name === quant) ?? null;
+}
+
+/** The desktop app's computer, when the page is open inside it: its runner id once paired. */
+function useDesktopComputer(): { bridge: DesktopComputer; runnerId: string | null } | null {
+    const [state, setState] = useState<{ bridge: DesktopComputer; runnerId: string | null } | null>(null);
+    useEffect(() => {
+        const bridge = desktopBridge()?.computer ?? null;
+        if (!bridge) return;
+        const take = (next: { paired: boolean; runnerId?: string } | null) => setState({ bridge, runnerId: next?.paired ? (next.runnerId ?? null) : null });
+        void bridge.state().then(take).catch(() => take(null));
+        return bridge.onState(take);
+    }, []);
+    return state;
+}
+
+/**
+ * Inside the desktop app, on a computer not paired yet (or paired to another
+ * Polaris): pair it in one press, the way Account > Computers does, and pick it.
+ */
+function UseThisComputer({ t, bridge, onPaired }: { t: Say; bridge: DesktopComputer; onPaired: (runnerId: string | null) => void }) {
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const pair = () => {
+        setBusy(true);
+        setError(null);
+        void openPairingAction()
+            .then(async (code) => {
+                if ("error" in code) return setError(code.error);
+                const answer = await bridge.pair(code.code);
+                if (!answer.ok) return setError(refusalText(t, "offline"));
+                const state = await bridge.state().catch(() => null);
+                onPaired(state?.runnerId ?? null);
+            })
+            .catch(() => setError(refusalText(t, "offline")))
+            .finally(() => setBusy(false));
+    };
+    return (
+        <Card>
+            <CardBody className="flex min-w-0 flex-wrap items-center gap-3">
+                <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-1">
+                    <span className="font-medium">{t("localModels.studio.thisComputer")}</span>
+                    <span className={settingType.hint}>{busy ? t("localModels.studio.pairingThisComputer") : t("localModels.studio.useThisComputerHint")}</span>
+                    {error ? (
+                        <span role="alert" className={settingType.error}>
+                            {error}
+                        </span>
+                    ) : null}
+                </div>
+                <Button type="button" disabled={busy} onClick={pair}>
+                    {t("localModels.studio.useThisComputer")}
+                </Button>
+            </CardBody>
+        </Card>
     );
 }
