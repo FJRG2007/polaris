@@ -1,4 +1,4 @@
-# BUG-0250: Download cards were a skeleton until GitHub answered
+# BUG-0260: Download cards were a skeleton until GitHub answered
 
 - Area: Account; Downloads
 - Status: Fixed

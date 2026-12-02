@@ -10,7 +10,7 @@
  *
  * Even then the whole card body - the Android row, the iOS row, every
  * description and button - waited behind a Suspense boundary for that answer
- * (BUG-0250). The card is now drawn whole in the first paint; only the version
+ * (BUG-0260). The card is now drawn whole in the first paint; only the version
  * and the links wait, the version filled in from what this browser saw last.
  */
 

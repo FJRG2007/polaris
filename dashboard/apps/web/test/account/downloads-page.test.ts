@@ -83,7 +83,7 @@ describe("waiting on GitHub", () => {
         // The cards, their rows, their buttons and the steps are all in the first
         // paint. A Suspense boundary here put the whole body of a card - its
         // Android and iOS rows, every description - behind a skeleton until GitHub
-        // and the stores answered (BUG-0250).
+        // and the stores answered (BUG-0260).
         const source = flat(await page);
         for (const lookup of [
             "<ExtensionFiles repo={repo} />",
