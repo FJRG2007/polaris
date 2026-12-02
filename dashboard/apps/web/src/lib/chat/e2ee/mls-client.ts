@@ -1552,19 +1552,25 @@ export class MlsDevice {
             sealed.add(recipient);
             envelopes.push({ recipient, envelope: toText(await content.sealHistoryKey(publicKey, key, { recipient, conversationId: channelId, epoch })) });
         };
+        const own = this.options.userId;
         if (this.options.account) {
-            await seal(this.options.userId, this.options.account.hpkePublicKey);
+            await seal(own, this.options.account.hpkePublicKey);
             this.ownChecked.add(`${channelId}/${epoch}`);
         }
-        // Never sealed to this account under a key the server handed out: its own is `account`.
-        sealed.add(this.options.userId);
-        const recipients = others.filter((id) => !sealed.has(id));
+        const recipients = others.filter((id) => id !== own && !sealed.has(id));
         // Only to keys the key log vouches for, when this device has the log's word to ask.
         const sealVouched = async (found: { userId: string; hpkePublicKey: string }[]) => {
             const served = found.map((f) => ({ userId: f.userId, hpkePublicKey: fromText(f.hpkePublicKey) }));
             const vouched = this.options.vouch ? await this.options.vouch(channelId, served) : null;
             if (this.options.vouch && !vouched) throw new Error("the key log could not be asked");
-            for (const key of served) if (!vouched || vouched.has(key.userId)) await seal(key.userId, key.hpkePublicKey);
+            for (const key of served) {
+                // This account under a key the server handed out only when the key log vouches for it, and only
+                // on a device without the account key (its own is `account`). A device signed in before the key
+                // existed moves the group on when it joins, and sealed the new epoch to every member but its own
+                // account: the account's other devices outside the group never found that epoch's key (BUG-0259).
+                if (key.userId === own && (this.options.account || !vouched)) continue;
+                if (!vouched || vouched.has(key.userId)) await seal(key.userId, key.hpkePublicKey);
+            }
         };
         if (recipients.length) {
             const answer = await this.send({ op: "account-keys", channelId, userIds: recipients });

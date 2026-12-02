@@ -158,6 +158,8 @@ const keyHereListeners = new Set<() => void>();
 let keyCheckedAt = 0;
 /** How often a device opened without the account key looks for it again. */
 const KEY_RECHECK_MS = 30_000;
+/** Stops listening for an account key kept on this browser (`onAccountKeyKept`). */
+let stopKeyWatch: (() => void) | null = null;
 let indexing: Promise<SealedSearchIndex> | null = null;
 let sharing: Promise<SegmentReader> | null = null;
 /** When each conversation's epoch was last put through a segment build on this page. */
@@ -195,6 +197,8 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
     opening = null;
     setKeyHere(null);
     keyCheckedAt = 0;
+    stopKeyWatch?.();
+    stopKeyWatch = null;
     void indexing?.then((index) => index.close()).catch(() => undefined);
     indexing = null;
     void sharing?.then((reader) => reader.clear()).catch(() => undefined);
@@ -359,6 +363,7 @@ function device(): Promise<MlsDevice> {
         .then(async ([browser, keys]) => {
             const mls = await browser.openBrowserDevice(userId, (await accountHpkeFor(keys)) ?? undefined);
             keyCheckedAt = Date.now();
+            stopKeyWatch ??= keys.onAccountKeyKept(accountKeyKept);
             setKeyHere(mls.holdsAccountKey);
             return mls;
         })
@@ -396,6 +401,16 @@ function lookForLateKey(mls: MlsDevice, now = Date.now()): void {
             for (const channelId of new Set([...waitingRows.values()].map((row) => row.channelId))) keysArrived(channelId);
         })
         .catch(() => undefined);
+}
+
+/**
+ * An account key was just kept on this browser (a recovery code, a sign-in, a
+ * QR hand-over on this same page): the device looks for it now rather than at
+ * its next look `KEY_RECHECK_MS` on, and what waited on it opens (BUG-0259).
+ */
+function accountKeyKept(): void {
+    keyCheckedAt = 0;
+    void opening?.then((mls) => lookForLateKey(mls)).catch(() => undefined);
 }
 
 /** Whether this device is known not to hold the account's chat key, so sealed rows waiting here never open by themselves. */
@@ -539,9 +554,13 @@ function keep(id: string, content: SealedContent | null): void {
  * opened again when keys arrive (`keysArrived`), never kept as did-not-open.
  */
 const waitingRows = new Map<string, { readonly channelId: string; readonly epoch: bigint }>();
-/** When this page last asked for each conversation's waiting keys. */
+/** When this page last asked for each waiting epoch's key, by `channelId/epoch`. */
 const askedAt = new Map<string, number>();
-/** A page asks the holders again for the same conversation's keys no sooner than this. */
+/**
+ * A page asks the holders again for the same epoch's key no sooner than this.
+ * Per epoch, never per conversation (BUG-0259): a row of a new epoch waited out
+ * the rest of an ask made for an earlier one, and nothing asked for it after.
+ */
 const ASK_AGAIN_MS = 20_000;
 const keyListeners = new Set<(channelId: string) => void>();
 
@@ -643,7 +662,7 @@ function checkStuck(now = Date.now()): void {
         .then(async (mls) => {
             for (const [channelId, rows] of fresh) {
                 // Asked again as well: a holder who came online since the last ask passes the key over.
-                askedAt.delete(channelId);
+                forgetAsked(channelId);
                 askForWaiting(mls, channelId);
                 await mls.reportStuck(channelId, rows);
             }
@@ -917,12 +936,16 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
 
 /** Tell the conversation's people this page waits for keys (at most every `ASK_AGAIN_MS`), so their devices seal them over. */
 function askForWaiting(mls: MlsDevice, channelId: string, now = Date.now()): void {
-    const epochs = [...waitingRows.values()].filter((row) => row.channelId === channelId).map((row) => row.epoch);
-    if (!epochs.length) return;
-    const last = askedAt.get(channelId);
-    if (last !== undefined && now - last < ASK_AGAIN_MS) return;
-    askedAt.set(channelId, now);
-    void mls.askForEpochKeys(channelId, epochs).catch(() => undefined);
+    const epochs = new Set([...waitingRows.values()].filter((row) => row.channelId === channelId).map((row) => row.epoch));
+    const due = [...epochs].filter((epoch) => now - (askedAt.get(`${channelId}/${epoch}`) ?? -Infinity) >= ASK_AGAIN_MS);
+    if (!due.length) return;
+    for (const epoch of due) askedAt.set(`${channelId}/${epoch}`, now);
+    void mls.askForEpochKeys(channelId, due).catch(() => undefined);
+}
+
+/** Let the next `askForWaiting` in this conversation ask for every epoch again. */
+function forgetAsked(channelId: string): void {
+    for (const slot of [...askedAt.keys()]) if (slot.startsWith(`${channelId}/`)) askedAt.delete(slot);
 }
 
 /**

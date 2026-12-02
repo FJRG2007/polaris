@@ -33,6 +33,13 @@ const WORDS = {
 /** How long a device has to open what reached it. */
 const LATE_BUDGET_MS = 60_000;
 /**
+ * How long a message may take to open on every device once whatever unblocks
+ * it has happened: a send, a key arriving (BUG-0259). A row that waits for a
+ * timer instead - the stuck bound, a throttled ask for keys - takes 20 s to a
+ * minute and fails this, where `LATE_BUDGET_MS` alone let it through.
+ */
+const LIVE_BUDGET_MS = 15_000;
+/**
  * How long a waiting row has to turn stuck and be reported: the bound in
  * sealed-chat.ts (`STUCK_AFTER_MS`, one minute) and as long again for the
  * report to reach the server's log.
@@ -77,6 +84,14 @@ function report(line: string): void {
 }
 
 const count = (page: Page, words: string) => session.rowWith(page, words).count();
+
+/** Each of `bodies` opens on `page` within `LIVE_BUDGET_MS` of `since`; reported either way. */
+async function seenLive(page: Page, label: string, bodies: readonly string[], since: number): Promise<void> {
+    for (const body of bodies) await session.seen(page, body, LATE_BUDGET_MS);
+    const took = Date.now() - since;
+    report(`${label}: ${bodies.length} message(s) open ${took} ms after what unblocks them.`);
+    expect(took, `${label}: how long the messages took to open (BUG-0259)`).toBeLessThan(LIVE_BUDGET_MS);
+}
 
 /**
  * The device lacks the account's chat key: none of `bodies` opens, each row
@@ -192,8 +207,7 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
         pages.set("ada-desk", adaDesk);
         await session.openChat(adaDesk, channel);
         const back = `${tag} back with a key`;
-        await session.send(adaDesk, back);
-        for (const body of [...history, back]) await session.seen(benDesk, body, LATE_BUDGET_MS);
+        await seenLive(benDesk, "Ben's computer, once Ada's has the key", [...history, back], await session.send(adaDesk, back));
         expect(await count(benDesk, WORDS.stuck), "rows still stuck once the key arrived").toBe(0);
 
         // The phones open the chat now: they join it, and say the key is missing for what came before.
@@ -202,8 +216,13 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
             await expectKeyMissing(phone, [...history, back]);
         }
         const fresh = `${tag} after the phones opened it`;
-        await session.send(adaDesk, fresh);
-        for (const page of [adaPhone, benPhone, benDesk]) await session.seen(page, fresh, LATE_BUDGET_MS);
+        const sentAt = await session.send(adaDesk, fresh);
+        for (const [label, page] of [
+            ["Ada's phone", adaPhone],
+            ["Ben's phone", benPhone],
+            ["Ben's computer", benDesk]
+        ] as const)
+            await seenLive(page, `${label}, a message sent after the phones joined`, [fresh], sentAt);
         for (const phone of [adaPhone, benPhone]) await expectKeyMissing(phone, [...history, back]);
 
         // The key reaches each phone by its account's recovery code, made on the computer
@@ -215,8 +234,9 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
             const code = await createRecoveryKit(desk);
             await session.openChat(desk, channel);
             await restoreWithCode(phone, code);
+            const restoredAt = Date.now();
             await session.openChat(phone, channel);
-            for (const body of [...history, back, fresh]) await session.seen(phone, body, LATE_BUDGET_MS);
+            await seenLive(phone, "A phone, once its recovery code brought the key", [...history, back, fresh], restoredAt);
             expect(await count(phone, WORDS.noKey), "rows still missing the key once it arrived").toBe(0);
             expect(await phone.getByText(WORDS.keyMissing, { exact: false }).count(), "the missing-key notice once the key arrived").toBe(0);
         }

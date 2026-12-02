@@ -329,7 +329,8 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
                 ? await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })))
                 : 0;
             // A key somebody lacked reached them: their screens open what was waiting on it now, not at the next reload.
-            const given = accounts.filter((id) => id !== userId);
+            // The writer's own account too: its other devices may be the ones waiting (BUG-0259).
+            const given = [...new Set(accounts)];
             if (written > 0 && given.length) publishChatChange({ channelId: body.channelId, kind: "keys", actorId: userId, audience: given });
             return json({ ok: true });
         }
