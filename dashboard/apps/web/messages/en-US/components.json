@@ -542,6 +542,39 @@
                 "failed": "That could not be saved",
                 "notOpenable": "With those values the link is not a web or mail address"
             }
+        },
+        "snippets": {
+            "group": "Snippets",
+            "title": "Comet snippets",
+            "intro": "Text Comet inserts by name or keyword. On the desktop it is pasted where you were typing.",
+            "add": "Add snippet",
+            "addTitle": "New snippet",
+            "editTitle": "Edit snippet",
+            "kind": "snippet",
+            "text": "Text",
+            "keyword": "Keyword",
+            "keywordHint": "Typed in Comet to find it, like ;sig",
+            "placeholderHint": "Placeholders: '{clipboard}', '{date}', '{time}', '{uuid}', '{argument name=\"x\"}'.",
+            "emptyTitle": "No snippets yet",
+            "emptyBody": "Add one, or import a file exported from Raycast.",
+            "exportHint": "Your own snippets, as a JSON file Raycast also reads",
+            "copied": "Copied, ready to paste",
+            "importTitle": "Import snippets",
+            "importIntro": "A JSON file from Raycast or from Export. Ones already here are skipped.",
+            "importFile": "Choose a JSON file",
+            "importDrop": "Drop the file here or click to choose it",
+            "imported": "{added} added, {skipped} already here, {rejected} not readable",
+            "errors": {
+                "keywordTaken": "Another snippet already has that keyword",
+                "tooMany": "Too many snippets; delete some first",
+                "notFound": "That snippet is gone",
+                "notAllowed": "Only the people who run that organization can change its snippets",
+                "keyword": "No spaces, quotes or backticks",
+                "text": "Write the text to insert",
+                "invalid": "Check the name and the text",
+                "file": "That file is not a list of snippets",
+                "failed": "That could not be saved"
+            }
         }
     },
     "editor": {

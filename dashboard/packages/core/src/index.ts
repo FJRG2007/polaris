@@ -264,6 +264,7 @@ export * from "./schemas/audit.js";
 export * from "./schemas/search.js";
 export * from "./schemas/launcher-items.js";
 export * from "./schemas/quicklinks.js";
+export * from "./schemas/launcher-snippets.js";
 export * from "./placeholders.js";
 export * from "./schemas/overview.js";
 export * from "./schemas/organizations.js";

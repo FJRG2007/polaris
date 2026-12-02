@@ -3,7 +3,8 @@
 /**
  * Quicklinks in Comet: found by name or alias, the text after the alias filling
  * the first argument, missing arguments asked for in the field, and the link
- * opened with every value percent-encoded.
+ * opened with every value percent-encoded; a snippet found by its keyword,
+ * filled in and copied.
  */
 
 import { MessagesWrapper } from "../setup/i18n";
@@ -67,6 +68,25 @@ vi.mock("@/app/(app)/quicklink-actions", () => ({
     saveQuicklinkAction: async () => ({ quicklinks: [] }),
     deleteQuicklinkAction: async () => ({ quicklinks: [] }),
     importQuicklinksAction: async () => ({ quicklinks: [], added: 0, skipped: 0, rejected: 0 })
+}));
+vi.mock("@/app/(app)/snippet-actions", () => ({
+    listSnippetsAction: async () => ({
+        snippets: [
+            {
+                id: "00000000-0000-4000-8000-000000000003",
+                name: "Signature",
+                text: "Best, {argument name=\"who\"}",
+                keyword: ";sig",
+                orgId: null,
+                orgName: null,
+                editable: true
+            }
+        ],
+        orgs: []
+    }),
+    saveSnippetAction: async () => ({ snippets: [] }),
+    deleteSnippetAction: async () => ({ snippets: [] }),
+    importSnippetsAction: async () => ({ snippets: [], added: 0, skipped: 0, rejected: 0 })
 }));
 
 // jsdom draws nothing, so it has no scrolling to do.
@@ -137,5 +157,17 @@ describe("quicklinks", () => {
         fireEvent.change(field, { target: { value: "42" } });
         fireEvent.keyDown(field, { key: "Enter" });
         await waitFor(() => expect(open).toHaveBeenCalledWith("https://tracker.test/POL/42", "_blank", "noopener"));
+    });
+
+    it("fills a snippet's argument and copies it where there is no desktop", async () => {
+        const field = await openField();
+        await typed(field, ";sig", "Signature");
+        expect(screen.getByRole("group", { name: "Snippets" })).toBeTruthy();
+        fireEvent.keyDown(field, { key: "Enter" });
+        await waitFor(() => expect(field.placeholder).toBe("who for Signature"));
+        fireEvent.change(field, { target: { value: "Ana" } });
+        fireEvent.keyDown(field, { key: "Enter" });
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith("Best, Ana"));
+        expect(show).toHaveBeenCalledWith(expect.objectContaining({ title: "Copied, ready to paste" }));
     });
 });

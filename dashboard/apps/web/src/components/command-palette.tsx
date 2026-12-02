@@ -23,6 +23,7 @@ import * as core from "@polaris/core";
 import { Compass, CornerDownRight, Loader2, Search, Star, Tag, X } from "lucide-react";
 import { useLauncherItems } from "@/lib/search/use-launcher-items";
 import { useQuicklinks } from "@/lib/search/use-quicklinks";
+import { useSnippets } from "@/lib/search/use-snippets";
 import { launcherCommandEntries } from "@/lib/search/launcher-commands";
 import { launcherParsersOf } from "@/lib/apps/app-integrations";
 import { useTourEntries } from "@/components/tours/guided-tours";
@@ -71,6 +72,7 @@ import {
     hostActionEntries,
     HostResultRow,
     QuicklinkRow,
+    SnippetRow,
     RecentRow,
     type HostActionEntry
 } from "@/components/search-rows";
@@ -204,7 +206,8 @@ type Row =
     | { kind: "recent"; id: string; group: string; entry: core.RecentSearch }
     | { kind: "host"; id: string; group: string; row: HostRow }
     | { kind: "link"; id: string; group: string; link: core.TypedUrl }
-    | { kind: "quicklink"; id: string; group: string; quicklink: core.Quicklink; rest: string };
+    | { kind: "quicklink"; id: string; group: string; quicklink: core.Quicklink; rest: string }
+    | { kind: "snippet"; id: string; group: string; snippet: core.LauncherSnippet };
 
 /** What Ctrl+K offers on a row (Raycast's action panel): open it, then the rest. */
 export type RowAction =
@@ -313,9 +316,10 @@ export function CommandPalette({
     const [rowPanel, setRowPanel] = useState<{ row: Row; active: number } | null>(null);
     /** The row whose alias or hotkey the field is taking, with what the field held before. */
     const [editing, setEditing] = useState<{ kind: "alias" | "hotkey"; href: string; label: string; query: string } | null>(null);
-    // A quicklink asking for its arguments, one at a time in the field (Raycast's argument fields).
+    // A quicklink or a snippet asking for its arguments, one at a time in the field (Raycast's argument fields).
     const [asking, setAsking] = useState<{
-        quicklink: core.Quicklink;
+        title: string;
+        run: (values: Record<string, string>) => void;
         args: core.TemplateArgument[];
         values: Record<string, string>;
         at: number;
@@ -366,6 +370,7 @@ export function CommandPalette({
     const launcherItems = useLauncherItems(open);
     const items = launcherItems.items;
     const quicklinks = useQuicklinks(open).quicklinks;
+    const snippets = useSnippets(open).snippets;
     // The desktop holds the per-row keys system-wide; a desktop that predates it has no `hotkeys`.
     const hotkeyList = useMemo(
         () => items.filter((item) => item.hotkey).map((item) => ({ binding: item.hotkey!, href: item.href })),
@@ -1105,11 +1110,20 @@ export function CommandPalette({
                       rest: match.rest
                   }))
                 : [];
+        const written: Row[] =
+            !scope && trimmed
+                ? core.matchSnippets(snippets, trimmed).map((snippet) => ({
+                      kind: "snippet",
+                      id: `snippet:${snippet.id}`,
+                      group: t("search.snippets.group"),
+                      snippet
+                  }))
+                : [];
         const pinnedHrefs = new Set(pinnedItems.map((item) => item.href));
         const unpinned = (row: Row) =>
             !(row.kind === "recent" && row.entry.href && pinnedHrefs.has(row.entry.href)) &&
             !(row.kind === "entry" && !trimmed && pinnedHrefs.has(row.entry.href));
-        return [...pinned, ...linked, ...links, ...sum, ...clock, ...opened, ...remembered.filter(unpinned), ...commands, ...found.filter(unpinned), ...named, ...web];
+        return [...pinned, ...linked, ...written, ...links, ...sum, ...clock, ...opened, ...remembered.filter(unpinned), ...commands, ...found.filter(unpinned), ...named, ...web];
     }, [
         host,
         hostRows,
@@ -1127,7 +1141,8 @@ export function CommandPalette({
         clockCommand,
         polarOn,
         items,
-        quicklinks
+        quicklinks,
+        snippets
     ]);
     // A new answer, or none, closes the answer's action panel.
     useEffect(() => setCalcPanel(null), [calculation]);
@@ -1296,6 +1311,10 @@ export function CommandPalette({
         }
         if (row.kind === "quicklink") {
             runQuicklink(row.quicklink, row.rest);
+            return;
+        }
+        if (row.kind === "snippet") {
+            askThen(row.snippet.name, row.snippet.text, "", (values) => void insertSnippet(row.snippet, values));
             return;
         }
         if (row.kind === "link") {
@@ -1542,18 +1561,49 @@ export function CommandPalette({
      * what was typed after its name is the first, a default fills one left empty.
      */
     function runQuicklink(quicklink: core.Quicklink, rest: string): void {
-        const args = core.templateArguments(quicklink.link);
+        askThen(quicklink.name, quicklink.link, rest, (values) => void openQuicklink(quicklink, values));
+    }
+
+    /** Run `then` with the template's arguments, asking in the field for the ones still needed. */
+    function askThen(title: string, template: string, rest: string, then: (values: Record<string, string>) => void): void {
+        const args = core.templateArguments(template);
         const values: Record<string, string> = {};
         if (args[0] && rest) values[args[0].name] = rest;
         const needed = args.some((arg) => values[arg.name] === undefined && arg.defaultValue === null);
         if (!needed) {
-            void openQuicklink(quicklink, values);
+            then(values);
             return;
         }
         const at = args.findIndex((arg) => values[arg.name] === undefined);
-        setAsking({ quicklink, args, values, at, query });
+        setAsking({ title, run: then, args, values, at, query });
         setQuery("");
         fieldRef.current?.focus();
+    }
+
+    /**
+     * A snippet, filled in: pasted into the program in front on the desktop
+     * (Raycast's "Paste to Active App"), copied here. `{cursor}` only marks a
+     * place in the text; the caret is not moved there after a paste.
+     */
+    async function insertSnippet(snippet: core.LauncherSnippet, values: Record<string, string>): Promise<void> {
+        const clipboard = core.templateReadsClipboard(snippet.text) ? [await navigator.clipboard.readText().catch(() => "")] : [];
+        const { text } = core.expandSnippet(snippet.text, {
+            arguments: values,
+            clipboard,
+            now: new Date(),
+            locale: document.documentElement.lang || undefined,
+            uuid: () => crypto.randomUUID()
+        });
+        setAsking(null);
+        openedRef.current = true;
+        if (host?.paste) {
+            setOpen(false);
+            if (!(await host.paste(text))) toast.show({ key: "search-snippet", title: t("search.snippets.copied") });
+            return;
+        }
+        await navigator.clipboard.writeText(text).catch(() => undefined);
+        toast.show({ key: "search-snippet", title: t("search.snippets.copied") });
+        setOpen(false);
     }
 
     async function openQuicklink(quicklink: core.Quicklink, values: Record<string, string>): Promise<void> {
@@ -1597,7 +1647,7 @@ export function CommandPalette({
         const values = { ...asking.values, [arg.name]: typed || arg.defaultValue || "" };
         const next = asking.args.findIndex((one) => values[one.name] === undefined);
         if (next < 0) {
-            void openQuicklink(asking.quicklink, values);
+            asking.run(values);
             return;
         }
         setAsking({ ...asking, values, at: next });
@@ -1762,7 +1812,7 @@ export function CommandPalette({
                         : asking
                           ? t("search.quicklinks.argument", {
                                 name: asking.args[asking.at]?.name ?? "",
-                                title: asking.quicklink.name
+                                title: asking.title
                             })
                           : quick.active
                           ? t("search.quickAi.followUp")
@@ -2087,6 +2137,18 @@ export function CommandPalette({
                                                 key={row.id}
                                                 id={rowElementId(row)}
                                                 hit={row.hit}
+                                                selected={selected}
+                                                onSelect={select}
+                                                onHover={hover}
+                                            />
+                                        );
+                                    }
+                                    if (row.kind === "snippet") {
+                                        return (
+                                            <SnippetRow
+                                                key={row.id}
+                                                id={rowElementId(row)}
+                                                snippet={row.snippet}
                                                 selected={selected}
                                                 onSelect={select}
                                                 onHover={hover}

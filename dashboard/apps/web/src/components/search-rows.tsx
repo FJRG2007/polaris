@@ -18,9 +18,9 @@ import { SearchItem } from "@polaris/ui/search-panel";
 import { Avatar } from "@/components/avatar";
 import { QuicklinkIcon } from "@/components/quicklink-icon";
 import type { LucideIcon } from "lucide-react";
-import type { ClockCommand, Quicklink, RecentSearch } from "@polaris/core";
+import type { ClockCommand, LauncherSnippet, Quicklink, RecentSearch } from "@polaris/core";
 import { LAUNCHER_COMMANDS, typedUrl } from "@polaris/core";
-import { AlarmClock, AppWindow, ArrowDown, ArrowUp, Calculator, Clipboard, Clock, Copy, CornerDownLeft, ExternalLink, Gamepad2, Globe, Keyboard, Link, Link2, Power, RotateCcw, Star, StarOff, Tag, Timer, Watch, X } from "lucide-react";
+import { AlarmClock, AppWindow, ArrowDown, ArrowUp, Calculator, Clipboard, Clock, Copy, CornerDownLeft, ExternalLink, Gamepad2, Globe, Keyboard, Link, Link2, Power, TextQuote, RotateCcw, Star, StarOff, Tag, Timer, Watch, X } from "lucide-react";
 import type { HostRow, HostRowAction, HostRowKind } from "@/lib/search/search-host";
 import type { CommandEntry } from "@/lib/search/entries";
 import type { SearchHit } from "@/lib/search/lookup-service";
@@ -111,6 +111,19 @@ export function QuicklinkRow({ quicklink, rest, ...row }: RowProps & { quicklink
                 icon={<QuicklinkIcon quicklink={quicklink} size={16} />}
                 label={quicklink.name}
                 context={rest ? t("search.quicklinks.with", { value: rest }) : (quicklink.alias ?? quicklink.orgName ?? undefined)}
+            />
+        </Row>
+    );
+}
+
+/** A snippet: its name, and the keyword or the start of its text. */
+export function SnippetRow({ snippet, ...row }: RowProps & { snippet: LauncherSnippet }) {
+    return (
+        <Row {...row} label={snippet.name}>
+            <SearchItem
+                icon={<TextQuote className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                label={snippet.name}
+                context={snippet.keyword ?? snippet.text.replace(/\s+/g, " ").slice(0, 80)}
             />
         </Row>
     );
