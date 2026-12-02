@@ -69,6 +69,7 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    newOption,
     Select,
     Textarea,
     cn,
@@ -523,7 +524,7 @@ export function ItemDialog({
                                         value: folder.id,
                                         label: folder.name || t("labels.untitled")
                                     })),
-                                    { value: NEW_FOLDER, label: t("item.newFolder") }
+                                    newOption(NEW_FOLDER, t("item.newFolder"))
                                 ]}
                                 aria-label={t("item.folder")}
                             />

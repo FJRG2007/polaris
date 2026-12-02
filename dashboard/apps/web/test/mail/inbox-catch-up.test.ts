@@ -124,7 +124,7 @@ vi.mock("@polaris/db", () => ({
 }));
 
 vi.mock("@/lib/mailbox/rules", () => ({
-    applyRulesToMessage: async () => undefined,
+    applyRulesToMessage: async () => ({ actions: [], applied: false }),
     filterHeaderNames: async () => []
 }));
 vi.mock("@/lib/setting-store", () => ({ getSetting: async () => null }));

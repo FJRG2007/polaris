@@ -891,6 +891,8 @@ export function rateText(view: ConversionView, locale?: string): string | null {
 }
 
 function conversionMarkdown(view: ConversionView): string {
+    // Fixed "en-US": this is the text handed to the model and to exports, not
+    // what a reader sees on screen, so it reads the same for everybody.
     const lines = [
         `**${amountText(view.from, view.type, "en-US")} = ${amountText(view.to, view.type, "en-US")}**`
     ];

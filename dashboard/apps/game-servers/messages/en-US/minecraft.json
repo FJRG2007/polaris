@@ -2812,6 +2812,7 @@
             "restartTitle": "Restart the server now?",
             "restartBody": "Everybody on it is disconnected for a moment.",
             "restarting": "Restarting.",
+            "restartFailed": "The server could not be restarted.",
             "stopped": "The server is stopped. Players get the sounds when it starts.",
             "serverPackTitle": "Offer them as the server's resource pack",
             "serverPackBody": "Polaris has no plugin or mod for this server's software, so sounds cannot reach players who are already on it. As the server's resource pack, everybody who joins gets the newest sounds.",
