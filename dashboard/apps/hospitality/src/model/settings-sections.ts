@@ -5,13 +5,27 @@
  * Stations, which saves on its own and opens dialogs of its own.
  */
 
-export const SETTINGS_PAGES = ["venue", "device", "taxes", "service", "rooms", "stations", "payments", "invoicing", "staff", "printers", "guests"] as const;
+export const SETTINGS_PAGES = [
+    "venue",
+    "device",
+    "taxes",
+    "service",
+    "rooms",
+    "stations",
+    "payments",
+    "invoicing",
+    "staff",
+    "printers",
+    "guests"
+] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 
 /** The page at `segment` (the part after `/hospitality/settings/`), the first one when there is none, null when it is no page. */
 export function settingsPage(segment: string | undefined): SettingsPage | null {
     if (segment === undefined || segment === "") return SETTINGS_PAGES[0];
-    return (SETTINGS_PAGES as readonly string[]).includes(segment) ? (segment as SettingsPage) : null;
+    return (SETTINGS_PAGES as readonly string[]).includes(segment)
+        ? (segment as SettingsPage)
+        : null;
 }
 
 /** The page a dashboard address shows, read from the path (null on any other screen). */

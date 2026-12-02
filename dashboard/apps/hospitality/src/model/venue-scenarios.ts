@@ -45,7 +45,10 @@ export const roomSettingsInput = z
         seasonFrom: monthDay.nullable().default(null),
         seasonTo: monthDay.nullable().default(null)
     })
-    .refine((v) => (v.seasonFrom === null) === (v.seasonTo === null), { path: ["seasonTo"], message: "season" });
+    .refine((v) => (v.seasonFrom === null) === (v.seasonTo === null), {
+        path: ["seasonTo"],
+        message: "season"
+    });
 export type RoomSettingsInput = z.infer<typeof roomSettingsInput>;
 
 /**
@@ -75,8 +78,12 @@ export function roomOpen(room: RoomOpening, day: string): boolean {
  * check is still open on one of its tables - closing a terrace never hides a
  * table somebody has to be charged at.
  */
-export function floorRooms<R extends RoomOpening & { readonly tables: ReadonlyArray<{ readonly id: string }> }>(rooms: readonly R[], liveTableIds: ReadonlySet<string>, day: string): R[] {
-    return rooms.filter((room) => roomOpen(room, day) || room.tables.some((t) => liveTableIds.has(t.id)));
+export function floorRooms<
+    R extends RoomOpening & { readonly tables: ReadonlyArray<{ readonly id: string }> }
+>(rooms: readonly R[], liveTableIds: ReadonlySet<string>, day: string): R[] {
+    return rooms.filter(
+        (room) => roomOpen(room, day) || room.tables.some((t) => liveTableIds.has(t.id))
+    );
 }
 
 /**
@@ -85,13 +92,23 @@ export function floorRooms<R extends RoomOpening & { readonly tables: ReadonlyAr
  * day before, so a terrace whose season ends on Sep 30 still serves at 01:00.
  */
 export function businessMonthDay(now: number, zone: string, dayEndsAt: number): string {
-    const shifted = new Date(now - (Number.isFinite(dayEndsAt) ? Math.max(0, dayEndsAt) : 360) * 60_000);
+    const shifted = new Date(
+        now - (Number.isFinite(dayEndsAt) ? Math.max(0, dayEndsAt) : 360) * 60_000
+    );
     let format: Intl.DateTimeFormat;
     try {
-        format = new Intl.DateTimeFormat("en-US", { timeZone: zone || "UTC", month: "2-digit", day: "2-digit" });
+        format = new Intl.DateTimeFormat("en-US", {
+            timeZone: zone || "UTC",
+            month: "2-digit",
+            day: "2-digit"
+        });
     } catch {
         // A zone this runtime does not know: the day in UTC, never a failure that closes the floor.
-        format = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "2-digit", day: "2-digit" });
+        format = new Intl.DateTimeFormat("en-US", {
+            timeZone: "UTC",
+            month: "2-digit",
+            day: "2-digit"
+        });
     }
     const parts = format.formatToParts(shifted);
     const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "01";
@@ -102,7 +119,10 @@ export function businessMonthDay(now: number, zone: string, dayEndsAt: number): 
  * Whether a table paid in a room waits to be cleaned. A bar frees it at once,
  * a dining room waits; a room that says nothing does as its venue does.
  */
-export function cleansAfterPaying(venueFreesAtOnce: boolean | null | undefined, service: string | null | undefined): boolean {
+export function cleansAfterPaying(
+    venueFreesAtOnce: boolean | null | undefined,
+    service: string | null | undefined
+): boolean {
     if (service === "counter") return false;
     if (service === "table") return true;
     return venueFreesAtOnce !== true;
@@ -150,22 +170,63 @@ export function seriesClash(venue: SeriesOwner, others: readonly SeriesOwner[]):
 /** The source venue as the move reads it. */
 export interface MoveSource {
     readonly venueId: string;
-    readonly rooms: ReadonlyArray<{ readonly id: string; readonly name: string; readonly areaId: string | null; readonly tables: ReadonlyArray<{ readonly id: string; readonly name: string }> }>;
-    readonly areas: ReadonlyArray<{ readonly id: string; readonly name: string; readonly ownTill: boolean }>;
-    readonly stations: ReadonlyArray<{ readonly id: string; readonly key: string; readonly name: string; readonly kind: string; readonly areaId: string | null; readonly roomIds: readonly string[] }>;
-    readonly staff: ReadonlyArray<{ readonly id: string; readonly name: string; readonly areaIds: readonly string[]; readonly onClock: boolean }>;
-    readonly devices: ReadonlyArray<{ readonly id: string; readonly name: string; readonly areaIds: readonly string[]; readonly stationId: string | null; readonly staffId: string | null }>;
+    readonly rooms: ReadonlyArray<{
+        readonly id: string;
+        readonly name: string;
+        readonly areaId: string | null;
+        readonly tables: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+    }>;
+    readonly areas: ReadonlyArray<{
+        readonly id: string;
+        readonly name: string;
+        readonly ownTill: boolean;
+    }>;
+    readonly stations: ReadonlyArray<{
+        readonly id: string;
+        readonly key: string;
+        readonly name: string;
+        readonly kind: string;
+        readonly areaId: string | null;
+        readonly roomIds: readonly string[];
+    }>;
+    readonly staff: ReadonlyArray<{
+        readonly id: string;
+        readonly name: string;
+        readonly areaIds: readonly string[];
+        readonly onClock: boolean;
+    }>;
+    readonly devices: ReadonlyArray<{
+        readonly id: string;
+        readonly name: string;
+        readonly areaIds: readonly string[];
+        readonly stationId: string | null;
+        readonly staffId: string | null;
+    }>;
     /** Tables with a check still open (open or billed). */
     readonly liveTableIds: readonly string[];
     /** Areas whose own till has a shift open. */
     readonly openTillAreaIds: readonly string[];
     /** Bookings still to come, holding a table or a whole room. */
-    readonly bookings: ReadonlyArray<{ readonly id: string; readonly tableId: string | null; readonly roomId: string | null }>;
-    readonly routings: ReadonlyArray<{ readonly id: string; readonly areaId: string | null; readonly stationId: string }>;
+    readonly bookings: ReadonlyArray<{
+        readonly id: string;
+        readonly tableId: string | null;
+        readonly roomId: string | null;
+    }>;
+    readonly routings: ReadonlyArray<{
+        readonly id: string;
+        readonly areaId: string | null;
+        readonly stationId: string;
+    }>;
 }
 
 /** Where the rooms go: a venue made by the move, or one that exists (whose station keys are taken). */
-export type MoveTarget = { readonly kind: "new" } | { readonly kind: "existing"; readonly venueId: string; readonly stationKeys: readonly string[] };
+export type MoveTarget =
+    | { readonly kind: "new" }
+    | {
+          readonly kind: "existing";
+          readonly venueId: string;
+          readonly stationKeys: readonly string[];
+      };
 
 export interface MoveChoice {
     readonly roomIds: readonly string[];
@@ -189,9 +250,18 @@ export interface MovePlan {
     readonly areaIds: readonly string[];
     readonly stationIds: readonly string[];
     /** Stations that serve these rooms but stay: shared with rooms that stay, or their name is taken where the rooms go. */
-    readonly stationsStaying: ReadonlyArray<{ readonly id: string; readonly name: string; readonly reason: "shared" | "keyTaken" }>;
+    readonly stationsStaying: ReadonlyArray<{
+        readonly id: string;
+        readonly name: string;
+        readonly reason: "shared" | "keyTaken";
+    }>;
     readonly staff: ReadonlyArray<{ readonly id: string; readonly areaIds: readonly string[] }>;
-    readonly devices: ReadonlyArray<{ readonly id: string; readonly areaIds: readonly string[]; readonly stationId: string | null; readonly staffId: string | null }>;
+    readonly devices: ReadonlyArray<{
+        readonly id: string;
+        readonly areaIds: readonly string[];
+        readonly stationId: string | null;
+        readonly staffId: string | null;
+    }>;
     readonly bookingIds: readonly string[];
     readonly routingIds: readonly string[];
     /** Every room of the venue moves into one that exists. */
@@ -201,13 +271,15 @@ export interface MovePlan {
     readonly blockers: readonly MoveBlocker[];
 }
 
-const within = (ids: readonly string[], set: ReadonlySet<string>) => ids.length > 0 && ids.every((x) => set.has(x));
+const within = (ids: readonly string[], set: ReadonlySet<string>) =>
+    ids.length > 0 && ids.every((x) => set.has(x));
 
 /** What moving `choice.roomIds` from `source` to `target` moves, and what stops it now. */
 export function planMove(source: MoveSource, target: MoveTarget, choice: MoveChoice): MovePlan {
     const rooms = new Set(choice.roomIds.filter((r) => source.rooms.some((x) => x.id === r)));
     const moving = source.rooms.filter((r) => rooms.has(r.id));
-    const merge = target.kind === "existing" && moving.length === source.rooms.length && moving.length > 0;
+    const merge =
+        target.kind === "existing" && moving.length === source.rooms.length && moving.length > 0;
     // An area moves when every room it has moves; a room of an area that stays arrives with none.
     const areaIds = source.areas
         .filter((a) => {
@@ -221,26 +293,47 @@ export function planMove(source: MoveSource, target: MoveTarget, choice: MoveCho
     const stationIds: string[] = [];
     const stationsStaying: Array<MovePlan["stationsStaying"][number]> = [];
     for (const s of source.stations) {
-        const serves = merge || (s.areaId !== null && areas.has(s.areaId)) || within(s.roomIds, rooms);
-        const touches = s.roomIds.some((r) => rooms.has(r)) || (s.areaId !== null && areas.has(s.areaId));
+        const serves =
+            merge || (s.areaId !== null && areas.has(s.areaId)) || within(s.roomIds, rooms);
+        const touches =
+            s.roomIds.some((r) => rooms.has(r)) || (s.areaId !== null && areas.has(s.areaId));
         const name = s.name || s.key;
-        if (serves && taken.has(s.key)) stationsStaying.push({ id: s.id, name, reason: "keyTaken" });
+        if (serves && taken.has(s.key))
+            stationsStaying.push({ id: s.id, name, reason: "keyTaken" });
         else if (serves) stationIds.push(s.id);
         else if (touches) stationsStaying.push({ id: s.id, name, reason: "shared" });
     }
     const stations = new Set(stationIds);
-    const suggestedStaffIds = source.staff.filter((p) => merge || within(p.areaIds, areas)).map((p) => p.id);
+    const suggestedStaffIds = source.staff
+        .filter((p) => merge || within(p.areaIds, areas))
+        .map((p) => p.id);
     const suggestedDeviceIds = source.devices
-        .filter((d) => merge || within(d.areaIds, areas) || (d.stationId !== null && stations.has(d.stationId)))
+        .filter(
+            (d) =>
+                merge ||
+                within(d.areaIds, areas) ||
+                (d.stationId !== null && stations.has(d.stationId))
+        )
         .map((d) => d.id);
-    const staffIds = new Set((choice.staffIds ?? suggestedStaffIds).filter((x) => source.staff.some((p) => p.id === x)));
-    const deviceIds = new Set((choice.deviceIds ?? suggestedDeviceIds).filter((x) => source.devices.some((d) => d.id === x)));
+    const staffIds = new Set(
+        (choice.staffIds ?? suggestedStaffIds).filter((x) => source.staff.some((p) => p.id === x))
+    );
+    const deviceIds = new Set(
+        (choice.deviceIds ?? suggestedDeviceIds).filter((x) =>
+            source.devices.some((d) => d.id === x)
+        )
+    );
     const tableIds = new Set(moving.flatMap((r) => r.tables.map((t) => t.id)));
     const blockers: MoveBlocker[] = [];
     const live = new Set(source.liveTableIds);
-    for (const r of moving) for (const t of r.tables) if (live.has(t.id)) blockers.push({ kind: "liveCheck", room: r.name, table: t.name });
-    for (const a of source.areas) if (areas.has(a.id) && a.ownTill && source.openTillAreaIds.includes(a.id)) blockers.push({ kind: "openTill", area: a.name });
-    for (const p of source.staff) if (staffIds.has(p.id) && p.onClock) blockers.push({ kind: "onClock", name: p.name });
+    for (const r of moving)
+        for (const t of r.tables)
+            if (live.has(t.id)) blockers.push({ kind: "liveCheck", room: r.name, table: t.name });
+    for (const a of source.areas)
+        if (areas.has(a.id) && a.ownTill && source.openTillAreaIds.includes(a.id))
+            blockers.push({ kind: "openTill", area: a.name });
+    for (const p of source.staff)
+        if (staffIds.has(p.id) && p.onClock) blockers.push({ kind: "onClock", name: p.name });
     return {
         roomIds: moving.map((r) => r.id),
         tableCount: tableIds.size,
@@ -248,10 +341,27 @@ export function planMove(source: MoveSource, target: MoveTarget, choice: MoveCho
         areaIds,
         stationIds,
         stationsStaying,
-        staff: source.staff.filter((p) => staffIds.has(p.id)).map((p) => ({ id: p.id, areaIds: [...p.areaIds] })),
-        devices: source.devices.filter((d) => deviceIds.has(d.id)).map((d) => ({ id: d.id, areaIds: [...d.areaIds], stationId: d.stationId, staffId: d.staffId })),
-        bookingIds: source.bookings.filter((b) => (b.tableId !== null && tableIds.has(b.tableId)) || (b.roomId !== null && rooms.has(b.roomId))).map((b) => b.id),
-        routingIds: source.routings.filter((r) => r.areaId !== null && areas.has(r.areaId) && stations.has(r.stationId)).map((r) => r.id),
+        staff: source.staff
+            .filter((p) => staffIds.has(p.id))
+            .map((p) => ({ id: p.id, areaIds: [...p.areaIds] })),
+        devices: source.devices
+            .filter((d) => deviceIds.has(d.id))
+            .map((d) => ({
+                id: d.id,
+                areaIds: [...d.areaIds],
+                stationId: d.stationId,
+                staffId: d.staffId
+            })),
+        bookingIds: source.bookings
+            .filter(
+                (b) =>
+                    (b.tableId !== null && tableIds.has(b.tableId)) ||
+                    (b.roomId !== null && rooms.has(b.roomId))
+            )
+            .map((b) => b.id),
+        routingIds: source.routings
+            .filter((r) => r.areaId !== null && areas.has(r.areaId) && stations.has(r.stationId))
+            .map((r) => r.id),
         merge,
         suggestedStaffIds,
         suggestedDeviceIds,
@@ -272,7 +382,12 @@ export function movedAreas(areaIds: readonly string[], plan: Pick<MovePlan, "are
 export function readPlan(raw: unknown): MovePlan | null {
     if (!raw || typeof raw !== "object") return null;
     const plan = raw as Partial<MovePlan>;
-    if (!Array.isArray(plan.roomIds) || !Array.isArray(plan.areaIds) || !Array.isArray(plan.stationIds)) return null;
+    if (
+        !Array.isArray(plan.roomIds) ||
+        !Array.isArray(plan.areaIds) ||
+        !Array.isArray(plan.stationIds)
+    )
+        return null;
     return {
         tableCount: 0,
         roomAreas: {},
@@ -291,7 +406,11 @@ export function readPlan(raw: unknown): MovePlan | null {
 
 // ---------------------------------------------------------------- inputs
 
-const prefix = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,4}$/);
+const prefix = z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{1,4}$/);
 
 /** The venue a move makes: its name and what its tickets say it is. */
 export const newVenueFields = z.object({
@@ -300,7 +419,11 @@ export const newVenueFields = z.object({
     taxId: z.string().trim().toUpperCase().max(20).default(""),
     address: z.string().trim().max(200).default(""),
     ticketPrefix: prefix,
-    invoicePrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,3}$/),
+    invoicePrefix: z
+        .string()
+        .trim()
+        .toUpperCase()
+        .regex(/^[A-Z0-9]{1,3}$/),
     /** Start with the prices this venue sells at (its own over the menu's); off: the menu's prices. */
     copyPrices: z.boolean().default(true)
 });

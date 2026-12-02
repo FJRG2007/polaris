@@ -9,7 +9,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-const say = (key: string, values?: Record<string, unknown>) => (values ? `${key}:${Object.values(values).join(",")}` : key);
+const say = (key: string, values?: Record<string, unknown>) =>
+    values ? `${key}:${Object.values(values).join(",")}` : key;
 
 const state = vi.hoisted(() => ({
     toasts: [] as Array<{ title: string; body?: string }>,
@@ -29,11 +30,18 @@ vi.mock("@polaris/app-host/client", async () => {
     };
     const nothing = () => null;
     const piece = new Proxy({}, { get: (_t, key) => (key === "then" ? undefined : nothing) });
-    return { hostUi: new Proxy(known, { get: (target, key) => (key in target ? target[key as string] : key === "then" ? undefined : piece) }) };
+    return {
+        hostUi: new Proxy(known, {
+            get: (target, key) =>
+                key in target ? target[key as string] : key === "then" ? undefined : piece
+        })
+    };
 });
 vi.mock("@polaris/ui", async (load) => ({
     ...(await load<object>()),
-    useToast: () => ({ show: (toast: { title: string; body?: string }) => state.toasts.push(toast) })
+    useToast: () => ({
+        show: (toast: { title: string; body?: string }) => state.toasts.push(toast)
+    })
 }));
 vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({
     useHospitalityT: () => say,
@@ -45,16 +53,48 @@ vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({
         return answer;
     }
 }));
-vi.mock("@polaris-app/hospitality/src/screens/live-client", () => ({ useHospitalityLive: () => undefined }));
+vi.mock("@polaris-app/hospitality/src/screens/live-client", () => ({
+    useHospitalityLive: () => undefined
+}));
 
 const TERRACE = "0196f1d2-0000-7000-8000-000000000012";
-const room = { id: TERRACE, name: "Terraza", areaId: null, areaName: "", tables: 6, service: "", closed: false, seasonFrom: null, seasonTo: null, openNow: true };
+const room = {
+    id: TERRACE,
+    name: "Terraza",
+    areaId: null,
+    areaName: "",
+    tables: 6,
+    service: "",
+    closed: false,
+    seasonFrom: null,
+    seasonTo: null,
+    openNow: true
+};
 
 vi.mock("@polaris-app/hospitality/src/actions/venue-moves", () => ({
     readRoomsSettingsAction: async () => ({
         ok: true,
-        view: { rooms: [room], venues: [{ id: "0196f1d2-0000-7000-8000-000000000002", name: "Bar Centro" }], venueFreesAtOnce: false },
-        moves: [{ id: "move-1", at: "2026-12-01T10:00:00.000Z", byName: "Marta", fromVenueId: "v", fromName: "Casa Pepe", toVenueId: "w", toName: "Bar Centro", createdVenue: false, rooms: ["Patio"], merge: false, undoneAt: null, undoable: true }]
+        view: {
+            rooms: [room],
+            venues: [{ id: "0196f1d2-0000-7000-8000-000000000002", name: "Bar Centro" }],
+            venueFreesAtOnce: false
+        },
+        moves: [
+            {
+                id: "move-1",
+                at: "2026-12-01T10:00:00.000Z",
+                byName: "Marta",
+                fromVenueId: "v",
+                fromName: "Casa Pepe",
+                toVenueId: "w",
+                toName: "Bar Centro",
+                createdVenue: false,
+                rooms: ["Patio"],
+                merge: false,
+                undoneAt: null,
+                undoable: true
+            }
+        ]
     }),
     setRoomSettingsAction: async (input: Record<string, unknown>) => {
         state.saved.push(input);
@@ -66,22 +106,48 @@ vi.mock("@polaris-app/hospitality/src/actions/venue-moves", () => ({
             ok: true,
             preview: {
                 plan: {
-                    roomIds: [TERRACE], staff: [], devices: [], merge: false, stationsStaying: [],
-                    blockers: state.blocked ? [{ kind: "liveCheck", room: "Terraza", table: "T2" }] : []
+                    roomIds: [TERRACE],
+                    staff: [],
+                    devices: [],
+                    merge: false,
+                    stationsStaying: [],
+                    blockers: state.blocked
+                        ? [{ kind: "liveCheck", room: "Terraza", table: "T2" }]
+                        : []
                 },
                 rooms: [{ id: TERRACE, name: "Terraza", tables: 6 }],
-                areas: [], stations: [{ id: "s", name: "Barra terraza" }], staff: [], devices: [], bookings: 2, priceChanges: 0, seriesClash: null
+                areas: [],
+                stations: [{ id: "s", name: "Barra terraza" }],
+                staff: [],
+                devices: [],
+                bookings: 2,
+                priceChanges: 0,
+                seriesClash: null
             }
         };
     },
-    moveRoomsAction: async (input: Record<string, unknown>) => (state.moved.push(input), { ok: true, venueId: "new" }),
-    undoMoveRoomsAction: async (input: { moveId: string }) => (state.undone.push(input.moveId), { ok: true })
+    moveRoomsAction: async (input: Record<string, unknown>) => (
+        state.moved.push(input),
+        { ok: true, venueId: "new" }
+    ),
+    undoMoveRoomsAction: async (input: { moveId: string }) => (
+        state.undone.push(input.moveId),
+        { ok: true }
+    )
 }));
 
 const { RoomsPanel } = await import("@polaris-app/hospitality/src/screens/rooms-settings");
 
 beforeEach(() => {
-    Object.assign(state, { toasts: [], saved: [], refuse: false, previews: [], moved: [], undone: [], blocked: false });
+    Object.assign(state, {
+        toasts: [],
+        saved: [],
+        refuse: false,
+        previews: [],
+        moved: [],
+        undone: [],
+        blocked: false
+    });
 });
 afterEach(cleanup);
 
@@ -94,8 +160,14 @@ describe("the Rooms settings page", () => {
         fireEvent.click(open);
         await waitFor(() => expect(state.saved).toHaveLength(1));
         expect(state.saved[0]).toMatchObject({ roomId: TERRACE, closed: true });
-        await waitFor(() => expect(state.toasts.some((t) => t.title === "errors.saveFailed")).toBe(true));
-        await waitFor(() => expect(screen.getByRole("switch", { name: "roomsPage.open" }).getAttribute("aria-checked")).toBe("true"));
+        await waitFor(() =>
+            expect(state.toasts.some((t) => t.title === "errors.saveFailed")).toBe(true)
+        );
+        await waitFor(() =>
+            expect(
+                screen.getByRole("switch", { name: "roomsPage.open" }).getAttribute("aria-checked")
+            ).toBe("true")
+        );
     });
 
     it("turns a season on with both days, so it is sent whole", async () => {
@@ -122,8 +194,17 @@ describe("the Rooms settings page", () => {
         state.blocked = true;
         fireEvent.click(review);
         await within(dialog).findByText("moves.blockLiveCheck:Terraza,T2");
-        expect((within(dialog).getByRole("button", { name: "moves.confirm" }) as HTMLButtonElement).disabled).toBe(true);
-        expect(state.previews[0]).toMatchObject({ roomIds: [TERRACE], target: { kind: "new", venue: { name: "Terraza Sur", ticketPrefix: "TS", invoicePrefix: "FS" } } });
+        expect(
+            (within(dialog).getByRole("button", { name: "moves.confirm" }) as HTMLButtonElement)
+                .disabled
+        ).toBe(true);
+        expect(state.previews[0]).toMatchObject({
+            roomIds: [TERRACE],
+            target: {
+                kind: "new",
+                venue: { name: "Terraza Sur", ticketPrefix: "TS", invoicePrefix: "FS" }
+            }
+        });
         expect(state.moved).toHaveLength(0);
 
         state.blocked = false;

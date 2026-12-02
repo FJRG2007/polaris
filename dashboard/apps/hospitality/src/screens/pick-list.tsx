@@ -32,30 +32,68 @@ export function PickList(props: PickListProps) {
         return (
             <fieldset className="flex min-w-0 flex-col gap-1 text-sm">
                 <legend className="mb-1 font-medium">{props.title}</legend>
-                {props.items.length === 0 ? <span className="text-muted-foreground">{props.noneText}</span> : null}
+                {props.items.length === 0 ? (
+                    <span className="text-muted-foreground">{props.noneText}</span>
+                ) : null}
                 {props.items.map((x) => (
                     <label key={x.id} className={cn("flex min-w-0 items-center gap-3", TOUCH_ROW)}>
-                        <Checkbox checked={chosen.has(x.id)} onChange={(e) => (e.target.checked ? props.onChange([...props.chosen, x.id]) : remove(x.id))} />
-                        <span className="min-w-0 truncate" title={x.name}>{x.name}</span>
+                        <Checkbox
+                            checked={chosen.has(x.id)}
+                            onChange={(e) =>
+                                e.target.checked
+                                    ? props.onChange([...props.chosen, x.id])
+                                    : remove(x.id)
+                            }
+                        />
+                        <span className="min-w-0 truncate" title={x.name}>
+                            {x.name}
+                        </span>
                     </label>
                 ))}
-                {props.emptyText && props.items.length > 0 && chosen.size === 0 ? <span className="text-muted-foreground">{props.emptyText}</span> : null}
+                {props.emptyText && props.items.length > 0 && chosen.size === 0 ? (
+                    <span className="text-muted-foreground">{props.emptyText}</span>
+                ) : null}
             </fieldset>
         );
     }
     const picked = props.items.filter((x) => chosen.has(x.id));
-    const options = props.items.filter((x) => !chosen.has(x.id)).map((x) => ({ value: x.id, label: x.name }));
+    const options = props.items
+        .filter((x) => !chosen.has(x.id))
+        .map((x) => ({ value: x.id, label: x.name }));
     return (
         <fieldset className="flex min-w-0 flex-col gap-2 text-sm">
             <legend className="mb-1 font-medium">{props.title}</legend>
-            <Select value="" onValueChange={(id) => id && props.onChange([...props.chosen, id])} options={options} placeholder={t("pick.add")} aria-label={props.title} />
-            {picked.length === 0 && props.emptyText ? <span className="text-muted-foreground">{props.emptyText}</span> : null}
+            <Select
+                value=""
+                onValueChange={(id) => id && props.onChange([...props.chosen, id])}
+                options={options}
+                placeholder={t("pick.add")}
+                aria-label={props.title}
+            />
+            {picked.length === 0 && props.emptyText ? (
+                <span className="text-muted-foreground">{props.emptyText}</span>
+            ) : null}
             {picked.length > 0 ? (
                 <ul className="flex max-h-60 min-w-0 flex-col gap-1 overflow-y-auto">
                     {picked.map((x) => (
-                        <li key={x.id} className={cn("flex min-w-0 items-center justify-between gap-3", TOUCH_ROW)}>
-                            <span className="min-w-0 truncate" title={x.name}>{x.name}</span>
-                            <Button type="button" variant="ghost" size="icon" className={cn("shrink-0", TOUCH)} aria-label={t("pick.remove", { name: x.name })} onClick={() => remove(x.id)}>
+                        <li
+                            key={x.id}
+                            className={cn(
+                                "flex min-w-0 items-center justify-between gap-3",
+                                TOUCH_ROW
+                            )}
+                        >
+                            <span className="min-w-0 truncate" title={x.name}>
+                                {x.name}
+                            </span>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className={cn("shrink-0", TOUCH)}
+                                aria-label={t("pick.remove", { name: x.name })}
+                                onClick={() => remove(x.id)}
+                            >
                                 <X className="size-4" />
                             </Button>
                         </li>

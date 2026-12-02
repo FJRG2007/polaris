@@ -20,8 +20,27 @@ import { ArrowRightLeft, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { RoomSettingsView, RoomsSettingsView } from "../lib/rooms";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
-import { isMonthDay, newVenueFields, type MovePreviewInput, type RoomService } from "../model/venue-scenarios";
-import { Badge, Button, Checkbox, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, Switch, cn, useToast } from "@polaris/ui";
+import {
+    isMonthDay,
+    newVenueFields,
+    type MovePreviewInput,
+    type RoomService
+} from "../model/venue-scenarios";
+import {
+    Badge,
+    Button,
+    Checkbox,
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    Input,
+    Select,
+    Skeleton,
+    Switch,
+    cn,
+    useToast
+} from "@polaris/ui";
 
 type Loaded = { view: RoomsSettingsView; moves: MoveView[] };
 
@@ -35,26 +54,45 @@ export function RoomsPanel(props: { venueId: string; venueName: string }) {
     const [undoing, setUndoing] = useState<string | null>(null);
 
     const load = useCallback(() => {
-        unwrap(() => acts.readRoomsSettingsAction({ venueId: props.venueId }), t("errors.loadFailed"))
+        unwrap(
+            () => acts.readRoomsSettingsAction({ venueId: props.venueId }),
+            t("errors.loadFailed")
+        )
             .then((answer) => {
                 const next = { view: answer.view, moves: answer.moves };
                 setData(next);
                 writeCache(cacheKey, next);
             })
-            .catch((caught: Error) => toast.show({ title: t("errors.loadFailed"), body: caught.message }));
+            .catch((caught: Error) =>
+                toast.show({ title: t("errors.loadFailed"), body: caught.message })
+            );
     }, [props.venueId, cacheKey, t, toast]);
     useEffect(load, [load]);
     useHospitalityLive(props.venueId, load);
 
-    const save = (room: RoomSettingsView, patch: Partial<Pick<RoomSettingsView, "service" | "closed" | "seasonFrom" | "seasonTo">>) => {
+    const save = (
+        room: RoomSettingsView,
+        patch: Partial<Pick<RoomSettingsView, "service" | "closed" | "seasonFrom" | "seasonTo">>
+    ) => {
         if (!data) return;
         const before = data;
         const next = { ...room, ...patch };
-        setData({ ...data, view: { ...data.view, rooms: data.view.rooms.map((r) => (r.id === room.id ? next : r)) } });
+        setData({
+            ...data,
+            view: { ...data.view, rooms: data.view.rooms.map((r) => (r.id === room.id ? next : r)) }
+        });
         // A season half picked waits for its other day before it is sent.
         if ((next.seasonFrom === null) !== (next.seasonTo === null)) return;
         unwrap(
-            () => acts.setRoomSettingsAction({ venueId: props.venueId, roomId: room.id, service: next.service, closed: next.closed, seasonFrom: next.seasonFrom, seasonTo: next.seasonTo }),
+            () =>
+                acts.setRoomSettingsAction({
+                    venueId: props.venueId,
+                    roomId: room.id,
+                    service: next.service,
+                    closed: next.closed,
+                    seasonFrom: next.seasonFrom,
+                    seasonTo: next.seasonTo
+                }),
             t("errors.saveFailed")
         )
             .then(load)
@@ -66,12 +104,17 @@ export function RoomsPanel(props: { venueId: string; venueName: string }) {
 
     const undo = (move: MoveView) => {
         setUndoing(move.id);
-        unwrap(() => acts.undoMoveRoomsAction({ venueId: props.venueId, moveId: move.id }), t("errors.saveFailed"))
+        unwrap(
+            () => acts.undoMoveRoomsAction({ venueId: props.venueId, moveId: move.id }),
+            t("errors.saveFailed")
+        )
             .then(() => {
                 toast.show({ title: t("moves.undone") });
                 load();
             })
-            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
+            .catch((caught: Error) =>
+                toast.show({ title: t("errors.saveFailed"), body: caught.message })
+            )
             .finally(() => setUndoing(null));
     };
 
@@ -87,7 +130,12 @@ export function RoomsPanel(props: { venueId: string; venueName: string }) {
                 ) : (
                     <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border">
                         {data.view.rooms.map((room) => (
-                            <RoomRow key={room.id} room={room} onChange={(patch) => save(room, patch)} onMove={() => setMoving([room.id])} />
+                            <RoomRow
+                                key={room.id}
+                                room={room}
+                                onChange={(patch) => save(room, patch)}
+                                onMove={() => setMoving([room.id])}
+                            />
                         ))}
                     </ul>
                 )}
@@ -97,17 +145,40 @@ export function RoomsPanel(props: { venueId: string; venueName: string }) {
                     <legend className="mb-1 text-sm font-semibold">{t("moves.history")}</legend>
                     <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border">
                         {data.moves.map((m) => {
-                            const line = t("moves.line", { rooms: m.rooms.join(", "), from: m.fromName, to: m.toName });
+                            const line = t("moves.line", {
+                                rooms: m.rooms.join(", "),
+                                from: m.fromName,
+                                to: m.toName
+                            });
                             return (
-                                <li key={m.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                                <li
+                                    key={m.id}
+                                    className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
+                                >
                                     <div className="flex min-w-0 flex-1 basis-56 flex-col">
-                                        <span className="min-w-0 truncate text-sm font-medium" title={line}>{line}</span>
-                                        <span className={HINT}>{t("moves.by", { when: format.dateTime(m.at), name: m.byName })}</span>
+                                        <span
+                                            className="min-w-0 truncate text-sm font-medium"
+                                            title={line}
+                                        >
+                                            {line}
+                                        </span>
+                                        <span className={HINT}>
+                                            {t("moves.by", {
+                                                when: format.dateTime(m.at),
+                                                name: m.byName
+                                            })}
+                                        </span>
                                     </div>
                                     {m.undoneAt ? (
                                         <Badge variant="neutral">{t("moves.undoneTag")}</Badge>
                                     ) : m.undoable ? (
-                                        <Button variant="outline" className={TOUCH} disabled={undoing !== null} aria-busy={undoing === m.id} onClick={() => undo(m)}>
+                                        <Button
+                                            variant="outline"
+                                            className={TOUCH}
+                                            disabled={undoing !== null}
+                                            aria-busy={undoing === m.id}
+                                            onClick={() => undo(m)}
+                                        >
                                             <Undo2 aria-hidden />
                                             {t("moves.undo")}
                                         </Button>
@@ -136,18 +207,42 @@ export function RoomsPanel(props: { venueId: string; venueName: string }) {
     );
 }
 
-function RoomRow(props: { room: RoomSettingsView; onChange: (patch: Partial<RoomSettingsView>) => void; onMove: () => void }) {
+function RoomRow(props: {
+    room: RoomSettingsView;
+    onChange: (patch: Partial<RoomSettingsView>) => void;
+    onMove: () => void;
+}) {
     const t = useHospitalityT();
     const r = props.room;
     const seasonal = r.seasonFrom !== null || r.seasonTo !== null;
-    const state = r.closed ? t("roomsPage.closedNow") : r.openNow ? t("roomsPage.openNow") : t("roomsPage.outOfSeason");
+    const state = r.closed
+        ? t("roomsPage.closedNow")
+        : r.openNow
+          ? t("roomsPage.openNow")
+          : t("roomsPage.outOfSeason");
     return (
         <li className="flex min-w-0 flex-col gap-3 px-3 py-3">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="min-w-0 truncate font-medium" title={r.name}>{r.name}</span>
-                <span className="shrink-0 text-sm text-muted-foreground">{t("roomsPage.tables", { count: r.tables })}</span>
-                {r.areaName ? <span className="min-w-0 truncate text-sm text-muted-foreground" title={r.areaName}>{t("roomsPage.area", { area: r.areaName })}</span> : null}
-                <Badge variant={r.openNow && !r.closed ? "success" : "neutral"} className="shrink-0">{state}</Badge>
+                <span className="min-w-0 truncate font-medium" title={r.name}>
+                    {r.name}
+                </span>
+                <span className="shrink-0 text-sm text-muted-foreground">
+                    {t("roomsPage.tables", { count: r.tables })}
+                </span>
+                {r.areaName ? (
+                    <span
+                        className="min-w-0 truncate text-sm text-muted-foreground"
+                        title={r.areaName}
+                    >
+                        {t("roomsPage.area", { area: r.areaName })}
+                    </span>
+                ) : null}
+                <Badge
+                    variant={r.openNow && !r.closed ? "success" : "neutral"}
+                    className="shrink-0"
+                >
+                    {state}
+                </Badge>
                 <Button variant="outline" className={cn(TOUCH, "ms-auto")} onClick={props.onMove}>
                     <ArrowRightLeft aria-hidden />
                     {t("roomsPage.move")}
@@ -158,32 +253,67 @@ function RoomRow(props: { room: RoomSettingsView; onChange: (patch: Partial<Room
                     <span>{t("roomsPage.service")}</span>
                     <Select
                         value={r.service || "venue"}
-                        onValueChange={(v) => props.onChange({ service: (v === "venue" ? "" : v) as RoomService })}
-                        options={(["venue", "table", "counter"] as const).map((s) => ({ value: s, label: t(`roomsPage.services.${s}`) }))}
+                        onValueChange={(v) =>
+                            props.onChange({ service: (v === "venue" ? "" : v) as RoomService })
+                        }
+                        options={(["venue", "table", "counter"] as const).map((s) => ({
+                            value: s,
+                            label: t(`roomsPage.services.${s}`)
+                        }))}
                     />
-                    {r.service ? <span className={HINT}>{t(`roomsPage.serviceHints.${r.service}`)}</span> : null}
+                    {r.service ? (
+                        <span className={HINT}>{t(`roomsPage.serviceHints.${r.service}`)}</span>
+                    ) : null}
                 </label>
-                <label className={cn("flex min-w-0 flex-1 basis-48 items-center justify-between gap-3 text-sm", TOUCH_ROW)}>
+                <label
+                    className={cn(
+                        "flex min-w-0 flex-1 basis-48 items-center justify-between gap-3 text-sm",
+                        TOUCH_ROW
+                    )}
+                >
                     <span className="min-w-0">
                         <span className="block">{t("roomsPage.open")}</span>
                         <span className={cn(HINT, "block")}>{t("roomsPage.closedHint")}</span>
                     </span>
-                    <Switch checked={!r.closed} onChange={(on: boolean) => props.onChange({ closed: !on })} aria-label={t("roomsPage.open")} />
+                    <Switch
+                        checked={!r.closed}
+                        onChange={(on: boolean) => props.onChange({ closed: !on })}
+                        aria-label={t("roomsPage.open")}
+                    />
                 </label>
             </div>
             <div className="flex min-w-0 flex-col gap-2">
-                <label className={cn("flex min-w-0 items-center justify-between gap-3 text-sm", TOUCH_ROW)}>
+                <label
+                    className={cn(
+                        "flex min-w-0 items-center justify-between gap-3 text-sm",
+                        TOUCH_ROW
+                    )}
+                >
                     <span>{t("roomsPage.season")}</span>
                     <Switch
                         checked={seasonal}
-                        onChange={(on: boolean) => props.onChange(on ? { seasonFrom: "06-01", seasonTo: "09-30" } : { seasonFrom: null, seasonTo: null })}
+                        onChange={(on: boolean) =>
+                            props.onChange(
+                                on
+                                    ? { seasonFrom: "06-01", seasonTo: "09-30" }
+                                    : { seasonFrom: null, seasonTo: null }
+                            )
+                        }
                         aria-label={t("roomsPage.season")}
                     />
                 </label>
                 {seasonal ? (
                     <div className="flex min-w-0 flex-wrap gap-3">
-                        <MonthDayField label={t("roomsPage.from")} value={r.seasonFrom} onChange={(v) => props.onChange({ seasonFrom: v })} />
-                        <MonthDayField label={t("roomsPage.to")} value={r.seasonTo} onChange={(v) => props.onChange({ seasonTo: v })} />
+                        <MonthDayField
+                            label={t("roomsPage.from")}
+                            value={r.seasonFrom}
+                            onChange={(v) => props.onChange({ seasonFrom: v })}
+                        />
+                        <MonthDayField
+                            label={t("roomsPage.to")}
+                            value={r.seasonTo}
+                            onChange={(v) => props.onChange({ seasonTo: v })}
+                        />
                     </div>
                 ) : null}
             </div>
@@ -195,46 +325,93 @@ const DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** A day of every year: a month and a day, picked (no typing, no calendar of one year). */
-function MonthDayField(props: { label: string; value: string | null; onChange: (value: string) => void }) {
+function MonthDayField(props: {
+    label: string;
+    value: string | null;
+    onChange: (value: string) => void;
+}) {
     const locale = hostUi.i18nProvider.useLocale();
     const months = useMemo(() => {
         const name = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
-        return DAYS.map((_, i) => ({ value: pad(i + 1), label: name.format(Date.UTC(2024, i, 1)) }));
+        return DAYS.map((_, i) => ({
+            value: pad(i + 1),
+            label: name.format(Date.UTC(2024, i, 1))
+        }));
     }, [locale]);
-    const [month = "06", day = "01"] = props.value && isMonthDay(props.value) ? props.value.split("-") : [];
+    const [month = "06", day = "01"] =
+        props.value && isMonthDay(props.value) ? props.value.split("-") : [];
     const lastDay = (m: string) => DAYS[Number(m) - 1] ?? 31;
     const max = lastDay(month);
-    const pick = (m: string, d: string) => props.onChange(`${m}-${pad(Math.min(Number(d), lastDay(m)))}`);
+    const pick = (m: string, d: string) =>
+        props.onChange(`${m}-${pad(Math.min(Number(d), lastDay(m)))}`);
     return (
         <fieldset className="flex min-w-0 flex-1 basis-56 flex-col gap-1 text-sm">
             <legend>{props.label}</legend>
             <div className="flex min-w-0 gap-2">
                 <div className="min-w-0 flex-1">
-                    <Select value={month} onValueChange={(m) => pick(m, day)} options={months} aria-label={props.label} />
+                    <Select
+                        value={month}
+                        onValueChange={(m) => pick(m, day)}
+                        options={months}
+                        aria-label={props.label}
+                    />
                 </div>
                 <div className="w-24 shrink-0">
-                    <Select value={day} onValueChange={(d) => pick(month, d)} options={Array.from({ length: max }, (_, i) => ({ value: pad(i + 1), label: String(i + 1) }))} aria-label={props.label} />
+                    <Select
+                        value={day}
+                        onValueChange={(d) => pick(month, d)}
+                        options={Array.from({ length: max }, (_, i) => ({
+                            value: pad(i + 1),
+                            label: String(i + 1)
+                        }))}
+                        aria-label={props.label}
+                    />
                 </div>
             </div>
         </fieldset>
     );
 }
 
-type Draft = { name: string; businessName: string; taxId: string; address: string; ticketPrefix: string; invoicePrefix: string; copyPrices: boolean };
+type Draft = {
+    name: string;
+    businessName: string;
+    taxId: string;
+    address: string;
+    ticketPrefix: string;
+    invoicePrefix: string;
+    copyPrices: boolean;
+};
 
 /**
  * The move, in two steps: which rooms and where to (a new venue's name and
  * numbering, or a venue that exists), then the review the server reads now -
  * what goes along, who goes, what stops it - and Move. Nothing changes before Move.
  */
-function MoveDialog(props: { venueId: string; venueName: string; view: RoomsSettingsView; initial: string[]; onClose: () => void; onMoved: (venue: string) => void }) {
+function MoveDialog(props: {
+    venueId: string;
+    venueName: string;
+    view: RoomsSettingsView;
+    initial: string[];
+    onClose: () => void;
+    onMoved: (venue: string) => void;
+}) {
     const t = useHospitalityT();
     const [id] = useState(() => crypto.randomUUID());
     const [roomIds, setRoomIds] = useState<string[]>(props.initial);
     const [target, setTarget] = useState<string>("new");
-    const [draft, setDraft] = useState<Draft>(() => ({ name: "", businessName: "", taxId: "", address: "", ticketPrefix: "", invoicePrefix: "", copyPrices: true }));
+    const [draft, setDraft] = useState<Draft>(() => ({
+        name: "",
+        businessName: "",
+        taxId: "",
+        address: "",
+        ticketPrefix: "",
+        invoicePrefix: "",
+        copyPrices: true
+    }));
     const [step, setStep] = useState<"where" | "review">("where");
-    const [preview, setPreview] = useState<Awaited<ReturnType<typeof acts.previewMoveRoomsAction>> | null>(null);
+    const [preview, setPreview] = useState<Awaited<
+        ReturnType<typeof acts.previewMoveRoomsAction>
+    > | null>(null);
     const [staffIds, setStaffIds] = useState<string[] | null>(null);
     const [deviceIds, setDeviceIds] = useState<string[] | null>(null);
     const [busy, setBusy] = useState(false);
@@ -242,8 +419,15 @@ function MoveDialog(props: { venueId: string; venueName: string; view: RoomsSett
     const ready = roomIds.length > 0 && (target !== "new" || venueFields.success);
     const input = (): MovePreviewInput | null => {
         if (!ready) return null;
-        const where = target === "new" ? (venueFields.success ? { kind: "new" as const, venue: venueFields.data } : null) : { kind: "existing" as const, venueId: target };
-        return where ? { venueId: props.venueId, roomIds, target: where, staffIds, deviceIds } : null;
+        const where =
+            target === "new"
+                ? venueFields.success
+                    ? { kind: "new" as const, venue: venueFields.data }
+                    : null
+                : { kind: "existing" as const, venueId: target };
+        return where
+            ? { venueId: props.venueId, roomIds, target: where, staffIds, deviceIds }
+            : null;
     };
 
     const review = (staff = staffIds, devices = deviceIds) => {
@@ -262,14 +446,21 @@ function MoveDialog(props: { venueId: string; venueName: string; view: RoomsSett
             .catch(() => setPreview({ ok: false, error: t("errors.saveFailed") }))
             .finally(() => setBusy(false));
     };
-    const toggle = (list: string[] | null, value: string, on: boolean) => (on ? [...(list ?? []), value] : (list ?? []).filter((x) => x !== value));
+    const toggle = (list: string[] | null, value: string, on: boolean) =>
+        on ? [...(list ?? []), value] : (list ?? []).filter((x) => x !== value);
 
     const move = () => {
         const body = input();
         if (!body || busy) return;
         setBusy(true);
         unwrap(() => acts.moveRoomsAction({ ...body, id }), t("errors.saveFailed"))
-            .then(() => props.onMoved(target === "new" ? draft.name.trim() : (props.view.venues.find((v) => v.id === target)?.name ?? "")))
+            .then(() =>
+                props.onMoved(
+                    target === "new"
+                        ? draft.name.trim()
+                        : (props.view.venues.find((v) => v.id === target)?.name ?? "")
+                )
+            )
             .catch((caught: Error) => setPreview({ ok: false, error: caught.message }))
             .finally(() => setBusy(false));
     };
@@ -277,11 +468,30 @@ function MoveDialog(props: { venueId: string; venueName: string; view: RoomsSett
     const p = preview?.ok ? preview.preview : null;
     const blockers = p?.plan.blockers ?? [];
     const blockText = (b: (typeof blockers)[number]) =>
-        b.kind === "liveCheck" ? t("moves.blockLiveCheck", { room: b.room, table: b.table }) : b.kind === "openTill" ? t("moves.blockOpenTill", { area: b.area }) : t("moves.blockOnClock", { name: b.name });
-    const field = (key: keyof Omit<Draft, "copyPrices">, label: string, upper = false, max = 120) => (
+        b.kind === "liveCheck"
+            ? t("moves.blockLiveCheck", { room: b.room, table: b.table })
+            : b.kind === "openTill"
+              ? t("moves.blockOpenTill", { area: b.area })
+              : t("moves.blockOnClock", { name: b.name });
+    const field = (
+        key: keyof Omit<Draft, "copyPrices">,
+        label: string,
+        upper = false,
+        max = 120
+    ) => (
         <label className="flex min-w-0 flex-1 basis-48 flex-col gap-1 text-sm">
             <span>{label}</span>
-            <Input value={draft[key]} maxLength={max} autoComplete="off" onChange={(e) => setDraft((d) => ({ ...d, [key]: upper ? e.target.value.toUpperCase() : e.target.value }))} />
+            <Input
+                value={draft[key]}
+                maxLength={max}
+                autoComplete="off"
+                onChange={(e) =>
+                    setDraft((d) => ({
+                        ...d,
+                        [key]: upper ? e.target.value.toUpperCase() : e.target.value
+                    }))
+                }
+            />
         </label>
     );
 
@@ -294,18 +504,45 @@ function MoveDialog(props: { venueId: string; venueName: string; view: RoomsSett
                 {step === "where" ? (
                     <div className="flex min-w-0 flex-col gap-4">
                         <fieldset className="flex min-w-0 flex-col gap-1">
-                            <legend className="mb-1 text-sm font-medium">{t("moves.rooms")} *</legend>
+                            <legend className="mb-1 text-sm font-medium">
+                                {t("moves.rooms")} *
+                            </legend>
                             {props.view.rooms.map((r) => (
-                                <label key={r.id} className={cn("flex min-w-0 items-center gap-3 text-sm", TOUCH_ROW)}>
-                                    <Checkbox checked={roomIds.includes(r.id)} onChange={(e) => setRoomIds((ids) => toggle(ids, r.id, e.target.checked))} />
-                                    <span className="min-w-0 truncate" title={r.name}>{r.name}</span>
-                                    <span className="shrink-0 text-muted-foreground">{t("roomsPage.tables", { count: r.tables })}</span>
+                                <label
+                                    key={r.id}
+                                    className={cn(
+                                        "flex min-w-0 items-center gap-3 text-sm",
+                                        TOUCH_ROW
+                                    )}
+                                >
+                                    <Checkbox
+                                        checked={roomIds.includes(r.id)}
+                                        onChange={(e) =>
+                                            setRoomIds((ids) => toggle(ids, r.id, e.target.checked))
+                                        }
+                                    />
+                                    <span className="min-w-0 truncate" title={r.name}>
+                                        {r.name}
+                                    </span>
+                                    <span className="shrink-0 text-muted-foreground">
+                                        {t("roomsPage.tables", { count: r.tables })}
+                                    </span>
                                 </label>
                             ))}
                         </fieldset>
                         <label className="flex min-w-0 flex-col gap-1 text-sm">
                             <span>{t("moves.where")} *</span>
-                            <Select value={target} onValueChange={setTarget} options={[{ value: "new", label: t("moves.newVenue") }, ...props.view.venues.map((v) => ({ value: v.id, label: v.name }))]} />
+                            <Select
+                                value={target}
+                                onValueChange={setTarget}
+                                options={[
+                                    { value: "new", label: t("moves.newVenue") },
+                                    ...props.view.venues.map((v) => ({
+                                        value: v.id,
+                                        label: v.name
+                                    }))
+                                ]}
+                            />
                         </label>
                         {target === "new" ? (
                             <div className="flex min-w-0 flex-col gap-3">
@@ -320,19 +557,47 @@ function MoveDialog(props: { venueId: string; venueName: string; view: RoomsSett
                                 </div>
                                 <div className="flex min-w-0 flex-wrap gap-3">
                                     {field("ticketPrefix", `${t("moves.ticketPrefix")} *`, true, 4)}
-                                    {field("invoicePrefix", `${t("moves.invoicePrefix")} *`, true, 3)}
+                                    {field(
+                                        "invoicePrefix",
+                                        `${t("moves.invoicePrefix")} *`,
+                                        true,
+                                        3
+                                    )}
                                 </div>
                                 <p className={HINT}>{t("moves.seriesHint")}</p>
-                                <label className={cn("flex min-w-0 items-center justify-between gap-3 text-sm", TOUCH_ROW)}>
+                                <label
+                                    className={cn(
+                                        "flex min-w-0 items-center justify-between gap-3 text-sm",
+                                        TOUCH_ROW
+                                    )}
+                                >
                                     <span>{t("moves.copyPrices")}</span>
-                                    <Switch checked={draft.copyPrices} onChange={(on: boolean) => setDraft((d) => ({ ...d, copyPrices: on }))} aria-label={t("moves.copyPrices")} />
+                                    <Switch
+                                        checked={draft.copyPrices}
+                                        onChange={(on: boolean) =>
+                                            setDraft((d) => ({ ...d, copyPrices: on }))
+                                        }
+                                        aria-label={t("moves.copyPrices")}
+                                    />
                                 </label>
                             </div>
                         ) : null}
-                        {preview && !preview.ok ? <p role="alert" className="text-sm text-danger">{preview.error}</p> : null}
+                        {preview && !preview.ok ? (
+                            <p role="alert" className="text-sm text-danger">
+                                {preview.error}
+                            </p>
+                        ) : null}
                         <div className="flex justify-end gap-2">
-                            <Button variant="outline" onClick={props.onClose}>{t("actions.cancel")}</Button>
-                            <Button disabled={!ready || busy} aria-disabled={!ready || busy} onClick={() => review()}>{t("moves.review")}</Button>
+                            <Button variant="outline" onClick={props.onClose}>
+                                {t("actions.cancel")}
+                            </Button>
+                            <Button
+                                disabled={!ready || busy}
+                                aria-disabled={!ready || busy}
+                                onClick={() => review()}
+                            >
+                                {t("moves.review")}
+                            </Button>
                         </div>
                     </div>
                 ) : p ? (
@@ -340,29 +605,109 @@ function MoveDialog(props: { venueId: string; venueName: string; view: RoomsSett
                         <section className="flex min-w-0 flex-col gap-1 text-sm">
                             <h3 className="font-medium">{t("moves.whatMoves")}</h3>
                             <ul className="flex min-w-0 list-disc flex-col gap-0.5 ps-5">
-                                {p.rooms.map((r) => <li key={r.id} className="min-w-0 break-words">{r.name} - {t("moves.tables", { count: r.tables })}</li>)}
-                                {p.areas.map((a) => <li key={a.id} className="min-w-0 break-words">{t("moves.areaMoves", { name: a.name })}</li>)}
-                                {p.stations.map((s) => <li key={s.id} className="min-w-0 break-words">{t("moves.stationMoves", { name: s.name })}</li>)}
-                                {p.plan.stationsStaying.map((s) => <li key={s.id} className="min-w-0 break-words text-muted-foreground">{t(s.reason === "shared" ? "moves.stationShared" : "moves.stationKeyTaken", { name: s.name })}</li>)}
-                                {p.bookings > 0 ? <li>{t("moves.bookings", { count: p.bookings })}</li> : null}
-                                {p.priceChanges > 0 ? <li>{t("moves.priceChanges", { count: p.priceChanges })}</li> : null}
+                                {p.rooms.map((r) => (
+                                    <li key={r.id} className="min-w-0 break-words">
+                                        {r.name} - {t("moves.tables", { count: r.tables })}
+                                    </li>
+                                ))}
+                                {p.areas.map((a) => (
+                                    <li key={a.id} className="min-w-0 break-words">
+                                        {t("moves.areaMoves", { name: a.name })}
+                                    </li>
+                                ))}
+                                {p.stations.map((s) => (
+                                    <li key={s.id} className="min-w-0 break-words">
+                                        {t("moves.stationMoves", { name: s.name })}
+                                    </li>
+                                ))}
+                                {p.plan.stationsStaying.map((s) => (
+                                    <li
+                                        key={s.id}
+                                        className="min-w-0 break-words text-muted-foreground"
+                                    >
+                                        {t(
+                                            s.reason === "shared"
+                                                ? "moves.stationShared"
+                                                : "moves.stationKeyTaken",
+                                            { name: s.name }
+                                        )}
+                                    </li>
+                                ))}
+                                {p.bookings > 0 ? (
+                                    <li>{t("moves.bookings", { count: p.bookings })}</li>
+                                ) : null}
+                                {p.priceChanges > 0 ? (
+                                    <li>{t("moves.priceChanges", { count: p.priceChanges })}</li>
+                                ) : null}
                             </ul>
-                            {p.plan.merge ? <p className="font-medium">{t("moves.merge")}</p> : null}
-                            <p className={HINT}>{t("moves.historyStays", { venue: props.venueName })}</p>
+                            {p.plan.merge ? (
+                                <p className="font-medium">{t("moves.merge")}</p>
+                            ) : null}
+                            <p className={HINT}>
+                                {t("moves.historyStays", { venue: props.venueName })}
+                            </p>
                         </section>
-                        <PickList title={t("moves.staff")} noneText={t("moves.noneToPick")} items={p.staff} chosen={staffIds ?? []} onChange={(next) => { setStaffIds(next); review(next, deviceIds); }} />
-                        <PickList title={t("moves.devices")} noneText={t("moves.noneToPick")} items={p.devices} chosen={deviceIds ?? []} onChange={(next) => { setDeviceIds(next); review(staffIds, next); }} />
-                        {p.seriesClash ? <p role="alert" className="text-sm text-danger">{t("moves.seriesTaken", { prefix: p.seriesClash })}</p> : null}
+                        <PickList
+                            title={t("moves.staff")}
+                            noneText={t("moves.noneToPick")}
+                            items={p.staff}
+                            chosen={staffIds ?? []}
+                            onChange={(next) => {
+                                setStaffIds(next);
+                                review(next, deviceIds);
+                            }}
+                        />
+                        <PickList
+                            title={t("moves.devices")}
+                            noneText={t("moves.noneToPick")}
+                            items={p.devices}
+                            chosen={deviceIds ?? []}
+                            onChange={(next) => {
+                                setDeviceIds(next);
+                                review(staffIds, next);
+                            }}
+                        />
+                        {p.seriesClash ? (
+                            <p role="alert" className="text-sm text-danger">
+                                {t("moves.seriesTaken", { prefix: p.seriesClash })}
+                            </p>
+                        ) : null}
                         {blockers.length > 0 ? (
-                            <div role="alert" className="flex min-w-0 flex-col gap-1 rounded-md border border-danger/40 p-3 text-sm">
+                            <div
+                                role="alert"
+                                className="flex min-w-0 flex-col gap-1 rounded-md border border-danger/40 p-3 text-sm"
+                            >
                                 <span className="font-medium">{t("moves.blocked")}</span>
-                                {blockers.map((b, i) => <span key={i} className="min-w-0 break-words">{blockText(b)}</span>)}
+                                {blockers.map((b, i) => (
+                                    <span key={i} className="min-w-0 break-words">
+                                        {blockText(b)}
+                                    </span>
+                                ))}
                             </div>
                         ) : null}
-                        {preview && !preview.ok ? <p role="alert" className="text-sm text-danger">{preview.error}</p> : null}
+                        {preview && !preview.ok ? (
+                            <p role="alert" className="text-sm text-danger">
+                                {preview.error}
+                            </p>
+                        ) : null}
                         <div className="flex justify-end gap-2">
-                            <Button variant="outline" onClick={() => { setStep("where"); setStaffIds(null); setDeviceIds(null); }}>{t("moves.back")}</Button>
-                            <Button disabled={busy || blockers.length > 0 || p.seriesClash !== null} aria-disabled={busy || blockers.length > 0 || p.seriesClash !== null} onClick={move}>
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    setStep("where");
+                                    setStaffIds(null);
+                                    setDeviceIds(null);
+                                }}
+                            >
+                                {t("moves.back")}
+                            </Button>
+                            <Button
+                                disabled={busy || blockers.length > 0 || p.seriesClash !== null}
+                                aria-disabled={
+                                    busy || blockers.length > 0 || p.seriesClash !== null
+                                }
+                                onClick={move}
+                            >
                                 {t("moves.confirm")}
                             </Button>
                         </div>

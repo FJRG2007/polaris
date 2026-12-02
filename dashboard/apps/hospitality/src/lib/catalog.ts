@@ -16,19 +16,37 @@ import { changedPrice } from "../model/pricing";
 import { readLimits, type DiscountLimits } from "../model/discount-limits";
 import { readStaffMode, type StaffMode } from "../model/staff-mode";
 import { audit, type Actor } from "./audit";
-import { effectiveRate, presetFor, readRates, type TaxClass, type TaxRates } from "../model/tax-presets";
+import {
+    effectiveRate,
+    presetFor,
+    readRates,
+    type TaxClass,
+    type TaxRates
+} from "../model/tax-presets";
 import * as events from "./events";
 import { publishHospitalityChange } from "./live";
 import type { Allergen } from "../model/allergens";
 import { readSchedule, type Schedule } from "../model/availability";
-import { mergeTranslations, readTranslations, type MenuTranslations } from "../model/menu-translations";
+import {
+    mergeTranslations,
+    readTranslations,
+    type MenuTranslations
+} from "../model/menu-translations";
 import { dishesOffered, readSetMenu, setMenusOffering, type SetMenu } from "../model/set-menus";
 import { findDuplicates } from "../model/duplicates";
 import { readCatalogCsv, writeCatalogCsv, type CsvProduct } from "../model/catalog-csv";
 import { readTenders, readTipPercents, type Tender } from "../model/tenders";
 import { readTipPool, type TipPool } from "../model/tip-pool";
 import { applyBulkChange, planUndo, type PriceStep } from "../model/bulk-price";
-import { categoryKey, groupsOf, planImport, repeatedCodes, type ImportReport, type ImportRow, type ReviewChoice } from "../model/catalog-import";
+import {
+    categoryKey,
+    groupsOf,
+    planImport,
+    repeatedCodes,
+    type ImportReport,
+    type ImportRow,
+    type ReviewChoice
+} from "../model/catalog-import";
 import {
     modifierGroupSchema,
     type BulkPriceApplyInput,
@@ -148,11 +166,17 @@ async function salesOf(venueId: string): Promise<Map<string, number>> {
             productId: { not: null },
             status: { not: "void" },
             // Bounded through the order: paid at this venue within the window.
-            order: { venueId, status: "paid", closedAt: { gte: new Date(Date.now() - SALES_WINDOW_MS) } }
+            order: {
+                venueId,
+                status: "paid",
+                closedAt: { gte: new Date(Date.now() - SALES_WINDOW_MS) }
+            }
         },
         _sum: { quantity: true }
     });
-    return new Map(rows.flatMap((r) => (r.productId ? [[r.productId, r._sum.quantity ?? 0] as const] : [])));
+    return new Map(
+        rows.flatMap((r) => (r.productId ? [[r.productId, r._sum.quantity ?? 0] as const] : []))
+    );
 }
 
 export interface MenuView {
@@ -206,15 +230,41 @@ const VENUE_SELECT = {
  * first. One indexed row, for screens that need the venue and not its menu.
  */
 export async function resolveVenue(venueId: string | null): Promise<VenueMoney | null> {
-    const select = { id: true, currency: true, cashRoundingCents: true, country: true, tenders: true, tipsEnabled: true, tipPercents: true } as const;
-    const own = venueId ? await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select }) : null;
-    const row = own ?? (await prisma.hospitalityVenue.findFirst({ select, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }));
-    return row ? { ...row, tenders: readTenders(row.tenders), tipsEnabled: row.tipsEnabled === true, tipPercents: readTipPercents(row.tipPercents) } : null;
+    const select = {
+        id: true,
+        currency: true,
+        cashRoundingCents: true,
+        country: true,
+        tenders: true,
+        tipsEnabled: true,
+        tipPercents: true
+    } as const;
+    const own = venueId
+        ? await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select })
+        : null;
+    const row =
+        own ??
+        (await prisma.hospitalityVenue.findFirst({
+            select,
+            orderBy: [{ position: "asc" }, { createdAt: "asc" }]
+        }));
+    return row
+        ? {
+              ...row,
+              tenders: readTenders(row.tenders),
+              tipsEnabled: row.tipsEnabled === true,
+              tipPercents: readTipPercents(row.tipPercents)
+          }
+        : null;
 }
 
 /** A venue's own prices and its best sellers: what the menu needs beyond the shared catalog. */
 function venueExtras(venueId: string) {
-    return Promise.all([prisma.hospitalityPriceOverride.findMany({ where: { venueId } }), salesOf(venueId), loadStations(prisma, venueId)]);
+    return Promise.all([
+        prisma.hospitalityPriceOverride.findMany({ where: { venueId } }),
+        salesOf(venueId),
+        loadStations(prisma, venueId)
+    ]);
 }
 
 const PRODUCT_SELECT = {
@@ -247,9 +297,21 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
     // Read only if the venue turns out to exist; never left to reject unobserved.
     early?.catch(() => undefined);
     const [rows, categories, products] = await Promise.all([
-        prisma.hospitalityVenue.findMany({ select: VENUE_SELECT, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 200 }),
+        prisma.hospitalityVenue.findMany({
+            select: VENUE_SELECT,
+            orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+            take: 200
+        }),
         prisma.hospitalityCategory.findMany({
-            select: { id: true, name: true, color: true, station: true, imageUrl: true, translations: true, handOrdered: true },
+            select: {
+                id: true,
+                name: true,
+                color: true,
+                station: true,
+                imageUrl: true,
+                translations: true,
+                handOrdered: true
+            },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 500
         }),
@@ -280,8 +342,19 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
     return {
         venues,
         venueId: venue?.id ?? null,
-        ...(t ? { stations: stations.map((s) => ({ key: s.key, kind: s.kind, label: stationLabel(s.key, stations, (kind) => t(`stations.${kind}`)) })) } : {}),
-        categories: categories.map((c) => ({ ...c, translations: readTranslations(c.translations) })),
+        ...(t
+            ? {
+                  stations: stations.map((s) => ({
+                      key: s.key,
+                      kind: s.kind,
+                      label: stationLabel(s.key, stations, (kind) => t(`stations.${kind}`))
+                  }))
+              }
+            : {}),
+        categories: categories.map((c) => ({
+            ...c,
+            translations: readTranslations(c.translations)
+        })),
         products: products.map((p) => {
             const own = byProduct.get(p.id);
             return {
@@ -310,7 +383,13 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
     };
 }
 
-const TAX_FIELDS = { currency: true, country: true, taxRates: true, pricesIncludeTax: true, cashRoundingCents: true } as const;
+const TAX_FIELDS = {
+    currency: true,
+    country: true,
+    taxRates: true,
+    pricesIncludeTax: true,
+    cashRoundingCents: true
+} as const;
 
 /**
  * Saves a venue. A new venue with a country and no rates of its own starts
@@ -320,30 +399,67 @@ const TAX_FIELDS = { currency: true, country: true, taxRates: true, pricesInclud
 export async function saveVenue(input: VenueInput, actor: Actor): Promise<string> {
     const { id, taxRates, discountLimits, tenders, tipPool, ...rest } = input;
     // The full invoices are a series of their own: never sharing the tickets' prefix.
-    if (input.invoicePrefix && (input.invoicePrefix === input.ticketPrefix || `${input.invoicePrefix}R` === input.ticketPrefix)) throw new HospitalityRefusal("invoice.samePrefix");
+    if (
+        input.invoicePrefix &&
+        (input.invoicePrefix === input.ticketPrefix ||
+            `${input.invoicePrefix}R` === input.ticketPrefix)
+    )
+        throw new HospitalityRefusal("invoice.samePrefix");
     const preset = !id && input.country ? presetFor(input.country) : null;
     const data = {
         ...rest,
         ...(preset
-            ? { pricesIncludeTax: input.pricesIncludeTax ?? preset.pricesIncludeTax, cashRoundingCents: input.cashRoundingCents ?? preset.cashRoundingCents }
+            ? {
+                  pricesIncludeTax: input.pricesIncludeTax ?? preset.pricesIncludeTax,
+                  cashRoundingCents: input.cashRoundingCents ?? preset.cashRoundingCents
+              }
             : {}),
-        ...(discountLimits !== undefined ? { discountLimits: { ...discountLimits } as Prisma.InputJsonValue } : {}),
-        ...(tipPool !== undefined ? { tipPool: readTipPool(tipPool) as unknown as Prisma.InputJsonValue } : {}),
-        ...(taxRates !== undefined ? { taxRates: taxRates as Prisma.InputJsonValue } : preset ? { taxRates: preset.rates as Prisma.InputJsonValue } : {})
+        ...(discountLimits !== undefined
+            ? { discountLimits: { ...discountLimits } as Prisma.InputJsonValue }
+            : {}),
+        ...(tipPool !== undefined
+            ? { tipPool: readTipPool(tipPool) as unknown as Prisma.InputJsonValue }
+            : {}),
+        ...(taxRates !== undefined
+            ? { taxRates: taxRates as Prisma.InputJsonValue }
+            : preset
+              ? { taxRates: preset.rates as Prisma.InputJsonValue }
+              : {})
     };
     const saved = await prisma.$transaction(async (tx) => {
-        const before = id ? await tx.hospitalityVenue.findUnique({ where: { id }, select: TAX_FIELDS }) : null;
-        const seriesBefore = id ? await tx.hospitalityVenue.findUnique({ where: { id }, select: SERIES_FIELDS }) : null;
+        const before = id
+            ? await tx.hospitalityVenue.findUnique({ where: { id }, select: TAX_FIELDS })
+            : null;
+        const seriesBefore = id
+            ? await tx.hospitalityVenue.findUnique({ where: { id }, select: SERIES_FIELDS })
+            : null;
         // A tender is never deleted: one left out of the list is kept archived, so old payments still name it.
         const kept = tenders === undefined ? undefined : await keepTenders(tx, id, tenders);
-        const full = kept === undefined ? data : { ...data, tenders: kept as unknown as Prisma.InputJsonValue };
+        const full =
+            kept === undefined
+                ? data
+                : { ...data, tenders: kept as unknown as Prisma.InputJsonValue };
         const row = id
-            ? await tx.hospitalityVenue.update({ where: { id }, data: full, select: { id: true, ...TAX_FIELDS } })
+            ? await tx.hospitalityVenue.update({
+                  where: { id },
+                  data: full,
+                  select: { id: true, ...TAX_FIELDS }
+              })
             : await tx.hospitalityVenue.create({ data: full, select: { id: true, ...TAX_FIELDS } });
         await keepSeriesApart(tx, row.id, seriesBefore);
-        const after = { currency: row.currency, country: row.country, taxRates: row.taxRates, pricesIncludeTax: row.pricesIncludeTax, cashRoundingCents: row.cashRoundingCents };
+        const after = {
+            currency: row.currency,
+            country: row.country,
+            taxRates: row.taxRates,
+            pricesIncludeTax: row.pricesIncludeTax,
+            cashRoundingCents: row.cashRoundingCents
+        };
         if (JSON.stringify(before) !== JSON.stringify(after)) {
-            await audit(tx, actor, { venueId: row.id, kind: "venue.tax", payload: { before, after } });
+            await audit(tx, actor, {
+                venueId: row.id,
+                kind: "venue.tax",
+                payload: { before, after }
+            });
         }
         return row;
     });
@@ -359,26 +475,57 @@ const SERIES_FIELDS = { taxId: true, ticketPrefix: true, invoicePrefix: true } a
  * Only a save that changes the tax id or a prefix is checked, so a pair that
  * shared a series before this rule can still save their other settings.
  */
-async function keepSeriesApart(tx: Prisma.TransactionClient, id: string, before: { taxId: string; ticketPrefix: string; invoicePrefix: string } | null): Promise<void> {
-    const now = await tx.hospitalityVenue.findUniqueOrThrow({ where: { id }, select: SERIES_FIELDS });
-    if (before && before.taxId === now.taxId && before.ticketPrefix === now.ticketPrefix && before.invoicePrefix === now.invoicePrefix) return;
+async function keepSeriesApart(
+    tx: Prisma.TransactionClient,
+    id: string,
+    before: { taxId: string; ticketPrefix: string; invoicePrefix: string } | null
+): Promise<void> {
+    const now = await tx.hospitalityVenue.findUniqueOrThrow({
+        where: { id },
+        select: SERIES_FIELDS
+    });
+    if (
+        before &&
+        before.taxId === now.taxId &&
+        before.ticketPrefix === now.ticketPrefix &&
+        before.invoicePrefix === now.invoicePrefix
+    )
+        return;
     if (now.taxId.trim() === "") return;
-    const others = await tx.hospitalityVenue.findMany({ where: { id: { not: id }, taxId: { not: "" } }, select: { id: true, ...SERIES_FIELDS }, take: 5000 });
+    const others = await tx.hospitalityVenue.findMany({
+        where: { id: { not: id }, taxId: { not: "" } },
+        select: { id: true, ...SERIES_FIELDS },
+        take: 5000
+    });
     const taken = seriesClash({ id, ...now }, others);
     if (taken) throw new HospitalityRefusal("moves.seriesTaken", { prefix: taken });
 }
 
-async function keepTenders(tx: Prisma.TransactionClient, venueId: string | null, next: readonly Tender[]): Promise<Tender[]> {
+async function keepTenders(
+    tx: Prisma.TransactionClient,
+    venueId: string | null,
+    next: readonly Tender[]
+): Promise<Tender[]> {
     if (!venueId) return [...next];
-    const row = await tx.hospitalityVenue.findUnique({ where: { id: venueId }, select: { tenders: true } });
+    const row = await tx.hospitalityVenue.findUnique({
+        where: { id: venueId },
+        select: { tenders: true }
+    });
     const ids = new Set(next.map((x) => x.id));
-    const gone = readTenders(row?.tenders).filter((x) => !ids.has(x.id)).map((x) => ({ ...x, archived: true }));
+    const gone = readTenders(row?.tenders)
+        .filter((x) => !ids.has(x.id))
+        .map((x) => ({ ...x, archived: true }));
     return [...next, ...gone];
 }
 
 export async function saveCategory(input: CategoryInput, actorId: string): Promise<string> {
     const { id, translations, ...rest } = input;
-    const data = { ...rest, ...(translations !== undefined ? { translations: translations as Prisma.InputJsonValue } : {}) };
+    const data = {
+        ...rest,
+        ...(translations !== undefined
+            ? { translations: translations as Prisma.InputJsonValue }
+            : {})
+    };
     const saved = id
         ? await prisma.hospitalityCategory.update({ where: { id }, data, select: { id: true } })
         : await prisma.hospitalityCategory.create({
@@ -394,8 +541,16 @@ export async function saveCategory(input: CategoryInput, actorId: string): Promi
  * person chose to delete them with it (`withProducts`, the screen names how
  * many); either way a dish a set menu elsewhere still offers is refused by name.
  */
-export async function deleteCategory(id: string, actorId: string, withProducts = false): Promise<void> {
-    const held = await prisma.hospitalityProduct.findMany({ where: { categoryId: id }, select: { id: true }, take: 5000 });
+export async function deleteCategory(
+    id: string,
+    actorId: string,
+    withProducts = false
+): Promise<void> {
+    const held = await prisma.hospitalityProduct.findMany({
+        where: { categoryId: id },
+        select: { id: true },
+        take: 5000
+    });
     if (held.length > 0 && !withProducts) throw new HospitalityRefusal("menu.categoryNotEmpty");
     if (held.length > 0) await refuseOfferedDishes(new Set(held.map((p) => p.id)));
     await prisma.$transaction([
@@ -407,7 +562,11 @@ export async function deleteCategory(id: string, actorId: string, withProducts =
 
 /** A dish a set menu still offers stays: the set menu would offer a dish that is gone. */
 async function refuseOfferedDishes(gone: ReadonlySet<string>): Promise<void> {
-    const sets = await prisma.hospitalityProduct.findMany({ where: { setMenu: { not: Prisma.DbNull } }, select: { id: true, name: true, setMenu: true }, take: 2000 });
+    const sets = await prisma.hospitalityProduct.findMany({
+        where: { setMenu: { not: Prisma.DbNull } },
+        select: { id: true, name: true, setMenu: true },
+        take: 2000
+    });
     const offering = setMenusOffering(gone, sets);
     if (offering.length > 0) throw new HospitalityRefusal("menu.inSetMenu", { name: offering[0]! });
 }
@@ -417,38 +576,67 @@ async function refuseOfferedDishes(gone: ReadonlySet<string>): Promise<void> {
  * the screen warns from the menu it holds, and this asks the database again,
  * so a second device or an old screen cannot add the same product twice.
  */
-export async function saveProduct(input: ProductInput & { confirmDuplicate?: boolean }, actorId: string): Promise<string> {
+export async function saveProduct(
+    input: ProductInput & { confirmDuplicate?: boolean },
+    actorId: string
+): Promise<string> {
     const { id, modifiers, confirmDuplicate, translations, setMenu, openPrice, ...rest } = input;
     // A set menu offers dishes of this menu, never another set menu nor itself; its own options are its courses.
     if (setMenu) {
         const ids = [...new Set(setMenu.courses.flatMap((c) => c.options.map((o) => o.productId)))];
-        const dishes = await prisma.hospitalityProduct.findMany({ where: { id: { in: ids } }, select: { id: true, setMenu: true } });
-        if (!dishesOffered(setMenu, dishes, id)) throw new HospitalityRefusal("setMenu.refused.dishes");
+        const dishes = await prisma.hospitalityProduct.findMany({
+            where: { id: { in: ids } },
+            select: { id: true, setMenu: true }
+        });
+        if (!dishesOffered(setMenu, dishes, id))
+            throw new HospitalityRefusal("setMenu.refused.dishes");
     }
     if (!confirmDuplicate) {
         const near = await prisma.hospitalityProduct.findMany({
             where: {
-                OR: [{ categoryId: rest.categoryId }, ...(rest.sku ? [{ sku: { equals: rest.sku, mode: "insensitive" as const } }] : [])],
+                OR: [
+                    { categoryId: rest.categoryId },
+                    ...(rest.sku
+                        ? [{ sku: { equals: rest.sku, mode: "insensitive" as const } }]
+                        : [])
+                ],
                 ...(id ? { NOT: { id } } : {})
             },
             select: { id: true, categoryId: true, name: true, sku: true },
             take: 2000
         });
-        if (findDuplicates({ id, categoryId: rest.categoryId, name: rest.name, sku: rest.sku }, near).length > 0) {
+        if (
+            findDuplicates(
+                { id, categoryId: rest.categoryId, name: rest.name, sku: rest.sku },
+                near
+            ).length > 0
+        ) {
             throw new HospitalityRefusal("menu.duplicate");
         }
     }
     const data = {
         ...rest,
         modifiers: (setMenu ? [] : modifiers) as unknown as Prisma.InputJsonValue,
-        ...(translations !== undefined ? { translations: translations as Prisma.InputJsonValue } : {}),
-        ...(setMenu === undefined ? {} : { setMenu: setMenu === null ? Prisma.DbNull : (setMenu as unknown as Prisma.InputJsonValue) }),
+        ...(translations !== undefined
+            ? { translations: translations as Prisma.InputJsonValue }
+            : {}),
+        ...(setMenu === undefined
+            ? {}
+            : {
+                  setMenu:
+                      setMenu === null
+                          ? Prisma.DbNull
+                          : (setMenu as unknown as Prisma.InputJsonValue)
+              }),
         // A set menu has its own price; only an ordinary product is priced at the till.
         ...(setMenu ? { openPrice: false } : openPrice === undefined ? {} : { openPrice })
     };
     const saved = id
         ? await prisma.hospitalityProduct.update({ where: { id }, data, select: { id: true } })
-        : await prisma.hospitalityProduct.create({ data: { ...data, position: Date.now() }, select: { id: true } });
+        : await prisma.hospitalityProduct.create({
+              data: { ...data, position: Date.now() },
+              select: { id: true }
+          });
     publishHospitalityChange({ venueId: null, actorId, topic: "menu" });
     return saved.id;
 }
@@ -467,8 +655,20 @@ export async function duplicateProduct(id: string, name: string, actorId: string
         orderBy: { position: "asc" },
         select: { position: true }
     });
-    const { id: _id, createdAt: _created, updatedAt: _updated, sku: _sku, position, schedule, translations, setMenu, modifiers, ...copied } = source;
-    const json = (value: Prisma.JsonValue | null) => (value === null ? Prisma.DbNull : (value as Prisma.InputJsonValue));
+    const {
+        id: _id,
+        createdAt: _created,
+        updatedAt: _updated,
+        sku: _sku,
+        position,
+        schedule,
+        translations,
+        setMenu,
+        modifiers,
+        ...copied
+    } = source;
+    const json = (value: Prisma.JsonValue | null) =>
+        value === null ? Prisma.DbNull : (value as Prisma.InputJsonValue);
     const made = await prisma.hospitalityProduct.create({
         data: {
             ...copied,
@@ -500,7 +700,12 @@ export async function orderCategories(ids: readonly string[], actorId: string): 
  * order screen keeps that order. Only products of that category move; one not
  * named (added on another device meanwhile) keeps its place after them.
  */
-export async function orderProducts(categoryId: string, ids: readonly string[], handOrdered: boolean, actorId: string): Promise<void> {
+export async function orderProducts(
+    categoryId: string,
+    ids: readonly string[],
+    handOrdered: boolean,
+    actorId: string
+): Promise<void> {
     await prisma.$transaction([
         prisma.$executeRaw`
             UPDATE "HospitalityProduct" AS p SET "position" = v.pos
@@ -523,7 +728,12 @@ export async function deleteProduct(id: string, actorId: string): Promise<void> 
 }
 
 /** On or off ("86", sold out) for one venue, or for the whole menu when `venueId` is null. */
-export async function setAvailability(productId: string, venueId: string | null, available: boolean, actorId: string) {
+export async function setAvailability(
+    productId: string,
+    venueId: string | null,
+    available: boolean,
+    actorId: string
+) {
     if (venueId) {
         await prisma.hospitalityPriceOverride.upsert({
             where: { venueId_productId: { venueId, productId } },
@@ -548,10 +758,17 @@ export async function bulkPrice(input: BulkPriceInput, actor: Actor): Promise<nu
     if (seen.length === 0) return 0;
     const percent = input.kind === "percent";
     const rule = input.roundTo === 5 ? "step5" : input.roundTo === 10 ? "step10" : "none";
-    return (await applyBulkPrice({ kind: input.kind, value: input.value, rule: percent ? rule : "none", seen }, actor)).changed;
+    return (
+        await applyBulkPrice(
+            { kind: input.kind, value: input.value, rule: percent ? rule : "none", seen },
+            actor
+        )
+    ).changed;
 }
 
-const priceSteps = z.array(z.object({ id: z.string(), from: z.number().int(), to: z.number().int() }));
+const priceSteps = z.array(
+    z.object({ id: z.string(), from: z.number().int(), to: z.number().int() })
+);
 
 /**
  * A bulk price change exactly as the person previewed it, in one transaction:
@@ -560,7 +777,10 @@ const priceSteps = z.array(z.object({ id: z.string(), from: z.number().int(), to
  * written to the menu's trail with every old and new price, which is what Undo
  * reads.
  */
-export async function applyBulkPrice(input: BulkPriceApplyInput, actor: Actor): Promise<{ changed: number; changeId: string | null; }> {
+export async function applyBulkPrice(
+    input: BulkPriceApplyInput,
+    actor: Actor
+): Promise<{ changed: number; changeId: string | null }> {
     const change = { kind: input.kind, value: input.value, rule: input.rule };
     const steps: PriceStep[] = input.seen
         .map((s) => ({ id: s.id, from: s.price, to: applyBulkChange(s.price, change) }))
@@ -569,7 +789,10 @@ export async function applyBulkPrice(input: BulkPriceApplyInput, actor: Actor): 
     const changeId = await prisma.$transaction(
         async (tx) => {
             for (const step of steps) {
-                const done = await tx.hospitalityProduct.updateMany({ where: { id: step.id, price: step.from }, data: { price: step.to } });
+                const done = await tx.hospitalityProduct.updateMany({
+                    where: { id: step.id, price: step.from },
+                    data: { price: step.to }
+                });
                 if (done.count !== 1) throw new HospitalityRefusal("prices.moved");
             }
             const row = await tx.hospitalityCatalogChange.create({
@@ -605,9 +828,18 @@ export async function lastPriceChange(): Promise<PriceChangeView | null> {
         select: { id: true, at: true, actorName: true, payload: true }
     });
     if (!last) return null;
-    const undo = await prisma.hospitalityCatalogChange.findUnique({ where: { revertsId: last.id }, select: { id: true } });
-    const steps = priceSteps.safeParse((last.payload as { steps?: unknown; } | null)?.steps ?? []);
-    return { id: last.id, at: last.at.toISOString(), actorName: last.actorName, count: steps.success ? steps.data.length : 0, undone: undo !== null };
+    const undo = await prisma.hospitalityCatalogChange.findUnique({
+        where: { revertsId: last.id },
+        select: { id: true }
+    });
+    const steps = priceSteps.safeParse((last.payload as { steps?: unknown } | null)?.steps ?? []);
+    return {
+        id: last.id,
+        at: last.at.toISOString(),
+        actorName: last.actorName,
+        count: steps.success ? steps.data.length : 0,
+        undone: undo !== null
+    };
 }
 
 /**
@@ -615,45 +847,76 @@ export async function lastPriceChange(): Promise<PriceChangeView | null> {
  * its new price and is counted as kept; the undo is a record of its own,
  * unique per change, so two people pressing Undo together revert it once.
  */
-export async function undoPriceChange(changeId: string, actor: Actor): Promise<{ reverted: number; kept: number; }> {
-    const result = await prisma.$transaction(
-        async (tx) => {
-            const change = await tx.hospitalityCatalogChange.findUnique({ where: { id: changeId }, select: { kind: true, payload: true } });
-            if (!change || change.kind !== "prices") throw new HospitalityRefusal("prices.undoGone");
-            if (await tx.hospitalityCatalogChange.findUnique({ where: { revertsId: changeId }, select: { id: true } })) {
-                throw new HospitalityRefusal("prices.undoDone");
-            }
-            const parsed = priceSteps.safeParse((change.payload as { steps?: unknown; } | null)?.steps ?? []);
-            if (!parsed.success) throw new HospitalityRefusal("prices.undoGone");
-            const now = await tx.hospitalityProduct.findMany({ where: { id: { in: parsed.data.map((s) => s.id) } }, select: { id: true, price: true } });
-            const plan = planUndo(parsed.data, new Map(now.map((p) => [p.id, p.price])));
-            for (const step of plan.revert) {
-                await tx.hospitalityProduct.updateMany({ where: { id: step.id, price: step.from }, data: { price: step.to } });
-            }
-            await tx.hospitalityCatalogChange.create({
-                data: {
-                    kind: "prices.undo",
-                    revertsId: changeId,
-                    actorId: actor.device ? null : actor.id,
-                    actorName: actor.name,
-                    payload: { steps: plan.revert, kept: plan.kept } as unknown as Prisma.InputJsonValue
+export async function undoPriceChange(
+    changeId: string,
+    actor: Actor
+): Promise<{ reverted: number; kept: number }> {
+    const result = await prisma
+        .$transaction(
+            async (tx) => {
+                const change = await tx.hospitalityCatalogChange.findUnique({
+                    where: { id: changeId },
+                    select: { kind: true, payload: true }
+                });
+                if (!change || change.kind !== "prices")
+                    throw new HospitalityRefusal("prices.undoGone");
+                if (
+                    await tx.hospitalityCatalogChange.findUnique({
+                        where: { revertsId: changeId },
+                        select: { id: true }
+                    })
+                ) {
+                    throw new HospitalityRefusal("prices.undoDone");
                 }
-            });
-            return { reverted: plan.revert.length, kept: plan.kept.length };
-        },
-        { timeout: 60_000 }
-    ).catch((caught: unknown) => {
-        // Two undos at once: the second one's record collides on revertsId.
-        if (caught instanceof Prisma.PrismaClientKnownRequestError && caught.code === "P2002") throw new HospitalityRefusal("prices.undoDone");
-        throw caught;
-    });
+                const parsed = priceSteps.safeParse(
+                    (change.payload as { steps?: unknown } | null)?.steps ?? []
+                );
+                if (!parsed.success) throw new HospitalityRefusal("prices.undoGone");
+                const now = await tx.hospitalityProduct.findMany({
+                    where: { id: { in: parsed.data.map((s) => s.id) } },
+                    select: { id: true, price: true }
+                });
+                const plan = planUndo(parsed.data, new Map(now.map((p) => [p.id, p.price])));
+                for (const step of plan.revert) {
+                    await tx.hospitalityProduct.updateMany({
+                        where: { id: step.id, price: step.from },
+                        data: { price: step.to }
+                    });
+                }
+                await tx.hospitalityCatalogChange.create({
+                    data: {
+                        kind: "prices.undo",
+                        revertsId: changeId,
+                        actorId: actor.device ? null : actor.id,
+                        actorName: actor.name,
+                        payload: {
+                            steps: plan.revert,
+                            kept: plan.kept
+                        } as unknown as Prisma.InputJsonValue
+                    }
+                });
+                return { reverted: plan.revert.length, kept: plan.kept.length };
+            },
+            { timeout: 60_000 }
+        )
+        .catch((caught: unknown) => {
+            // Two undos at once: the second one's record collides on revertsId.
+            if (caught instanceof Prisma.PrismaClientKnownRequestError && caught.code === "P2002")
+                throw new HospitalityRefusal("prices.undoDone");
+            throw caught;
+        });
     publishHospitalityChange({ venueId: null, actorId: actor.id, topic: "menu" });
     return result;
 }
 
 /** The column match kept for spreadsheets with these headers, or null. */
-export async function readImportMapping(key: string): Promise<Record<string, number | null> | null> {
-    const row = await prisma.hospitalityImportMapping.findUnique({ where: { key }, select: { columns: true } });
+export async function readImportMapping(
+    key: string
+): Promise<Record<string, number | null> | null> {
+    const row = await prisma.hospitalityImportMapping.findUnique({
+        where: { key },
+        select: { columns: true }
+    });
     const parsed = z.record(z.string(), z.number().int().nullable()).safeParse(row?.columns);
     return parsed.success ? parsed.data : null;
 }
@@ -672,13 +935,18 @@ export async function readImportMapping(key: string): Promise<Record<string, num
 export async function applyImport(
     input: Pick<ImportApplyInput, "source" | "rows" | "choices" | "mapping">,
     actor: Actor,
-    options: { keepUnreviewed?: boolean; } = {}
+    options: { keepUnreviewed?: boolean } = {}
 ): Promise<ImportReport> {
     const choices = new Map<number, ReviewChoice>(input.choices.map((c) => [c.row, c.choice]));
     const report = await prisma.$transaction(
         async (tx) => {
-            const categories = await tx.hospitalityCategory.findMany({ select: { id: true, name: true }, take: 500 });
-            const products = (await tx.hospitalityProduct.findMany({ select: PRODUCT_SELECT, take: 5000 })).map((p) => ({
+            const categories = await tx.hospitalityCategory.findMany({
+                select: { id: true, name: true },
+                take: 500
+            });
+            const products = (
+                await tx.hospitalityProduct.findMany({ select: PRODUCT_SELECT, take: 5000 })
+            ).map((p) => ({
                 ...p,
                 modifiers: readModifiers(p.modifiers),
                 translations: readTranslations(p.translations)
@@ -692,14 +960,24 @@ export async function applyImport(
                 const made = madeCategories.get(key);
                 if (made) return made;
                 const created = await tx.hospitalityCategory.create({
-                    data: { name: row.category, position: Date.now() + madeCategories.size, station: row.station ?? "kitchen" },
+                    data: {
+                        name: row.category,
+                        position: Date.now() + madeCategories.size,
+                        station: row.station ?? "kitchen"
+                    },
                     select: { id: true }
                 });
                 madeCategories.set(key, created.id);
                 return created.id;
             };
             const byId = new Set(products.map((p) => p.id));
-            const out = { created: 0, updated: 0, unchanged: 0, categories: 0, skipped: [] as ImportReport["skipped"] };
+            const out = {
+                created: 0,
+                updated: 0,
+                unchanged: 0,
+                categories: 0,
+                skipped: [] as ImportReport["skipped"]
+            };
             for (const planned of plan) {
                 const row = planned.row;
                 if (repeated.has(row.row)) {
@@ -712,7 +990,9 @@ export async function applyImport(
                 }
                 let target: string | null = planned.target?.id ?? null;
                 if (planned.status === "review") {
-                    const choice = choices.get(row.row) ?? (options.keepUnreviewed ? { action: "keep" as const } : undefined);
+                    const choice =
+                        choices.get(row.row) ??
+                        (options.keepUnreviewed ? { action: "keep" as const } : undefined);
                     if (!choice || choice.action === "skip") {
                         out.skipped.push({ row: row.row, reason: "review" });
                         continue;
@@ -737,17 +1017,31 @@ export async function applyImport(
                     station: row.station,
                     imageUrl: row.imageUrl,
                     available: row.available,
-                    ...(row.options.length > 0 ? { modifiers: groupsOf(row.options) as unknown as Prisma.InputJsonValue } : {}),
+                    ...(row.options.length > 0
+                        ? { modifiers: groupsOf(row.options) as unknown as Prisma.InputJsonValue }
+                        : {}),
                     // Only the languages the file has: the others a product already reads in are kept.
                     ...(row.translations
-                        ? { translations: mergeTranslations(target ? translationsOf.get(target) : undefined, row.translations) as Prisma.InputJsonValue }
+                        ? {
+                              translations: mergeTranslations(
+                                  target ? translationsOf.get(target) : undefined,
+                                  row.translations
+                              ) as Prisma.InputJsonValue
+                          }
                         : {})
                 };
                 if (target) {
-                    await tx.hospitalityProduct.update({ where: { id: target }, data, select: { id: true } });
+                    await tx.hospitalityProduct.update({
+                        where: { id: target },
+                        data,
+                        select: { id: true }
+                    });
                     out.updated += 1;
                 } else {
-                    await tx.hospitalityProduct.create({ data: { ...data, position: Date.now() + out.created }, select: { id: true } });
+                    await tx.hospitalityProduct.create({
+                        data: { ...data, position: Date.now() + out.created },
+                        select: { id: true }
+                    });
                     out.created += 1;
                 }
             }
@@ -757,12 +1051,20 @@ export async function applyImport(
                     kind: "import",
                     actorId: actor.device ? null : actor.id,
                     actorName: actor.name,
-                    payload: { source: input.source, rows: input.rows.length, ...out } as unknown as Prisma.InputJsonValue
+                    payload: {
+                        source: input.source,
+                        rows: input.rows.length,
+                        ...out
+                    } as unknown as Prisma.InputJsonValue
                 }
             });
             if (input.mapping) {
                 const columns = input.mapping.columns as Prisma.InputJsonValue;
-                await tx.hospitalityImportMapping.upsert({ where: { key: input.mapping.key }, create: { key: input.mapping.key, columns }, update: { columns } });
+                await tx.hospitalityImportMapping.upsert({
+                    where: { key: input.mapping.key },
+                    create: { key: input.mapping.key, columns },
+                    update: { columns }
+                });
             }
             return out;
         },
@@ -781,9 +1083,15 @@ export async function importCatalog(csv: string, actor: Actor) {
     const read = readCatalogCsv(csv);
     const rows: ImportRow[] = read.products.map((p, i) => ({ ...p, row: i + 2, options: [] }));
     const report = rows.length
-        ? await applyImport({ source: "generic", rows, choices: [], mapping: null }, actor, { keepUnreviewed: true })
+        ? await applyImport({ source: "generic", rows, choices: [], mapping: null }, actor, {
+              keepUnreviewed: true
+          })
         : { created: 0, updated: 0, unchanged: 0, categories: 0, skipped: [] };
-    return { created: report.created, updated: report.updated, skipped: [...read.skipped, ...report.skipped] };
+    return {
+        created: report.created,
+        updated: report.updated,
+        skipped: [...read.skipped, ...report.skipped]
+    };
 }
 
 export async function exportCatalog(): Promise<string> {
@@ -810,23 +1118,42 @@ export async function exportCatalog(): Promise<string> {
  * restaurant can take an order in the first minute and edit from there. Does
  * nothing when a venue already exists.
  */
-export async function seedSample(words: { venue: string; room: string; sample: string }, country: string, actor: Actor, empty = false) {
+export async function seedSample(
+    words: { venue: string; room: string; sample: string },
+    country: string,
+    actor: Actor,
+    empty = false
+) {
     if ((await prisma.hospitalityVenue.count()) > 0) return;
     const preset = presetFor(country);
     const venue = {
         id: await saveVenue(
-            { id: null, name: words.venue, businessName: "", taxId: "", address: "", currency: preset.currency || "EUR", footer: "", ticketPrefix: "T", country },
+            {
+                id: null,
+                name: words.venue,
+                businessName: "",
+                taxId: "",
+                address: "",
+                currency: preset.currency || "EUR",
+                footer: "",
+                ticketPrefix: "T",
+                country
+            },
             actor
         )
     };
     await seedFloor(venue.id, words.room);
-    if (!empty && (await prisma.hospitalityProduct.count()) === 0) await importCatalog(words.sample, actor);
+    if (!empty && (await prisma.hospitalityProduct.count()) === 0)
+        await importCatalog(words.sample, actor);
     publishHospitalityChange({ venueId: venue.id, actorId: actor.id, topic: "floor" });
 }
 
 /** A first room of eight tables, so a new venue can take orders before anybody draws its floor. */
 async function seedFloor(venueId: string, room: string) {
-    const made = await prisma.hospitalityRoom.create({ data: { venueId, name: room }, select: { id: true } });
+    const made = await prisma.hospitalityRoom.create({
+        data: { venueId, name: room },
+        select: { id: true }
+    });
     await prisma.hospitalityTable.createMany({
         data: Array.from({ length: 8 }, (_, i) => ({
             roomId: made.id,
@@ -845,14 +1172,30 @@ async function seedFloor(venueId: string, room: string) {
  * menu at the menu's prices until it is given its own. Placed after the
  * venues there are, so the first one stays the default.
  */
-export async function createVenue(input: { name: string; country: string; room: string }, actor: Actor): Promise<string> {
+export async function createVenue(
+    input: { name: string; country: string; room: string },
+    actor: Actor
+): Promise<string> {
     const preset = presetFor(input.country);
     const id = await saveVenue(
-        { id: null, name: input.name, businessName: "", taxId: "", address: "", currency: preset.currency || "EUR", footer: "", ticketPrefix: "T", country: input.country },
+        {
+            id: null,
+            name: input.name,
+            businessName: "",
+            taxId: "",
+            address: "",
+            currency: preset.currency || "EUR",
+            footer: "",
+            ticketPrefix: "T",
+            country: input.country
+        },
         actor
     );
     const last = await prisma.hospitalityVenue.aggregate({ _max: { position: true } });
-    await prisma.hospitalityVenue.update({ where: { id }, data: { position: (last._max.position ?? 0) + 1 } });
+    await prisma.hospitalityVenue.update({
+        where: { id },
+        data: { position: (last._max.position ?? 0) + 1 }
+    });
     await seedFloor(id, input.room);
     publishHospitalityChange({ venueId: id, actorId: actor.id, topic: "floor" });
     return id;
@@ -860,7 +1203,11 @@ export async function createVenue(input: { name: string; country: string; room: 
 
 /** Every venue, in the order the rail lists them: the first is the default. */
 export function listVenues(): Promise<{ id: string; name: string }[]> {
-    return prisma.hospitalityVenue.findMany({ select: { id: true, name: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 500 });
+    return prisma.hospitalityVenue.findMany({
+        select: { id: true, name: true },
+        orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+        take: 500
+    });
 }
 
 /**
@@ -868,7 +1215,15 @@ export function listVenues(): Promise<{ id: string; name: string }[]> {
  * exactly as a bulk change of one product (refused when the price moved
  * since, on the menu's trail, undone by the same Undo).
  */
-export async function setMenuPrice(productId: string, seen: number, to: number, actor: Actor): Promise<{ changed: number; changeId: string | null }> {
+export async function setMenuPrice(
+    productId: string,
+    seen: number,
+    to: number,
+    actor: Actor
+): Promise<{ changed: number; changeId: string | null }> {
     if (to === seen) return { changed: 0, changeId: null };
-    return applyBulkPrice({ kind: "amount", value: to - seen, rule: "none", seen: [{ id: productId, price: seen }] }, actor);
+    return applyBulkPrice(
+        { kind: "amount", value: to - seen, rule: "none", seen: [{ id: productId, price: seen }] },
+        actor
+    );
 }
