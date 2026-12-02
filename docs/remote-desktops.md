@@ -107,9 +107,9 @@ The screens are plain web pages, so the browser, the desktop app and the
 Android/TV webviews all get them. The RDP backend (~5.8 MB, WASM inlined) is
 loaded only when a session opens.
 
-## Dependencies (checked licences)
+## Dependencies (checked licenses)
 
-| Package | Version | Licence | Use |
+| Package | Version | License | Use |
 | --- | --- | --- | --- |
 | `@devolutions/iron-remote-desktop` | 0.12.0 | MIT OR Apache-2.0 | web component (canvas, input, clipboard) |
 | `@devolutions/iron-remote-desktop-rdp` | 0.8.0 | MIT OR Apache-2.0 | IronRDP compiled to WASM, prebuilt by Devolutions |

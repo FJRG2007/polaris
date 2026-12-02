@@ -29,7 +29,7 @@ import {
 
 type SessionUser = Awaited<ReturnType<typeof host.session.requireUser>>;
 
-/** The most computers one list holds: an office, not a data centre. */
+/** The most computers one list holds: an office, not a data center. */
 const MAX_COMPUTERS = 500;
 const LOG_PAGE = 50;
 

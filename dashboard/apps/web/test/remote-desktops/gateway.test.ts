@@ -32,10 +32,12 @@ describe("tickets", () => {
         expect(gw.verifyTicket(token, gw.ticketKey(SECRET))).toMatchObject({ ...CLAIMS, v: 1 });
     });
 
-    it("refuses another secret, a changed claim, an expired ticket and an overlong one", () => {
+    it("refuses another secret, an empty one, a changed claim, an expired ticket and an overlong one", () => {
         const now = Date.now();
         const token = signDesktopTicket(CLAIMS, SECRET, now);
         expect(gw.verifyTicket(token, gw.ticketKey("other-secret"))).toBeNull();
+        expect(gw.ticketKey("")).toBeNull();
+        expect(gw.verifyTicket(signDesktopTicket(CLAIMS, "", now), gw.ticketKey(""))).toBeNull();
         const [body, mac] = token.split(".");
         const changed = Buffer.from(
             JSON.stringify({ ...JSON.parse(Buffer.from(body!, "base64url").toString()), host: "10.0.0.9" })
@@ -177,7 +179,7 @@ describe("VNC relay", () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
         expect(events.map((event) => event.event)).toEqual(["connected", "ended"]);
 
-        // The same ticket a second time is refused before anything is dialled.
+        // The same ticket a second time is refused before anything is dialed.
         const again = new WebSocket(`${url}/vnc`, [token]);
         expect(await closed(again)).toBe(4001);
     });

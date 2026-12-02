@@ -71,7 +71,7 @@ export function ActivityScreen() {
             ) : (
                 <div className="min-w-0 overflow-x-auto rounded-lg border border-border">
                     <table className="w-full min-w-[40rem] text-sm">
-                        <thead className="text-left text-xs text-muted-foreground">
+                        <thead className="text-start text-xs text-muted-foreground">
                             <tr className="border-b border-border">
                                 <th className="px-3 py-2 font-medium">{t("activity.when")}</th>
                                 <th className="px-3 py-2 font-medium">{t("activity.person")}</th>

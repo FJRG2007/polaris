@@ -133,7 +133,7 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                         <li key={computer.id} className="relative min-w-0">
                             <Link
                                 href={`/remote-desktops/connect/${computer.id}`}
-                                className="flex h-full min-w-0 items-start gap-3 rounded-lg border border-border bg-background p-3 pr-11 transition-colors hover:border-border-strong hover:bg-muted/40"
+                                className="flex h-full min-w-0 items-start gap-3 rounded-lg border border-border bg-background p-3 pe-11 transition-colors hover:border-border-strong hover:bg-muted/40"
                             >
                                 <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted">
                                     {computer.protocol === "ssh" ? (
@@ -167,7 +167,7 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                                 </span>
                             </Link>
                             {manager ? (
-                                <div className="absolute right-2 top-2">
+                                <div className="absolute end-2 top-2">
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
                                             <Button variant="ghost" size="sm" aria-label={computer.name}>

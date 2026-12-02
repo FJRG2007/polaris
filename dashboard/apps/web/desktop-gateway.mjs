@@ -52,8 +52,13 @@ export const DESKTOP_CLOSE = {
 // Tickets
 // ---------------------------------------------------------------------------
 
-/** The key tickets are signed with, derived from the instance's auth secret. */
+/**
+ * The key tickets are signed with, derived from the instance's auth secret.
+ * Null without one: a key from an empty secret is one anybody could sign with,
+ * so then no ticket verifies at all.
+ */
 export function ticketKey(secret) {
+    if (!secret) return null;
     return createHmac("sha256", String(secret)).update("polaris remote-desktop ticket v1").digest();
 }
 
@@ -65,7 +70,7 @@ const HOST = /^[A-Za-z0-9.:\-[\]%]{1,253}$/;
  * well formed; null otherwise. Pure.
  */
 export function verifyTicket(token, key, now = Date.now()) {
-    if (typeof token !== "string" || token.length > 2048) return null;
+    if (!key || typeof token !== "string" || token.length > 2048) return null;
     const dot = token.indexOf(".");
     if (dot <= 0 || dot !== token.lastIndexOf(".")) return null;
     const body = token.slice(0, dot);

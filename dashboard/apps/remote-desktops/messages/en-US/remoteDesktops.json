@@ -9,7 +9,6 @@
     },
     "actions": {
         "add": "Add computer",
-        "connect": "Connect",
         "edit": "Edit",
         "share": "Share",
         "remove": "Remove",
@@ -61,7 +60,6 @@
         "signInTitle": "Sign in to {name}",
         "signInBody": "Type your user name and password for this computer. They are not saved.",
         "connect": "Connect",
-        "cancel": "Cancel",
         "fullscreen": "Full screen",
         "exitFullscreen": "Leave full screen",
         "ctrlAltDel": "Ctrl+Alt+Del",
