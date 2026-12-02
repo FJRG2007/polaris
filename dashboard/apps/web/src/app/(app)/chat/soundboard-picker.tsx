@@ -176,6 +176,23 @@ function localRefusal(call: CallState): rules.SoundboardRefusal | null {
     return null;
 }
 
+/**
+ * The refusals that follow this seat's own microphone, headphones and a
+ * moderator's mute. The browser knows those now; the server's answer only knew
+ * them when it was asked. The board is asked as the call opens - when the
+ * microphone is usually still off - so taking its "muted" kept the button
+ * disabled after the reader unmuted, and a disabled button never opens the
+ * picker that would have asked again (BUG-0262). The server still refuses a
+ * play from a seat that really is muted.
+ */
+const VOICE_REFUSALS: ReadonlySet<rules.SoundboardRefusal> = new Set(["muted", "deafened", "moderated"]);
+
+/** What the server decided that this browser cannot know by itself. */
+function boardRefusal(board: CallSoundboard | null): rules.SoundboardRefusal | null {
+    const refusal = board?.refusal ?? null;
+    return refusal && !VOICE_REFUSALS.has(refusal) ? refusal : null;
+}
+
 const REFUSAL_KEY = {
     guest: "errors.soundboardGuest",
     standalone: "errors.soundboardStandalone",
@@ -229,7 +246,7 @@ export function SoundboardButton({ meetingId, call }: { meetingId: string; call:
         if (open) warmClips(board.groups.flatMap((group) => group.sounds.map((sound) => sound.id)));
     }, [board, open]);
 
-    const refusal = localRefusal(call) ?? board?.refusal ?? null;
+    const refusal = localRefusal(call) ?? boardRefusal(board);
     const reason = refusal ? t(REFUSAL_KEY[refusal]) : null;
     // A refusal that arrives while the picker is open closes it: the reason is
     // on the button, and a grid of sounds nobody may press is a grid that lies.
