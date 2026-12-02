@@ -25,6 +25,8 @@ import { findStoreApp } from "@/lib/apps/marketplace-store";
 import { getTranslations } from "@/lib/i18n/request";
 import { Messages } from "@/components/i18n/messages";
 import { AppUpdatesCard } from "@/components/app-bundles/app-updates-card";
+import { AppDataCard } from "@/components/app-bundles/app-data-card";
+import { prisma } from "@polaris/db";
 
 export const dynamic = "force-dynamic";
 
@@ -70,9 +72,22 @@ export default async function PolarisAppSettingsPage({
                     revision={Date.now()}
                 />
                 <AppUpdatesCard appId={app.id} />
+                <Suspense fallback={null}>
+                    <AppDataSection appId={app.id} />
+                </Suspense>
             </div>
         </Messages>
     );
+}
+
+/** The data card, for an app installed here that keeps a bundle of its own. */
+async function AppDataSection({ appId }: { appId: string }) {
+    const install = await prisma.installedApp.findFirst({
+        where: { catalogId: appId, status: { not: "removed" } },
+        select: { id: true },
+        orderBy: { createdAt: "asc" }
+    });
+    return install ? <AppDataCard installId={install.id} /> : null;
 }
 
 /**

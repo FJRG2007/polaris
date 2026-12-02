@@ -608,6 +608,26 @@ async function purgeInstallData(installedAppId: string): Promise<void> {
     );
 }
 
+/** Whether `ids` are the only installs of the app left. */
+async function lastHolder(catalogId: string, ids: readonly string[]): Promise<boolean> {
+    const others = await prisma.installedApp.count({
+        where: { catalogId, status: { not: "removed" }, id: { notIn: [...ids] } }
+    });
+    return others === 0;
+}
+
+/**
+ * An app's own footprint, for an uninstall with its data: its bundle's own
+ * clean-up first, then the host's. Only an app with a bundle of its own has
+ * one; a container app's is its Deploy application, already gone.
+ */
+async function purgeAppData(catalogId: string): Promise<void> {
+    if (!(await import("@/lib/app-bundles/code")).knownApps().includes(catalogId)) return;
+    const { loadedBundle } = await import("@/lib/app-bundles/loader");
+    await loadedBundle(catalogId)?.server.extension.onUninstall?.();
+    await (await import("@/lib/apps/app-purge")).purgeAppFootprint(catalogId);
+}
+
 /** The helper installs a builtin app runs (`ownedBy`), whoever's they are. */
 async function ownedInstalls(catalogId: string): Promise<{ id: string; ownerId: string }[]> {
     const services = POLARIS_APP_CATALOG.filter((app) => app.ownedBy === catalogId).map(
@@ -691,6 +711,10 @@ export async function uninstallApp(
     if (options.deleteData) {
         try {
             await Promise.all(ids.map((installId) => purgeInstallData(installId)));
+            // What the app made outside its install rows goes once nobody else
+            // has it, before those rows: a failure leaves the install listed, and
+            // uninstalling again finishes it.
+            if (await lastHolder(row.catalogId, ids)) await purgeAppData(row.catalogId);
         } catch (error) {
             throw failedAt("data", error);
         }

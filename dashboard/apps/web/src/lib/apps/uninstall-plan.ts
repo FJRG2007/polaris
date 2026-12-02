@@ -59,7 +59,17 @@ export type InstallResource =
     /** The server it runs on, as a deploy target. */
     | "deploy-target"
     /** The audit entry for the install. */
-    | "audit";
+    | "audit"
+    /** A builtin app's own Postgres schema (`app_<id>`), tables and migration record. */
+    | "app-schema"
+    /** Its settings (`<id>.` keys) and what the update screen kept for it. */
+    | "app-settings"
+    /** Grants of its permissions in roles, keys, OAuth and CLI sign-ins. */
+    | "permission-grants"
+    /** Its cards on every account's Overview. */
+    | "overview-cards"
+    /** What its bundle created through the host daemon: containers, volumes, networks. */
+    | "app-resources";
 
 export type UninstallStep =
     | { readonly action: "remove"; readonly how: string }
@@ -129,7 +139,17 @@ export function installFootprint(app: AppManifest): InstallResource[] {
         "audit"
     ];
     if (app.installMethod === "builtin") {
-        return [...shared, "install-files", "app-bundle", "owned-services"];
+        return [
+            ...shared,
+            "install-files",
+            "app-bundle",
+            "owned-services",
+            "app-schema",
+            "app-settings",
+            "permission-grants",
+            "overview-cards",
+            "app-resources"
+        ];
     }
     const resources: InstallResource[] = [
         ...shared,
@@ -239,6 +259,17 @@ function stepFor(resource: InstallResource, { deleteData }: UninstallOptions): U
             return { action: "keep", why: "the server itself, shared with everything else on it" };
         case "audit":
             return { action: "keep", why: "the audit trail records the uninstall too" };
+        case "app-schema":
+        case "app-settings":
+        case "permission-grants":
+        case "overview-cards":
+            return deleteData
+                ? { action: "remove", how: "purgeAppFootprint once nobody has the app" }
+                : { action: "keep", why: "what the app holds, kept for a reinstall" };
+        case "app-resources":
+            return deleteData
+                ? { action: "remove", how: "the bundle's onUninstall once nobody has the app" }
+                : { action: "keep", why: "stopped with the app, kept for a reinstall" };
     }
 }
 
@@ -284,6 +315,11 @@ export function phaseOf(resource: InstallResource): UninstallPhase {
         case "volume-rows":
         case "analytics":
         case "install-data":
+        case "app-schema":
+        case "app-settings":
+        case "permission-grants":
+        case "overview-cards":
+        case "app-resources":
             return "data";
         case "install-row":
         case "grants":

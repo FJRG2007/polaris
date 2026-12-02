@@ -15,6 +15,7 @@ const db = {
     installedApp: {
         findFirst: vi.fn(),
         findMany: vi.fn(async () => []),
+        count: vi.fn(async () => 0),
         updateMany: vi.fn(async () => ({ count: 1 })),
         deleteMany: vi.fn(async () => ({ count: 1 }))
     },
@@ -56,6 +57,19 @@ const purgeInstallFiles = vi.fn(async () => undefined);
 vi.mock("@/lib/app-extensions/registry", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     purgeInstallFiles
+}));
+
+const purgeAppFootprint = vi.fn(async () => undefined);
+vi.mock("@/lib/apps/app-purge", () => ({ purgeAppFootprint }));
+/** What the app's own bundle removes: containers, volumes and networks it asked the host daemon for. */
+const hostd = { removeContainer: vi.fn(async () => undefined), removeVolume: vi.fn(async () => undefined) };
+const onUninstall = vi.fn(async () => {
+    await hostd.removeContainer();
+    await hostd.removeVolume();
+});
+vi.mock("@/lib/app-bundles/code", () => ({ knownApps: () => ["minecraft"] }));
+vi.mock("@/lib/app-bundles/loader", () => ({
+    loadedBundle: (id: string) => (id === "minecraft" ? { server: { extension: { onUninstall } } } : undefined)
 }));
 
 const { forgetRemovedInstallSecrets, uninstallApp } = await import("@/lib/apps/install-service");
@@ -117,6 +131,30 @@ describe("uninstallApp", () => {
         });
         expect(db.installedApp.updateMany).not.toHaveBeenCalled();
         expect(pauseOwnedServices).not.toHaveBeenCalled();
+        // The last copy gone: what the app made itself, then what the host keeps for it, before the row.
+        expect(hostd.removeContainer).toHaveBeenCalledTimes(1);
+        expect(hostd.removeVolume).toHaveBeenCalledTimes(1);
+        expect(purgeAppFootprint).toHaveBeenCalledWith("minecraft");
+        expect(onUninstall.mock.invocationCallOrder[0]).toBeLessThan(purgeAppFootprint.mock.invocationCallOrder[0]!);
+        expect(purgeAppFootprint.mock.invocationCallOrder[0]).toBeLessThan(
+            db.installedApp.deleteMany.mock.invocationCallOrder[0]!
+        );
+    });
+
+    it("never purges the app's own data when the data is kept, or while somebody else still has it", async () => {
+        await uninstallApp(ROW.ownerId, ROW.id);
+        expect(onUninstall).not.toHaveBeenCalled();
+        expect(purgeAppFootprint).not.toHaveBeenCalled();
+        db.installedApp.count.mockResolvedValueOnce(1 as never);
+        await uninstallApp(ROW.ownerId, ROW.id, { deleteData: true });
+        expect(onUninstall).not.toHaveBeenCalled();
+        expect(purgeAppFootprint).not.toHaveBeenCalled();
+    });
+
+    it("stops before the row when the app's own data could not be removed, so trying again finishes it", async () => {
+        purgeAppFootprint.mockRejectedValueOnce(new Error("database away") as never);
+        await expect(uninstallApp(ROW.ownerId, ROW.id, { deleteData: true })).rejects.toBeInstanceOf(UninstallIncompleteError);
+        expect(db.installedApp.deleteMany).not.toHaveBeenCalled();
     });
 
     it("stops before anything else goes when an install's files could not be removed", async () => {

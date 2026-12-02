@@ -110,6 +110,23 @@ async function writeState(state: State): Promise<void> {
     await setSetting(STATE_KEY, JSON.stringify(state));
 }
 
+/** Forget what the update screen kept for an app that was uninstalled with its data. */
+export async function forgetAppUpdates(id: string): Promise<void> {
+    const policy = await readAppUpdatePolicy();
+    if (id in policy.apps) {
+        const apps = { ...policy.apps };
+        delete apps[id];
+        await writeAppUpdatePolicy({ auto: policy.auto, apps });
+    }
+    const state = await readState();
+    if (id in state) {
+        delete state[id];
+        await writeState(state);
+    }
+    const waiting = await appsWaitingOnUpdate();
+    if (waiting.includes(id)) await setSetting(WAITING_KEY, JSON.stringify(waiting.filter((one) => one !== id)));
+}
+
 /** The apps whose update waits on an administrator, as the last pass found them. */
 export async function appsWaitingOnUpdate(): Promise<string[]> {
     return readJson(await getSetting(WAITING_KEY), z.array(AppId).max(256), []);

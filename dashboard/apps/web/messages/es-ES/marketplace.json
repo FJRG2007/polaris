@@ -67,7 +67,10 @@
         "named": "Desinstalar {name}",
         "keptListed": "Sus datos se quedan en el servidor y aparecen en Almacenamiento, donde puedes liberarlos más tarde.",
         "keepData": "Desinstalar sin borrar",
-        "retry": "Reintentar"
+        "retry": "Reintentar",
+        "exportFirst": "Descargar sus datos antes",
+        "exported": "Datos descargados. Guarda el archivo para recuperarlos al reinstalar.",
+        "exportFailed": "No se pudieron descargar sus datos."
     },
     "card": {
         "by": "De {developer}",

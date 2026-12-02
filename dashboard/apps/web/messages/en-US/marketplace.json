@@ -67,7 +67,10 @@
         "named": "Uninstall {name}",
         "keptListed": "Its data stays on the server and is listed under Storage, where you can free it later.",
         "keepData": "Uninstall, keep data",
-        "retry": "Try again"
+        "retry": "Try again",
+        "exportFirst": "Download its data first",
+        "exported": "Data downloaded. Keep the file to bring it back after a reinstall.",
+        "exportFailed": "Its data could not be downloaded."
     },
     "card": {
         "by": "By {developer}",

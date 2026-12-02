@@ -58,7 +58,36 @@ app update alone, the way Home Assistant add-ons and Grafana plugins do.
 - While an app that was not running is being brought up, its pages show
   "Updating", its routes answer 503 with `Retry-After`.
 
+## Uninstalling leaves nothing
+
+Only an uninstall an administrator chose, with "Also delete its data" ticked,
+removes an app's data; an update, a failed install or a sweep never does. The
+dialog first offers the data as a file (`GET /api/apps/installed/<id>/data`),
+which the app's settings page brings back after a reinstall (`POST` to the same
+address: rows already there are left as they are, so a second import adds
+nothing).
+
+Once nobody has the app any more, and before its install rows go (so a run
+that stops part-way is still listed and running it again finishes it):
+
+1. the bundle's own `onUninstall` removes what only it knows it created:
+   containers, volumes and networks it asked the host daemon for, files
+   elsewhere;
+2. `purgeAppFootprint` (`lib/apps/app-purge.ts`) drops `app_<id>` with its
+   migration record, deletes its settings (`<id>.` keys) and what the update
+   screen kept for it, takes its `<id>.<action>` grants out of roles,
+   organization roles, API keys, OAuth grants, codes and tokens and CLI
+   sign-ins, and its cards off every Overview;
+3. `appUninstalled` unloads its code, removes its folder on the data volume
+   and its edge routes.
+
+An app keeps its settings under `<id>.` keys so this finds them.
+`test/apps/app-purge.test.ts` seeds every one of these for every app the image
+carries and fails when anything still names the app afterwards.
+
 ## Not exercised here
 
 Pulling from the real registry and swapping inside a running container have
-not been run on the development machine; the tests stub the registry.
+not been run on the development machine; the tests stub the registry. Dropping
+a real `app_<id>` schema and exporting or importing real tables are not run
+here either; the tests fake the database.

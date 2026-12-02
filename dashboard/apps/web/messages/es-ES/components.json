@@ -2447,5 +2447,14 @@
             "reason": "Motivo",
             "error": "Error"
         }
+    },
+    "appData": {
+        "title": "Sus datos",
+        "hint": "Descarga lo que guarda esta app en un archivo, o recupéralo tras volver a instalarla. Las filas que ya estén se dejan igual.",
+        "export": "Descargar datos",
+        "import": "Recuperar de un archivo",
+        "exportFailed": "No se pudieron descargar sus datos.",
+        "importFailed": "No se pudo recuperar ese archivo.",
+        "imported": "{count} filas recuperadas."
     }
 }

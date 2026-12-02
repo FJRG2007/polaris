@@ -2447,5 +2447,14 @@
             "reason": "Reason",
             "error": "Error"
         }
+    },
+    "appData": {
+        "title": "Its data",
+        "hint": "Download what this app keeps as a file, or bring one back after installing it again. Rows already here are left as they are.",
+        "export": "Download data",
+        "import": "Bring back from a file",
+        "exportFailed": "Its data could not be downloaded.",
+        "importFailed": "That file could not be brought back.",
+        "imported": "{count} rows brought back."
     }
 }

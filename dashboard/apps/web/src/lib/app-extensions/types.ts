@@ -271,6 +271,16 @@ export interface AppExtension {
     readonly purgeInstallFiles?: (installedAppId: string) => Promise<void>;
 
     /**
+     * The app is being uninstalled with its data, by an administrator who
+     * confirmed it, and nobody has it any more: remove whatever it created
+     * outside its own schema, settings and folder - containers, volumes and
+     * networks it asked the host daemon for, files elsewhere. Called while its
+     * code is still loaded, never by an update or a failed install. Throws when
+     * anything is left, so the uninstall stops and running it again retries.
+     */
+    readonly onUninstall?: () => Promise<void>;
+
+    /**
      * A container was found running under one of its services that is recorded
      * as stopped. True when the app takes the service as running again - its own
      * guard stopped it, and somebody has since brought it up - and has recorded
