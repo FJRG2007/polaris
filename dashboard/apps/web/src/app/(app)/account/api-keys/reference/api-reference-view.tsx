@@ -115,7 +115,7 @@ export function ApiReferenceView({
                         a bare URL, so it is a value in the code blocks' frame. */}
                     <code
                         title={base}
-                        className="min-w-0 flex-1 truncate rounded-md border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed"
+                        className={cn(settingType.small, "min-w-0 flex-1 truncate rounded-md border border-border bg-muted/40 p-3 font-mono leading-relaxed")}
                     >
                         {base}
                     </code>
