@@ -246,3 +246,4 @@ Security findings are not kept here; they live in
 | BUG-0254 | `plr run` reported success with an empty result, before the agent's answer | CLI | Fixed, watching | dashboard/packages/cli/src/commands/run.ts | 2026-12-02 |
 | BUG-0258 | The web typecheck ran out of heap in CI and held back a publish | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-02 |
 | BUG-0263 | Profiles showed a game called "bin" in Recent activity | Profile; Desktop | Fixed, watching | dashboard/packages/core/src/generic-game-names.ts, dashboard/apps/web/src/lib/presence-activity/service.ts, dashboard/apps/web/src/lib/presence-activity/recent.ts, dashboard/apps/web/src/lib/badges/badge-service.ts, clients/desktop/src/main/launcher-stores.ts | 2026-12-02 |
+| BUG-0265 | Roblox was shown as being played while it only sat in the tray | Desktop; Activity | Fixed, watching | clients/desktop/src/main/game-detect.ts | 2026-12-03 |

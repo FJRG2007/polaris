@@ -7,7 +7,9 @@
  * over the built-in names; nothing on the built-in list is a program many
  * things share; a program started from inside an installed store game's folder
  * is that game, by its store's name, unless it is the folder's crash reporter
- * or anti-cheat, or the folder is one that holds many games; and the watcher says a game once when it starts, again only as
+ * or anti-cheat, or the folder is one that holds many games; a game that shows
+ * no window on Windows (left in the notification area) or a launcher, tray app
+ * or crash handler is never being played; and the watcher says a game once when it starts, again only as
  * the heartbeat, once when it stops - and nothing at all when it could not look.
  */
 
@@ -23,6 +25,7 @@ import {
     parseProcessList,
     parsePs,
     parseTasklist,
+    playable,
     KEYS_SOURCE,
     READER_SOURCE,
     REPEAT_MS,
@@ -155,6 +158,50 @@ describe("knowing a store game by its folder", () => {
         const fortnite = at("C:\\Program Files\\Epic Games\\SatisfactoryEarlyAccess\\FortniteClient-Win64-Shipping.exe");
         expect(matchGame([fortnite], [], KNOWN_GAMES, folders)?.name).toBe("Fortnite");
         expect(matchGame([fortnite], [{ executable: "fortniteclient-win64-shipping.exe", name: "Mine" }], KNOWN_GAMES, folders)?.name).toBe("Mine");
+    });
+});
+
+describe("playing, not only running", () => {
+    const roblox = "C:\\Users\\someone\\AppData\\Local\\Roblox\\Versions\\version-0123456789abcdef";
+    const player = { name: "robloxplayerbeta.exe", path: `${roblox}\\RobloxPlayerBeta.exe` };
+    const crash = { name: "robloxcrashhandler.exe", path: `${roblox}\\RobloxCrashHandler.exe` };
+
+    it("does not call Roblox played while it only sits in the notification area", () => {
+        // Roblox closed to the tray (or its player lingering after the window closed): running, no window shown.
+        expect(matchGame(playable([{ ...player, windowed: false }, { ...crash, windowed: false }, { name: "explorer.exe", windowed: true }]))).toBeNull();
+        expect(matchGame(playable([{ ...player, windowed: true }, { ...crash, windowed: false }]))).toEqual({ key: "robloxplayerbeta.exe", name: "Roblox" });
+    });
+
+    it("holds every game to it, its own additions and store games alike", () => {
+        const folders = storeGameFolders([{ name: "Hades II", folder: "D:\\Games\\Hades II", store: "epic:hades" }]);
+        const hades = { name: "hades2.exe", path: "D:\\Games\\Hades II\\Hades2.exe" };
+        expect(matchGame(playable([{ name: "eldenring.exe", windowed: false }]))).toBeNull();
+        expect(matchGame(playable([{ name: "mygame.exe", windowed: false }]), [{ executable: "mygame.exe", name: "My Game" }])).toBeNull();
+        expect(matchGame(playable([{ ...hades, windowed: false }]), [], KNOWN_GAMES, folders)).toBeNull();
+        expect(matchGame(playable([{ ...hades, windowed: true }]), [], KNOWN_GAMES, folders)).toEqual({ key: "hades2.exe", name: "Hades II", store: "epic:hades" });
+    });
+
+    it("never counts a launcher, tray app or crash handler, window or not", () => {
+        const launchers = ["RobloxPlayerLauncher.exe", "RobloxCrashHandler.exe", "Bloxstrap.exe", "steam.exe", "EpicGamesLauncher.exe", "GalaxyClient.exe", "Battle.net.exe", "UbisoftConnect.exe"];
+        expect(playable(launchers.map((name) => ({ name: name.toLowerCase(), windowed: true })))).toEqual([]);
+        // Not even when somebody added one as a game.
+        expect(matchGame(playable([{ name: "steam.exe", windowed: true }]), [{ executable: "steam.exe", name: "Steam" }])).toBeNull();
+    });
+
+    it("counts a program as before where windows could not be read, and a Store app whose window its frame host owns", () => {
+        // macOS, Linux, or a shell that only gave names: nothing says it has no window.
+        expect(matchGame(playable([{ name: "robloxplayerbeta.exe" }]))).toEqual({ key: "robloxplayerbeta.exe", name: "Roblox" });
+        const store = { name: "minecraft.windows.exe", path: "C:\\Program Files\\WindowsApps\\Microsoft.MinecraftUWP_1.21.0.0_x64__8wekyb3d8bbwe\\Minecraft.Windows.exe", windowed: false };
+        expect(playable([store])).toEqual([store]);
+    });
+
+    it("says the game stops when its window goes to the tray, and starts again when it comes back", async () => {
+        const looks = [[{ ...player, windowed: true }], [{ ...player, windowed: false }], [{ ...player, windowed: true }]];
+        const said: (string | null)[] = [];
+        let index = 0;
+        const watch = new GameWatcher((game) => said.push(game?.name ?? null), async () => looks[index++]!);
+        for (let look = 0; look < looks.length; look++) await watch.check(look * 15_000);
+        expect(said).toEqual(["Roblox", null, "Roblox"]);
     });
 });
 
@@ -318,6 +365,16 @@ describe("listing programs on Windows", () => {
         ]);
     });
 
+    it("reads whether each program shows a window, and says nothing where that was not read", () => {
+        const text = "RobloxPlayerBeta\tC:\\Roblox\\RobloxPlayerBeta.exe\t\tn\r\nCeleste\tC:\\Games\\Celeste\\Celeste.exe\tF\tw\r\nexplorer\t\t\tw\r\nold\tC:\\old.exe\t\r\n";
+        expect(parseProcessList(text)).toEqual([
+            { name: "robloxplayerbeta.exe", path: "C:\\Roblox\\RobloxPlayerBeta.exe", windowed: false },
+            { name: "celeste.exe", path: "C:\\Games\\Celeste\\Celeste.exe", foreground: "fullscreen", windowed: true },
+            { name: "explorer.exe", windowed: true },
+            { name: "old.exe", path: "C:\\old.exe" }
+        ]);
+    });
+
     it("keeps a bounded list, and drops a path too long to be real", () => {
         expect(parseProcessList("a\n".repeat(6000))).toHaveLength(5000);
         expect(parseProcessList(`game\tC:\\${"x".repeat(1100)}.exe`)).toEqual([{ name: "game.exe" }]);
@@ -325,6 +382,9 @@ describe("listing programs on Windows", () => {
 
     it("compiles its reader once per shell, from a source that fits in one quoted line", async () => {
         expect(READER_SOURCE).not.toMatch(/['\r\n]/);
+        // What the window check reads: visible, unowned, not a tool window, not cloaked by its own app, and the process tree.
+        expect(READER_SOURCE).toContain("IsWindowVisible(w)&&GetWindow(w,4)==IntPtr.Zero&&(GetWindowLong(w,-20)&0x80)==0");
+        expect(READER_SOURCE).toContain("CreateToolhelp32Snapshot(2,0)");
         const shell = fakeShell({ names: ["Celeste\tC:\\Games\\Celeste\\Celeste.exe"] });
         const lister = new WindowsLister(() => shell.child, async () => []);
         expect(await lister.list()).toEqual([{ name: "celeste.exe", path: "C:\\Games\\Celeste\\Celeste.exe" }]);
