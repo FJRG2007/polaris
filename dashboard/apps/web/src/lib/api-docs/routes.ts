@@ -359,10 +359,28 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
                         email: z.string(),
                         username: z.string().nullable()
                     }),
-                    key: z.object({ id: z.string(), scopes: z.array(z.string()) })
+                    key: z.object({ id: z.string(), scopes: z.array(z.string()) }),
+                    instance: z.object({
+                        version: z.string().nullable().describe("Short commit the running build was made from")
+                    })
                 }),
                 false
             )
+        }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/me/avatar",
+        file: "api/v1/me/avatar/route.ts",
+        tag: "Account",
+        summary: "The photo of the account this key acts as",
+        description:
+            "Needs no scope. Answers the image bytes; `Accept: image/png` gets a PNG. Honors `If-None-Match`.",
+        changes: false,
+        responses: {
+            200: { description: "The photo, as an image" },
+            204: { description: "No photo; draw the initials instead" },
+            304: { description: "Not modified" }
         }
     },
     {

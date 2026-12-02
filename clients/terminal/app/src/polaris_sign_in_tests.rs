@@ -177,7 +177,10 @@ fn a_late_answer_without_a_photo_keeps_the_one_already_shown() {
     let kept = Some("data:image/png;base64,AA==".to_owned());
     assert!(matches!(
         keep_avatar(fresh.clone(), kept.clone(), true),
-        HostStatus::SignedIn { avatar: Some(_), .. }
+        HostStatus::SignedIn {
+            avatar: Some(_),
+            ..
+        }
     ));
     assert!(matches!(
         keep_avatar(HostStatus::Unreachable, kept, true),

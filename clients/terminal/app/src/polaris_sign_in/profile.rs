@@ -97,8 +97,12 @@ pub fn read_me(body: &str) -> Option<(Profile, Option<String>)> {
         email: clean(answer.user.email, 254),
         username: clean(answer.user.username, 64),
     };
-    let version = clean(answer.instance.and_then(|instance| instance.version), 40)
-        .filter(|version| version.chars().all(|char| char.is_ascii_alphanumeric() || ".-+_".contains(char)));
+    let version =
+        clean(answer.instance.and_then(|instance| instance.version), 40).filter(|version| {
+            version
+                .chars()
+                .all(|char| char.is_ascii_alphanumeric() || ".-+_".contains(char))
+        });
     Some((profile, version))
 }
 

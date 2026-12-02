@@ -24,7 +24,11 @@ impl SecureStorage for Keychain {
     }
 
     fn read_value(&self, key: &str) -> Result<String, Error> {
-        self.values.borrow().get(key).cloned().ok_or(Error::NotFound)
+        self.values
+            .borrow()
+            .get(key)
+            .cloned()
+            .ok_or(Error::NotFound)
     }
 
     fn remove_value(&self, key: &str) -> Result<(), Error> {

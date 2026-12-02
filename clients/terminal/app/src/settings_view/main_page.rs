@@ -1272,10 +1272,14 @@ impl SettingsWidget for PolarisAccountWidget {
                             .with_child(
                                 Shrinkable::new(
                                     1.,
-                                    Text::new(words, appearance.ui_font_family(), REGULAR_TEXT_FONT_SIZE)
-                                        .with_color(text_color)
-                                        .soft_wrap(true)
-                                        .finish(),
+                                    Text::new(
+                                        words,
+                                        appearance.ui_font_family(),
+                                        REGULAR_TEXT_FONT_SIZE,
+                                    )
+                                    .with_color(text_color)
+                                    .soft_wrap(true)
+                                    .finish(),
                                 )
                                 .finish(),
                             )
@@ -1303,7 +1307,12 @@ impl SettingsWidget for PolarisAccountWidget {
             }
             list.add_child(row(
                 address_input(),
-                self.button(appearance, true, "Add host", Some(MainPageAction::PolarisSignIn)),
+                self.button(
+                    appearance,
+                    true,
+                    "Add host",
+                    Some(MainPageAction::PolarisSignIn),
+                ),
             ));
             let mut words = signed_in_words(&account.origin, app);
             if let SignInState::Failed(reason) = state {

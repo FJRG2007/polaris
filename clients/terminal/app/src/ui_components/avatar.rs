@@ -84,10 +84,9 @@ impl UiComponent for Avatar {
                 // the image loader does not have.
                 let source = asset_cache::data_uri_source(&url)
                     .unwrap_or_else(|| asset_cache::url_source(url));
-                let mut image = Image::new(source, CacheOption::BySize)
-                    .before_load(
-                        Align::new(Self::first_initial(&display_name, self.styles)).finish(),
-                    );
+                let mut image = Image::new(source, CacheOption::BySize).before_load(
+                    Align::new(Self::first_initial(&display_name, self.styles)).finish(),
+                );
                 if let Some(radius) = styles.border_radius {
                     image = image.with_corner_radius(radius);
                 }

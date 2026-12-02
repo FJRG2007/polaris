@@ -742,10 +742,7 @@ impl AccountChrome {
 }
 
 /// The chrome for the active host, or `None` when signed in nowhere.
-pub fn account_chrome(
-    hosts: &Hosts,
-    status: impl Fn(&str) -> HostStatus,
-) -> Option<AccountChrome> {
+pub fn account_chrome(hosts: &Hosts, status: impl Fn(&str) -> HostStatus) -> Option<AccountChrome> {
     let host = hosts.active_host()?;
     let (profile, avatar, problem) = match status(&host.id) {
         HostStatus::SignedIn {

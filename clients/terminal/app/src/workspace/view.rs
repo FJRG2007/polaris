@@ -9963,9 +9963,17 @@ impl Workspace {
         let mut items = Vec::new();
         let polaris = polaris_account_chrome(app);
         if let Some(chrome) = &polaris {
-            items.push(MenuItemFields::new(chrome.name.clone()).with_disabled(true).into_item());
+            items.push(
+                MenuItemFields::new(chrome.name.clone())
+                    .with_disabled(true)
+                    .into_item(),
+            );
             if let Some(email) = &chrome.email {
-                items.push(MenuItemFields::new(email.clone()).with_disabled(true).into_item());
+                items.push(
+                    MenuItemFields::new(email.clone())
+                        .with_disabled(true)
+                        .into_item(),
+                );
             }
             items.push(
                 MenuItemFields::new(format!("On {}", chrome.host_name))
