@@ -212,7 +212,11 @@ export function ThreadView({
     );
     const firstOpen = useCallback(
         (): string[] =>
-            matchIds.length > 0 ? [...matchIds] : listed.at(-1) ? [listed[listed.length - 1]!.id] : [],
+            matchIds.length > 0
+                ? [...matchIds]
+                : listed.at(-1)
+                  ? [listed[listed.length - 1]!.id]
+                  : [],
         [matchIds, listed]
     );
     const [open, setOpen] = useState<string[]>(firstOpen);
@@ -530,7 +534,8 @@ export function ThreadView({
                 room at all, and it was printed one letter to a line. */}
             <header className="flex shrink-0 flex-wrap items-start gap-2 border-b border-border px-4 py-3">
                 {onBack ? (
-                    <Button data-swipe-back
+                    <Button
+                        data-swipe-back
                         variant="ghost"
                         size="icon"
                         aria-label={t("shell.backToList")}
@@ -545,7 +550,11 @@ export function ThreadView({
                         one being read: the list is where it is cut short, and the
                         reading pane is where somebody goes to see the rest. */}
                     <h2 className="break-words text-[17px] font-semibold tracking-tight [overflow-wrap:anywhere]">
-                        {thread.subject ? <Marked text={thread.subject} needles={needles} /> : t("noSubject")}
+                        {thread.subject ? (
+                            <Marked text={thread.subject} needles={needles} />
+                        ) : (
+                            t("noSubject")
+                        )}
                     </h2>
                     {accounts.length > 1 && account ? (
                         <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-foreground-subtle">
@@ -713,6 +722,7 @@ export function ThreadView({
                         thread={thread}
                         messageIds={messages.map((message) => message.id)}
                         sender={messages[0]?.from[0]?.address ?? ""}
+                        senderName={messages[0]?.from[0]?.name ?? ""}
                         onChange={onChange}
                     />
                 </div>
@@ -736,9 +746,7 @@ export function ThreadView({
                         aria-label={t("searchBox.previousMatch")}
                         title={t("searchBox.previousMatch")}
                         disabled={matchIds.length < 2}
-                        onClick={() =>
-                            goToMatch((matchAt - 1 + matchIds.length) % matchIds.length)
-                        }
+                        onClick={() => goToMatch((matchAt - 1 + matchIds.length) % matchIds.length)}
                     >
                         <ChevronUp className="size-4 shrink-0" aria-hidden />
                     </Button>
@@ -842,9 +850,15 @@ export function ThreadView({
  * mailbox with a filter already written from this message - its sender, and a
  * subject of the same shape (see `mailSubjectShape`).
  */
-export function filterLikeHref(accountId: string, sender: string, subject: string): string {
+export function filterLikeHref(
+    accountId: string,
+    sender: string,
+    subject: string,
+    senderName = ""
+): string {
     const query = new URLSearchParams({ account: accountId });
     if (sender) query.set("from", sender);
+    if (senderName.trim()) query.set("name", senderName.trim());
     if (subject.trim()) query.set("similar", subject.trim());
     return `/mail/settings/rules?${query.toString()}`;
 }
@@ -863,12 +877,15 @@ function ConversationMenu({
     thread,
     messageIds,
     sender,
+    senderName,
     onChange
 }: {
     thread: MailThreadView;
     messageIds: string[];
     /** Who started it, for the filter written from it. */
     sender: string;
+    /** The name they wrote under, which names the filter. */
+    senderName: string;
     onChange?: (change: ThreadPatch) => ((accepted: boolean) => void) | void;
 }) {
     const { refreshMailbox } = useMail();
@@ -944,7 +961,9 @@ function ConversationMenu({
                     {t("print.print")}
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                    <Link href={filterLikeHref(thread.accountId, sender, thread.subject)}>
+                    <Link
+                        href={filterLikeHref(thread.accountId, sender, thread.subject, senderName)}
+                    >
                         <ListFilter className="size-3.5 shrink-0" aria-hidden />
                         {t("view.filterLike")}
                     </Link>
