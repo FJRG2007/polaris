@@ -212,6 +212,51 @@ vendor's ROCm pack unpacked over it. Pulls use Ollama's `/api/pull`, which
 checks every blob's digest. A pull is refused before it starts when the disk
 cannot hold it with a 5% and 1 GiB margin.
 
+### Runtimes, loading and settings (`local-runtime`)
+
+A runner that lists `local-runtime` (desktop 0.1.166 and later) takes more on
+top of `local-install`. The server sends none of it to a runner without the
+feature (`localActionNeedsRuntime` in `@polaris/core`): the screen says to
+update the app instead, because an older runner refuses the whole frame (a Hub
+reference fails its tag rule, a new kind its union) or would install Ollama
+when llama.cpp was asked for.
+
+- Tags in `pull`, `stop`, `remove`, `load`, `unload` and `settings` may also
+  be Hub references, `hf.co/<owner>/<repo>:<QUANT>` (`HF_MODEL_REF`: the
+  characters the Hub allows, never a `..`). Ollama pulls them from Hugging
+  Face and checks every blob's digest, as for its own registry.
+- `runtime {engine?}` and `uninstall {models, engine?}`: `engine` is `ollama`
+  (absent) or `llamacpp`.
+- `load {tag}` puts a model in memory on the runtime its settings name:
+  Ollama through `/api/generate` with `keep_alive` (and `num_ctx`/`num_gpu`),
+  or `llama-server` started on the very GGUF file Ollama pulled (found through
+  Ollama's manifest, `blobs/sha256-...`, with the vision projector when there
+  is one), on 127.0.0.1:8080, llama.cpp's standard port, where `local-models`
+  finds it. One llama.cpp model at a time; loading one there lets go of
+  Ollama's copy first. `unload {tag}` is `keep_alive: 0` or stopping
+  `llama-server`.
+- `settings {tag, settings}`: `{engine?, contextLength?, gpuLayers?,
+  keepAliveMinutes?, flashAttention?, kvCacheType?}`, kept by the runner in
+  `<userData>/models/polaris-model-settings.json` (100 at most) and applied on
+  every load; a loaded model is loaded again with them. On llama.cpp every one
+  holds for every answer. On Ollama they hold for the load from the screen;
+  an answer through Ollama's OpenAI-compatible API uses Ollama's own context
+  and keep-alive, so a model that needs them kept runs on llama.cpp.
+- `capabilities.localRuntimes[]`: `{engine, version, running}` for each runtime
+  Polaris installed. `localLoaded[]`: `{engine, tag, sizeBytes?, vramBytes?,
+  until?}` from Ollama's `/api/ps` and the `llama-server` it started, read
+  again on every model watch (30 s). `localTasks[]`: every job as
+  `{kind runtime|pull|load, engine?, tag?, step, received?, total?, code?}`,
+  with step `load` and codes `memory` and `port` added. `localJobs` keeps only
+  Ollama's runtime and pull jobs with registry tags, so an older server, which
+  validates the whole frame, never sees a value it would refuse.
+  `localSettings[]`: `{tag, settings}`.
+
+`llama-server` is llama.cpp's own prebuilt archive from its GitHub release
+(`@polaris/core` `toolchain/llama.ts`, build b12927), pinned by SHA-256 like
+Ollama: CUDA 12 with the CUDA runtime pack for NVIDIA, Vulkan for AMD and
+Intel cards, Metal on Apple silicon, the CPU build otherwise.
+
 The catalog of models offered, with the size of each quantization, is
 `@polaris/core` `local-models/catalogue.json`. The dashboard reads the newest
 from the repository's main branch (validated, 512 KiB at most) and falls back

@@ -17,11 +17,13 @@ import { jobPercent } from "@/lib/polar/local-models/install-rows";
 import type { ScreenComputer } from "@/lib/polar/local-models/screen";
 import { modelCatalogueAction } from "@/app/(app)/account/computers/actions";
 import { LocalModelsInstall } from "@/app/(app)/account/computers/local-models-install";
-import { Button, Card, CardBody, ConfirmDeleteDialog, EmptyState, ProgressBar, cn, settingType } from "@polaris/ui";
+import { Button, Card, CardBody, ConfirmDeleteDialog, EmptyState, ProgressBar, Select, cn, settingType } from "@polaris/ui";
 
 type Say = ReturnType<typeof useTranslations<"polar">>;
 export type ComputerTab = "models" | "discover" | "downloads" | "server";
 type Step = (step: core.LocalInstallAction, done?: string) => Promise<boolean>;
+type LoadFailure = "memory" | "not-found" | "port" | "install";
+const LOAD_FAILURES: readonly LoadFailure[] = ["memory", "not-found", "port", "install"];
 
 export function ComputerTarget({ t, computer, serverId, tab, step, onChanged }: { t: Say; computer: ScreenComputer; serverId: string; tab: ComputerTab; step: Step; onChanged: () => void }) {
     if (!computer.online) {
@@ -45,13 +47,14 @@ export function ComputerTarget({ t, computer, serverId, tab, step, onChanged }: 
             </div>
         );
     }
-    if (tab === "downloads") return <ComputerJobs t={t} jobs={install.jobs} step={step} />;
+    if (tab === "downloads") return <ComputerJobs t={t} jobs={install.tasks} step={step} />;
     return <ComputerRuntime t={t} computer={computer} step={step} />;
 }
 
 function ComputerModels({ t, computer, step }: { t: Say; computer: ScreenComputer; step: Step }) {
     const [removing, setRemoving] = useState<string | null>(null);
-    const installed = computer.local.install?.installed ?? [];
+    const install = computer.local.install;
+    const installed = install?.installed ?? [];
     const others = computer.local.servers.filter((server) => !(server.server === "ollama" && server.host === "loopback"));
     return (
         <div className="flex min-w-0 flex-col gap-4">
@@ -62,17 +65,22 @@ function ComputerModels({ t, computer, step }: { t: Say; computer: ScreenCompute
                 ) : (
                     <ul className="flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border">
                         {installed.map((tag) => (
-                            <li key={tag} className="flex min-w-0 items-center gap-2 px-3 py-2">
-                                <span className="min-w-0 flex-1 truncate font-medium" title={tag}>
-                                    {tag}
-                                </span>
-                                <Button type="button" size="sm" variant="ghost" aria-label={t("localModels.studio.computer.remove")} title={t("localModels.studio.computer.remove")} onClick={() => setRemoving(tag)}>
-                                    <Trash2 className="size-4" aria-hidden />
-                                </Button>
+                            <li key={tag} className="flex min-w-0 flex-col gap-1 px-3 py-2">
+                                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                    <span className="min-w-0 flex-1 truncate font-medium" title={tag}>
+                                        {tag}
+                                    </span>
+                                    {install?.runtimeFeature ? <ModelControls t={t} tag={tag} install={install} step={step} /> : null}
+                                    <Button type="button" size="sm" variant="ghost" aria-label={t("localModels.studio.computer.remove")} title={t("localModels.studio.computer.remove")} onClick={() => setRemoving(tag)}>
+                                        <Trash2 className="size-4" aria-hidden />
+                                    </Button>
+                                </div>
+                                {install?.runtimeFeature ? <LoadState t={t} tag={tag} install={install} /> : null}
                             </li>
                         ))}
                     </ul>
                 )}
+                {install && !install.runtimeFeature && installed.length > 0 ? <p className={settingType.hint}>{t("localModels.studio.computer.runtimeUpdate")}</p> : null}
             </section>
             {others.length ? (
                 <section className="flex min-w-0 flex-col gap-2">
@@ -105,7 +113,47 @@ function ComputerModels({ t, computer, step }: { t: Say; computer: ScreenCompute
     );
 }
 
-function ComputerJobs({ t, jobs, step }: { t: Say; jobs: readonly core.LocalJob[]; step: Step }) {
+type Install = NonNullable<ScreenComputer["local"]["install"]>;
+
+/** Which runtime runs a model and whether it is in memory, for an app with
+ *  `local-runtime`. The choice is kept by the computer's app. */
+function ModelControls({ t, tag, install, step }: { t: Say; tag: string; install: Install; step: Step }) {
+    const settings = install.settings.find((entry) => entry.tag === tag)?.settings ?? {};
+    const engine: core.LocalEngine = settings.engine ?? "ollama";
+    const loaded = install.loaded.some((entry) => entry.tag === tag);
+    const loading = install.tasks.some((task) => task.kind === "load" && task.tag === tag && task.step === "load");
+    return (
+        <>
+            <Select
+                aria-label={t("localModels.studio.computer.runsOn")}
+                className="w-36"
+                value={engine}
+                onValueChange={(value) => {
+                    const next = value === "llamacpp" ? "llamacpp" : "ollama";
+                    if (next !== engine) void step({ kind: "settings", tag, settings: { ...settings, engine: next } }, t("localModels.studio.computer.sent"));
+                }}
+                options={core.LOCAL_ENGINES.map((value) => ({ value, label: t(`localModels.studio.canirun.runtime.names.${value}`) }))}
+            />
+            <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void step(loaded ? { kind: "unload", tag } : { kind: "load", tag }, t("localModels.studio.computer.sent"))}>
+                {loaded ? t("localModels.studio.computer.unload") : t("localModels.studio.computer.load")}
+            </Button>
+        </>
+    );
+}
+
+function LoadState({ t, tag, install }: { t: Say; tag: string; install: Install }) {
+    const held = install.loaded.find((entry) => entry.tag === tag);
+    const task = install.tasks.find((entry) => entry.kind === "load" && entry.tag === tag);
+    if (task?.step === "load") return <ProgressBar value={null} />;
+    if (task?.step === "failed") {
+        const code = LOAD_FAILURES.find((entry) => entry === task.code) ?? "install";
+        return <p className={settingType.error}>{t(`localModels.studio.computer.loadFailed.${code}`)}</p>;
+    }
+    if (!held) return null;
+    return <span className={cn(settingType.small, "text-muted-foreground")}>{t("localModels.studio.computer.loaded", { engine: t(`localModels.studio.canirun.runtime.names.${held.engine}`) })}</span>;
+}
+
+function ComputerJobs({ t, jobs, step }: { t: Say; jobs: readonly core.LocalTask[]; step: Step }) {
     const pulls = jobs.filter((job) => job.kind === "pull" && job.tag && job.step !== "done");
     if (pulls.length === 0) return <p className={settingType.hint}>{t("localModels.studio.computer.noJobs")}</p>;
     return (
@@ -154,6 +202,7 @@ function ComputerRuntime({ t, computer, step }: { t: Say; computer: ScreenComput
     const runtime = install.runtime;
     const own = !runtime && computer.local.servers.length > 0;
     const job = install.jobs.find((entry) => entry.kind === "runtime") ?? null;
+    const llama = install.runtimeFeature ? <LlamaRuntime t={t} install={install} step={step} /> : null;
     const working = job !== null && job.step !== "done" && job.step !== "failed" && job.step !== "paused";
     const text = runtime
         ? runtime.running
@@ -163,25 +212,65 @@ function ComputerRuntime({ t, computer, step }: { t: Say; computer: ScreenComput
           ? t("localModels.studio.computer.runtimeOwn")
           : t("localModels.studio.computer.runtimeNone");
     return (
+        <div className="flex min-w-0 flex-col gap-4">
+            <Card>
+                <CardBody className="flex min-w-0 flex-col gap-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                        <Cpu className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                        <h3 className={cn(settingType.body, "font-medium")}>{t("localModels.studio.computer.runtimeTitle")}</h3>
+                    </div>
+                    <p className={settingType.body}>{text}</p>
+                    {working && job ? <ProgressBar value={jobPercent(job)} /> : null}
+                    <div className="flex flex-wrap gap-2">
+                        {!runtime?.running && !own ? (
+                            <Button type="button" size="sm" disabled={working} onClick={() => void step({ kind: "runtime" }, t("localModels.studio.computer.sent"))}>
+                                {runtime ? t("localModels.studio.computer.start") : t("localModels.studio.computer.install")}
+                            </Button>
+                        ) : null}
+                        {runtime ? (
+                            <Button type="button" size="sm" variant="outline" disabled={working} onClick={() => void step({ kind: "uninstall", models: false }, t("localModels.studio.computer.sent"))}>
+                                {t("localModels.studio.computer.removeRuntime")}
+                            </Button>
+                        ) : null}
+                    </div>
+                </CardBody>
+            </Card>
+            {llama}
+        </div>
+    );
+}
+
+/** llama.cpp's own server, installed and removed here; it starts when a model
+ *  set to run on it is loaded. */
+function LlamaRuntime({ t, install, step }: { t: Say; install: Install; step: Step }) {
+    const runtime = install.runtimes.find((entry) => entry.engine === "llamacpp") ?? null;
+    const job = install.tasks.find((entry) => entry.kind === "runtime" && entry.engine === "llamacpp") ?? null;
+    const working = job !== null && job.step !== "done" && job.step !== "failed" && job.step !== "paused";
+    const model = install.loaded.find((entry) => entry.engine === "llamacpp")?.tag ?? null;
+    const text = runtime
+        ? runtime.running && model
+            ? t("localModels.studio.computer.llamaRunning", { version: runtime.version, model })
+            : t("localModels.studio.computer.llamaInstalled", { version: runtime.version })
+        : t("localModels.studio.computer.llamaNone");
+    return (
         <Card>
             <CardBody className="flex min-w-0 flex-col gap-3">
                 <div className="flex min-w-0 items-center gap-2">
                     <Cpu className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <h3 className={cn(settingType.body, "font-medium")}>{t("localModels.studio.computer.runtimeTitle")}</h3>
+                    <h3 className={cn(settingType.body, "font-medium")}>{t("localModels.studio.computer.llamaTitle")}</h3>
                 </div>
-                <p className={settingType.body}>{text}</p>
+                <p className={cn(settingType.body, "min-w-0 break-words")}>{text}</p>
                 {working && job ? <ProgressBar value={jobPercent(job)} /> : null}
                 <div className="flex flex-wrap gap-2">
-                    {!runtime?.running && !own ? (
-                        <Button type="button" size="sm" disabled={working} onClick={() => void step({ kind: "runtime" }, t("localModels.studio.computer.sent"))}>
-                            {runtime ? t("localModels.studio.computer.start") : t("localModels.studio.computer.install")}
-                        </Button>
-                    ) : null}
                     {runtime ? (
-                        <Button type="button" size="sm" variant="outline" disabled={working} onClick={() => void step({ kind: "uninstall", models: false }, t("localModels.studio.computer.sent"))}>
+                        <Button type="button" size="sm" variant="outline" disabled={working} onClick={() => void step({ kind: "uninstall", models: false, engine: "llamacpp" }, t("localModels.studio.computer.sent"))}>
                             {t("localModels.studio.computer.removeRuntime")}
                         </Button>
-                    ) : null}
+                    ) : (
+                        <Button type="button" size="sm" disabled={working} onClick={() => void step({ kind: "runtime", engine: "llamacpp" }, t("localModels.studio.computer.sent"))}>
+                            {t("localModels.studio.computer.install")}
+                        </Button>
+                    )}
                 </div>
             </CardBody>
         </Card>

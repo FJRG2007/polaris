@@ -3037,7 +3037,22 @@
                 "cancel": "Cancel",
                 "remove": "Remove",
                 "sent": "Sent to the computer",
-                "lanHint": "Model servers on other machines on your network are added in Account > Computers."
+                "lanHint": "Model servers on other machines on your network are added in Account > Computers.",
+                "runtimeUpdate": "Update the Polaris app on this computer to load models, keep their settings and run them on llama.cpp.",
+                "load": "Load",
+                "unload": "Unload",
+                "loaded": "In memory on {engine}",
+                "runsOn": "Runs on",
+                "llamaTitle": "llama.cpp",
+                "llamaRunning": "llama.cpp {version} is running {model}.",
+                "llamaInstalled": "llama.cpp {version} is installed. It starts when you load a model set to run on it.",
+                "llamaNone": "Runs GGUF models with every setting, and on AMD and Intel cards too. Installed in one step, no admin rights needed.",
+                "loadFailed": {
+                    "memory": "It stopped while loading, usually because it does not fit in memory. Try a smaller quantization or a shorter context.",
+                    "not-found": "Download it first: this runtime runs the copy downloaded here.",
+                    "port": "Another program is using llama.cpp's port on this computer. Close it and load again.",
+                    "install": "The runtime could not start. Load again, or run it on the other runtime."
+                }
             },
             "canirun": {
                 "title": "What runs here",
@@ -3350,7 +3365,8 @@
                 "swarm": "This server runs a swarm, which would publish the model server on every address.",
                 "view-as": "You are viewing as somebody else, so nothing is saved.",
                 "too-large-body": "That is too much to save at once.",
-                "offline": "That computer is not connected. Open the Polaris app on it and try again."
+                "offline": "That computer is not connected. Open the Polaris app on it and try again.",
+                "outdated": "The Polaris app on that computer needs an update for this. It updates from its own Settings."
             }
         },
         "errors": {

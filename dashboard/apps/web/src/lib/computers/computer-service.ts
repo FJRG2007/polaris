@@ -77,6 +77,14 @@ export interface LocalInstallView {
     readonly jobs: readonly core.LocalJob[];
     /** The tags this computer's own Ollama lists. */
     readonly installed: readonly string[];
+    /** Whether its app takes Hub models, loads, settings and llama.cpp
+     *  (`local-runtime`); without it those steps are never sent. */
+    readonly runtimeFeature: boolean;
+    /** Every job, Hub pulls and loads included (`local-runtime`); else `jobs`. */
+    readonly tasks: readonly core.LocalTask[];
+    readonly runtimes: NonNullable<core.RunnerCapabilities["localRuntimes"]>;
+    readonly loaded: NonNullable<core.RunnerCapabilities["localLoaded"]>;
+    readonly settings: NonNullable<core.RunnerCapabilities["localSettings"]>;
 }
 
 /** A runner's stored capabilities as the screen shows its local models. Pure. */
@@ -98,16 +106,24 @@ export function localModelsOf(raw: unknown): LocalModelsView | null {
  *  itself. Pure. */
 function localInstallOf(raw: unknown, served: NonNullable<core.RunnerCapabilities["localModels"]>): LocalInstallView | null {
     if (!core.runnerHasFeature(raw as { features?: string[] } | null, "local-install")) return null;
-    const source = raw as { hardware?: unknown; localRuntime?: unknown; localJobs?: unknown };
+    const source = raw as { hardware?: unknown; localRuntime?: unknown; localJobs?: unknown; localTasks?: unknown; localRuntimes?: unknown; localLoaded?: unknown; localSettings?: unknown };
     const shape = core.runnerCapabilitiesSchema.shape;
     const hardware = shape.hardware.safeParse(source.hardware);
     const runtime = shape.localRuntime.safeParse(source.localRuntime);
     const jobs = shape.localJobs.safeParse(source.localJobs);
+    const runtimeFeature = core.runnerHasFeature(raw as { features?: string[] } | null, "local-runtime");
+    const read = <T>(parsed: { success: true; data: T[] | undefined } | { success: false }): T[] => (runtimeFeature && parsed.success ? (parsed.data ?? []) : []);
+    const legacy = jobs.success ? (jobs.data ?? []) : [];
     return {
         hardware: hardware.success ? (hardware.data ?? null) : null,
         runtime: runtime.success ? (runtime.data ?? null) : null,
-        jobs: jobs.success ? (jobs.data ?? []) : [],
-        installed: served.filter((one) => one.server === "ollama" && one.host === "loopback").flatMap((one) => one.models.map((model) => model.id))
+        jobs: legacy,
+        installed: served.filter((one) => one.server === "ollama" && one.host === "loopback").flatMap((one) => one.models.map((model) => model.id)),
+        runtimeFeature,
+        tasks: runtimeFeature ? read(shape.localTasks.safeParse(source.localTasks)) : legacy,
+        runtimes: read(shape.localRuntimes.safeParse(source.localRuntimes)),
+        loaded: read(shape.localLoaded.safeParse(source.localLoaded)),
+        settings: read(shape.localSettings.safeParse(source.localSettings))
     };
 }
 
@@ -359,11 +375,14 @@ export function runsNativeAgent(raw: unknown): boolean {
  * models screen: the same frame the computers page sends (`local.install`),
  * only to a computer of theirs that is online and whose app installs models.
  * `gone` for a computer that is not theirs (or no longer paired), `offline`
- * for one that is not connected or cannot take the step.
+ * for one that is not connected or cannot take the step, `outdated` for a step
+ * only a newer app takes (`local-runtime`).
  */
-export async function localInstallOn(userId: string, runnerId: string, action: core.LocalInstallAction): Promise<"gone" | "offline" | null> {
+export async function localInstallOn(userId: string, runnerId: string, action: core.LocalInstallAction): Promise<"gone" | "offline" | "outdated" | null> {
     const computer = (await listComputers(userId)).find((one) => one.id === runnerId);
     if (!computer) return "gone";
     if (!computer.online || !computer.localModels?.install) return "offline";
+    // An older app refuses the whole frame, or would act on Ollama instead.
+    if (core.localActionNeedsRuntime(action) && !computer.localModels.install.runtimeFeature) return "outdated";
     return (await sendToRunner(computer.id, { type: "local.install", requestId: randomUUID(), action })) ? null : "offline";
 }

@@ -3037,7 +3037,22 @@
                 "cancel": "Cancelar",
                 "remove": "Quitar",
                 "sent": "Enviado al ordenador",
-                "lanHint": "Los servidores de modelos de otras máquinas de tu red se añaden en Cuenta > Ordenadores."
+                "lanHint": "Los servidores de modelos de otras máquinas de tu red se añaden en Cuenta > Ordenadores.",
+                "runtimeUpdate": "Actualiza la app de Polaris de este ordenador para cargar modelos, guardar sus ajustes y ejecutarlos en llama.cpp.",
+                "load": "Cargar",
+                "unload": "Liberar",
+                "loaded": "En memoria en {engine}",
+                "runsOn": "Motor",
+                "llamaTitle": "llama.cpp",
+                "llamaRunning": "llama.cpp {version} está ejecutando {model}.",
+                "llamaInstalled": "llama.cpp {version} está instalado. Arranca al cargar un modelo que use este motor.",
+                "llamaNone": "Ejecuta modelos GGUF con todos los ajustes, también en tarjetas AMD e Intel. Se instala en un paso, sin permisos de administrador.",
+                "loadFailed": {
+                    "memory": "Se detuvo al cargar, normalmente porque no cabe en memoria. Prueba una cuantización menor o un contexto más corto.",
+                    "not-found": "Descárgalo primero: este motor ejecuta la copia descargada aquí.",
+                    "port": "Otro programa usa el puerto de llama.cpp en este ordenador. Ciérralo y vuelve a cargar.",
+                    "install": "El motor no pudo arrancar. Vuelve a cargar, o ejecútalo en el otro motor."
+                }
             },
             "canirun": {
                 "title": "Qué funciona aquí",
@@ -3166,7 +3181,7 @@
             "presetFor": "Ajuste para {model}",
             "modelDefaults": "Del modelo",
             "load": "Cargar",
-            "unload": "Descargar",
+            "unload": "Liberar",
             "settings": "Ajustes",
             "remove": "Quitar",
             "loadingNow": "Cargando el modelo. Uno grande tarda un minuto.",
@@ -3350,7 +3365,8 @@
                 "swarm": "Este servidor ejecuta un swarm, que publicaría el servidor de modelos en todas sus direcciones.",
                 "view-as": "Estás viendo como otra persona, así que no se guarda nada.",
                 "too-large-body": "Es demasiado para guardarlo de una vez.",
-                "offline": "Ese ordenador no está conectado. Abre la app de Polaris en él y vuelve a intentarlo."
+                "offline": "Ese ordenador no está conectado. Abre la app de Polaris en él y vuelve a intentarlo.",
+                "outdated": "La app de Polaris de ese ordenador necesita actualizarse para esto. Se actualiza desde sus propios Ajustes."
             }
         },
         "errors": {

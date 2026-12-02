@@ -20,6 +20,9 @@ import { Badge, Button, cn, ProgressBar, settingType } from "@polaris/ui";
 import { Cpu, Download, HardDrive, MemoryStick, Pause, Play, RotateCcw, Trash2, X } from "lucide-react";
 import { installRows, runtimeJob, shownByDefault, jobPercent, type InstallRow } from "@/lib/polar/local-models/install-rows";
 
+/** What this panel reads: a computer's runner and a server's model server both have it. */
+type InstallFacts = Pick<LocalInstallView, "hardware" | "runtime" | "jobs" | "installed">;
+
 type Say = ReturnType<typeof useTranslations>;
 
 /** Where the models go: a person's computer (its runner does the work) or one
@@ -67,7 +70,7 @@ export function LocalModelsInstall({
     /** The computer's or the server's id, for the heading's own id. */
     id: string;
     place: InstallPlace;
-    install: LocalInstallView;
+    install: InstallFacts;
     /** Send one step; an `error` is shown as it is. */
     onAction: (action: core.LocalInstallAction) => Promise<{ error?: string }>;
     /** The newest model catalog; the bundled one is shown until it answers. */
@@ -230,7 +233,7 @@ function RuntimeLine({
 }: {
     t: Say;
     place: InstallPlace;
-    install: LocalInstallView;
+    install: InstallFacts;
     pending: Pending[string] | undefined;
     confirming: boolean;
     onInstall: () => void;

@@ -27,7 +27,8 @@ export async function GET(request: Request): Promise<Response> {
         const { listComputers } = await import("@/lib/computers/computer-service");
         const computer = (await listComputers(caller.user.id)).find((one) => one.id === target.id);
         if (!computer) return refuse("gone", 404);
-        const verdicts = machineVerdicts(computer.localModels?.install?.hardware ?? null, INSTALLED_BY_POLARIS.computer);
+        const install = computer.localModels?.install ?? null;
+        const verdicts = machineVerdicts(install?.hardware ?? null, install?.runtimeFeature ? INSTALLED_BY_POLARIS.computerRuntime : INSTALLED_BY_POLARIS.computer);
         return NextResponse.json(verdicts, { headers: { "cache-control": "no-store" } });
     }
     if (!caller.admin) {

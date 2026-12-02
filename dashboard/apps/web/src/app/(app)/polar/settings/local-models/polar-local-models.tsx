@@ -89,7 +89,7 @@ function refusalText(t: Say, code: unknown): string {
     if (llama) return t(`localModels.studio.llama.errors.${llama}`);
     const known = [
         "absent", "unreachable", "unknown-model", "too-large", "invalid", "not-found", "blocked", "disk", "busy",
-        "rate-limited", "unavailable", "exists", "missing", "limit", "forbidden", "gone", "public", "unknown", "swarm", "view-as", "too-large-body", "offline"
+        "rate-limited", "unavailable", "exists", "missing", "limit", "forbidden", "gone", "public", "unknown", "swarm", "view-as", "too-large-body", "offline", "outdated"
     ] as const;
     const hit = known.find((entry) => entry === code);
     return hit ? t(`localModels.studio.errors.${hit}`) : t("localModels.studio.errors.unreachable");

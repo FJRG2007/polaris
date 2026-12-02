@@ -316,8 +316,8 @@ class RunnerService {
                     if (progress.step === "download" || progress.step === "verify" || progress.step === "install") onProgress(progress.received, progress.total, progress.step);
                 }
             }),
-        serve: (file, env) => {
-            const child = spawn(file, ["serve"], { env, windowsHide: true, stdio: "ignore" });
+        serve: (file, args, env) => {
+            const child = spawn(file, [...args], { env, windowsHide: true, stdio: "ignore" });
             const exited = new Promise<number>((resolve) => {
                 child.once("error", () => resolve(1));
                 child.once("exit", (code) => resolve(code ?? 1));
@@ -583,7 +583,9 @@ class RunnerService {
         const connection = this.#connection;
         if (!connection || this.#state !== "online") return;
         const found = JSON.stringify(await localModels.detectLocalServers(this.#lanHosts));
-        if (found === this.#modelsSeen) return;
+        // A model loaded or let go by itself (Ollama's idle timer) counts too.
+        const loadedChanged = await this.#installer.refreshLoaded();
+        if (found === this.#modelsSeen && !loadedChanged) return;
         this.#modelsSeen = found;
         connection.send({ ...(await this.#capabilities()), type: "capabilities" });
     }
@@ -631,13 +633,17 @@ class RunnerService {
             shells: [],
             clis: ready.filter((item) => agentSet.has(item.tool)).map((item) => ({ id: item.tool, version: item.version, signedIn: "unknown" as const })),
             maxSessions: MAX_SESSIONS,
-            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent"],
+            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent", "local-runtime"],
             toolchain: ready,
             localModels: await localModels.detectLocalServers(this.#lanHosts),
             lanHosts: this.#lanHosts,
             hardware: await this.#readHardware(),
             ...(this.#installer.runtime() ? { localRuntime: this.#installer.runtime() } : {}),
-            localJobs: this.#installer.jobs()
+            localJobs: this.#installer.jobs(),
+            localRuntimes: this.#installer.runtimes(),
+            localLoaded: this.#installer.loaded(),
+            localTasks: this.#installer.tasks(),
+            localSettings: await this.#installer.settings()
         };
     }
 }

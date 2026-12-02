@@ -11,6 +11,8 @@
  * whole list.
  */
 
+import * as core from "@polaris/core";
+
 /** The Hub's API, the only host this module builds addresses for. */
 export const HF_API = "https://huggingface.co/api";
 
@@ -308,13 +310,12 @@ export function ollamaRef(repo: Pick<HfRepo, "id">, quant: Pick<HfQuant, "quant"
     return `hf.co/${repo.id}:${quant.quant}`;
 }
 
-/** An `hf.co/<owner>/<name>:<quant>` reference, as Ollama lists it once pulled. */
-export const HF_REF = new RegExp(`^hf\\.co/${REPO_PART}/${REPO_PART}:[A-Za-z0-9][A-Za-z0-9._-]{0,40}$`);
+/** An `hf.co/<owner>/<name>:<quant>` reference, as Ollama lists it once pulled.
+ *  The same rule a computer's app checks (`@polaris/core`). */
+export const HF_REF = core.HF_MODEL_REF;
 
 /** Whether `tag` names a model pulled from the Hub. Pure. */
-export function isHfRef(tag: unknown): tag is string {
-    return typeof tag === "string" && tag.length <= 240 && HF_REF.test(tag) && !tag.includes("..");
-}
+export const isHfRef = core.isHfModelRef;
 
 /** The repository and quantization of a Hub reference. Pure. */
 export function readHfRef(tag: string): { repo: string; quant: string } | null {

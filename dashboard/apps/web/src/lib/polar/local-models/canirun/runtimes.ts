@@ -15,10 +15,13 @@ import type { FitEngine } from "../fit";
 export const RUNTIMES = ["llamacpp", "ollama", "mlx", "vllm", "sglang", "exllama", "comfyui", "whispercpp"] as const;
 export type Runtime = (typeof RUNTIMES)[number];
 
-/** What Polaris installs, per kind of machine: a server runs Ollama and llama.cpp containers, a computer the Ollama the desktop app installs. */
-export const INSTALLED_BY_POLARIS: Record<"server" | "computer", readonly FitEngine[]> = {
+/** What Polaris installs, per kind of machine: a server runs Ollama and
+ *  llama.cpp containers; a computer the Ollama the desktop app installs, and
+ *  llama.cpp's `llama-server` as well once its app has `local-runtime`. */
+export const INSTALLED_BY_POLARIS: Record<"server" | "computer" | "computerRuntime", readonly FitEngine[]> = {
     server: ["llamacpp", "ollama"],
-    computer: ["ollama"]
+    computer: ["ollama"],
+    computerRuntime: ["llamacpp", "ollama"]
 };
 
 export type HardwareClass = "nvidia" | "amd" | "intel" | "apple" | "cpu";

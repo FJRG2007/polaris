@@ -42,10 +42,13 @@ Per model and machine (`chooseRuntime`):
      machines it would run on the processor.
    - NVIDIA card: llama.cpp for one person at a time, with every GGUF setting.
    - No graphics card: llama.cpp on the processor.
-4. "Runs on" is the fastest of the runtimes Polaris installed on that machine:
-   llama.cpp, then Ollama, on a server (an administrator overrides it per model
-   in the model's settings, "Engine"); Ollama on a computer paired through the
-   desktop app, which installs Ollama's portable build itself.
+4. "Runs on" is the fastest of the runtimes Polaris installs on that machine:
+   llama.cpp, then Ollama. On a server an administrator overrides it per model
+   in the model's settings ("Engine"). On a computer paired through the
+   desktop app, the app installs Ollama's portable build, and from desktop
+   0.1.166 (`local-runtime`) llama.cpp's own `llama-server` too; each model's
+   row there has "Runs on" (Ollama or llama.cpp), Load and Unload. An older
+   desktop is graded on Ollama alone and asked to update for the rest.
 
 The grade and speed on the screen are computed on the cards that the runtime
 which runs the model can actually use, so an AMD card does not count for a
@@ -55,13 +58,69 @@ model Ollama runs.
 
 | Runtime | Server | Computer (desktop app) | Why not yet |
 | --- | --- | --- | --- |
-| llama.cpp | Yes, a `llama-server` per model (CUDA, ROCm, Vulkan, CPU builds) | No | The desktop runner installs one pinned runtime (Ollama); adding `llama-server` there needs a new runner feature and a desktop release |
+| llama.cpp | Yes, a `llama-server` per model (CUDA, ROCm, Vulkan, CPU builds; the official `ghcr.io/ggml-org/llama.cpp` images, pinned by build tag and digest) | Yes, from desktop 0.1.166: the official release archive for the machine's card (CUDA 12, Vulkan, Metal, CPU), SHA-256 checked, running the GGUF file Ollama pulled | - |
 | Ollama | Yes, the model server container | Yes | - |
-| MLX | No | No | macOS only; needs a Python runtime the desktop app does not ship |
-| vLLM, SGLang | No | No | Linux and NVIDIA first, several GB of CUDA dependencies, safetensors weights instead of the GGUF files this screen downloads; a faithful install is a separate project |
+| MLX | No | No | See "MLX on a Mac" below |
+| vLLM, SGLang | No | No | See "vLLM and SGLang on a server" below |
 | TensorRT-LLM | No | No | Per-card engine builds |
 | ExLlamaV3 | No | No | Its own weight format and Python stack |
-| ComfyUI, whisper.cpp | No | No | A different kind of model: no chat answer to route Polar to |
+| ComfyUI | No | No | See "ComfyUI" below |
+| whisper.cpp | No | No | Speech: no chat answer to route Polar to |
+
+### MLX on a Mac
+
+Evaluated for desktop 0.1.166 and left out, for these reasons:
+
+- **The install.** `mlx-lm` is a Python package. A safe install is a pinned,
+  checksum-verified `uv` binary, a python-build-standalone interpreter (which
+  `uv python install` verifies against hashes compiled into `uv`), and
+  `mlx-lm` with its whole dependency tree (`mlx`, `numpy`, `transformers`,
+  `tokenizers`, `huggingface-hub`, `safetensors`, `sentencepiece`, `protobuf`,
+  `jinja2`, `pyyaml`...) installed with `--require-hashes` from a lock compiled
+  for `aarch64-apple-darwin`. That lock has to be regenerated and re-reviewed
+  for every `mlx-lm` release, and none of it can be exercised from the
+  Windows machine this is built on, so it would ship unrun.
+- **The server.** `mlx_lm.server` says in its own documentation that it is not
+  meant for production use and only implements basic security checks. It
+  would listen on loopback only, but it is still the weakest component this
+  app would start.
+- **The weights.** MLX runs its own format (`mlx-community/...` repositories),
+  not the GGUF files Ollama pulls, so it also needs a second download path
+  with its own resume and verification.
+
+Until then a Mac runs GGUF on llama.cpp's Metal build or on Ollama, both
+installed by the app, and the screen still names MLX as the fastest option
+there.
+
+### vLLM and SGLang on a server
+
+Not installed yet. Both are the right engines for many people on one model on
+NVIDIA cards, and both have official images (`vllm/vllm-openai` from the vLLM
+project, `lmsysorg/sglang` from the SGLang project). What a faithful install
+needs, and why it is a round of its own:
+
+- safetensors weights: a Hugging Face snapshot download of every file of a
+  repository (resumable, each file checked against the SHA-256 the Hub
+  publishes for LFS files, with a disk check for the whole snapshot before
+  starting), next to the single-file GGUF downloads this screen has;
+- a runner per model, like `llama.ts`, with the whole model in GPU memory as
+  the fit rule (neither offloads layers to the processor the way llama.cpp
+  does), `--gpu-memory-utilization`, tensor parallelism across cards, and the
+  container's shared memory size;
+- images of 10 GB or more that cannot be pulled or started on the machine
+  this is built on (no Docker), so the container side would ship unexercised.
+
+Until then "Engine" offers only the runtimes that run here (llama.cpp and
+Ollama), and the screen names vLLM or SGLang only as the comparison.
+
+### ComfyUI
+
+Not installed. There is no official image, so the only acceptable one is
+built in this repository's CI from ComfyUI's own source at a pinned commit and
+published to the repository's ghcr like the other catalog images. That build
+is straightforward, but Polaris has no screen or route that generates an image
+or video with it yet, so it would publish an image nothing runs. It lands
+with the image-generation work, not before.
 
 ## The grading method
 

@@ -7,6 +7,7 @@ import {
     encodeServerFrame,
     parseRunnerFrame,
     parseServerFrame,
+    localActionNeedsRuntime,
     protocolCompatible,
     runnerHasFeature
 } from "./runner-protocol.js";
@@ -183,5 +184,49 @@ describe("snapshot frames", () => {
         expect(parseRunnerFrame(frame([turn])).ok).toBe(true);
         expect(parseRunnerFrame(frame(Array.from({ length: 41 }, () => turn))).ok).toBe(false);
         expect(parseRunnerFrame(frame([{ ...turn, label: "x".repeat(161) }])).ok).toBe(false);
+    });
+});
+
+describe("local-runtime", () => {
+    const hf = "hf.co/unsloth/Qwen3-8B-GGUF:Q4_K_M";
+
+    it("takes Hub references and the new steps, and refuses what is not one", () => {
+        const install = (action: unknown) => parseServerFrame(JSON.stringify({ v: RUNNER_PROTOCOL_VERSION, type: "local.install", requestId: "4a3c2b1d-0000-4000-8000-000000000001", action }));
+        expect(install({ kind: "pull", tag: hf, sizeBytes: 10 }).ok).toBe(true);
+        expect(install({ kind: "load", tag: "llama3.2:3b" }).ok).toBe(true);
+        expect(install({ kind: "unload", tag: hf }).ok).toBe(true);
+        expect(install({ kind: "settings", tag: hf, settings: { engine: "llamacpp", contextLength: 8192, keepAliveMinutes: -1 } }).ok).toBe(true);
+        expect(install({ kind: "runtime", engine: "llamacpp" }).ok).toBe(true);
+        for (const tag of ["hf.co/../x:Q4", "hf.co/a/b", "hf.co/a/b:Q4;rm", "https://hf.co/a/b:Q4", "hf.co/a/b/c:Q4"]) expect(install({ kind: "pull", tag, sizeBytes: 1 }).ok).toBe(false);
+        expect(install({ kind: "settings", tag: hf, settings: { shell: "x" } }).ok).toBe(false);
+    });
+
+    it("says which steps an app without the feature must never get", () => {
+        expect(localActionNeedsRuntime({ kind: "pull", tag: "llama3.2:3b", sizeBytes: 1 })).toBe(false);
+        expect(localActionNeedsRuntime({ kind: "runtime" })).toBe(false);
+        expect(localActionNeedsRuntime({ kind: "runtime", engine: "ollama" })).toBe(false);
+        expect(localActionNeedsRuntime({ kind: "runtime", engine: "llamacpp" })).toBe(true);
+        expect(localActionNeedsRuntime({ kind: "pull", tag: hf, sizeBytes: 1 })).toBe(true);
+        expect(localActionNeedsRuntime({ kind: "remove", tag: hf })).toBe(true);
+        expect(localActionNeedsRuntime({ kind: "load", tag: "llama3.2:3b" })).toBe(true);
+    });
+
+    it("keeps new reports out of the fields an older server reads", () => {
+        const capabilities = {
+            v: RUNNER_PROTOCOL_VERSION,
+            type: "capabilities",
+            os: { platform: "win32", release: "10", arch: "x64" },
+            hostname: "pc",
+            shells: [],
+            clis: [],
+            maxSessions: 1,
+            features: ["local-install", "local-runtime"],
+            localJobs: [],
+            localTasks: [{ kind: "load", engine: "llamacpp", tag: hf, step: "load" }],
+            localRuntimes: [{ engine: "llamacpp", version: "b12927", running: true }],
+            localLoaded: [{ engine: "ollama", tag: "llama3.2:3b", sizeBytes: 3, vramBytes: 3 }]
+        };
+        expect(parseRunnerFrame(JSON.stringify(capabilities)).ok).toBe(true);
+        expect(parseRunnerFrame(JSON.stringify({ ...capabilities, localJobs: [{ kind: "pull", tag: hf, step: "pull" }] })).ok).toBe(false);
     });
 });
