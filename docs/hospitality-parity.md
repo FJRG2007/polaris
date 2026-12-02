@@ -148,6 +148,13 @@ guessed. Settings: the Settings page, Service steps and Stations.
 | Shift handover between staff | Rv Ag Gl Ht | done (M3: open orders carry to the next shift) |
 | Bizum and the venue's own tenders | Rv Ag Gl Ht | done (Bizum and custom tenders per venue, in the X/Z) |
 | Cash drawer kick | all | done (on a cash payment, change, cash refund and cash in/out sent at once; a No sale button with its reason in the log) |
+| Gift cards: sell, partial redemption, balance, top up | Sq To Ls Rv Ag | done (2026-12-02: stored value sold at the till or in Settings, paid in as many goes as it takes, topped up; balance and history per card; a refund goes back onto the card; sales and top-ups on the X/Z apart from sales) |
+| Vouchers / promo codes with rules | Sq To Ls Rv Ag | done (2026-12-02: percent, amount, free items, 2x1/3x2; only or all-but some categories (drinks apart); minimum spend; days and hours; kind of order; guests it covers; max discount; one use, several or unlimited; dates; venues; issued one or a campaign at a time; applied on top of the promotions engine to the lines no promotion took) |
+| Unique codes, printed (thermal + PDF) with QR | Sq To Rv | done (16 characters, no look-alikes, a check character that catches every single typo; 73 bits from a cryptographic source; only a hash stored; printed on the till printer with a QR the scanner reads, or as a page to print or save as PDF) |
+| Redeem by scan or typing, with the reason it is refused | Sq To Ls | done (typo, unknown, void, other venue, not yet, expired, used, empty, in use on another check, not enough, wrong kind, day/time, kind of order, minimum spend, guests, nothing qualifies) |
+| Void and reissue, audit trail | Sq To | done (a new code moves the balance and voids the old one; append-only moves per card plus the audit log) |
+| Gift card liability report | Sq To | done (owed on live cards, expired with money, sold and spent over 30 days) |
+| Offline redemption without double spend | To | partial (reading a card for a check holds that money or use for 4 hours, so a payment queued offline finds it on arrival; the database refuses a balance below zero; a payment that no longer fits is refused on arrival and the check stays open owing it - a device cannot redeem a card it never read online) |
 
 ## Fiscal (Spain)
 
@@ -157,6 +164,7 @@ guessed. Settings: the Settings page, Service steps and Stations.
 | Full invoice to a company on request | Rv Ag La Gl Ht | done (a full invoice replacing the simplified ticket, its own unbroken series per venue and year, one per check; money given back after it gets a rectifying invoice of its own series; NIF/NIE/CIF checked; printed on the till and as an A4 page; the book of invoices issued exported to Excel/CSV) |
 | Verifactu (chained hash + QR, AEAT submission) | Rv Ag La Gl Ht | no - fiscal signing not implemented; tickets are not Verifactu records yet |
 | TicketBAI (Basque Country) | Rv Ag Gl | no - same as above |
+| Gift cards as multi-purpose vouchers | Rv Ag | done (2026-12-02: selling a gift card is not a sale - no VAT, no ticket number, no invoice record; the check it pays is invoiced as always, and a discount voucher lowers that check's price. Follows EU Directive 2016/1065 as read by the AEAT draft resolution on vouchers; confirm with the venue's tax adviser, and once Verifactu lands a gift card sale must stay out of its records) |
 
 ## Offline
 

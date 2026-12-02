@@ -35,6 +35,7 @@ import { PRESET_COUNTRIES, TAX_CLASSES, presetFor, type TaxClass, type TaxRates 
 import { FOOTER_LINES, FOOTER_MAX, footerFits, normalFooter } from "../model/schemas";
 import { SETTINGS_PAGES, type SettingsPage } from "../model/settings-sections";
 import { SettingsLayout } from "./settings-nav";
+import { GiftCardsPanel } from "./gift-cards-panel";
 
 const ROUNDING = [0, 5, 10, 50, 100] as const;
 
@@ -313,6 +314,7 @@ function VenueSettings(props: { venue: VenueView; onSaved: () => void; onClose?:
                 <PrintersPanel venueId={v.id} />
             </>
         ),
+        gifts: <GiftCardsPanel venueId={v.id} venueName={v.name} currency={v.currency} />,
         guests: (
             <>
                 <MenuLinkPanel venueId={v.id} venueName={v.name} />

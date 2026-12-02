@@ -20562,6 +20562,9 @@ model HospitalityOrder {
     rewardKind    String    @default("")
     rewardLineId  String?   @db.Uuid
     rewardUnits   Int       @default(0)
+    // The discount voucher on the check (HospitalityGiftCard of kind "voucher"): one per check,
+    // held for it while the check is open and spent when it is paid.
+    voucherId     String?   @db.Uuid
 
     lines    HospitalityOrderLine[]
     payments HospitalityPayment[]
@@ -21958,4 +21961,98 @@ model PolarGatewayToken {
 
     @@index([userId, createdAt])
     @@index([profileId])
+}
+
+// Gift cards and vouchers a venue issues (apps/hospitality model/gift-cards). A gift
+// card is stored value spent as a payment; a voucher takes a discount off a check
+// under its own rules. The code itself is never stored: only its SHA-256 (to find
+// it) and its last four characters (to tell cards apart on screen and on paper).
+model HospitalityGiftCard {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    // The venue that issued it; venueIds limits where it is taken (empty: any venue).
+    venueId      String    @db.Uuid
+    venueIds     String[]  @default([]) @db.Uuid
+    // giftCard or voucher.
+    kind         String
+    codeHash     String    @unique
+    last4        String
+    // A campaign's name ("Navidad 2026"), and the batch it was issued in.
+    label        String    @default("")
+    batchId      String?   @db.Uuid
+    // Who it is for and a short message, printed on it.
+    recipient    String    @default("")
+    message      String    @default("")
+    // active or void. Expiry is read from expiresOn, never written.
+    status       String    @default("active")
+    // A gift card's money (cents): what was loaded in all, and what is left.
+    loaded       Int       @default(0)
+    balance      Int       @default(0)
+    // A voucher's discount and limits (model/gift-cards voucherRules).
+    rules        Json?
+    uses         Int       @default(0)
+    maxUses      Int       @default(1)
+    // Venue-local days, inclusive (YYYY-MM-DD).
+    startsOn     String?
+    expiresOn    String?
+    voidReason   String    @default("")
+    // A reissued card points at the card that replaced it, and back.
+    replacedBy   String?   @db.Uuid
+    reissuedFrom String?   @db.Uuid
+    byName       String    @default("")
+    createdAt    DateTime  @default(now())
+    updatedAt    DateTime  @updatedAt
+
+    moves HospitalityGiftCardMove[]
+    holds HospitalityGiftCardHold[]
+
+    @@index([venueId, kind, status, createdAt])
+    @@index([batchId])
+}
+
+// Every change to a card's money or uses, append-only (a trigger refuses edits and
+// deletes): the balance is always the sum of its moves.
+model HospitalityGiftCardMove {
+    // Made by the device for a payment or a sale, so a retry moves nothing twice.
+    id           String    @id @db.Uuid
+    cardId       String    @db.Uuid
+    venueId      String    @db.Uuid
+    // issue, topUp, redeem, refund, use, unuse, void, reissue, adjust.
+    kind         String
+    // Signed effect on the balance (cents); 0 for a voucher's use.
+    amount       Int
+    balanceAfter Int
+    // How a sale or top-up was paid (cash, card, bizum, other), and the shift it fell in.
+    method       String    @default("")
+    shiftId      String?   @db.Uuid
+    orderId      String?   @db.Uuid
+    paymentId    String?   @db.Uuid
+    reason       String    @default("")
+    byName       String    @default("")
+    // When a device took it with no network, if it did.
+    offlineAt    DateTime?
+    createdAt    DateTime  @default(now())
+
+    card HospitalityGiftCard @relation(fields: [cardId], references: [id], onDelete: Restrict)
+
+    @@index([cardId, createdAt])
+    @@index([shiftId, kind])
+    @@index([orderId])
+    @@index([venueId, createdAt])
+}
+
+// Money or a use set aside for one open check, so a second till cannot spend it
+// meanwhile. Gone when the check pays (the move takes its place) or lets it go;
+// an expired hold counts for nothing.
+model HospitalityGiftCardHold {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    cardId    String   @db.Uuid
+    orderId   String   @db.Uuid
+    amount    Int      @default(0)
+    expiresAt DateTime
+    createdAt DateTime @default(now())
+
+    card HospitalityGiftCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+    @@unique([cardId, orderId])
+    @@index([orderId])
 }

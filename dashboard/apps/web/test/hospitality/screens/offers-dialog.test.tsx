@@ -31,6 +31,8 @@ vi.mock("@polaris-app/hospitality/src/screens/menu-screen", () => ({
     )
 }));
 vi.mock("@polaris-app/hospitality/src/actions/pricing", () => ({ setOrderPromotionsAction: state.save }));
+vi.mock("@polaris-app/hospitality/src/actions/gift-cards", () => ({ setVoucherAction: vi.fn(async () => ({ ok: true, off: 0, currency: "EUR" })) }));
+vi.mock("@polaris-app/hospitality/src/screens/format", () => ({ useHospitalityFormat: () => ({ money: (cents: number) => String(cents) }) }));
 
 const { OffersDialog } = await import("@polaris-app/hospitality/src/screens/offers-dialog");
 const { ToastProvider } = await import("@polaris/ui");

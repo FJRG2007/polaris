@@ -1163,12 +1163,10 @@ function OrderPanel(props: {
                                 <DropdownMenuItem className={TOUCH} onSelect={() => setCustomering(true)}>
                                     <User aria-hidden /> {t("customers.menuItem")}
                                 </DropdownMenuItem>
-                                {/* A venue with no manual offers and no codes never sees this. */}
-                                {props.offers.length > 0 || props.offerCodes ? (
-                                    <DropdownMenuItem className={TOUCH} onSelect={() => setOffering(true)}>
-                                        <BadgePercent aria-hidden /> {t("order.offers")}
-                                    </DropdownMenuItem>
-                                ) : null}
+                                {/* Always there: a voucher can be put on any check, even with no offers of the venue's own. */}
+                                <DropdownMenuItem className={TOUCH} onSelect={() => setOffering(true)}>
+                                    <BadgePercent aria-hidden /> {t("order.offers")}
+                                </DropdownMenuItem>
                                 <DropdownMenuItem className={TOUCH} onSelect={() => setHanding(true)}>
                                     <UserRoundCog aria-hidden /> {t("handover.short")}
                                 </DropdownMenuItem>
@@ -1260,6 +1258,7 @@ function OrderPanel(props: {
                     codes={props.offerCodes}
                     code={props.order.promoCode ?? ""}
                     promoIds={props.order.promoIds ?? []}
+                    voucherId={props.order.voucherId ?? null}
                     manager={props.manager}
                     onClose={() => setOffering(false)}
                     onSaved={props.onChanged}

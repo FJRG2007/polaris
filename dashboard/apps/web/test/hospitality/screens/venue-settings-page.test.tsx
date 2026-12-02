@@ -51,6 +51,7 @@ vi.mock("@polaris-app/hospitality/src/screens/live-client", () => ({ useHospital
 // The panels that save on their own, each with reads of its own: not what is under test.
 vi.mock("@polaris-app/hospitality/src/screens/managers-panel", () => ({ ManagersPanel: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/printers-panel", () => ({ PrintersPanel: () => null }));
+vi.mock("@polaris-app/hospitality/src/screens/gift-cards-panel", () => ({ GiftCardsPanel: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/menu-link-panel", () => ({ MenuLinkPanel: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/self-order-settings", () => ({ SelfOrderPanel: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/staff-panel", () => ({ StaffPanel: () => null }));
