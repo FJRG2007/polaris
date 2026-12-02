@@ -19,7 +19,7 @@ import { Avatar } from "@/components/avatar";
 import type { LucideIcon } from "lucide-react";
 import type { ClockCommand, RecentSearch } from "@polaris/core";
 import { LAUNCHER_COMMANDS, typedUrl } from "@polaris/core";
-import { AlarmClock, AppWindow, Calculator, Clipboard, Clock, Copy, CornerDownLeft, Download, ExternalLink, Folder, FolderOpen, Gamepad2, Globe, Link, Power, Share2, Smile, Timer, Watch, X } from "lucide-react";
+import { AlarmClock, AppWindow, ArrowDown, ArrowUp, Calculator, Clipboard, Clock, Copy, CornerDownLeft, Download, ExternalLink, Folder, FolderOpen, Gamepad2, Globe, Keyboard, Link, Link2, Power, RotateCcw, Share2, Smile, Star, StarOff, Tag, Timer, Watch, X } from "lucide-react";
 import { fileIconFor } from "@/app/(app)/drive/file-icons";
 import type { HostRow, HostRowAction, HostRowKind } from "@/lib/search/search-host";
 import type { CommandEntry } from "@/lib/search/entries";
@@ -436,7 +436,15 @@ const ROW_ACTION_ICONS = {
     copyName: Copy,
     openInDrive: FolderOpen,
     download: Download,
-    share: Share2
+    share: Share2,
+    favorite: Star,
+    unfavorite: StarOff,
+    moveUp: ArrowUp,
+    moveDown: ArrowDown,
+    alias: Tag,
+    hotkey: Keyboard,
+    copyDeeplink: Link2,
+    resetRanking: RotateCcw
 } as const;
 
 export function RowActionRow({ action, ...props }: RowProps & { action: keyof typeof ROW_ACTION_ICONS }) {

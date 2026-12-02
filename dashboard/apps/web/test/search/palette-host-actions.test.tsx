@@ -15,6 +15,12 @@ import { CommandPalette } from "@/components/command-palette";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+vi.mock("@/app/(app)/launcher-item-actions", () => ({
+    listLauncherItemsAction: async () => ({ items: [] }),
+    saveLauncherItemAction: async () => ({ items: [] }),
+    orderLauncherFavoritesAction: async () => ({ items: [] }),
+    resetLauncherRankingAction: async () => ({ ok: true })
+}));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: vi.fn() }),
     usePathname: () => "/launcher"

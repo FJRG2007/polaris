@@ -337,7 +337,15 @@
             "copyFailed": "Could not copy to the clipboard",
             "openInDrive": "Open in Drive",
             "download": "Download",
-            "share": "Share the File"
+            "share": "Share the File",
+            "favorite": "Add to Favorites",
+            "unfavorite": "Remove from Favorites",
+            "moveUp": "Move Up",
+            "moveDown": "Move Down",
+            "alias": "Set Alias",
+            "hotkey": "Set Hotkey",
+            "copyDeeplink": "Copy Deeplink",
+            "resetRanking": "Reset Ranking"
         },
         "calculator": "Calculator",
         "host": {
@@ -538,6 +546,35 @@
                 "presentations": "Presentation",
                 "text": "Text",
                 "archives": "Archive"
+            }
+        },
+        "items": {
+            "favorites": "Favorites",
+            "aliasGroup": "Alias",
+            "favorited": "Added to Favorites",
+            "unfavorited": "Removed from Favorites",
+            "saved": "Saved",
+            "rankingReset": "Ranking reset",
+            "aliasFor": "Alias for {title}",
+            "hotkeyFor": "Hotkey for {title}",
+            "aliasHint": "Type a short word and press Enter. Leave it empty to remove it.",
+            "hotkeyHint": "Press the keys with Ctrl, Alt or Cmd. Backspace removes it.",
+            "title": "Favorites, aliases and hotkeys",
+            "intro": "Made from Ctrl+K on any launcher row.",
+            "emptyTitle": "Nothing pinned yet",
+            "emptyBody": "Open Comet, pick a row and press Ctrl+K.",
+            "favorite": "Favorite",
+            "removeFavorite": "Remove {title} from Favorites",
+            "removeAlias": "Remove the alias of {title}",
+            "removeHotkey": "Remove the hotkey of {title}",
+            "errors": {
+                "aliasTaken": "Another row already has that alias",
+                "hotkeyTaken": "Another row already has that hotkey",
+                "tooManyFavorites": "Favorites are full; remove one first",
+                "tooMany": "Too many saved rows; remove some first",
+                "failed": "That could not be saved",
+                "alias": "Use letters, numbers, dots or dashes",
+                "hotkey": "That is not a key combination"
             }
         }
     },

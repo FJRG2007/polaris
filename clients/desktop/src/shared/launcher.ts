@@ -20,8 +20,18 @@ export const LAUNCHER_CHANNELS = {
     open: "launcher:open",
     plugins: "launcher:plugins",
     act: "launcher:act",
-    paste: "launcher:paste"
+    paste: "launcher:paste",
+    hotkeys: "launcher:hotkeys"
 } as const;
+
+/** A key the account bound to a launcher row: pressed anywhere, it opens the row's page. */
+export interface LauncherCommandKey {
+    readonly binding: string;
+    readonly href: string;
+}
+
+/** Keys one account may bind, as the dashboard caps them. */
+export const LAUNCHER_COMMAND_KEYS_MAX = 200;
 
 export type LauncherRowKind = "url" | "answer" | "polaris" | "page" | "system" | "app" | "polar" | "web" | "clip";
 
@@ -78,6 +88,9 @@ export interface PolarisLauncher {
     /** Put the window away and paste the text into the program that was in front (Quick AI's answer); false when the
      *  keys could not be pressed, the text left on the clipboard. Absent on desktops that predate it. */
     paste?(text: string): Promise<boolean>;
+    /** Hold these keys system-wide, each opening its page; replaces the last list. Answers how many were taken (a key
+     *  another program holds is skipped). Absent on desktops that predate it. */
+    hotkeys?(keys: readonly LauncherCommandKey[]): Promise<number>;
 }
 
 /** Longest text the main window may hand the launcher to open with, as its own field caps it. */
