@@ -657,7 +657,7 @@
             "bizum": "Bizum",
             "other": "Otro",
             "account": "A cuenta",
-            "giftCard": "Tarjeta regalo"
+            "giftCard": "Tarj. regalo"
         },
         "modes": {
             "whole": "Todo",
@@ -3000,14 +3000,14 @@
         "gifts": "Tarjetas regalo y vales"
     },
     "gift": {
-        "giftCard": "Tarjeta regalo",
-        "giftCards": "Tarjetas regalo",
+        "giftCard": "Tarj. regalo",
+        "giftCards": "Tarjetas",
         "voucher": "Vale",
         "vouchers": "Vales",
         "for": "Para",
         "from": "Válido desde",
         "until": "Válido hasta",
-        "noExpiry": "Sin caducidad",
+        "noExpiry": "No caduca",
         "uses": "Usos",
         "value": "Valor",
         "paperGiftCard": "Enseña esta tarjeta para pagar. No canjeable por dinero.",
@@ -3027,7 +3027,7 @@
         "printTicket": "Imprimir ticket",
         "printPdf": "Imprimir o PDF",
         "printed": "Enviado a la impresora",
-        "copyCode": "Copiar código",
+        "copyCode": "Copiar",
         "keepCode": "Imprímelo o guárdalo ahora: el código no se vuelve a mostrar.",
         "search": "Últimos caracteres, nombre o campaña",
         "empty": "Aún no hay tarjetas regalo.",
@@ -3045,10 +3045,10 @@
         "void": "Anular",
         "voidTitle": "¿Anular esta tarjeta?",
         "voidBody": "Deja de funcionar al momento. El saldo que quede se da de baja.",
-        "reissue": "Nuevo código",
+        "reissue": "Otro código",
         "reissueBody": "El código antiguo deja de funcionar. Saldo, usos y fechas pasan al nuevo.",
         "reason": "Motivo",
-        "replaced": "Sustituida por un código nuevo",
+        "replaced": "Cambiada por otro código",
         "voided": "Anulada: {reason}",
         "label": "Nombre",
         "labelPlaceholder": "Navidad 2026",
@@ -3060,12 +3060,12 @@
         "scopeExcept": "Todo menos",
         "minSpend": "Gasto mínimo",
         "maxCovers": "Comensales que cubre",
-        "maxOff": "Descuento máximo",
-        "usesEach": "Usos por vale",
+        "maxOff": "Descuento máx.",
+        "usesEach": "Usos/vale",
         "unlimited": "Sin límite",
         "optional": "Opcional",
         "whole": "Toda la mesa",
-        "lookUp": "Comprobar",
+        "lookUp": "Validar",
         "codePlaceholder": "Escanea o escribe el código",
         "payWith": "Pagar {amount} con la tarjeta",
         "restOther": "Quedan {amount} por pagar de otra forma",
@@ -3077,7 +3077,7 @@
         "taxNote": "Vender una tarjeta regalo no es una venta: sin IVA ni ticket hasta que paga una cuenta.",
         "sheet": "Vales para imprimir",
         "kinds": {
-            "percent": "% de descuento",
+            "percent": "% dto.",
             "amount": "Importe",
             "item": "Gratis",
             "multibuy": "Lleva X, paga Y"
@@ -3087,13 +3087,13 @@
             "live": "Activas",
             "spent": "Gastadas",
             "expired": "Caducadas",
-            "void": "Anuladas"
+            "void": "Nulas"
         },
         "report": {
             "owed": "Pendiente en tarjetas",
             "owedCount": "{count} tarjetas con saldo",
             "expired": "Caducadas con saldo",
-            "sold30": "Vendido, últimos 30 días",
+            "sold30": "Vendido, 30 días",
             "redeemed30": "Gastado, últimos 30 días",
             "vouchersLive": "Vales activos"
         },
@@ -3101,10 +3101,10 @@
             "issue": "Vendida",
             "topUp": "Recargada",
             "redeem": "Gastado",
-            "refund": "Devuelto a la tarjeta",
+            "refund": "Devuelto a tarjeta",
             "use": "Usado",
             "void": "Anulada",
-            "reissue": "Nuevo código",
+            "reissue": "Otro código",
             "adjust": "Ajuste"
         },
         "rules": {
