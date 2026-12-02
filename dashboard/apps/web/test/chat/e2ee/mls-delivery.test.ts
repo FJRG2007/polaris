@@ -495,6 +495,14 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         await alice.ensureGroup(CHANNEL);
         await alice.addAccounts(CHANNEL, [BOB]);
         await phone.sync(CHANNEL);
+        // An account not in the group yet waits to be added by the next sender instead
+        // of racing the creator's add: nothing is sent, and the epoch stays.
+        const carol = await open(CAROL, "carol-desk-1");
+        await carol.register();
+        const untouched = await epochNow();
+        expect(await carol.joinOnOpen(CHANNEL)).toBe(false);
+        expect(carol.groupOf(CHANNEL)).toBeNull();
+        expect(await epochNow()).toBe(untouched);
 
         // Bob signs in on a second device, which nobody adds: his account is in the group already.
         const store = new MemoryStore();
@@ -517,6 +525,39 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         await say(alice, "after the tablet opened it");
         expect(await heard(tablet)).toEqual(["alice-laptop: after the tablet opened it"]);
         expect(await heard(phone)).toEqual(["alice-laptop: after the tablet opened it"]);
+    });
+
+    it("a send right after another device joined never waits for that device's history key (BUG-0232)", async () => {
+        const alice = await open(ALICE, "alice-laptop");
+        const phone = await open(BOB, "bob-phone-1");
+        await Promise.all([alice.register(), phone.register()]);
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        await phone.sync(CHANNEL);
+        // Bob's tablet joins, and its new epoch's history key is not out yet when Alice
+        // reads the log: its first message after the commit does not reach the server.
+        let held = false;
+        const late: MlsTransport = async (body) => {
+            if (body.op === "application" && !held) {
+                held = true;
+                throw new TypeError("network error");
+            }
+            return through(BOB)(body);
+        };
+        const tablet = await open(BOB, "bob-tablet-1", new MemoryStore(), new Map(), late);
+        await tablet.register();
+        expect(await tablet.joinOnOpen(CHANNEL)).toBe(true);
+        expect(held).toBe(true);
+        const joined = BigInt(await epochNow());
+
+        // Before: "this device holds no history key for the conversation's current epoch",
+        // and the outbox tried again a minute later. Now Alice moves the group on herself.
+        const id = await alice.sendSealed(CHANNEL, new TextEncoder().encode("sent at once"));
+        expect(BigInt(await epochNow())).toBe(joined + 1n);
+        for (const reader of [phone, tablet]) {
+            await reader.sync(CHANNEL);
+            expect(new TextDecoder().decode((await reader.readSealed(CHANNEL, [id]))[0]!.opened!)).toBe("sent at once");
+        }
     });
 
     it("two new devices opening at once both join, the loser retrying from the newer GroupInfo (BUG-0232)", async () => {

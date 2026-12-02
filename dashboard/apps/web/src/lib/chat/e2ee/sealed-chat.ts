@@ -233,6 +233,9 @@ const sealing = new Map<string, { readonly at: number; readonly answer: Promise<
 const sealsBy = (answer: Sealing | undefined): answer is Sealing => (answer ? (held ? answer.sealed : answer.seals) : false);
 
 function sealingIn(channelId: string): Promise<Sealing> {
+    // A switch still on its way to the server decides what this send is: asked before it lands, the answer is the old one.
+    const switching = changing.get(channelId);
+    if (switching) return switching.then(() => sealingIn(channelId));
     const kept = sealing.get(channelId);
     if (kept && Date.now() - kept.at < SEALING_TTL_MS) return sealsBy(kept.settled) ? Promise.resolve(kept.settled) : kept.answer;
     const entry: { at: number; answer: Promise<Sealing>; settled?: Sealing } = { at: Date.now(), answer: import("./mls-client").then((client) => client.askSealing(channelId)), ...(kept?.settled ? { settled: kept.settled } : {}) };
@@ -256,6 +259,26 @@ function sealingIn(channelId: string): Promise<Sealing> {
  */
 export function forgetSealing(channelId: string): void {
     sealing.delete(channelId);
+}
+
+/** Switches of a conversation's sealing this page sent and the server has not answered yet. */
+const changing = new Map<string, Promise<void>>();
+
+/**
+ * Hold every send into `channelId` until `change` (the pilot switch) is
+ * answered, then ask again: the screen shows the switch at once, so a message
+ * typed right after it must not be sent on what the server said before it.
+ */
+export function sealingChanging(channelId: string, change: Promise<unknown>): void {
+    sealing.delete(channelId);
+    const settled: Promise<void> = change.then(
+        () => undefined,
+        () => undefined
+    ).finally(() => {
+        if (changing.get(channelId) === settled) changing.delete(channelId);
+        sealing.delete(channelId);
+    });
+    changing.set(channelId, settled);
 }
 
 /**
