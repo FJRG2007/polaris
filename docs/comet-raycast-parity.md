@@ -98,6 +98,38 @@ Status: **have**, **partial**, **missing**, **n/a** (not Polaris's to do, hidden
 | Teams | Shared quicklinks, snippets, extensions (manual/teams) | Orgs | Once quicklinks and snippets exist | W | missing |
 | iOS keyboard, widgets, share | (manual/ios) | Mobile shell | Native surfaces | M | missing |
 
+### From the changelog, GitHub and community posts
+
+Sources: raycast.com/changelog (v2.5 to v2.14 read in full on 2026-12-02;
+earlier versions through manual.raycast.com/v1), the most-reacted feature
+requests in github.com/raycast/extensions issues, and community posts
+(hulry.com/raycast-tips, chorus.fm "Little Raycast Gems", dev.to "Three Raycast
+features you installed but never use"). r/raycastapp threads were not indexed
+by search; the posts above quote the same tips.
+
+| Feature | Raycast (source) | Comet today | Gap | Surfaces | Status |
+| --- | --- | --- | --- | --- | --- |
+| Hide the Quick AI hint | Setting, the key still works (changelog v2.6) | Hint always shown when offered | Comet setting | D W | missing |
+| Fallback management | Add, remove, reorder fallbacks from root search's action panel (v2.14) | Fixed list from the desktop host | Per-account fallback list | D W | missing |
+| Calculator: money helpers | Tips, tax, VAT, bill splitting (v2.12) | Percent on amounts (`539 + 21%`) | "15% tip on 80", "split 120 by 4" | D W | partial |
+| Calculator: dates | Week numbers, time left, days since, zone abbreviations (v2.12) | Days until/ago, weeks until, zones by city | Week numbers, zone abbreviations ("5pm PST") | D W | partial |
+| Calculator: lookups | Weather, flights by number, travel times, places (v2.12) | None | Needs data sources; weather could come from Places | D W | missing |
+| Calculator: colors | Convert, adjust, mix colors, contrast check (v2.13) | None | Pure functions in core, no source needed | D W E | missing |
+| Calculator: units and constants | Physical constants, chemistry, pace, download times, notes, text functions (v2.12) | Units, bases, fractions | The extra families | D W | partial |
+| App alternate names | Alternate names and Spotlight keywords for app search (v2.5) | Initials and aliases in the desktop matcher | Per-app user names | D | partial |
+| Restart frontmost app | Command (v2.9) | None | Desktop command | D | missing |
+| Page Up / Page Down in lists and grids | (v2.7) | Arrows only | Keys in the palette | D W E | missing |
+| Quick delete | Ctrl+X removes the selected clipboard entry or recent item (community tip) | Clear all, forget one recent with a button | Ctrl+X on the row | D W | partial |
+| Send window / element to AI | Pick a window or an on-screen element and ask (v2.7, v2.8) | None | Desktop capture with consent | D | missing |
+| Browser use by AI | AI reads tabs, history, bookmarks, fills forms (v2.14) | The extension reads the page in front | Polar tool through the extension | E | partial |
+| Raycast as an MCP server | Agents use Raycast's tools (v2.13) | Polaris MCP server | Comet commands as MCP tools | W | partial |
+| Contacts: create, edit | Create Contact command (v2.12) | "@" finds people | Create from the launcher | W | missing |
+| Snippet import | From macOS Text Replacements and Alfred (v2.14) | None | Once snippets exist | W | missing |
+| Region settings | Location, temperature unit, currency (v2.14) | Display preferences per account | - | W | have |
+| Automatic backups | Weekly data backups (v2.13) | Whole-Polaris export, server backups | - | W | have |
+| Extension API: list + detail side by side | Top-voted request (github raycast/extensions) | - | Comet's file details panel should be list + detail from the start | D W | missing |
+| Extension API: commands with arguments | Top-voted request (github raycast/extensions) | App commands that take a value ("table 4") | Typed arguments per command | D W E | partial |
+
 ## Build order
 
 Batches by value, each its own PR with tests:
