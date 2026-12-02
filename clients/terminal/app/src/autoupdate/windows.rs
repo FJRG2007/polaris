@@ -1,6 +1,6 @@
 use std::fs::File;
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use std::{fs, io};
@@ -33,6 +33,7 @@ pub(super) async fn download_update_and_cleanup(
     const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 
     let installer_file_name = installer_file_name()?;
+    let expected_sha256 = super::github::expected_installer_sha256(&version_info.version);
     let url = format!(
         "{}/{}",
         release_assets_directory_url(ChannelState::channel(), &version_info.version),
@@ -45,9 +46,14 @@ pub(super) async fn download_update_and_cleanup(
         .rand_bytes(0)
         .suffix(&format!("{}-{}", version_info.version, installer_file_name))
         .make(|path| {
-            // Treat a 0-byte file as missing.
+            // Treat a 0-byte file as missing, and one that is not the published
+            // installer too: a download cut short on an earlier run would
+            // otherwise be handed to the installer on every update after.
             let non_empty = path.metadata().map(|m| m.len() > 0).unwrap_or(false);
-            already_exists = non_empty;
+            already_exists = non_empty
+                && fs::read(path).is_ok_and(|bytes| {
+                    super::github::installer_matches(&bytes, expected_sha256.as_deref())
+                });
             if already_exists {
                 File::open(path)
             } else {
@@ -64,9 +70,15 @@ pub(super) async fn download_update_and_cleanup(
             .send()
             .await?
             .error_for_status()?;
-        new_installer
-            .as_file_mut()
-            .write_all(&response.bytes().await?)?;
+        let bytes = response.bytes().await?;
+        if !super::github::installer_matches(&bytes, expected_sha256.as_deref()) {
+            bail!(
+                "the installer downloaded from {url} is not the one published ({} bytes, expected SHA-256 {})",
+                bytes.len(),
+                expected_sha256.as_deref().unwrap_or_default()
+            );
+        }
+        new_installer.as_file_mut().write_all(&bytes)?;
     }
 
     *INSTALLER_PATH.lock() = Some(new_installer.into_temp_path());
@@ -252,16 +264,32 @@ pub(super) fn check_and_report_update_errors(ctx: &mut AppContext) {
     }
 }
 
-pub(super) fn relaunch() -> Result<()> {
-    let install_dir = install_dir()?;
-    let Some(installer_path) = INSTALLER_PATH
+/// The installer the last download left on disk, if any.
+pub(super) fn downloaded_installer() -> Option<PathBuf> {
+    INSTALLER_PATH
         .lock()
         .as_ref()
         .map(|path| path.to_path_buf())
-    else {
+}
+
+pub(super) fn relaunch() -> Result<()> {
+    let install_dir = install_dir()?;
+    let Some(installer_path) = downloaded_installer() else {
         bail!("No installer path");
     };
 
+    // The Inno Setup install wizard will run without user input. It will re-launch Polaris Terminal after
+    // installing the update files.
+    Command::new(&installer_path)
+        .args(installer_args(&install_dir))
+        .spawn()?;
+
+    Ok(())
+}
+
+/// What the installer is run with to update the install in `install_dir`.
+/// https://jrsoftware.org/ishelp/index.php?topic=setupcmdline
+pub(super) fn installer_args(install_dir: &Path) -> Vec<String> {
     let log_arg = match autoupdate_log_file() {
         Ok(dir) => format!("/LOG={}", dir.display()),
         Err(e) => {
@@ -270,31 +298,24 @@ pub(super) fn relaunch() -> Result<()> {
         }
     };
 
-    // The Inno Setup install wizard will run without user input. It will re-launch Polaris Terminal after
-    // installing the update files.
-    // https://jrsoftware.org/ishelp/index.php?topic=setupcmdline
-    Command::new(&installer_path)
-        .args([
-            // Skip asking the user to confirm.
-            "/SP-",
-            // Do not prompt the user for anything. Note that we do not use "VERYSILENT" so that a
-            // progress bar is still shown. This is useful since the update process may take a few
-            // seconds.
-            "/SILENT",
-            // Do not provide a cancel button on the progress bar page.
-            "/NOCANCEL",
-            // Indicate that restarting Windows is not necessary.
-            "/NORESTART",
-            &log_arg,
-            "/update=1",
-            // Do not forcibly kill Polaris Terminal via RestartManager. The installer will wait for
-            // Polaris Terminal to exit naturally by polling the single-instance mutex instead.
-            "/NOCLOSEAPPLICATIONS",
-            &format!("/DIR={}", install_dir.display()),
-        ])
-        .spawn()?;
-
-    Ok(())
+    vec![
+        // Skip asking the user to confirm.
+        "/SP-".to_owned(),
+        // Do not prompt the user for anything. Note that we do not use "VERYSILENT" so that a
+        // progress bar is still shown. This is useful since the update process may take a few
+        // seconds.
+        "/SILENT".to_owned(),
+        // Do not provide a cancel button on the progress bar page.
+        "/NOCANCEL".to_owned(),
+        // Indicate that restarting Windows is not necessary.
+        "/NORESTART".to_owned(),
+        log_arg,
+        "/update=1".to_owned(),
+        // Do not forcibly kill Polaris Terminal via RestartManager. The installer will wait for
+        // Polaris Terminal to exit naturally by polling the single-instance mutex instead.
+        "/NOCLOSEAPPLICATIONS".to_owned(),
+        format!("/DIR={}", install_dir.display()),
+    ]
 }
 
 fn installer_file_name() -> Result<String> {
