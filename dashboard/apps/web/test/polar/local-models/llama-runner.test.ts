@@ -178,7 +178,7 @@ describe("starting a runner", () => {
         expect(state.ups).toHaveLength(1);
         const spec = state.ups[0]!;
         const service = spec.services[0]!;
-        expect(service.image).toMatch(/^ghcr\.io\/ggml-org\/llama\.cpp:server-cuda-b\d+$/);
+        expect(service.image).toMatch(/^ghcr\.io\/ggml-org\/llama\.cpp:server-cuda-b\d+@sha256:[a-f0-9]{64}$/);
         expect(service.gpus).toBe("all");
         expect(spec.externalVolumes).toEqual([`polaris-${APP.slice(0, 8)}_models`]);
         expect(service.ports[0]).toMatchObject({ host: 41_000, container: 8080, hostIp: "172.17.0.1" });
@@ -190,7 +190,7 @@ describe("starting a runner", () => {
         state.gpus = null;
         await start();
         await settle();
-        expect(state.ups[0]!.services[0]!.image).toMatch(/:server-b\d+$/);
+        expect(state.ups[0]!.services[0]!.image).toMatch(/:server-b\d+@sha256:[a-f0-9]{64}$/);
         expect(state.ups[0]!.services[0]!.gpus).toBeUndefined();
         expect(state.ups[0]!.services[0]!.command).toEqual(expect.arrayContaining(["--n-gpu-layers", "0"]));
     });
@@ -258,7 +258,7 @@ describe("an AMD or Intel card", () => {
         expect(await start({ hardware: amd })).toBeNull();
         await settle();
         const service = state.ups[0]!.services[0]!;
-        expect(service.image).toMatch(/:server-rocm-b\d+$/);
+        expect(service.image).toMatch(/:server-rocm-b\d+@sha256:[a-f0-9]{64}$/);
         expect(service.devices).toEqual(["/dev/kfd", "/dev/dri"]);
         expect(service.groupAdd).toEqual([992]);
         expect(service.gpus).toBeUndefined();
@@ -269,7 +269,7 @@ describe("an AMD or Intel card", () => {
         state.drm = { cards: [{ ...amdCard, renderGid: null }], kfd: true, gfxTargets: ["gfx1010"], arch: "x86_64" };
         await start({ hardware: amd });
         await settle();
-        expect(state.ups[0]!.services[0]!.image).toMatch(/:server-vulkan-b\d+$/);
+        expect(state.ups[0]!.services[0]!.image).toMatch(/:server-vulkan-b\d+@sha256:[a-f0-9]{64}$/);
         expect(state.ups[0]!.services[0]!.devices).toEqual(["/dev/dri"]);
         expect(state.ups[0]!.services[0]!.groupAdd).toBeUndefined();
 
@@ -279,7 +279,7 @@ describe("an AMD or Intel card", () => {
         state.drm = { cards: [{ ...amdCard, vendor: "intel", vendorId: "8086", deviceId: "56a0", driver: "i915" }], kfd: false, gfxTargets: [], arch: "x86_64" };
         await start({ hardware: { ...amd, gpus: [{ vendor: "intel", name: "Intel Arc A770", vramBytes: 0, unified: false }] } });
         await settle();
-        expect(state.ups[0]!.services[0]!.image).toMatch(/:server-vulkan-b\d+$/);
+        expect(state.ups[0]!.services[0]!.image).toMatch(/:server-vulkan-b\d+@sha256:[a-f0-9]{64}$/);
     });
 
     it("moves to Vulkan after ROCm failed, and stays there", async () => {
@@ -304,7 +304,7 @@ describe("an AMD or Intel card", () => {
         state.gpuDevices = false;
         await start({ hardware: amd });
         await settle();
-        expect(state.ups[0]!.services[0]!.image).toMatch(/:server-b\d+$/);
+        expect(state.ups[0]!.services[0]!.image).toMatch(/:server-b\d+@sha256:[a-f0-9]{64}$/);
         expect(state.ups[0]!.services[0]!.devices).toBeUndefined();
         expect(await llama.llamaPlacement({ kind: "local", hostId: null, runtime: "compose" }, amd)).toMatchObject({ variant: "cpu", note: "card-unused", reason: "update" });
     });

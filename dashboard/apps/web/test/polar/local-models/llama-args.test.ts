@@ -45,10 +45,10 @@ describe("the image", () => {
     });
 
     it("is pinned to one published build, one tag per variant", () => {
-        expect(la.llamaImage("cuda")).toBe(`ghcr.io/ggml-org/llama.cpp:server-cuda-${la.LLAMA_BUILD}`);
-        expect(la.llamaImage("cpu")).toBe(`ghcr.io/ggml-org/llama.cpp:server-${la.LLAMA_BUILD}`);
-        expect(la.llamaImage("vulkan")).toBe(`ghcr.io/ggml-org/llama.cpp:server-vulkan-${la.LLAMA_BUILD}`);
-        expect(la.llamaImage("rocm")).toBe(`ghcr.io/ggml-org/llama.cpp:server-rocm-${la.LLAMA_BUILD}`);
+        expect(la.llamaImage("cuda")).toMatch(new RegExp(`^ghcr\\.io/ggml-org/llama\\.cpp:server-cuda-${la.LLAMA_BUILD}@sha256:[a-f0-9]{64}$`));
+        expect(la.llamaImage("cpu")).toMatch(new RegExp(`^ghcr\\.io/ggml-org/llama\\.cpp:server-${la.LLAMA_BUILD}@sha256:[a-f0-9]{64}$`));
+        expect(la.llamaImage("vulkan")).toMatch(new RegExp(`^ghcr\\.io/ggml-org/llama\\.cpp:server-vulkan-${la.LLAMA_BUILD}@sha256:[a-f0-9]{64}$`));
+        expect(la.llamaImage("rocm")).toMatch(new RegExp(`^ghcr\\.io/ggml-org/llama\\.cpp:server-rocm-${la.LLAMA_BUILD}@sha256:[a-f0-9]{64}$`));
         expect(la.LLAMA_BUILD).toMatch(/^b\d+$/);
         for (const variant of ["cpu", "cuda", "vulkan", "rocm"] as const) expect(la.variantOfImage(la.llamaImage(variant))).toBe(variant);
         expect(la.variantOfImage("nginx:server-cuda-1")).toBe("cpu");
