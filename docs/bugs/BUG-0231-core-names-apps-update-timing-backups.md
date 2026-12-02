@@ -172,3 +172,106 @@ console listing and restoring a world.
 Unit tests and the type-check programs. Not exercised on a real instance: the
 shortcut settings and Calendar's `?` sheet listing the app keys, and a profile
 showing the Player and Explorer badges.
+
+## Part 3: automations, the developer API, and live refresh
+
+### Seen
+
+The owner, 2026-12-02: just as an app's manifest brings its permissions,
+widgets and MCP tools, it must bring its automations and its part of the
+developer API, and an install, update or uninstall must reach Polar and every
+list derived from a manifest without a restart.
+
+### Changed
+
+- **Events from the manifest, under the names already stored.** Game servers
+  (`game-server.started`, `.stopped`, `.crashed`, `.player-joined`) and Calendar
+  (`calendar.event-starting`) declare their events in `polaris.catalog.events`;
+  core's `APP_EVENTS` / `APP_EVENT_APPS` list only Polaris's own sources now. No
+  alias shim was needed: a manifest may claim a namespace besides its id
+  (`eventNamespaces: ["game-server"]`), so the trigger rows' `subjectKey`, the
+  graph's `core.onEvent` config and the waits resumed by name keep matching with
+  no migration. A namespace can never be a built-in prefix or one another app
+  holds.
+- Event fields gained `nullable` (the crash `cause`) and `formats`
+  (`startsAt: datetime`), kept apart from `fields` so an older host still reads
+  the entry; on such a host the built-in definitions still win.
+- An event may be gated by a permission the manifest asks for (`games.read`),
+  not only one under the app's id. Who receives one is unchanged: Game servers
+  still checks `deploy.read` on the install (`emitInstallEvent`, new and generic).
+- **Names stay reserved after the app goes** (`isAppOwnedEventName`): an Announce
+  step cannot send `game-server.*` while Game servers is away, and no other app
+  can claim the prefix, so its stored automations are neither deleted nor woken
+  by somebody else. They show the event's words while the manifest is listed and
+  resume on reinstall.
+- **Emitters**: the install power switch no longer calls a game-server function;
+  it calls `AppExtension.afterPowerSwitched`, which Game servers implements.
+  `lib/automations/game-server-events.ts` stays only as the host API 1.0
+  functions old bundles call, built on `emitInstallEvent`.
+- **Templates from the manifest**: `polaris.catalog.automationTemplates` (event,
+  notify or chat message step, placeholders, words in every locale). "Post in
+  chat when a game server crashes", "Notify me when a player joins" and "Notify
+  me before an event starts" moved out of core with their words; offered only
+  where the app is installed and its event is offered to the reader.
+- Picker presets for the moved events left `node-catalog.ts`; a manifest event's
+  group and an app template wear the app's own icon (`findApp(id).icon`), and the
+  event's words come from the browser's copy of the manifest, in the reader's
+  language.
+- **Developer API**: `AppExtension.apiRoutes` lists an app's REST routes (host
+  API 1.5) in the OpenAPI document (`/api/openapi.json`), only while the app is
+  installed, only under `/api/<id>/` and behind one of its own scopes.
+  Hospitality declares its 13 routes. Core's `/api/v1`, `lib/api-docs`, the MCP
+  tools and the API keys screens name no installable app, and are now guarded.
+- **Live refresh**: `lib/apps/app-set-changes.ts` is one signal, fired by every
+  install, uninstall and duplicate (`invalidateInstallPresence`) and by a changed
+  manifest (`registerRuntimeApps`). Open MCP SSE streams are told
+  `notifications/tools|resources|prompts/list_changed`, and `initialize` now
+  says `listChanged: true`. Polar and the MCP `tools/list` already rebuild the
+  tool list per call from the registry and install presence, and every call is
+  checked against the caller's current permissions, so they follow at once.
+
+### Caches of manifest-derived data
+
+| Cache | Refreshed on install / update / uninstall |
+| --- | --- |
+| Server registries (events, steps, templates, MCP tools, permissions, kinds) | `registerRuntimeApps` replaces them on a changed catalog |
+| Browser registries | the layout re-registers on every render (`RuntimeAppsRegistrar`) |
+| Install presence (15 s) | `invalidateInstallPresence` on every path, which now fires `appSetChanged` |
+| Polar's tool list | rebuilt per turn (`polarTools` -> `mcpTools`) |
+| MCP clients' cached `tools/list` | `list_changed` on open SSE streams; Streamable HTTP clients list again per session |
+| OpenAPI document | built per request; `max-age=300` for HTTP caches |
+| Automation template gallery | `useCachedAction`, revalidated in the background |
+
+### Not changed in part 3 (still on the guard's allowlist)
+
+- Places, CRM and Game servers **extension nodes** (`home.*`, `crm.*`,
+  `game-servers.action.*`): their labels, icons, run errors, picker groups and
+  the list's origin chips stay in `shared.tsx`, `node-catalog.ts`,
+  `canvas-editor.tsx`, `run-detail.tsx` and `automations-list.tsx`. They are code
+  nodes from `AppExtension.automationNodes`, not manifest steps; moving their
+  words needs a manifest declaration of a node's type, kind, icon and run
+  errors, with the settings panels the editor draws - its own change.
+- `lib/mcp/scope-table.ts` files the `calendar.*`, `crm.use`, `home.*`,
+  `arcade.*` and `places.*` scopes: core `PERMISSIONS` keys that roles and stored
+  API keys hold, older than manifest permissions (BUG-0227). Existing keys keep
+  them whether the app is installed or not.
+- The API reference page (`/account/api-keys/reference`) does not list app
+  routes yet; the OpenAPI document does.
+
+### Tests
+
+- `dashboard/apps/web/test/apps/app-automations-manifest.test.ts`: the real Game
+  servers and Calendar manifests register under the stored names with en-US and
+  es-ES words; payloads keep the core shapes (null cause, ISO start time); a
+  template builds a trigger on the stored name; a gone app's names stay reserved
+  and come back on reinstall; a v1 -> v2 -> uninstall manifest swaps events and
+  MCP tools and fires the change signal; the `list_changed` messages.
+- `dashboard/apps/web/test/build/app-ids-automations-hooks.test.ts`: the core
+  automation files left the allowlist; the developer API surfaces joined the
+  guard.
+
+### Verified
+
+Unit tests and the type-check programs. Not exercised on a real instance: a
+saved Game servers automation firing after the update, the template gallery,
+and an MCP client listing again on `list_changed`.
