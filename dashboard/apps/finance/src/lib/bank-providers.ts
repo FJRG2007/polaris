@@ -1,16 +1,23 @@
 /**
- * Enable Banking and PayPal, reached through an application the shelf sets up
- * once on the Bank connections screen. The application's credentials (an
- * Enable Banking application id and private key; a PayPal REST app's client id
- * and secret) are checked against the provider before they are kept, then
- * sealed with the host's master key in `bank_provider_app` - never `.env`,
- * never shown again. Without one the provider is switched off and the screen
- * says what it needs.
+ * Enable Banking and PayPal.
  *
- * Enable Banking: the person picks their bank, is sent to it, and comes back
- * to `ENABLE_BANKING_CALLBACK_PATH` with a code; the session it opens (and the
- * accounts they shared) is sealed on the connection. PayPal: the app reads the
- * PayPal account it belongs to, one Finance account per currency.
+ * Enable Banking is reached through one application for the whole instance,
+ * set up by an administrator in Management > Polaris apps > Finance > Settings
+ * (`bank_instance_app`): its id and private key are checked with Enable
+ * Banking, then sealed with the host's master key - never `.env`, never shown
+ * again. Without it the provider is switched off for everybody, and the screen
+ * says so. The person picks their bank, is sent to it, and comes back to
+ * `ENABLE_BANKING_CALLBACK_PATH` with a code; the session it opens (and the
+ * accounts they shared) is sealed on their connection.
+ *
+ * PayPal lets a REST app read only the PayPal account it belongs to (Log In
+ * with PayPal grants identity, not transactions; reading other accounts needs
+ * PayPal's partner program), so a PayPal app's client id and secret are the
+ * person's own account: they are the connection's credential, checked and
+ * sealed on the connection, one Finance account per currency.
+ *
+ * Applications a shelf set up before this moved (`bank_provider_app`) are
+ * carried over by migration 0011 and read here only while nothing newer is.
  *
  * Every call goes through the host's guarded fetch with a timeout and a byte
  * ceiling; a provider's own words are logged, never shown.
@@ -18,7 +25,6 @@
  * Server-only.
  */
 
-import { logChange } from "./history";
 import { cents, financeDb } from "./db";
 import { host } from "@polaris/app-host";
 import { randomBytes } from "node:crypto";
@@ -41,10 +47,7 @@ interface EnableBankingSecret {
     readonly privateKey: string;
 }
 
-interface PayPalSecret {
-    readonly clientId: string;
-    readonly secret: string;
-}
+type PayPalSecret = model.PayPalCredential;
 
 /** What a connection keeps sealed for Enable Banking: its session and the accounts it reads. */
 export interface EnableBankingConnectionSecret {
@@ -87,49 +90,55 @@ export async function enableBankingRedirectUrl(): Promise<string> {
     return `${(await host.domainService.appBaseUrl()).replace(/\/+$/, "")}${model.ENABLE_BANKING_CALLBACK_PATH}`;
 }
 
-export async function readProviderApps(actor: FinanceActor): Promise<BankProviderAppView[]> {
+type SealedRow = { public_id: string; secret_cipher: Buffer | null; secret_nonce: Buffer | null; secret_key_id: string; updated_at: Date };
+
+/**
+ * The instance's application row, or - while none was ever kept there - the
+ * first one a shelf set up before it moved. A removed one is a row with no
+ * secret, so nothing older takes its place.
+ */
+async function instanceAppRow(provider: model.ProviderWithApp): Promise<SealedRow | null> {
     const db = await financeDb();
-    const rows = await db.query<{ provider: model.ProviderWithApp; public_id: string; environment: "live" | "sandbox"; updated_at: Date }>(
-        "SELECT provider, public_id, environment, updated_at FROM bank_provider_app WHERE shelf_key = $1",
-        actor.shelf.key
+    const [row] = await db.query<SealedRow>("SELECT public_id, secret_cipher, secret_nonce, secret_key_id, updated_at FROM bank_instance_app WHERE provider = $1", provider);
+    if (row) return row.secret_cipher && row.secret_nonce ? row : null;
+    const [legacy] = await db.query<SealedRow>(
+        "SELECT public_id, secret_cipher, secret_nonce, secret_key_id, updated_at FROM bank_provider_app WHERE provider = $1 ORDER BY updated_at LIMIT 1",
+        provider
     );
-    return model.PROVIDERS_WITH_APP.map((provider) => {
-        const row = rows.find((one) => one.provider === provider);
-        return { provider, configured: Boolean(row), publicId: row?.public_id ?? "", environment: row?.environment ?? "live", updatedAt: row ? new Date(row.updated_at).toISOString() : null };
-    });
+    return legacy ?? null;
 }
 
-async function storeApp(actor: FinanceActor, provider: model.ProviderWithApp, publicId: string, environment: "live" | "sandbox", secret: object): Promise<void> {
+/** The instance's provider applications, as the administrator's page and the Bank connections screen show them. */
+export async function readProviderApps(): Promise<BankProviderAppView[]> {
+    return Promise.all(
+        model.PROVIDERS_WITH_APP.map(async (provider) => {
+            const row = await instanceAppRow(provider);
+            return { provider, configured: Boolean(row), publicId: row?.public_id ?? "", updatedAt: row ? new Date(row.updated_at).toISOString() : null };
+        })
+    );
+}
+
+async function storeApp(userId: string, provider: model.ProviderWithApp, publicId: string, secret: object): Promise<void> {
     const sealed = await sealJson(secret);
     const db = await financeDb();
     await db.execute(
-        `INSERT INTO bank_provider_app (shelf_key, provider, public_id, environment, secret_cipher, secret_nonce, secret_key_id, updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid)
-         ON CONFLICT (shelf_key, provider) DO UPDATE SET public_id = EXCLUDED.public_id, environment = EXCLUDED.environment, secret_cipher = EXCLUDED.secret_cipher,
+        `INSERT INTO bank_instance_app (provider, public_id, secret_cipher, secret_nonce, secret_key_id, updated_by)
+         VALUES ($1, $2, $3, $4, $5, $6::uuid)
+         ON CONFLICT (provider) DO UPDATE SET public_id = EXCLUDED.public_id, secret_cipher = EXCLUDED.secret_cipher,
                 secret_nonce = EXCLUDED.secret_nonce, secret_key_id = EXCLUDED.secret_key_id, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-        actor.shelf.key,
         provider,
         publicId,
-        environment,
         Buffer.from(sealed.encryptedSecret),
         Buffer.from(sealed.secretNonce),
         sealed.secretKeyId,
-        actor.user.id
+        userId
     );
-    // Connections that waited for the application can sync again.
-    await db.execute("UPDATE bank_connection SET status = 'active', last_error = '' WHERE shelf_key = $1 AND provider = $2 AND last_error = 'banking.appMissing'", actor.shelf.key, provider);
-    await logChange(actor, "bank_app", null, "update", provider === "paypal" ? "PayPal" : "Enable Banking");
+    // Connections on every shelf that waited for the application can sync again.
+    await db.execute("UPDATE bank_connection SET status = 'active', last_error = '' WHERE provider = $1 AND last_error = 'banking.appMissing'", provider);
 }
 
-async function openApp<T>(shelfKey: string, provider: model.ProviderWithApp): Promise<{ secret: T; environment: "live" | "sandbox" } | null> {
-    const db = await financeDb();
-    const [row] = await db.query<{ environment: "live" | "sandbox"; secret_cipher: Buffer; secret_nonce: Buffer; secret_key_id: string }>(
-        "SELECT environment, secret_cipher, secret_nonce, secret_key_id FROM bank_provider_app WHERE shelf_key = $1 AND provider = $2",
-        shelfKey,
-        provider
-    );
-    const secret = await openJson<T>(row);
-    return secret && row ? { secret, environment: row.environment } : null;
+async function openApp<T>(provider: model.ProviderWithApp): Promise<T | null> {
+    return openJson<T>((await instanceAppRow(provider)) ?? undefined);
 }
 
 // --- Enable Banking -------------------------------------------------------
@@ -144,14 +153,14 @@ async function enableBankingCall(app: EnableBankingSecret, method: "GET" | "POST
     });
 }
 
-async function requireEnableBanking(shelfKey: string): Promise<EnableBankingSecret> {
-    const app = await openApp<EnableBankingSecret>(shelfKey, "enable_banking");
+async function requireEnableBanking(): Promise<EnableBankingSecret> {
+    const app = await openApp<EnableBankingSecret>("enable_banking");
     if (!app) throw new FinanceRefusal("banking.appMissing");
-    return app.secret;
+    return app;
 }
 
-/** Checks the application with Enable Banking, then keeps it sealed. */
-export async function saveEnableBankingApp(actor: FinanceActor, input: { applicationId: string; privateKey: string }): Promise<void> {
+/** Checks the application with Enable Banking, then keeps it sealed for the whole instance. The caller is an administrator. */
+export async function saveEnableBankingApp(userId: string, input: { applicationId: string; privateKey: string }): Promise<void> {
     if (!readPrivateKey(input.privateKey)) throw new FinanceRefusal("banking.badKey");
     const app: EnableBankingSecret = { applicationId: input.applicationId, privateKey: input.privateKey.trim() };
     const response = await enableBankingCall(app, "GET", "/application");
@@ -160,12 +169,12 @@ export async function saveEnableBankingApp(actor: FinanceActor, input: { applica
         console.error("polaris: Enable Banking answered an application check with", response.status);
         throw new FinanceRefusal("banking.providerUnreachable");
     }
-    await storeApp(actor, "enable_banking", input.applicationId, "live", app);
+    await storeApp(userId, "enable_banking", input.applicationId, app);
 }
 
 /** The banks Enable Banking reaches in a country. */
 export async function listBanks(actor: FinanceActor, country: string): Promise<model.BankChoice[]> {
-    const app = await requireEnableBanking(actor.shelf.key);
+    const app = await requireEnableBanking();
     const psuType = actor.shelf.orgId ? "business" : "personal";
     const response = await enableBankingCall(app, "GET", `/aspsps?country=${encodeURIComponent(country)}&psu_type=${psuType}`);
     if (response.status === 401 || response.status === 403) throw new FinanceRefusal("banking.appRejected");
@@ -186,7 +195,7 @@ export async function startEnableBanking(actor: FinanceActor, input: { country: 
         const [own] = await db.query<{ id: string }>("SELECT id::text AS id FROM bank_connection WHERE id = $1::uuid AND shelf_key = $2 AND provider = 'enable_banking'", input.connectionId, actor.shelf.key);
         if (!own) throw new FinanceRefusal("errors.notFound");
     }
-    const app = await requireEnableBanking(actor.shelf.key);
+    const app = await requireEnableBanking();
     const state = randomBytes(24).toString("base64url");
     const validUntil = new Date(Date.now() + bank.maxConsentDays * 86_400_000);
     // Old sign-ins nobody came back from are cleared as new ones start.
@@ -238,7 +247,7 @@ export async function finishEnableBanking(actor: FinanceActor, state: string, co
     );
     // A state from another person or another shelf is as good as none.
     if (!pending || pending.user_id !== actor.user.id || pending.shelf_key !== actor.shelf.key) throw new FinanceRefusal("banking.authExpired");
-    const app = await requireEnableBanking(actor.shelf.key);
+    const app = await requireEnableBanking();
     const response = await enableBankingCall(app, "POST", "/sessions", { code });
     if (!response.ok) {
         console.error("polaris: Enable Banking refused a sign-in code:", response.status);
@@ -270,8 +279,8 @@ export async function finishEnableBanking(actor: FinanceActor, state: string, co
 }
 
 /** Every account of an Enable Banking connection, with the movements since `since` and its balance. */
-export async function fetchEnableBanking(shelfKey: string, sealed: EnableBankingConnectionSecret, since: string): Promise<model.RemoteAccount[]> {
-    const app = await requireEnableBanking(shelfKey);
+export async function fetchEnableBanking(sealed: EnableBankingConnectionSecret, since: string): Promise<model.RemoteAccount[]> {
+    const app = await requireEnableBanking();
     const accounts: model.RemoteAccount[] = [];
     for (const account of sealed.accounts) {
         const lines: StatementLine[] = [];
@@ -303,40 +312,74 @@ async function paypalToken(app: PayPalSecret, environment: "live" | "sandbox"): 
         headers: { authorization: `Basic ${Buffer.from(`${app.clientId}:${app.secret}`).toString("base64")}`, "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
         body: "grant_type=client_credentials"
     });
-    if (response.status === 401 || response.status === 403) throw new FinanceRefusal("banking.appRejected");
+    if (response.status === 401 || response.status === 403) throw new FinanceRefusal("banking.paypalRejected");
     if (!response.ok) throw new FinanceRefusal("banking.providerUnreachable");
     const answer = (await readJson(response)) as { access_token?: unknown };
-    if (typeof answer.access_token !== "string" || !answer.access_token) throw new FinanceRefusal("banking.appRejected");
+    if (typeof answer.access_token !== "string" || !answer.access_token) throw new FinanceRefusal("banking.paypalRejected");
     return answer.access_token;
 }
 
-/** Checks the app with PayPal, then keeps it sealed. */
-export async function savePayPalApp(actor: FinanceActor, input: { clientId: string; secret: string; environment: "live" | "sandbox" }): Promise<void> {
+/**
+ * Connects the PayPal account a REST app belongs to: the app is checked with
+ * PayPal, then sealed on the connection. With `connectionId` it replaces the
+ * credential of that connection (a secret that was rotated or revoked).
+ */
+export async function connectPayPal(
+    actor: FinanceActor,
+    input: { label: string; clientId: string; secret: string; environment: "live" | "sandbox"; connectionId: string | null; }
+): Promise<string> {
     const app: PayPalSecret = { clientId: input.clientId, secret: input.secret };
     await paypalToken(app, input.environment);
-    await storeApp(actor, "paypal", input.clientId, input.environment, app);
-}
-
-/** The PayPal connection: one per shelf, reading the account the app belongs to. */
-export async function connectPayPal(actor: FinanceActor, label: string): Promise<string> {
-    const app = await openApp<PayPalSecret>(actor.shelf.key, "paypal");
-    if (!app) throw new FinanceRefusal("banking.appMissing");
+    const sealed = await sealJson(app);
+    const values = [Buffer.from(sealed.encryptedSecret), Buffer.from(sealed.secretNonce), sealed.secretKeyId, input.environment] as const;
     const db = await financeDb();
-    const [existing] = await db.query<{ n: unknown }>("SELECT COUNT(*) AS n FROM bank_connection WHERE shelf_key = $1 AND provider = 'paypal'", actor.shelf.key);
+    if (input.connectionId) {
+        const [renewed] = await db.query<{ id: string; }>(
+            `UPDATE bank_connection SET secret_cipher = $3, secret_nonce = $4, secret_key_id = $5, environment = $6, status = 'active', last_error = ''
+              WHERE id = $1::uuid AND shelf_key = $2 AND provider = 'paypal' RETURNING id::text AS id`,
+            input.connectionId,
+            actor.shelf.key,
+            ...values
+        );
+        if (!renewed) throw new FinanceRefusal("errors.notFound");
+        return renewed.id;
+    }
+    const [existing] = await db.query<{ n: unknown; }>("SELECT COUNT(*) AS n FROM bank_connection WHERE shelf_key = $1 AND provider = 'paypal'", actor.shelf.key);
     if (cents(existing?.n) > 0) throw new FinanceRefusal("banking.paypalExists");
-    const [made] = await db.query<{ id: string }>(
-        "INSERT INTO bank_connection (shelf_key, provider, label, created_by) VALUES ($1, 'paypal', $2, $3::uuid) RETURNING id::text AS id",
+    const [made] = await db.query<{ id: string; }>(
+        `INSERT INTO bank_connection (shelf_key, provider, label, secret_cipher, secret_nonce, secret_key_id, environment, created_by)
+         VALUES ($1, 'paypal', $2, $3, $4, $5, $6, $7::uuid) RETURNING id::text AS id`,
         actor.shelf.key,
-        label || "PayPal",
+        input.label || "PayPal",
+        ...values,
         actor.user.id
     );
     return made!.id;
 }
 
+/**
+ * A PayPal connection's app: its own sealed credential, or - for one made
+ * before credentials moved onto the connection - the app its shelf set up.
+ */
+export async function paypalCredential(
+    shelfKey: string,
+    sealed: string | null,
+    environment: "live" | "sandbox"
+): Promise<{ secret: PayPalSecret; environment: "live" | "sandbox" } | null> {
+    if (sealed) {
+        const secret = model.readPayPalCredential(sealed);
+        return secret ? { secret, environment } : null;
+    }
+    const db = await financeDb();
+    const [legacy] = await db.query<{ environment: "live" | "sandbox"; secret_cipher: Buffer; secret_nonce: Buffer; secret_key_id: string }>(
+        "SELECT environment, secret_cipher, secret_nonce, secret_key_id FROM bank_provider_app WHERE shelf_key = $1 AND provider = 'paypal'",
+        shelfKey
+    );
+    const secret = await openJson<PayPalSecret>(legacy);
+    return secret && legacy ? { secret, environment: legacy.environment } : null;
+}
 /** The PayPal account's movements over the last `days` and its balance, one account per currency. */
-export async function fetchPayPal(shelfKey: string, days: number, now = new Date()): Promise<model.RemoteAccount[]> {
-    const app = await openApp<PayPalSecret>(shelfKey, "paypal");
-    if (!app) throw new FinanceRefusal("banking.appMissing");
+export async function fetchPayPal(app: { secret: PayPalSecret; environment: "live" | "sandbox" }, days: number, now = new Date()): Promise<model.RemoteAccount[]> {
     const token = await paypalToken(app.secret, app.environment);
     const base = model.PAYPAL_API[app.environment];
     const headers = { authorization: `Bearer ${token}`, accept: "application/json" };
@@ -345,7 +388,9 @@ export async function fetchPayPal(shelfKey: string, days: number, now = new Date
         for (let page = 1; page <= MAX_PAGES; page++) {
             const query = new URLSearchParams({ start_date: window.start, end_date: window.end, fields: "transaction_info,payer_info", page_size: "500", page: String(page) });
             const response = await call(`${base}/v1/reporting/transactions?${query}`, { headers });
-            if (response.status === 401 || response.status === 403) throw new FinanceRefusal("banking.appRejected");
+            if (response.status === 401) throw new FinanceRefusal("banking.paypalRejected");
+            // The app exists but was not given Transaction search in PayPal's dashboard.
+            if (response.status === 403) throw new FinanceRefusal("banking.paypalNoSearch");
             if (!response.ok) throw new FinanceRefusal("banking.syncFailed");
             const answer = model.parsePayPalTransactions(await readJson(response));
             lines.push(...answer.lines);
@@ -357,9 +402,14 @@ export async function fetchPayPal(shelfKey: string, days: number, now = new Date
     return model.paypalAccounts(lines, balances);
 }
 
-export async function removeProviderApp(actor: FinanceActor, provider: model.ProviderWithApp): Promise<void> {
+/** Switches a provider off for the whole instance. The row stays, with no secret, so nothing older is read in its place. The caller is an administrator. */
+export async function removeProviderApp(userId: string, provider: model.ProviderWithApp): Promise<void> {
+    if (!(await instanceAppRow(provider))) throw new FinanceRefusal("errors.notFound");
     const db = await financeDb();
-    const count = cents(await db.execute("DELETE FROM bank_provider_app WHERE shelf_key = $1 AND provider = $2", actor.shelf.key, provider));
-    if (count === 0) throw new FinanceRefusal("errors.notFound");
-    await logChange(actor, "bank_app", null, "delete", provider === "paypal" ? "PayPal" : "Enable Banking");
+    await db.execute(
+        `INSERT INTO bank_instance_app (provider, public_id, secret_cipher, secret_nonce, secret_key_id, updated_by) VALUES ($1, '', NULL, NULL, '', $2::uuid)
+         ON CONFLICT (provider) DO UPDATE SET public_id = '', secret_cipher = NULL, secret_nonce = NULL, secret_key_id = '', updated_by = EXCLUDED.updated_by, updated_at = now()`,
+        provider,
+        userId
+    );
 }

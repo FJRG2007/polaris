@@ -2,10 +2,13 @@
 
 /**
  * Bank connections. Three providers: SimpleFIN Bridge (a setup token pasted
- * here), Enable Banking for European banks and PayPal. The last two go through
- * an application the shelf sets up once on this screen - its credentials are
- * checked with the provider, sealed on the server and never shown again -
- * and stay switched off, saying what they need, until it is. Each connection
+ * here), Enable Banking for European banks and PayPal. Enable Banking goes
+ * through one application for the whole instance, which an administrator sets
+ * up in Management > Polaris apps > Finance > Settings; until then it is
+ * switched off, saying so, with a button to those settings for an
+ * administrator. PayPal lets an app read only the account it belongs to, so
+ * connecting PayPal asks for that account's REST app (checked with PayPal,
+ * sealed on the connection, never shown again). Each connection
  * shows when it last synced, when the bank's consent ends and, when it
  * failed, what to do, with Sync now and Remove beside it. Coming back from a
  * bank (`?bank=`) says how the sign-in went.
@@ -14,18 +17,19 @@
 import * as act from "../actions/books";
 import { hostUi } from "@polaris/app-host/client";
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Link2, RefreshCw, Settings2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { unwrap, useFinanceRead, useFinanceT } from "./i18n";
 import { Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
 import type { BankChoiceView, BankConnectionView, BankProviderAppView } from "../model/views";
-import { connectBankInput, enableBankingStartInput, paypalConnectInput, providerAppInput } from "../model/schemas";
-import { BANK_PROVIDERS, ENABLE_BANKING_COUNTRIES, claimUrlFromToken, needsApp, type BankProvider, type ProviderWithApp } from "../model/banking";
-import { Badge, Button, CopyButton, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Input, Select, Textarea, useToast } from "@polaris/ui";
+import { connectBankInput, enableBankingStartInput, paypalConnectInput } from "../model/schemas";
+import { BANK_PROVIDERS, ENABLE_BANKING_COUNTRIES, FINANCE_ADMIN_SETTINGS_HREF, claimUrlFromToken, needsApp, type BankProvider, type ProviderWithApp } from "../model/banking";
+import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Input, Select, Textarea, useToast } from "@polaris/ui";
 
-type Data = { connections: BankConnectionView[]; apps: BankProviderAppView[]; redirectUrl: string };
+type Data = { connections: BankConnectionView[]; apps: BankProviderAppView[]; admin: boolean };
 
-type Opened = { kind: "simplefin" } | { kind: "enable_banking"; connectionId: string | null } | { kind: "paypal" } | { kind: "app"; provider: ProviderWithApp };
+type Opened = { kind: "simplefin" } | { kind: "enable_banking"; connectionId: string | null } | { kind: "paypal"; connectionId: string | null };
 
 /** What coming back from a bank means, by the `?bank=` the callback sent. */
 const RETURNS = ["connected", "cancelled", "expired", "noAccounts", "appMissing", "appRejected", "forbidden", "failed"] as const;
@@ -41,7 +45,7 @@ export function BankingScreen(_props: { manager: boolean }) {
     const [syncing, setSyncing] = useState<string | null>(null);
     const read = useCallback(async () => {
         const answer = await unwrap(() => act.listConnectionsAction(), t("errors.readFailed"));
-        return { connections: answer.connections, apps: answer.apps, redirectUrl: answer.redirectUrl };
+        return { connections: answer.connections, apps: answer.apps, admin: answer.admin };
     }, [t]);
     const data = useFinanceRead<Data>("banking", read);
 
@@ -86,30 +90,24 @@ export function BankingScreen(_props: { manager: boolean }) {
         }
     };
 
-    const removeApp = async (provider: ProviderWithApp) => {
-        const ok = await confirm({ title: t("banking.app.removeTitle", { provider: t(`banking.provider.${provider}.name`) }), description: t("banking.app.removeBody"), confirmLabel: t("actions.remove"), danger: true });
-        if (!ok || !data.data) return;
-        const before = data.data;
-        data.replace({ ...before, apps: before.apps.map((one) => (one.provider === provider ? { ...one, configured: false, publicId: "", updatedAt: null } : one)) });
-        try {
-            await unwrap(() => act.removeProviderAppAction({ provider }), t("errors.saveFailed"));
-        } catch (caught) {
-            data.replace(before);
-            toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
-        }
-    };
-
     const reconnect = (connection: BankConnectionView) => {
         if (connection.provider === "enable_banking") setOpened({ kind: "enable_banking", connectionId: connection.id });
-        else if (connection.provider === "paypal") setOpened({ kind: "app", provider: "paypal" });
+        else if (connection.provider === "paypal") setOpened({ kind: "paypal", connectionId: connection.id });
         else setOpened({ kind: "simplefin" });
     };
 
     const connectWith = (provider: BankProvider) => {
-        if (!ready(provider) && needsApp(provider)) setOpened({ kind: "app", provider });
-        else if (provider === "enable_banking") setOpened({ kind: "enable_banking", connectionId: null });
-        else setOpened({ kind: provider === "paypal" ? "paypal" : "simplefin" });
+        // Switched off: an administrator is taken to where it is switched on; nobody else is offered it.
+        if (!ready(provider)) {
+            if (data.data?.admin) router.push(FINANCE_ADMIN_SETTINGS_HREF);
+            return;
+        }
+        if (provider === "enable_banking") setOpened({ kind: "enable_banking", connectionId: null });
+        else if (provider === "paypal") setOpened({ kind: "paypal", connectionId: null });
+        else setOpened({ kind: "simplefin" });
     };
+    /** Why a provider is off, in the reader's terms: only an administrator can switch it on. */
+    const offReason = data.data?.admin ? t("banking.adminSetUp") : t("banking.adminMissing");
 
     return (
         <section className="flex flex-col gap-4">
@@ -125,15 +123,15 @@ export function BankingScreen(_props: { manager: boolean }) {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-72">
                         {BANK_PROVIDERS.map((provider) => {
-                            const blocked = provider === "paypal" && hasPayPal;
+                            const blocked = (provider === "paypal" && hasPayPal) || (!ready(provider) && !data.data?.admin);
                             return (
                                 <DropdownMenuItem key={provider} disabled={blocked} onSelect={() => connectWith(provider)}>
                                     <span className="flex min-w-0 flex-col">
                                         <span className="truncate">{t(`banking.provider.${provider}.name`)}</span>
-                                        {blocked ? (
+                                        {needsApp(provider) && !ready(provider) ? (
+                                            <span className="text-xs text-muted-foreground">{offReason}</span>
+                                        ) : blocked ? (
                                             <span className="text-xs text-muted-foreground">{t("banking.paypalExists")}</span>
-                                        ) : !ready(provider) ? (
-                                            <span className="text-xs text-muted-foreground">{t("banking.setUpFirst")}</span>
                                         ) : null}
                                     </span>
                                 </DropdownMenuItem>
@@ -189,24 +187,19 @@ export function BankingScreen(_props: { manager: boolean }) {
                                 <div className="flex min-w-0 flex-1 flex-col">
                                     <span className="font-medium">{t(`banking.provider.${provider}.name`)}</span>
                                     <span className="text-xs text-muted-foreground">
-                                        {app?.configured ? t("banking.app.configured", { id: app.publicId, when: app.updatedAt ? format.date(app.updatedAt) : "-" }) : t(`banking.provider.${provider}.needs`)}
+                                        {needsApp(provider) ? (app?.configured ? t("banking.adminReady") : offReason) : t(`banking.provider.${provider}.needs`)}
                                     </span>
                                 </div>
                                 {data.data === null ? null : (
                                     <Badge variant={on ? "success" : "neutral"}>{on ? t("banking.available") : t("banking.notSetUp")}</Badge>
                                 )}
-                                {needsApp(provider) && data.data ? (
-                                    <div className="flex shrink-0 gap-1">
-                                        <Button size="sm" variant="outline" onClick={() => setOpened({ kind: "app", provider })}>
+                                {needsApp(provider) && data.data?.admin ? (
+                                    <Button size="sm" variant="outline" asChild>
+                                        <Link href={FINANCE_ADMIN_SETTINGS_HREF}>
                                             <Settings2 className="size-4 shrink-0" aria-hidden />
                                             {app?.configured ? t("banking.app.change") : t("banking.app.setUp")}
-                                        </Button>
-                                        {app?.configured ? (
-                                            <Button size="sm" variant="ghost" onClick={() => void removeApp(provider)} aria-label={t("actions.removeNamed", { name: t(`banking.provider.${provider}.name`) })}>
-                                                {t("actions.remove")}
-                                            </Button>
-                                        ) : null}
-                                    </div>
+                                        </Link>
+                                    </Button>
                                 ) : null}
                             </li>
                         );
@@ -215,10 +208,7 @@ export function BankingScreen(_props: { manager: boolean }) {
             </div>
             {opened?.kind === "simplefin" ? <SimpleFinDialog onClose={() => setOpened(null)} onDone={data.refresh} /> : null}
             {opened?.kind === "enable_banking" ? <EnableBankingDialog connectionId={opened.connectionId} onClose={() => setOpened(null)} /> : null}
-            {opened?.kind === "paypal" ? <PayPalDialog onClose={() => setOpened(null)} onDone={data.refresh} /> : null}
-            {opened?.kind === "app" && data.data ? (
-                <ProviderAppDialog provider={opened.provider} app={appOf(opened.provider) ?? null} redirectUrl={data.data.redirectUrl} onClose={() => setOpened(null)} onDone={data.refresh} />
-            ) : null}
+            {opened?.kind === "paypal" ? <PayPalDialog connectionId={opened.connectionId} onClose={() => setOpened(null)} onDone={data.refresh} /> : null}
         </section>
     );
 }
@@ -250,69 +240,6 @@ function SimpleFinDialog(props: { onClose: () => void; onDone: () => void }) {
             <Field label={t("banking.label")}>
                 <Input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={80} placeholder="SimpleFIN" />
             </Field>
-        </FormDialog>
-    );
-}
-
-/**
- * Sets up (or replaces) a provider application. The secret is never shown
- * back: changing the application means pasting all of it again.
- */
-function ProviderAppDialog(props: { provider: ProviderWithApp; app: BankProviderAppView | null; redirectUrl: string; onClose: () => void; onDone: () => void }) {
-    const t = useFinanceT();
-    const toast = useToast();
-    const [publicId, setPublicId] = useState("");
-    const [secret, setSecret] = useState("");
-    const [environment, setEnvironment] = useState<"live" | "sandbox">(props.app?.environment ?? "live");
-    const enableBanking = props.provider === "enable_banking";
-    const parsed = providerAppInput.safeParse(enableBanking ? { provider: "enable_banking", applicationId: publicId, privateKey: secret } : { provider: "paypal", clientId: publicId, secret, environment });
-    const bad = (path: string, value: string) => (value.trim() && !parsed.success && parsed.error.issues.some((issue) => issue.path[0] === path) ? t(`banking.app.invalid.${path as "applicationId"}`) : null);
-    return (
-        <FormDialog
-            title={t(props.app?.configured ? "banking.app.changeTitle" : "banking.app.setUpTitle", { provider: t(`banking.provider.${props.provider}.name`) })}
-            submitLabel={t("banking.app.save")}
-            ready={parsed.success}
-            onClose={props.onClose}
-            submit={async () => {
-                if (!parsed.success) return;
-                await unwrap(() => act.saveProviderAppAction(parsed.data), t("errors.saveFailed"));
-                toast.show({ title: t("banking.app.saved", { provider: t(`banking.provider.${props.provider}.name`) }) });
-                props.onDone();
-            }}
-        >
-            <p className="text-sm text-muted-foreground">{t(`banking.app.${props.provider}.hint`)}</p>
-            {enableBanking ? (
-                <div className="flex min-w-0 flex-col gap-1 text-sm">
-                    <span className="font-medium">{t("banking.app.redirectUrl")}</span>
-                    <div className="flex min-w-0 items-center gap-2 rounded-md border px-2 py-1.5">
-                        <code className="min-w-0 flex-1 truncate text-xs" title={props.redirectUrl}>{props.redirectUrl}</code>
-                        <CopyButton value={props.redirectUrl} />
-                    </div>
-                    <span className="text-xs text-muted-foreground">{t("banking.app.redirectHint")}</span>
-                </div>
-            ) : null}
-            <Field label={t(enableBanking ? "banking.app.applicationId" : "banking.app.clientId")} required error={bad(enableBanking ? "applicationId" : "clientId", publicId)}>
-                <Input value={publicId} onChange={(event) => setPublicId(event.target.value)} maxLength={200} autoFocus spellCheck={false} autoComplete="off" placeholder={props.app?.publicId || undefined} />
-            </Field>
-            <Field label={t(enableBanking ? "banking.app.privateKey" : "banking.app.secret")} required error={bad(enableBanking ? "privateKey" : "secret", secret)}>
-                {enableBanking ? (
-                    <Textarea value={secret} onChange={(event) => setSecret(event.target.value)} rows={6} spellCheck={false} autoComplete="off" className="font-mono text-xs" />
-                ) : (
-                    <Input type="password" value={secret} onChange={(event) => setSecret(event.target.value)} maxLength={200} spellCheck={false} autoComplete="off" />
-                )}
-            </Field>
-            {enableBanking ? null : (
-                <Field label={t("banking.app.environment")}>
-                    <Select
-                        value={environment}
-                        onValueChange={(value) => setEnvironment(value as "live" | "sandbox")}
-                        options={[
-                            { value: "live", label: t("banking.app.live") },
-                            { value: "sandbox", label: t("banking.app.sandbox") }
-                        ]}
-                    />
-                </Field>
-            )}
         </FormDialog>
     );
 }
@@ -373,15 +300,24 @@ function EnableBankingDialog(props: { connectionId: string | null; onClose: () =
     );
 }
 
-function PayPalDialog(props: { onClose: () => void; onDone: () => void }) {
+/**
+ * Connects a PayPal account by the REST app that belongs to it, or gives a
+ * connection new credentials. The secret is checked with PayPal and never
+ * shown back.
+ */
+function PayPalDialog(props: { connectionId: string | null; onClose: () => void; onDone: () => void; }) {
     const t = useFinanceT();
     const toast = useToast();
     const [label, setLabel] = useState("");
-    const parsed = paypalConnectInput.safeParse({ label });
+    const [clientId, setClientId] = useState("");
+    const [secret, setSecret] = useState("");
+    const [environment, setEnvironment] = useState<"live" | "sandbox">("live");
+    const parsed = paypalConnectInput.safeParse({ label, clientId, secret, environment, connectionId: props.connectionId });
+    const bad = (path: "clientId" | "secret", value: string) => (value.trim() && !parsed.success && parsed.error.issues.some((issue) => issue.path[0] === path) ? t(`banking.app.invalid.${path}`) : null);
     return (
         <FormDialog
-            title={t("banking.paypal.title")}
-            submitLabel={t("banking.connect")}
+            title={props.connectionId ? t("banking.paypal.renewTitle") : t("banking.paypal.title")}
+            submitLabel={props.connectionId ? t("banking.app.save") : t("banking.connect")}
             ready={parsed.success}
             onClose={props.onClose}
             submit={async () => {
@@ -392,9 +328,27 @@ function PayPalDialog(props: { onClose: () => void; onDone: () => void }) {
             }}
         >
             <p className="text-sm text-muted-foreground">{t("banking.paypal.hint")}</p>
-            <Field label={t("banking.label")}>
-                <Input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={80} placeholder="PayPal" autoFocus />
+            <Field label={t("banking.app.clientId")} required error={bad("clientId", clientId)}>
+                <Input value={clientId} onChange={(event) => setClientId(event.target.value)} maxLength={200} autoFocus spellCheck={false} autoComplete="off" />
             </Field>
+            <Field label={t("banking.app.secret")} required error={bad("secret", secret)}>
+                <Input type="password" value={secret} onChange={(event) => setSecret(event.target.value)} maxLength={200} spellCheck={false} autoComplete="off" />
+            </Field>
+            <Field label={t("banking.app.environment")}>
+                <Select
+                    value={environment}
+                    onValueChange={(value) => setEnvironment(value as "live" | "sandbox")}
+                    options={[
+                        { value: "live", label: t("banking.app.live") },
+                        { value: "sandbox", label: t("banking.app.sandbox") }
+                    ]}
+                />
+            </Field>
+            {props.connectionId ? null : (
+                <Field label={t("banking.label")}>
+                    <Input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={80} placeholder="PayPal" />
+                </Field>
+            )}
         </FormDialog>
     );
 }

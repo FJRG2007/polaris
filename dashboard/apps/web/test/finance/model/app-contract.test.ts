@@ -26,8 +26,17 @@ describe("finance migrations", () => {
             expect(file).toMatch(/^\d{4}_[a-z0-9_]{1,60}\.sql$/);
             const sql = readFileSync(join(app, "migrations", file), "utf8");
             expect(migrationRefusal("finance", sql)).toBeNull();
-            // Every statement can run twice: an interrupted first install retries cleanly.
-            for (const statement of splitStatements(sql)) expect(statement.replace(/--[^\n]*\n/g, "").trim()).toMatch(/^(CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS|ALTER TABLE \S+ ADD COLUMN IF NOT EXISTS)/);
+            // Every statement can run twice: an interrupted first install retries cleanly. Data is only
+            // carried forward - an insert that skips what is there, an update that fills what is empty -
+            // and never deleted.
+            for (const statement of splitStatements(sql)) {
+                const code = statement.replace(/--[^\n]*\n/g, "").trim();
+                if (!code) continue;
+                if (code.startsWith("INSERT")) expect(code, file).toMatch(/ON CONFLICT \([^)]*\) DO NOTHING$/);
+                else if (code.startsWith("UPDATE")) expect(code, file).toMatch(/IS NULL$/);
+                else expect(code, file).toMatch(/^(CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS|ALTER TABLE \S+ ADD COLUMN IF NOT EXISTS)/);
+                expect(code, file).not.toMatch(/\bDELETE\s+FROM\b/i);
+            }
         }
     });
 });

@@ -1,7 +1,10 @@
 /**
  * Finance: `/finance` is the overview, `/finance/transactions` the movements,
  * `/finance/accounts`, `/finance/contacts`, `/finance/categories` and
- * `/finance/settings` the rest. The server hands over the frame, who is asking
+ * `/finance/settings` the rest. `/finance/admin` is the app's administrator
+ * settings (the instance's Enable Banking application), drawn only inside
+ * Management > Polaris apps > Finance > Settings (`/admin/apps/finance/settings`);
+ * at its own address it is not found. The server hands over the frame, who is asking
  * and the shelf they have open, and nothing else; the screens read their data
  * in the browser, painted from the last answer at once, so the frame is on
  * screen before any request has left.
@@ -20,6 +23,7 @@ import { InsightsScreen } from "../../../screens/insights-screen";
 import { PlanScreen } from "../../../screens/plan-screen";
 import { SubscriptionsScreen } from "../../../screens/subscriptions-screen";
 import { BankingScreen } from "../../../screens/banking-screen";
+import { BankAppsAdmin } from "../../../screens/bank-apps-admin";
 import { financeScreen } from "../../../screens/sections";
 import { OverviewScreen } from "../../../screens/overview-screen";
 import { AccountsScreen } from "../../../screens/accounts-screen";
@@ -32,7 +36,13 @@ export const dynamic = "force-dynamic";
 
 export default async function FinancePage({ params }: { params: Promise<Record<string, string | string[]>> }) {
     const [user, raw, t] = await Promise.all([host.session.requirePermission(own("finance.view")), params.then((all) => all.path), financeT()]);
-    const screen = financeScreen(Array.isArray(raw) ? raw : raw ? [raw] : []);
+    const path = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    // Drawn inside the admin settings page, which draws the frame around it.
+    if (path.length === 1 && path[0] === "admin") {
+        if (!user.isAdmin) notFound();
+        return <BankAppsAdmin />;
+    }
+    const screen = financeScreen(path);
     if (!screen) notFound();
     // The same decision every action takes on the server: the Polaris permission and the shelf's role.
     const actor = await actorFor(user).catch(() => null);

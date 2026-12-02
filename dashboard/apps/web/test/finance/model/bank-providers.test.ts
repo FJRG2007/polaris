@@ -4,10 +4,12 @@
  * 31-day windows, and the application form's schema.
  */
 
+import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as banking from "@polaris-app/finance/src/model/banking";
-import { providerAppInput } from "@polaris-app/finance/src/model/schemas";
 import { createPublicKey, createVerify, generateKeyPairSync } from "node:crypto";
+import { paypalConnectInput, providerAppInput } from "@polaris-app/finance/src/model/schemas";
 import { enableBankingJwt, readPrivateKey } from "@polaris-app/finance/src/lib/enable-banking-jwt";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -126,10 +128,46 @@ describe("PayPal", () => {
         ]);
     });
 
-    it("takes an application's credentials only in the shape the provider gives them", () => {
+    it("takes the instance's Enable Banking application only in the shape the provider gives it", () => {
         expect(providerAppInput.safeParse({ provider: "enable_banking", applicationId: "8f14e45f-ceea-4c6f-a8b1-9a2b3c4d5e6f", privateKey: pem }).success).toBe(true);
         expect(providerAppInput.safeParse({ provider: "enable_banking", applicationId: "8f14e45f-ceea-4c6f-a8b1-9a2b3c4d5e6f", privateKey: "hello" }).success).toBe(false);
-        expect(providerAppInput.safeParse({ provider: "paypal", clientId: "AbC-123_xyz0", secret: "EFg-456_uvw9" }).data).toMatchObject({ environment: "live" });
-        expect(providerAppInput.safeParse({ provider: "paypal", clientId: "short", secret: "EFg-456_uvw9" }).success).toBe(false);
+        // PayPal is not an instance application: its credentials are the person's own account.
+        expect(providerAppInput.safeParse({ provider: "paypal", clientId: "AbC-123_xyz0", secret: "EFg-456_uvw9" }).success).toBe(false);
+        expect(banking.PROVIDERS_WITH_APP).toEqual(["enable_banking"]);
+        expect(banking.needsApp("paypal")).toBe(false);
+        expect(banking.needsApp("enable_banking")).toBe(true);
+    });
+
+    it("connects PayPal with the account's own REST app, or renews a connection's", () => {
+        expect(paypalConnectInput.safeParse({ clientId: "AbC-123_xyz0", secret: "EFg-456_uvw9" }).data).toEqual({ label: "", clientId: "AbC-123_xyz0", secret: "EFg-456_uvw9", environment: "live", connectionId: null });
+        expect(paypalConnectInput.safeParse({ clientId: " AbC-123_xyz0 ", secret: "EFg-456_uvw9", environment: "sandbox", connectionId: "8f14e45f-ceea-4c6f-a8b1-9a2b3c4d5e6f" }).data).toMatchObject({ clientId: "AbC-123_xyz0", environment: "sandbox" });
+        expect(paypalConnectInput.safeParse({ clientId: "short", secret: "EFg-456_uvw9" }).success).toBe(false);
+        expect(paypalConnectInput.safeParse({ clientId: "AbC-123_xyz0", secret: "EFg 456 uvw9" }).success).toBe(false);
+        expect(paypalConnectInput.safeParse({ clientId: "AbC-123_xyz0", secret: "EFg-456_uvw9", connectionId: "nope" }).success).toBe(false);
+    });
+
+    it("opens a connection's sealed PayPal credential, and nothing that is not one", () => {
+        expect(banking.readPayPalCredential(JSON.stringify({ clientId: "AbC-123_xyz0", secret: "EFg-456_uvw9", extra: 1 }))).toEqual({ clientId: "AbC-123_xyz0", secret: "EFg-456_uvw9" });
+        expect(banking.readPayPalCredential(JSON.stringify({ clientId: "AbC-123_xyz0" }))).toBeNull();
+        expect(banking.readPayPalCredential(JSON.stringify({ clientId: "", secret: "x" }))).toBeNull();
+        expect(banking.readPayPalCredential("null")).toBeNull();
+        expect(banking.readPayPalCredential("simplefin-access-url")).toBeNull();
+    });
+});
+
+describe("provider applications are the instance's", () => {
+    const app = join(__dirname, "../../../../finance");
+    const manifest = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
+    const sql = readFileSync(join(app, "migrations", "0011_finance_instance_bank_app.sql"), "utf8");
+
+    it("are set up in the app's administrator settings, under Management", () => {
+        expect(manifest.polaris.catalog.settingsAt).toBe("/finance/admin");
+        expect(banking.FINANCE_ADMIN_SETTINGS_HREF).toBe("/admin/apps/finance/settings");
+    });
+
+    it("carry the first application a shelf set up over to the instance, keeping every shelf row", () => {
+        expect(sql).toMatch(/INSERT INTO bank_instance_app[\s\S]*SELECT DISTINCT ON \(provider\)[\s\S]*FROM bank_provider_app[\s\S]*ORDER BY provider, updated_at[\s\S]*ON CONFLICT \(provider\) DO NOTHING/);
+        expect(sql).toMatch(/UPDATE bank_connection[\s\S]*FROM bank_provider_app[\s\S]*bank_connection\.secret_cipher IS NULL/);
+        expect(sql).not.toMatch(/\bDELETE\s+FROM\b|\bDROP\b/i);
     });
 });

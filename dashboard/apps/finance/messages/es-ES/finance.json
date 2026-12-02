@@ -47,7 +47,8 @@
         "duplicateName": "Ya hay uno con ese nombre.",
         "readFailed": "No se ha podido cargar. Revisa la conexión y vuelve a intentarlo.",
         "saveFailed": "No se pudo guardar",
-        "amount": "Escribe un importe como 12,50"
+        "amount": "Escribe un importe como 12,50",
+        "adminOnly": "Solo un administrador de este Polaris puede cambiar esto."
     },
     "overview": {
         "balance": "Saldo",
@@ -314,7 +315,7 @@
             },
             "paypal": {
                 "name": "PayPal",
-                "needs": "Necesita una app REST de PayPal: su client ID y su secreto."
+                "needs": "Necesita una app REST de tu propia cuenta de PayPal: su ID de cliente y su secreto."
             }
         },
         "badToken": "Eso no es un token de configuración de SimpleFIN. Copia el token entero desde SimpleFIN Bridge.",
@@ -324,7 +325,6 @@
         "syncFailed": "El puente bancario no ha respondido. Vuelve a intentarlo en unos minutos.",
         "tooLarge": "El banco ha enviado más de lo que Finanzas lee de una vez. Vuelve a intentarlo; si sigue fallando, importa un extracto.",
         "notSetUp": "Inactivo",
-        "setUpFirst": "Configúralo antes",
         "paypalExists": "PayPal ya está conectado.",
         "validUntil": "Acceso al banco hasta {when}",
         "return": {
@@ -332,8 +332,8 @@
             "cancelled": "Se canceló el acceso al banco",
             "expired": "Ese acceso al banco caducó. Empieza de nuevo.",
             "noAccounts": "El banco no compartió cuentas. Empieza de nuevo y elige al menos una.",
-            "appMissing": "Configura Enable Banking antes.",
-            "appRejected": "Enable Banking rechazó la aplicación. Revisa su ID y su clave.",
+            "appMissing": "Tu administrador no ha activado las conexiones bancarias.",
+            "appRejected": "Enable Banking rechazó la aplicación de este Polaris. Un administrador tiene que revisarla en los ajustes de Finanzas.",
             "forbidden": "Tu rol no puede conectar bancos a estas cuentas.",
             "failed": "No se pudo terminar de conectar el banco. Inténtalo de nuevo."
         },
@@ -349,9 +349,6 @@
             "removeBody": "Sus conexiones dejan de sincronizar hasta que se configure otra vez. Cuentas y movimientos se quedan.",
             "enable_banking": {
                 "hint": "Crea una aplicación en el panel de Enable Banking, añade la dirección de abajo como URL de redirección y pega su ID y su clave privada. Finanzas los comprueba con Enable Banking y los guarda sellados."
-            },
-            "paypal": {
-                "hint": "Crea una app REST en el panel de desarrolladores de PayPal con la búsqueda de transacciones activada y pega su client ID y su secreto. Finanzas lee la cuenta a la que pertenece la app."
             },
             "redirectUrl": "URL de vuelta",
             "redirectHint": "Añádela a la aplicación tal cual.",
@@ -381,16 +378,26 @@
         },
         "paypal": {
             "title": "Conectar PayPal",
-            "hint": "Finanzas lee la cuenta de PayPal de la app: una cuenta por moneda, los últimos 90 días y después cada sincronización."
+            "hint": "PayPal solo deja que una app lea la cuenta a la que pertenece. En el panel de desarrolladores de PayPal, con tu cuenta, crea una app REST con Transaction search activado y pega su ID de cliente y su secreto. Finanzas lee una cuenta por divisa, los últimos 90 días y luego en cada sincronización.",
+            "renewTitle": "Credenciales de PayPal"
         },
-        "appMissing": "Configura antes este proveedor en Conexiones bancarias.",
-        "appRejected": "El proveedor rechazó la aplicación. Revisa sus credenciales y configúrala de nuevo.",
+        "appMissing": "Tu administrador no ha activado las conexiones bancarias.",
+        "appRejected": "Enable Banking rechazó la aplicación de este Polaris. Un administrador tiene que revisarla en los ajustes de Finanzas.",
         "badKey": "Eso no es una clave privada RSA. Pega el archivo de la clave entero.",
         "providerUnreachable": "El proveedor no respondió. Inténtalo en unos minutos.",
         "bankUnknown": "Ese banco no está en la lista del proveedor. Elígelo de nuevo.",
         "authExpired": "Ese acceso al banco caducó. Empieza de nuevo.",
         "noAccounts": "El banco no compartió cuentas.",
-        "redirectRejected": "Enable Banking rechazó la URL de redirección. Añade a la aplicación la que se muestra en su configuración."
+        "redirectRejected": "Enable Banking rechazó la URL de redirección. Añade a la aplicación la que se muestra en su configuración.",
+        "admin": {
+            "title": "Conexiones bancarias",
+            "intro": "Configura la aplicación de Enable Banking una sola vez para todos. Luego cada persona conecta sus bancos desde Finanzas e inicia sesión en el banco; nunca ve estas credenciales."
+        },
+        "adminMissing": "Tu administrador no ha activado las conexiones bancarias.",
+        "adminSetUp": "Aún no está configurado en este Polaris. Configúralo en los ajustes de Finanzas.",
+        "adminReady": "Configurado para todos por tu administrador.",
+        "paypalRejected": "PayPal rechazó el ID de cliente y el secreto. Revísalos o crea un secreto nuevo en el panel de desarrolladores de PayPal.",
+        "paypalNoSearch": "La app de PayPal no puede leer movimientos. Activa Transaction search en el panel de desarrolladores de PayPal y sincroniza de nuevo."
     },
     "cycles": {
         "daily": "al día",

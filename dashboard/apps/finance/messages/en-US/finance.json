@@ -47,7 +47,8 @@
         "duplicateName": "There is already one with that name.",
         "readFailed": "Could not load this. Check the connection and try again.",
         "saveFailed": "Could not save",
-        "amount": "Write an amount like 12.50"
+        "amount": "Write an amount like 12.50",
+        "adminOnly": "Only an administrator of this Polaris can change this."
     },
     "overview": {
         "balance": "Balance",
@@ -314,7 +315,7 @@
             },
             "paypal": {
                 "name": "PayPal",
-                "needs": "Needs a PayPal REST app: its client ID and secret."
+                "needs": "Needs a REST app from your own PayPal account: its client ID and secret."
             }
         },
         "badToken": "That is not a SimpleFIN setup token. Copy the whole token from SimpleFIN Bridge.",
@@ -324,7 +325,6 @@
         "syncFailed": "The bank bridge did not answer. Try again in a few minutes.",
         "tooLarge": "The bank sent more than Finance reads at once. Try again; if it keeps failing, import a statement instead.",
         "notSetUp": "Not set up",
-        "setUpFirst": "Set it up first",
         "paypalExists": "PayPal is already connected.",
         "validUntil": "Bank access until {when}",
         "return": {
@@ -332,8 +332,8 @@
             "cancelled": "The bank sign-in was canceled",
             "expired": "That bank sign-in expired. Start it again.",
             "noAccounts": "The bank shared no accounts. Start again and pick at least one.",
-            "appMissing": "Set up Enable Banking first.",
-            "appRejected": "Enable Banking refused the application. Check its ID and key.",
+            "appMissing": "Your administrator hasn't enabled bank connections.",
+            "appRejected": "Enable Banking refused this Polaris's application. An administrator has to check it in Finance settings.",
             "forbidden": "Your role cannot connect banks for these books.",
             "failed": "Could not finish connecting the bank. Try again."
         },
@@ -349,9 +349,6 @@
             "removeBody": "Its connections stop syncing until it is set up again. Accounts and movements stay.",
             "enable_banking": {
                 "hint": "Create an application in the Enable Banking control panel, add the address below as a redirect URL, then paste its ID and private key. Finance checks them with Enable Banking and keeps them sealed."
-            },
-            "paypal": {
-                "hint": "Create a REST app in the PayPal developer dashboard with transaction search on, then paste its client ID and secret. Finance reads the account the app belongs to."
             },
             "redirectUrl": "Redirect URL",
             "redirectHint": "Add it to the application as is.",
@@ -381,16 +378,26 @@
         },
         "paypal": {
             "title": "Connect PayPal",
-            "hint": "Finance reads the PayPal account the app belongs to: one account per currency, the last 90 days, then every sync."
+            "hint": "PayPal lets an app read only the account it belongs to. In the PayPal developer dashboard, signed in to your account, create a REST app with Transaction search on, then paste its client ID and secret. Finance reads one account per currency, the last 90 days, then every sync.",
+            "renewTitle": "New PayPal credentials"
         },
-        "appMissing": "Set up this provider on Bank connections first.",
-        "appRejected": "The provider refused the application. Check its credentials and set it up again.",
+        "appMissing": "Your administrator hasn't enabled bank connections.",
+        "appRejected": "Enable Banking refused this Polaris's application. An administrator has to check it in Finance settings.",
         "badKey": "That is not an RSA private key. Paste the whole key file.",
         "providerUnreachable": "The provider did not answer. Try again in a few minutes.",
         "bankUnknown": "That bank is not on the provider's list. Pick it again.",
         "authExpired": "That bank sign-in expired. Start it again.",
         "noAccounts": "The bank shared no accounts.",
-        "redirectRejected": "Enable Banking refused the redirect URL. Add the one shown in its setup to the application."
+        "redirectRejected": "Enable Banking refused the redirect URL. Add the one shown in its setup to the application.",
+        "admin": {
+            "title": "Bank connections",
+            "intro": "Set up the Enable Banking application once for everyone here. People then connect their own banks from Finance and sign in at the bank; they never see these credentials."
+        },
+        "adminMissing": "Your administrator hasn't enabled bank connections.",
+        "adminSetUp": "Not set up for this Polaris yet. Set it up in Finance settings.",
+        "adminReady": "Set up for everyone by your administrator.",
+        "paypalRejected": "PayPal refused the client ID and secret. Check them, or create a new secret in the PayPal developer dashboard.",
+        "paypalNoSearch": "The PayPal app cannot read transactions. Turn on Transaction search for it in the PayPal developer dashboard, then sync again."
     },
     "cycles": {
         "daily": "daily",

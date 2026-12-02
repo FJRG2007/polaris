@@ -174,20 +174,12 @@ export const connectBankInput = z.object({
     label: text(80).default("")
 });
 
-/** A provider application's credentials, pasted once and sealed on the server. */
-export const providerAppInput = z.discriminatedUnion("provider", [
-    z.object({
-        provider: z.literal("enable_banking"),
-        applicationId: z.string().trim().uuid(),
-        privateKey: z.string().trim().max(16_000).refine(looksLikePrivateKey)
-    }),
-    z.object({
-        provider: z.literal("paypal"),
-        clientId: z.string().trim().min(10).max(200).regex(/^[A-Za-z0-9_-]+$/),
-        secret: z.string().trim().min(10).max(200).regex(/^[A-Za-z0-9_-]+$/),
-        environment: z.enum(["live", "sandbox"]).default("live")
-    })
-]);
+/** The instance's Enable Banking application, pasted once by an administrator and sealed on the server. */
+export const providerAppInput = z.object({
+    provider: z.literal("enable_banking"),
+    applicationId: z.string().trim().uuid(),
+    privateKey: z.string().trim().max(16_000).refine(looksLikePrivateKey)
+});
 export type ProviderAppInput = z.infer<typeof providerAppInput>;
 
 export const providerOnlyInput = z.object({ provider: z.enum(PROVIDERS_WITH_APP) });
@@ -202,7 +194,14 @@ export const enableBankingStartInput = z.object({
     connectionId: uuid.nullable().default(null)
 });
 
-export const paypalConnectInput = z.object({ label: text(80).default("") });
+/** A PayPal account, by the REST app that belongs to it; with `connectionId`, new credentials for that connection. */
+export const paypalConnectInput = z.object({
+    label: text(80).default(""),
+    clientId: z.string().trim().min(10).max(200).regex(/^[A-Za-z0-9_-]+$/),
+    secret: z.string().trim().min(10).max(200).regex(/^[A-Za-z0-9_-]+$/),
+    environment: z.enum(["live", "sandbox"]).default("live"),
+    connectionId: uuid.nullable().default(null)
+});
 
 export const subscriptionInput = z.object({
     id: uuid.optional(),

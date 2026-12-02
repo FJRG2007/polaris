@@ -154,6 +154,8 @@ const FAILURES = {
     "banking.reconnectNeeded": "reconnect",
     "banking.appMissing": "error",
     "banking.appRejected": "error",
+    "banking.paypalRejected": "reconnect",
+    "banking.paypalNoSearch": "error",
     "banking.badKey": "error",
     "banking.providerUnreachable": "error",
     "banking.syncFailed": "error",
@@ -166,8 +168,8 @@ const isFailure = (caught: unknown): caught is FinanceRefusal & { key: FailureKe
 /** Reads the connection's accounts and stores what is new. Answers how many movements were added. */
 export async function syncConnection(actor: FinanceActor, id: string, now = new Date()): Promise<{ added: number; accounts: number }> {
     const db = await financeDb();
-    const [row] = await db.query<{ provider: BankConnectionView["provider"]; secret_cipher: Buffer | null; secret_nonce: Buffer | null; secret_key_id: string; valid_until: Date | null }>(
-        "SELECT provider, secret_cipher, secret_nonce, secret_key_id, valid_until FROM bank_connection WHERE id = $1::uuid AND shelf_key = $2",
+    const [row] = await db.query<{ provider: BankConnectionView["provider"]; secret_cipher: Buffer | null; secret_nonce: Buffer | null; secret_key_id: string; valid_until: Date | null; environment: "live" | "sandbox" }>(
+        "SELECT provider, secret_cipher, secret_nonce, secret_key_id, valid_until, environment FROM bank_connection WHERE id = $1::uuid AND shelf_key = $2",
         id,
         actor.shelf.key
     );
@@ -189,9 +191,11 @@ export async function syncConnection(actor: FinanceActor, id: string, now = new 
             // The bank's consent has an end; past it, only a new sign-in reads the account.
             if (!sealed || (row.valid_until && new Date(row.valid_until).getTime() <= now.getTime())) return fail("banking.reconnectNeeded");
             const session = JSON.parse(sealed) as providers.EnableBankingConnectionSecret;
-            remote = await providers.fetchEnableBanking(actor.shelf.key, session, new Date(now.getTime() - SYNC_DAYS * 86_400_000).toISOString().slice(0, 10));
+            remote = await providers.fetchEnableBanking(session, new Date(now.getTime() - SYNC_DAYS * 86_400_000).toISOString().slice(0, 10));
         } else {
-            remote = await providers.fetchPayPal(actor.shelf.key, SYNC_DAYS, now);
+            const app = await providers.paypalCredential(actor.shelf.key, sealed, row.environment);
+            if (!app) return fail("banking.reconnectNeeded");
+            remote = await providers.fetchPayPal(app, SYNC_DAYS, now);
         }
     } catch (caught) {
         if (isFailure(caught)) return fail(caught.key);

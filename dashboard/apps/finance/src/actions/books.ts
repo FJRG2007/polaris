@@ -26,7 +26,7 @@ import type { FinanceKey } from "../../messages";
 import { importStatement } from "../lib/import";
 import { EXPORT_COLUMNS, buildCsv, type ExportColumn } from "../model/export";
 import * as categories from "../lib/categories";
-import { invalid, outcome, type Outcome } from "../lib/outcome";
+import { adminOutcome, invalid, outcome, type Outcome } from "../lib/outcome";
 
 export async function readOverviewAction(): Promise<Outcome<{ overview: views.OverviewView }>> {
     return outcome("finance.view", async (actor) => ({ overview: await movements.readOverview(actor) }));
@@ -209,28 +209,37 @@ export async function exportMovementsAction(raw: unknown): Promise<Outcome<{ csv
     });
 }
 
-export async function listConnectionsAction(): Promise<Outcome<{ connections: views.BankConnectionView[]; apps: views.BankProviderAppView[]; redirectUrl: string }>> {
+/**
+ * The shelf's connections and which instance providers are set up. `admin`
+ * says whether the reader may set them up (in Management, never here).
+ */
+export async function listConnectionsAction(): Promise<Outcome<{ connections: views.BankConnectionView[]; apps: views.BankProviderAppView[]; admin: boolean }>> {
     return outcome("finance.manage", async (actor) => {
-        const [connections, apps, redirectUrl, t] = await Promise.all([banking.listConnections(actor), bankApps.readProviderApps(actor), bankApps.enableBankingRedirectUrl(), financeT()]);
-        return { connections: connections.map((one) => ({ ...one, lastError: one.lastError ? t(one.lastError as FinanceKey) : "" })), apps, redirectUrl };
+        const [connections, apps, t] = await Promise.all([banking.listConnections(actor), bankApps.readProviderApps(), financeT()]);
+        return { connections: connections.map((one) => ({ ...one, lastError: one.lastError ? t(one.lastError as FinanceKey) : "" })), apps, admin: actor.user.isAdmin };
     });
 }
 
-/** Checks a provider application's credentials with the provider and keeps them sealed. */
+/** The instance's provider applications and the redirect URL Enable Banking needs, for the administrator's settings. */
+export async function readProviderAppsAction(): Promise<Outcome<{ apps: views.BankProviderAppView[]; redirectUrl: string }>> {
+    return adminOutcome(async () => {
+        const [apps, redirectUrl] = await Promise.all([bankApps.readProviderApps(), bankApps.enableBankingRedirectUrl()]);
+        return { apps, redirectUrl };
+    });
+}
+
+/** Checks the instance's Enable Banking application with Enable Banking and keeps it sealed. Administrators only. */
 export async function saveProviderAppAction(raw: unknown): Promise<Outcome<object>> {
     const input = schema.providerAppInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("finance.manage", async (actor) => {
-        if (input.data.provider === "enable_banking") await bankApps.saveEnableBankingApp(actor, input.data);
-        else await bankApps.savePayPalApp(actor, input.data);
-        return {};
-    });
+    return adminOutcome(async (userId) => (await bankApps.saveEnableBankingApp(userId, input.data), {}));
 }
 
+/** Switches a provider off for the whole instance. Administrators only. */
 export async function removeProviderAppAction(raw: unknown): Promise<Outcome<object>> {
     const input = schema.providerOnlyInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("finance.manage", async (actor) => (await bankApps.removeProviderApp(actor, input.data.provider), {}));
+    return adminOutcome(async (userId) => (await bankApps.removeProviderApp(userId, input.data.provider), {}));
 }
 
 export async function listBanksAction(raw: unknown): Promise<Outcome<{ banks: views.BankChoiceView[] }>> {
@@ -250,7 +259,7 @@ export async function connectPayPalAction(raw: unknown): Promise<Outcome<{ id: s
     const input = schema.paypalConnectInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("finance.manage", async (actor) => {
-        const id = await bankApps.connectPayPal(actor, input.data.label);
+        const id = await bankApps.connectPayPal(actor, input.data);
         // The first sync runs now; a failure there leaves the connection to retry from its row.
         const synced = await banking.syncConnection(actor, id).catch(() => ({ added: 0 }));
         return { id, added: synced.added };

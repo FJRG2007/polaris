@@ -126,13 +126,37 @@ export function parseSimpleFinAccounts(body: unknown): { accounts: RemoteAccount
     }
     return { accounts, errors };
 }
-/** Providers reached through an application the shelf sets up first (its credentials pasted once, sealed). */
-export const PROVIDERS_WITH_APP = ["enable_banking", "paypal"] as const;
+/**
+ * Providers reached through one application for the whole instance, set up by
+ * an administrator (its credentials pasted once, sealed). PayPal is not one:
+ * a PayPal app reads only its own account, so its credentials are the
+ * connection's.
+ */
+export const PROVIDERS_WITH_APP = ["enable_banking"] as const;
 export type ProviderWithApp = (typeof PROVIDERS_WITH_APP)[number];
 
 export function needsApp(provider: BankProvider): provider is ProviderWithApp {
     return (PROVIDERS_WITH_APP as readonly string[]).includes(provider);
 }
+
+/** A PayPal REST app's credentials: the PayPal account a connection reads. */
+export interface PayPalCredential {
+    readonly clientId: string;
+    readonly secret: string;
+}
+
+/** A connection's sealed PayPal credential once opened, or null when it is not one. */
+export function readPayPalCredential(opened: string): PayPalCredential | null {
+    try {
+        const value = JSON.parse(opened) as Partial<PayPalCredential> | null;
+        return value && typeof value.clientId === "string" && value.clientId && typeof value.secret === "string" && value.secret ? { clientId: value.clientId, secret: value.secret } : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Where an administrator sets up the instance's providers: Finance's settings in Management. */
+export const FINANCE_ADMIN_SETTINGS_HREF = "/admin/apps/finance/settings";
 
 /** Where Enable Banking sends the person back after their bank, under the Polaris address. */
 export const ENABLE_BANKING_CALLBACK_PATH = "/api/finance/banking/callback";

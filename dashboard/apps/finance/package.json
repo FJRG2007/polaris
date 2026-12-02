@@ -25,6 +25,7 @@
                 "es-ES": "Guarda cada cuenta y tarjeta, importa extractos del banco y deja que las reglas ordenen los movimientos por categoría y por a quién pagaste. Personal en tu espacio, o un negocio con centros de coste en el de una organización, donde sus roles deciden quién ve y quién cambia qué. Instalarla no ejecuta nada; desinstalarla conserva cada registro para cuando vuelva."
             },
             "category": "Productivity",
+            "settingsAt": "/finance/admin",
             "nav": {
                 "category": "work",
                 "permission": "finance.view",

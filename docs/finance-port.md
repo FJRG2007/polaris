@@ -46,15 +46,38 @@ Inventory source: the source repository's tree (`gh api .../git/trees/HEAD?recur
   guarded fetch, and the access address is sealed with the master key through
   a new generic host service `host.appSecrets.{seal, open}` (host API 1.8) and
   kept in Finance's own `bank_connection` table. With no connection the screen
-  says what one needs and offers Connect. Enable Banking and PayPal go through
-  an application the shelf sets up once on the same screen (Enable Banking:
-  application id and private key; PayPal: REST app client id, secret, live or
-  sandbox), checked with the provider before it is kept and sealed the same way
-  in `bank_provider_app` - never `.env`. Until then the provider reads "Not set
-  up" with what it needs, and Connect offers to set it up first. Enable Banking
-  sends the person to their bank and back to
-  `/api/finance/banking/callback` (the screen shows that address to register);
-  the session is sealed on the connection with the consent's end date.
+  says what one needs and offers Connect. Enable Banking goes through one
+  application for the whole instance, set up once by an administrator in
+  Management > Polaris apps > Finance > Settings (the app's `settingsAt`,
+  `/finance/admin`, drawn only inside `/admin/apps/finance/settings`; the
+  actions check `isAdmin` through `host.session`): application id and private
+  key, checked with Enable Banking and sealed in `bank_instance_app` (`0011`) -
+  never `.env`. People then only press Connect and sign in at their bank; until
+  it is set up they read "Your administrator hasn't enabled bank connections",
+  and an administrator gets a button to those settings instead. Enable Banking
+  sends the person to their bank and back to `/api/finance/banking/callback`
+  (the settings show that address to register); the session is sealed on the
+  connection with the consent's end date.
+- **PayPal is a connection credential, not an instance app.** PayPal's client
+  credentials grant reads only the account the REST app belongs to; Log In with
+  PayPal grants identity scopes only (`openid`, `profile`, `email`, `address`,
+  `paypalattributes`), and Transaction Search on behalf of other accounts needs
+  membership in PayPal's partner network (partner onboarding). An instance app
+  would have shown the administrator's own PayPal to every shelf, so Connect
+  PayPal asks for that person's REST app (client id, secret, live or sandbox),
+  checked with PayPal and sealed on the `bank_connection` row with its
+  `environment` (`0011`); a refused secret marks the connection "Needs
+  connecting again", whose button asks for new credentials. Sources:
+  developer.paypal.com/docs/log-in-with-paypal/integrate/reference/,
+  developer.paypal.com/api/transaction-search/v1/ (partner network note),
+  developer.paypal.com/limited-release/commerce-platform/v3/reports/transaction-search-api-for-partners.
+- **Carry-over (`0011`, additive).** The first Enable Banking application any
+  shelf set up (oldest `updated_at`) becomes the instance's; every PayPal
+  connection without a credential takes its shelf's old app. `bank_provider_app`
+  is never deleted or changed: its other rows stay unused, and the code still
+  reads it as a fallback while nothing newer exists (no `bank_instance_app`
+  row; a connection with no credential). Removing the instance app keeps its
+  row with no secret, so the old rows are not read in its place.
 - **Auto-categorization** lives in `categorization_rule` (`0010`): who,
   concept, a word in the description or only an amount, any of them narrowed
   to an amount range and money in or out; typed on the Categories screen or
@@ -94,7 +117,7 @@ Inventory source: the source repository's tree (`gh api .../git/trees/HEAD?recur
 | Cost centers (business) | `cost_center` table, Settings screen | done (a) |
 | Bank accounts CRUD, balances, adjust (`BankAccount`, `api/bank-accounts/*`, `lib/actions/bank.ts`, `lib/balance/adjust.ts`, `account-type.ts`) | `account` table, `src/lib/accounts.ts`, Accounts screen; balance adjust from a reported balance (`src/lib/balances.ts` `adjustToSnapshot`) | done |
 | Running balance, balance snapshots, cash pool, reserve (`lib/balance/running-balance.ts`, `cash.ts`, `reserve.ts`, `BalanceSnapshot`) | `balance_snapshot` (`0009`), `src/lib/balances.ts`, `src/screens/balance-dialog.tsx` (an account's name opens it): every movement with the balance after it (a window over the movements, never stored), the bank's balances (statement, bank sync, typed) against the books' one for that day, Adjust books the difference | done (e; cash pool and reserve are the health score's reserved goals, already ported) |
-| Bank connections + sync + cron (`LinkedAccount`, `lib/banking/*`, `api/banking/*`, `api/cron/banking-sync`, `docs/banking.md`) | `bank_connection`/`bank_link`, `src/lib/banking.ts`, `src/model/banking.ts`, Bank connections screen | done (b2: SimpleFIN connect, sealed credential, Sync now, auto-created accounts; scheduled sync: the `finance-scheduled-sync` job (`src/lib/scheduled.ts`) syncs active connections every 6 hours and linked venues every hour, as whoever set each up. Enable Banking and PayPal: `src/lib/bank-providers.ts`, `src/lib/enable-banking-jwt.ts`, `bank_provider_app`/`bank_auth_state` (`0010`), parsers in `src/model/banking.ts`, the callback route, Bank connections > Providers (Set up, Change, Remove; Connect asks to set up first). Not exercised against either provider: no application credentials on this machine) |
+| Bank connections + sync + cron (`LinkedAccount`, `lib/banking/*`, `api/banking/*`, `api/cron/banking-sync`, `docs/banking.md`) | `bank_connection`/`bank_link`, `src/lib/banking.ts`, `src/model/banking.ts`, Bank connections screen | done (b2: SimpleFIN connect, sealed credential, Sync now, auto-created accounts; scheduled sync: the `finance-scheduled-sync` job (`src/lib/scheduled.ts`) syncs active connections every 6 hours and linked venues every hour, as whoever set each up. Enable Banking and PayPal: `src/lib/bank-providers.ts`, `src/lib/enable-banking-jwt.ts`, `bank_provider_app`/`bank_auth_state` (`0010`), parsers in `src/model/banking.ts`, the callback route, Bank connections > Providers (state only; administrators get a button to Finance settings, where `src/screens/bank-apps-admin.tsx` sets up, changes and removes the instance's Enable Banking app); PayPal credentials per connection (`0011`). Not exercised against either provider: no application credentials on this machine) |
 | Categories (`Category`, `lib/categories/*`) | `category` table, `src/lib/categories.ts`, Categories screen | done (auto-categorization: `categorization_rule` (`0010`), `src/model/rules.ts` `autoCategory`/`BUILTIN_TOPICS`, `src/lib/categories.ts` (`loadAutofile`, `learnRule`, `refileAuto`), learned from every category picked by hand (row, bulk, edit dialog); Categories > Rules: who, concept, contains, amount only, range, money in/out, learned badge, how many it filed, edit, File again) |
 | Category rules (`CategoryRule`, `lib/category-rules.ts`) | `categorization_rule` (was `category_rule`), `src/model/rules.ts`, Categories screen | done (b) |
 | Transactions list/create/edit/delete (`Transaction`, `api/transactions/*`, `lib/actions/transactions.ts`) | `movement` table, `src/lib/movements.ts`, Movements screen | done (edit dialog with notes, bulk categorize; split and flag from the row's menu, `src/screens/movement-extras.tsx`; `?q=` opens it searched) |
@@ -146,6 +169,17 @@ Inventory source: the source repository's tree (`gh api .../git/trees/HEAD?recur
 | Purchase documents into prices | `src/model/documents.ts` `pricesFromDocument` (tested) | partial (f: recorded with source `document` once #1284 wires the reader) |
 
 ## Verification log
+
+- Round 6 (provider apps move to the instance administrator): `vitest run
+  test/finance test/apps/admin-settings-links.test.ts test/i18n
+  test/app-bundles` (`bank-providers.test.ts`: the instance schema refuses
+  PayPal, PayPal's connection schema and the sealed-credential reader, the
+  manifest's `settingsAt`, the `0011` carry-over statements;
+  `app-contract.test.ts`: migrations may carry data forward only with an
+  insert that skips what exists or an update that fills what is empty, never a
+  `DELETE FROM`), and the web typecheck (`tsconfig.typecheck.json`). The `0011`
+  SQL has not run against Postgres here (no Docker); neither provider was
+  called for real; the screens were not opened in a browser on this machine.
 
 - Round 5 (auto-categorization, pairing by hand, Enable Banking and PayPal):
   `vitest run test/finance` (`autofile.test.ts`: rule kinds, precedence,

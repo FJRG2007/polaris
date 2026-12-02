@@ -561,6 +561,7 @@
         },
         "category": "Productivity",
         "keywords": [],
+        "settingsAt": "/finance/admin",
         "nav": {
             "category": "work",
             "permission": "finance.view",

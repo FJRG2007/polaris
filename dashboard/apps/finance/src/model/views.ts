@@ -163,13 +163,12 @@ export interface BankConnectionView {
     readonly accounts: number;
 }
 
-/** A provider application the shelf connects banks through; its credential never leaves the server. */
+/** A provider application the whole instance connects banks through; its credential never leaves the server. */
 export interface BankProviderAppView {
-    readonly provider: "enable_banking" | "paypal";
+    readonly provider: "enable_banking";
     readonly configured: boolean;
-    /** The application or client id, safe to show. */
+    /** The application id, safe to show. */
     readonly publicId: string;
-    readonly environment: "live" | "sandbox";
     readonly updatedAt: string | null;
 }
 
