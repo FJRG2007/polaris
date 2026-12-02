@@ -10664,6 +10664,11 @@ model ChatSpaceSound {
     durationMs Int
     data       Bytes
     uploaderId String?  @db.Uuid
+    // Where an imported sound came from (a MyInstants page or file) and the
+    // title it had there, shown with it as their terms ask. Null for a file
+    // somebody chose themselves.
+    sourceUrl   String?
+    sourceTitle String?
     createdAt  DateTime @default(now())
     updatedAt  DateTime @updatedAt
 
