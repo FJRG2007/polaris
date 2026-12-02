@@ -6,6 +6,7 @@
  * the card above and not here.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Card, CardBody, CardHeader, CardTitle, Select } from "@polaris/ui";
@@ -31,6 +32,7 @@ import {
 /** `shared`: read by somebody an administrator shared the statistics with -
  *  no devices, and the rows do not open the log. */
 export function DnsHistoryCard({ shared = false }: { shared?: boolean }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("dnsBlocker");
     const router = useRouter();
     const [range, setRange] = useState<DnsHistoryRange>("30d");
@@ -83,11 +85,11 @@ export function DnsHistoryCard({ shared = false }: { shared?: boolean }) {
                         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
                             <Figure
                                 label={t("insights.queries")}
-                                value={shown?.queries.toLocaleString()}
+                                value={shown?.queries.toLocaleString(numberLocale)}
                             />
                             <Figure
                                 label={t("insights.blocked")}
-                                value={shown?.blocked.toLocaleString()}
+                                value={shown?.blocked.toLocaleString(numberLocale)}
                             />
                             <Figure
                                 label={t("insights.blockedPercent")}

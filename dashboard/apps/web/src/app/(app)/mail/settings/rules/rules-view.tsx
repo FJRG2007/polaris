@@ -55,6 +55,8 @@ import * as words from "./filter-words";
 export interface RuleSeed {
     readonly accountId: string | null;
     readonly from: string;
+    /** The sender's name, which names the filter when there is no subject. */
+    readonly name: string;
     readonly similar: string;
 }
 
@@ -63,7 +65,8 @@ export function seedFrom(params: URLSearchParams | null): RuleSeed | null {
     const from = (params.get("from") ?? "").trim().slice(0, 320);
     const similar = (params.get("similar") ?? "").trim().slice(0, 500);
     if (!from && !similar) return null;
-    return { accountId: params.get("account"), from, similar };
+    const name = core.normalizeMailName(params.get("name") ?? "").slice(0, 80);
+    return { accountId: params.get("account"), from, name, similar };
 }
 
 /** What the editor is open on: a filter by id, or a new one. A refused save
@@ -127,7 +130,7 @@ export function RulesView({
                   draft: {
                       name: seed.similar
                           ? t("rules.likeName", { subject: seed.similar }).slice(0, 80)
-                          : "",
+                          : t("rules.fromName", { name: seed.name || seed.from }).slice(0, 80),
                       enabled: true,
                       definition: words.blankDefinition(seed),
                       applyToExisting: false
@@ -345,6 +348,7 @@ export function RulesView({
             <div className="min-w-0">
                 {confirmDialog}
                 <FilterEditor
+                    accountId={account.id}
                     key={`${account.id}-${editing.id ?? "new"}-${editing.error}`}
                     initial={editing.draft}
                     isNew={editing.id === null || existing === undefined || editing.error !== ""}
@@ -406,7 +410,12 @@ export function RulesView({
             </div>
 
             {mine.length === 0 ? (
-                <p className={cn(settingType.body, "rounded-md border border-dashed border-border px-4 py-6 text-center text-muted-foreground")}>
+                <p
+                    className={cn(
+                        settingType.body,
+                        "rounded-md border border-dashed border-border px-4 py-6 text-center text-muted-foreground"
+                    )}
+                >
                     {t("rules.empty")}
                 </p>
             ) : null}
@@ -429,13 +438,21 @@ export function RulesView({
                             className="rounded-md border border-border bg-card px-3 py-2"
                         >
                             <div className="flex min-w-0 items-start gap-2">
-                                <span className={cn(settingType.hint, "mt-0.5 w-5 shrink-0 text-end tabular-nums")}>
+                                <span
+                                    className={cn(
+                                        settingType.hint,
+                                        "mt-0.5 w-5 shrink-0 text-end tabular-nums"
+                                    )}
+                                >
                                     {index + 1}
                                 </span>
                                 <div className="min-w-0 flex-1">
                                     <button
                                         type="button"
-                                        className={cn(settingType.body, "flex max-w-full items-center gap-1.5 text-start font-medium hover:underline disabled:no-underline")}
+                                        className={cn(
+                                            settingType.body,
+                                            "flex max-w-full items-center gap-1.5 text-start font-medium hover:underline disabled:no-underline"
+                                        )}
                                         disabled={rule.saving}
                                         title={t("rules.list.editNamed", { name: rule.name })}
                                         onClick={() => open(rule)}
@@ -443,7 +460,12 @@ export function RulesView({
                                         <span className="min-w-0 truncate">{rule.name}</span>
                                         {rule.saving ? <Saving /> : null}
                                     </button>
-                                    <p className={cn(settingType.hint, "break-words [overflow-wrap:anywhere]")}>
+                                    <p
+                                        className={cn(
+                                            settingType.hint,
+                                            "break-words [overflow-wrap:anywhere]"
+                                        )}
+                                    >
                                         {sentence}
                                     </p>
                                     <p className={settingType.hint}>
@@ -454,7 +476,12 @@ export function RulesView({
                                             : ""}
                                     </p>
                                     {unverified.length > 0 ? (
-                                        <p className={cn(settingType.small, "break-words text-warning [overflow-wrap:anywhere]")}>
+                                        <p
+                                            className={cn(
+                                                settingType.small,
+                                                "break-words text-warning [overflow-wrap:anywhere]"
+                                            )}
+                                        >
                                             {t("rules.list.unverified", {
                                                 to: unverified.join(", ")
                                             })}{" "}
@@ -560,7 +587,10 @@ export function RulesView({
                                                 <Copy className="size-4 shrink-0" aria-hidden />
                                                 {t("rules.list.duplicate")}
                                             </DropdownMenuItem>
-                                            <DropdownMenuItem variant="danger" onSelect={() => void remove(rule)}>
+                                            <DropdownMenuItem
+                                                variant="danger"
+                                                onSelect={() => void remove(rule)}
+                                            >
                                                 <Trash2 className="size-4 shrink-0" aria-hidden />
                                                 {t("rules.list.delete")}
                                             </DropdownMenuItem>

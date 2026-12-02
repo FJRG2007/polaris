@@ -14,7 +14,6 @@
  */
 
 import Link from "next/link";
-import { Plus } from "lucide-react";
 import { SECTIONS } from "./project-sections";
 import { createProjectAction } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -29,7 +28,7 @@ import { StagedChangesBanner, StagedChangesProvider } from "./staged-changes";
 import { SyncDialog } from "./settings/sync-dialog";
 import { ArrowLeftRight } from "lucide-react";
 import { NEW_ENVIRONMENT, NewEnvironmentDialog, newEnvironmentOption } from "./new-environment-dialog";
-import { Button, cn, Dialog, DialogContent, DialogHeader, DialogTitle, Input, ScrollRow, Select, useResetOnOpen } from "@polaris/ui";
+import { Button, cn, Dialog, DialogContent, DialogHeader, DialogTitle, Input, newOption, ScrollRow, Select, useResetOnOpen } from "@polaris/ui";
 
 /** Picking this opens the create dialog instead of switching to it. */
 const NEW_PROJECT = "__new_project__";
@@ -113,7 +112,7 @@ export function ProjectShell({
     }
 
     const newProjectOption = canManage
-        ? [{ value: NEW_PROJECT, label: t("shell.newProject"), icon: <Plus className="size-3.5 text-muted-foreground" /> }]
+        ? [newOption(NEW_PROJECT, t("shell.newProject"))]
         : [];
     const newEnvOption = newEnvironmentOption(canManage, td("newEnvironment.option"));
 

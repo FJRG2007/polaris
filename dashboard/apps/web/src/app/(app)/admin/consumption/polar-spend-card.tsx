@@ -6,6 +6,7 @@
  * painted, from /api/admin/polar-usage.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import Link from "next/link";
 import { Card, CardBody, cn, settingType, Skeleton } from "@polaris/ui";
 import type { SharedKeySpend } from "@/lib/polar/usage";
@@ -16,6 +17,7 @@ import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 const POLL_MS = 60_000;
 
 export function PolarSpendCard() {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("admin");
     const locale = useLocale();
     const { data, loading, error } = useLiveResource<SharedKeySpend>({
@@ -38,8 +40,8 @@ export function PolarSpendCard() {
                     {data ? (
                         <span className={cn(settingType.hint, "tabular-nums")}>
                             {t("consumption.polar.totals", {
-                                tokens: formatTokens(data.tokens, locale),
-                                cost: formatUsd(data.costUsd, locale),
+                                tokens: formatTokens(data.tokens, locale, numberLocale),
+                                cost: formatUsd(data.costUsd, numberLocale),
                                 answers: data.answers
                             })}
                         </span>
@@ -86,10 +88,10 @@ export function PolarSpendCard() {
                                             {person.answers}
                                         </td>
                                         <td className="py-1 pe-3 text-end tabular-nums">
-                                            {formatTokens(person.tokens, locale)}
+                                            {formatTokens(person.tokens, locale, numberLocale)}
                                         </td>
                                         <td className="py-1 text-end tabular-nums">
-                                            {formatUsd(person.costUsd, locale)}
+                                            {formatUsd(person.costUsd, numberLocale)}
                                         </td>
                                     </tr>
                                 ))}

@@ -178,6 +178,7 @@ export {
     type AsyncSelectProps,
     type AsyncMultiSelectProps
 } from "./components/async-select";
+export { newOption, NewOptionIcon, type NewOption } from "./components/new-option";
 export {
     useAsyncOptions,
     dropAsyncOptions,

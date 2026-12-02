@@ -213,6 +213,8 @@ export interface BillingCost {
  */
 export function currencyDigits(currency: CurrencyCode): number {
     try {
+        // Only the digit count is read, which is the currency's and the same in
+        // every locale - so a fixed one, never the reader's region.
         const format = new Intl.NumberFormat("en", { style: "currency", currency });
         return format.resolvedOptions().maximumFractionDigits ?? 2;
     } catch {

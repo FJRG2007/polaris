@@ -15,6 +15,7 @@
  * short of disk would rather spend the second.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { runAction } from "@/lib/run-action";
 import { MAIL_BODY_KEEP_MAX } from "@polaris/core";
 import { useEffect, useState, useTransition } from "react";
@@ -33,14 +34,15 @@ const KEPT_MAX_AGE_MS = 24 * 3_600_000;
 /** What the card says about the count while it is still being read, and when it
  *  could not be. Neither is an error worth the form's own error line: the
  *  setting above is editable and savable whether or not this number arrives. */
-function heldLine(t: NamespaceTranslator<"admin">, held: number | null, failed: boolean): string {
+function heldLine(numberLocale: string, t: NamespaceTranslator<"admin">, held: number | null, failed: boolean): string {
     if (failed) return t("retention.mail.held.failed");
     if (held === null) return t("retention.mail.held.counting");
     if (held === 0) return t("retention.mail.held.none");
-    return t("retention.mail.held.some", { count: held, held: held.toLocaleString() });
+    return t("retention.mail.held.some", { count: held, held: held.toLocaleString(numberLocale) });
 }
 
 export function MailBodyForm({ kept }: { kept: number }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("admin");
     const tc = useTranslations("common");
     const [value, setValue] = useState(String(kept));
@@ -118,7 +120,7 @@ export function MailBodyForm({ kept }: { kept: number }) {
                     </span>
                 </label>
 
-                <p className={cn(settingType.body, "text-muted-foreground")}>{heldLine(t, held, countFailed)}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>{heldLine(numberLocale, t, held, countFailed)}</p>
 
                 {error && <p className={settingType.error}>{error}</p>}
                 {saved && !dirty && (

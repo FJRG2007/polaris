@@ -8,6 +8,7 @@
  * back if the server refuses it.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { useSyncExternalStore } from "react";
 import { Select, Switch, useToast } from "@polaris/ui";
 import { formatTokens, formatUsd } from "@/lib/polar/usage-format";
@@ -586,19 +587,20 @@ export function answerSpendOf(usage: unknown): AnswerSpend | null {
  * output and reasoning - the last two only when the provider reported them.
  */
 export function AnswerSpendLine({ spent }: { spent: AnswerSpend }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
     const display = usePolarDisplay();
     const showCost = display.showCost && spent.cost !== null;
     if (!display.showTokens && !showCost) return null;
     const breakdown = [
-        t("usage.breakdownInput", { count: formatTokens(spent.input, locale) }),
+        t("usage.breakdownInput", { count: formatTokens(spent.input, locale, numberLocale) }),
         spent.cached !== null
-            ? t("usage.breakdownCached", { count: formatTokens(spent.cached, locale) })
+            ? t("usage.breakdownCached", { count: formatTokens(spent.cached, locale, numberLocale) })
             : null,
-        t("usage.breakdownOutput", { count: formatTokens(spent.output, locale) }),
+        t("usage.breakdownOutput", { count: formatTokens(spent.output, locale, numberLocale) }),
         spent.reasoning !== null
-            ? t("usage.breakdownReasoning", { count: formatTokens(spent.reasoning, locale) })
+            ? t("usage.breakdownReasoning", { count: formatTokens(spent.reasoning, locale, numberLocale) })
             : null
     ]
         .filter(Boolean)
@@ -607,12 +609,12 @@ export function AnswerSpendLine({ spent }: { spent: AnswerSpend }) {
         <>
             {display.showTokens ? (
                 <span className="tabular-nums" title={breakdown} data-polar-spend="tokens">
-                    {` - ${t("usage.answer", { tokens: formatTokens(spent.input + spent.output, locale) })}`}
+                    {` - ${t("usage.answer", { tokens: formatTokens(spent.input + spent.output, locale, numberLocale) })}`}
                 </span>
             ) : null}
             {showCost && spent.cost !== null ? (
                 <span className="tabular-nums" data-polar-spend="cost">
-                    {` - ${t("usage.cost", { cost: formatUsd(spent.cost, locale) })}`}
+                    {` - ${t("usage.cost", { cost: formatUsd(spent.cost, numberLocale) })}`}
                 </span>
             ) : null}
         </>

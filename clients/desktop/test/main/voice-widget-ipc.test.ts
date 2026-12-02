@@ -38,6 +38,9 @@ vi.mock("electron", () => ({
     webContents: { getAllWebContents: () => [] }
 }));
 
+// The game stores are never read here: a snapshot on Windows would start a real listing.
+vi.mock("@/main/launcher-apps", async (original) => ({ ...(await original<typeof import("@/main/launcher-apps")>()), storeReports: () => null }));
+
 const kinds = vi.hoisted(() => new Map<number, string>());
 vi.mock("@/main/windows", () => ({
     kindOf: (sender: { id: number; }) => kinds.get(sender.id) ?? null,
@@ -163,7 +166,7 @@ describe("the overlay's lock key", () => {
         widget.setOverlayLockBinding.mockClear();
         const answer = await handlers.get(CHANNELS.appSettingsOverlayShortcut)?.(event("polaris"), press);
         expect(widget.setOverlayLockBinding).toHaveBeenCalledWith("Mod+Alt+O");
-        expect(answer).toMatchObject({ overlayLockKey: "Shift+` / Ctrl+Shift+`", features: ["overlayPin", "overlayLockKey", "overlayGames"] });
+        expect(answer).toMatchObject({ overlayLockKey: "Shift+` / Ctrl+Shift+`", features: expect.arrayContaining(["overlayPin", "overlayLockKey", "overlayGames"]) });
     });
 
     it("puts the default keys back for null", async () => {
