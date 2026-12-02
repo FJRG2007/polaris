@@ -3,7 +3,7 @@
  *
  * Over HTTPS every sign-in, session and state cookie Polaris sets carries the
  * `__Host-` prefix: the browser then only accepts it from this exact host, with
- * `Secure`, `Path=/` and no `Domain`. Without it, a neighbour under the same
+ * `Secure`, `Path=/` and no `Domain`. Without it, a neighbor under the same
  * parent domain (`a.example.com` next to `b.example.com`, before that parent is
  * on the Public Suffix List) can set `polaris.session_token` with
  * `Domain=example.com` and have it sent here, shadowing the real session or

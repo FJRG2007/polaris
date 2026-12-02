@@ -155,7 +155,7 @@ describe("over HTTPS", () => {
         const victim = new Browser();
         await signIn(victim, "ada", https);
         // A valid session of somebody else's, planted under the old name - what a
-        // Domain=<parent> cookie from a neighbouring instance looks like here.
+        // Domain=<parent> cookie from a neighboring instance looks like here.
         const attacker = new Browser();
         await signIn(attacker, "bob", { https: false });
         const planted = attacker.jar.get(SESSION)!;
