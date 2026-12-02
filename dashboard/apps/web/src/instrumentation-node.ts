@@ -241,13 +241,13 @@ export async function registerNode(): Promise<void> {
         console.error("polaris: could not carry the VPN's access into roles:", error)
     );
 
-    // A game an older desktop app reported under a folder's or a runtime's
-    // name ("bin", "java") is deleted, card and playtime alike, so it leaves
-    // Recent activity on every install without anybody doing a thing.
+    // A live card an older desktop app left under a folder's or a runtime's
+    // name ("bin", "java") is deleted. Its playtime is kept and left out
+    // wherever it is read (`purgeGenericGames`).
     const { purgeGenericGames } = await import("./lib/presence-activity/service");
     void purgeGenericGames()
-        .then(({ activities, playtimes }) => {
-            if (activities + playtimes > 0) console.log(`polaris: removed ${activities + playtimes} game(s) named after a folder or a runtime`);
+        .then(({ activities }) => {
+            if (activities > 0) console.log(`polaris: removed ${activities} game card(s) named after a folder or a runtime`);
         })
         .catch((error) => console.error("polaris: could not remove the games named after a folder:", error));
 

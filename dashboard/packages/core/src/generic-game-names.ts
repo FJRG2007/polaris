@@ -7,8 +7,8 @@
  *
  * One list for both sides: the desktop app never names a game one of these, and
  * the server drops a report that does (older desktop apps still send them),
- * leaves them out wherever a stored game is read, and deletes the rows already
- * stored. Only the name is judged, never the program: a program somebody named
+ * leaves them out wherever a stored game is read (playtime is kept, never
+ * deleted). Only the name is judged, never the program: a program somebody named
  * themselves - `javaw.exe` called "Minecraft" - is a game they chose.
  *
  * No imports, so the desktop app can bundle it from source.

@@ -37,12 +37,15 @@ const fake = vi.hoisted(() => ({
     allowed: new Set<string>(),
     playing: new Map<string, { userId: string; game: string; server: string; since: Date }>(),
     announced: [] as string[],
-    playtime: [] as unknown[][]
+    playtime: [] as unknown[][],
+    statements: [] as string[][]
 }));
 
 vi.mock("@polaris/db", () => ({
+    Prisma: { sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings: [...strings], values }) },
     prisma: {
-        $executeRaw: async (_sql: TemplateStringsArray, ...values: unknown[]) => {
+        $executeRaw: async (sql: TemplateStringsArray, ...values: unknown[]) => {
+            fake.statements.push([...sql]);
             fake.playtime.push(values);
             return 1;
         },
@@ -170,6 +173,7 @@ beforeEach(() => {
     fake.playing.clear();
     fake.announced = [];
     fake.playtime = [];
+    fake.statements = [];
 });
 
 describe("a report from the desktop app", () => {
@@ -274,13 +278,16 @@ describe("a game named after a folder or a runtime", () => {
         expect((await activitiesFor(VIEWER, ["ada"], NOW)).get("ada") ?? []).toHaveLength(0);
     });
 
-    it("is deleted from cards and playtime by the same list and pattern", async () => {
-        expect(await purgeGenericGames()).toEqual({ activities: 1, playtimes: 1 });
-        expect(fake.playtime).toHaveLength(2);
-        for (const values of fake.playtime) {
-            expect(values[0]).toEqual(expect.arrayContaining(["bin", "x64", "java", "javaw", "node", "python", "electron", "unity", "ue4"]));
-            expect(new RegExp(String(values[1])).test("jdk-21")).toBe(true);
-        }
+    it("has its live card deleted by the same list and pattern, and its playtime never", async () => {
+        expect(await purgeGenericGames()).toEqual({ activities: 1 });
+        // One statement only, on the cards: playtime is never deleted.
+        expect(fake.playtime).toHaveLength(1);
+        const sql = fake.statements[0]!.join("?");
+        expect(sql).toContain('DELETE FROM "UserActivity"');
+        expect(sql).not.toContain("UserGameTime");
+        const condition = fake.playtime[0]![0] as { values: unknown[] };
+        expect(condition.values[0]).toEqual(expect.arrayContaining(["bin", "x64", "java", "javaw", "node", "python", "electron", "unity", "ue4"]));
+        expect(new RegExp(String(condition.values[1])).test("jdk-21")).toBe(true);
     });
 });
 

@@ -33,6 +33,7 @@ import { activitySettingsFor, activitySettingsOf, rememberSeenGame } from "./set
 import { artRefOfReport, warmPicture } from "./game-art";
 import { artRoute } from "./game-art-sources";
 import { nameRefOf } from "./game-art-lookup";
+import { genericGameNameSql } from "./generic-games-sql";
 
 /** The sources that are stored here rather than looked up. */
 export type StoredSource = Extract<core.ActivitySource, "spotify" | "game">;
@@ -222,33 +223,22 @@ export async function reportGame(
 }
 
 /**
- * Delete the games stored under a folder's or a runtime's name ("bin", "java",
- * `core.isGenericGameName`) - the card one shows and the playtime that puts it
- * in Recent activity. Older desktop apps reported them before the name was
- * checked; reports are dropped now, and this takes away what was kept.
+ * Delete the live cards of games stored under a folder's or a runtime's name
+ * ("bin", "java", `core.isGenericGameName`), which older desktop apps reported
+ * before the name was checked. A card is transient - the next report replaces
+ * it - so nothing is lost. The playtime kept per game (`UserGameTime`) is never
+ * deleted: those rows are left out wherever they are read instead (Recent
+ * activity, the playtime badges), and a game that was misnamed takes its own
+ * name back the next time a fixed desktop app reports its program.
  *
  * Idempotent and run at every start, so an install that skipped versions is
- * cleaned the same and a row an old app slipped in before is gone after the
- * next one. Matched in the database on the same list and pattern the check
- * uses, so it reads only the rows it deletes.
+ * cleaned the same. Matched in the database on the same list and pattern the
+ * check uses (`genericGameNameSql`), so it reads only the rows it deletes.
  */
-export async function purgeGenericGames(): Promise<{ activities: number; playtimes: number }> {
-    const names = [...core.GENERIC_GAME_NAMES];
-    const pattern = core.VERSIONED_RUNTIME_PATTERN;
-    const [activities, playtimes] = await Promise.all([
-        prisma.$executeRaw`
-            DELETE FROM "UserActivity"
-            WHERE "source" = 'game'
-              AND (btrim(regexp_replace(lower(btrim("name")), '[.]exe$', '')) = ANY(${names}::text[])
-                OR btrim(regexp_replace(lower(btrim("name")), '[.]exe$', '')) ~ ${pattern}::text
-                OR btrim("name") = '')`,
-        prisma.$executeRaw`
-            DELETE FROM "UserGameTime"
-            WHERE btrim(regexp_replace(lower(btrim("name")), '[.]exe$', '')) = ANY(${names}::text[])
-               OR btrim(regexp_replace(lower(btrim("name")), '[.]exe$', '')) ~ ${pattern}::text
-               OR btrim("name") = ''`
-    ]);
-    return { activities, playtimes };
+export async function purgeGenericGames(): Promise<{ activities: number }> {
+    const activities = await prisma.$executeRaw`
+        DELETE FROM "UserActivity" WHERE "source" = 'game' AND ${genericGameNameSql()}`;
+    return { activities };
 }
 
 /**

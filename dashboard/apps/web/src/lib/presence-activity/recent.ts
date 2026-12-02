@@ -178,7 +178,7 @@ async function playedOnComputerRecently(
         take: RECENT_LIMIT * 4
     });
     // "bin", "java": a folder or runtime an older desktop app reported as a
-    // game, never shown even before `purgeGenericGames` has deleted it.
+    // game. The row is kept (it holds playtime) and left out here instead.
     const rows = stored.filter((row) => !core.isGenericGameName(row.name));
     if (rows.length === 0) return [];
     const learned = await prisma.gameArtKey

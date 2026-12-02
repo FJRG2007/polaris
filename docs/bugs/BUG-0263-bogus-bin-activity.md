@@ -51,29 +51,35 @@ Three things kept it there after the 0.1.156 fix:
   and `reportGame` checks it again. Custom and remembered games use
   `realGameNameSchema`, so a stored "bin" entry is dropped on read and the add
   dialog refuses one as it is typed.
-- Read time: `recent.ts` and the live card (`activitiesFor`) leave out a stored
-  game with a generic name.
-- Cleanup: `purgeGenericGames` (`presence-activity/service.ts`) deletes game
-  `UserActivity` and `UserGameTime` rows with a generic name, matched in the
-  database on the same list and pattern. Idempotent; run at every start from
-  `instrumentation-node.ts`.
+- Read time: `recent.ts`, the live card (`activitiesFor`) and the playtime
+  badges (`gameTime` in `lib/badges/badge-service.ts`, Game Time and Game
+  Variety) leave out a stored game with a generic name. The SQL readers use
+  `genericGameNameSql` (`presence-activity/generic-games-sql.ts`), the same
+  list and pattern as `isGenericGameName`.
+- No playtime is deleted. `UserGameTime` rows with a generic name are kept and
+  only filtered where they are read; a real game misnamed "bin" takes its own
+  name back (the upsert on `userId, key` rewrites `name`) the next time a fixed
+  desktop app reports its program, and its hours count again.
+- Cleanup: `purgeGenericGames` (`presence-activity/service.ts`) deletes only
+  live game `UserActivity` rows with a generic name - transient cards the next
+  report replaces. Idempotent; run at every start from `instrumentation-node.ts`.
 
 ## Verified
 
 - Vitest (`--maxWorkers=1`): `test/presence/activity-rules.test.ts`,
   `test/presence/activity-service.test.ts`,
-  `test/chat/profile-recent-activity.test.ts` and 15 related web suites;
+  `test/chat/profile-recent-activity.test.ts`, `test/badges/badge-service.test.ts`
+  and 15 related web suites;
   desktop `test/main/game-detect.test.ts`, `test/main/game-library.test.ts`
   and 5 related suites.
 - `tsc --noEmit` for the web app, `@polaris/core` and the desktop app; the
   desktop bundle builds.
-- Not run against a real PostgreSQL: the `purgeGenericGames` statements are
-  asserted only on the values they are sent with. Playtime kept under a
-  generic name is deleted with it; a real game misnamed "bin" starts counting
-  again once a fixed desktop app reports it under its own name.
+- Not run against a real PostgreSQL: the `purgeGenericGames` statement and
+  the badge filter are asserted on their text and values only.
 
 ## If it happens again
 
 Collect the profile's Recent activity entry name, the `UserGameTime` row
 (`key`, `name`, `lastReportAt`) and the desktop app version. A new generic
-word goes into `GENERIC_GAME_NAMES`; the next start removes the stored rows.
+word goes into `GENERIC_GAME_NAMES`; stored rows are hidden at once and live
+cards are removed at the next start.
