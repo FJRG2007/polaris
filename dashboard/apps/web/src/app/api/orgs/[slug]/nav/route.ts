@@ -2,15 +2,17 @@
  * What the left rail may show for one organization: its name, and what the
  * reader is allowed to do in it.
  *
- * A route rather than props because the rail is rendered by the app shell, which
- * sits above every organization screen and cannot be handed anything by them.
+ * The rail no longer asks this: it is handed the same answer by the app shell on
+ * the first load and by the organization's frame after that (`lib/orgs/org-nav`),
+ * so the screens arrive with the page instead of after it. Kept for a tab still
+ * running a build from before that, which asks here until it reloads.
  *
  * A handle that exists but is not this account's answers exactly as one that does
  * not, so this cannot be used to find out which organizations a Polaris has.
  */
 
-import { canDeleteOrg, orgIdForSlug, resolveOrgAccess, getOrg } from "@/lib/orgs/org-service";
 import { apiUser } from "@/lib/api-session";
+import { orgNavFor } from "@/lib/orgs/org-nav";
 
 export const dynamic = "force-dynamic";
 
@@ -18,16 +20,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
     const user = await apiUser();
     if (user instanceof Response) return user;
     const { slug } = await params;
-
-    const orgId = await orgIdForSlug(slug.toLowerCase());
-    if (!orgId) return new Response(null, { status: 404 });
-
-    const access = await resolveOrgAccess({ id: user.id, isAdmin: user.isAdmin }, orgId);
-    if (!access) return new Response(null, { status: 404 });
-
-    const org = await getOrg(orgId);
-    if (!org) return new Response(null, { status: 404 });
-
-    const canDelete = await canDeleteOrg({ id: user.id, isAdmin: user.isAdmin }, orgId);
-    return Response.json({ name: org.name, permissions: access.permissions, canDelete });
+    const nav = await orgNavFor(user, slug);
+    return nav ? Response.json(nav) : new Response(null, { status: 404 });
 }

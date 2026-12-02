@@ -69,7 +69,8 @@ function writeCache(value: Overview) {
 }
 
 function useMoney() {
-    const locale = hostUi.i18nProvider.useLocale();
+    // The reader's region writes the amount, not the interface language.
+    const locale = hostUi.displayFormat.useDisplayFormat().numberLocale;
     return useCallback(
         (amount: number | null, currency: string | null) =>
             amount === null || !currency

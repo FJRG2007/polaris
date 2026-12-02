@@ -2812,6 +2812,7 @@
             "restartTitle": "¿Reiniciar el servidor ahora?",
             "restartBody": "Todos los conectados se desconectan un momento.",
             "restarting": "Reiniciando.",
+            "restartFailed": "No se pudo reiniciar el servidor.",
             "stopped": "El servidor está parado. Los jugadores recibirán los sonidos cuando arranque.",
             "serverPackTitle": "Ofrecerlos como paquete del servidor",
             "serverPackBody": "Polaris no tiene plugin ni mod para el software de este servidor, así que los sonidos no llegan a quienes ya están dentro. Como paquete de recursos del servidor, todo el que entra recibe los sonidos más nuevos.",

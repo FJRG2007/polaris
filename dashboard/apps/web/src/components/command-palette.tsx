@@ -868,8 +868,14 @@ export function CommandPalette({
         () =>
             scope
                 ? null
-                : core.calculation(query, { locale, now: Date.now(), timeZone: readerZone, rates }),
-        [scope, query, locale, readerZone, rates]
+                : core.calculation(query, {
+                      locale,
+                      numberLocale: display.numberLocale,
+                      now: Date.now(),
+                      timeZone: readerZone,
+                      rates
+                  }),
+        [scope, query, locale, display.numberLocale, readerZone, rates]
     );
     // Rates are asked for once money is typed, never for a search without it.
     useEffect(() => {
@@ -880,8 +886,14 @@ export function CommandPalette({
         () =>
             calculation === null
                 ? null
-                : calculationCardView(calculation, trimmed, { locale, now: Date.now(), readerZone, t }),
-        [calculation, trimmed, locale, readerZone, t]
+                : calculationCardView(calculation, trimmed, {
+                      locale,
+                      numberLocale: display.numberLocale,
+                      now: Date.now(),
+                      readerZone,
+                      t
+                  }),
+        [calculation, trimmed, locale, display.numberLocale, readerZone, t]
     );
 
     /** Earlier searches, narrowed to the command in hand and to what is typed. */
@@ -1167,7 +1179,9 @@ export function CommandPalette({
         const answerText = core.calculationCopy(result, locale);
         if (!answerText) return;
         // Raycast's "Copy Question and Answer": "5 km in mi = 3.11 mi".
-        const text = withQuestion ? `${trimmed} = ${core.formatCalculation(result, locale)}` : answerText;
+        const text = withQuestion
+            ? `${trimmed} = ${core.formatCalculation(result, locale, display.numberLocale)}`
+            : answerText;
         // A copied answer joins the recent searches, with its result, so it can
         // be found again and worked out anew (Raycast's calculator history).
         if (trimmed) {
@@ -1175,7 +1189,7 @@ export function CommandPalette({
                 kind: "query",
                 scope: null,
                 term: trimmed.slice(0, core.SEARCH_TERM_MAX),
-                label: `${trimmed} = ${core.formatCalculation(result, locale)}`.slice(0, 200),
+                label: `${trimmed} = ${core.formatCalculation(result, locale, display.numberLocale)}`.slice(0, 200),
                 href: null
             });
         }

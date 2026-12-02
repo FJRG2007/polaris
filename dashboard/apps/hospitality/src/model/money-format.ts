@@ -1,6 +1,6 @@
 /**
  * Money, rates and plain numbers written the way the reader's Polaris display
- * preferences say (their language's separators, their clock and date order),
+ * preferences say (their region's separators, their clock and date order),
  * while an amount keeps its own currency: a venue in yen shows no decimals and
  * one in euros shows two, whatever the reader's preferred currency is.
  *

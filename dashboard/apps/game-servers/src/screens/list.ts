@@ -53,6 +53,49 @@ export interface ServerView extends GameServerSeed {
     facts: GameServerFacts | null;
     /** Who is on it. Null until the servers themselves have answered. */
     live: GameServerLive | null;
+    /** A power action this viewer just asked for and that has not answered yet.
+     *  Absent or null for a row nobody is acting on. */
+    power?: PowerIntent | null;
+}
+
+/** What a row says while a start, stop or redeploy it was asked for is still on
+ *  its way. Shown the moment it is pressed: a stop flushes the world and waits for
+ *  the container to go down, and a button that looks untouched for those seconds
+ *  reads as a page that stopped responding. */
+export type PowerIntent = "starting" | "stopping" | "redeploying";
+
+/**
+ * Which intent a row is showing, from what its own controls know: a redeploy on
+ * its way, a start or stop on its way (`running` is the state asked for), or a
+ * start that went through while the live reading still has the container down.
+ */
+export function rowPower(state: {
+    redeploying: boolean;
+    powering: boolean;
+    running: boolean;
+    settling: boolean;
+}): PowerIntent | null {
+    if (state.redeploying) return "redeploying";
+    if (state.powering) return state.running ? "starting" : "stopping";
+    return state.settling && state.running ? "starting" : null;
+}
+
+/**
+ * The row as it should read while a power action is in flight: the intent laid
+ * over the last reading, so Start turns into Stop (and the badge says Starting)
+ * before the server has answered. A refusal simply drops the intent, which is the
+ * rollback - the reading underneath was never touched.
+ */
+export function withPower<T extends Pick<ServerView, "facts">>(
+    server: T,
+    power: PowerIntent | null
+): T & { power: PowerIntent | null } {
+    if (power === null || power === "redeploying" || server.facts === null) {
+        return { ...server, power };
+    }
+    const running = power === "starting";
+    if (server.facts.running === running) return { ...server, power };
+    return { ...server, facts: { ...server.facts, running }, power };
 }
 
 /** What the two sortable columns sort on, and nothing being sorted at all. */
@@ -70,7 +113,16 @@ export const FIRST_CLICK: Record<Exclude<SortKey, null>, SortDir> = {
 /** The states a row can report, worst first. Sorting by status ascending puts
  *  everything that needs somebody at the top, which is the only reason to sort a
  *  list of servers by what they are doing. */
-export const STATUS_ORDER = ["failed", "down", "starting", "online", "stopped", "unknown"] as const;
+export const STATUS_ORDER = [
+    "failed",
+    "down",
+    "stopping",
+    "redeploying",
+    "starting",
+    "online",
+    "stopped",
+    "unknown"
+] as const;
 export type StatusKind = (typeof STATUS_ORDER)[number];
 
 /** What each status is called on the row, and how the badge is toned. */
@@ -80,6 +132,8 @@ export const STATUS_BADGE: Record<
 > = {
     failed: { label: "status.failed", variant: "danger" },
     down: { label: "status.down", variant: "danger" },
+    stopping: { label: "status.stopping", variant: "warning" },
+    redeploying: { label: "status.redeploying", variant: "warning" },
     starting: { label: "status.starting", variant: "warning" },
     online: { label: "status.online", variant: "success" },
     stopped: { label: "status.stopped" },
@@ -90,8 +144,8 @@ export const STATUS_BADGE: Record<
  *  is wrong does not care whether it failed to build or fell over later. */
 export const STATUS_FILTERS: Record<string, readonly StatusKind[]> = {
     online: ["online"],
-    starting: ["starting"],
-    stopped: ["stopped"],
+    starting: ["starting", "redeploying"],
+    stopped: ["stopped", "stopping"],
     problem: ["failed", "down"]
 };
 
@@ -106,8 +160,12 @@ export const STATUS_FILTERS: Record<string, readonly StatusKind[]> = {
  * saying it is online before it has said so would be reporting the container, which
  * is the thing an operator opens this page to distrust.
  */
-export function statusOf(server: Pick<ServerView, "status" | "facts" | "live">): StatusKind {
+export function statusOf(
+    server: Pick<ServerView, "status" | "facts" | "live" | "power">
+): StatusKind {
     const { facts, live } = server;
+    // What this viewer just asked for wins over a reading taken before they asked.
+    if (server.power) return server.power;
     if (server.status === "failed" && !facts?.running) return "failed";
     if (facts === null) return "unknown";
     if (!facts.running) return "stopped";

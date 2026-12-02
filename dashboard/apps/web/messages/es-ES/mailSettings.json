@@ -294,7 +294,16 @@
             "attachment": "los adjuntos (sí o no)",
             "size": "el tamaño en bytes",
             "cc": "la línea Cc",
-            "header": "cabecera"
+            "header": "cabecera",
+            "replyTo": "el Reply-To",
+            "addressed": "cómo te escribieron",
+            "anywhere": "el asunto o el mensaje",
+            "attachmentName": "el nombre de un adjunto",
+            "attachmentType": "el tipo de un adjunto",
+            "age": "su edad",
+            "read": "si se ha leído",
+            "starred": "si está destacado",
+            "spamScore": "nivel de spam"
         },
         "operators": {
             "contains": "contiene",
@@ -306,7 +315,9 @@
             "matches": "coincide con la expresión regular",
             "greaterThan": "es mayor que",
             "lessThan": "es menor que",
-            "similar": "es parecido a"
+            "similar": "es parecido a",
+            "exists": "está presente",
+            "notExists": "falta"
         },
         "title": "Filtros de {address}",
         "hint": "Se ejecutan al llegar, de arriba abajo. Una regla que detiene el resto es la última que ve un mensaje.",
@@ -332,7 +343,23 @@
             "largerThan": "ocupa más de {size}",
             "smallerThan": "ocupa menos de {size}",
             "stop": "y parar los filtros de debajo",
-            "caseSensitive": " (con mayúsculas)"
+            "caseSensitive": " (con mayúsculas)",
+            "isRead": "se ha leído",
+            "isUnread": "está sin leer",
+            "isStarred": "está destacado",
+            "notStarred": "no está destacado",
+            "olderThan": "tiene más de {days, plural, one {# día} other {# días}}",
+            "newerThan": "tiene menos de {days, plural, one {# día} other {# días}}",
+            "spamAbove": "su puntuación de spam supera {score}",
+            "spamBelow": "su puntuación de spam es menor que {score}",
+            "addressedTo": "estás en la línea Para",
+            "addressedCc": "solo estás en Cc",
+            "addressedBcc": "no estás ni en Para ni en Cc",
+            "notAddressedTo": "no estás en la línea Para",
+            "notAddressedCc": "no estás solo en Cc",
+            "notAddressedBcc": "estás en Para o en Cc",
+            "exists": "{field} está presente",
+            "notExists": "falta {field}"
         },
         "sentence": "Si {conditions}, {actions}.",
         "actions": {
@@ -345,7 +372,9 @@
             "trash": "enviarlo a la papelera",
             "pin": "fijarlo",
             "mute": "silenciar la conversación",
-            "forward": "reenviarlo a alguien"
+            "forward": "reenviarlo a alguien",
+            "important": "márcalo importante",
+            "neverSpam": "no lo envíes nunca a spam"
         },
         "name": "Nombre",
         "namePlaceholder": "Facturas a Contabilidad",
@@ -374,7 +403,16 @@
             "list": "Lista de correo",
             "header": "Cabecera",
             "attachment": "Adjuntos",
-            "size": "Tamaño"
+            "size": "Tamaño",
+            "replyTo": "Reply-To",
+            "addressed": "Enviado a mí",
+            "anywhere": "Asunto o texto",
+            "attachmentName": "Nombre del adjunto",
+            "attachmentType": "Tipo de adjunto",
+            "age": "Edad",
+            "read": "Leído",
+            "starred": "Destacado",
+            "spamScore": "Nivel spam"
         },
         "steps": {
             "move": "Mover a una carpeta",
@@ -387,7 +425,9 @@
             "pin": "Fijar",
             "mute": "Silenciar la conversación",
             "forward": "Reenviar",
-            "stop": "Parar aquí"
+            "stop": "Parar aquí",
+            "important": "Marcar como importante",
+            "neverSpam": "Nunca enviar a spam"
         },
         "trigger": {
             "arrival": "Llega un mensaje",
@@ -449,7 +489,29 @@
             "addNor": "Ni otro valor",
             "valueNumber": "Valor {number}",
             "removeValue": "Quitar valor {number}",
-            "caseSensitive": "Distinguir mayúsculas"
+            "caseSensitive": "Distinguir mayúsculas",
+            "part": "Qué parte",
+            "parts": {
+                "any": "Nombre o dirección",
+                "name": "Nombre",
+                "address": "Dirección",
+                "domain": "Dominio"
+            },
+            "addressedAs": "Cómo",
+            "addressed": {
+                "to": "En la línea Para",
+                "cc": "Solo en Cc",
+                "bcc": "En ninguna (CCO o lista)"
+            },
+            "days": "Días",
+            "score": "Valor",
+            "isRead": "Se ha leído",
+            "isUnread": "Sin leer",
+            "isStarred": "Destacado",
+            "notStarred": "No destacado",
+            "caseSensitiveHint": "Apagado, se ignoran mayúsculas y tildes: \"José\" coincide con \"jose\". Encendido, deben coincidir exactamente.",
+            "allOfHint": "Todas estas: cada condición del grupo tiene que cumplirse.",
+            "anyOfHint": "Cualquiera: basta con una condición del grupo."
         },
         "canvas": {
             "layout": "Vista",
@@ -501,6 +563,45 @@
             "notForwarded": "El correo que ya está aquí no se reenvía.",
             "unverified": "No se reenvía: {to} no es una dirección verificada de tu cuenta.",
             "unreachable": "No se ha podido conectar con Polaris. Inténtalo de nuevo."
-        }
+        },
+        "fieldParts": {
+            "name": "{field} (solo el nombre)",
+            "address": "{field} (solo la dirección)",
+            "domain": "{field} (solo el dominio)"
+        },
+        "kindHints": {
+            "from": "Quién lo envía: el nombre con el que firma y su dirección.",
+            "to": "Todos los de la línea Para, por nombre y dirección.",
+            "cc": "Todos los de la línea Cc, por nombre y dirección.",
+            "recipient": "Cualquiera de las líneas Para o Cc.",
+            "replyTo": "Adónde van las respuestas, si el remitente lo indicó aparte.",
+            "addressed": "Si este buzón está en Para, solo en Cc o en ninguna (copia oculta o una lista).",
+            "subject": "La línea del asunto.",
+            "body": "El texto del mensaje, sin su formato.",
+            "anywhere": "El asunto y el texto juntos.",
+            "list": "La lista de correo por la que llegó (su List-Id).",
+            "header": "Cualquier cabecera por su nombre, como X-GitHub-Reason.",
+            "attachment": "Si trae archivos.",
+            "attachmentName": "El nombre de archivo de un adjunto, como factura.pdf.",
+            "attachmentType": "El tipo de un adjunto, como application/pdf o image/.",
+            "size": "El mensaje entero, adjuntos incluidos.",
+            "age": "Días desde que se envió. Útil al aplicar el filtro al correo que ya está aquí.",
+            "read": "Si se ha abierto.",
+            "starred": "Si está destacado.",
+            "spamScore": "La puntuación que el filtro de spam de tu servidor le puso, si pone una."
+        },
+        "explain": {
+            "title": "Qué hace este filtro",
+            "noConditions": "Añade una condición para decir qué mensajes atrapa.",
+            "when": "Se aplica a cada mensaje que llega a la bandeja, empezando por el filtro de arriba.",
+            "inbox": "Ya en la bandeja",
+            "finish": "Completa las condiciones para ver qué mensajes atrapa.",
+            "unreachable": "No se pudo revisar la bandeja. Lo intentará de nuevo al cambiar el filtro.",
+            "emptyInbox": "La bandeja de entrada está vacía.",
+            "countAll": "{matched, plural, =0 {Ninguno de los {scanned} mensajes coincide.} one {# de {scanned} mensajes coincide.} other {# de {scanned} mensajes coinciden.}}",
+            "countNewest": "{matched, plural, =0 {Ninguno de los {scanned} mensajes más recientes coincide.} one {# de los {scanned} mensajes más recientes coincide.} other {# de los {scanned} mensajes más recientes coinciden.}}",
+            "noSubject": "(sin asunto)"
+        },
+        "fromName": "Mensajes de {name}"
     }
 }
