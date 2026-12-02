@@ -150,6 +150,7 @@
             "camt": "CAMT (ISO 20022 XML)"
         },
         "file": "File",
+        "choose": "Choose a file",
         "hint": "Download the statement from your bank as CSV, OFX, QIF or CAMT. Importing the same one again adds only what is new.",
         "tooBig": "The file is over 5 MB. Download a shorter period.",
         "done": "{added, plural, =0 {Nothing new to add} one {# movement added} other {# movements added}}",

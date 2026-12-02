@@ -223,6 +223,9 @@
         },
         "hospitality": {
             "description": "Menu, orders and register for a bar or restaurant"
+        },
+        "finance": {
+            "description": "Accounts, movements, invoices and budgets"
         }
     },
     "labels": {
@@ -490,7 +493,19 @@
         "Updates": "Updates",
         "General settings": "General settings",
         "Seasonal themes": "Seasonal themes",
-        "Chat settings": "Chat settings"
+        "Chat settings": "Chat settings",
+        "Finance": "Finance",
+        "Money": "Money",
+        "Movements": "Movements",
+        "Contacts": "Contacts",
+        "Categories": "Categories",
+        "Setup": "Setup",
+        "Bank connections": "Bank connections",
+        "Subscriptions": "Subscriptions",
+        "Plan": "Plan",
+        "Supplier prices": "Supplier prices",
+        "Venues": "Venues",
+        "New movement": "New movement"
     },
     "errors": {
         "favoritesNotSaved": "Those favorites could not be saved.",

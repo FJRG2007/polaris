@@ -223,6 +223,9 @@
         },
         "hospitality": {
             "description": "Carta, comandas y caja de bar o restaurante"
+        },
+        "finance": {
+            "description": "Cuentas, movimientos, facturas y presupuestos"
         }
     },
     "labels": {
@@ -490,7 +493,19 @@
         "Updates": "Versiones",
         "General settings": "Ajustes generales",
         "Seasonal themes": "Temas de temporada",
-        "Chat settings": "Ajustes del chat"
+        "Chat settings": "Ajustes del chat",
+        "Finance": "Finanzas",
+        "Money": "Dinero",
+        "Movements": "Movimientos",
+        "Contacts": "Contactos",
+        "Categories": "Categorías",
+        "Setup": "Ajustes",
+        "Bank connections": "Conexiones bancarias",
+        "Subscriptions": "Suscripciones",
+        "Plan": "Plan",
+        "Supplier prices": "Precios de compra",
+        "Venues": "Locales",
+        "New movement": "Nuevo movimiento"
     },
     "errors": {
         "favoritesNotSaved": "No se han podido guardar esos favoritos.",

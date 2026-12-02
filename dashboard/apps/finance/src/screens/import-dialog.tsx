@@ -8,18 +8,23 @@
  */
 
 import { useState } from "react";
+import { Upload } from "lucide-react";
 import { Field, FormDialog } from "./parts";
 import { unwrap, useFinanceT } from "./i18n";
-import { Select, useToast } from "@polaris/ui";
+import { Button, Select, useToast } from "@polaris/ui";
+import { hostUi } from "@polaris/app-host/client";
 import type { AccountView } from "../model/views";
 import { IMPORT_FORMATS } from "../model/schemas";
 import { importStatementAction } from "../actions/books";
 
 const MAX_BYTES = 5_000_000;
+const ACCEPT = ".csv,.txt,.ofx,.qfx,.qif,.xml,.camt,.053,.052,text/csv,application/xml,text/xml";
+const { useChooseFiles } = hostUi.filePicker;
 
 export function ImportDialog(props: { accounts: readonly AccountView[]; onClose: () => void; onDone: () => void }) {
     const t = useFinanceT();
     const toast = useToast();
+    const [choose, picker] = useChooseFiles();
     const [accountId, setAccountId] = useState(props.accounts[0]?.id ?? "");
     const [format, setFormat] = useState<(typeof IMPORT_FORMATS)[number]>("auto");
     const [file, setFile] = useState<File | null>(null);
@@ -50,7 +55,10 @@ export function ImportDialog(props: { accounts: readonly AccountView[]; onClose:
                 <Select value={format} onValueChange={(value) => setFormat(value as typeof format)} options={IMPORT_FORMATS.map((value) => ({ value, label: t(`import.formats.${value}`) }))} />
             </Field>
             <Field label={t("import.file")} required error={tooBig ? t("import.tooBig") : null}>
-                <input type="file" accept=".csv,.txt,.ofx,.qfx,.qif,.xml,.camt,.053,.052,text/csv,application/xml,text/xml" className="min-w-0 text-sm" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+                <Button type="button" variant="outline" className="min-w-0 self-start" title={file?.name} onClick={() => void choose({ accept: ACCEPT, title: t("import.title") }).then(([picked]) => (picked ? setFile(picked) : undefined))}>
+                    <Upload aria-hidden /> <span className="truncate">{file ? file.name : t("import.choose")}</span>
+                </Button>
+                {picker}
             </Field>
             <p className="text-sm text-muted-foreground">{t("import.hint")}</p>
         </FormDialog>

@@ -10,7 +10,7 @@
         "subscriptions": "Suscripciones",
         "plan": "Plan",
         "insights": "Análisis",
-        "prices": "Precios de proveedores",
+        "prices": "Precios de compra",
         "venues": "Locales"
     },
     "hint": {
@@ -44,7 +44,7 @@
         "forbidden": "Tu rol puede ver estas cuentas pero no cambiarlas. Un administrador puede darte Gestionar las finanzas.",
         "duplicateName": "Ya hay uno con ese nombre.",
         "readFailed": "No se ha podido cargar. Revisa la conexión y vuelve a intentarlo.",
-        "saveFailed": "No se ha podido guardar",
+        "saveFailed": "No se pudo guardar",
         "amount": "Escribe un importe como 12,50"
     },
     "overview": {
@@ -105,7 +105,7 @@
         "concept": "Concepto",
         "method": "Pagado con",
         "methods": {
-            "none": "Sin indicar",
+            "none": "Ninguno",
             "card": "Tarjeta",
             "bank_transfer": "Transferencia",
             "bizum": "Bizum",
@@ -120,7 +120,7 @@
         "loadMore": "Mostrar más",
         "removeTitle": "¿Quitar este movimiento?",
         "removeNamed": "Quitar {name}",
-        "emptyTitle": "Aún no hay movimientos",
+        "emptyTitle": "Sin movimientos",
         "emptyBody": "Importa un extracto del banco o añade un movimiento a mano.",
         "noMatch": "Nada coincide",
         "edit": "Editar movimiento",
@@ -129,7 +129,7 @@
         "refund": "Devolución",
         "pairedTransfer": "Entre tus cuentas",
         "select": "Seleccionar {name}",
-        "selectAll": "Seleccionar todos los mostrados",
+        "selectAll": "Seleccionar visibles",
         "selected": "{count, plural, one {# seleccionado} other {# seleccionados}}",
         "setCategory": "Poner categoría",
         "clearSelection": "Quitar selección",
@@ -137,7 +137,7 @@
     },
     "import": {
         "open": "Importar extracto",
-        "title": "Importar un extracto del banco",
+        "title": "Importar extracto bancario",
         "run": "Importar",
         "format": "Formato",
         "formats": {
@@ -150,6 +150,7 @@
             "camt": "CAMT (XML ISO 20022)"
         },
         "file": "Archivo",
+        "choose": "Elegir archivo",
         "hint": "Descarga el extracto de tu banco en CSV, OFX, QIF o CAMT. Importar el mismo otra vez añade solo lo nuevo.",
         "tooBig": "El archivo pasa de 5 MB. Descarga un periodo más corto.",
         "done": "{added, plural, =0 {Nada nuevo que añadir} one {# movimiento añadido} other {# movimientos añadidos}}",
@@ -162,7 +163,7 @@
     },
     "categories": {
         "title": "Categorías",
-        "new": "Añadir categoría",
+        "new": "Nueva categoría",
         "edit": "Editar categoría",
         "name": "Nombre",
         "kindLabel": "Se usa para",
@@ -178,9 +179,9 @@
     },
     "rules": {
         "title": "Reglas",
-        "new": "Añadir regla",
+        "new": "Nueva regla",
         "empty": "Aún no hay reglas. Una regla clasifica cada movimiento que coincide, también los que importes después.",
-        "matchLabel": "Coincide con",
+        "matchLabel": "Coincide",
         "match": {
             "merchant": "Quién",
             "concept": "Concepto"
@@ -188,7 +189,7 @@
         "value": "Texto"
     },
     "contacts": {
-        "new": "Añadir contacto",
+        "new": "Nuevo contacto",
         "edit": "Editar contacto",
         "search": "Buscar contactos",
         "name": "Nombre",
@@ -197,7 +198,7 @@
         "emailInvalid": "Eso no es un correo.",
         "phone": "Teléfono",
         "notes": "Notas",
-        "aliases": "También aparece como",
+        "aliases": "También llamado",
         "aliasesHint": "Los nombres con los que aparece en los extractos. Los movimientos con cualquiera de ellos se enlazan aquí.",
         "aliasPlaceholder": "Como aparece en un extracto",
         "addAlias": "Añadir",
@@ -206,11 +207,11 @@
         "merge": "Fusionar",
         "mergeTitle": "Fusionar en {name}",
         "mergeBody": "Los movimientos y nombres del otro contacto pasan a {name}, y se quita.",
-        "mergeWith": "Contacto que se fusiona",
+        "mergeWith": "Contacto a fusionar",
         "mergePick": "Elige un contacto",
-        "emptyTitle": "Aún no hay contactos",
+        "emptyTitle": "Sin contactos",
         "emptyBody": "Los contactos aparecen cuando los extractos nombran a quién pagaste, o añade uno tú.",
-        "noMatch": "Ningún contacto coincide"
+        "noMatch": "Sin coincidencias"
     },
     "settings": {
         "mode": "Estas cuentas son",
@@ -222,7 +223,7 @@
         "currency": "Moneda de las cuentas nuevas",
         "costCenters": "Centros de coste",
         "costCentersHint": "Un local, un departamento o un proyecto, para ver el dinero de cada uno por separado.",
-        "costCenterPlaceholder": "Nuevo centro de coste",
+        "costCenterPlaceholder": "Centro de coste",
         "addCostCenter": "Añadir",
         "archive": "Archivar"
     },
@@ -250,19 +251,19 @@
         "emptyTitle": "Ningún banco conectado",
         "emptyBody": "Una conexión necesita un token de configuración de SimpleFIN Bridge: entra en beta-bridge.simplefin.org, enlaza allí tu banco y crea un token. Mientras tanto, importa extractos desde Movimientos.",
         "tokenHint": "Pega el token de configuración que te dio SimpleFIN Bridge. Sirve una vez: Finanzas lo cambia por un acceso, lo guarda sellado y no vuelve a mostrarlo.",
-        "token": "Token de configuración",
+        "token": "Token inicial",
         "label": "Nombre",
         "connected": "Banco conectado",
         "sync": "Sincronizar",
         "reconnect": "Volver a conectar",
-        "syncFailedTitle": "No se ha podido sincronizar",
+        "syncFailedTitle": "No se sincronizó",
         "lastSync": "Sincronizado {when}, {accounts, plural, one {# cuenta} other {# cuentas}}",
-        "neverSynced": "Aún sin sincronizar",
+        "neverSynced": "Sin sincronizar",
         "removeTitle": "¿Quitar esta conexión?",
         "removeBody": "Sus cuentas y movimientos se quedan en tus cuentas; no llegará nada nuevo de ella.",
         "status": {
             "active": "Conectado",
-            "error": "Falló la última sincronización",
+            "error": "Fallo al sincronizar",
             "reconnect": "Hay que volver a conectar"
         },
         "providers": "Proveedores",
@@ -313,7 +314,7 @@
         "cycle": "Se cobra",
         "nextBilling": "Próximo cargo",
         "endDate": "Termina el",
-        "paidFrom": "Se paga desde",
+        "paidFrom": "Pagada desde",
         "next": "próximo {date}",
         "saved": "{amount} ahorrados hasta ahora",
         "arrangement": "Acuerdo",
@@ -326,7 +327,7 @@
         "sharedPercent": "Parte que paga la otra persona (%)",
         "percentRange": "Un número entero del 1 al 100",
         "state": {
-            "normal": "Precio completo",
+            "normal": "Precio normal",
             "free_trial": "Prueba gratis",
             "reduced_price": "Precio rebajado",
             "shared": "Compartida",
@@ -335,9 +336,9 @@
         }
     },
     "recurring": {
-        "title": "Movimientos recurrentes encontrados",
+        "title": "Movimientos recurrentes",
         "findAgain": "Buscar otra vez",
-        "emptyTitle": "Aún no se ha encontrado nada recurrente",
+        "emptyTitle": "Nada recurrente por ahora",
         "emptyBody": "Tras tres cargos o cobros a intervalos regulares, aparecen aquí.",
         "confirmed": "Confirmado",
         "confidence": "{percent}% seguro",
@@ -354,13 +355,13 @@
         "debts": "Deudas y préstamos",
         "add": {
             "budgets": "Añadir presupuesto",
-            "goals": "Añadir meta de ahorro",
+            "goals": "Nueva meta de ahorro",
             "debts": "Añadir deuda o préstamo"
         },
         "empty": {
-            "budgets": "Aún no hay presupuestos",
-            "goals": "Aún no hay metas de ahorro",
-            "debts": "Sin deudas ni préstamos"
+            "budgets": "Sin presupuestos",
+            "goals": "Sin metas de ahorro",
+            "debts": "Ni deudas ni préstamos"
         },
         "emptyBody": {
             "budgets": "Pon un límite mensual a una categoría y mira cuánto lleva gastado este mes.",
@@ -380,7 +381,7 @@
         "late": "Fuera de plazo",
         "by": "para el {date}",
         "needs": "necesita {amount} al mes",
-        "contribute": "Añadir dinero",
+        "contribute": "Aportar",
         "contributeTo": "Dinero para {name}",
         "withdraw": "Sacar esto de la meta",
         "payTo": "Pago de {name}",
@@ -408,7 +409,7 @@
         "pickCategory": "Elige una categoría",
         "monthlyLimit": "Límite mensual",
         "target": "Objetivo",
-        "deadline": "Para el",
+        "deadline": "Hasta",
         "reserveHint": "Apartar este dinero: no cuenta como disponible",
         "principal": "Importe",
         "yearlyRate": "Interés anual (%)",
@@ -426,13 +427,13 @@
             "poor": "Floja",
             "critical": "Crítica"
         },
-        "netWorth": "Patrimonio neto",
+        "netWorth": "Patrimonio",
         "netWorthHint": "{owed} que debes, {owedToYou} que te deben",
         "safeToSpend": "Disponible este mes",
         "safeToSpendHint": "Tras lo programado hasta fin de mes",
         "monthEnd": "Saldo a fin de mes",
         "otherCurrencies": "Las cuentas en {codes} no se incluyen: las cifras están en {currency}.",
-        "forecast": "Próximos 90 días",
+        "forecast": "En 90 días",
         "lowest": "mínimo {amount} el {date}",
         "factors": "De qué sale la puntuación",
         "factor": {
@@ -443,7 +444,7 @@
             "budget": "Cómo se reparte el gasto"
         },
         "months": "{months} meses",
-        "upcoming": "Próximos 30 días",
+        "upcoming": "En 30 días",
         "noUpcoming": "Nada programado. Aquí salen las suscripciones, los movimientos recurrentes confirmados y las cuotas.",
         "averages": "Medias de los tres últimos meses: {income} de entrada, {expense} de salida.",
         "alert": {
@@ -463,7 +464,7 @@
         "attentionCount": "Por revisar ({count})",
         "all": "Todos los precios",
         "search": "Buscar artículo o proveedor",
-        "record": "Registrar un precio",
+        "record": "Anotar un precio",
         "threshold": "Avisar por encima de {percent}",
         "thresholdTitle": "Cuándo avisar",
         "thresholdField": "Subida que genera un aviso, en %",
@@ -471,9 +472,9 @@
         "thresholdHint": "Solo el mismo artículo del mismo proveedor, medido igual, puede generar un aviso. Lo que no sea seguro espera a que lo revises.",
         "calmTitle": "Nada que revisar",
         "calmBody": "Ningún precio ha subido por encima de tu umbral y todos se han emparejado con seguridad.",
-        "emptyTitle": "Aún no hay precios",
+        "emptyTitle": "Sin precios",
         "emptyBody": "Registra una línea de compra para empezar a seguir lo que cobran tus proveedores por kg, litro o unidad.",
-        "noMatch": "Ningún precio coincide con la búsqueda",
+        "noMatch": "Ningún precio coincide",
         "rise": "Sube {percent}",
         "firstSeen": "Primer precio",
         "dismissed": "Ignorado",
@@ -496,14 +497,14 @@
         "heldForReview": "Guardado. Espera en Por revisar porque el emparejamiento no es seguro.",
         "supplier": "Proveedor",
         "article": "Artículo",
-        "code": "Código del proveedor",
+        "code": "Referencia",
         "quantity": "Cantidad",
-        "quantityInvalid": "Escribe una cantidad mayor que 0",
+        "quantityInvalid": "Pon una cantidad mayor que 0",
         "unit": "Unidad",
         "unitHint": "kg, l, ud, caja",
         "packSize": "Cada una contiene",
         "packHint": "24 x 33 cl",
-        "lineAmount": "Importe de la línea",
+        "lineAmount": "Importe línea",
         "discountField": "Descuento",
         "discountTooBig": "El descuento es mayor que la línea",
         "vat": "IVA %",
@@ -526,7 +527,7 @@
     "automation": {
         "accountGone": "La cuenta en la que apunta la automatización ya no existe o está archivada. Elige otra en la automatización.",
         "noAmount": "No hay importe: pon uno o indica el campo del disparador que lo lleva.",
-        "defaultConcept": "Registrado por una automatización"
+        "defaultConcept": "Anotado por una automatización"
     },
     "venues": {
         "connect": "Conectar un local de {app}",
@@ -538,7 +539,7 @@
         "connectHint": "Sus últimos 13 meses entran ahora y se mantiene al día desde entonces: las ventas diarias como ingresos, las compras recibidas como gastos de cada proveedor y cada línea de compra como precio de proveedor.",
         "connected": "{months, plural, one {Local conectado, # mes leído} other {Local conectado, # meses leídos}}",
         "allLinked": "Todos los locales que puedes ver ya están conectados",
-        "emptyTitle": "No hay locales conectados",
+        "emptyTitle": "Sin locales conectados",
         "emptyBody": "Conecta un local para ver aquí sus ventas, compras, proveedores y margen, siempre al día.",
         "noProviderBody": "Instala desde Apps una app que gestione locales, como Hostelería, y sus locales se podrán conectar aquí.",
         "personalTitle": "Los locales son de un negocio",
@@ -572,7 +573,7 @@
         "bySupplier": "Compras por proveedor",
         "priceAlerts": "Avisos de precio",
         "noPriceAlerts": "Ningún proveedor subió un precio en este periodo",
-        "seeAllPrices": "Ver precios de proveedores",
+        "seeAllPrices": "Ver precios de compra",
         "nothingInPeriod": "Nada registrado en este periodo",
         "noCategory": "Sin categoría",
         "salesConcept": "Ventas {day}",
