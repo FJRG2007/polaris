@@ -130,7 +130,9 @@ curl -X POST -H "Authorization: Bearer $POLARIS_KEY" -H "content-type: applicati
 ```
 
 Un grupo en espera es `"kind":"waitlist"` con `quotedMinutes` en lugar de `at`.
-`tableId` es opcional. Enviar la misma reserva con otros datos la actualiza
+`tableId` es opcional; una reserva puede enviar `roomId` en su lugar, para
+reservar una sala entera para un evento privado (no en lista de espera, ni
+junto con `tableId`). Enviar la misma reserva con otros datos la actualiza
 mientras todavía no ha llegado.
 
 ### Reintentos

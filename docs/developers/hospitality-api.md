@@ -126,8 +126,10 @@ curl -X POST -H "Authorization: Bearer $POLARIS_KEY" -H "content-type: applicati
 ```
 
 A waiting party is `"kind":"waitlist"` with `quotedMinutes` instead of `at`.
-`tableId` is optional. Sending the same booking again with other values
-updates it while it is still to come.
+`tableId` is optional; a booking can send `roomId` instead, for a whole room
+held for a private event (not on a waitlist, and not together with
+`tableId`). Sending the same booking again with other values updates it while
+it is still to come.
 
 ### Retries
 

@@ -339,7 +339,7 @@ export async function pay(input: PayInput, actor: Actor, extra: { readonly drive
             // The customer's card: the reward it held is spent, and what it paid earns.
             await settleLoyalty(tx, order, totals, actor);
             // The guests leave: the table shows it needs cleaning until someone marks it,
-            // unless the venue frees a paid table at once (a bar).
+            // unless its room is a bar or, when the room says nothing, the venue frees a paid table at once.
             await leaveTable(tx, order.tableId, venue?.freeAfterPaying);
         }
         return { closed: closes, ticketNo, due: Math.max(0, totals.total - paidBefore - paidNow), paymentIds: fresh.map((p) => p.id) };
