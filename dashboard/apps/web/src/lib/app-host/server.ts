@@ -206,7 +206,7 @@ export const serverHost = {
     accessHolders: {
         usersWithPermission: later(load.accessHolders, "usersWithPermission")
     },
-    // Host API 1.7: the one document reader - a PDF's text layer, what the
+    // Host API 1.8: the one document reader - a PDF's text layer, what the
     // person's device already read, then Polar's vision model - for the lines
     // of a picture or a PDF, or a receipt's checked fields.
     documents: {

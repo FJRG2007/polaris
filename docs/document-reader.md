@@ -11,7 +11,7 @@ engine did the reading, and it never stores what it read.
 | --- | --- | --- |
 | Core (pure, shared) | `dashboard/packages/core/src/document-reader/` (`@polaris/core/document-reader`) | The result type, the engine order, the confidence gates, the browser's text detector, the receipt profile and its checks. Runs on the server, in the browser and inside app bundles. |
 | Server service | `dashboard/apps/web/src/lib/documents/` | Caps, PDF text layer, scanned-page rendering, photo preparation, Polar's models. |
-| Host API (1.7) | `host.documents.documentReaderStatus / readDocument / readReceipt` | The same service for installed apps. |
+| Host API (1.8) | `host.documents.documentReaderStatus / readDocument / readReceipt` | The same service for installed apps. |
 | Polar / MCP tools | `read_document`, `read_receipt` (`lib/mcp/tools/documents.ts`) | A Drive file or a file handed to Polar in a chat, behind the caller's own access to it. Scope `drive.read`. |
 
 ## The result
