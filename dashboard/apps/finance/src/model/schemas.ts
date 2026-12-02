@@ -9,6 +9,7 @@ import { z } from "zod";
 import { CYCLES } from "./cycle";
 import { MAX_CENTS } from "./money";
 import { SUBSCRIPTION_STATES } from "./subscriptions";
+import { BUSINESS_DAY_RULES, INSTALLMENT_CYCLES } from "./payments";
 
 const uuid = z.string().uuid();
 const text = (max: number) => z.string().trim().max(max);
@@ -108,6 +109,8 @@ export const movementListInput = z.object({
     type: z.enum(MOVEMENT_TYPES).nullable().default(null),
     from: isoDay.nullable().default(null),
     to: isoDay.nullable().default(null),
+    /** Only the movements somebody flagged to look at again. */
+    flagged: z.boolean().default(false),
     /** The last row of the previous page, for keyset paging. */
     cursor: z.object({ date: isoDay, id: uuid }).nullable().default(null),
     limit: z.number().int().min(1).max(200).default(50)
@@ -313,3 +316,70 @@ export const reportInput = z
     .refine((value) => Number(value.to.slice(0, 4)) * 12 + Number(value.to.slice(5)) - (Number(value.from.slice(0, 4)) * 12 + Number(value.from.slice(5))) < 60, { path: ["from"] });
 
 export const historyInput = z.object({ before: z.object({ at: z.string().min(10).max(40), id: uuid }).nullable().default(null) });
+
+// Balances, flags, splits and notes on a movement ------------------------------
+
+export const snapshotInput = z.object({ accountId: uuid, day: isoDay, balanceCents: z.number().int().min(-MAX_CENTS).max(MAX_CENTS) });
+export const balanceHistoryInput = z.object({ accountId: uuid });
+export const adjustInput = z.object({ snapshotId: uuid });
+export const flagInput = z.object({ id: uuid, flagged: z.boolean(), note: text(300).default("") });
+export const splitInput = z.object({
+    movementId: uuid,
+    parts: z
+        .array(z.object({ amountCents: positiveCents, categoryId: uuid.nullable().default(null), concept: text(300).default("") }))
+        .min(2)
+        .max(20)
+});
+export type SplitInput = z.infer<typeof splitInput>;
+export const movementIdInput = z.object({ movementId: uuid });
+export const noteLinkInput = z.object({ movementId: uuid, noteId: z.string().trim().min(1).max(64) });
+export const noteSearchInput = z.object({ query: text(120).default("") });
+export const noteCreateInput = z.object({ movementId: uuid, title: z.string().trim().min(1).max(200), body: text(20_000).default("") });
+
+// Payments still to make or collect, groups, installments -------------------
+
+export const pendingInput = z.object({
+    id: uuid.optional(),
+    direction: z.enum(["in", "out"]),
+    concept: z.string().trim().min(1).max(300),
+    amountCents: positiveCents,
+    currency,
+    dueOn: isoDay.nullable().default(null),
+    contactId: uuid.nullable().default(null),
+    groupId: uuid.nullable().default(null),
+    note: text(1000).default("")
+});
+export type PendingInput = z.infer<typeof pendingInput>;
+export const pendingStepInput = z.object({ pendingId: uuid, amountCents: positiveCents, paidOn: isoDay, movementId: uuid.nullable().default(null) });
+export const pendingStatusInput = z.object({ id: uuid, status: z.enum(["open", "canceled"]) });
+export const pendingCandidatesInput = z.object({ pendingId: uuid });
+export const paymentGroupInput = z.object({ id: uuid.optional(), name, currency, note: text(1000).default(""), closed: z.boolean().default(false) });
+export type PaymentGroupInput = z.infer<typeof paymentGroupInput>;
+export const providerInput = z.object({
+    id: uuid.optional(),
+    name,
+    limitCents: positiveCents.nullable().default(null),
+    currency,
+    maxInstallments: z.number().int().min(2).max(120).nullable().default(null),
+    minPurchaseCents: positiveCents.nullable().default(null)
+});
+export type ProviderInput = z.infer<typeof providerInput>;
+export const installmentPlanInput = z.object({
+    id: uuid.optional(),
+    providerId: uuid,
+    concept: z.string().trim().min(1).max(300),
+    totalCents: positiveCents,
+    feeCents: z.number().int().min(0).max(MAX_CENTS).default(0),
+    installments: z.number().int().min(1).max(120),
+    paidCount: z.number().int().min(0).max(120).default(0),
+    cycle: z.enum(INSTALLMENT_CYCLES).default("monthly"),
+    firstDue: isoDay
+}).refine((value) => value.paidCount <= value.installments, { path: ["paidCount"] });
+export type InstallmentPlanInput = z.infer<typeof installmentPlanInput>;
+export const paymentRemoveInput = z.object({ kind: z.enum(["pending", "group", "provider", "plan", "method"]), id: uuid });
+export const contactMethodInput = z.object({ contactId: uuid, kind: z.enum(CONTACT_METHOD_KINDS), value: z.string().trim().min(2).max(120), label: text(80).default("") });
+export type ContactMethodInput = z.infer<typeof contactMethodInput>;
+
+// Recurring schedule options, wishes ----------------------------------------
+
+export const recurringOptionsInput = z.object({ id: uuid, businessDay: z.enum(BUSINESS_DAY_RULES), passThrough: z.boolean() });

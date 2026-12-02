@@ -19,6 +19,7 @@ import type { DebtInput, GoalInput } from "../model/schemas";
 import { listRecurring, listSubscriptions } from "./subscriptions";
 import { listGroupBudgets, listVentures, listWishes, readExceptions } from "./extras";
 import { applyExceptions } from "../model/exceptions";
+import { businessDay } from "../model/payments";
 import type { BudgetView, DebtView, GoalView, InsightsView, PlanView } from "../model/views";
 import { amortize, budgetUse, forecastBalance, goalProgress, monthEnd, type ScheduledFlow } from "../model/plan";
 
@@ -204,11 +205,16 @@ function buildSchedule({ currency, now, horizon, subscriptions, recurring, excep
         for (const date of occurrencesBetween(one.nextBilling, one.cycle, now, one.endDate && one.endDate < horizon ? one.endDate : horizon)) scheduled.push({ date, cents: -one.effectiveCents, label: one.name, sourceId: `subscription-${one.id}` });
     }
     for (const pattern of recurring) {
-        if (pattern.status !== "confirmed" || pattern.subscriptionId || pattern.currency !== currency) continue;
+        // Money that only passes through the account comes back out: it is left out of what is coming.
+        if (pattern.status !== "confirmed" || pattern.subscriptionId || pattern.currency !== currency || pattern.passThrough) continue;
         // Looked for from a month back, so an occurrence moved forward into the window still counts.
         const dates = occurrencesBetween(pattern.nextExpected, pattern.cycle, addDays(now, -31), horizon);
         for (const one of applyExceptions(dates, pattern.type === "income" ? pattern.averageCents : -pattern.averageCents, exceptions.get(pattern.id) ?? [], now, horizon)) {
-            scheduled.push({ date: one.date, cents: one.cents, label: pattern.concept, patternId: pattern.id, scheduled: one.scheduled, exception: one.exception, sourceId: `recurring-${pattern.id}` });
+            // A moved occurrence keeps the day it was moved to; a scheduled one leaves the weekend if the pattern says so.
+            const date = one.exception === "move" ? one.date : businessDay(one.date, pattern.businessDay);
+            // Only a day the weekend rule moved is held to the window again; the rest is as it always was.
+            if (date !== one.date && (date < now || date > horizon)) continue;
+            scheduled.push({ date, cents: one.cents, label: pattern.concept, patternId: pattern.id, scheduled: one.scheduled, exception: one.exception, sourceId: `recurring-${pattern.id}` });
         }
     }
     for (const debt of debts) {

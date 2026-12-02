@@ -21,7 +21,7 @@
                 "es-ES": "Tu dinero o el de tu negocio, en un solo sitio."
             },
             "description": {
-                "en-US": "Keep every account and card, import bank statements, and let rules sort the movements by category and by who you paid. Personal on your own shelf, or a business with cost centres on an organization's, where its roles decide who sees and who changes what. Installing it runs nothing; uninstalling keeps every record for when it comes back.",
+                "en-US": "Keep every account and card, import bank statements, and let rules sort the movements by category and by who you paid. Personal on your own shelf, or a business with cost centers on an organization's, where its roles decide who sees and who changes what. Installing it runs nothing; uninstalling keeps every record for when it comes back.",
                 "es-ES": "Guarda cada cuenta y tarjeta, importa extractos del banco y deja que las reglas ordenen los movimientos por categoría y por a quién pagaste. Personal en tu espacio, o un negocio con centros de coste en el de una organización, donde sus roles deciden quién ve y quién cambia qué. Instalarla no ejecuta nada; desinstalarla conserva cada registro para cuando vuelva."
             },
             "category": "Productivity",
@@ -343,6 +343,151 @@
                         "category": "string",
                         "contact": "string"
                     }
+                },
+                {
+                    "name": "finance_budgets",
+                    "title": {
+                        "en-US": "Finance budgets",
+                        "es-ES": "Presupuestos de Finanzas"
+                    },
+                    "description": {
+                        "en-US": "This month's budgets on your own books, per category and per group of categories: the limit, what was spent and whether it is near or over. Amounts in cents.",
+                        "es-ES": "Los presupuestos de este mes de tus propias cuentas, por categoría y por grupo de categorías: el límite, lo gastado y si está cerca o pasado. Importes en céntimos."
+                    },
+                    "permission": "finance.view",
+                    "readOnly": true,
+                    "fields": [],
+                    "output": {
+                        "count": "number"
+                    },
+                    "items": {
+                        "name": "string",
+                        "kind": "string",
+                        "limitCents": "number",
+                        "spentCents": "number",
+                        "currency": "string",
+                        "status": "string"
+                    }
+                },
+                {
+                    "name": "finance_forecast",
+                    "title": {
+                        "en-US": "Finance forecast",
+                        "es-ES": "Previsión de Finanzas"
+                    },
+                    "description": {
+                        "en-US": "What is scheduled to come in and go out of your own books in the next days: subscriptions, confirmed recurring movements and debt payments. Signed cents: negative is money out.",
+                        "es-ES": "Lo previsto que entre y salga de tus propias cuentas en los próximos días: suscripciones, movimientos recurrentes confirmados y pagos de deudas. Céntimos con signo: negativo es dinero que sale."
+                    },
+                    "permission": "finance.view",
+                    "readOnly": true,
+                    "fields": [
+                        {
+                            "key": "days",
+                            "kind": "number",
+                            "label": {
+                                "en-US": "Days ahead",
+                                "es-ES": "Días por delante"
+                            },
+                            "required": false,
+                            "min": 1,
+                            "max": 180
+                        }
+                    ],
+                    "output": {
+                        "count": "number",
+                        "totalCents": "number",
+                        "currency": "string"
+                    },
+                    "items": {
+                        "date": "string",
+                        "description": "string",
+                        "amountCents": "number",
+                        "currency": "string"
+                    }
+                },
+                {
+                    "name": "finance_pending_payments",
+                    "title": {
+                        "en-US": "Finance pending payments",
+                        "es-ES": "Pagos pendientes de Finanzas"
+                    },
+                    "description": {
+                        "en-US": "Money still to pay or to collect on your own books: what is left of each, when it is due and with whom. Direction out is to pay, in is to collect.",
+                        "es-ES": "Dinero aún por pagar o por cobrar en tus propias cuentas: lo que queda de cada uno, cuándo vence y con quién. Dirección out es por pagar, in es por cobrar."
+                    },
+                    "permission": "finance.view",
+                    "readOnly": true,
+                    "fields": [],
+                    "output": {
+                        "count": "number"
+                    },
+                    "items": {
+                        "id": "id",
+                        "description": "string",
+                        "direction": "string",
+                        "leftCents": "number",
+                        "currency": "string",
+                        "dueOn": "string",
+                        "contact": "string"
+                    }
+                },
+                {
+                    "name": "finance_categorize",
+                    "title": {
+                        "en-US": "File a Finance movement",
+                        "es-ES": "Clasificar un movimiento de Finanzas"
+                    },
+                    "description": {
+                        "en-US": "Files one of your own movements under a category, by the movement's id from finance_transactions and the category's name.",
+                        "es-ES": "Clasifica uno de tus propios movimientos en una categoría, por el id del movimiento de finance_transactions y el nombre de la categoría."
+                    },
+                    "permission": "finance.manage",
+                    "readOnly": false,
+                    "destructive": false,
+                    "fields": [
+                        {
+                            "key": "movementId",
+                            "kind": "id",
+                            "label": {
+                                "en-US": "Movement",
+                                "es-ES": "Movimiento"
+                            },
+                            "required": true
+                        },
+                        {
+                            "key": "category",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "Category",
+                                "es-ES": "Categoría"
+                            },
+                            "required": true,
+                            "max": 120
+                        }
+                    ],
+                    "output": {
+                        "movementId": "id",
+                        "category": "string"
+                    }
+                }
+            ],
+            "mcpSearch": [
+                {
+                    "id": "finance.movements",
+                    "kind": {
+                        "en-US": "movement",
+                        "es-ES": "movimiento"
+                    },
+                    "permission": "finance.view"
+                },
+                {
+                    "id": "finance.accounts",
+                    "kind": {
+                        "en-US": "account",
+                        "es-ES": "cuenta"
+                    },
+                    "permission": "finance.view"
                 }
             ],
             "sections": [
@@ -520,6 +665,38 @@
                 },
                 {
                     "label": {
+                        "en-US": "Payments",
+                        "es-ES": "Pagos"
+                    },
+                    "path": "/finance/payments",
+                    "icon": "HandCoins",
+                    "group": "Plan",
+                    "keywords": [
+                        {
+                            "en-US": "pending payments"
+                        },
+                        {
+                            "en-US": "owed"
+                        },
+                        {
+                            "en-US": "installments"
+                        },
+                        {
+                            "en-US": "buy now pay later"
+                        },
+                        {
+                            "en-US": "payment methods"
+                        },
+                        {
+                            "en-US": "iban"
+                        },
+                        {
+                            "en-US": "bizum"
+                        }
+                    ]
+                },
+                {
+                    "label": {
                         "en-US": "Plan",
                         "es-ES": "Plan"
                     },
@@ -647,7 +824,7 @@
                             "en-US": "personal"
                         },
                         {
-                            "en-US": "cost centres"
+                            "en-US": "cost centers"
                         },
                         {
                             "en-US": "currency"
@@ -684,7 +861,8 @@
             "provides": {
                 "overviewCards": [
                     "money"
-                ]
+                ],
+                "searchRecords": true
             },
             "icon": "Wallet",
             "opensAt": "/finance",

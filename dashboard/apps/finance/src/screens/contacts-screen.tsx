@@ -7,6 +7,7 @@
  */
 
 import { Contact, Plus } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { contactInput } from "../model/schemas";
 import type { ContactView } from "../model/views";
 import { useCallback, useEffect, useState } from "react";
@@ -18,8 +19,10 @@ import { addAliasAction, listContactsAction, mergeContactsAction, removeAliasAct
 export function ContactsScreen({ manager }: { manager: boolean }) {
     const t = useFinanceT();
     const money = useMoney();
-    const [typed, setTyped] = useState("");
-    const [search, setSearch] = useState("");
+    // A search result opens the list already searched for it (`?q=`).
+    const query = useSearchParams().get("q")?.slice(0, 120) ?? "";
+    const [typed, setTyped] = useState(query);
+    const [search, setSearch] = useState(query.trim());
     const [editing, setEditing] = useState<ContactView | "new" | null>(null);
     const [merging, setMerging] = useState<ContactView | null>(null);
     useEffect(() => {

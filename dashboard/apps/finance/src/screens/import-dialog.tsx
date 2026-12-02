@@ -10,7 +10,7 @@
 import { useState } from "react";
 import { Upload } from "lucide-react";
 import { Field, FormDialog } from "./parts";
-import { unwrap, useFinanceT } from "./i18n";
+import { unwrap, useFinanceT, useMoney } from "./i18n";
 import { Button, Select, useToast } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import type { AccountView } from "../model/views";
@@ -23,6 +23,7 @@ const { useChooseFiles } = hostUi.filePicker;
 
 export function ImportDialog(props: { accounts: readonly AccountView[]; onClose: () => void; onDone: () => void }) {
     const t = useFinanceT();
+    const money = useMoney();
     const toast = useToast();
     const [choose, picker] = useChooseFiles();
     const [accountId, setAccountId] = useState(props.accounts[0]?.id ?? "");
@@ -42,7 +43,13 @@ export function ImportDialog(props: { accounts: readonly AccountView[]; onClose:
                 const body = [
                     t("import.summary", { skipped: result.skipped, categorized: result.categorized, linked: result.linkedContacts }),
                     result.transfers || result.refunds || result.createdContacts ? t("import.paired", { transfers: result.transfers, refunds: result.refunds, created: result.createdContacts }) : "",
-                    result.transfersToReview ? t("import.review", { count: result.transfersToReview }) : ""
+                    result.transfersToReview ? t("import.review", { count: result.transfersToReview }) : "",
+                    // The bank's closing balance against the books' one for the same day.
+                    result.reconciliation
+                        ? result.reconciliation.differenceCents === 0
+                            ? t("import.balanceMatches")
+                            : t("import.balanceOff", { amount: money(result.reconciliation.differenceCents, props.accounts.find((one) => one.id === accountId)?.currency ?? "EUR") })
+                        : ""
                 ];
                 toast.show({ title: t("import.done", { added: result.added }), body: body.filter(Boolean).join(" ") });
                 props.onDone();

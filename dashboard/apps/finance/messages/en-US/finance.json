@@ -11,7 +11,8 @@
         "plan": "Plan",
         "insights": "Insights",
         "prices": "Supplier prices",
-        "venues": "Venues"
+        "venues": "Venues",
+        "payments": "Payments"
     },
     "hint": {
         "overview": "What you hold and what moved this month",
@@ -25,7 +26,8 @@
         "plan": "Budgets, savings goals, debts and loans",
         "insights": "Health, net worth and the next 90 days",
         "prices": "What each supplier charges per kg, liter or unit",
-        "venues": "A venue's sales, purchases, suppliers and margin"
+        "venues": "A venue's sales, purchases, suppliers and margin",
+        "payments": "What is still to pay or collect, installments and payment methods"
     },
     "actions": {
         "cancel": "Cancel",
@@ -133,7 +135,8 @@
         "selected": "{count, plural, one {# selected} other {# selected}}",
         "setCategory": "Set category",
         "clearSelection": "Clear selection",
-        "categorized": "{count, plural, one {# movement filed} other {# movements filed}}"
+        "categorized": "{count, plural, one {# movement filed} other {# movements filed}}",
+        "more": "More for {name}"
     },
     "import": {
         "open": "Import statement",
@@ -159,7 +162,9 @@
         "noLines": "The statement has no movements.",
         "tooMany": "The statement has more than {max} movements. Download a shorter period.",
         "paired": "{transfers} paired as transfers between your accounts, {refunds} refunds matched to their purchase, {created} new contacts.",
-        "review": "{count, plural, one {# possible transfer was left as it is: check it by hand.} other {# possible transfers were left as they are: check them by hand.}}"
+        "review": "{count, plural, one {# possible transfer was left as it is: check it by hand.} other {# possible transfers were left as they are: check them by hand.}}",
+        "balanceMatches": "The bank's closing balance matches the books.",
+        "balanceOff": "The bank's closing balance is {amount} off the books: check it in the account's history."
     },
     "categories": {
         "title": "Categories",
@@ -359,7 +364,24 @@
         "subscribe": "Make it a subscription",
         "confirm": "Confirm",
         "dismiss": "Not recurring",
-        "onlyExpenses": "Only a charge can become a subscription."
+        "onlyExpenses": "Only a charge can become a subscription.",
+        "options": "Options",
+        "optionsFor": "Options for {name}",
+        "passThrough": "Passes through",
+        "passThroughHint": "Money that comes in and goes straight back out, such as a shared bill collected for others. Left out of the forecast.",
+        "duplicate": "Seen twice?",
+        "duplicateOf": "Looks like the same movement as {name}. Dismiss one of them.",
+        "weekend": "On a weekend",
+        "weekendHint": "Public holidays are not taken into account.",
+        "weekendRule": {
+            "none": "Keep the day",
+            "next": "Monday after",
+            "previous": "Friday before"
+        },
+        "businessDay": {
+            "next": "moves to Monday on a weekend",
+            "previous": "moves to Friday on a weekend"
+        }
     },
     "plan": {
         "budgets": "Budgets",
@@ -468,7 +490,9 @@
             "priorityLabel": "Priority",
             "notBoughtBody": "It goes back on the list with its prices.",
             "paid": "Paid",
-            "store": "Store"
+            "store": "Store",
+            "spotted": "Looks bought: {concept}, {date}, {amount}",
+            "spottedYes": "That was it"
         },
         "risk": {
             "title": "Risk",
@@ -767,6 +791,197 @@
     "history": {
         "title": "Change history",
         "empty": "No changes recorded yet.",
-        "line": "{action, select, create {Added} delete {Removed} other {Changed}} {entity, select, movement {movement} account {account} category {category} subscription {subscription} budget {budget} group_budget {group budget} debt {debt} goal {savings goal} wish {wish} venture {venture} charge {charge} exception {schedule} calendar {calendar} other {record}}: {name}"
+        "line": "{action, select, create {Added} delete {Removed} other {Changed}} {entity, select, movement {movement} account {account} category {category} subscription {subscription} budget {budget} group_budget {group budget} debt {debt} goal {savings goal} wish {wish} venture {venture} charge {charge} exception {schedule} calendar {calendar} snapshot {bank balance} pending {pending payment} payment_group {payment group} provider {installment provider} installment {installment plan} method {payment method} recurring {recurring movement} other {record}}: {name}"
+    },
+    "balance": {
+        "open": "See {name}'s balance over time",
+        "title": "{name}: balance",
+        "reported": "What the bank says",
+        "bankSays": "Bank balance",
+        "compare": "Compare",
+        "noneReported": "No balance from the bank yet. Import a statement that prints one, sync a bank connection, or type the balance your bank shows.",
+        "versus": "Bank {bank}, books {books}",
+        "matches": "Matches",
+        "off": "Off by {amount}",
+        "adjust": "Adjust",
+        "running": "Movements and balance after each",
+        "noMovements": "No movements on this account yet.",
+        "adjustmentConcept": "Balance adjustment",
+        "alreadyMatches": "The books already match that balance.",
+        "source": {
+            "statement": "Statement",
+            "bank": "Bank sync",
+            "manual": "Typed"
+        }
+    },
+    "flag": {
+        "add": "Flag",
+        "remove": "Remove flag",
+        "filter": "Flagged",
+        "flagged": "Flagged to check",
+        "title": "Flag {name}",
+        "why": "Reason",
+        "placeholder": "Charged twice, ask for a receipt..."
+    },
+    "split": {
+        "open": "Split",
+        "view": "See split",
+        "badge": "Split",
+        "title": "Split {name}",
+        "part": "Part {number}",
+        "addPart": "Add a part",
+        "removePart": "Remove part {number}",
+        "addsUp": "Adds up",
+        "leftToSplit": "{amount} left to split",
+        "save": "Split",
+        "undo": "Put back together",
+        "undoHint": "Its parts go back into the original movement, with its whole amount.",
+        "mustAddUp": "The parts must add up to the movement's amount.",
+        "alreadySplit": "This movement is already split. Put it back together first.",
+        "notSplit": "This movement is not split.",
+        "notSplittable": "A transfer or a refunded movement cannot be split."
+    },
+    "notes": {
+        "open": "Notes",
+        "title": "Notes on {name}",
+        "none": "No notes linked yet.",
+        "write": "Write a note",
+        "written": "Note \"{name}\" saved in Notes and linked.",
+        "link": "Link a note",
+        "search": "Search your notes by title",
+        "noMatch": "No other note matches.",
+        "noteTitle": "Title",
+        "body": "Text",
+        "untitled": "Untitled",
+        "unlink": "Unlink {name}",
+        "unavailable": "Your account cannot use Notes, so no note can be linked here. An administrator can allow it in Users.",
+        "cannotWrite": "The note could not be written in Notes."
+    },
+    "search": {
+        "account": "Account in Finance",
+        "contact": "Contact in Finance",
+        "movement": "Movement"
+    },
+    "payments": {
+        "tabs": {
+            "pending": "Pending",
+            "groups": "Groups",
+            "installments": "Installments",
+            "methods": "Methods"
+        },
+        "add": {
+            "pending": "New payment",
+            "groups": "New group",
+            "installments": "New provider",
+            "methods": "New method"
+        },
+        "editPending": "Edit payment",
+        "editGroup": "Edit group",
+        "editProvider": "Edit provider",
+        "empty": {
+            "pending": "Nothing to pay or collect",
+            "groups": "No payment groups",
+            "installments": "No installment providers",
+            "methods": "No payment methods"
+        },
+        "emptyBody": {
+            "pending": "Note what you owe or are owed, with a due day, and mark each part as it is paid.",
+            "groups": "Gather the payments of a trip, a works budget or a shared bill to see what is left, month by month.",
+            "installments": "Add a card or buy-now-pay-later provider with its credit limit to track the plans on it and what it still lends.",
+            "methods": "Keep a contact's IBAN, phone or handle: movements that name it are linked to them."
+        },
+        "direction": {
+            "label": "Direction",
+            "out": "To pay",
+            "in": "To collect"
+        },
+        "toPay": "To pay",
+        "toCollect": "To collect",
+        "settled": "Settled",
+        "late": "{count, plural, one {# day late} other {# days late}}",
+        "dueOn": "due {date}",
+        "noDue": "no due day",
+        "paidOf": "{paid} of {total} paid",
+        "recordPart": "Record payment",
+        "recordFor": "Payment for {name}",
+        "cancel": "Cancel",
+        "reopen": "Reopen",
+        "removeTitle": "Remove this?",
+        "closed": "Closed",
+        "count": "{count, plural, one {# payment} other {# payments}}",
+        "nextDue": "next {date}",
+        "projection": "Left by month",
+        "overdue": "Overdue",
+        "ofTotal": "of {total}",
+        "limit": "limit {amount}",
+        "noLimit": "no limit set",
+        "owed": "{amount} owed",
+        "upTo": "up to {count} installments",
+        "available": "available",
+        "check": "Can I split it?",
+        "checkFor": "Split a purchase with {name}",
+        "addPlan": "Add plan",
+        "noPlans": "No plans on this provider.",
+        "paidOff": "Paid off",
+        "installmentsPaid": "{paid} of {count} paid",
+        "each": "{amount} each",
+        "paidOne": "Paid one",
+        "close": "Close",
+        "purchase": "Purchase",
+        "installments": "Installments",
+        "fits": "It fits.",
+        "availableNow": "{amount} available now.",
+        "problem": {
+            "belowMinimum": "Below the smallest purchase it splits.",
+            "overLimit": "More than the credit left.",
+            "tooManyInstallments": "More installments than it offers."
+        },
+        "linked": "{count, plural, one {# movement linked to the contact} other {# movements linked to the contact}}",
+        "loading": "Loading...",
+        "contact": "Contact",
+        "noContact": "Nobody",
+        "pickContact": "Choose a contact",
+        "due": "Due",
+        "group": "Group",
+        "noGroup": "No group",
+        "left": "{amount} left to pay.",
+        "fromMovement": "From a movement",
+        "noCandidates": "No movement fits. Type the amount and day instead.",
+        "likely": "Likely",
+        "parts": "Paid so far",
+        "groupPlaceholder": "Summer trip",
+        "closeGroup": "Closed: nothing more is expected",
+        "providerPlaceholder": "Card, store credit...",
+        "creditLimit": "Credit limit",
+        "maxInstallments": "Most installments",
+        "minPurchase": "Smallest purchase",
+        "planFor": "New plan with {name}",
+        "price": "Price",
+        "fees": "Fees",
+        "alreadyPaid": "Already paid",
+        "every": "Every",
+        "firstDue": "First due",
+        "kindLabel": "Kind",
+        "value": "Number or handle",
+        "valueHint": {
+            "iban": "ES91 2100 0418 4502 0005 1332",
+            "other": "Phone, email or handle"
+        },
+        "label": "Label",
+        "methodTaken": "That payment method is already kept.",
+        "movementUsed": "That movement already pays another pending payment.",
+        "kind": {
+            "iban": "IBAN",
+            "us_ach": "US account",
+            "clabe": "CLABE",
+            "uk_account": "UK account",
+            "bizum": "Bizum",
+            "zelle": "Zelle",
+            "venmo": "Venmo",
+            "cash_app": "Cash App",
+            "paypal": "PayPal",
+            "other": "Other"
+        },
+        "canceled": "Canceled"
     }
 }

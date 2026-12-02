@@ -142,6 +142,7 @@ const load = {
     crmHost: once(() => import("@/lib/crm-host")),
     workspaceHost: once(() => import("@/lib/workspace-host")),
     appFeedsHost: once(() => import("@/lib/app-feeds-host")),
+    notesHost: once(() => import("@/lib/notes-host")),
     cloudServersHost: once(() => import("@/lib/cloud-servers-host")),
     chatGameLinks: once(() => import("@/lib/chat/game-links")),
     chatGameBridge: once(() => import("@/lib/chat/e2ee/sealed-game")),
@@ -243,7 +244,8 @@ export const serverHost = {
     // organization's) and what their role there holds, for any app that keeps both.
     workspaceScope: {
         currentShelf: later(load.workspaceHost, "currentShelf"),
-        orgAccess: later(load.workspaceHost, "orgAccess")
+        orgAccess: later(load.workspaceHost, "orgAccess"),
+        activeAccount: later(load.workspaceHost, "activeAccount")
     },
     // Host API 1.9: a credential an app keeps in its own tables, sealed with the
     // master key so a database dump holds nothing usable. The same sealing Cloud
@@ -258,6 +260,16 @@ export const serverHost = {
     appFeeds: {
         providers: later(load.appFeedsHost, "feedProviders"),
         read: later(load.appFeedsHost, "readFeed")
+    },
+    // Host API 1.9: Notes as any app links to it - notes by id, a search by
+    // title, where one can be written, and writing one - each as far as the
+    // account may use Notes itself. The app keeps only the note's id.
+    notes: {
+        mayUse: later(load.notesHost, "mayUseNotes"),
+        byIds: later(load.notesHost, "notesByIds"),
+        search: later(load.notesHost, "searchNotes"),
+        shelves: later(load.notesHost, "noteShelves"),
+        create: later(load.notesHost, "createNote")
     },
     apiSession: {
         apiUser: later(load.apiSession, "apiUser")

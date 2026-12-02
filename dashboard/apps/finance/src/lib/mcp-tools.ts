@@ -9,7 +9,10 @@
 
 import { listAccounts } from "./accounts";
 import { shelfKey } from "../model/shelf";
-import { listMovements } from "./movements";
+import { readPayments } from "./payments";
+import { listCategories } from "./categories";
+import { readPlan, readSchedule } from "./plan";
+import { listMovements, setMovementCategory } from "./movements";
 import type { FinanceActor } from "./access";
 import { movementListInput } from "../model/schemas";
 import type { AppHostTypes } from "@polaris/app-host";
@@ -58,7 +61,60 @@ const transactions: AppMcpToolHandler = async (input, context) => {
     };
 };
 
+/** The caller's personal books to change: the host checked `finance.manage` for the tool. */
+function personalManager(userId: string): FinanceActor {
+    return { ...personalReader(userId), can: { view: true, manage: true, purchases: true } };
+}
+
+const budgets: AppMcpToolHandler = async (_input, context) => {
+    const plan = await readPlan(personalReader(context.userId));
+    const items = [
+        ...plan.budgets.map((one) => ({ name: one.categoryName, kind: "category", limitCents: one.limitCents, spentCents: one.spentCents, currency: one.currency, status: one.status })),
+        ...plan.groups.map((one) => ({ name: one.name, kind: "group", limitCents: one.limitCents, spentCents: one.spentCents, currency: one.currency, status: one.status }))
+    ];
+    return { output: { count: items.length, items } };
+};
+
+const forecast: AppMcpToolHandler = async (input, context) => {
+    const days = typeof input.days === "number" ? Math.min(180, Math.max(1, Math.trunc(input.days))) : 30;
+    const schedule = await readSchedule(personalReader(context.userId), days);
+    const items = schedule.flows
+        .slice()
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(0, 200)
+        .map((flow) => ({ date: flow.date, description: flow.label, amountCents: flow.cents, currency: schedule.currency }));
+    return { output: { count: items.length, totalCents: items.reduce((sum, item) => sum + item.amountCents, 0), currency: schedule.currency, items } };
+};
+
+const pending: AppMcpToolHandler = async (_input, context) => {
+    const view = await readPayments(personalReader(context.userId));
+    const items = view.pending
+        .filter((one) => one.status === "open" && one.leftCents > 0)
+        .slice(0, 100)
+        .map((one) => ({ id: one.id, description: one.concept, direction: one.direction, leftCents: one.leftCents, currency: one.currency, dueOn: one.dueOn ?? "", contact: one.contactName }));
+    return { output: { count: items.length, items } };
+};
+
+const categorize: AppMcpToolHandler = async (input, context) => {
+    const movementId = typeof input.movementId === "string" ? input.movementId : "";
+    const category = typeof input.category === "string" ? input.category.trim() : "";
+    if (!/^[0-9a-f-]{36}$/i.test(movementId) || !category) return { refused: "Give a movement id from finance_transactions and a category name." };
+    const actor = personalManager(context.userId);
+    const found = (await listCategories(actor)).find((one) => one.name.toLowerCase() === category.toLowerCase() || one.id === category);
+    if (!found) return { refused: `There is no category called "${category.slice(0, 80)}".` };
+    try {
+        await setMovementCategory(actor, movementId, found.id);
+    } catch {
+        return { refused: "That movement is not in your books." };
+    }
+    return { output: { movementId, category: found.name } };
+};
+
 export const financeMcpTools: Readonly<Record<string, AppMcpToolHandler>> = {
     finance_accounts: accounts,
-    finance_transactions: transactions
+    finance_transactions: transactions,
+    finance_budgets: budgets,
+    finance_forecast: forecast,
+    finance_pending_payments: pending,
+    finance_categorize: categorize
 };

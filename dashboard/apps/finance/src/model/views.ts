@@ -99,6 +99,14 @@ export interface MovementView {
     /** A refunded purchase or the refund itself: neither counts as income or spending. */
     readonly refunded: boolean;
     readonly refundOf: string | null;
+    /** The merchant the concept names, as a person would say it. */
+    readonly merchant: string;
+    readonly flagged: boolean;
+    readonly flagNote: string;
+    /** The movement this one was split from; null for an original. */
+    readonly splitOf: string | null;
+    /** How many parts of it were split off. */
+    readonly splitParts: number;
 }
 
 export interface MovementPage {
@@ -130,6 +138,8 @@ export interface ImportResultView {
     readonly transfers: number;
     readonly transfersToReview: number;
     readonly refunds: number;
+    /** The statement's closing balance against the books' one on the same day, when the file printed one. */
+    readonly reconciliation?: { readonly day: string; readonly bankCents: number; readonly bookCents: number; readonly differenceCents: number } | null;
 }
 
 export interface BankConnectionView {
@@ -191,6 +201,10 @@ export interface RecurringView {
     readonly dayEnd: number | null;
     readonly status: "suggested" | "confirmed" | "dismissed";
     readonly subscriptionId: string | null;
+    readonly businessDay: "none" | "next" | "previous";
+    readonly passThrough: boolean;
+    /** Another pattern that looks like the same movement found twice. */
+    readonly duplicateOf: string | null;
 }
 
 export interface SubscriptionsPageView {
@@ -299,6 +313,8 @@ export interface WishView {
     readonly lowestStore: string;
     readonly atTarget: boolean;
     readonly changeBps: number | null;
+    /** An expense that looks like its purchase, while it is not marked bought. */
+    readonly spotted: { readonly movementId: string; readonly date: string; readonly concept: string; readonly amountCents: number } | null;
 }
 
 export interface VentureView {
@@ -438,4 +454,124 @@ export interface VenueMetricsView {
     readonly months: readonly { readonly month: string; readonly salesCents: number; readonly purchasesCents: number }[];
     readonly days: readonly { readonly day: string; readonly salesCents: number }[];
     readonly alerts: readonly { readonly id: string; readonly description: string; readonly supplierName: string; readonly changeBps: number | null; readonly status: "alert" | "review"; readonly date: string }[];
+}
+
+/** A balance the bank reported, against what the books say for the end of that day. */
+export interface SnapshotView {
+    readonly id: string;
+    readonly day: string;
+    readonly source: "statement" | "bank" | "manual";
+    readonly bankCents: number;
+    readonly bookCents: number;
+    readonly differenceCents: number;
+}
+
+/** An account's movements with the balance after each, newest first, and the bank's balances to compare. */
+export interface BalanceHistoryView {
+    readonly accountId: string;
+    readonly currency: string;
+    readonly balanceCents: number;
+    readonly rows: readonly { readonly id: string; readonly date: string; readonly concept: string; readonly signedCents: number; readonly balanceCents: number }[];
+    readonly snapshots: readonly SnapshotView[];
+}
+
+/** A Polaris note linked to a movement. */
+export interface LinkedNoteView {
+    readonly id: string;
+    readonly title: string;
+    readonly excerpt: string;
+}
+
+export interface MovementDetailView {
+    readonly notes: readonly LinkedNoteView[];
+    /** Whether the reader may use Notes at all. */
+    readonly notesAvailable: boolean;
+    readonly parts: readonly MovementView[];
+}
+
+export interface PendingView {
+    readonly id: string;
+    readonly direction: "in" | "out";
+    readonly concept: string;
+    readonly amountCents: number;
+    readonly currency: string;
+    readonly dueOn: string | null;
+    readonly contactId: string | null;
+    readonly contactName: string;
+    readonly groupId: string | null;
+    readonly groupName: string;
+    readonly status: "open" | "settled" | "canceled";
+    readonly note: string;
+    readonly paidCents: number;
+    readonly leftCents: number;
+    readonly daysLate: number;
+    readonly steps: readonly { readonly id: string; readonly amountCents: number; readonly paidOn: string; readonly movementId: string | null }[];
+}
+
+export interface PaymentGroupView {
+    readonly id: string;
+    readonly name: string;
+    readonly currency: string;
+    readonly note: string;
+    readonly closed: boolean;
+    readonly totalCents: number;
+    readonly paidCents: number;
+    readonly leftCents: number;
+    readonly count: number;
+    readonly nextDue: string | null;
+    readonly projection: readonly { readonly month: string; readonly inCents: number; readonly outCents: number; readonly runningCents: number }[];
+}
+
+export interface InstallmentPlanView {
+    readonly id: string;
+    readonly providerId: string;
+    readonly concept: string;
+    readonly totalCents: number;
+    readonly feeCents: number;
+    readonly installments: number;
+    readonly paidCount: number;
+    readonly cycle: "weekly" | "biweekly" | "monthly";
+    readonly firstDue: string;
+    readonly perInstallmentCents: number;
+    readonly outstandingCents: number;
+    readonly nextDue: string | null;
+}
+
+export interface ProviderView {
+    readonly id: string;
+    readonly name: string;
+    readonly limitCents: number | null;
+    readonly currency: string;
+    readonly maxInstallments: number | null;
+    readonly minPurchaseCents: number | null;
+    readonly outstandingCents: number;
+    readonly availableCents: number | null;
+    readonly plans: readonly InstallmentPlanView[];
+}
+
+export interface ContactMethodView {
+    readonly id: string;
+    readonly contactId: string;
+    readonly contactName: string;
+    readonly kind: string;
+    readonly value: string;
+    readonly label: string;
+}
+
+export interface PaymentsView {
+    readonly pending: readonly PendingView[];
+    readonly groups: readonly PaymentGroupView[];
+    readonly providers: readonly ProviderView[];
+    readonly methods: readonly ContactMethodView[];
+    /** Open money per currency: to collect and to pay. */
+    readonly totals: readonly { readonly currency: string; readonly inCents: number; readonly outCents: number }[];
+}
+
+/** A movement that may settle a pending payment. */
+export interface SettleCandidateView {
+    readonly id: string;
+    readonly date: string;
+    readonly concept: string;
+    readonly amountCents: number;
+    readonly likely: boolean;
 }

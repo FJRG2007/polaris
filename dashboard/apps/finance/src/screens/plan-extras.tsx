@@ -56,6 +56,20 @@ export function ExtraList({ tab, plan, manager, onDialog, onChanged }: { tab: Ex
         onChanged(null);
     };
 
+    /** The spotted expense was the purchase: marked bought on its day for its amount, shown at once. */
+    const confirmSpotted = async (wish: WishView) => {
+        if (!wish.spotted) return;
+        const { date, amountCents } = wish.spotted;
+        onChanged({ ...plan, wishes: plan.wishes.map((one) => (one.id === wish.id ? { ...one, boughtOn: date, boughtCents: amountCents, spotted: null } : one)) });
+        try {
+            await unwrap(() => markWishBoughtAction({ wishId: wish.id, boughtOn: date, boughtCents: amountCents }), t("errors.saveFailed"));
+        } catch (caught) {
+            onChanged(plan);
+            toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        }
+        onChanged(null);
+    };
+
     const row = (key: string, main: ReactNode, side: ReactNode, actions?: ReactNode) => (
         <li key={key} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
             <div className="flex min-w-0 flex-1 flex-col gap-1">{main}</div>
@@ -127,6 +141,18 @@ export function ExtraList({ tab, plan, manager, onDialog, onChanged }: { tab: Ex
                                     .filter(Boolean)
                                     .join(" - ")}
                             </span>
+                            {wish.spotted && !wish.boughtOn ? (
+                                <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+                                    <span className="min-w-0 truncate text-amber-700 dark:text-amber-400" title={wish.spotted.concept}>
+                                        {t("plan.wish.spotted", { concept: wish.spotted.concept, date: day(wish.spotted.date), amount: money(wish.spotted.amountCents, wish.currency) })}
+                                    </span>
+                                    {manager ? (
+                                        <Button size="sm" variant="outline" onClick={() => void confirmSpotted(wish)}>
+                                            {t("plan.wish.spottedYes")}
+                                        </Button>
+                                    ) : null}
+                                </span>
+                            ) : null}
                         </>,
                         <span className="tabular-nums">{wish.latestCents !== null ? money(wish.latestCents, wish.currency) : t("plan.wish.noPrice")}</span>,
                         <>

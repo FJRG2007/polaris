@@ -11,7 +11,8 @@
         "plan": "Plan",
         "insights": "Análisis",
         "prices": "Precios de compra",
-        "venues": "Locales"
+        "venues": "Locales",
+        "payments": "Pagos"
     },
     "hint": {
         "overview": "Lo que tienes y lo que se ha movido este mes",
@@ -25,7 +26,8 @@
         "plan": "Presupuestos, metas de ahorro, deudas y préstamos",
         "insights": "Salud, patrimonio y los próximos 90 días",
         "prices": "Lo que cobra cada proveedor por kg, litro o unidad",
-        "venues": "Ventas, compras, proveedores y margen de un local"
+        "venues": "Ventas, compras, proveedores y margen de un local",
+        "payments": "Lo pendiente de pagar o cobrar, plazos y medios de pago"
     },
     "actions": {
         "cancel": "Cancelar",
@@ -133,7 +135,8 @@
         "selected": "{count, plural, one {# seleccionado} other {# seleccionados}}",
         "setCategory": "Poner categoría",
         "clearSelection": "Quitar selección",
-        "categorized": "{count, plural, one {# movimiento clasificado} other {# movimientos clasificados}}"
+        "categorized": "{count, plural, one {# movimiento clasificado} other {# movimientos clasificados}}",
+        "more": "Más de {name}"
     },
     "import": {
         "open": "Importar extracto",
@@ -159,7 +162,9 @@
         "noLines": "El extracto no tiene movimientos.",
         "tooMany": "El extracto tiene más de {max} movimientos. Descarga un periodo más corto.",
         "paired": "{transfers} emparejados como traspasos entre tus cuentas, {refunds} devoluciones unidas a su compra, {created} contactos nuevos.",
-        "review": "{count, plural, one {# posible traspaso se ha dejado como estaba: revísalo a mano.} other {# posibles traspasos se han dejado como estaban: revísalos a mano.}}"
+        "review": "{count, plural, one {# posible traspaso se ha dejado como estaba: revísalo a mano.} other {# posibles traspasos se han dejado como estaban: revísalos a mano.}}",
+        "balanceMatches": "El saldo final del banco cuadra con las cuentas.",
+        "balanceOff": "El saldo final del banco difiere en {amount} de las cuentas: revísalo en el historial de la cuenta."
     },
     "categories": {
         "title": "Categorías",
@@ -359,7 +364,24 @@
         "subscribe": "Hacerla suscripción",
         "confirm": "Confirmar",
         "dismiss": "No es recurrente",
-        "onlyExpenses": "Solo un cargo puede convertirse en suscripción."
+        "onlyExpenses": "Solo un cargo puede convertirse en suscripción.",
+        "options": "Opciones",
+        "optionsFor": "Opciones de {name}",
+        "passThrough": "De paso",
+        "passThroughHint": "Dinero que entra y sale enseguida, como una factura compartida que cobras por otros. Se deja fuera de la previsión.",
+        "duplicate": "¿Repetido?",
+        "duplicateOf": "Parece el mismo movimiento que {name}. Descarta uno de los dos.",
+        "weekend": "Fin de semana",
+        "weekendHint": "No se tienen en cuenta los festivos.",
+        "weekendRule": {
+            "none": "Mismo día",
+            "next": "Lunes siguiente",
+            "previous": "Viernes anterior"
+        },
+        "businessDay": {
+            "next": "pasa al lunes en fin de semana",
+            "previous": "pasa al viernes en fin de semana"
+        }
     },
     "plan": {
         "budgets": "Presupuestos",
@@ -468,7 +490,9 @@
             "priorityLabel": "Prioridad",
             "notBoughtBody": "Vuelve a la lista con sus precios.",
             "paid": "Pagado",
-            "store": "Tienda"
+            "store": "Tienda",
+            "spotted": "Parece comprado: {concept}, {date}, {amount}",
+            "spottedYes": "Era esto"
         },
         "risk": {
             "title": "Riesgo",
@@ -767,6 +791,197 @@
     "history": {
         "title": "Historial",
         "empty": "Aún no hay cambios.",
-        "line": "{action, select, create {Añadido} delete {Quitado} other {Cambiado}} {entity, select, movement {movimiento} account {cuenta} category {categoría} subscription {suscripción} budget {presupuesto} group_budget {grupo} debt {deuda} goal {meta de ahorro} wish {deseo} venture {inversión} charge {cargo} exception {calendario} calendar {calendario} other {registro}}: {name}"
+        "line": "{action, select, create {Añadido} delete {Quitado} other {Cambiado}} {entity, select, movement {movimiento} account {cuenta} category {categoría} subscription {suscripción} budget {presupuesto} group_budget {grupo} debt {deuda} goal {meta de ahorro} wish {deseo} venture {inversión} charge {cargo} exception {calendario} calendar {calendario} snapshot {saldo del banco} pending {pago pendiente} payment_group {grupo de pagos} provider {proveedor de plazos} installment {plan a plazos} method {medio de pago} recurring {movimiento recurrente} other {registro}}: {name}"
+    },
+    "balance": {
+        "open": "Ver el saldo de {name} en el tiempo",
+        "title": "{name}: saldo",
+        "reported": "Lo que dice el banco",
+        "bankSays": "Saldo del banco",
+        "compare": "Comparar",
+        "noneReported": "Aún no hay saldo del banco. Importa un extracto que lo incluya, sincroniza una conexión o escribe el saldo que muestra tu banco.",
+        "versus": "Banco {bank}, cuentas {books}",
+        "matches": "Cuadra",
+        "off": "Difiere {amount}",
+        "adjust": "Ajustar",
+        "running": "Movimientos y saldo tras cada uno",
+        "noMovements": "Esta cuenta aún no tiene movimientos.",
+        "adjustmentConcept": "Ajuste de saldo",
+        "alreadyMatches": "Las cuentas ya cuadran con ese saldo.",
+        "source": {
+            "statement": "Extracto",
+            "bank": "Sincronía",
+            "manual": "Escrito"
+        }
+    },
+    "flag": {
+        "add": "Marcar",
+        "remove": "Quitar marca",
+        "filter": "Marcados",
+        "flagged": "Marcado para revisar",
+        "title": "Marcar {name}",
+        "why": "Motivo",
+        "placeholder": "Cobrado dos veces, pedir factura..."
+    },
+    "split": {
+        "open": "Dividir",
+        "view": "Ver división",
+        "badge": "Dividido",
+        "title": "Dividir {name}",
+        "part": "Parte {number}",
+        "addPart": "Añadir parte",
+        "removePart": "Quitar la parte {number}",
+        "addsUp": "Cuadra",
+        "leftToSplit": "Quedan {amount} por repartir",
+        "save": "Dividir",
+        "undo": "Volver a unir",
+        "undoHint": "Sus partes vuelven al movimiento original, con todo su importe.",
+        "mustAddUp": "Las partes deben sumar el importe del movimiento.",
+        "alreadySplit": "Este movimiento ya está dividido. Vuelve a unirlo primero.",
+        "notSplit": "Este movimiento no está dividido.",
+        "notSplittable": "Una transferencia o un movimiento devuelto no se puede dividir."
+    },
+    "notes": {
+        "open": "Notas",
+        "title": "Notas de {name}",
+        "none": "Aún no hay notas vinculadas.",
+        "write": "Escribir nota",
+        "written": "Nota \"{name}\" guardada en Notas y vinculada.",
+        "link": "Vincular nota",
+        "search": "Busca tus notas por título",
+        "noMatch": "Ninguna otra nota coincide.",
+        "noteTitle": "Título",
+        "body": "Texto",
+        "untitled": "Sin título",
+        "unlink": "Desvincular {name}",
+        "unavailable": "Tu cuenta no puede usar Notas, así que aquí no se puede vincular ninguna. Un administrador puede permitirlo en Usuarios.",
+        "cannotWrite": "No se pudo escribir la nota en Notas."
+    },
+    "search": {
+        "account": "Cuenta en Finanzas",
+        "contact": "Contacto en Finanzas",
+        "movement": "Movimiento"
+    },
+    "payments": {
+        "tabs": {
+            "pending": "Pendientes",
+            "groups": "Grupos",
+            "installments": "Plazos",
+            "methods": "Medios"
+        },
+        "add": {
+            "pending": "Nuevo pago",
+            "groups": "Nuevo grupo",
+            "installments": "Nuevo proveedor",
+            "methods": "Nuevo medio"
+        },
+        "editPending": "Editar pago",
+        "editGroup": "Editar grupo",
+        "editProvider": "Editar proveedor",
+        "empty": {
+            "pending": "Nada por pagar ni cobrar",
+            "groups": "Sin grupos de pagos",
+            "installments": "Sin proveedores de plazos",
+            "methods": "Sin medios de pago"
+        },
+        "emptyBody": {
+            "pending": "Apunta lo que debes o te deben, con su vencimiento, y marca cada parte al pagarse.",
+            "groups": "Reúne los pagos de un viaje, una obra o una factura compartida para ver lo que queda, mes a mes.",
+            "installments": "Añade una tarjeta o servicio de pago aplazado con su límite para seguir sus planes y lo que aún presta.",
+            "methods": "Guarda el IBAN, teléfono o usuario de un contacto: los movimientos que lo nombren se vinculan a él."
+        },
+        "direction": {
+            "label": "Dirección",
+            "out": "Por pagar",
+            "in": "Por cobrar"
+        },
+        "toPay": "Por pagar",
+        "toCollect": "Por cobrar",
+        "settled": "Saldado",
+        "late": "{count, plural, one {# día tarde} other {# días tarde}}",
+        "dueOn": "vence {date}",
+        "noDue": "sin fecha",
+        "paidOf": "{paid} de {total} pagado",
+        "recordPart": "Anotar pago",
+        "recordFor": "Pago de {name}",
+        "cancel": "Anular",
+        "reopen": "Reabrir",
+        "removeTitle": "¿Quitar esto?",
+        "closed": "Cerrado",
+        "count": "{count, plural, one {# pago} other {# pagos}}",
+        "nextDue": "próximo {date}",
+        "projection": "Pendiente al mes",
+        "overdue": "Vencido",
+        "ofTotal": "de {total}",
+        "limit": "límite {amount}",
+        "noLimit": "sin límite",
+        "owed": "{amount} debido",
+        "upTo": "hasta {count} plazos",
+        "available": "disponible",
+        "check": "¿Puedo aplazar?",
+        "checkFor": "Aplazar una compra con {name}",
+        "addPlan": "Añadir plan",
+        "noPlans": "Sin planes en este proveedor.",
+        "paidOff": "Pagado",
+        "installmentsPaid": "{paid} de {count} pagados",
+        "each": "{amount} cada uno",
+        "paidOne": "Pagué uno",
+        "close": "Cerrar",
+        "purchase": "Compra",
+        "installments": "Plazos",
+        "fits": "Cabe.",
+        "availableNow": "{amount} disponible ahora.",
+        "problem": {
+            "belowMinimum": "Por debajo de la compra mínima que aplaza.",
+            "overLimit": "Más que el crédito que queda.",
+            "tooManyInstallments": "Más plazos de los que ofrece."
+        },
+        "linked": "{count, plural, one {# movimiento vinculado al contacto} other {# movimientos vinculados al contacto}}",
+        "loading": "Cargando...",
+        "contact": "Contacto",
+        "noContact": "Nadie",
+        "pickContact": "Elige un contacto",
+        "due": "Vence",
+        "group": "Grupo",
+        "noGroup": "Sin grupo",
+        "left": "Quedan {amount} por pagar.",
+        "fromMovement": "De un movimiento",
+        "noCandidates": "Ningún movimiento encaja. Escribe el importe y el día.",
+        "likely": "Probable",
+        "parts": "Pagado ya",
+        "groupPlaceholder": "Vacaciones",
+        "closeGroup": "Cerrado: no se espera nada más",
+        "providerPlaceholder": "Tarjeta, crédito de tienda...",
+        "creditLimit": "Límite",
+        "maxInstallments": "Plazos máx.",
+        "minPurchase": "Compra mínima",
+        "planFor": "Nuevo plan con {name}",
+        "price": "Precio",
+        "fees": "Gastos",
+        "alreadyPaid": "Ya pagados",
+        "every": "Cada",
+        "firstDue": "Primer pago",
+        "kindLabel": "Tipo",
+        "value": "Número o usuario",
+        "valueHint": {
+            "iban": "ES91 2100 0418 4502 0005 1332",
+            "other": "Teléfono, email o usuario"
+        },
+        "label": "Etiqueta",
+        "methodTaken": "Ese medio de pago ya está guardado.",
+        "movementUsed": "Ese movimiento ya paga otro pago pendiente.",
+        "kind": {
+            "iban": "IBAN",
+            "us_ach": "Cuenta EE.UU.",
+            "clabe": "CLABE",
+            "uk_account": "Cuenta R. U.",
+            "bizum": "Bizum",
+            "zelle": "Zelle",
+            "venmo": "Venmo",
+            "cash_app": "Cash App",
+            "paypal": "PayPal",
+            "other": "Otro"
+        },
+        "canceled": "Anulado"
     }
 }

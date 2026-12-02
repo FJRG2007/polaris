@@ -13,6 +13,7 @@ import { budgetUse } from "../model/plan";
 import { cents, day, financeDb } from "./db";
 import type { FinanceActor } from "./access";
 import { wishState } from "../model/wishlist";
+import { spotWishPurchase } from "../model/payments";
 import { ventureSummary, type RiskEntry } from "../model/risk";
 import type { OccurrenceException } from "../model/exceptions";
 import type { GroupBudgetView, VentureView, WishView } from "../model/views";
@@ -77,8 +78,8 @@ export async function saveGroupBudget(actor: FinanceActor, input: GroupBudgetInp
 export async function listWishes(actor: FinanceActor): Promise<WishView[]> {
     const db = await financeDb();
     const [wishes, prices] = await Promise.all([
-        db.query<{ id: string; name: string; url: string; target_cents: unknown; currency: string; priority: number; note: string; bought_on: unknown; bought_cents: unknown }>(
-            `SELECT id::text AS id, name, url, target_cents, currency, priority, note, bought_on, bought_cents FROM wish
+        db.query<{ id: string; name: string; url: string; target_cents: unknown; currency: string; priority: number; note: string; bought_on: unknown; bought_cents: unknown; added_on: unknown }>(
+            `SELECT id::text AS id, name, url, target_cents, currency, priority, note, bought_on, bought_cents, created_at::date AS added_on FROM wish
               WHERE shelf_key = $1 ORDER BY bought_on IS NOT NULL, priority, name LIMIT 500`,
             actor.shelf.key
         ),
@@ -88,8 +89,25 @@ export async function listWishes(actor: FinanceActor): Promise<WishView[]> {
             actor.shelf.key
         )
     ]);
+    // Expenses since the oldest wish still to buy, to spot its purchase among them.
+    const waiting = wishes.filter((row) => !row.bought_on);
+    const since = waiting.map((row) => day(row.added_on)).sort()[0] ?? null;
+    const expenses = since
+        ? (
+              await db.query<{ id: string; date: unknown; concept: string; amount_cents: unknown; currency: string }>(
+                  `SELECT id::text AS id, date, concept, amount_cents, currency FROM movement
+                    WHERE shelf_key = $1 AND type = 'expense' AND refunded = false AND date >= $2::date ORDER BY date DESC LIMIT 3000`,
+                  actor.shelf.key,
+                  since
+              )
+          ).map((row) => ({ id: row.id, date: day(row.date), concept: row.concept, amountCents: cents(row.amount_cents), currency: row.currency.trim() }))
+        : [];
     const byWish = new Map<string, { cents: number; seenOn: string; store: string }[]>();
     for (const row of prices) byWish.set(row.wish_id, [...(byWish.get(row.wish_id) ?? []), { cents: cents(row.cents), seenOn: day(row.seen_on), store: row.store }]);
+    const spotted = (row: (typeof wishes)[number], priceCents: number | null) => {
+        const found = spotWishPurchase({ name: row.name, currency: row.currency.trim(), addedOn: day(row.added_on), priceCents }, expenses);
+        return found ? { movementId: found.id, date: found.date, concept: found.concept, amountCents: found.amountCents } : null;
+    };
     return wishes.map((row) => {
         const target = row.target_cents === null ? null : cents(row.target_cents);
         const seen = byWish.get(row.id) ?? [];
@@ -109,7 +127,8 @@ export async function listWishes(actor: FinanceActor): Promise<WishView[]> {
             lowestCents: state.lowest?.cents ?? null,
             lowestStore: state.lowest?.store ?? "",
             atTarget: state.atTarget,
-            changeBps: state.changeBps
+            changeBps: state.changeBps,
+            spotted: row.bought_on ? null : spotted(row, state.latest?.cents ?? target)
         };
     });
 }

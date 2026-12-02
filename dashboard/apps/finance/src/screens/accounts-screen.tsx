@@ -7,6 +7,7 @@
  */
 
 import { Landmark, Plus } from "lucide-react";
+import { BalanceDialog } from "./balance-dialog";
 import { hostUi } from "@polaris/app-host/client";
 import type { AccountView } from "../model/views";
 import { useCallback, useMemo, useState } from "react";
@@ -25,6 +26,7 @@ export function AccountsScreen({ manager }: { manager: boolean }) {
     const read = useCallback(async () => (await unwrap(() => listAccountsAction(), t("errors.readFailed"))).accounts, [t]);
     const accounts = useFinanceRead<AccountView[]>("accounts", read);
     const [editing, setEditing] = useState<AccountView | "new" | null>(null);
+    const [historyOf, setHistoryOf] = useState<AccountView | null>(null);
 
     const archive = async (account: AccountView) => {
         const ok = await confirm({ title: t("accounts.archiveTitle", { name: account.name }), description: t("accounts.archiveBody"), confirmLabel: t("accounts.archive"), danger: true });
@@ -59,7 +61,9 @@ export function AccountsScreen({ manager }: { manager: boolean }) {
                     {accounts.data.map((account) => (
                         <li key={account.id} className="flex min-w-0 items-center gap-3 px-3 py-2.5">
                             <div className="flex min-w-0 flex-1 flex-col">
-                                <span className="truncate font-medium" title={account.name}>{account.name}</span>
+                                <button type="button" className="min-w-0 truncate text-start font-medium hover:underline" title={t("balance.open", { name: account.name })} onClick={() => setHistoryOf(account)}>
+                                    {account.name}
+                                </button>
                                 <span className="truncate text-xs text-muted-foreground">
                                     {[t(`accounts.kind.${account.kind as (typeof ACCOUNT_KINDS)[number]}`), account.bankName, account.iban ? `${account.iban.slice(0, 4)} ... ${account.iban.slice(-4)}` : "", account.cardLast4 ? `**** ${account.cardLast4}` : ""].filter(Boolean).join(" - ")}
                                 </span>
@@ -76,6 +80,7 @@ export function AccountsScreen({ manager }: { manager: boolean }) {
                     ))}
                 </ul>
             )}
+            {historyOf ? <BalanceDialog account={historyOf} manager={manager} onClose={() => setHistoryOf(null)} onChanged={() => accounts.refresh()} /> : null}
             {editing ? (
                 <AccountDialog
                     account={editing === "new" ? null : editing}

@@ -17,6 +17,7 @@ import { linkCharges, readPeriods } from "./charges";
 import { cents, day, financeDb } from "./db";
 import type { FinanceActor } from "./access";
 import { detectRecurring } from "../model/recurring";
+import { duplicatePatterns } from "../model/payments";
 import { conceptIdentityKey } from "../model/concept";
 import { addDays, nextOccurrence, type Cycle } from "../model/cycle";
 import type { ArrangementInput, SubscriptionInput } from "../model/schemas";
@@ -209,6 +210,8 @@ interface PatternRow {
     day_end: number | null;
     status: RecurringView["status"];
     subscription_id: string | null;
+    business_day: RecurringView["businessDay"];
+    pass_through: boolean;
 }
 
 /** Finds the shelf's recurring movements again and keeps what the person decided about each. */
@@ -254,9 +257,13 @@ export async function refreshRecurring(actor: FinanceActor, now = today()): Prom
 export async function listRecurring(actor: FinanceActor): Promise<RecurringView[]> {
     const db = await financeDb();
     const rows = await db.query<PatternRow>(
-        `SELECT id::text AS id, concept, type, currency, cycle, average_cents, occurrences, last_date, next_expected, confidence, day_start, day_end, status, subscription_id::text AS subscription_id
+        `SELECT id::text AS id, concept, type, currency, cycle, average_cents, occurrences, last_date, next_expected, confidence, day_start, day_end, status, subscription_id::text AS subscription_id,
+                business_day, pass_through
            FROM recurring_pattern WHERE shelf_key = $1 AND status <> 'dismissed' ORDER BY status DESC, confidence DESC LIMIT 500`,
         actor.shelf.key
+    );
+    const duplicates = new Map(
+        duplicatePatterns(rows.map((row) => ({ id: row.id, concept: row.concept, type: row.type, currency: row.currency.trim(), cycle: row.cycle, averageCents: cents(row.average_cents) }))).map((pair) => [pair.id, pair.duplicateOf])
     );
     return rows.map((row) => ({
         id: row.id,
@@ -272,7 +279,10 @@ export async function listRecurring(actor: FinanceActor): Promise<RecurringView[
         dayStart: row.day_start,
         dayEnd: row.day_end,
         status: row.status,
-        subscriptionId: row.subscription_id
+        subscriptionId: row.subscription_id,
+        businessDay: row.business_day ?? "none",
+        passThrough: row.pass_through ?? false,
+        duplicateOf: duplicates.get(row.id) ?? null
     }));
 }
 
@@ -335,4 +345,18 @@ export async function removeSubscription(actor: FinanceActor, id: string): Promi
     const result = await writeRemoveSubscription(actor, id);
     await logChange(actor, "subscription", id, "delete", name);
     return result;
+}
+
+/** How a recurring movement's schedule treats a weekend, and whether it only passes through the account. */
+export async function setRecurringOptions(actor: FinanceActor, input: { id: string; businessDay: RecurringView["businessDay"]; passThrough: boolean }): Promise<void> {
+    const db = await financeDb();
+    const [row] = await db.query<{ concept: string }>(
+        "UPDATE recurring_pattern SET business_day = $3, pass_through = $4, updated_at = now() WHERE id = $1::uuid AND shelf_key = $2 RETURNING concept",
+        input.id,
+        actor.shelf.key,
+        input.businessDay,
+        input.passThrough
+    );
+    if (!row) throw new FinanceRefusal("errors.notFound");
+    await logChange(actor, "recurring", input.id, "update", row.concept);
 }

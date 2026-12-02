@@ -28,6 +28,10 @@ export const financeExtension: AppExtension = {
     ],
     // The MCP tools its manifest declares, done once the host has checked them.
     mcpToolHandlers: async () => (await import("./mcp-tools")).financeMcpTools,
+    // What `polaris_search` finds here, as its manifest declares (`mcpSearch`).
+    mcpSearchHandlers: async () => (await import("./search")).financeMcpSearch,
+    // The search box's records, on the shelf the person has open (`provides.searchRecords`).
+    searchRecords: async (userId, query, limit) => (await import("./search")).searchRecords(userId, query, limit),
     // The steps its manifest declares, done once the host has checked them: how
     // another app's events (a closed till, a paid bill) reach the books.
     automationSteps: async () => (await import("./automation-steps")).financeSteps,

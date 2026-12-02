@@ -9,6 +9,7 @@
  */
 
 import { resolveScope } from "@/lib/workspace-scope";
+import type { SessionUser } from "@/lib/session";
 import { resolveOrgAccess, type OrgActor } from "@/lib/orgs/org-service";
 
 /** The shelf open in this request: an organization, or the reader's own (null). */
@@ -34,4 +35,17 @@ export async function orgAccess(
     const access = await resolveOrgAccess(actor, orgId);
     if (!access) return null;
     return { role: access.isOwner ? null : access.role, permissions: access.permissions };
+}
+
+/**
+ * The account behind a user id, when it may still act: not deleted, banned or
+ * switched off. For an app answering a search or a job on somebody's behalf,
+ * which then checks its own permission on it. Null otherwise.
+ */
+export async function activeAccount(userId: string): Promise<SessionUser | null> {
+    const { isUuid } = await import("@/lib/uuid");
+    if (!isUuid(userId)) return null;
+    const { prisma } = await import("@polaris/db");
+    const found = await prisma.user.findFirst({ where: { id: userId, bannedAt: null, disabledAt: null }, select: { id: true, email: true, name: true, isAdmin: true } });
+    return found ? { ...found, sessionId: "" } : null;
 }

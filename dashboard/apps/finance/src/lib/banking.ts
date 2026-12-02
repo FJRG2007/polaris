@@ -175,7 +175,12 @@ export async function syncConnection(actor: FinanceActor, id: string, now = new 
     let added = 0;
     for (const remote of answer.accounts) {
         const account = await accountFor(actor, id, remote, settings?.currency?.trim() || "EUR");
-        const result = await storeLines(actor, account, { format: "simplefin", lines: remote.lines, skipped: 0, failed: 0 }, { fileName: remote.name, source: "bank" });
+        const result = await storeLines(actor, account, { format: "simplefin", lines: remote.lines, skipped: 0, failed: 0 }, {
+            fileName: remote.name,
+            source: "bank",
+            // The bridge's balance is as of the sync.
+            closing: remote.balanceCents === null ? null : { day: new Date().toISOString().slice(0, 10), cents: remote.balanceCents }
+        });
         added += result.added;
     }
     await db.execute("UPDATE bank_connection SET status = 'active', last_error = '', last_sync_at = now() WHERE id = $1::uuid AND shelf_key = $2", id, actor.shelf.key);

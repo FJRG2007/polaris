@@ -17,6 +17,7 @@ import { SIGNED_CENTS } from "./accounts";
 import { cents, day, financeDb } from "./db";
 import type { FinanceActor } from "./access";
 import type { ExportInput, MovementInput, MovementListInput } from "../model/schemas";
+import { simplifyConcept } from "../model/merchants";
 import type { MovementPage, MovementView, OverviewView } from "../model/views";
 
 interface MovementRow {
@@ -42,12 +43,17 @@ interface MovementRow {
     transfer_group: string | null;
     refunded: boolean;
     refund_of: string | null;
+    flagged: boolean;
+    flag_note: string;
+    split_of: string | null;
+    split_parts: unknown;
 }
 
 const SELECT = `SELECT m.id::text AS id, m.date, m.type, m.transfer_direction, m.amount_cents, m.currency, m.concept, m.notes, m.method, m.counterparty,
        m.account_id::text AS account_id, a.name AS account_name, m.category_id::text AS category_id, c.name AS category_name, m.category_source,
        m.contact_id::text AS contact_id, k.name AS contact_name, m.cost_center_id::text AS cost_center_id, m.source,
-       m.transfer_group::text AS transfer_group, m.refunded, m.refund_of::text AS refund_of
+       m.transfer_group::text AS transfer_group, m.refunded, m.refund_of::text AS refund_of,
+       m.flagged, m.flag_note, m.split_of::text AS split_of, (SELECT count(*) FROM movement p WHERE p.split_of = m.id) AS split_parts
   FROM movement m
   LEFT JOIN account a ON a.id = m.account_id
   LEFT JOIN category c ON c.id = m.category_id
@@ -76,7 +82,12 @@ export function movementView(row: MovementRow): MovementView {
         source: row.source,
         transferGroup: row.transfer_group,
         refunded: row.refunded,
-        refundOf: row.refund_of
+        refundOf: row.refund_of,
+        merchant: simplifyConcept(row.concept, row.counterparty),
+        flagged: row.flagged ?? false,
+        flagNote: row.flag_note ?? "",
+        splitOf: row.split_of ?? null,
+        splitParts: cents(row.split_parts)
     };
 }
 
@@ -96,6 +107,7 @@ export async function listMovements(actor: FinanceActor, input: MovementListInpu
             AND ($6::date IS NULL OR m.date <= $6::date)
             AND ($7 = '' OR lower(m.concept) LIKE $7 OR lower(m.counterparty) LIKE $7 OR lower(m.notes) LIKE $7)
             AND ($8::date IS NULL OR (m.date, m.id) < ($8::date, $9::uuid))
+            AND ($11::boolean = false OR m.flagged)
           ORDER BY m.date DESC, m.id DESC
           LIMIT $10`,
         actor.shelf.key,
@@ -107,7 +119,8 @@ export async function listMovements(actor: FinanceActor, input: MovementListInpu
         search,
         input.cursor?.date ?? null,
         input.cursor?.id ?? null,
-        input.limit + 1
+        input.limit + 1,
+        input.flagged
     );
     const more = rows.length > input.limit;
     const page = rows.slice(0, input.limit).map(movementView);
@@ -216,12 +229,14 @@ async function writeRemoveMovement(actor: FinanceActor, id: string): Promise<voi
     const db = await financeDb();
     // A refund whose purchase is gone is plain income again.
     await db.execute("UPDATE movement SET refunded = false, updated_at = now() WHERE refund_of = $1::uuid AND shelf_key = $2", id, actor.shelf.key);
-    const [gone] = await db.query<{ transfer_group: string | null; refund_of: string | null }>(
-        "DELETE FROM movement WHERE id = $1::uuid AND shelf_key = $2 RETURNING transfer_group::text AS transfer_group, refund_of::text AS refund_of",
+    const [gone] = await db.query<{ transfer_group: string | null; refund_of: string | null; split_of: string | null; amount_cents: unknown }>(
+        "DELETE FROM movement WHERE id = $1::uuid AND shelf_key = $2 RETURNING transfer_group::text AS transfer_group, refund_of::text AS refund_of, split_of::text AS split_of, amount_cents",
         id,
         actor.shelf.key
     );
     if (!gone) throw new FinanceRefusal("errors.notFound");
+    // A removed part of a split goes back to the movement it was split from, so the account's money is unchanged.
+    if (gone.split_of) await db.execute("UPDATE movement SET amount_cents = amount_cents + $3, updated_at = now() WHERE id = $1::uuid AND shelf_key = $2", gone.split_of, actor.shelf.key, cents(gone.amount_cents));
     if (gone.transfer_group) await releaseTransfer(actor, gone.transfer_group);
     // A purchase whose refund is gone counts as spending again.
     if (gone.refund_of) await db.execute("UPDATE movement SET refunded = false, updated_at = now() WHERE id = $1::uuid AND shelf_key = $2", gone.refund_of, actor.shelf.key);

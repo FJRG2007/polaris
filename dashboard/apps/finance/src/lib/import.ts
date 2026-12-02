@@ -16,6 +16,9 @@ import { host } from "@polaris/app-host";
 import { checkBudgets, tellImportFinished } from "./notify";
 import { FinanceRefusal } from "./errors";
 import { requireAccount } from "./accounts";
+import { statementClosing } from "../model/payments";
+import { compareSnapshot, recordSnapshot } from "./balances";
+import { linkByMethods } from "./payments";
 import { reconcileShelf } from "./reconcile";
 import { refreshRecurring } from "./subscriptions";
 import { cents, day, financeDb } from "./db";
@@ -34,7 +37,7 @@ export async function importStatement(actor: FinanceActor, input: ImportInput): 
     if (!parsed) throw new FinanceRefusal("import.unknownFormat");
     if (parsed.lines.length === 0) throw new FinanceRefusal("import.noLines");
     if (parsed.lines.length > MAX_LINES) throw new FinanceRefusal("import.tooMany", { max: MAX_LINES });
-    return storeLines(actor, account, parsed, { fileName: input.fileName, source: "import" });
+    return storeLines(actor, account, parsed, { fileName: input.fileName, source: "import", closing: statementClosing(parsed.lines) });
 }
 
 /**
@@ -46,9 +49,18 @@ export async function storeLines(
     actor: FinanceActor,
     account: { id: string; currency: string; name?: string },
     parsed: Pick<ParsedStatement, "lines" | "skipped" | "failed"> & { format: string },
-    meta: { fileName: string; source: "import" | "bank" }
+    meta: { fileName: string; source: "import" | "bank"; closing?: { day: string; cents: number } | null }
 ): Promise<ImportResultView> {
-    if (parsed.lines.length === 0) return { format: parsed.format, added: 0, skipped: parsed.skipped + parsed.failed, categorized: 0, linkedContacts: 0, createdContacts: 0, transfers: 0, transfersToReview: 0, refunds: 0 };
+    if (parsed.lines.length === 0) {
+        // Nothing new, but a bank that reported its balance still gets it compared.
+        let reconciliation: ImportResultView["reconciliation"] = null;
+        if (meta.closing) {
+            const db = await financeDb();
+            await recordSnapshot(db, { accountId: account.id, day: meta.closing.day, cents: meta.closing.cents, source: meta.source === "bank" ? "bank" : "statement", userId: actor.user.id });
+            reconciliation = { day: meta.closing.day, bankCents: meta.closing.cents, ...(await compareSnapshot(db, account.id, meta.closing)) };
+        }
+        return { format: parsed.format, added: 0, skipped: parsed.skipped + parsed.failed, categorized: 0, linkedContacts: 0, createdContacts: 0, transfers: 0, transfersToReview: 0, refunds: 0, reconciliation };
+    }
     // A format that states no currency (QIF, some OFX) is in the account's own.
     const lines = parsed.lines.map((line) => (line.currency ? line : { ...line, currency: account.currency }));
     const days = lines.map((line) => line.date).sort();
@@ -146,7 +158,15 @@ export async function storeLines(
         const skipped = lines.length - fresh.length + parsed.skipped + parsed.failed;
         await tx.execute("UPDATE import_batch SET added = $2, skipped = $3 WHERE id = $1::uuid", batch!.id, fresh.length, skipped);
         const paired = fresh.length > 0 ? await reconcileShelf(tx, actor.shelf.key, days[0]!, days.at(-1)!) : { transfers: 0, transfersToReview: 0, refunds: 0 };
-        return { format: parsed.format, added: fresh.length, skipped, categorized, linkedContacts: linked, createdContacts: created, ...paired };
+        // A line that names a contact's IBAN, phone or handle belongs to that contact.
+        if (fresh.length > 0) linked += await linkByMethods(tx, actor.shelf.key, days[0]!);
+        // The bank's own balance, kept and compared with the books' once the new lines are in.
+        let reconciliation: ImportResultView["reconciliation"] = null;
+        if (meta.closing) {
+            await recordSnapshot(tx, { accountId: account.id, day: meta.closing.day, cents: meta.closing.cents, source: meta.source === "bank" ? "bank" : "statement", userId: actor.user.id });
+            reconciliation = { day: meta.closing.day, bankCents: meta.closing.cents, ...(await compareSnapshot(tx, account.id, meta.closing)) };
+        }
+        return { format: parsed.format, added: fresh.length, skipped, categorized, linkedContacts: linked, createdContacts: created, ...paired, reconciliation };
     });
 
     // New movements can complete a recurring series; finding it is not worth failing the import over.

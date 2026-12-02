@@ -3,6 +3,7 @@
 /** One movement as every list draws it: day, concept, who and where, and its signed amount. */
 
 import { Amount } from "./parts";
+import { Flag } from "lucide-react";
 import { Badge } from "@polaris/ui";
 import { useFinanceT } from "./i18n";
 import type { ReactNode } from "react";
@@ -18,7 +19,8 @@ export function movementDirection(movement: Pick<MovementView, "type" | "transfe
 export function MovementRow({ movement, actions, leading, onOpen }: { movement: MovementView; actions?: ReactNode; leading?: ReactNode; onOpen?: () => void }) {
     const t = useFinanceT();
     const format = hostUi.displayFormat.useDisplayFormat();
-    const who = movement.contactName || movement.counterparty;
+    // Who it was with: the contact, else the merchant the line names when it reads differently from the concept.
+    const who = movement.contactName || (movement.merchant && movement.merchant.toLowerCase() !== movement.concept.toLowerCase() ? movement.merchant : movement.counterparty);
     return (
         <li className="flex min-w-0 items-center gap-3 px-3 py-2.5">
             {leading}
@@ -34,6 +36,12 @@ export function MovementRow({ movement, actions, leading, onOpen }: { movement: 
                     )}
                     {movement.refunded ? <Badge variant="warning">{movement.refundOf ? t("movements.refund") : t("movements.refunded")}</Badge> : null}
                     {movement.transferGroup ? <Badge>{t("movements.pairedTransfer")}</Badge> : null}
+                    {movement.flagged ? (
+                        <span className="shrink-0 text-amber-600 dark:text-amber-400" title={movement.flagNote || t("flag.flagged")}>
+                            <Flag className="size-3.5" aria-label={t("flag.flagged")} />
+                        </span>
+                    ) : null}
+                    {movement.splitParts > 0 || movement.splitOf ? <Badge variant="neutral">{t("split.badge")}</Badge> : null}
                 </span>
                 <span className="truncate text-xs text-muted-foreground">
                     {[who, movement.categoryName || t("movements.uncategorized"), movement.accountName].filter(Boolean).join(" - ")}

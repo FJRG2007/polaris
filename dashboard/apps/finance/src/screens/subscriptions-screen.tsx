@@ -18,11 +18,13 @@ import { useCallback, useState } from "react";
 import { hostUi } from "@polaris/app-host/client";
 import { CalendarClock, Plus, Repeat } from "lucide-react";
 import { SUBSCRIPTION_STATES } from "../model/subscriptions";
-import { arrangementInput, subscriptionInput } from "../model/schemas";
+import { BUSINESS_DAY_RULES } from "../model/payments";
+import { setRecurringOptionsAction } from "../actions/payments";
+import { arrangementInput, recurringOptionsInput, subscriptionInput } from "../model/schemas";
 import { unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
 import { ChargePeriods, usePeriodsOf } from "./charge-periods";
 import { Amount, Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
-import { Badge, Button, EmptyState, Input, Select, Skeleton, Textarea, useToast } from "@polaris/ui";
+import { Badge, Button, Checkbox, EmptyState, Input, Select, Skeleton, Textarea, useToast } from "@polaris/ui";
 import type { AccountView, RecurringView, SubscriptionView, SubscriptionsPageView } from "../model/views";
 import {
     changeArrangementAction,
@@ -43,6 +45,7 @@ export function SubscriptionsScreen({ manager }: { manager: boolean }) {
     const [editing, setEditing] = useState<SubscriptionView | "new" | null>(null);
     const [arranging, setArranging] = useState<SubscriptionView | null>(null);
     const [finding, setFinding] = useState(false);
+    const [optioning, setOptioning] = useState<RecurringView | null>(null);
     const read = useCallback(async () => (await unwrap(() => readSubscriptionsAction(), t("errors.readFailed"))).page, [t]);
     const page = useFinanceRead<SubscriptionsPageView>("subscriptions", read);
     const periodsOf = usePeriodsOf(page.data?.periods);
@@ -180,13 +183,20 @@ export function SubscriptionsScreen({ manager }: { manager: boolean }) {
                                     <span className="flex min-w-0 items-center gap-2">
                                         <span className="min-w-0 truncate text-sm font-medium" title={pattern.concept}>{pattern.concept}</span>
                                         {pattern.status === "confirmed" ? <Badge variant="success">{t("recurring.confirmed")}</Badge> : <Badge>{t("recurring.confidence", { percent: Math.round(pattern.confidence * 100) })}</Badge>}
+                                        {pattern.passThrough ? <Badge variant="neutral">{t("recurring.passThrough")}</Badge> : null}
+                                        {pattern.duplicateOf ? (
+                                            <span title={t("recurring.duplicateOf", { name: data.recurring.find((one) => one.id === pattern.duplicateOf)?.concept ?? "" })}>
+                                                <Badge variant="warning">{t("recurring.duplicate")}</Badge>
+                                            </span>
+                                        ) : null}
                                     </span>
                                     <span className="truncate text-xs text-muted-foreground">
                                         {[
                                             t(`cycles.${pattern.cycle}`),
                                             t("recurring.seen", { count: pattern.occurrences }),
                                             t("subscriptions.next", { date: format.date(`${pattern.nextExpected}T12:00:00Z`) }),
-                                            pattern.dayStart !== null && pattern.dayEnd !== null && pattern.dayStart !== pattern.dayEnd ? t("recurring.days", { from: pattern.dayStart, to: pattern.dayEnd }) : ""
+                                            pattern.dayStart !== null && pattern.dayEnd !== null && pattern.dayStart !== pattern.dayEnd ? t("recurring.days", { from: pattern.dayStart, to: pattern.dayEnd }) : "",
+                                            pattern.businessDay !== "none" ? t(`recurring.businessDay.${pattern.businessDay}`) : ""
                                         ]
                                             .filter(Boolean)
                                             .join(" - ")}
@@ -205,6 +215,9 @@ export function SubscriptionsScreen({ manager }: { manager: boolean }) {
                                                 {t("recurring.confirm")}
                                             </Button>
                                         ) : null}
+                                        <Button size="sm" variant="ghost" onClick={() => setOptioning(pattern)} aria-label={t("recurring.optionsFor", { name: pattern.concept })}>
+                                            {t("recurring.options")}
+                                        </Button>
                                         <Button size="sm" variant="ghost" onClick={() => void decide(pattern, "dismiss")}>
                                             {t("recurring.dismiss")}
                                         </Button>
@@ -216,6 +229,7 @@ export function SubscriptionsScreen({ manager }: { manager: boolean }) {
                 )}
             </div>
             {editing ? <SubscriptionDialog subscription={editing === "new" ? undefined : editing} accounts={accounts.data ?? []} onClose={() => setEditing(null)} onSaved={() => page.refresh()} /> : null}
+            {optioning ? <RecurringOptionsDialog pattern={optioning} onClose={() => setOptioning(null)} onSaved={() => page.refresh()} /> : null}
             {arranging ? <ArrangementDialog subscription={arranging} onClose={() => setArranging(null)} onSaved={() => page.refresh()} /> : null}
         </section>
     );
@@ -359,6 +373,39 @@ function ArrangementDialog(props: { subscription: SubscriptionView; onClose: () 
                     ))}
                 </ul>
             ) : null}
+        </FormDialog>
+    );
+}
+
+/** How a recurring movement's schedule treats a weekend, and whether it only passes through the account. */
+function RecurringOptionsDialog({ pattern, onClose, onSaved }: { pattern: RecurringView; onClose: () => void; onSaved: () => void }) {
+    const t = useFinanceT();
+    const [businessDay, setBusinessDay] = useState<RecurringView["businessDay"]>(pattern.businessDay);
+    const [passThrough, setPassThrough] = useState(pattern.passThrough);
+    const parsed = recurringOptionsInput.safeParse({ id: pattern.id, businessDay, passThrough });
+    const changed = businessDay !== pattern.businessDay || passThrough !== pattern.passThrough;
+    return (
+        <FormDialog
+            title={t("recurring.optionsFor", { name: pattern.concept })}
+            ready={parsed.success && changed}
+            onClose={onClose}
+            submit={async () => {
+                if (!parsed.success) return;
+                await unwrap(() => setRecurringOptionsAction(parsed.data), t("errors.saveFailed"));
+                onSaved();
+            }}
+        >
+            <Field label={t("recurring.weekend")}>
+                <Select value={businessDay} onValueChange={(value) => setBusinessDay(value as RecurringView["businessDay"])} options={BUSINESS_DAY_RULES.map((value) => ({ value, label: t(`recurring.weekendRule.${value}`) }))} />
+            </Field>
+            <p className="text-xs text-muted-foreground">{t("recurring.weekendHint")}</p>
+            <label className="flex min-w-0 items-start gap-2 text-sm">
+                <Checkbox checked={passThrough} onChange={(event) => setPassThrough(event.target.checked)} />
+                <span className="flex min-w-0 flex-col">
+                    <span className="font-medium">{t("recurring.passThrough")}</span>
+                    <span className="text-xs text-muted-foreground">{t("recurring.passThroughHint")}</span>
+                </span>
+            </label>
         </FormDialog>
     );
 }

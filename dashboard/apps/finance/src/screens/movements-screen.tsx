@@ -15,7 +15,9 @@ import { ImportDialog } from "./import-dialog";
 import { hostUi } from "@polaris/app-host/client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { unwrap, useFinanceRead, useFinanceT } from "./i18n";
-import { ArrowLeftRight, Download, Plus } from "lucide-react";
+import { setFlagAction } from "../actions/payments";
+import { ArrowLeftRight, Download, Flag, Plus } from "lucide-react";
+import { MovementExtraDialog, MovementMenu, type MovementExtra } from "./movement-extras";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
 import { MOVEMENT_TYPES, PAYMENT_METHODS, movementInput } from "../model/schemas";
@@ -38,10 +40,13 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
     const t = useFinanceT();
     const toast = useToast();
     const router = useRouter();
-    const params = useSearchParams();
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
-    const [search, setSearch] = useState("");
-    const [typed, setTyped] = useState("");
+    const params = useSearchParams();
+    // A search result opens the list already searched for it (`?q=`).
+    const [search, setSearch] = useState(() => params.get("q")?.trim().slice(0, 120) ?? "");
+    const [typed, setTyped] = useState(() => params.get("q")?.slice(0, 120) ?? "");
+    const [flagged, setFlagged] = useState(false);
+    const [extra, setExtra] = useState<MovementExtra | null>(null);
     const [accountId, setAccountId] = useState(ALL);
     const [type, setType] = useState(ALL);
     const [more, setMore] = useState<MovementView[]>([]);
@@ -59,7 +64,7 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
         return () => clearTimeout(timer);
     }, [typed]);
 
-    const filters = useMemo(() => ({ search, accountId: accountId === ALL ? null : accountId, type: type === ALL ? null : type }), [search, accountId, type]);
+    const filters = useMemo(() => ({ search, accountId: accountId === ALL ? null : accountId, type: type === ALL ? null : type, flagged }), [search, accountId, type, flagged]);
     const read = useCallback(async () => (await unwrap(() => listMovementsAction(filters), t("errors.readFailed"))).page, [filters, t]);
     const page = useFinanceRead<MovementPage>(`movements:${JSON.stringify(filters)}`, read);
     const readAccounts = useCallback(async () => (await unwrap(() => listAccountsAction(), t("errors.readFailed"))).accounts, [t]);
@@ -107,6 +112,16 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
         const undo = patchRows((row) => (row.id === movement.id ? null : row));
         try {
             await unwrap(() => removeMovementAction({ id: movement.id }), t("errors.saveFailed"));
+        } catch (caught) {
+            undo();
+            toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        }
+    };
+
+    const unflag = async (movement: MovementView) => {
+        const undo = patchRows((row) => (row.id === movement.id ? { ...row, flagged: false, flagNote: "" } : row));
+        try {
+            await unwrap(() => setFlagAction({ id: movement.id, flagged: false }), t("errors.saveFailed"));
         } catch (caught) {
             undo();
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
@@ -174,6 +189,10 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
                 <Input className="min-w-0 flex-1 sm:max-w-xs" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder={t("movements.search")} aria-label={t("movements.search")} />
                 <Select className="w-44" value={accountId} onValueChange={setAccountId} options={accountOptions} aria-label={t("movements.account")} />
                 <Select className="w-36" value={type} onValueChange={setType} options={[{ value: ALL, label: t("movements.allTypes") }, ...MOVEMENT_TYPES.map((value) => ({ value, label: t(`movements.type.${value}`) }))]} aria-label={t("movements.typeLabel")} />
+                <Button variant={flagged ? "primary" : "outline"} aria-pressed={flagged} onClick={() => setFlagged(!flagged)}>
+                    <Flag className="size-4 shrink-0" aria-hidden />
+                    {t("flag.filter")}
+                </Button>
                 <div className="ms-auto flex flex-wrap gap-2">
                     <Button variant="outline" onClick={() => void exportCsv()} aria-disabled={exporting || rows.length === 0}>
                         <Download className="size-4 shrink-0" aria-hidden />
@@ -207,7 +226,7 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
             {page.data === null ? (
                 page.error ? <ReadFailed message={page.error} retry={page.refresh} /> : <RowsSkeleton />
             ) : rows.length === 0 ? (
-                <EmptyState icon={<ArrowLeftRight className="size-6" />} title={search || filters.accountId || filters.type ? t("movements.noMatch") : t("movements.emptyTitle")} description={t("movements.emptyBody")} />
+                <EmptyState icon={<ArrowLeftRight className="size-6" />} title={search || filters.accountId || filters.type || flagged ? t("movements.noMatch") : t("movements.emptyTitle")} description={t("movements.emptyBody")} />
             ) : (
                 <ul className="flex flex-col divide-y rounded-lg border">
                     {manager ? (
@@ -229,9 +248,12 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
                             leading={manager ? <Checkbox checked={selected.has(movement.id)} onChange={() => toggle(movement.id)} aria-label={t("movements.select", { name: movement.concept })} /> : undefined}
                             actions={
                                 manager ? (
-                                    <Button variant="ghost" size="sm" onClick={() => void remove(movement)} aria-label={t("movements.removeNamed", { name: movement.concept })}>
-                                        {t("actions.remove")}
-                                    </Button>
+                                    <MovementMenu
+                                        movement={movement}
+                                        onExtra={setExtra}
+                                        onRemove={() => void remove(movement)}
+                                        onUnflag={() => void unflag(movement)}
+                                    />
                                 ) : undefined
                             }
                         />
@@ -253,6 +275,16 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
                     onSaved={(saved) => {
                         patchRows((row) => (row.id === saved.id ? saved : row));
                         page.refresh();
+                    }}
+                />
+            ) : null}
+            {extra ? (
+                <MovementExtraDialog
+                    extra={extra}
+                    onClose={() => setExtra(null)}
+                    onChanged={(patch) => {
+                        if (patch) patchRows((row) => (row.id === extra.movement.id ? { ...row, ...patch } : row));
+                        else page.refresh();
                     }}
                 />
             ) : null}
