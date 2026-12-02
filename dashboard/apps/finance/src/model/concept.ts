@@ -49,7 +49,7 @@ export function normalizeConcept(concept: string): string {
 // punctuation and period words. Unlike normalizeConcept it keeps every word, so it stays specific
 // enough to tell two Bizums apart ("cine mio ana bizum payment to francisco q") while still collapsing
 // the cycle out of a payroll line ("NOMINA JULIO 2026 Payment from X" and its August twin key alike).
-// Used to remember a category for a merchant no merchant rule recognises.
+// Used to remember a category for a merchant no merchant rule recognizes.
 export function conceptIdentityKey(concept: string): string {
     return flatten(concept).replace(PERIOD_WORDS, " ").trim().split(/\s+/).join(" ");
 }

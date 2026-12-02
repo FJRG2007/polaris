@@ -2,7 +2,7 @@
  * A shelf's movements: money in, money out, and moves between its own
  * accounts. Listed newest first in pages (keyset, never OFFSET), filtered in
  * the database. Every id a write names - account, category, contact, cost
- * centre - is checked to be on the same shelf before anything is written.
+ * center - is checked to be on the same shelf before anything is written.
  *
  * Server-only.
  */

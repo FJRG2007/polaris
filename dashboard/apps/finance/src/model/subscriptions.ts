@@ -59,7 +59,7 @@ export function effectiveMonthly(priceCents: number, cycle: Cycle, arrangements:
     return monthlyCents(effectivePerCharge(priceCents, arrangements, today), cycle);
 }
 
-/** Whether it still charges anybody: not paused or cancelled today, and not past its end. */
+/** Whether it still charges anybody: not paused or canceled today, and not past its end. */
 export function isRunning(state: SubscriptionState, endDate: string | null, today: string): boolean {
     return state !== "paused" && state !== "cancelled" && (!endDate || endDate >= today);
 }

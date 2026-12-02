@@ -1,7 +1,7 @@
 /**
  * Venues linked from another installed app through the `venue-ledger/1` feed
  * (declared in both manifests; core names neither app). A link books one
- * venue to one cost centre and one account on a business shelf: each day's
+ * venue to one cost center and one account on a business shelf: each day's
  * sales as income, each month's refunds as an expense, each received purchase
  * as an expense to its supplier, and every purchase line as a supplier price.
  *
@@ -102,7 +102,7 @@ export async function listVenueLinks(actor: FinanceActor): Promise<VenueLinkView
 }
 
 /**
- * Links a venue the reader may read in its app: to a cost centre (an existing
+ * Links a venue the reader may read in its app: to a cost center (an existing
  * one, or a new one named after the venue) and an account (likewise, a cash
  * account in the venue's currency). Linking the same venue twice is refused.
  */

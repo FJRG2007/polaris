@@ -12,6 +12,7 @@ import { CURRENCIES, parseCents } from "../model/money";
 import { useCallback, useState, type ReactNode } from "react";
 import { CreditCard, Plus, Target, Wallet } from "lucide-react";
 import { Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
+import { ExtraDialogView, ExtraList, type ExtraDialog, type ExtraTab } from "./plan-extras";
 import { unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
 import type { CategoryView, DebtView, GoalView, PlanView } from "../model/views";
 import { Badge, Button, Checkbox, EmptyState, Input, SegmentedControl, Select, useToast } from "@polaris/ui";
@@ -27,7 +28,8 @@ import {
     saveGoalAction
 } from "../actions/books";
 
-type Tab = "budgets" | "goals" | "debts";
+type Tab = "budgets" | "goals" | "debts" | ExtraTab;
+const EXTRA_TABS: readonly string[] = ["groups", "wishlist", "risk"];
 type Dialog = { kind: "budget" } | { kind: "goal" } | { kind: "debt" } | { kind: "contribute"; goal: GoalView } | { kind: "pay"; debt: DebtView } | null;
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
@@ -48,6 +50,7 @@ export function PlanScreen({ manager }: { manager: boolean }) {
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
     const [tab, setTab] = useState<Tab>("budgets");
     const [dialog, setDialog] = useState<Dialog>(null);
+    const [extra, setExtra] = useState<ExtraDialog | null>(null);
     const read = useCallback(async () => (await unwrap(() => readPlanAction(), t("errors.readFailed"))).plan, [t]);
     const plan = useFinanceRead<PlanView>("plan", read);
 
@@ -78,18 +81,24 @@ export function PlanScreen({ manager }: { manager: boolean }) {
         <section className="flex flex-col gap-4">
             {confirmNode}
             <div className="flex flex-wrap items-center gap-2">
-                <SegmentedControl
-                    value={tab}
-                    onValueChange={(value: string) => setTab(value as Tab)}
-                    options={[
-                        { value: "budgets", label: t("plan.budgets") },
-                        { value: "goals", label: t("plan.goals") },
-                        { value: "debts", label: t("plan.debts") }
-                    ]}
-                    aria-label={t("tabs.plan")}
-                />
+                {/* Six lists: on a narrow screen the switch scrolls rather than squeezing its words. */}
+                <div className="min-w-0 max-w-full overflow-x-auto">
+                    <SegmentedControl
+                        value={tab}
+                        onValueChange={(value: string) => setTab(value as Tab)}
+                        options={[
+                            { value: "budgets", label: t("plan.budgets") },
+                            { value: "goals", label: t("plan.goals") },
+                            { value: "debts", label: t("plan.debts") },
+                            { value: "groups", label: t("plan.groups") },
+                            { value: "wishlist", label: t("plan.wishlist") },
+                            { value: "risk", label: t("plan.risk.title") }
+                        ]}
+                        aria-label={t("tabs.plan")}
+                    />
+                </div>
                 {manager ? (
-                    <Button className="ms-auto" onClick={() => setDialog({ kind: tab === "budgets" ? "budget" : tab === "goals" ? "goal" : "debt" })}>
+                    <Button className="ms-auto" onClick={() => (tab === "groups" ? setExtra({ kind: "group" }) : tab === "wishlist" ? setExtra({ kind: "wish" }) : tab === "risk" ? setExtra({ kind: "venture" }) : setDialog({ kind: tab === "budgets" ? "budget" : tab === "goals" ? "goal" : "debt" }))}>
                         <Plus className="size-4 shrink-0" aria-hidden />
                         {t(`plan.add.${tab}`)}
                     </Button>
@@ -97,6 +106,8 @@ export function PlanScreen({ manager }: { manager: boolean }) {
             </div>
             {data === null ? (
                 plan.error ? <ReadFailed message={plan.error} retry={plan.refresh} /> : <RowsSkeleton rows={4} />
+            ) : EXTRA_TABS.includes(tab) ? (
+                <ExtraList tab={tab as ExtraTab} plan={data} manager={manager} onDialog={setExtra} onChanged={(next) => (next ? plan.replace(next) : plan.refresh())} />
             ) : tab === "budgets" ? (
                 data.budgets.length === 0 ? (
                     <EmptyState icon={<Wallet className="size-6" />} title={t("plan.empty.budgets")} description={t("plan.emptyBody.budgets")} />
@@ -200,6 +211,7 @@ export function PlanScreen({ manager }: { manager: boolean }) {
                 </ul>
             )}
             {dialog ? <PlanDialog dialog={dialog} onClose={() => setDialog(null)} onSaved={() => plan.refresh()} /> : null}
+            {extra ? <ExtraDialogView dialog={extra} onClose={() => setExtra(null)} onSaved={() => plan.refresh()} /> : null}
         </section>
     );
 }

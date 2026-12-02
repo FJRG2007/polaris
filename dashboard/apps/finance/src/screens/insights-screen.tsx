@@ -16,6 +16,7 @@ import { ReadFailed, RowsSkeleton } from "./parts";
 import type { InsightsView } from "../model/views";
 import { readInsightsAction } from "../actions/books";
 import { unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
+import { Calculators, OccurrenceActions, PeriodChart, ReportButton, SkippedList } from "./insights-extras";
 
 function Tile({ label, value, hint, tone }: { label: string; value: string | null; hint?: string; tone?: "good" | "bad" }) {
     return (
@@ -44,7 +45,7 @@ function ForecastLine({ days, label }: { days: InsightsView["forecast"]["days"];
     );
 }
 
-export function InsightsScreen(_props: { manager: boolean }) {
+export function InsightsScreen({ manager }: { manager: boolean }) {
     const t = useFinanceT();
     const money = useMoney();
     const format = hostUi.displayFormat.useDisplayFormat();
@@ -57,6 +58,9 @@ export function InsightsScreen(_props: { manager: boolean }) {
     if (data === null && insights.error) return <ReadFailed message={insights.error} retry={insights.refresh} />;
     return (
         <section className="flex flex-col gap-4">
+            <div className="flex justify-end">
+                <ReportButton />
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Tile label={t("insights.health")} value={data ? `${data.health.score} / 100` : null} hint={data ? t(`insights.status.${data.health.status}`) : undefined} tone={data && data.health.score < 50 ? "bad" : undefined} />
                 <Tile label={t("insights.netWorth")} value={data ? m(data.netWorthCents) : null} hint={data && (data.owedCents || data.owedToYouCents) ? t("insights.netWorthHint", { owed: m(data.owedCents), owedToYou: m(data.owedToYouCents) }) : undefined} tone={data && data.netWorthCents < 0 ? "bad" : undefined} />
@@ -115,12 +119,16 @@ export function InsightsScreen(_props: { manager: boolean }) {
                                             <span className="w-20 shrink-0 text-xs tabular-nums text-muted-foreground">{day(flow.date)}</span>
                                             <span className="min-w-0 flex-1 truncate" title={flow.label}>{flow.label}</span>
                                             <span className={cn("shrink-0 tabular-nums", flow.cents < 0 ? "text-destructive" : "text-emerald-600 dark:text-emerald-400")}>{m(flow.cents)}</span>
+                                            {manager ? <OccurrenceActions flow={flow} onChanged={insights.refresh} /> : null}
                                         </li>
                                     ))}
                                 </ul>
                             )}
                         </div>
                     </div>
+                    {manager ? <SkippedList skipped={data.skipped} onChanged={insights.refresh} /> : null}
+                    <PeriodChart />
+                    <Calculators currency={data.currency} />
                     <p className="text-xs text-muted-foreground">{t("insights.averages", { income: m(data.avgMonthlyIncomeCents), expense: m(data.avgMonthlyExpenseCents) })}</p>
                 </>
             )}

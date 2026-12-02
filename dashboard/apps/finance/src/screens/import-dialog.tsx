@@ -2,7 +2,7 @@
 
 /**
  * Importing a bank statement: pick the account and the file (OFX, QIF, CAMT,
- * or a CaixaBank or Revolut CSV, recognised from its contents), and see what
+ * or a CaixaBank or Revolut CSV, recognized from its contents), and see what
  * was added and what was paired. Running
  * the same statement twice adds nothing the second time.
  */

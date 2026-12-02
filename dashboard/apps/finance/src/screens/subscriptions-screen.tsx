@@ -20,6 +20,7 @@ import { CalendarClock, Plus, Repeat } from "lucide-react";
 import { SUBSCRIPTION_STATES } from "../model/subscriptions";
 import { arrangementInput, subscriptionInput } from "../model/schemas";
 import { unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
+import { ChargePeriods, usePeriodsOf } from "./charge-periods";
 import { Amount, Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
 import { Badge, Button, EmptyState, Input, Select, Skeleton, Textarea, useToast } from "@polaris/ui";
 import type { AccountView, RecurringView, SubscriptionView, SubscriptionsPageView } from "../model/views";
@@ -44,6 +45,7 @@ export function SubscriptionsScreen({ manager }: { manager: boolean }) {
     const [finding, setFinding] = useState(false);
     const read = useCallback(async () => (await unwrap(() => readSubscriptionsAction(), t("errors.readFailed"))).page, [t]);
     const page = useFinanceRead<SubscriptionsPageView>("subscriptions", read);
+    const periodsOf = usePeriodsOf(page.data?.periods);
     const readAccounts = useCallback(async () => (await unwrap(() => listAccountsAction(), t("errors.readFailed"))).accounts, [t]);
     const accounts = useFinanceRead<AccountView[]>("accounts", readAccounts);
 
@@ -137,6 +139,7 @@ export function SubscriptionsScreen({ manager }: { manager: boolean }) {
                                         .filter(Boolean)
                                         .join(" - ")}
                                 </span>
+                                <ChargePeriods subscription={subscription} periods={periodsOf(subscription.id)} manager={manager} onChanged={page.refresh} />
                             </div>
                             <div className="flex shrink-0 flex-col items-end">
                                 <Amount cents={subscription.effectiveMonthlyCents} currency={subscription.currency} direction={subscription.effectiveMonthlyCents ? "out" : "neutral"} />

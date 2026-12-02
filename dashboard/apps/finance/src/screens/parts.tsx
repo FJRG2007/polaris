@@ -3,8 +3,8 @@
 /**
  * The pieces every Finance screen is built from: the page frame with the
  * shelf it was drawn for, a form dialog whose Save waits for a valid form,
- * a labelled field, a skeleton shaped like a list of rows, and a signed
- * amount coloured by direction.
+ * a labeled field, a skeleton shaped like a list of rows, and a signed
+ * amount colored by direction.
  */
 
 import { useState, type ReactNode } from "react";

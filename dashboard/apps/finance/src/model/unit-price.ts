@@ -1,5 +1,5 @@
 /**
- * What a supplier charges for one kilogram, one litre or one unit of an
+ * What a supplier charges for one kilogram, one liter or one unit of an
  * article, and whether a new price is worth an alert.
  *
  * A purchase line mixes several things a price comparison must keep apart:
@@ -8,7 +8,7 @@
  * the rest is stored beside it and never moves the unit price. The amount
  * bought is reduced to one base unit (kg, l or unit) from the line's own unit
  * or its pack size ("24 x 33 cl", "6x1,5l", "5 kg"), so a case of 24 cans and
- * a case of 12 compare per litre.
+ * a case of 12 compare per liter.
  *
  * An alert is only raised on a confident match: the same supplier (by tax id
  * first, then by a name it is known by) and the same article (by the

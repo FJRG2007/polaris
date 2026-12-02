@@ -11,7 +11,7 @@ import { foldText } from "./text";
  * Words a bank statement puts on charges that say nothing about the merchant:
  * payment channel and instrument, movement type, period, and generic product
  * nouns. A name made only of these would otherwise claim every charge that
- * carries the word ("Renfe Virtual Internet" is a train ticket, not the fibre
+ * carries the word ("Renfe Virtual Internet" is a train ticket, not the fiber
  * bill), so a name left with no distinctive token stops auto-matching.
  */
 export const GENERIC_TOKENS: ReadonlySet<string> = new Set([

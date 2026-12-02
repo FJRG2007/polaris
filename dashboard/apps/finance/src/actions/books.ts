@@ -2,7 +2,7 @@
 
 /**
  * Finance's server actions for the books themselves: the overview, settings
- * and cost centres, accounts, categories and rules, contacts and movements.
+ * and cost centers, accounts, categories and rules, contacts and movements.
  * Every input is parsed against its schema first; the server re-checks the
  * caller's permissions and shelf on every call (`outcome`).
  */

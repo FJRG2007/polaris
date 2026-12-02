@@ -1,6 +1,6 @@
 /**
  * GET /api/finance/v1/prices[?org=<id>&view=attention|all&search=]: supplier
- * prices per kg, litre or unit, newest first, with the change against the
+ * prices per kg, liter or unit, newest first, with the change against the
  * last comparable one. `attention` (the default) answers only rises and the
  * prices held for review. Scope `finance.view`.
  */

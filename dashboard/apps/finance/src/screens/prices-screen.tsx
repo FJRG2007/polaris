@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Supplier prices: what each supplier charges per kg, litre or unit, and
+ * Supplier prices: what each supplier charges per kg, liter or unit, and
  * which prices need a look. "Needs a look" lists confident rises above the
  * shelf's threshold (alerts) and prices that could not be matched to a
  * supplier or article with confidence (reviews); a review is settled from its

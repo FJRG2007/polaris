@@ -19,12 +19,12 @@
         "accounts": "Bank accounts, cards and cash",
         "contacts": "Who you pay and who pays you",
         "categories": "Categories and the rules that fill them",
-        "settings": "Personal or business, currency, cost centres",
+        "settings": "Personal or business, currency, cost centers",
         "banking": "Movements that arrive from your bank on their own",
         "subscriptions": "What repeats, and what it really costs you",
         "plan": "Budgets, savings goals, debts and loans",
         "insights": "Health, net worth and the next 90 days",
-        "prices": "What each supplier charges per kg, litre or unit",
+        "prices": "What each supplier charges per kg, liter or unit",
         "venues": "A venue's sales, purchases, suppliers and margin"
     },
     "actions": {
@@ -218,12 +218,12 @@
         "personal": "Personal",
         "business": "A business",
         "personalHint": "Your own money: accounts, spending and savings.",
-        "businessHint": "A business: cost centres, suppliers and purchases.",
+        "businessHint": "A business: cost centers, suppliers and purchases.",
         "orgBusiness": "The books of {name}, a business.",
         "currency": "Currency for new accounts",
-        "costCenters": "Cost centres",
+        "costCenters": "Cost centers",
         "costCentersHint": "A venue, a department or a project, to see each one's money apart.",
-        "costCenterPlaceholder": "New cost centre",
+        "costCenterPlaceholder": "New cost center",
         "addCostCenter": "Add",
         "archive": "Archive"
     },
@@ -332,8 +332,20 @@
             "reduced_price": "Reduced price",
             "shared": "Shared",
             "paused": "Paused",
-            "cancelled": "Cancelled"
-        }
+            "cancelled": "Canceled"
+        },
+        "chargeCurrency": "That movement is in another currency than the subscription.",
+        "chargeTaken": "That movement already pays a period, or this period is already paid.",
+        "periods": "Billing periods",
+        "periodPaid": "{date}: paid {amount} on {on}",
+        "periodMissing": "{date}: no charge found",
+        "unlinkHint": "click to unlink the charge",
+        "linkHint": "click to pick the charge that paid it",
+        "linkTitle": "The charge for {name} on {date}",
+        "link": "Link charge",
+        "looking": "Looking for charges around that day...",
+        "noCandidates": "No unlinked expense in this currency around that day.",
+        "likely": "Likely"
     },
     "recurring": {
         "title": "Recurring movements found",
@@ -356,17 +368,26 @@
         "add": {
             "budgets": "Add budget",
             "goals": "Add savings goal",
-            "debts": "Add debt or loan"
+            "debts": "Add debt or loan",
+            "groups": "Add group",
+            "wishlist": "Add wish",
+            "risk": "Add a venture"
         },
         "empty": {
             "budgets": "No budgets yet",
             "goals": "No savings goals yet",
-            "debts": "No debts or loans"
+            "debts": "No debts or loans",
+            "groups": "No group budgets yet",
+            "wishlist": "No wishes yet",
+            "risk": "No ventures yet"
         },
         "emptyBody": {
             "budgets": "Set a monthly limit for a category and see how much of it this month has used.",
             "goals": "Save toward something with a target and, if you like, a date.",
-            "debts": "Add a loan, a card or money lent to see what is left and when it ends."
+            "debts": "Add a loan, a card or money lent to see what is left and when it ends.",
+            "groups": "Put a monthly limit on several categories at once, like bars, restaurants and taxis as Going out.",
+            "wishlist": "Keep what you want to buy, the price worth paying, and the prices you see, so you buy at the right time.",
+            "risk": "Track money put at risk - a startup, crypto, a friend's business: what went in, what came back and what it is worth."
         },
         "removeTitle": "Remove this?",
         "budgetStatus": {
@@ -416,7 +437,57 @@
         "rateFormat": "Write a percentage like 4.5",
         "monthlyPayment": "Monthly payment",
         "startDate": "Started on",
-        "budgetExists": "That category already has a budget in this currency."
+        "budgetExists": "That category already has a budget in this currency.",
+        "groups": "Groups",
+        "wishlist": "Wishlist",
+        "groupPlaceholder": "Going out",
+        "groupCategories": "Categories",
+        "wish": {
+            "open": "Open the page of {name}",
+            "bought": "Bought",
+            "atTarget": "At target",
+            "priority": {
+                "1": "Must have",
+                "2": "Nice to have",
+                "3": "Some day"
+            },
+            "target": "Target {amount}",
+            "lowest": "Lowest {amount} at {store}",
+            "change": "{percent} since first seen",
+            "boughtOn": "Bought {date} {amount}",
+            "noPrice": "No price yet",
+            "addPrice": "Add price",
+            "notBought": "Not bought",
+            "markBought": "Bought it",
+            "priceFor": "A price for {name}",
+            "notBoughtTitle": "{name} was not bought",
+            "boughtTitle": "Bought {name}",
+            "urlInvalid": "Write a web address starting with https://",
+            "url": "Web address",
+            "targetLabel": "Worth buying at",
+            "priorityLabel": "Priority",
+            "notBoughtBody": "It goes back on the list with its prices.",
+            "paid": "Paid",
+            "store": "Store"
+        },
+        "risk": {
+            "title": "Risk",
+            "closed": "Closed",
+            "multiple": "{multiple}x",
+            "invested": "In {amount}",
+            "returned": "back {amount}",
+            "valuedOn": "valued {date}",
+            "atCost": "at cost",
+            "gain": "Gain {amount}",
+            "record": "Record",
+            "recordFor": "Record for {name}",
+            "kindLabel": "What happened",
+            "kind": {
+                "invest": "Money put in",
+                "return": "Money back",
+                "value": "It is worth now"
+            }
+        }
     },
     "insights": {
         "health": "Financial health",
@@ -457,6 +528,32 @@
             "overIndebted": "Debt payments take {percent}% of income.",
             "highDebt": "Debt payments take {percent}% of income; keep it under 35%.",
             "healthy": "Everything looks healthy."
+        },
+        "byPeriod": "In and out",
+        "byPeriodLabel": "Money in and out per period, in {currency}",
+        "granularity": {
+            "month": "Months",
+            "quarter": "Quarters",
+            "year": "Years"
+        },
+        "inOut": "in {income}, out {expense}",
+        "legendIn": "In",
+        "legendOut": "Out",
+        "occurrence": {
+            "undo": "Put back",
+            "undoNamed": "Put back {name} as scheduled",
+            "change": "Change",
+            "title": "{name} on {date}",
+            "what": "This time",
+            "action": {
+                "skip": "Skip it",
+                "move": "Move it",
+                "amount": "Other amount"
+            },
+            "newDate": "New date",
+            "sameDate": "Pick another day",
+            "skipHint": "Left out of the forecast and the calendar this once. The next ones stay.",
+            "skipped": "Skipped this month"
         }
     },
     "prices": {
@@ -473,7 +570,7 @@
         "calmTitle": "Nothing to look at",
         "calmBody": "No price has risen above your threshold and every price was matched with confidence.",
         "emptyTitle": "No prices yet",
-        "emptyBody": "Record a purchase line to start following what your suppliers charge per kg, litre or unit.",
+        "emptyBody": "Record a purchase line to start following what your suppliers charge per kg, liter or unit.",
         "noMatch": "No price matches this search",
         "rise": "Up {percent}",
         "firstSeen": "First price",
@@ -533,7 +630,7 @@
         "connect": "Connect a {app} venue",
         "connectTitle": "Connect a venue",
         "venue": "Venue",
-        "costCenter": "Cost centre",
+        "costCenter": "Cost center",
         "account": "Account",
         "newNamed": "New, named after the venue",
         "connectHint": "Its last 13 months come in now, and it keeps up from then on: daily sales as income, received purchases as expenses to each supplier, and every purchase line as a supplier price.",
@@ -606,5 +703,70 @@
         "rateLimited": "Too many calls with this key. Try again in {seconds} s.",
         "forbidden": "This key or its owner cannot do this here: it needs {scope}.",
         "invalid": "Check {field}: it is missing or not valid."
+    },
+    "report": {
+        "export": "PDF report",
+        "save": "Save PDF",
+        "from": "From",
+        "to": "To",
+        "rangeInvalid": "Pick an end after the start, at most five years.",
+        "hint": "Totals, each month, the categories that took most and each account's balance, in the books' currency.",
+        "title": "Finance report",
+        "period": "{from} to {to}",
+        "currency": "Amounts in {currency}",
+        "otherCurrencies": "Movements in {codes} are not included.",
+        "totals": "Totals",
+        "income": "Money in",
+        "expenses": "Money out",
+        "net": "Net",
+        "byMonth": "Each month",
+        "inOut": "in {income}, out {expense}",
+        "noMovements": "No movements in this period.",
+        "byCategory": "Spending by category",
+        "accounts": "Accounts today",
+        "footer": "Made {date} - page {page} of {pages}",
+        "fileName": "finance-report"
+    },
+    "calc": {
+        "title": "Calculators",
+        "kind": {
+            "growth": "Savings",
+            "target": "Target",
+            "loan": "Loan cost"
+        },
+        "start": "You have",
+        "monthly": "Each month",
+        "target": "Target",
+        "borrow": "Borrowed",
+        "months": "Months",
+        "monthsInvalid": "Write whole months, up to 1200.",
+        "empty": "Fill in the amounts to see the answer.",
+        "growthAnswer": "You would have {total}: {put} put in and {interest} of interest.",
+        "targetAnswer": "{months, plural, one {# month} other {# months}} ({years} years).",
+        "never": "At that pace it is never reached.",
+        "loanAnswer": "{payment} a month, {total} in all, {interest} of it interest."
+    },
+    "calendar": {
+        "name": "Finance",
+        "eventOut": "Expected charge, from Finance.",
+        "eventIn": "Expected income, from Finance.",
+        "title": "Calendar",
+        "hint": "An address any calendar can subscribe to, with every charge, payment and income expected in the next six months.",
+        "make": "Make address",
+        "replace": "New address",
+        "replaceTitle": "Make a new address?",
+        "replaceBody": "Calendars subscribed to the old one stop updating.",
+        "stop": "Turn off",
+        "stopTitle": "Turn the calendar off?",
+        "stopBody": "Calendars subscribed to it stop updating.",
+        "address": "Calendar address",
+        "copy": "Copy address",
+        "shownOnce": "It is shown only now. Anyone with it sees these dates and amounts.",
+        "active": "On since {date}."
+    },
+    "history": {
+        "title": "Change history",
+        "empty": "No changes recorded yet.",
+        "line": "{action, select, create {Added} delete {Removed} other {Changed}} {entity, select, movement {movement} account {account} category {category} subscription {subscription} budget {budget} group_budget {group budget} debt {debt} goal {savings goal} wish {wish} venture {venture} charge {charge} exception {schedule} calendar {calendar} other {record}}: {name}"
     }
 }

@@ -3,13 +3,14 @@
 /**
  * The shelf's settings: personal or business (an organization's books are
  * always a business), the currency new accounts start in, and a business's
- * cost centres. Saved as they change, put back if the server refuses.
+ * cost centers. Saved as they change, put back if the server refuses.
  */
 
 import { CURRENCIES } from "../model/money";
 import { useCallback, useState } from "react";
 import type { SettingsView } from "../model/views";
 import { Field, ReadFailed, RowsSkeleton } from "./parts";
+import { CalendarFeedSection, HistorySection } from "./settings-extras";
 import { unwrap, useFinanceRead, useFinanceT } from "./i18n";
 import { Button, Input, SegmentedControl, Select, useToast } from "@polaris/ui";
 import { archiveCostCenterAction, readSettingsAction, saveCostCenterAction, saveSettingsAction } from "../actions/books";
@@ -107,6 +108,8 @@ export function SettingsScreen() {
                     </form>
                 </section>
             ) : null}
+            <CalendarFeedSection />
+            <HistorySection />
         </div>
     );
 }

@@ -333,7 +333,19 @@
             "shared": "Compartida",
             "paused": "En pausa",
             "cancelled": "Cancelada"
-        }
+        },
+        "chargeCurrency": "Ese movimiento está en otra moneda que la suscripción.",
+        "chargeTaken": "Ese movimiento ya paga un periodo, o este periodo ya está pagado.",
+        "periods": "Periodos",
+        "periodPaid": "{date}: pagado {amount} el {on}",
+        "periodMissing": "{date}: sin cargo",
+        "unlinkHint": "pulsa para desvincular el cargo",
+        "linkHint": "pulsa para elegir el cargo que lo pagó",
+        "linkTitle": "El cargo de {name} del {date}",
+        "link": "Vincular",
+        "looking": "Buscando cargos cerca de ese día...",
+        "noCandidates": "No hay gastos sin vincular en esta moneda cerca de ese día.",
+        "likely": "Probable"
     },
     "recurring": {
         "title": "Movimientos recurrentes",
@@ -356,17 +368,26 @@
         "add": {
             "budgets": "Añadir presupuesto",
             "goals": "Nueva meta de ahorro",
-            "debts": "Añadir deuda o préstamo"
+            "debts": "Añadir deuda o préstamo",
+            "groups": "Nuevo grupo",
+            "wishlist": "Nuevo deseo",
+            "risk": "Nueva inversión"
         },
         "empty": {
             "budgets": "Sin presupuestos",
             "goals": "Sin metas de ahorro",
-            "debts": "Ni deudas ni préstamos"
+            "debts": "Ni deudas ni préstamos",
+            "groups": "Sin grupos",
+            "wishlist": "Sin deseos",
+            "risk": "Sin inversiones"
         },
         "emptyBody": {
             "budgets": "Pon un límite mensual a una categoría y mira cuánto lleva gastado este mes.",
             "goals": "Ahorra para algo con un objetivo y, si quieres, una fecha.",
-            "debts": "Añade un préstamo, una tarjeta o dinero prestado para ver cuánto queda y cuándo termina."
+            "debts": "Añade un préstamo, una tarjeta o dinero prestado para ver cuánto queda y cuándo termina.",
+            "groups": "Pon un límite al mes a varias categorías a la vez, como bares, restaurantes y taxis en Salir.",
+            "wishlist": "Guarda lo que quieres comprar, el precio que merece la pena y los precios que ves, para comprar en el momento justo.",
+            "risk": "Sigue el dinero puesto en riesgo - una startup, cripto, el negocio de un amigo: lo que entró, lo que volvió y lo que vale."
         },
         "removeTitle": "¿Quitar esto?",
         "budgetStatus": {
@@ -416,7 +437,57 @@
         "rateFormat": "Escribe un porcentaje como 4,5",
         "monthlyPayment": "Cuota mensual",
         "startDate": "Empezó el",
-        "budgetExists": "Esa categoría ya tiene presupuesto en esta moneda."
+        "budgetExists": "Esa categoría ya tiene presupuesto en esta moneda.",
+        "groups": "Grupos",
+        "wishlist": "Deseos",
+        "groupPlaceholder": "Salir",
+        "groupCategories": "Categorías",
+        "wish": {
+            "open": "Abrir la página de {name}",
+            "bought": "Comprado",
+            "atTarget": "A precio",
+            "priority": {
+                "1": "Necesario",
+                "2": "Me gustaría",
+                "3": "Algún día"
+            },
+            "target": "Objetivo {amount}",
+            "lowest": "Mínimo {amount} en {store}",
+            "change": "{percent} desde el primero",
+            "boughtOn": "Comprado el {date} {amount}",
+            "noPrice": "Sin precio",
+            "addPrice": "Precio",
+            "notBought": "No comprado",
+            "markBought": "Comprado",
+            "priceFor": "Un precio de {name}",
+            "notBoughtTitle": "{name} no se compró",
+            "boughtTitle": "Compraste {name}",
+            "urlInvalid": "Escribe una dirección web que empiece por https://",
+            "url": "Dirección web",
+            "targetLabel": "Comprar a",
+            "priorityLabel": "Prioridad",
+            "notBoughtBody": "Vuelve a la lista con sus precios.",
+            "paid": "Pagado",
+            "store": "Tienda"
+        },
+        "risk": {
+            "title": "Riesgo",
+            "closed": "Cerrada",
+            "multiple": "{multiple}x",
+            "invested": "Puesto {amount}",
+            "returned": "vuelto {amount}",
+            "valuedOn": "valorada el {date}",
+            "atCost": "a coste",
+            "gain": "Resultado {amount}",
+            "record": "Anotar",
+            "recordFor": "Anotar en {name}",
+            "kindLabel": "Qué pasó",
+            "kind": {
+                "invest": "Puse dinero",
+                "return": "Me devolvió",
+                "value": "Ahora vale"
+            }
+        }
     },
     "insights": {
         "health": "Salud financiera",
@@ -457,6 +528,32 @@
             "overIndebted": "Las cuotas se llevan el {percent}% de los ingresos.",
             "highDebt": "Las cuotas se llevan el {percent}% de los ingresos; mejor por debajo del 35%.",
             "healthy": "Todo tiene buena pinta."
+        },
+        "byPeriod": "Entra y sale",
+        "byPeriodLabel": "Dinero que entra y sale por periodo, en {currency}",
+        "granularity": {
+            "month": "Meses",
+            "quarter": "Trimestres",
+            "year": "Años"
+        },
+        "inOut": "entra {income}, sale {expense}",
+        "legendIn": "Entra",
+        "legendOut": "Sale",
+        "occurrence": {
+            "undo": "Restaurar",
+            "undoNamed": "Restaurar {name} como estaba",
+            "change": "Cambiar",
+            "title": "{name} del {date}",
+            "what": "Esta vez",
+            "action": {
+                "skip": "Saltarlo",
+                "move": "Moverlo",
+                "amount": "Otro importe"
+            },
+            "newDate": "Nueva fecha",
+            "sameDate": "Elige otro día",
+            "skipHint": "No cuenta en la previsión ni en el calendario esta vez. Los siguientes siguen igual.",
+            "skipped": "Saltados este mes"
         }
     },
     "prices": {
@@ -606,5 +703,70 @@
         "rateLimited": "Demasiadas llamadas con esta clave. Vuelve a intentarlo en {seconds} s.",
         "forbidden": "Esta clave o su dueño no puede hacer esto aquí: necesita {scope}.",
         "invalid": "Revisa {field}: falta o no es válido."
+    },
+    "report": {
+        "export": "Informe PDF",
+        "save": "Guardar PDF",
+        "from": "Desde",
+        "to": "Hasta",
+        "rangeInvalid": "Elige un final después del inicio, como mucho cinco años.",
+        "hint": "Totales, cada mes, las categorías que más gastaron y el saldo de cada cuenta, en la moneda de las cuentas.",
+        "title": "Informe financiero",
+        "period": "De {from} a {to}",
+        "currency": "Importes en {currency}",
+        "otherCurrencies": "No incluye los movimientos en {codes}.",
+        "totals": "Totales",
+        "income": "Entra",
+        "expenses": "Sale",
+        "net": "Neto",
+        "byMonth": "Cada mes",
+        "inOut": "entra {income}, sale {expense}",
+        "noMovements": "Sin movimientos en este periodo.",
+        "byCategory": "Gasto por categoría",
+        "accounts": "Cuentas hoy",
+        "footer": "Hecho el {date} - página {page} de {pages}",
+        "fileName": "informe-finanzas"
+    },
+    "calc": {
+        "title": "Calculadoras",
+        "kind": {
+            "growth": "Ahorro",
+            "target": "Meta",
+            "loan": "Préstamo"
+        },
+        "start": "Tienes",
+        "monthly": "Cada mes",
+        "target": "Meta",
+        "borrow": "Pides",
+        "months": "Meses",
+        "monthsInvalid": "Escribe meses enteros, hasta 1200.",
+        "empty": "Rellena los importes para ver la respuesta.",
+        "growthAnswer": "Tendrías {total}: {put} aportados y {interest} de intereses.",
+        "targetAnswer": "{months, plural, one {# mes} other {# meses}} ({years} años).",
+        "never": "A ese ritmo no se alcanza nunca.",
+        "loanAnswer": "{payment} al mes, {total} en total, {interest} de intereses."
+    },
+    "calendar": {
+        "name": "Finanzas",
+        "eventOut": "Cargo previsto, de Finanzas.",
+        "eventIn": "Ingreso previsto, de Finanzas.",
+        "title": "Calendario",
+        "hint": "Una dirección a la que cualquier calendario se puede suscribir, con cada cargo, pago e ingreso previsto de los próximos seis meses.",
+        "make": "Crear enlace",
+        "replace": "Nuevo enlace",
+        "replaceTitle": "¿Crear un enlace nuevo?",
+        "replaceBody": "Los calendarios suscritos al anterior dejan de actualizarse.",
+        "stop": "Desactivar",
+        "stopTitle": "¿Desactivar el calendario?",
+        "stopBody": "Los calendarios suscritos dejan de actualizarse.",
+        "address": "Enlace de calendario",
+        "copy": "Copiar enlace",
+        "shownOnce": "Solo se muestra ahora. Quien lo tenga ve estas fechas e importes.",
+        "active": "Activo desde el {date}."
+    },
+    "history": {
+        "title": "Historial",
+        "empty": "Aún no hay cambios.",
+        "line": "{action, select, create {Añadido} delete {Quitado} other {Cambiado}} {entity, select, movement {movimiento} account {cuenta} category {categoría} subscription {suscripción} budget {presupuesto} group_budget {grupo} debt {deuda} goal {meta de ahorro} wish {deseo} venture {inversión} charge {cargo} exception {calendario} calendar {calendario} other {registro}}: {name}"
     }
 }

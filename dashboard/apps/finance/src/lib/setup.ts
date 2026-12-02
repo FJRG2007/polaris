@@ -1,6 +1,6 @@
 /**
  * A shelf's settings - personal or business, its currency - and a business's
- * cost centres (a venue, a department, a project). A shelf with no settings
+ * cost centers (a venue, a department, a project). A shelf with no settings
  * row reads as its default, so a fresh install needs no setup step.
  *
  * Server-only.
@@ -84,7 +84,7 @@ export async function saveCostCenter(actor: FinanceActor, input: { id?: string; 
     }
 }
 
-/** Archived, never erased: movements keep naming the centre they were booked to. */
+/** Archived, never erased: movements keep naming the center they were booked to. */
 export async function archiveCostCenter(actor: FinanceActor, id: string): Promise<void> {
     const db = await financeDb();
     const count = cents(await db.execute("UPDATE cost_center SET archived = true WHERE id = $1::uuid AND shelf_key = $2", id, actor.shelf.key));

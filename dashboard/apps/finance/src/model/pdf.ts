@@ -13,7 +13,7 @@ export interface PdfLine {
     readonly amount?: string;
     readonly size?: number;
     readonly bold?: boolean;
-    /** Muted grey, for hints and footers. */
+    /** Muted gray, for hints and footers. */
     readonly muted?: boolean;
     /** Extra space above, in points. */
     readonly gap?: number;

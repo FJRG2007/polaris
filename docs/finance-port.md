@@ -28,7 +28,7 @@ Inventory source: the source repository's tree (`gh api .../git/trees/HEAD?recur
   organizations, members and invitations already do that.
 - **Modes.** A personal shelf is `personal` by default and may switch to
   `business` (a sole trader); an organization's shelf is always `business`,
-  with cost centres (venues, departments, projects).
+  with cost centers (venues, departments, projects).
 - **Access** is decided twice on the server: the Polaris permissions
   `finance.view` / `finance.manage` / `finance.purchases` (manifest
   `permissionDefs`, Users > Capabilities and roles) and, on an organization's
@@ -73,7 +73,7 @@ Inventory source: the source repository's tree (`gh api .../git/trees/HEAD?recur
 | Auth, sessions, users (`api/auth/*`, `lib/auth.ts`, `session.ts`) | Polaris accounts | mapped |
 | Security passcode, redacted gate (`lib/security/*`, `api/security/*`, `components/security`) | Polaris step-up and 2FA | mapped |
 | Preferences, profile, language, currency display (`lib/actions/preferences.ts`, `profile.ts`, `lib/i18n`) | Polaris display preferences + Finance settings currency | done (a) |
-| Cost centres (business) | `cost_center` table, Settings screen | done (a) |
+| Cost centers (business) | `cost_center` table, Settings screen | done (a) |
 | Bank accounts CRUD, balances, adjust (`BankAccount`, `api/bank-accounts/*`, `lib/actions/bank.ts`, `lib/balance/adjust.ts`, `account-type.ts`) | `account` table, `src/lib/accounts.ts`, Accounts screen | partial (balance adjust movement, running balance view pending) |
 | Running balance, balance snapshots, cash pool, reserve (`lib/balance/running-balance.ts`, `cash.ts`, `reserve.ts`, `BalanceSnapshot`) | - | pending (e) |
 | Bank connections + sync + cron (`LinkedAccount`, `lib/banking/*`, `api/banking/*`, `api/cron/banking-sync`, `docs/banking.md`) | `bank_connection`/`bank_link`, `src/lib/banking.ts`, `src/model/banking.ts`, Bank connections screen | partial (b2: SimpleFIN connect, sealed credential, Sync now, auto-created accounts done; Enable Banking and PayPal listed as not available; scheduled sync done: the `finance-scheduled-sync` job (`src/lib/scheduled.ts`) syncs active connections every 6 hours and linked venues every hour, as whoever set each up; Enable Banking and PayPal stay off without provider credentials) |
@@ -94,43 +94,52 @@ Inventory source: the source repository's tree (`gh api .../git/trees/HEAD?recur
 | Invoices, folders, batches, settle, steps, upload, matching, parse, storage (`Invoice*`, `lib/invoices/*`, `api/invoices*`, `api/invoice-*`) | - | pending (c) |
 | Receipts scan (`lib/receipts/*`, `api/receipts/scan`, `docs/receipts.md`) | core document reader (#1284, `feat/document-reader`); Finance's adapter `src/model/documents.ts` | partial (c: adapter from the reader's `ReceiptRead` to cents done and tested; wiring to `host.documents.readReceipt` waits for #1284 to merge) |
 | Subscriptions, arrangements, effective cost, savings (`Subscription*`, `lib/subscriptions/cycle.ts`, `effective.ts`, `savings.ts`) | `subscription`/`subscription_arrangement`, `src/model/subscriptions.ts`, `src/model/cycle.ts`, `src/lib/subscriptions.ts`, Subscriptions screen | done (d) |
-| Subscription periods override, charge matching/reconcile (`SubscriptionPeriod`, `lib/subscriptions/matching.ts`, `reconcile.ts`) | - | pending (d: linking each charge to its period) |
+| Subscription periods override, charge matching/reconcile (`SubscriptionPeriod`, `lib/subscriptions/matching.ts`, `reconcile.ts`) | `subscription_charge` (`0008`), `src/model/charges.ts` (period of a charge with an early grace, one charge per period, a charge two subscriptions could own links to neither), `src/lib/charges.ts` (matched after every recurring refresh: imports, syncs, Look again), Subscriptions screen: the last four periods per subscription paid or missing, a missing one linked by hand from the expenses around it (likely ones first), a wrong one unlinked | done (d) |
 | Recurring patterns: detect, confirm, dismiss, promote to subscription, day window (`RecurringPattern`, `lib/recurring/concept.ts`, `day-window.ts`, `lib/actions/recurring-patterns.ts`) | `recurring_pattern`, `src/model/recurring.ts`, Subscriptions screen | done (d) |
-| Recurring occurrence exceptions, fulfil, business days, pass-through, duplicates (`RecurringOccurrenceException`, `lib/recurring/fulfill.ts`, `business-days.ts`, `pass-through.ts`, `duplicates.ts`) | - | pending (d) |
+| Recurring occurrence exceptions, fulfil, business days, pass-through, duplicates (`RecurringOccurrenceException`, `lib/recurring/fulfill.ts`, `business-days.ts`, `pass-through.ts`, `duplicates.ts`) | `recurring_exception` (`0008`), `src/model/exceptions.ts`, `src/lib/extras.ts`; Insights: Change on an upcoming recurring movement (skip, move, other amount) and Put back; the forecast and the calendar feed honor them | partial (d: exceptions done; business days, pass-through and duplicates pending) |
 | Pending payments + steps + settlement (`PendingPayment*`, `lib/pending-payments/*`) | - | pending (d) |
 | Payment groups, projection (`PaymentGroup`, `lib/payment-groups/*`) | - | pending (d) |
 | Budgets (`Budget`, `lib/budgets`) | `budget`, `src/lib/plan.ts`, Plan screen (monthly use per category, near/over) | done (e) |
-| Group budgets (`lib/groups/budget*.ts`) | - | pending (e: category groups) |
+| Group budgets (`lib/groups/budget*.ts`) | `group_budget`/`group_budget_category` (`0008`), `src/lib/extras.ts`, Plan > Groups (a monthly limit over several categories, near/over), `GET /api/finance/v1/budgets` | done (e) |
 | Debts and loans, payments, amortization (`Debt`, `lib/debt/*`, `lib/loans/*`) | `debt`/`debt_payment`, `src/model/plan.ts` (`amortize`, `monthlyPayment`), Plan screen | done (e) |
 | Installment providers, loan eligibility and limits (`Installment`, `installment-providers.ts`, `docs/loans.md`) | - | pending (e) |
 | Savings goals and contributions, reserved money (`SavingsGoal`, `SavingsContribution`, `lib/actions/savings.ts`) | `savings_goal`/`savings_contribution`, Plan screen; a reserved goal is the health score's floor | done (e) |
-| Risk capital (`RiskVenture`, `RiskEntry`, `lib/risk-capital`) | - | pending (e) |
-| Wishlist, offers, price points, purchases (`Wishlist*`, `lib/wishlist/*`, `lib/actions/wishlist-detection.ts`) | - | pending (e) |
+| Risk capital (`RiskVenture`, `RiskEntry`, `lib/risk-capital`) | `risk_venture`/`risk_entry` (`0008`), `src/model/risk.ts`, Plan > Risk (put in, back, valuation; value at cost without one, gain, multiple) | done (e) |
+| Wishlist, offers, price points, purchases (`Wishlist*`, `lib/wishlist/*`, `lib/actions/wishlist-detection.ts`) | `wish`/`wish_price` (`0008`), `src/model/wishlist.ts`, Plan > Wishlist (target price, prices seen per store, lowest, change since first, at target, bought) | partial (e: detecting a wish's purchase in the movements pending) |
 | Forecast, scheduled flows (`lib/forecast.ts`, `lib/balance/scheduled-flows.ts`) | `src/model/plan.ts` `forecastBalance`, Insights screen (90 days: subscriptions at effective cost, confirmed recurring, debt payments) | done (e) |
-| Calendar view of scheduled flows (`api/calendar/*`) | - | pending (e: a Polaris Calendar feed) |
+| Calendar view of scheduled flows (`api/calendar/*`) | `calendar_feed` (`0008`), `src/model/ics.ts`, `src/lib/calendar.ts`, `GET /api/finance/calendar/<token>` (iCalendar, 180 days, rate limited per address, token stored as SHA-256, reads as its maker), Settings > Calendar (make, replace, turn off; the address shown once) | done (e) |
 | Financial health, net worth, safe to spend (`lib/financial-health/score.ts`, `lib/reports/net-worth.ts`, `lib/balance/safe-to-spend.ts`) | `src/model/health.ts` (score ported factor by factor), `src/lib/plan.ts` `readInsights`, Insights screen | done (e; the budget-split factor is left out until categories say need/want) |
-| Analytics charts and AI insights (`api/analytics`, `api/insights`, `estimate.ts`) | Overview screen (balances, month in/out, top categories) | partial (charts per period pending) |
-| Simulation, calculators (`lib/simulation`, `lib/calculators/*`) | - | pending (e) |
-| Export (`lib/export/transactions.ts`, `lib/actions/export.ts`) | `src/model/export.ts`, Export CSV on Movements (the list's filters, up to 20,000 rows, formula-safe) | partial (CSV done; printable PDF pending) |
+| Analytics charts and AI insights (`api/analytics`, `api/insights`, `estimate.ts`) | Overview screen; Insights > In and out (`src/model/periods.ts`, `src/lib/report.ts` `readPeriods`): bars per month, quarter or year and the categories that took most | done (AI insights mapped to Polar) |
+| Simulation, calculators (`lib/simulation`, `lib/calculators/*`) | `src/model/calculators.ts`, Insights > Calculators (savings growth, months to a target, loan cost) | done (e; the simulation of a changed budget is not ported) |
+| Export (`lib/export/transactions.ts`, `lib/actions/export.ts`) | `src/model/export.ts`, Export CSV on Movements (the list's filters, up to 20,000 rows, formula-safe); `src/model/pdf.ts` (a dependency-free PDF writer, WinAnsi, page breaks), `src/lib/report.ts` `buildReport`, Insights > PDF report between two months | done |
 | Search (`api/search`, command palette) | MCP `finance_transactions` | partial (Polaris search provider pending) |
 | Notes linked to movements (`Note`, `lib/actions/notes.ts`) | Polaris Notes | mapped (link pending) |
-| Change history (`ChangeHistory`) | - | pending (e) |
+| Change history (`ChangeHistory`) | `change_log` (`0008`), `src/lib/history.ts` (written by every save and remove of movements, accounts, categories, subscriptions, budgets, debts, goals, group budgets, wishes, ventures, charges, exceptions and the calendar feed; keeps the record's name), Settings > Change history (fifty at a time) | done (e) |
 | AI chat, tools, execute-action, financial-data (`api/ai/*`, `lib/ai/*`) | Polar via MCP tools `finance_accounts`, `finance_transactions` | partial (more tools: categorize, budgets, forecast pending) |
 | Automations events | manifest `events`: `finance.transaction-created`, `finance.import-finished` | done (a/b) |
 | Automation step: record income or an expense | manifest `automationSteps` `finance.action.recordMovement`, `src/lib/automation-steps.ts` (amount set, or read from the trigger's field by name; the run-as account must be able to change the account's shelf) | done (f) |
 | Notifications: price rise | manifest `notificationKinds` `finance.price-rise`, sent to whoever records the shelf's purchases | done (f) |
 | Notifications: import finished, budget over | `src/lib/notify.ts`, manifest `notificationKinds` `finance.import-finished` (to whoever imported), `finance.budget-over` (to the shelf's managers, once per budget and month, checked after an import and after an expense is saved) | done |
 | Overview widget for Polaris home | manifest `provides.overviewCards: ["money"]`, `src/lib/overview-cards.ts`: balance, month in/out, prices to look at, each linked venue's sales and food cost this month | done |
-| Developer API routes for Finance | `src/lib/api.ts` (Polaris API key, scopes = Finance permissions, `?org=<id>` for an organization's books, per-key rate limits), `GET /api/finance/v1/accounts`, `GET`/`POST /api/finance/v1/movements`, mounted by `app/api/finance/[...path]` | done (more resources - budgets, prices, venues - pending) |
+| Developer API routes for Finance | `src/lib/api.ts` (Polaris API key, scopes = Finance permissions, `?org=<id>` for an organization's books, per-key rate limits), `GET /api/finance/v1/accounts`, `GET`/`POST /api/finance/v1/movements`, `GET /api/finance/v1/budgets`, `GET /api/finance/v1/prices`, `GET /api/finance/v1/venues[?linkId&from&to]`, mounted by `app/api/finance/[...path]` | done |
 | Hospitality integration via the manifests (no app imports the other) | an automation on Hospitality's `hospitality.shift-closed` (or `bill-paid`) runs Finance's `finance.action.recordMovement` with Amount from `counted` (or `due`); both manifests asserted in `test/finance/model/integrations.test.ts` | done (f; purchase documents arrive through phase c) |
-| Hospitality venues linked with no setup (feed contract `venue-ledger/1`) | core `app-feeds` registry + `host.appFeeds` (manifest `feeds.provides` in Hospitality behind `hospitality.manage`, `feeds.consumes` in Finance; core names neither app); Hospitality `src/lib/venue-ledger.ts` answers venues and a month (sales by day and category, tips, discounts, refunds, Z closings, received purchases line by line); Finance `0007`, `src/lib/venues.ts`, Venues screen: "Connect a <app> venue" on a business shelf for managers, 13-month backfill, then every month after the last complete one, idempotent per feed key (`external_key`), venue -> cost centre + account; daily sales as income, monthly refunds and each purchase as expenses (purchase booked to the supplier contact), every purchase line as a supplier price; metrics per venue and period: sales, purchases, food cost %, margin, average ticket, tips, refunds, sales by day/category, purchases by supplier, price alerts | done (f2; sync runs on link, on Sync now, when the screen opens after 15 minutes and hourly from the scheduled job; partially received purchase orders wait until received) |
+| Hospitality venues linked with no setup (feed contract `venue-ledger/1`) | core `app-feeds` registry + `host.appFeeds` (manifest `feeds.provides` in Hospitality behind `hospitality.manage`, `feeds.consumes` in Finance; core names neither app); Hospitality `src/lib/venue-ledger.ts` answers venues and a month (sales by day and category, tips, discounts, refunds, Z closings, received purchases line by line); Finance `0007`, `src/lib/venues.ts`, Venues screen: "Connect a <app> venue" on a business shelf for managers, 13-month backfill, then every month after the last complete one, idempotent per feed key (`external_key`), venue -> cost center + account; daily sales as income, monthly refunds and each purchase as expenses (purchase booked to the supplier contact), every purchase line as a supplier price; metrics per venue and period: sales, purchases, food cost %, margin, average ticket, tips, refunds, sales by day/category, purchases by supplier, price alerts | done (f2; sync runs on link, on Sync now, when the screen opens after 15 minutes and hourly from the scheduled job; partially received purchase orders wait until received) |
 | Supplier unit-price tracking | `supplier_article`/`price_observation` (`0006`), `src/model/unit-price.ts`, `src/lib/prices.ts`, Supplier prices screen: per kg, l or unit from the line's unit or pack size; VAT, discount, deposit and shipping stored apart and never in the price; supplier by tax id, then by name/alias (a contact); article by supplier code, then name; an alert only on a confident match in the same unit and currency above the shelf's threshold (default 5 %), anything less certain marked review and settled from the row | done (f; a back-dated price does not re-assess later ones) |
 | Purchase documents into prices | `src/model/documents.ts` `pricesFromDocument` (tested) | partial (f: recorded with source `document` once #1284 wires the reader) |
 
 ## Verification log
 
+- Round 3 (charges, exceptions, group budgets, wishlist, risk, calculators,
+  calendar feed, history, periods, PDF, API): `vitest run test/finance`
+  (`extras.test.ts`: charge periods and matching, exceptions, wishlist, risk,
+  calculators, periods, ICS folding and escaping, PDF cross-reference and
+  page breaks), `test/i18n`, `test/components/raw-file-inputs.test.ts`,
+  `test/app-bundles`, and `npm run typecheck` (tsconfig.typecheck.json). The
+  `0008` SQL and the new queries have not run against Postgres here (no
+  Docker); the PDF has not been opened in a reader on this machine.
+
 - Phase f: `vitest run test/finance` (unit-price, integrations, documents), the
   bundled-app and automation-step manifest tests, web typecheck.
 - Phase a+b: `vitest run test/finance` (pure model and contract tests), web
-  typecheck with the app sources. Database behaviour (the SQL in `src/lib`)
+  typecheck with the app sources. Database behavior (the SQL in `src/lib`)
   has not been exercised against Postgres on this machine (no Docker).

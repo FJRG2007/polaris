@@ -61,8 +61,18 @@ describe("what the manifest declares for the rest of Polaris", () => {
 
     it("mounts its API routes and Venues screen", () => {
         const app = join(__dirname, "../../../../finance/src/routes");
-        for (const file of ["api/finance/v1/accounts/route.ts", "api/finance/v1/movements/route.ts"]) expect(readFileSync(join(app, file), "utf8")).toContain("apiRoute(");
+        for (const file of ["accounts", "movements", "budgets", "prices", "venues"].map((name) => `api/finance/v1/${name}/route.ts`)) expect(readFileSync(join(app, file), "utf8")).toContain("apiRoute(");
         expect(readFileSync(join(__dirname, "../../../src/app/api/finance/[...path]/route.ts"), "utf8")).toContain("appRouteHandler");
         expect(manifest.polaris.catalog.sections.some((section: { path: string }) => section.path === "/finance/venues")).toBe(true);
+    });
+
+    it("serves the calendar feed by its token only, rate limited, without a session", () => {
+        const route = readFileSync(join(__dirname, "../../../../finance/src/routes/api/finance/calendar/[token]/route.ts"), "utf8");
+        expect(route).toContain("rateLimitService.rateLimit(");
+        expect(route).not.toContain("requireUser");
+        const feed = readFileSync(join(__dirname, "../../../../finance/src/lib/calendar.ts"), "utf8");
+        // Only the token's hash is stored, and the feed reads as its maker so it stops with their access.
+        expect(feed).toContain('createHash("sha256")');
+        expect(feed).toContain("actorOnShelf(");
     });
 });
