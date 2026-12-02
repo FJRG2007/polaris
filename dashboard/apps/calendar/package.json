@@ -889,6 +889,55 @@
                     ],
                     "hidden": true
                 }
+            ],
+            "events": [
+                {
+                    "name": "calendar.event-starting",
+                    "label": {
+                        "en-US": "Calendar event starting soon",
+                        "es-ES": "Evento del calendario pronto"
+                    },
+                    "fields": {
+                        "eventId": "id",
+                        "calendarId": "id",
+                        "calendar": "string",
+                        "title": "string",
+                        "startsAt": "string",
+                        "allDay": "boolean"
+                    },
+                    "formats": {
+                        "startsAt": "datetime"
+                    },
+                    "permission": "calendar.use"
+                }
+            ],
+            "automationTemplates": [
+                {
+                    "key": "calendarStarting",
+                    "event": "calendar.event-starting",
+                    "step": "notify",
+                    "needs": [],
+                    "params": {
+                        "event": "title",
+                        "calendar": "calendar"
+                    },
+                    "name": {
+                        "en-US": "Notify me before an event starts",
+                        "es-ES": "Avisarme antes de un evento"
+                    },
+                    "description": {
+                        "en-US": "Get a notice when a calendar event's reminder goes off.",
+                        "es-ES": "Recibe un aviso cuando salta el recordatorio de un evento del calendario."
+                    },
+                    "noticeTitle": {
+                        "en-US": "{event} starts soon",
+                        "es-ES": "{event} empieza pronto"
+                    },
+                    "noticeBody": {
+                        "en-US": "In {calendar}.",
+                        "es-ES": "En {calendar}."
+                    }
+                }
             ]
         }
     },

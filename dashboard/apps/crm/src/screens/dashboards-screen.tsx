@@ -584,12 +584,12 @@ function WidgetCard({
         widget.currency ?? (measured?.kind === "money" ? (measured.options?.[0] ?? null) : null);
 
     const formatValue = useMemo(() => {
-        const number = new Intl.NumberFormat(format.preferences.language, {
+        const number = new Intl.NumberFormat(format.numberLocale, {
             maximumFractionDigits: 2
         });
         if (currency) {
             try {
-                const money = new Intl.NumberFormat(format.preferences.language, {
+                const money = new Intl.NumberFormat(format.numberLocale, {
                     style: "currency",
                     currency,
                     maximumFractionDigits: 2

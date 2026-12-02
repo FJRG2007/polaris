@@ -144,6 +144,8 @@ function withoutSymbol(text: string, currency: string): string {
     for (const display of ["narrowSymbol", "symbol"] as const) {
         let symbol: string | undefined;
         try {
+            // Only the symbol is read, to take it out of imported text - not
+            // how anything is shown, so a fixed locale rather than a region.
             symbol = new Intl.NumberFormat("en-US", {
                 style: "currency",
                 currency,

@@ -292,7 +292,10 @@
         "noCapitals": "Esa comparación no distingue mayúsculas",
         "alternativeInvalid": "Uno de esos patrones no es válido",
         "alternativeUnsafe": "Uno de esos patrones podría tardar mucho. Hazlo más sencillo",
-        "tooManyValues": "Son más valores de los que admite una condición"
+        "tooManyValues": "Son más valores de los que admite una condición",
+        "addressedAs": "Elige cómo iba dirigido",
+        "ageDays": "Indica la antigüedad en días enteros",
+        "spamScore": "Indica una puntuación numérica, como 5 o 4,5"
     },
     "noSubject": "(sin asunto)",
     "notify": {

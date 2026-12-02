@@ -276,6 +276,12 @@ pub enum WorkspaceAction {
     AutoupdateFailureLink,
     ApplyUpdate,
     LogOut,
+    /// Makes another signed-in Polaris the active one, by host id.
+    SwitchPolarisHost(String),
+    /// Signs out of the active Polaris only.
+    SignOutOfPolaris,
+    /// Opens the active Polaris's account page in the browser.
+    OpenPolarisAccount,
     CopyVersion(&'static str),
     DownloadNewVersion,
     ConfigureKeybindingSettings {
@@ -1017,6 +1023,9 @@ impl WorkspaceAction {
             | DownloadNewVersion
             | ConfigureKeybindingSettings { .. }
             | ExportAllPtermDriveObjects
+            | SwitchPolarisHost(_)
+            | SignOutOfPolaris
+            | OpenPolarisAccount
             | ShowSettings
             | ShowSettingsPage(_)
             | ShowSettingsPageWithSearch { .. }

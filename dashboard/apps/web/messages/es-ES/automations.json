@@ -22,15 +22,6 @@
         "share": "Dar acceso",
         "sharedWithYou": "Compartida contigo",
         "apps": "Origen",
-        "origins": {
-            "crm": "CRM",
-            "home": "Lugares"
-        },
-        "crmObjects": {
-            "companies": "Empresas",
-            "people": "Personas",
-            "opportunities": "Oportunidades"
-        },
         "showApp": "Mostrar solo las automatizaciones de {name}"
     },
     "modes": {
@@ -422,8 +413,6 @@
         "answerTooLarge": "La respuesta era muy grande",
         "announceLimited": "Demasiados anuncios",
         "announceFailed": "El anuncio no se envió",
-        "privacyFailed": "Una cámara no cambió su privacidad",
-        "camerasGone": "Esas cámaras ya no están",
         "valuesTooLarge": "Valores demasiado grandes",
         "messageEmpty": "El mensaje quedó vacío",
         "messageRefused": "El canal no aceptó el mensaje",
@@ -432,8 +421,6 @@
         "webhookForbidden": "Su dueño ya no lleva ese canal",
         "webhookLimited": "El webhook publicó mucho este minuto",
         "noticeNotDelivered": "Ningún canal entregó el mensaje",
-        "gameServerForbidden": "La cuenta con la que se ejecuta no puede hacer eso en ese servidor",
-        "gameServerFailed": "El servidor no lo hizo",
         "commandEmpty": "El comando quedó vacío",
         "commandInvalid": "El comando debe ser una línea sin caracteres de control",
         "commandTooLong": "El comando es más largo de lo que admite la consola",
@@ -465,9 +452,6 @@
         "alertTopicGone": "Esa dirección de alertas ya no existe o no está a tu alcance",
         "alertInvalid": "La alerta quedó vacía o es demasiado larga",
         "alertTopicOff": "La automatización de esa dirección está apagada o sin publicar",
-        "crmRunner": "La cuenta con la que se ejecuta ya no puede usar el CRM",
-        "crmForbidden": "La cuenta con la que se ejecuta no puede cambiar esos registros",
-        "crmActionFailed": "El CRM no lo hizo",
         "appStepForbidden": "La cuenta con la que se ejecuta no puede hacer eso en la app",
         "appStepRefused": "La app lo rechazó; el motivo está en el paso",
         "appStepFailed": "La app no pudo hacerlo",
@@ -985,33 +969,8 @@
         "messagingGone": "Ese canal se quitó o ya no es tuyo."
     },
     "appNodes": {
-        "homeTime": "Lugares: a una hora",
-        "homeInterval": "Lugares: cada cierto tiempo",
-        "homeChange": "Lugares: cambia un equipo",
-        "homeStays": "Lugares: equipo sin cambio",
-        "homeThreshold": "Lugares: una lectura cruza",
-        "homeSun": "Lugares: amanecer o anochecer",
-        "homeCheck": "Lugares: comprobar la casa",
-        "homeDevice": "Lugares: manejar un equipo",
-        "homeWait": "Lugares: esperar a un equipo",
-        "homeNotify": "Lugares: avisar a alguien",
-        "homeRun": "Lugares: ejecutar otro",
-        "homePrivacy": "Lugares: privacidad",
         "missing": "Necesita una app que aquí no está instalada: no se puede cambiar ni ejecutar.",
-        "install": "Instalar la app",
-        "gameServerPower": "Juegos: arrancar, parar o reiniciar",
-        "gameServerCommand": "Juegos: enviar comando",
-        "crmRecord": "Si cambia un registro del CRM",
-        "crmMatch": "Si el registro del CRM coincide",
-        "crmUpdateRecord": "Actualizar registro del CRM",
-        "crmCreateRecord": "Crear registro del CRM",
-        "crmCreateTask": "Crear una tarea del registro",
-        "crmNotify": "Avisar sobre el registro",
-        "crmSendEmail": "Correo sobre el registro",
-        "crmSendChat": "Publicar sobre el registro",
-        "crmHttpRequest": "Enviar el registro a una dirección",
-        "crmForEach": "Por cada registro coincidente",
-        "crmWaitFor": "Esperar a que el registro coincida"
+        "install": "Instalar la app"
     },
     "filter": {
         "label": "Filtros",
@@ -1096,29 +1055,11 @@
             "noticeBody": "Estuvo caído {duration}.",
             "description": "Recibe un aviso cuando vuelva la conexión, con cuánto tiempo estuvo caída."
         },
-        "gameServerCrashed": {
-            "name": "Avisar en el chat si cae un servidor",
-            "description": "Cuando un servidor de Hosting juegos se detiene tras fallar una y otra vez, publica un mensaje en un canal del chat.",
-            "noticeTitle": "{server} ha caído",
-            "noticeBody": "Se detuvo tras fallar una y otra vez. {cause}"
-        },
-        "playerJoined": {
-            "name": "Avisarme cuando entre un jugador",
-            "description": "Recibe un aviso cuando alguien entra en uno de tus servidores de Hosting juegos.",
-            "noticeTitle": "{player} ha entrado",
-            "noticeBody": "En {server}."
-        },
         "deployFailed": {
             "name": "Avisarme si falla un despliegue",
             "description": "Recibe un aviso con el error cuando un servicio no se despliega.",
             "noticeTitle": "{service} no se ha desplegado",
             "noticeBody": "{error}"
-        },
-        "calendarStarting": {
-            "name": "Avisarme antes de un evento",
-            "description": "Recibe un aviso cuando salta el recordatorio de un evento del calendario.",
-            "noticeTitle": "{event} empieza pronto",
-            "noticeBody": "En {calendar}."
         },
         "forwardAlerts": {
             "name": "Recibir alertas de otros sistemas",
@@ -1142,20 +1083,16 @@
             "basics": "Básicos",
             "polaris": "Polaris",
             "automations": "Flujos",
-            "places": "Lugares",
             "logic": "Lógica",
             "timing": "Tiempo",
             "data": "Datos",
             "send": "Enviar",
-            "game-servers": "Hosting juegos",
             "deploy": "Apps",
             "chat": "Chat",
             "tasks": "Tareas",
             "mail": "Correo",
             "drive": "Drive",
-            "calendar": "Calendario",
             "code": "Code",
-            "crm": "CRM",
             "polar": "Polar"
         },
         "presets": {
@@ -1168,18 +1105,13 @@
             "nasBackupFailed": "Falló la copia del NAS",
             "nasBackupOverdue": "Copia del NAS atrasada",
             "automationFinished": "Terminó otra automatización",
-            "gameServerStarted": "Servidor iniciado",
-            "gameServerStopped": "Servidor detenido",
             "deploySucceeded": "Deploy completado",
             "deployFailed": "Deploy fallido",
             "taskCreated": "Tarea creada",
             "taskCompleted": "Tarea completada",
             "chatMessage": "Mensaje de chat",
-            "gameServerCrashed": "Servidor de juego se cuelga",
-            "playerJoined": "Entra un jugador",
             "mailReceived": "Correo recibido",
             "driveFileUploaded": "Archivo subido a Drive",
-            "calendarEventStarting": "Evento del calendario pronto",
             "codeMentioned": "App mencionada",
             "codeIssueOpened": "Issue abierta",
             "codeIssueLabeled": "Issue etiquetada",

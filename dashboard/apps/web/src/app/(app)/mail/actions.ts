@@ -908,6 +908,39 @@ export async function duplicateRuleAction(accountId: string, ruleId: string, nam
     }
 }
 
+/** The conditions of a filter being written, as the preview takes them. */
+const previewConditions = z
+    .object({
+        match: z.enum(["all", "any"]),
+        groups: z.array(core.mailFilterGroupSchema).min(1).max(core.MAIL_FILTER_LIMITS.groups)
+    })
+    .refine(
+        (held) =>
+            held.groups.reduce((sum, group) => sum + group.items.length, 0) <=
+            core.MAIL_FILTER_LIMITS.conditions
+    );
+
+/** Which mail already in the inbox a filter being written would catch. Read
+ *  only: nothing is moved. */
+export async function previewFilterAction(accountId: string, conditions: unknown) {
+    const userId = await actorId();
+    if (!isUuid(accountId)) return { error: await errorText("errors.checkRule") };
+    // The conditions alone: what a filter catches does not wait on its steps
+    // being finished.
+    const parsed = previewConditions.safeParse(conditions);
+    if (!parsed.success) return { error: await errorText("errors.checkRule") };
+    const definition: core.MailFilterDefinition = {
+        triggers: [{ id: "arrival", kind: "arrival" }],
+        conditions: parsed.data,
+        actions: []
+    };
+    try {
+        return { preview: await rules.previewFilter(userId, accountId, definition) };
+    } catch (caught) {
+        return failure(caught, "errors.checkRule");
+    }
+}
+
 /** Run a saved filter over the mail already in the inbox. */
 export async function runRuleOverInboxAction(accountId: string, ruleId: string) {
     const userId = await actorId();

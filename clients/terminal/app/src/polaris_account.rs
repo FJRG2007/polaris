@@ -1,20 +1,14 @@
 //! The Polaris account this terminal is signed in to: the instance's origin and
 //! the `terminal` API key that instance handed over (docs/terminal-integration.md,
 //! "Auth and sign-in"). Both live in the OS keychain through secure storage,
-//! never in settings or on disk in the clear.
+//! never in settings or on disk in the clear. Several hosts can be kept
+//! ([`crate::polaris_hosts`]); everything here acts on the active one.
 
 use ptermui::{AppContext, SingletonEntity as _};
 use ptermui_extras::secure_storage::AppContextExt as _;
 
 use crate::auth::AuthStateProvider;
-
-/// Secure-storage key of the instance's origin, e.g. `https://polaris.example.com`.
-const INSTANCE_KEY: &str = "PolarisInstanceOrigin";
-/// Secure-storage key of the terminal's API key.
-const TERMINAL_KEY: &str = "PolarisTerminalKey";
-/// Secure-storage key of what `GET /api/instance` said about the instance
-/// (id, signing key, other addresses, local CA), learned over the origin.
-const RECORD_KEY: &str = "PolarisInstanceRecord";
+use crate::polaris_hosts;
 
 /// A signed-in account: where the instance is and the key it issued.
 #[derive(Clone, PartialEq, Eq)]
@@ -36,52 +30,58 @@ impl std::fmt::Debug for PolarisAccount {
     }
 }
 
-/// The stored account, or `None` when this terminal is not signed in.
+/// The active host's account, or `None` when this terminal is not signed in
+/// to any Polaris.
 pub fn stored(ctx: &AppContext) -> Option<PolarisAccount> {
-    let storage = ctx.secure_storage();
-    let origin = storage.read_value(INSTANCE_KEY).ok()?;
-    let key = storage.read_value(TERMINAL_KEY).ok()?;
-    if origin.trim().is_empty() || key.trim().is_empty() {
-        return None;
-    }
-    let instance = storage
-        .read_value(RECORD_KEY)
-        .ok()
-        .and_then(|json| serde_json::from_str(&json).ok())
-        .and_then(|json| polaris_instance::read_instance(&json));
+    let (host, key) = polaris_hosts::active(ctx.secure_storage())?;
     Some(PolarisAccount {
-        origin: origin.trim().trim_end_matches('/').to_owned(),
-        key: key.trim().to_owned(),
-        instance,
+        origin: host.origin,
+        key,
+        instance: host
+            .instance
+            .as_ref()
+            .and_then(polaris_instance::read_instance),
     })
 }
 
-/// Saves the account after a sign-in. The key is a secret, so a platform that
-/// falls back to a file keeps that file readable by this user only.
+/// Saves the account after a sign-in, as a new host or as a new key for a host
+/// already listed, and makes it the active one. The key is a secret, so a
+/// platform that falls back to a file keeps that file readable by this user only.
 pub fn store(account: &PolarisAccount, ctx: &AppContext) -> anyhow::Result<()> {
-    let storage = ctx.secure_storage();
-    storage.write_value_with_owner_only_fallback(INSTANCE_KEY, &account.origin)?;
-    storage.write_value_with_owner_only_fallback(TERMINAL_KEY, &account.key)?;
-    match &account.instance {
-        Some(record) => storage
-            .write_value_with_owner_only_fallback(RECORD_KEY, &record.to_json().to_string())?,
-        None => {
-            let _ = storage.remove_value(RECORD_KEY);
-        }
-    }
+    polaris_hosts::add(
+        ctx.secure_storage(),
+        &account.origin,
+        &account.key,
+        account.instance.as_ref().map(|record| record.to_json()),
+    )?;
     mark_signed_in(true, ctx);
     Ok(())
 }
 
-/// Forgets the account after a sign-out.
-pub fn clear(ctx: &AppContext) {
-    mark_signed_in(false, ctx);
+/// Forgets the active host after a sign-out, and returns its account so the
+/// caller can end the key on that Polaris. Another host, if any, becomes active.
+pub fn clear(ctx: &AppContext) -> Option<PolarisAccount> {
     let storage = ctx.secure_storage();
-    for key in [TERMINAL_KEY, INSTANCE_KEY, RECORD_KEY] {
-        if let Err(error) = storage.remove_value(key) {
-            log::debug!("Could not remove {key} from secure storage: {error}");
+    let account = stored(ctx);
+    match polaris_hosts::load(storage).active {
+        Some(id) => {
+            if let Err(error) = polaris_hosts::remove(storage, &id) {
+                log::debug!("Could not remove the Polaris host: {error:#}");
+            }
+        }
+        // Signed in the old way, with a keychain that would not take the move.
+        None => {
+            for key in [
+                polaris_hosts::LEGACY_TERMINAL_KEY,
+                polaris_hosts::LEGACY_INSTANCE_KEY,
+                polaris_hosts::LEGACY_RECORD_KEY,
+            ] {
+                let _ = storage.remove_value(key);
+            }
         }
     }
+    mark_signed_in(stored(ctx).is_some(), ctx);
+    account
 }
 
 /// Tells the auth state whether this terminal holds a Polaris account, which

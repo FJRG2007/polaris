@@ -49,7 +49,12 @@ export function appStepView(type: string): AppStepView | null {
     };
 }
 
-/** What an app's own event is called, or null for a built-in or unknown name. */
+/**
+ * What an app's own event is called, or null for a built-in or unknown name:
+ * the browser's copy of its manifest first, registered in the reader's language,
+ * then the words the server sent. An app away right now still names its stored
+ * triggers while its manifest is listed.
+ */
 export function appEventLabel(name: string): string | null {
-    return events.get(name) ?? core.registeredAppEventLabel(name);
+    return core.registeredAppEventLabel(name) ?? events.get(name) ?? null;
 }

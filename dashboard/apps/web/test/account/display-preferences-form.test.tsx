@@ -63,10 +63,16 @@ describe("the preferences form", () => {
         expect(render({ allowInherit: true })).not.toContain("their device does not say");
     });
 
-    it("previews an amount in the chosen default language", () => {
-        const spanish = { ...resolveDisplayPreferences({}), language: "es-ES", currency: "EUR" } as never;
-        const english = { ...resolveDisplayPreferences({}), language: "en-US", currency: "EUR" } as never;
-        expect(render({ allowInherit: false, allowLanguage: true, mine: spanish })).toContain("1234,50");
-        expect(render({ allowInherit: false, allowLanguage: true, mine: english })).toContain("1,234.50");
+    it("previews an amount the way the chosen region writes it, whatever the language", () => {
+        const spain = { ...resolveDisplayPreferences({}), language: "en-US", region: "ES", currency: "EUR" } as never;
+        const us = { ...resolveDisplayPreferences({}), language: "es-ES", region: "US", currency: "EUR" } as never;
+        expect(render({ allowInherit: false, allowLanguage: true, mine: spain }).replace(/\s/g, " ")).toContain("12.345,67 €");
+        expect(render({ allowInherit: false, allowLanguage: true, mine: us })).toContain("€12,345.67");
+    });
+
+    it("offers the number format, automatic first", () => {
+        const html = render({ allowInherit: true });
+        expect(html).toContain("Number format");
+        expect(html).toContain("How numbers and amounts are written.");
     });
 });

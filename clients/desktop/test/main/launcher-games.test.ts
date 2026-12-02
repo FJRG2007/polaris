@@ -18,6 +18,7 @@ vi.mock("node:fs/promises", () => ({
 vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
 vi.mock("../../src/main/launcher-stores", () => ({
     storeApps: (...args: unknown[]) => storeApps(...args),
+    storeAppsReport: async (...args: unknown[]) => ({ apps: await storeApps(...args), reports: [] }),
     isPackagedAppId: () => true,
     isVettedLaunchUri: () => true,
     gameFolders: () => Promise.resolve([])
