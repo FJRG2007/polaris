@@ -223,6 +223,9 @@
         },
         "hospitality": {
             "description": "Carta, comandas y caja de bar o restaurante"
+        },
+        "remote-desktops": {
+            "description": "Abre los equipos de la oficina en el navegador"
         }
     },
     "labels": {

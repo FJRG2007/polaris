@@ -223,6 +223,9 @@
         },
         "hospitality": {
             "description": "Menu, orders and register for a bar or restaurant"
+        },
+        "remote-desktops": {
+            "description": "Open your office computers in the browser"
         }
     },
     "labels": {

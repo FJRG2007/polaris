@@ -3121,7 +3121,8 @@
             "polar": "Polar",
             "terminal": "Terminal",
             "alerts": "Alerts",
-            "hospitality": "Hospitality"
+            "hospitality": "Hospitality",
+            "remoteDesktops": "Remote desktops"
         },
         "permissions": {
             "drive": {
@@ -3245,6 +3246,10 @@
             "hospitality": {
                 "use": "Take orders and use the register",
                 "manage": "Run the menu, the floor and the reports"
+            },
+            "remote-desktops": {
+                "use": "Use the computers given to them",
+                "manage": "Add computers and choose who uses them"
             }
         }
     },

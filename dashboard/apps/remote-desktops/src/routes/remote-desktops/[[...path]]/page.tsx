@@ -1,0 +1,33 @@
+/**
+ * Remote desktops: `/remote-desktops` is My computers (every computer, with
+ * the tools to add and share them, for the app's administrators),
+ * `/remote-desktops/connect/<id>` one computer over the whole window and
+ * `/remote-desktops/activity` the connection log. The server checks who is
+ * asking and hands over the frame; the screens read their data in the browser,
+ * so the page is on screen before any request has left.
+ */
+
+import { host } from "@polaris/app-host";
+import { notFound } from "next/navigation";
+import { own } from "../../../lib/own-permission";
+import { SessionScreen } from "../../../screens/session-screen";
+import { ActivityScreen } from "../../../screens/activity-screen";
+import { ComputersScreen } from "../../../screens/computers-screen";
+
+export const dynamic = "force-dynamic";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function RemoteDesktopsPage({ params }: { params: Promise<Record<string, string | string[]>> }) {
+    const [user, raw] = await Promise.all([host.session.requirePermission(own("remote-desktops.use")), params.then((all) => all.path)]);
+    const path = raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
+    if (path.length === 0) {
+        return <ComputersScreen manager={await host.session.sessionCan(user, own("remote-desktops.manage"))} />;
+    }
+    if (path.length === 2 && path[0] === "connect" && UUID.test(path[1] ?? "")) return <SessionScreen computerId={path[1]!} />;
+    if (path.length === 1 && path[0] === "activity") {
+        if (!(await host.session.sessionCan(user, own("remote-desktops.manage")))) notFound();
+        return <ActivityScreen />;
+    }
+    notFound();
+}

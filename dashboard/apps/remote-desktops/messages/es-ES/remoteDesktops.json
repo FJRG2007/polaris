@@ -1,0 +1,112 @@
+{
+    "title": "Escritorios remotos",
+    "description": "Los equipos que puedes usar. Haz clic en uno para abrirlo.",
+    "manageDescription": "Todos los equipos de la oficina. Comparte cada uno con quien lo usa.",
+    "empty": {
+        "title": "Aún no hay equipos",
+        "body": "Cuando un administrador comparta un equipo contigo, aparecerá aquí.",
+        "manageBody": "Añade el primer equipo y compártelo con las personas que lo usan."
+    },
+    "actions": {
+        "add": "Añadir equipo",
+        "connect": "Conectar",
+        "edit": "Editar",
+        "share": "Compartir",
+        "remove": "Quitar",
+        "activity": "Registro",
+        "back": "Mis equipos",
+        "retry": "Reintentar"
+    },
+    "protocol": {
+        "rdp": "Windows (RDP)",
+        "vnc": "VNC",
+        "ssh": "Terminal SSH"
+    },
+    "card": {
+        "lastUsed": "Usado",
+        "neverUsed": "Sin usar aún",
+        "ownSignIn": "Entras tú"
+    },
+    "form": {
+        "addTitle": "Añadir un equipo",
+        "editTitle": "Editar {name}",
+        "name": "Nombre",
+        "namePlaceholder": "PC de recepción",
+        "protocol": "Conectar con",
+        "host": "Dirección",
+        "hostHint": "Su nombre o IP tal como lo alcanza Polaris, como 192.168.1.20.",
+        "port": "Puerto",
+        "domain": "Dominio",
+        "domainHint": "Déjalo vacío salvo que entre en un dominio de Windows.",
+        "username": "Usuario",
+        "password": "Contraseña",
+        "passwordKeep": "Déjala vacía para mantener la guardada.",
+        "forgetPassword": "Olvidar la contraseña guardada",
+        "signInHint": "Deja el acceso vacío y cada persona escribe el suyo al conectar.",
+        "server": "Servidor de Polaris",
+        "serverHint": "Su terminal se abre para quien puede usar ese servidor.",
+        "note": "Nota",
+        "notePlaceholder": "Segunda planta, junto a la ventana",
+        "save": "Guardar",
+        "saving": "Guardando...",
+        "cancel": "Cancelar"
+    },
+    "remove": {
+        "title": "¿Quitar {name}?",
+        "body": "Nadie podrá abrirlo desde aquí. El registro conserva su historial.",
+        "confirm": "Quitar"
+    },
+    "session": {
+        "connecting": "Conectando con {name}...",
+        "signInTitle": "Entrar en {name}",
+        "signInBody": "Escribe tu usuario y contraseña de este equipo. No se guardan.",
+        "connect": "Conectar",
+        "cancel": "Cancelar",
+        "fullscreen": "Pantalla completa",
+        "exitFullscreen": "Salir de pantalla completa",
+        "ctrlAltDel": "Ctrl+Alt+Supr",
+        "disconnect": "Desconectar",
+        "ended": "Te has desconectado de {name}.",
+        "reconnect": "Volver a conectar"
+    },
+    "failure": {
+        "unreachable": "{name} está apagado o no se alcanza. Comprueba que está encendido y en la red de la oficina.",
+        "refused": "{name} no aceptó el usuario o la contraseña.",
+        "refusedStored": "{name} no aceptó su acceso guardado. Pide a un administrador que lo actualice.",
+        "tls": "{name} responde, pero parece tener el escritorio remoto desactivado.",
+        "lost": "Se perdió la conexión con {name}.",
+        "expired": "La conexión tardó demasiado en empezar. Inténtalo de nuevo."
+    },
+    "activity": {
+        "title": "Registro de conexiones",
+        "description": "Quién abrió qué equipo, y cuándo.",
+        "when": "Cuándo",
+        "person": "Persona",
+        "computer": "Equipo",
+        "result": "Resultado",
+        "duration": "Duración",
+        "minutes": "{count} min",
+        "removed": "{name} (quitado)",
+        "empty": "Nadie se ha conectado aún.",
+        "loadMore": "Ver más",
+        "outcome": {
+            "requested": "Iniciada",
+            "connected": "Conectada",
+            "ended": "Terminada",
+            "unreachable": "Inalcanzable",
+            "failed": "Fallida"
+        }
+    },
+    "errors": {
+        "nameRequired": "Ponle un nombre.",
+        "hostRequired": "Escribe su dirección.",
+        "hostInvalid": "Escribe un nombre o IP, como 192.168.1.20.",
+        "hostLocal": "Esa dirección es el propio Polaris. Usa la del equipo.",
+        "portInvalid": "Usa un puerto entre 1 y 65535.",
+        "serverRequired": "Elige un servidor de Polaris.",
+        "notFound": "Este equipo ya no está disponible para ti.",
+        "loadFailed": "No se pudieron cargar los equipos.",
+        "checkInput": "Revisa los campos marcados.",
+        "generic": "Algo salió mal. Inténtalo de nuevo."
+    }
+}

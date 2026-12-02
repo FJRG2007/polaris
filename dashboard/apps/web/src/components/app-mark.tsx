@@ -60,6 +60,7 @@ const OWN_APPS: ReadonlySet<string> = new Set([
     "arcade",
     "status-pages",
     "hospitality",
+    "remote-desktops",
     "analytics",
     "telemetry",
     "translate",

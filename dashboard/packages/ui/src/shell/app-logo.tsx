@@ -266,6 +266,19 @@ const LOGOS: Readonly<Record<string, LogoDefinition>> = {
             </>
         )
     },
+    // A monitor on its stand, a desktop window open on it.
+    "remote-desktops": {
+        palette: ["#93C5FD", "#2563EB", "#1E3A8A"],
+        draw: ({ base, face }) => (
+            <>
+                <rect x="3" y="5" width="26" height="17" rx="3" fill={base} />
+                <rect x="7" y="9" width="13" height="9" rx="1.5" fill={WHITE} opacity="0.9" />
+                <path d="M7 11.2h13" stroke={face} strokeWidth="1.6" />
+                <path d="M13 22h6l1.2 4.2h-8.4z" fill={face} />
+                <rect x="9" y="25.6" width="14" height="2.4" rx="1.2" fill={face} />
+            </>
+        )
+    },
     // A status page: a header and a row of uptime bars.
     "status-pages": {
         palette: ["#6EE7B7", "#10B981", "#047857"],
