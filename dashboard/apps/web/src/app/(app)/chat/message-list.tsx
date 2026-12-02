@@ -56,7 +56,9 @@ import { foldsOnReceive } from "@/lib/chat/space-moderation-rules";
 import { NicknameDialog } from "./nickname-dialog";
 import { useAppUrl } from "@/components/app-url";
 import { useOpenDirect } from "./use-open-direct";
-import { MemberMenu, type MenuPerson } from "./member-menu";
+import { MemberMenu, type MemberMenuPeople, type MenuPerson } from "./member-menu";
+import type { MemberRoom } from "./member-actions";
+import { previewUrl, wantsPreview } from "@/lib/chat/picture-preview";
 import {
     createContext,
     memo,
@@ -345,6 +347,45 @@ function useSame<Value>(value: Value): Value {
     return kept.current;
 }
 
+/**
+ * The conversations as a line of this list reads them - what a name's menu and
+ * the cards under a message need, and nothing that moves when a message lands.
+ *
+ * Kept by identity while those fields hold, so the memoized lines see the same
+ * object across every change to the rail that is not about them: a new message
+ * anywhere, a read, a count. Each line used to read the whole chat state for
+ * itself, and every one of those redrew every name of the open conversation
+ * (BUG-0235). Pure.
+ */
+export function stableRooms(
+    channels: readonly MemberRoom[],
+    previous: ReadonlyMap<string, MemberRoom>
+): ReadonlyMap<string, MemberRoom> {
+    const next = new Map<string, MemberRoom>();
+    for (const channel of channels) {
+        const held = previous.get(channel.id);
+        const same =
+            held !== undefined &&
+            held.kind === channel.kind &&
+            held.spaceId === channel.spaceId &&
+            held.ownerId === channel.ownerId &&
+            held.mayModerate === channel.mayModerate;
+        next.set(
+            channel.id,
+            same
+                ? held
+                : {
+                      id: channel.id,
+                      kind: channel.kind,
+                      spaceId: channel.spaceId,
+                      ownerId: channel.ownerId,
+                      mayModerate: channel.mayModerate
+                  }
+        );
+    }
+    return next;
+}
+
 function sameList(left: readonly string[], right: readonly string[]): boolean {
     return left.length === right.length && left.every((entry, index) => entry === right[index]);
 }
@@ -463,7 +504,18 @@ export function MessageList({
         () => new Map((outgoing ?? []).map((one) => [outgoingRowId(one.id), one])),
         [outgoing]
     );
-    const { refresh, channels } = useChat();
+    const { refresh, channels, spaces, blocked, friends } = useChat();
+    /** What a name's menu reads, handed to each line rather than read by it -
+     *  see `stableRooms`. */
+    const people = useMemo<MemberMenuPeople>(
+        () => ({ spaces, blocked, friends, refresh }),
+        [spaces, blocked, friends, refresh]
+    );
+    const roomCache = useRef<ReadonlyMap<string, MemberRoom>>(new Map());
+    const rooms = useMemo(() => {
+        roomCache.current = stableRooms(channels, roomCache.current);
+        return roomCache.current;
+    }, [channels]);
     /** The direct messages among the conversations, read here once rather than
      *  by every row: a row reading the whole rail redrew whenever any
      *  conversation anywhere had something new. */
@@ -649,6 +701,8 @@ export function MessageList({
                                 continued={continued}
                                 mine={message.authorId === viewerId}
                                 inDirect={directIds.has(message.channelId)}
+                                room={rooms.get(message.channelId) ?? null}
+                                people={people}
                                 viewerId={viewerId}
                                 onMention={onMention}
                                 onNickname={setNaming}
@@ -914,6 +968,8 @@ const Message = memo(function Message({
     continued,
     mine,
     inDirect,
+    room,
+    people,
     canPost,
     canModerate,
     onOpenThread,
@@ -955,6 +1011,10 @@ const Message = memo(function Message({
     /** In a direct message, where "opened" on a view-once file can only mean
      *  the one other person. */
     inDirect: boolean;
+    /** The conversation this line is in, as a name's menu and the cards under
+     *  it read it; null when the rail does not hold it. */
+    room: MemberRoom | null;
+    people: MemberMenuPeople;
     canPost: boolean;
     canModerate: boolean;
     onOpenThread?: (message: ChatMessageView) => void;
@@ -1283,7 +1343,8 @@ const Message = memo(function Message({
                             // which is what a face has always done here.
                             <Writer
                                 person={{ userId: message.authorId, name: author }}
-                                channelId={message.channelId}
+                                room={room}
+                                people={people}
                                 viewerId={viewerId}
                                 onMention={onMention}
                                 onNickname={onNickname}
@@ -1357,7 +1418,8 @@ const Message = memo(function Message({
                                 {press && message.authorId ? (
                                     <Writer
                                         person={{ userId: message.authorId, name: author }}
-                                        channelId={message.channelId}
+                                        room={room}
+                                        people={people}
                                         viewerId={viewerId}
                                         onMention={onMention}
                                         onNickname={onNickname}
@@ -1382,7 +1444,8 @@ const Message = memo(function Message({
                                 ) : writer ? (
                                     <Writer
                                         person={{ userId: writer, name: author }}
-                                        channelId={message.channelId}
+                                        room={room}
+                                        people={people}
                                         viewerId={viewerId}
                                         onMention={onMention}
                                         onNickname={onNickname}
@@ -1512,6 +1575,7 @@ const Message = memo(function Message({
                                 </Spoiler>
                                 <ReferenceCards
                                     message={message}
+                                    room={room}
                                     inRoom={inVoice}
                                     onJumpTo={onJumpTo}
                                 />
@@ -1605,7 +1669,7 @@ const Message = memo(function Message({
                                             ) : file.inline ? (
                                                 <HeldPictureIf held={message.autoLoad === false && !local} file={file}>
                                                 <KeepableImage
-                                                    href={attachmentImageUrl(file)}
+                                                    href={wantsPreview(file) ? previewUrl(file.id) : attachmentImageUrl(file)}
                                                     shape={file}
                                                     alt={file.name}
                                                     source={`attachment:${file.id}`}
@@ -2210,6 +2274,12 @@ function KeepableImage({
                     src={shown}
                     alt={alt}
                     decoding="async"
+                    // Fetched as it nears the screen, never all at once on
+                    // opening a conversation. Only when its box is already
+                    // drawn at its final size: a picture with no measured size
+                    // that grew as it arrived would move the lines under it
+                    // while somebody reads them.
+                    loading={fitted ? "lazy" : undefined}
                     // A picture the browser already had is complete before
                     // `onLoad` could be listened for.
                     ref={(node) => {
@@ -2281,7 +2351,8 @@ function KeepableImage({
  */
 function Writer({
     person,
-    channelId,
+    room,
+    people,
     viewerId,
     onMention,
     onNickname,
@@ -2290,24 +2361,24 @@ function Writer({
 }: {
     person: MenuPerson;
     /** The conversation the name was read in. The room decides the menu. */
-    channelId: string;
+    room: MemberRoom | null;
+    people: MemberMenuPeople;
     viewerId: string;
     onMention?: (text: string) => void;
     onNickname: (person: MenuPerson) => void;
     onError: (message: string) => void;
     children: React.ReactNode;
 }) {
-    const { channels, refresh } = useChat();
-    const channel = channels.find((entry) => entry.id === channelId);
-    if (person.userId === viewerId || !channel) return <>{children}</>;
+    if (person.userId === viewerId || !room) return <>{children}</>;
     return (
         <MemberMenu
             member={person}
-            channel={channel}
+            channel={room}
+            people={people}
             viewerId={viewerId}
             onMention={onMention}
             onNickname={onNickname}
-            onChanged={refresh}
+            onChanged={people.refresh}
             onError={onError}
         >
             {children}
@@ -2374,10 +2445,12 @@ const MOST_CARDS = 2;
  */
 function ReferenceCards({
     message,
+    room,
     inRoom,
     onJumpTo
 }: {
     message: ChatMessageView;
+    room: MemberRoom | null;
     /** Who is sitting in each voice room right now, gathered once for the whole
      *  conversation by the list above. */
     inRoom: ReadonlyMap<string, readonly VoicePresence[]>;
@@ -2386,9 +2459,6 @@ function ReferenceCards({
     onJumpTo?: (messageId: string) => void;
 }) {
     const cards = message.references.filter(hasCard).slice(0, MOST_CARDS);
-    // Called before the early return, which is where a hook has to be.
-    const { channels } = useChat();
-    const room = channels.find((channel) => channel.id === message.channelId);
     const here = room ? { channelId: room.id, spaceId: room.spaceId } : null;
     if (cards.length === 0) return null;
 
