@@ -72,7 +72,8 @@ describe("the screens fetched while the browser is idle (BUG-0203)", () => {
         const page = readFileSync(join(DASHBOARD, "apps/hospitality/src/routes/hospitality/[[...path]]/page.tsx"), "utf8");
         const drawn = [...page.matchAll(/from "\.\.\/\.\.\/\.\.\/(screens\/[a-z-]+)"/g)]
             .map((match) => match[1] ?? "")
-            .filter((id) => id in manifest.client && id !== "screens/view-menu" && id !== "screens/connection");
+            // The frame's own parts - the View menu, the connection banner, the venue picker in the app bar - are drawn with the page, never fetched idle.
+            .filter((id) => id in manifest.client && id !== "screens/view-menu" && id !== "screens/connection" && id !== "screens/venue-picker");
         expect(drawn.length).toBeGreaterThanOrEqual(15);
         expect([...(manifest.prefetch ?? [])].sort()).toEqual(drawn.sort());
     });

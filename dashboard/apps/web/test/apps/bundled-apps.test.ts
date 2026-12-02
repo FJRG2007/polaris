@@ -16,7 +16,7 @@ import { APP_REPLACES } from "@/lib/apps/replaces";
 import { HOST_API } from "@polaris/app-host/version";
 import { appScreenshots } from "@/lib/apps/app-screenshots";
 import { readAppCatalog } from "@/lib/apps/runtime-catalog-schema";
-import { APP_RAIL_SWITCHERS, APP_SECTIONS, POLARIS_APPS } from "@/lib/apps";
+import { APP_SECTIONS, POLARIS_APPS } from "@/lib/apps";
 import { ADDED_ON, FEATURED, STORE_RANK } from "@/lib/apps/marketplace-store";
 import { APP_ICONS, BUNDLED_APPS, placeNavEntries } from "@/lib/apps/bundled-apps";
 
@@ -96,13 +96,6 @@ describe("drawn from them", () => {
             ["Devices", "/hospitality/devices", "Administration", "hospitality.manage"],
             ["Settings", "/hospitality/settings", "Administration", "hospitality.manage"]
         ]);
-        expect(APP_RAIL_SWITCHERS.hospitality).toEqual({
-            source: "/api/hospitality/venue-switcher",
-            param: "venue",
-            label: "Venue",
-            createLabel: "New venue",
-            searchLabel: "Search venues"
-        });
     });
 
     it("files Game servers under the switcher id saved rails already use", () => {

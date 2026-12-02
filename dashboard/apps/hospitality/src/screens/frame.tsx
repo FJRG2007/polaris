@@ -59,12 +59,15 @@ export const STRIP_ROW = "flex min-w-0 shrink-0 items-center border-b pe-3";
  * the screen's name, hint and View button on one fixed line, the screen under
  * them in its WorkArea. The screens themselves are listed by Polaris' own rail
  * and phone drawer (`sections.ts`), as every app's are: the page carries no
- * second list of them (BUG-0190).
+ * second list of them (BUG-0190). The venue is picked in the app bar
+ * (`venue-picker.tsx`, passed as `picker`), which falls back to a row above the
+ * title where the bar has no room.
  */
-export function TabFrame(props: { title: string; tab: string; hint?: string; venueKey?: string; children: ReactNode }) {
+export function TabFrame(props: { title: string; tab: string; hint?: string; venueKey?: string; picker?: ReactNode; children: ReactNode }) {
     return (
         // Where the screens find this account's remembered venue (`venue-choice`); a linked device's page has none.
         <div className={`${PAGE_BLEED} flex flex-col ${TOUCH_PAGE}`} {...(props.venueKey ? { [VENUE_KEY_ATTRIBUTE]: props.venueKey } : {})}>
+            {props.picker}
             <div data-hospitality-title-row className={`${STRIP_ROW} min-h-10 ${TOUCH_ROW}`}>
                 <h1 className="min-w-0 truncate ps-3 text-sm font-semibold" title={props.title}>
                     {props.title}

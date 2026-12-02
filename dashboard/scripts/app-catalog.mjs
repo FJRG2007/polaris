@@ -116,7 +116,7 @@ export function catalogEntry(pkg, bundle, hostApi, published) {
 
 /** The shell fields an app declares, as both the catalogue and the image carry them. */
 function shellFields(about) {
-    const fields = ["icon", "opensAt", "railSwitcher", "store"];
+    const fields = ["icon", "opensAt", "store"];
     return Object.fromEntries(fields.filter((field) => about[field] !== undefined).map((field) => [field, about[field]]));
 }
 
