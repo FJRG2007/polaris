@@ -10,9 +10,20 @@ import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CallState, PeerState } from "@/app/(app)/chat/call-state";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { AnnotateButton, AnnotateProvider, AnnotateStrip } from "@/app/(app)/chat/call-annotate";
+import {
+    AnnotateButton,
+    AnnotateLayer,
+    AnnotateProvider,
+    AnnotateStrip
+} from "@/app/(app)/chat/call-annotate";
 
-afterEach(cleanup);
+const desktop = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
+vi.mock("@/lib/desktop-bridge", () => ({ desktopBridge: () => desktop.current }));
+
+afterEach(() => {
+    cleanup();
+    desktop.current = null;
+});
 
 function fakeCall(overrides: Partial<CallState>) {
     let heard: ((from: string, raw: unknown) => void) | null = null;
@@ -82,5 +93,153 @@ describe("drawing on a share", () => {
         render(wrap(call, <AnnotateStrip />));
         hear("viewer", { kind: "draw-ask" });
         expect(screen.queryByText(/wants to draw/)).toBeNull();
+    });
+
+    it("turns drawing off for the share: asking is declined without a prompt", () => {
+        const { call, hear } = fakeCall({ sharing: true });
+        render(wrap(call, <AnnotateStrip />));
+        hear("viewer", { kind: "draw-ask" });
+        fireEvent.click(screen.getByRole("button", { name: "Turn off drawing" }));
+        expect(call.sendAnnotate).toHaveBeenLastCalledWith(["viewer"], {
+            kind: "draw-answer",
+            allowed: false
+        });
+        expect(screen.getByText("Drawing on your screen is off for this share.")).toBeTruthy();
+        hear("viewer", { kind: "draw-ask" });
+        expect(screen.queryByText(/wants to draw/)).toBeNull();
+        expect(call.sendAnnotate).toHaveBeenLastCalledWith(["viewer"], {
+            kind: "draw-answer",
+            allowed: false
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+        hear("viewer", { kind: "draw-ask" });
+        expect(screen.getByText(/Ana wants to draw on your screen/)).toBeTruthy();
+    });
+
+    it("hands the sharer's desktop app each stroke with who drew it", () => {
+        const markOnShare = vi.fn(() => Promise.resolve(true));
+        const drawOnShare = vi.fn(() => Promise.resolve(true));
+        desktop.current = { markOnShare, drawOnShare };
+        const { call, hear } = fakeCall({ sharing: true });
+        render(wrap(call, <AnnotateStrip />));
+        hear("viewer", { kind: "draw-ask" });
+        fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+        hear("viewer", stroke);
+        expect(markOnShare).toHaveBeenCalledWith({
+            key: "viewer/abc",
+            color: "#3b82f6",
+            points: [[0.5, 0.5]],
+            end: false,
+            name: "Ana"
+        });
+        expect(drawOnShare).not.toHaveBeenCalled();
+    });
+
+    it("gives an app older than names the stroke alone", () => {
+        const drawOnShare = vi.fn(() => Promise.resolve(true));
+        desktop.current = { drawOnShare };
+        const { call, hear } = fakeCall({ sharing: true });
+        render(wrap(call, <AnnotateStrip />));
+        hear("viewer", { kind: "draw-ask" });
+        fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+        hear("viewer", stroke);
+        expect(drawOnShare).toHaveBeenCalledWith({
+            key: "viewer/abc",
+            color: "#3b82f6",
+            points: [[0.5, 0.5]],
+            end: false
+        });
+    });
+});
+
+const stroke = {
+    kind: "stroke",
+    on: "me",
+    id: "abc",
+    color: 3,
+    points: [[0.5, 0.5]],
+    end: false
+};
+
+describe("the strokes over a share on a viewer's screen", () => {
+    it("paints a believed stroke in its pen, with the drawer's name beside it", () => {
+        const calls: string[] = [];
+        const context = new Proxy(
+            {},
+            {
+                get: (_target, key) =>
+                    key === "measureText"
+                        ? () => ({ width: 20 })
+                        : (...args: unknown[]) => calls.push(`${String(key)}(${args.join(",")})`),
+                set: (_target, key, value) => {
+                    calls.push(`${String(key)}=${String(value)}`);
+                    return true;
+                }
+            }
+        );
+        const frames: FrameRequestCallback[] = [];
+        vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+            frames.push(callback);
+            return frames.length;
+        });
+        vi.stubGlobal("cancelAnimationFrame", () => undefined);
+        vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+            context as unknown as CanvasRenderingContext2D
+        );
+        vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(400);
+        vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
+        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+            left: 0,
+            top: 0,
+            width: 400,
+            height: 200
+        } as DOMRect);
+        const states = new Map<string, PeerState>([
+            ["presenter", { annotators: ["viewer"] } as unknown as PeerState]
+        ]);
+        const { call, hear } = fakeCall({ states });
+        render(wrap(call, <AnnotateLayer owner="presenter" aspect={null} />));
+        hear("viewer", { ...stroke, on: "presenter", points: [[0.25, 0.5]] });
+        act(() => frames.splice(0).forEach((frame) => frame(0)));
+        expect(calls).toContain("strokeStyle=#3b82f6");
+        expect(calls).toContain("moveTo(100,100)");
+        expect(calls.some((entry) => entry.startsWith("fillText(Ana,"))).toBe(true);
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    it("paints nothing from a seat the sharer did not let draw", () => {
+        const fillText = vi.fn();
+        const frames: FrameRequestCallback[] = [];
+        vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+            frames.push(callback);
+            return frames.length;
+        });
+        vi.stubGlobal("cancelAnimationFrame", () => undefined);
+        const context = new Proxy(
+            {},
+            {
+                get: (_t, key) => (key === "fillText" ? fillText : () => ({ width: 1 })),
+                set: () => true
+            }
+        );
+        vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+            context as unknown as CanvasRenderingContext2D
+        );
+        vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(400);
+        vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
+        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+            left: 0,
+            top: 0,
+            width: 400,
+            height: 200
+        } as DOMRect);
+        const { call, hear } = fakeCall({});
+        render(wrap(call, <AnnotateLayer owner="presenter" aspect={null} />));
+        hear("viewer", { ...stroke, on: "presenter" });
+        act(() => frames.splice(0).forEach((frame) => frame(0)));
+        expect(fillText).not.toHaveBeenCalled();
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
     });
 });

@@ -12,9 +12,10 @@ import { useEffect, useState } from "react";
 import { unwrap, useHospitalityT } from "./i18n";
 import { hostUi } from "@polaris/app-host/client";
 import { receiptLinkAction } from "../actions/till";
-import { Button, CopyIcon, Dialog, DialogContent, DialogHeader, DialogTitle, Skeleton, useCopied } from "@polaris/ui";
+import { CopyValue } from "./copy-value";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Skeleton } from "@polaris/ui";
 
-export function ReceiptQrButton(props: { orderId: string; ticketNo: string | null; disabled?: boolean; size?: "icon" | "lg" }) {
+export function ReceiptQrButton(props: { orderId: string; ticketNo: string | null; disabled?: boolean; size?: "icon" | "md" }) {
     const t = useHospitalityT();
     const [open, setOpen] = useState(false);
     const label = t("receipt.qr");
@@ -25,11 +26,11 @@ export function ReceiptQrButton(props: { orderId: string; ticketNo: string | nul
                 variant="outline"
                 size={props.size ?? "icon"}
                 disabled={props.disabled}
-                aria-label={props.size === "lg" ? undefined : label}
+                aria-label={props.size === "md" ? undefined : label}
                 title={label}
                 onClick={() => setOpen(true)}
             >
-                <QrCode aria-hidden /> {props.size === "lg" ? label : null}
+                <QrCode aria-hidden /> {props.size === "md" ? label : null}
             </Button>
             {open ? <ReceiptQrDialog orderId={props.orderId} ticketNo={props.ticketNo} onClose={() => setOpen(false)} /> : null}
         </>
@@ -39,7 +40,6 @@ export function ReceiptQrButton(props: { orderId: string; ticketNo: string | nul
 function ReceiptQrDialog(props: { orderId: string; ticketNo: string | null; onClose: () => void }) {
     const t = useHospitalityT();
     const QRCodeSVG = hostUi.qrCode?.QRCodeSVG;
-    const { copied, copy } = useCopied();
     const [link, setLink] = useState<string | null>(null);
     const [failure, setFailure] = useState<string | null>(null);
     useEffect(() => {
@@ -69,9 +69,12 @@ function ReceiptQrDialog(props: { orderId: string; ticketNo: string | null; onCl
                     ) : (
                         <Skeleton className="size-[248px]" />
                     )}
-                    <Button className={TOUCH} variant="outline" disabled={!link} onClick={() => link && void copy(link)}>
-                        <CopyIcon copied={copied} /> {copied ? t("receipt.copied") : t("receipt.copy")}
-                    </Button>
+                    {link ? (
+                        <div className="flex w-full min-w-0 items-center gap-1">
+                            <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={link}>{link}</p>
+                            <CopyValue value={link} label={link} />
+                        </div>
+                    ) : null}
                 </div>
             </DialogContent>
         </Dialog>

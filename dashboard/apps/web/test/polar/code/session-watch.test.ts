@@ -1,6 +1,6 @@
 /**
  * A Code session followed live from two tabs holds one connection between
- * them (BUG-0140). Over HTTP/1.1 a browser keeps six connections to one
+ * them (BUG-0250). Over HTTP/1.1 a browser keeps six connections to one
  * address; a page already holds four shared streams, so a second tab's own
  * stream on the same session left no connection for any request and its
  * message never reached the session.

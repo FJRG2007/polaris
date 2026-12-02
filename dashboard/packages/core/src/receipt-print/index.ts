@@ -7,3 +7,6 @@ export * from "./codepage.js";
 export * from "./document.js";
 export * from "./ticket.js";
 export * from "./ticket-layout.js";
+export * from "./star.js";
+export * from "./page.js";
+export * from "./encode.js";

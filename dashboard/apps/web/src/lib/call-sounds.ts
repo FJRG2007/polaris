@@ -100,6 +100,10 @@ export type CallSound =
     | "unmute"
     | "deafen"
     | "undeafen"
+    | "pttOn"
+    | "pttOff"
+    | "viewerJoin"
+    | "viewerLeave"
     | "ring"
     | "ringBack";
 
@@ -222,6 +226,25 @@ export const SOUNDS: Record<CallSound, readonly Note[]> = {
         { from: 392.0, at: 0.07, seconds: 0.12, gain: 0.04, wave: "square" }
     ],
     /**
+     * Push to talk opened the microphone, or let it go.
+     *
+     * One note each, and the quietest thing a call makes: it answers a key that
+     * is pressed every few seconds, so anything longer than a tick is a sound
+     * somebody learns to hate by the end of the first meeting. One note is also
+     * what keeps it apart from every two-note event above.
+     */
+    pttOn: [{ from: 1174.66, at: 0, seconds: 0.035, gain: 0.05 }],
+    pttOff: [{ from: 880.0, at: 0, seconds: 0.035, gain: 0.05 }],
+    /**
+     * Somebody started watching your screen, or stopped. Played only to the
+     * person sharing, as Discord does, and quieter than a screen going up: it
+     * says who is looking, not that anything changed in the call. One note on
+     * the share's own triangle wave, sliding up or down: one note keeps it apart
+     * from the two- and three-note events, and the wave from push to talk.
+     */
+    viewerJoin: [{ from: 783.99, to: 1046.5, at: 0, seconds: 0.12, gain: 0.06, wave: "triangle" }],
+    viewerLeave: [{ from: 1046.5, to: 783.99, at: 0, seconds: 0.12, gain: 0.06, wave: "triangle" }],
+    /**
      * You hung up, or the call ended under you.
      *
      * Three notes falling away rather than two, and the last one held: the same
@@ -306,7 +329,11 @@ export const RECAST: readonly CallSound[] = [
     "mute",
     "unmute",
     "deafen",
-    "undeafen"
+    "undeafen",
+    "pttOn",
+    "pttOff",
+    "viewerJoin",
+    "viewerLeave"
 ];
 
 /** What a season does to an ordinary sound: a pitch it moves to, and a touch. */
@@ -513,10 +540,15 @@ function schedule(
 /** Play one sound, once - the season's version where one is in force, or the
  *  named season's for a preview. Does nothing at all where audio is not
  *  available. */
-export function playCallSound(name: CallSound, season: Season | null = soundSeason()): void {
-    // The account's volume, applied to every tone here. Zero is silence rather
-    // than a scheduled tone: a gain ramp to zero throws.
-    const level = soundGain();
+export function playCallSound(
+    name: CallSound,
+    season: Season | null = soundSeason(),
+    scale: number = 1
+): void {
+    // The account's volume, applied to every tone here, times the call's own
+    // output volume for a sound played in a call (`call-cues`). Zero is
+    // silence rather than a scheduled tone: a gain ramp to zero throws.
+    const level = soundGain() * scale;
     if (level <= 0) return;
     const ctx = audio();
     if (!ctx) return;

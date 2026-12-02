@@ -10,6 +10,24 @@
         "assets": {
             "library": "assets/library"
         },
+        "prefetch": [
+            "src/screens/calling-screen.tsx",
+            "src/screens/clock-screen.tsx",
+            "src/screens/customer-display.tsx",
+            "src/screens/customers-screen.tsx",
+            "src/screens/delivery-screen.tsx",
+            "src/screens/devices-screen.tsx",
+            "src/screens/expo-screen.tsx",
+            "src/screens/kitchen-screen.tsx",
+            "src/screens/menu-screen.tsx",
+            "src/screens/new-venue.tsx",
+            "src/screens/reports-screen.tsx",
+            "src/screens/reservations-screen.tsx",
+            "src/screens/service-screen.tsx",
+            "src/screens/settings-screen.tsx",
+            "src/screens/stock-screen.tsx",
+            "src/screens/till-screen.tsx"
+        ],
         "catalog": {
             "minPolaris": "0.4.5",
             "name": {
@@ -27,7 +45,15 @@
             "category": "Productivity",
             "nav": {
                 "category": "work",
-                "permission": "hospitality.use"
+                "permission": "hospitality.use",
+                "after": "crm",
+                "notificationGroups": [
+                    "hospitality"
+                ],
+                "description": {
+                    "en-US": "Menu, orders and register for a bar or restaurant",
+                    "es-ES": "Carta, comandas y caja de bar o restaurante"
+                }
             },
             "permissions": [
                 "hospitality.use",
@@ -37,13 +63,23 @@
                 {
                     "key": "hospitality.use",
                     "label": {
-                        "en-US": "Take orders and use the till"
+                        "en-US": "Take orders and use the till",
+                        "es-ES": "Tomar comandas y usar la caja"
+                    },
+                    "hint": {
+                        "en-US": "Read the menu, take orders and payments, and use the till.",
+                        "es-ES": "Ver la carta, tomar comandas y cobros, y usar la caja."
                     }
                 },
                 {
                     "key": "hospitality.manage",
                     "label": {
-                        "en-US": "Run the menu, the floor and the reports"
+                        "en-US": "Run the menu, the floor and the reports",
+                        "es-ES": "Llevar la carta, la sala y los informes"
+                    },
+                    "hint": {
+                        "en-US": "Change the menu, prices, venues and floor plans, and read the reports.",
+                        "es-ES": "Cambiar la carta, los precios, los locales y los planos de sala, y ver los informes."
                     },
                     "implies": [
                         "hospitality.use"
@@ -152,6 +188,23 @@
                     },
                     "level": "info",
                     "target": "/hospitality/reports",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "hospitality.stock-low",
+                    "label": {
+                        "en-US": "Stock running low",
+                        "es-ES": "Queda poco stock"
+                    },
+                    "description": {
+                        "en-US": "An item reached its low-stock level at a venue: once each time, not on every sale.",
+                        "es-ES": "Un artículo llegó a su mínimo en un local: una vez cada vez, no en cada venta."
+                    },
+                    "level": "warning",
+                    "target": "/hospitality/stock",
                     "defaults": {
                         "inapp": true,
                         "email": false
@@ -567,7 +620,9 @@
                         "en-US": "Service",
                         "es-ES": "Servicio"
                     },
-                    "path": "/x/hospitality",
+                    "path": "/hospitality",
+                    "icon": "ConciergeBell",
+                    "group": "Floor",
                     "keywords": [
                         {
                             "en-US": "tables",
@@ -576,6 +631,86 @@
                         {
                             "en-US": "orders",
                             "es-ES": "comandas"
+                        },
+                        {
+                            "en-US": "floor"
+                        },
+                        {
+                            "en-US": "waiter"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Pickup",
+                        "es-ES": "Recogida"
+                    },
+                    "path": "/hospitality/calling",
+                    "icon": "Megaphone",
+                    "group": "Floor",
+                    "keywords": [
+                        {
+                            "en-US": "takeaway"
+                        },
+                        {
+                            "en-US": "calling"
+                        },
+                        {
+                            "en-US": "order numbers"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Delivery",
+                        "es-ES": "Reparto"
+                    },
+                    "path": "/hospitality/delivery",
+                    "icon": "Bike",
+                    "group": "Floor",
+                    "keywords": [
+                        {
+                            "en-US": "riders"
+                        },
+                        {
+                            "en-US": "dispatch"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Bookings",
+                        "es-ES": "Reservas"
+                    },
+                    "path": "/hospitality/reservations",
+                    "icon": "CalendarClock",
+                    "group": "Floor",
+                    "keywords": [
+                        {
+                            "en-US": "reservations"
+                        },
+                        {
+                            "en-US": "waitlist"
+                        },
+                        {
+                            "en-US": "host stand"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Customer screen",
+                        "es-ES": "Pantalla cliente"
+                    },
+                    "path": "/hospitality/display",
+                    "icon": "Monitor",
+                    "group": "Floor",
+                    "keywords": [
+                        {
+                            "en-US": "customer display"
+                        },
+                        {
+                            "en-US": "bill"
                         }
                     ]
                 },
@@ -584,7 +719,9 @@
                         "en-US": "Kitchen",
                         "es-ES": "Cocina"
                     },
-                    "path": "/x/hospitality/kitchen",
+                    "path": "/hospitality/kitchen",
+                    "icon": "ChefHat",
+                    "group": "Kitchen",
                     "keywords": [
                         {
                             "en-US": "tickets",
@@ -593,33 +730,102 @@
                         {
                             "en-US": "kds",
                             "es-ES": "kds"
+                        },
+                        {
+                            "en-US": "kitchen display"
                         }
                     ]
                 },
                 {
                     "label": {
-                        "en-US": "Till",
+                        "en-US": "Pass",
+                        "es-ES": "Pase"
+                    },
+                    "path": "/hospitality/pass",
+                    "icon": "HandPlatter",
+                    "group": "Kitchen",
+                    "keywords": [
+                        {
+                            "en-US": "expo"
+                        },
+                        {
+                            "en-US": "ready dishes"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Register",
                         "es-ES": "Caja"
                     },
-                    "path": "/x/hospitality/till",
+                    "path": "/hospitality/till",
+                    "icon": "CreditCard",
+                    "group": "Sales",
+                    "permission": "hospitality.manage",
                     "keywords": [
+                        {
+                            "en-US": "till"
+                        },
+                        {
+                            "en-US": "payments",
+                            "es-ES": "cobros"
+                        },
                         {
                             "en-US": "z report",
                             "es-ES": "cierre z"
                         },
                         {
-                            "en-US": "payments",
-                            "es-ES": "cobros"
+                            "en-US": "close the day"
                         }
-                    ],
-                    "permission": "hospitality.manage"
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Reports",
+                        "es-ES": "Informes"
+                    },
+                    "path": "/hospitality/reports",
+                    "icon": "ChartColumn",
+                    "group": "Sales",
+                    "permission": "hospitality.manage",
+                    "keywords": [
+                        {
+                            "en-US": "sales"
+                        },
+                        {
+                            "en-US": "revenue"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Customers",
+                        "es-ES": "Clientes"
+                    },
+                    "path": "/hospitality/customers",
+                    "icon": "Users",
+                    "group": "Sales",
+                    "permission": "hospitality.manage",
+                    "keywords": [
+                        {
+                            "en-US": "regulars"
+                        },
+                        {
+                            "en-US": "loyalty"
+                        },
+                        {
+                            "en-US": "points"
+                        }
+                    ]
                 },
                 {
                     "label": {
                         "en-US": "Menu",
                         "es-ES": "Carta"
                     },
-                    "path": "/x/hospitality/menu",
+                    "path": "/hospitality/menu",
+                    "icon": "BookOpen",
+                    "group": "Management",
                     "keywords": [
                         {
                             "en-US": "products",
@@ -628,6 +834,111 @@
                         {
                             "en-US": "prices",
                             "es-ES": "precios"
+                        },
+                        {
+                            "en-US": "allergens"
+                        },
+                        {
+                            "en-US": "rooms"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Stock",
+                        "es-ES": "Stock"
+                    },
+                    "path": "/hospitality/stock",
+                    "icon": "Boxes",
+                    "group": "Management",
+                    "permission": "hospitality.manage",
+                    "keywords": [
+                        {
+                            "en-US": "inventory"
+                        },
+                        {
+                            "en-US": "recipes"
+                        },
+                        {
+                            "en-US": "counts"
+                        },
+                        {
+                            "en-US": "purchasing"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Clock",
+                        "es-ES": "Fichar"
+                    },
+                    "path": "/hospitality/clock",
+                    "icon": "Clock",
+                    "group": "Management",
+                    "keywords": [
+                        {
+                            "en-US": "time clock"
+                        },
+                        {
+                            "en-US": "clock in"
+                        },
+                        {
+                            "en-US": "shifts"
+                        },
+                        {
+                            "en-US": "breaks"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Devices",
+                        "es-ES": "Dispositivos"
+                    },
+                    "path": "/hospitality/devices",
+                    "icon": "TabletSmartphone",
+                    "group": "Administration",
+                    "permission": "hospitality.manage",
+                    "keywords": [
+                        {
+                            "en-US": "link a device"
+                        },
+                        {
+                            "en-US": "tablets"
+                        },
+                        {
+                            "en-US": "screens"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Settings",
+                        "es-ES": "Ajustes"
+                    },
+                    "path": "/hospitality/settings",
+                    "icon": "SlidersHorizontal",
+                    "group": "Administration",
+                    "permission": "hospitality.manage",
+                    "keywords": [
+                        {
+                            "en-US": "venue"
+                        },
+                        {
+                            "en-US": "name"
+                        },
+                        {
+                            "en-US": "taxes"
+                        },
+                        {
+                            "en-US": "ticket"
+                        },
+                        {
+                            "en-US": "footer"
+                        },
+                        {
+                            "en-US": "payments",
+                            "es-ES": "cobros"
                         }
                     ]
                 }
@@ -644,6 +955,66 @@
                         "es-ES": "mesa"
                     },
                     "permission": "hospitality.use"
+                }
+            ],
+            "icon": "UtensilsCrossed",
+            "opensAt": "/hospitality",
+            "store": {
+                "released": "2026-11-28",
+                "rank": 8
+            }
+        },
+        "integrations": {
+            "opens": [
+                {
+                    "route": "/hospitality",
+                    "label": {
+                        "en-US": "Open register",
+                        "es-ES": "Ver caja"
+                    }
+                },
+                {
+                    "route": "/x/hospitality",
+                    "label": {
+                        "en-US": "Open register",
+                        "es-ES": "Ver caja"
+                    }
+                }
+            ],
+            "screenKinds": [
+                {
+                    "route": "/hospitality/[[...path]]",
+                    "kind": null
+                }
+            ],
+            "notificationGroups": [
+                {
+                    "id": "hospitality",
+                    "label": {
+                        "en-US": "Hospitality",
+                        "es-ES": "Hostelería"
+                    },
+                    "after": "places"
+                }
+            ],
+            "notificationKinds": [
+                {
+                    "id": "hospitality.offlineStep",
+                    "group": "hospitality",
+                    "label": {
+                        "en-US": "A refund or reopen needs a manager",
+                        "es-ES": "Un reembolso o reapertura necesita a un encargado"
+                    },
+                    "description": {
+                        "en-US": "A refund or reopen taken with no network came back without a manager's approval, or was refused.",
+                        "es-ES": "Un reembolso o reapertura hecho sin red llegó sin la aprobación de un encargado, o fue rechazado."
+                    },
+                    "level": "warning",
+                    "target": "/hospitality/till",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
                 }
             ]
         }

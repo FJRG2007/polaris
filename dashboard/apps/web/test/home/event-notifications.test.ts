@@ -15,6 +15,11 @@
 import { describe, expect, it } from "vitest";
 import { alertRuleInputSchema } from "@polaris-app/places/src/lib/schemas";
 import { NOTIFICATION_EVENTS, notificationEvent, resolveRule } from "@polaris/core";
+import { registerPackageIntegrations } from "../helpers/app-integrations";
+
+// The Places, Calendar and Hospitality kinds are the apps' own (`polaris.integrations`),
+// registered the way a server with their bundles loaded has them.
+registerPackageIntegrations();
 
 /** Every event id Places hands the dispatcher. An id nothing declares is
  *  refused at the door, so a typo here is an alert that silently never

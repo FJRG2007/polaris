@@ -8,9 +8,19 @@
  * language answers.
  */
 
-import { DEFAULT_LOCALE } from "@polaris/core";
+import { DEFAULT_LOCALE, type Locale } from "@polaris/core";
 import { translatorFor } from "@/lib/i18n/translate";
 import type { Namespace, NamespaceTranslator } from "@/lib/i18n/types";
+
+/** The language of whoever is reading this request, or the default one where
+ *  there is no request. */
+export async function readerLocale(): Promise<Locale> {
+    try {
+        return await (await import("@/lib/i18n/request")).getLocale();
+    } catch {
+        return DEFAULT_LOCALE;
+    }
+}
 
 export async function readerWords<N extends Namespace>(namespace: N): Promise<NamespaceTranslator<N>> {
     try {

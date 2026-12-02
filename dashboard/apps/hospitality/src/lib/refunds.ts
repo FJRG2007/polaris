@@ -7,11 +7,14 @@
  * a closed shift is corrected the same way, in today's shift. Reopening gives
  * back everything left on the check and copies its lines onto a new one (or
  * onto the check already open at that table), which is charged as any other.
+ * Money given back on a check that has a full invoice gets a rectifying
+ * invoice in the same transaction (lib/invoices).
  *
  * Server-only.
  */
 
 import { openShift } from "./till";
+import { rectifyRefund } from "./invoices";
 import { readDiscount } from "./orders";
 import { randomUUID } from "node:crypto";
 import { Prisma, prisma } from "@polaris/db";
@@ -24,6 +27,9 @@ import { lineTotal, orderTotals } from "../model/pricing";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
 import { refundable, refundedLines, refundProblem, type Refundable } from "../model/refunds";
 import { tenderRules, venueTenders } from "./tenders";
+import { takeStock } from "./stock";
+import { reverseOnRefund, undoOnReopen } from "./loyalty";
+import { SET_STATUS } from "../model/set-menus";
 import type { RefundInput, ReopenInput, WalkOutInput } from "../model/till-schemas";
 
 export interface PaidCheck {
@@ -41,6 +47,8 @@ export interface PaidCheck {
     readonly refunded: number;
     /** The check it was reopened into, when it was. */
     readonly reopenedTo: string | null;
+    /** The number of its full invoice, when it has one (lib/invoices). Missing on a cached copy. */
+    readonly invoiceNo?: string | null;
 }
 
 const CHECK_INCLUDE = {
@@ -68,11 +76,13 @@ export async function readPaidChecks(venueId: string, ticketNo?: string): Promis
         include: CHECK_INCLUDE,
         take: 200
     });
-    const [tables, reopened, tenders] = await Promise.all([
+    const [tables, reopened, tenders, invoiced] = await Promise.all([
         prisma.hospitalityTable.findMany({ where: { id: { in: orders.flatMap((o) => (o.tableId ? [o.tableId] : [])) } }, select: { id: true, name: true } }),
         prisma.hospitalityOrder.findMany({ where: { reopenedFrom: { in: orders.map((o) => o.id) } }, select: { id: true, reopenedFrom: true } }),
-        venueTenders(venueId)
+        venueTenders(venueId),
+        prisma.hospitalityInvoice.findMany({ where: { orderId: { in: orders.map((o) => o.id) }, kind: "full" }, select: { orderId: true, number: true } })
     ]);
+    const invoiceNo = new Map(invoiced.map((i) => [i.orderId, i.number]));
     const { as } = tenderRules(tenders);
     const names = new Map(tables.map((t) => [t.id, t.name]));
     const reopenedTo = new Map(reopened.map((o) => [o.reopenedFrom, o.id]));
@@ -88,7 +98,8 @@ export async function readPaidChecks(venueId: string, ticketNo?: string): Promis
             lines: linesOf(o).map((l) => ({ id: l.id, name: l.name, quantity: l.quantity, total: lineTotal(l), refunded: done.has(l.id) })),
             refundable: o.status === "paid" ? refundable(o.payments, o.refunds, as) : [],
             refunded: o.refunds.reduce((s, r) => s + r.amount + r.tip, 0),
-            reopenedTo: reopenedTo.get(o.id) ?? null
+            reopenedTo: reopenedTo.get(o.id) ?? null,
+            invoiceNo: invoiceNo.get(o.id) ?? null
         };
     });
 }
@@ -183,6 +194,8 @@ async function refundPaid(input: RefundInput, venueId: string, actor: Actor, app
         await tx.hospitalityRefund.create({
             data: { id: input.id, orderId: order.id, shiftId: shift.id, kind: "refund", method: input.method, accountId: input.accountId, amount: input.amount, tip: input.tip, lineIds: input.lineIds, reason: input.reason, ...by(approval, actor, input.offlineAt) }
         });
+        // A check with a full invoice gets its rectifying invoice with the refund, never one without the other.
+        await rectifyRefund(tx, { orderId: order.id, refundId: input.id, given: input.amount, lineIds: input.lineIds, lines: linesOf(order) }, actor);
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId: order.id,
@@ -194,6 +207,9 @@ async function refundPaid(input: RefundInput, venueId: string, actor: Actor, app
         if (approval.confirmation === "unconfirmed") {
             await audit(tx, actor, { venueId: order.venueId, orderId: order.id, shiftId: shift.id, subjectId: input.id, kind: "approval.unconfirmed", payload: { step: "refund", amount: input.amount, method: input.method, reason: input.reason, offlineAt: input.offlineAt } });
         }
+        // The customer's card gives back its share of what the check earned.
+        const refunded = order.refunds.reduce((sum, r) => sum + r.amount, 0) + input.amount;
+        if (order.customerId) await reverseOnRefund(tx, { id: order.id, venueId: order.venueId, total: order.total }, input.id, refunded, actor);
         return { left: refundable(order.payments, [...order.refunds, { method: input.method, amount: input.amount, accountId: input.accountId, tip: input.tip }], as).reduce((s, r) => s + r.amount, 0) };
     });
     publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });
@@ -231,12 +247,20 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
         // Everything left goes back, the tips with it: the check is charged again, tip and all.
         const back = refundable(order.payments, order.refunds, as);
         if (back.length > 0) {
-            await tx.hospitalityRefund.createMany({
-                data: back.map((r) => ({ id: randomUUID(), orderId: order.id, shiftId: shift.id, kind: "reopen", method: r.method, accountId: r.accountId, amount: Math.max(0, r.amount), tip: Math.max(0, r.tip), lineIds: [], reason: input.reason, ...by(approval, actor, input.offlineAt) }))
-            });
+            const rows = back.map((r) => ({ id: randomUUID(), orderId: order.id, shiftId: shift.id, kind: "reopen", method: r.method, accountId: r.accountId, amount: Math.max(0, r.amount), tip: Math.max(0, r.tip), lineIds: [], reason: input.reason, ...by(approval, actor, input.offlineAt) }));
+            await tx.hospitalityRefund.createMany({ data: rows });
+            // Everything left goes back: a full invoice on the check is rectified for all of it at once.
+            const [first] = rows;
+            if (first) await rectifyRefund(tx, { orderId: order.id, refundId: first.id, given: rows.reduce((s, r) => s + r.amount, 0), lineIds: [], lines: linesOf(order) }, actor);
         }
+        // The customer's card: what it earned goes back and the reward it spent is restored,
+        // so the reward's discount is not copied (the new check may be rewarded again).
+        if (order.customerId) await undoOnReopen(tx, order, actor);
+        const rewardLine = order.rewardKind === "stamps" ? order.rewardLineId : null;
         const done = refundedLines(order.refunds);
-        const lines = order.lines.filter((l) => !done.has(l.id));
+        // A set menu's dishes go back with it, and not without it (they cost nothing of their own).
+        const kept = order.lines.filter((l) => !done.has(l.id));
+        const lines = kept.filter((l) => !l.setOf || kept.some((x) => x.id === l.setOf));
         const open = order.tableId ? await tx.hospitalityOrder.findFirst({ where: { tableId: order.tableId, status: { in: LIVE } }, select: { id: true } }) : null;
         // The table has a check of its own already: the lines join it, so one table is one check.
         const target = open?.id ?? input.newOrderId;
@@ -254,7 +278,8 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
                     waiterId: order.waiterId,
                     waiterName: order.waiterName,
                     staffId: order.staffId,
-                    discount: (order.discount as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
+                    discount: order.rewardKind === "points" ? Prisma.DbNull : ((order.discount as Prisma.InputJsonValue | null) ?? Prisma.DbNull),
+                    customerId: order.customerId,
                     note: order.note,
                     taxIncluded: order.taxIncluded,
                     updatedByName: actor.name,
@@ -264,9 +289,11 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
             if (order.tableId) await tx.hospitalityTable.updateMany({ where: { id: order.tableId, dirtySince: { not: null } }, data: { dirtySince: null } });
         }
         if (lines.length > 0) {
+            // New ids, the set menus' dishes still tied to their set menu under its new id.
+            const fresh = new Map(lines.map((l) => [l.id, randomUUID()]));
             await tx.hospitalityOrderLine.createMany({
                 data: lines.map((l) => ({
-                    id: randomUUID(),
+                    id: fresh.get(l.id) ?? randomUUID(),
                     orderId: target,
                     productId: l.productId,
                     name: l.name,
@@ -278,12 +305,16 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
                     course: l.course,
                     seat: l.seat,
                     station: l.station,
-                    discount: (l.discount as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
-                    // Already made: it never goes back to the kitchen.
-                    status: l.status === "pending" ? "pending" : "served",
+                    discount: l.id === rewardLine ? Prisma.DbNull : ((l.discount as Prisma.InputJsonValue | null) ?? Prisma.DbNull),
+                    // Already made: it never goes back to the kitchen. A set menu's own line stays one.
+                    status: l.status === "pending" || l.status === SET_STATUS ? l.status : "served",
+                    setOf: l.setOf ? (fresh.get(l.setOf) ?? null) : null,
+                    setName: l.setName,
                     byName: l.byName,
                     sentAt: l.sentAt,
-                    readyAt: l.readyAt
+                    readyAt: l.readyAt,
+                    // Its stock left with the check it came from: charging it again takes none.
+                    stockAt: l.stockAt
                 }))
             });
         }
@@ -338,5 +369,7 @@ export async function walkOut(input: WalkOutInput, actor: Actor, approve: Approv
     });
     publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "orders" });
     publishHospitalityChange({ venueId: head.venueId, actorId: actor.id, topic: "cash" });
+    // Eaten all the same: what was never sent takes its stock now (lib/stock).
+    await takeStock(head.venueId, { orderId: head.id }, actor);
     return { lost };
 }

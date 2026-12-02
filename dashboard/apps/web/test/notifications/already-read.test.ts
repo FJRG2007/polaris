@@ -10,6 +10,11 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { recordPresence, resetPresence } from "../../src/lib/notifications/presence";
+import { registerPackageIntegrations } from "../helpers/app-integrations";
+
+// The Places, Calendar and Hospitality kinds are the apps' own (`polaris.integrations`),
+// registered the way a server with their bundles loaded has them.
+registerPackageIntegrations();
 
 const created = vi.fn(async () => {});
 const deliveries: Array<{ kind: string; status: string; detail: string | null }> = [];

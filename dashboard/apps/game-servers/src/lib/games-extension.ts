@@ -7,7 +7,7 @@
  * screen, a core job or a core pass is reached through here.
  */
 
-import { gameMessage } from "./game-message";
+import { gameMessage, gameMessageIn } from "./game-message";
 import { host } from "@polaris/app-host";
 import { gameJobTable } from "./games-jobs";
 import { SOFTWARE_KEY } from "./minecraft/join-guard";
@@ -48,6 +48,20 @@ const worldSource = () =>
     import("./backups/minecraft").then((module) => module.minecraftWorldSource);
 const lazyWorldSource: BackupSource = {
     kind: "minecraft-world",
+    // What the backups console says about a world and may do with one: core
+    // lists no app's kinds, so the app describes its own.
+    info: {
+        canRestore: true,
+        // The container archives its own disk in seconds: the fast copy.
+        supportsSourceLocal: true,
+        discoverable: true,
+        words: (locale) => ({
+            label: gameMessageIn(locale, gameMessage("games", "lib.worldBackup.label")),
+            summary: gameMessageIn(locale, gameMessage("games", "lib.worldBackup.summary")),
+            inSentence: gameMessageIn(locale, gameMessage("games", "lib.worldBackup.inSentence")),
+            restoreNote: gameMessageIn(locale, gameMessage("games", "lib.worldBackup.restoreNote"))
+        })
+    },
     discover: async (ownerId) => (await worldSource()).discover(ownerId),
     resolveName: async (resource) => (await worldSource()).resolveName(resource),
     produce: async (resource) => (await worldSource()).produce(resource),
@@ -159,6 +173,8 @@ export const gameServersExtension: AppExtension = {
 
     // The bans, timeouts and kicks on the players linked to an account, for its
     // Account standing page.
+    // The hours behind its progress badge, counted when somebody's badges are.
+    badgeValues: async (userId) => (await import("./badge-values")).gameServerBadgeValues(userId),
     gameSanctions: async (userId) => (await import("./sanctions-service")).sanctionsForUser(userId),
 
     // Somebody invited because they play here has just made their account.

@@ -17,7 +17,9 @@
  * answers 200 with its own page, and that is not Polaris answering.
  */
 
-/** The route the probe reads. No session, no database: a stamp and nothing else. */
+import { noteServerUpdating } from "@/lib/update-in-progress";
+
+/** The route the probe reads. No session; a stamp, and whether an update is under way. */
 export const PROBE_URL = "/api/version";
 
 /** How long one probe may take before it counts as no answer. */
@@ -35,16 +37,26 @@ export interface Reachability {
     /** Counts the times Polaris came back after being unreachable, so a banner can
      *  say so once per recovery. */
     readonly recoveries: number;
+    /** Probes in a row that went unanswered, 0 while Polaris answers. */
+    readonly failures?: number;
+    /** When the first of those went unanswered (epoch ms), null while it answers. */
+    readonly downSince?: number | null;
 }
 
-let snapshot: Reachability = { reachable: true, recoveries: 0 };
+let snapshot: Reachability = { reachable: true, recoveries: 0, failures: 0, downSince: null };
 const listeners = new Set<() => void>();
 let probing: Promise<boolean> | null = null;
 let retry: ReturnType<typeof setTimeout> | null = null;
 let attempt = 0;
 
 function set(next: Reachability): void {
-    if (next.reachable === snapshot.reachable && next.recoveries === snapshot.recoveries) return;
+    if (
+        next.reachable === snapshot.reachable &&
+        next.recoveries === snapshot.recoveries &&
+        next.failures === snapshot.failures
+    ) {
+        return;
+    }
     snapshot = next;
     for (const listener of [...listeners]) listener();
 }
@@ -122,10 +134,17 @@ export function probeNow(): Promise<boolean> {
         probing = null;
         if (answered) {
             attempt = 0;
-            if (!snapshot.reachable) set({ reachable: true, recoveries: snapshot.recoveries + 1 });
+            if (!snapshot.reachable) {
+                set({ reachable: true, recoveries: snapshot.recoveries + 1, failures: 0, downSince: null });
+            }
             return true;
         }
-        set({ ...snapshot, reachable: false });
+        set({
+            reachable: false,
+            recoveries: snapshot.recoveries,
+            failures: (snapshot.failures ?? 0) + 1,
+            downSince: snapshot.downSince ?? Date.now()
+        });
         const wait = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)];
         attempt += 1;
         retry = setTimeout(() => {
@@ -145,7 +164,9 @@ async function answers(): Promise<boolean> {
         const response = await fetch(PROBE_URL, { cache: "no-store", signal: controller.signal });
         if (!response.ok) return false;
         const body: unknown = await response.json();
-        return typeof body === "object" && body !== null && "build" in body;
+        const polaris = typeof body === "object" && body !== null && "build" in body;
+        if (polaris && "updating" in body) noteServerUpdating(body.updating === true);
+        return polaris;
     } catch {
         return false;
     } finally {
@@ -159,6 +180,6 @@ export function resetReachability(): void {
     retry = null;
     probing = null;
     attempt = 0;
-    snapshot = { reachable: true, recoveries: 0 };
+    snapshot = { reachable: true, recoveries: 0, failures: 0, downSince: null };
     listeners.clear();
 }

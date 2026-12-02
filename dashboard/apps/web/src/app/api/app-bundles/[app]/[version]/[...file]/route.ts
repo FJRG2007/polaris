@@ -16,6 +16,13 @@
  * origin of its own, and what it loads - its module, its data, its fonts - is
  * then a cross-origin read: every file here is public and read without
  * credentials, so any origin may read it.
+ *
+ * A version may carry a retry mark (`<version>~r3`). A browser remembers a
+ * module it failed to fetch for the life of the page and never asks for that
+ * address again, so the dashboard retries an app's part under a new one
+ * (`components/app-bundles/part-retry`); the mark sits in the path so the
+ * chunks the module imports by relative path are new addresses as well. It
+ * names the same files and is cached like the version it marks.
  */
 
 import { join } from "node:path";
@@ -32,6 +39,7 @@ const PART = /^[A-Za-z0-9._@()[\]-]+$/;
 const FOREVER = "public, max-age=31536000, immutable";
 const AN_HOUR = "public, max-age=3600";
 const HASHED = /-[0-9a-f]{16}\.[a-z0-9]+$/;
+const RETRY_MARK = /~r\d{1,6}$/;
 
 /** What a bundle ships besides scripts and what `mimeForName` knows. */
 const TYPES: Record<string, string> = {
@@ -59,7 +67,8 @@ export async function GET(
     _request: NextRequest,
     { params }: { params: Promise<{ app: string; version: string; file: string[] }> }
 ) {
-    const { app, version, file } = await params;
+    const { app, version: asked, file } = await params;
+    const version = asked.replace(RETRY_MARK, "");
     const bundle = loadedBundle(app);
     const [area] = file;
     // The build an update just replaced is still served to the pages opened

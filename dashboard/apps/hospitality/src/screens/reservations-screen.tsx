@@ -8,7 +8,7 @@
  * shows at once and is put back if the server refuses it.
  */
 
-import { TOUCH } from "./touch";
+import { HINT, TOUCH, TOUCH_ROW } from "./touch";
 import { LoadFailed } from "./states";
 import * as rules from "../model/reservations";
 import { useHospitalityFormat } from "./format";
@@ -16,6 +16,7 @@ import * as stand from "../actions/reservations";
 import { useHospitalityLive } from "./live-client";
 import type { ReservationsAnswer } from "../actions/reservations";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, Hourglass, Phone, Plus, UserX, Users, X } from "lucide-react";
 import { Badge, Button, DateInput, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
@@ -52,7 +53,7 @@ export function ReservationsScreen() {
     shown.current = data;
 
     const load = useCallback(() => {
-        unwrap(() => stand.readReservationsAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
+        unwrap(() => stand.readReservationsAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
             .then((answer) => {
                 setFailed(null);
                 setData(answer);
@@ -142,7 +143,7 @@ export function ReservationsScreen() {
                         ) : null}
                         {table ? <span className="truncate" title={table}>{table}</span> : null}
                         {r.phone ? (
-                            <a className="flex min-h-11 items-center gap-1 underline-offset-2 hover:underline" href={`tel:${r.phone}`}>
+                            <a data-hosp-tap className={`flex min-h-8 items-center gap-1 underline-offset-2 hover:underline ${TOUCH_ROW}`} href={`tel:${r.phone}`}>
                                 <Phone className="size-3.5" aria-hidden />
                                 {r.phone}
                             </a>
@@ -171,7 +172,7 @@ export function ReservationsScreen() {
         <section className="flex min-w-0 flex-col gap-3" aria-labelledby={id}>
             <div className="flex min-w-0 items-baseline justify-between gap-3">
                 <h2 id={id} className="min-w-0 truncate text-base font-semibold">{title}</h2>
-                {data ? <span className={cn(settingType.hint, "shrink-0 tabular-nums")}>{list.length}</span> : null}
+                {data ? <span className={cn(HINT, "shrink-0 tabular-nums")}>{list.length}</span> : null}
             </div>
             {data === null ? (
                 <Skeleton className="h-20" />
@@ -389,7 +390,7 @@ function SeatDialog(props: { party: View; data: ReservationsAnswer; now: number;
                 {tables.length === 0 ? <p className="text-sm text-muted-foreground">{t("reservations.noTables")}</p> : null}
                 <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
                     {tables.map((x) => (
-                        <Button key={x.id} className={`${TOUCH} justify-between`} variant={x.id === props.party.tableId ? "secondary" : "outline"} size="lg" onClick={() => props.onSeat(x.id)}>
+                        <Button key={x.id} className={`${TOUCH} justify-between`} variant={x.id === props.party.tableId ? "secondary" : "outline"} onClick={() => props.onSeat(x.id)}>
                             <span className="min-w-0 truncate" title={`${x.name} - ${x.room}`}>{`${t("floor.table")} ${x.name}`}</span>
                             <span className={cn("shrink-0 tabular-nums", x.seats < props.party.partySize ? "text-red-700 dark:text-red-400" : "text-muted-foreground")}>
                                 {x.seats < props.party.partySize ? t("reservations.small", { count: x.seats }) : t("floor.seats", { count: x.seats })}

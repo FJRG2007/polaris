@@ -212,7 +212,46 @@ jobs:
           SHIPPED="$RUNNER_TEMP/shipped.txt"
           grep -vE "$NOT_SHIPPED" "$CHANGED" > "$SHIPPED" || true
           ships() { grep -qE "$1" "$SHIPPED"; }
-          if has '^\.github/workflows/dashboard-publish\.yml$'; then all; exit 0; fi
+          # Each image is then measured from the newest run that actually published
+          # it, when that is later than the last run that published everything.
+          # Most images are tagged on their own result (see `tag`), so a run whose
+          # web suite failed still published the relay, the vision worker and the
+          # rest - and measured only from the last all-green run, every one of them
+          # was built and pushed again by every run after it until the web suite
+          # went green: fifteen image builds a push for nothing (BUG-0153). What
+          # proves an image was published is the job that pushes it (`mdns`,
+          # `updater`, the two manifests) or its own `Tag the ...` step in `tag`.
+          # A change to this file still rebuilds an image, measured from there.
+          PUBLISHED="$RUNNER_TEMP/published.txt"
+          : > "$PUBLISHED"
+          gh api "repos/$REPO/actions/workflows/dashboard-publish.yml/runs?branch=main&status=completed&per_page=20" \
+            --jq '[.workflow_runs[] | select((.event == "workflow_dispatch" and (.display_title | startswith("Dry run"))) | not)] | sort_by(.created_at) | reverse | .[] | "\(.id) \(.head_sha)"' 2>/dev/null \
+            | while read -r id sha; do
+                gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" \
+                  --jq '.jobs[] | (select(.conclusion == "success" and (.name == "mdns" or .name == "updater" or .name == "hostd-manifest" or .name == "tunnel-manifest")) | .name), (select(.name == "tag") | .steps[] | select(.conclusion == "success" and (.name | startswith("Tag the "))) | .name)' 2>/dev/null < /dev/null \
+                  | sed "s|^|$sha |" || true
+              done >> "$PUBLISHED" || true
+          # Point CHANGED and SHIPPED at what changed since the image named by $1
+          # was last published, or since BEFORE when that is newer or unknown.
+          BASE="$BEFORE"
+          measure() {
+            BASE="$BEFORE"
+            while read -r sha name; do
+              [ "$name" = "$1" ] || continue
+              if git cat-file -e "${sha}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$sha" "$SHA"; then
+                if git merge-base --is-ancestor "$BEFORE" "$sha"; then BASE="$sha"; fi
+                break
+              fi
+            done < "$PUBLISHED"
+            CHANGED="$RUNNER_TEMP/changed-$BASE.txt"
+            SHIPPED="$RUNNER_TEMP/shipped-$BASE.txt"
+            if [ ! -f "$CHANGED" ]; then
+              git diff --name-only "$BASE" "$SHA" > "$CHANGED"
+              grep -vE "$NOT_SHIPPED" "$CHANGED" > "$SHIPPED" || true
+            fi
+            if [ "$BASE" != "$BEFORE" ]; then echo "$1: measured from $BASE, where it was last published."; fi
+          }
+          wf() { has '^\.github/workflows/dashboard-publish\.yml$'; }
           # The browser extension lives in this repository and in no image. The
           # Dockerfile installs `apps/web` alone and the runtime stage copies
           # nothing of the extension, so a change to it yields a byte-different
@@ -235,7 +274,7 @@ jobs:
           # The extension keeps its own gate below: its suites run through
           # `npm run test --workspaces`, and losing them would be the other way to get
           # this wrong.
-          has '^dashboard/apps/extension/' && out extension true || out extension false
+          { wf || has '^dashboard/apps/extension/'; } && out extension true || out extension false
           # Every app under dashboard/apps is compiled into the dashboard image
           # (the Places and Game servers packages included) - all but those that
           # ship on their own: the browser extension, the public website (GitHub
@@ -244,34 +283,48 @@ jobs:
           # `latest` and offered every deployment an update that changed nothing
           # it runs. Matched by exclusion, so a new app package rebuilds the image
           # without anybody remembering to add it here.
+          measure "Tag the dashboard"
           web=false
+          wf && web=true
           ships '^dashboard/(packages|cli|patches|scripts)/|^dashboard/resources/|^dashboard/docker/(Dockerfile|entrypoint\.sh)|^dashboard/package(-lock)?\.json$|^crates/polaris-core' && web=true
           grep -E '^dashboard/apps/' "$SHIPPED" | grep -qvE '^dashboard/apps/(extension|site|companion|streamdeck)/' && web=true
           out web "$web"
-          has '^dashboard/mdns/' && out mdns true || out mdns false
+          measure mdns
+          { wf || has '^dashboard/mdns/'; } && out mdns true || out mdns false
           # Cargo.lock is shared by the whole workspace, so a bump of a crate neither
           # daemon uses - a device plugin's native module - changed it too, and both
           # images were rebuilt and moved for a change that never reaches them. A
           # lock change counts only when it changes the entries that daemon reaches.
-          lock_reaches() { has '^Cargo\.lock$' && [ "$(python3 .github/scripts/lock-reaches.py "$1" "$BEFORE" "$SHA" || echo true)" = true ]; }
-          { has '^crates/polaris-hostd/|^Cargo\.toml$' || lock_reaches polaris-hostd; } && out hostd true || out hostd false
-          { has '^crates/polaris-tunnel/|^vendor/smoltcp/|^Cargo\.toml$' || lock_reaches polaris-tunnel; } && out tunnel true || out tunnel false
-          has '^dashboard/docker/updater/' && out updater true || out updater false
+          lock_reaches() { has '^Cargo\.lock$' && [ "$(python3 .github/scripts/lock-reaches.py "$1" "$BASE" "$SHA" || echo true)" = true ]; }
+          measure hostd-manifest
+          { wf || has '^crates/polaris-hostd/|^Cargo\.toml$' || lock_reaches polaris-hostd; } && out hostd true || out hostd false
+          measure tunnel-manifest
+          { wf || has '^crates/polaris-tunnel/|^vendor/smoltcp/|^Cargo\.toml$' || lock_reaches polaris-tunnel; } && out tunnel true || out tunnel false
+          measure updater
+          { wf || has '^dashboard/docker/updater/'; } && out updater true || out updater false
           # The guard bundles @polaris/core, so a change there is a change to the guard.
-          ships '^dashboard/services/edge-guard/|^dashboard/packages/core/|^dashboard/package(-lock)?\.json$' && out guard true || out guard false
-          has '^dashboard/services/hytale/' && out hytale true || out hytale false
+          measure "Tag the edge guard"
+          { wf || ships '^dashboard/services/edge-guard/|^dashboard/packages/core/|^dashboard/package(-lock)?\.json$'; } && out guard true || out guard false
+          measure "Tag the Hytale runtime"
+          { wf || has '^dashboard/services/hytale/'; } && out hytale true || out hytale false
           # The relay is go2rtc plus an entrypoint; nothing else feeds it.
-          has '^dashboard/services/camera-relay/' && out relay true || out relay false
+          measure "Tag the camera relay"
+          { wf || has '^dashboard/services/camera-relay/'; } && out relay true || out relay false
           # The Matter bridge is the pinned Matter.js server plus its signalling door.
-          has '^dashboard/services/matter-bridge/' && out matter true || out matter false
+          measure "Tag the Matter bridge"
+          { wf || has '^dashboard/services/matter-bridge/'; } && out matter true || out matter false
           # The broker is Mosquitto plus an entrypoint; nothing else feeds it.
-          has '^dashboard/services/mqtt-broker/' && out broker true || out broker false
+          measure "Tag the local device broker"
+          { wf || has '^dashboard/services/mqtt-broker/'; } && out broker true || out broker false
           # The network filter is Blocky plus an entrypoint; nothing else feeds it.
-          has '^dashboard/services/dns-blocker/' && out dnsblock true || out dnsblock false
+          measure "Tag the network filter"
+          { wf || has '^dashboard/services/dns-blocker/'; } && out dnsblock true || out dnsblock false
           # The agent session machine is its Dockerfile and nothing else.
-          has '^dashboard/services/agent-session/' && out session true || out session false
+          measure "Tag the agent session machine"
+          { wf || has '^dashboard/services/agent-session/'; } && out session true || out session false
           # The VPN is the pinned Headscale release plus an entrypoint.
-          has '^dashboard/services/vpn/' && out vpn true || out vpn false
+          measure "Tag the VPN"
+          { wf || has '^dashboard/services/vpn/'; } && out vpn true || out vpn false
           # The worker bundles part of @polaris/core - the zone geometry, the
           # detector's decoder and the tracker - so a change to those is a change
           # to the worker. The whole of core was the pattern here, and core is
@@ -283,10 +336,12 @@ jobs:
           # core but each other - checked, and the reason this is safe rather
           # than merely cheaper. The barrel and the packaging go in too, since a
           # change to either changes what the bundle resolves.
-          ships '^dashboard/services/vision/|^dashboard/packages/core/src/camera-|^dashboard/packages/core/(package\.json|tsconfig\.json|src/index\.ts)$|^dashboard/package(-lock)?\.json$' && out vision true || out vision false
+          measure "Tag the vision worker"
+          { wf || ships '^dashboard/services/vision/|^dashboard/packages/core/src/camera-|^dashboard/packages/core/(package\.json|tsconfig\.json|src/index\.ts)$|^dashboard/package(-lock)?\.json$'; } && out vision true || out vision false
           # The recognizer is one Python file, its pins, and the weights the
           # Dockerfile bakes in.
-          has '^dashboard/services/face/' && out face true || out face false
+          measure "Tag the face recognizer"
+          { wf || has '^dashboard/services/face/'; } && out face true || out face false
 
   # The gates. Skipped when nothing they cover is being rebuilt, which also skips
   # the image jobs that need them - they would have been skipped by their own

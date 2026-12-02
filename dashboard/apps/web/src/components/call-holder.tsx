@@ -14,6 +14,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { desktopBridge } from "@/lib/desktop-bridge";
+import { onPhoneNavigate } from "@/lib/mobile-bridge";
 import { bindRouter, navigateInApp } from "@/lib/keep-call";
 import { CallBar, CallProvider } from "@/app/(app)/chat/call-session";
 import { DesktopSharePickerHost } from "@/app/(app)/chat/desktop-share-picker";
@@ -35,6 +36,8 @@ export function CallHolder({
     // The desktop app's search and notices open their paths through the same
     // router, rather than loading the address over the page and the call on it.
     useEffect(() => desktopBridge()?.onNavigate?.((path) => navigateInApp(path)), []);
+    // The phone app's notices and answered calls, the same way.
+    useEffect(() => onPhoneNavigate((path) => navigateInApp(path)), []);
     if (!hasChat) return <>{children}</>;
 
     // The room being looked at, in either of the two shapes one has: a

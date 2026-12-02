@@ -95,6 +95,14 @@
         "closed": "Cerrado"
     },
     "variables": {
+        "problem": {
+            "noName": "Ponle un nombre",
+            "keyShape": "Letras, dígitos y guiones bajos, sin empezar por dígito",
+            "alreadySet": "{name} ya existe - cámbiala en su fila",
+            "listedTwice": "{name} aparece dos veces",
+            "tooLong": "Ese valor es demasiado largo",
+            "control": "{name} tiene un salto de línea, tabulador u otro carácter de control"
+        },
         "hiddenValue": "Valor oculto",
         "link": {
             "missing": "Aquí no hay nada llamado {name}",

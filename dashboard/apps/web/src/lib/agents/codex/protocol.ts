@@ -57,7 +57,10 @@ export const MODE_SETTINGS: Readonly<
     ask: { approvalPolicy: "on-request", sandbox: "read-only", sandboxPolicy: { type: "readOnly" } },
     edits: { approvalPolicy: "on-request", sandbox: "workspace-write", sandboxPolicy: { type: "workspaceWrite" } },
     plan: { approvalPolicy: "never", sandbox: "read-only", sandboxPolicy: { type: "readOnly" } },
-    full: { approvalPolicy: "never", sandbox: "danger-full-access", sandboxPolicy: { type: "dangerFullAccess" } }
+    full: { approvalPolicy: "never", sandbox: "danger-full-access", sandboxPolicy: { type: "dangerFullAccess" } },
+    // Codex's own "auto": works inside the checkout without asking and asks
+    // before anything that would leave it (the network, outside writes).
+    auto: { approvalPolicy: "on-request", sandbox: "workspace-write", sandboxPolicy: { type: "workspaceWrite" } }
 };
 
 /** The server->client requests that are an approval Polaris asks the person. */

@@ -35,21 +35,37 @@ export interface DeepLinkSteps {
     readonly openInBrowser: (url: string) => void;
 }
 
+/** How long one link is opened only once (see `DeepLinks.arrive`). */
+export const DEEP_LINK_REPEAT_MS = 2000;
+
+/** One key per link, so the same link arriving twice is seen as one. */
+function linkKey(link: AppLink): string {
+    return `${link.server ?? ""} ${link.path}`;
+}
+
 export class DeepLinks {
     #waiting: AppLink | null;
     #opened = false;
     #asking = false;
+    #last: { key: string; at: number; } | null = null;
 
     constructor(
         private readonly steps: DeepLinkSteps,
-        startedFor: AppLink | null
+        startedFor: AppLink | null,
+        private readonly now: () => number = Date.now
     ) {
         this.#waiting = startedFor;
     }
 
-    /** A link has reached the app. The newest one wins while the app is opening. */
+    /**
+     * A link has reached the app. The newest one wins while the app is
+     * opening. The same link again within `DEEP_LINK_REPEAT_MS` of the one
+     * opened is one click delivered twice - a start's own arguments and then
+     * `second-instance`, or `open-url` and the arguments on macOS - and is
+     * not opened a second time.
+     */
     arrive(link: AppLink): void {
-        if (this.#opened) void this.#open(link);
+        if (this.#opened) this.#openOnce(link);
         else this.#waiting = link;
     }
 
@@ -58,7 +74,15 @@ export class DeepLinks {
         this.#opened = true;
         const link = this.#waiting;
         this.#waiting = null;
-        if (link) void this.#open(link);
+        if (link) this.#openOnce(link);
+    }
+
+    #openOnce(link: AppLink): void {
+        const key = linkKey(link);
+        const at = this.now();
+        if (this.#last && this.#last.key === key && at - this.#last.at >= 0 && at - this.#last.at < DEEP_LINK_REPEAT_MS) return;
+        this.#last = { key, at };
+        void this.#open(link);
     }
 
     /** Everything up to the question happens at once, so a caller sees its window. */

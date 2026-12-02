@@ -54,6 +54,17 @@ import {
 /** Everything a role can be given, minus the one every role already has. */
 const GRANTABLE = core.ORG_PERMISSIONS.filter((permission) => permission !== "org.read");
 
+/** An organization permission an installed app brings (`orgPermissionDefs`),
+ *  worded on the server in the reader's language. */
+export interface AppOrgPermissionView {
+    readonly key: string;
+    readonly label: string;
+    readonly area: string;
+}
+
+/** The installed apps' own permissions, drawn after Polaris's, one area per app. */
+const AppPermissions = createContext<readonly AppOrgPermissionView[]>([]);
+
 /** The organization permissions this Polaris lists: those of installed apps and of every
  *  Polaris. Resolved on the server; a grant outside it is kept, only not drawn. */
 const Listed = createContext<ReadonlySet<string>>(new Set(GRANTABLE));
@@ -70,7 +81,7 @@ const AREAS = core.ORG_PERMISSION_AREAS.map((area) => ({
 
 /** What each permission is called on screen. Core's own labels are the English
  *  source; the keys here are checked against the catalog by the compiler. */
-const PERMISSION_LABELS: Readonly<Record<core.OrgPermission, NamespaceKey<"accountOrgs">>> = {
+const PERMISSION_LABELS: Readonly<Record<core.CoreOrgPermission, NamespaceKey<"accountOrgs">>> = {
     "org.read": "roles.permissions.orgRead",
     "settings.manage": "roles.permissions.settingsManage",
     "activity.read": "roles.permissions.activityRead",
@@ -82,13 +93,7 @@ const PERMISSION_LABELS: Readonly<Record<core.OrgPermission, NamespaceKey<"accou
     "domains.manage": "roles.permissions.domainsManage",
     "vault.manage": "roles.permissions.vaultManage",
     "drive.manage": "roles.permissions.driveManage",
-    "mail.manage": "roles.permissions.mailManage",
-    "crm.companies.edit": "roles.permissions.crmCompaniesEdit",
-    "crm.companies.delete": "roles.permissions.crmCompaniesDelete",
-    "crm.people.edit": "roles.permissions.crmPeopleEdit",
-    "crm.people.delete": "roles.permissions.crmPeopleDelete",
-    "crm.opportunities.edit": "roles.permissions.crmOpportunitiesEdit",
-    "crm.opportunities.delete": "roles.permissions.crmOpportunitiesDelete"
+    "mail.manage": "roles.permissions.mailManage"
 };
 
 /** The areas the grid is grouped by, by the name core gives them. An area core
@@ -96,8 +101,7 @@ const PERMISSION_LABELS: Readonly<Record<core.OrgPermission, NamespaceKey<"accou
 const AREA_LABELS: Readonly<Record<string, NamespaceKey<"accountOrgs">>> = {
     General: "roles.areas.general",
     People: "roles.areas.people",
-    Work: "roles.areas.work",
-    CRM: "roles.areas.crm"
+    Work: "roles.areas.work"
 };
 
 function sameSet(held: Set<string>, saved: readonly string[]): boolean {
@@ -109,12 +113,15 @@ export function RolesView({
     orgId,
     orgSlug,
     roles,
-    listed
+    listed,
+    appPermissions = []
 }: {
     orgId: string;
     orgSlug: string;
     roles: OrgRoleView[];
     listed: readonly string[];
+    /** What the installed apps let a role do, worded for the reader. */
+    appPermissions?: readonly AppOrgPermissionView[];
 }) {
     const t = useTranslations("accountOrgs");
     const [creating, setCreating] = useState(false);
@@ -125,6 +132,7 @@ export function RolesView({
 
     return (
         <Listed.Provider value={shown}>
+            <AppPermissions.Provider value={appPermissions}>
             <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className={cn(settingType.body, "text-muted-foreground")}>
@@ -151,6 +159,7 @@ export function RolesView({
 
                 <NewRoleDialog orgId={orgId} open={creating} onOpenChange={setCreating} />
             </div>
+            </AppPermissions.Provider>
         </Listed.Provider>
     );
 }
@@ -299,9 +308,10 @@ function PermissionGrid({
 }) {
     const t = useTranslations("accountOrgs");
     const listed = useContext(Listed);
+    const fromApps = useContext(AppPermissions);
     const sections = useMemo(
-        () =>
-            AREAS.map(({ area, permissions }) => {
+        () => [
+            ...AREAS.map(({ area, permissions }) => {
                 const key = AREA_LABELS[area];
                 return {
                     id: area,
@@ -313,8 +323,17 @@ function PermissionGrid({
                             label: t(PERMISSION_LABELS[permission])
                         }))
                 };
-            }).filter((section) => section.items.length > 0),
-        [t, listed]
+            }),
+            // Each installed app's own, under the area its manifest names.
+            ...[...new Set(fromApps.map((permission) => permission.area))].map((area) => ({
+                id: `app:${area}`,
+                label: area,
+                items: fromApps
+                    .filter((permission) => permission.area === area && listed.has(permission.key))
+                    .map((permission) => ({ id: permission.key, label: permission.label }))
+            }))
+        ].filter((section) => section.items.length > 0),
+        [t, listed, fromApps]
     );
 
     return (

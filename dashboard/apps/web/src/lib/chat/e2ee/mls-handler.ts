@@ -22,8 +22,11 @@
 
 import { chatE2eeState, sealedChatServed, sealingAllowed } from "./flag";
 import { NextResponse } from "next/server";
+import { announceSealing } from "./sealing-notice";
+import { publishChatChange } from "@/lib/chat/live";
 import * as delivery from "./mls-delivery";
 import * as sealed from "./sealed-messages";
+import { fromPhoneApp } from "@/lib/mobile/device-proof";
 import * as segments from "./search-segments-service";
 import { conversationSealed } from "./sealed-conversation";
 import { SEALED_MEMBER_CAP } from "./encryption-mode";
@@ -97,7 +100,7 @@ export async function handleMls(request: Request): Promise<Response> {
     if (!parsed.success) return json({ error: "invalid" }, 400);
     const limit = await rateLimit(`e2ee-mls:${user.id}`, PER_ACCOUNT, WINDOW_MS);
     if (!limit.ok) return json({ error: "tooMany", retryAfterMs: limit.retryAfterMs }, 429);
-    return answerMls(user.id, parsed.data);
+    return answerMls(user.id, parsed.data, { phone: fromPhoneApp(request.headers.get("user-agent")) });
 }
 
 /**
@@ -106,10 +109,10 @@ export async function handleMls(request: Request): Promise<Response> {
  * (`service-device.ts`), which have no session. Every per-account check the
  * route makes still holds - `channelAccess` answers a service account too.
  */
-export async function answerMls(userId: string, body: MlsBody): Promise<Response> {
+export async function answerMls(userId: string, body: MlsBody, from: SentFrom = { phone: false }): Promise<Response> {
     if (!(await sealedChatServed())) return json({ error: "Not found" }, 404);
     try {
-        return await run(userId, body);
+        return await run(userId, body, from);
     } catch (caught) {
         if (caught instanceof delivery.MlsDeliveryRefusal || caught instanceof sealed.SealedRefusal || caught instanceof segments.SearchSegmentRefusal)
             return json({ error: caught.reason }, 409);
@@ -127,7 +130,12 @@ async function readerText(refusal: ChatAccessError): Promise<string> {
     return locale ? refusal.textIn(locale) : refusal.message;
 }
 
-async function run(userId: string, body: MlsBody): Promise<Response> {
+/** Where a request came from, as far as a send needs to know: the phone app's own picker is believed about a camera. */
+interface SentFrom {
+    readonly phone: boolean;
+}
+
+async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Response> {
     if (body.op === "register-device") {
         await delivery.registerDevice(userId, body.device, bytes(body.signatureKey), body.e2eeVersion);
         return json({ ok: true, heldKeyPackages: await delivery.heldKeyPackages(userId, body.device, body.ciphersuite) });
@@ -284,6 +292,8 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
             if ((await channelEncryptionMode(body.channelId)) === "open") return json({ error: "openChannel" }, 409);
             if (!(await fitsCap(body.channelId))) return json({ error: "sealedGroupFull", cap: SEALED_MEMBER_CAP }, 409);
             await delivery.createGroup(body.channelId, bytes(body.groupId), body.ciphersuite, bytes(body.groupInfo));
+            // The moment the conversation is sealed: one line in it saying so, for everybody in it.
+            await announceSealing(body.channelId, "on", userId);
             return json({ ok: true });
         case "commit": {
             if (!(await ownDevice(userId, body.device))) return json(REFUSED, 403);
@@ -313,9 +323,30 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
         case "put-history-keys": {
             // Only the members' own copies: an `ork:` envelope from an older tab is dropped, never stored.
             const envelopes = body.envelopes.filter((e) => !e.recipient.startsWith(ORK_PREFIX));
-            if (!(await allReach(body.channelId, envelopes.map((e) => e.recipient)))) return json(REFUSED, 403);
-            if (envelopes.length)
-                await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })));
+            const accounts = envelopes.map((e) => e.recipient);
+            if (!(await allReach(body.channelId, accounts))) return json(REFUSED, 403);
+            const written = envelopes.length
+                ? await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })))
+                : 0;
+            // A key somebody lacked reached them: their screens open what was waiting on it now, not at the next reload.
+            const given = accounts.filter((id) => id !== userId);
+            if (written > 0 && given.length) publishChatChange({ channelId: body.channelId, kind: "keys", actorId: userId, audience: given });
+            return json({ ok: true });
+        }
+        case "history-key-gaps": {
+            // Only to a member who holds the key: anybody else is answered nothing to seal.
+            const audience = ((await conversationAudience({ id: userId }, body.channelId)) ?? []).filter((id) => id !== userId);
+            const epochs = await delivery.epochKeyGaps(body.channelId, userId, audience);
+            return json({ epochs: epochs.map((entry) => ({ epoch: entry.epoch.toString(), accountKeys: entry.accountKeys.map((k) => ({ userId: k.userId, hpkePublicKey: text(k.hpkePublicKey) })) })) });
+        }
+        case "request-history-keys": {
+            // Asked only for epochs the caller has no envelope of: the people in it are told, and their devices
+            // seal what they hold (`history-key-gaps` decides who may have it). Says nothing back either way.
+            const lacking = await Promise.all(body.epochs.map((e) => delivery.holdsHistoryKey(body.channelId, BigInt(e), userId).then((held) => !held)));
+            if (lacking.some(Boolean)) {
+                const audience = ((await conversationAudience({ id: userId }, body.channelId)) ?? []).filter((id) => id !== userId);
+                if (audience.length) publishChatChange({ channelId: body.channelId, kind: "keys", actorId: userId, audience, wanted: true });
+            }
             return json({ ok: true });
         }
         case "history-keys": {
@@ -330,6 +361,7 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
                 parentId: body.parentId,
                 replyToId: body.replyToId,
                 ...(body.uploads ? { uploads: body.uploads } : {}),
+                ...(body.viewOnce?.length ? { viewOnce: body.viewOnce, fromPhone: from.phone } : {}),
                 ...(body.poll ? { poll: body.poll } : {}),
                 ...(body.forum ? { forum: body.forum } : {}),
                 epoch: BigInt(body.epoch),
@@ -425,22 +457,7 @@ async function run(userId: string, body: MlsBody): Promise<Response> {
         }
         case "read-sealed": {
             const rows = await sealed.readSealed(userId, body.channelId, body.messageIds);
-            return json({
-                messages: rows.map((r) => ({
-                    id: r.id,
-                    authorId: r.authorId,
-                    signer: r.signer,
-                    clientKey: r.clientKey,
-                    device: r.device,
-                    epoch: r.epoch.toString(),
-                    senderLeaf: r.senderLeaf,
-                    revision: r.revision,
-                    ...(r.editedAt ? { editedAt: r.editedAt.toISOString() } : {}),
-                    ciphertext: text(r.ciphertext),
-                    signature: text(r.signature),
-                    signatureKey: text(r.signatureKey)
-                }))
-            });
+            return json({ messages: rows.map(sealed.sealedWire) });
         }
     }
 }

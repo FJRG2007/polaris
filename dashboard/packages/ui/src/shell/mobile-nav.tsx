@@ -19,9 +19,9 @@
  */
 
 import { useRef, useState } from "react";
-import { Menu, X } from "lucide-react";
+import { Menu } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
-import { Dialog, DialogContent, DialogTitle } from "../components/dialog";
+import { Dialog, DialogContent, DialogScreen, DialogTitle } from "../components/dialog";
 import { useUiStrings } from "../lib/ui-strings";
 
 export function MobileNav({ children, phoneTitle }: { children: ReactNode; phoneTitle?: string }) {
@@ -49,31 +49,16 @@ export function MobileNav({ children, phoneTitle }: { children: ReactNode; phone
                 <Menu className="size-5" />
             </button>
             {phoneTitle ? (
-                <DialogContent
-                    phone="full"
-                    showClose={false}
+                <DialogScreen
+                    title={phoneTitle}
                     onCloseAutoFocus={(event) => {
                         if (!handedOff.current) return;
                         handedOff.current = false;
                         event.preventDefault();
                     }}
-                    className="flex max-w-md flex-col gap-5 bg-background"
                 >
-                    <div className="flex min-w-0 items-center justify-between gap-2">
-                        <DialogTitle className="min-w-0 truncate text-[1.0625rem] font-semibold">
-                            {phoneTitle}
-                        </DialogTitle>
-                        <button
-                            type="button"
-                            onClick={() => setOpen(false)}
-                            aria-label={words.close}
-                            className="-me-2 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                            <X className="size-5 shrink-0" />
-                        </button>
-                    </div>
                     <div onClick={onPanelClick}>{children}</div>
-                </DialogContent>
+                </DialogScreen>
             ) : (
                 <DialogContent
                     showClose={false}

@@ -196,7 +196,9 @@ describe("the apps in this repository that opt in", () => {
         const entry = read?.apps.find((app) => app.id === "hospitality");
         expect(entry).toMatchObject({ minPolaris: "0.4.5", coreTables: true });
         expect(entry?.permissionDefs.map((definition) => definition.key)).toEqual(["hospitality.use", "hospitality.manage"]);
-        // Its tables are in the core schema, so a host without them is told to update.
+        // Its tables are in the core schema, so a host without them is told to update...
         expect(appEntryFit(entry!, KNOWN_PERMISSIONS)).toEqual({ ok: false, needs: "polaris", version: "0.4.5" });
+        // ...and one whose image carries the app has their migration, so it runs there (BUG-0227).
+        expect(appEntryFit(entry!, KNOWN_PERMISSIONS, HOST_API, new Set(["hospitality"]))).toEqual({ ok: true });
     });
 });

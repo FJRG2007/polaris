@@ -7,6 +7,8 @@
 import { z } from "zod";
 import { ALLERGEN_KEYS, allergenList } from "./allergens";
 import { PIN_ROLES } from "./discount-limits";
+import { deliveryDetails } from "./delivery-schemas";
+import { setPickSchema } from "./set-menus";
 
 const id = z.string().uuid();
 
@@ -33,7 +35,9 @@ export const openOrderInput = z.object({
     label: z.string().trim().max(60).default(""),
     covers: z.number().int().min(0).max(500).default(0),
     // A takeaway or counter order: no table, a number the customer is called by.
-    takeaway: z.boolean().default(false)
+    takeaway: z.boolean().default(false),
+    // A delivery: no table and no number, the customer and the address instead (lib/delivery).
+    delivery: deliveryDetails.optional()
 });
 export type OpenOrderInput = z.infer<typeof openOrderInput>;
 
@@ -48,13 +52,21 @@ export const addLinesInput = z.object({
                 modifierIds: z.array(z.string().min(1).max(40)).max(40).default([]),
                 note: z.string().trim().max(200).default(""),
                 course: z.number().int().min(0).max(9).default(0),
-                seat: z.number().int().min(0).max(99).default(0)
+                seat: z.number().int().min(0).max(99).default(0),
+                // The dishes chosen when the product is a set menu (model/set-menus); a line queued before set menus has none.
+                set: z.array(setPickSchema).max(30).default([]),
+                // The amount typed at the till, in cents, for a product priced at sale; ignored for any other.
+                price: z.number().int().min(0).max(10_000_000).optional()
             })
         )
         .min(1)
         .max(200)
 });
-export type AddLinesInput = z.infer<typeof addLinesInput>;
+type ParsedAddLines = z.infer<typeof addLinesInput>;
+/** As parsed, except that a caller in this process may leave out `set` for a line that is not a set menu. */
+export type AddLinesInput = Omit<ParsedAddLines, "lines"> & {
+    lines: Array<Omit<ParsedAddLines["lines"][number], "set"> & { set?: ParsedAddLines["lines"][number]["set"] }>;
+};
 
 /**
  * `course` fires that course only; null fires what is pending. With `hold`,
@@ -176,5 +188,22 @@ export const staffInput = z.object({
     pin: managerPin.refine((p) => weakPin(p) === false).optional()
 });
 export type StaffInput = z.infer<typeof staffInput>;
+
+/**
+ * A change to someone already on the staff: their name and role, and a new
+ * PIN when one is typed (left out keeps theirs). `clearPin` takes it away, for
+ * a venue that stopped asking for one; never with a new PIN at the same time.
+ */
+export const staffEditInput = z
+    .object({
+        venueId: id,
+        id,
+        name: z.string().trim().min(1).max(60),
+        role: z.enum(PIN_ROLES),
+        pin: managerPin.refine((p) => weakPin(p) === false).optional(),
+        clearPin: z.boolean().default(false)
+    })
+    .refine((v) => !(v.clearPin && v.pin !== undefined), { path: ["pin"] });
+export type StaffEditInput = z.infer<typeof staffEditInput>;
 
 export const managerOnly = z.object({ venueId: id, id });

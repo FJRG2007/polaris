@@ -47,6 +47,8 @@ export interface BoardCard {
     readonly column: board.BoardColumn;
     readonly status: status.SessionStatus;
     readonly pull: BoardPull | null;
+    /** The starter's tags; shown only to the starter. */
+    readonly tags?: readonly string[];
     /** When it last reported, or started, or was created. */
     readonly at: string;
 }
@@ -79,17 +81,27 @@ const CARD_SELECT = {
     workState: true,
     workCommits: true,
     prUrl: true,
+    turnFailedAt: true,
+    tags: true,
     repo: { select: { repoFullName: true } }
 } as const;
 
 type CardRecord = Prisma.AgentSessionGetPayload<{ select: typeof CARD_SELECT }>;
 
-function reachOf(ownerId: string, filters: board.BoardFilters): Prisma.AgentSessionWhereInput {
+export function reachOf(ownerId: string, filters: board.BoardFilters): Prisma.AgentSessionWhereInput {
     return {
         OR: [{ repo: { ownerId } }, { repoId: null, startedById: ownerId }],
         ...(filters.repo ? { repoId: filters.repo } : {}),
         ...(filters.agent ? { cli: filters.agent } : {}),
-        ...(filters.person ? { startedById: filters.person } : {})
+        ...(filters.person ? { startedById: filters.person } : {}),
+        // Tags are the starter's own: a tag narrows to the viewer's sessions,
+        // and a person filter naming somebody else then matches nothing.
+        ...(filters.tag
+            ? {
+                  tags: { has: filters.tag },
+                  AND: [{ startedById: ownerId }, ...(filters.person ? [{ startedById: filters.person }] : [])]
+              }
+            : {})
     };
 }
 
@@ -134,7 +146,12 @@ export function cardOf(
         agent: agentLabel(record.cli),
         personId: record.startedById,
         personName: record.startedById ? (names.get(record.startedById) ?? "") : "",
-        column: board.boardColumnOf(derived, facts),
+        column: board.boardColumnOf(
+            derived,
+            facts,
+            record.state === "failed" || (Boolean(record.turnFailedAt) && record.state !== "stopped")
+        ),
+        tags: record.tags ?? [],
         status: derived,
         pull: shown
             ? {
@@ -148,7 +165,7 @@ export function cardOf(
     };
 }
 
-async function cardsOf(records: readonly CardRecord[], now: Date): Promise<BoardCard[]> {
+async function cardsOf(records: readonly CardRecord[], now: Date, viewer?: string): Promise<BoardCard[]> {
     const people = [...new Set(records.map((record) => record.startedById).filter((id): id is string => !!id))];
     const [pulls, users] = await Promise.all([
         readSessionPullRows(records.map((record) => record.id)),
@@ -157,7 +174,11 @@ async function cardsOf(records: readonly CardRecord[], now: Date): Promise<Board
             : Promise.resolve([])
     ]);
     const names = new Map(users.map((user) => [user.id, user.name]));
-    return records.map((record) => cardOf(record, pulls.get(record.id) ?? [], names, now));
+    return records.map((record) => {
+        const card = cardOf(record, pulls.get(record.id) ?? [], names, now);
+        // A tag is its starter's own; on somebody else's card it is not shown.
+        return viewer !== undefined && card.personId !== viewer ? { ...card, tags: [] } : card;
+    });
 }
 
 async function readDone(
@@ -191,7 +212,7 @@ async function readDone(
     const page = records.slice(0, DONE_PAGE);
     const last = page.at(-1);
     return {
-        cards: await cardsOf(page, now),
+        cards: await cardsOf(page, now, ownerId),
         doneNext:
             records.length > DONE_PAGE && last
                 ? sessionCursor({ id: last.id, createdAt: last.createdAt.toISOString() })
@@ -215,7 +236,7 @@ export async function readCodeBoard(
         }),
         readDone(ownerId, filters, null, now)
     ]);
-    const live = await cardsOf(records.slice(0, LIVE_CAP), now);
+    const live = await cardsOf(records.slice(0, LIVE_CAP), now, ownerId);
     return { cards: [...live, ...done.cards], truncated: records.length > LIVE_CAP, doneNext: done.doneNext };
 }
 

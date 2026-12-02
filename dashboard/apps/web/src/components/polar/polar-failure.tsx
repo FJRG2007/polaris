@@ -14,7 +14,7 @@ import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { hasFreeMarker } from "@/lib/polar/credit";
 import type { ModelSelectorProvider } from "./elements/model-selector";
-import type { PolarFailure, StoredFailure, RunningRefusal } from "@/lib/polar/provider-failure";
+import type { PolarFailure, StoredFailure, RouteRefusal, RunningRefusal } from "@/lib/polar/provider-failure";
 
 type ModelEntry = ModelSelectorProvider["models"][number];
 
@@ -58,7 +58,7 @@ export function PolarFailureNotice({
     onTryWith
 }: {
     /** Why the turn has no answer; null when nothing says why. */
-    failure: StoredFailure | RunningRefusal | null;
+    failure: StoredFailure | RunningRefusal | RouteRefusal | null;
     isAdmin: boolean;
     providers: readonly ModelSelectorProvider[];
     failedModel: string | null;
@@ -97,6 +97,8 @@ export function PolarFailureNotice({
                       : t("errors.hookBlockedPlain")
                 : stored?.code === "running"
                   ? t("errors.running")
+                  : stored?.code === "route"
+                    ? t(`gatewayRouting.refusals.${stored.reason}`)
                   : stored?.code === "subscription"
                     ? stored.reason === "offline"
                         ? t("claudeSubscription.needsComputer")
@@ -112,6 +114,7 @@ export function PolarFailureNotice({
     // be back.
     const retry =
         stored?.code === "usage_limit" ||
+        stored?.code === "route" ||
         (stored?.code === "file_unreadable" && stored.reason !== "missing")
             ? undefined
             : onRetry;

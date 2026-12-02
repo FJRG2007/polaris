@@ -100,14 +100,23 @@ describe("stored preferences", () => {
         );
     });
 
-    it("survives a null column, malformed JSON, and a rule for a dropped event", () => {
+    it("survives a null column, malformed JSON, and a broken rule beside good ones", () => {
         expect(parseNotificationPreferences(null)).toEqual({});
         expect(parseNotificationPreferences("{not json")).toEqual({});
+        expect(parseNotificationPreferences("[]")).toEqual({});
+        const rule = { inapp: true, email: false, destinations: [] };
         expect(
             parseNotificationPreferences(
-                '{"gone.event":{"inapp":true,"email":false,"destinations":[]}}'
+                JSON.stringify({ "deploy.failed": rule, "deploy.succeeded": { inapp: "yes" }, "Not An Id": rule })
             )
-        ).toEqual({});
+        ).toEqual({ "deploy.failed": rule });
+    });
+
+    it("keeps a rule for a kind no app has registered yet, and applies it to nothing until one does", () => {
+        const rule = { inapp: false, email: true, destinations: [] };
+        const parsed = parseNotificationPreferences(JSON.stringify({ "later.kind": rule }));
+        expect(parsed).toEqual({ "later.kind": rule });
+        expect(resolveRule(parsed, "later.kind")).toEqual({ inapp: true, email: false, destinations: [] });
     });
 });
 

@@ -45,22 +45,30 @@ import {
 import { CodeModelPicker } from "@/components/polar/code-model-picker";
 import { neighbourSession, useCodeKeys } from "@/components/polar/polar-code-keys";
 import { runConfigCommand, useCodeSteps, useCodeTheme, useWorkflowSettings } from "@/components/polar/polar-display";
-import { CodeStepCard, CodeStepGroup, StepsOffer, StepsToggle, stepLine, stepsSummary } from "@/components/polar/code-steps-view";
-import { DEFAULT_CODE_STEP_VIEW, groupSteps } from "@/lib/polar/code-steps";
+import { StepsOffer, StepsToggle } from "@/components/polar/code-steps-view";
+import { CodeActions } from "@/components/polar/actions/code-actions";
+import { DEFAULT_CODE_STEP_VIEW } from "@/lib/polar/code-steps";
 import { CodeAccountSwitch } from "@/components/polar/code-account-switch";
 import { CodeAgentSwitch, canSwitchAgent } from "@/components/polar/code-agent-switch";
 import { KNOWN_ENGINES } from "@/components/polar/session-engine";
 import { CodeStartOptions } from "@/components/polar/code-start-options";
+import {
+    AUTO as AUTO_ENVIRONMENT,
+    CodeEnvironmentPicker,
+    SessionEnvironmentButton,
+    environmentField,
+    useCodeEnvironments
+} from "@/components/polar/code-environment";
 import { engineOptions, NATIVE_ENGINE } from "@/lib/polar/native/engine-choice";
 import { CodeView } from "@/components/json-view";
 import { watchSession } from "@/components/polar/session-watch";
 import { useSessionScope } from "@/components/session-scope";
-import { Work } from "@/components/polar/elements/work";
 import { Shimmer } from "@/components/polar/elements/shimmer";
 import { BusyVerb } from "@/components/polar/elements/busy-verb";
 import { BusyTip } from "@/components/polar/elements/busy-tip";
 import { CodeBootLine } from "@/components/polar/polar-code-boot";
 import { ClientMessages } from "@/components/i18n/client-namespaces";
+import { SessionDetailsButton } from "@/components/polar/session-lifecycle/session-details";
 import { ThinkingOrb } from "@/components/polar/motion/thinking-orb";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useDisplayFormat } from "@/components/display-format";
@@ -1085,6 +1093,10 @@ function CodeStart({
     // How hard the tool thinks, for one with an effort flag: the level picked
     // last, read after mount for the same reason as the mode.
     const [effort, setEffort] = useState<core.AgentEffortLevel | null>(null);
+    // The environment this task runs in; Automatic is the repository's, else
+    // the person's default, as the server resolves it.
+    const environments = useCodeEnvironments(canStart);
+    const [environmentPick, setEnvironmentPick] = useState<string>(AUTO_ENVIRONMENT);
     useEffect(() => setEffort(readCodeEffort(readStored(CODE_EFFORT_KEY))), []);
     const chooseEffort = (next: core.AgentEffortLevel) => {
         setEffort(next);
@@ -1174,7 +1186,14 @@ function CodeStart({
     // the server resolves it again with the person's own setting.
     const engineOverride =
         runOn && !polar && engine
-            ? (engineOptions(runOn, KNOWN_ENGINES, null).find(
+            ? (engineOptions(
+                  runOn,
+                  KNOWN_ENGINES,
+                  null,
+                  undefined,
+                  placeOf(codePlaceTarget(computers, computerId)).place,
+                  computers?.find((entry) => entry.id === computerId)?.native ?? false
+              ).find(
                   (option) => option.id === engine && option.disabled === null
               )?.id ?? null)
             : null;
@@ -1286,6 +1305,9 @@ function CodeStart({
                             attachments: parts.uploads.ids,
                             ...placeOf(codePlaceTarget(computers, computerId)),
                             localFolder: localFolder ?? "",
+                            // Only a task in Polaris's own container takes one.
+                            environmentId:
+                                computerId || localFolder ? null : environmentField(environmentPick),
                             sharedHome: false,
                             baseRef: workspace || localFolder ? "" : baseRef.trim(),
                             prompt: text,
@@ -1438,6 +1460,15 @@ function CodeStart({
                         disabled={busy || pending || connecting}
                         pendingRepo={connecting ? pendingRepo : null}
                     />
+                    {!polar && !computerId && !localFolder ? (
+                        <CodeEnvironmentPicker
+                            environments={environments}
+                            value={environmentPick}
+                            onChange={setEnvironmentPick}
+                            repository={repoId === NO_REPO ? null : (repoName ?? null)}
+                            disabled={busy || pending}
+                        />
+                    ) : null}
                     {repoId !== NO_REPO ? (
                         <CodeIssueChip
                             repoId={repoId}
@@ -1849,8 +1880,10 @@ function CodeThread({
         if (command === "goal") return goalCommand(rest);
         if (command === "copy") return copyAnswer(rest);
         if (command === "exit") return endSession();
-        // The CLI holds this conversation: a side question would be a turn in it.
-        if (command === "btw") return setInfo(t("slash.code.btwHere"));
+        // The CLI holds this conversation: a side question would be a turn in it
+        // (Polaris's own agent answers one itself, out of the conversation).
+        if (command === "btw" && !(cli && codeCommands.forwardedText(command, rest, cli)))
+            return setInfo(t("slash.code.btwHere"));
         if (command === "hooks") return settingsPath.openFromChat((href) => router.push(href), "hooks");
         if (command === "config") {
             return void runConfigCommand(rest, t as never).then((done) =>
@@ -2016,12 +2049,6 @@ function CodeThread({
     const stepsPick = useCodeSteps();
     const stepView = stepsPick ?? DEFAULT_CODE_STEP_VIEW;
     const hasSteps = useMemo(() => (thread?.entries ?? []).some((entry) => entry.type === "tool"), [thread]);
-    /** The live line a running turn shows, even folded: "Running npm test". */
-    const currentStep = (entries: readonly PolarCodeEntry[]): string | null => {
-        const last = entries.at(-1);
-        if (!last) return null;
-        return last.step ? stepLine(t, last.step) : last.text;
-    };
     // The places a stopped session can be continued on, read once it stopped.
     const places = useCodeComputers(!live && !!thread?.canManage && canPrompt);
     // The agent mid-turn draws its steps moving; a message on its way to it
@@ -2433,6 +2460,8 @@ function CodeThread({
                     </button>
                 ) : null}
                 {thread?.canManage ? <SessionTools session={thread.view} /> : null}
+                {thread?.canManage ? <SessionEnvironmentButton sessionId={sessionId} /> : null}
+                {thread?.canManage ? <SessionDetailsButton session={thread.view} /> : null}
                 {thread ? <CodeSessionMenu sessionId={sessionId} onKeysHelp={onKeysHelp} /> : null}
             </CodeSessionBar>
             <PolarThreadFrame fullPage={fullPage} dock={dock}>
@@ -2468,57 +2497,21 @@ function CodeThread({
                                     actions={messageActions(block.entry)}
                                 />
                             ) : (
-                                <Work
+                                <CodeActions
                                     key={`${block.entries[0]?.at}-${index}`}
-                                    messageId={`code:${sessionId}:${index}`}
+                                    entries={block.entries}
+                                    detailed={stepView === "detailed"}
                                     // A message sent mid-turn leaves the running steps
-                                    // open; one sent after it does not reopen the last.
-                                    streaming={
-                                        turning && (!pending || sent?.during === true) && index === blocks.length - 1
+                                    // live; one sent after it does not revive the last.
+                                    thinking={
+                                        turning &&
+                                        (!pending || sent?.during === true) &&
+                                        index === blocks.length - 1 &&
+                                        !block.entries.some((entry) => entry.step?.state === "running")
                                     }
-                                    current={currentStep(block.entries)}
-                                    tools={block.entries.length}
-                                    failed={block.entries.filter((entry) => entry.step?.state === "failed").length}
-                                    seconds={null}
-                                    summary={stepsSummary(t, block.entries)}
-                                    follow={{ open: stepView === "detailed" }}
-                                >
-                                    <ol className="flex min-w-0 flex-col gap-1">
-                                        {groupSteps(block.entries).map((run, line) =>
-                                            run.kind === "group" ? (
-                                                <CodeStepGroup
-                                                    key={run.entries[0]!.id || `${run.entries[0]!.at}-${line}`}
-                                                    verb={run.verb}
-                                                    group={run.entries.map((entry) => entry.step!)}
-                                                    view={stepView}
-                                                />
-                                            ) : run.entry.step ? (
-                                                <CodeStepCard
-                                                    key={run.entry.id || `${run.entry.at}-${line}`}
-                                                    step={run.entry.step}
-                                                    view={stepView}
-                                                />
-                                            ) : (
-                                            <li
-                                                key={`${run.entry.at}-${line}`}
-                                                className="flex min-w-0 gap-1.5"
-                                            >
-                                                <span className="shrink-0 font-medium">
-                                                    {run.entry.text}
-                                                </span>
-                                                {run.entry.detail ? (
-                                                    <span
-                                                        className="min-w-0 truncate"
-                                                        title={run.entry.detail}
-                                                    >
-                                                        {run.entry.detail}
-                                                    </span>
-                                                ) : null}
-                                            </li>
-                                            )
-                                        )}
-                                    </ol>
-                                </Work>
+                                    waitingOn={thread.permission && !thread.permission.ask ? thread.permission.tool : null}
+                                    subagents={thread.subagents ?? []}
+                                />
                             )
                         )}
                         {/* A thread cached before subagents were read has none. */}

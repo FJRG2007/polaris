@@ -90,7 +90,8 @@ export function displayView(input: DisplayInput): DisplayView {
     const now = input.now ?? Date.now();
     const state = displayState(order, now);
     if (!order || state === "idle") return { state: "idle", venueName };
-    const lines = order.lines.filter((l) => l.status !== "void");
+    // A set menu's dishes are on its own line, as on the bill.
+    const lines = order.lines.filter((l) => l.status !== "void" && !l.setOf);
     const { total } = orderTotals(lines, order.discount, order.taxIncluded, order.serviceBp ?? 0);
     if (state === "paying") {
         const paid = order.payments.reduce((s, p) => s + p.amount + p.rounding, 0);

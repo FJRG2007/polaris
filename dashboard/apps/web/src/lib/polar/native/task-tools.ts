@@ -207,14 +207,17 @@ export const taskUpdateTool: NativeTool<z.infer<typeof updateInput>> = {
 export const enterPlanModeTool: NativeTool<Record<string, never>> = {
     name: "EnterPlanMode",
     description: [
-        "Switch to plan mode before a change that needs design: several files, a real choice between approaches, or unclear requirements.",
-        "In plan mode nothing may be changed; read and search, then present the plan with ExitPlanMode for the user's approval."
-    ].join(" "),
+        "Use this tool proactively when you're about to start a non-trivial implementation task. Getting user sign-off on your approach before writing code prevents wasted effort and ensures alignment.",
+        "Use it when: the task adds meaningful new functionality, there are several valid approaches, it changes existing behavior or structure, it touches more than two or three files, or the requirements are unclear.",
+        "Skip it for single-line or few-line fixes, a single obvious function, tasks with very specific instructions, and pure research.",
+        "In plan mode nothing may be changed: explore with Read, Glob and Grep, design the approach, ask with AskUserQuestion when a choice is the user's, then present the plan with ExitPlanMode for approval."
+    ].join("\n"),
     schema: z.object({}) as unknown as z.ZodType<Record<string, never>>,
     gate: "none",
     writes: false,
     async run(_input, { state }) {
         if (state.mode === "plan") return ok("Already in plan mode. Present the plan with ExitPlanMode when it is ready.");
+        state.modeBeforePlan = state.mode;
         state.mode = "plan";
         return ok("Entered plan mode. Explore and design without changing anything, then present the plan with ExitPlanMode.");
     }

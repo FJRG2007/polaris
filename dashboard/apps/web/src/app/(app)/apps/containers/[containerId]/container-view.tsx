@@ -32,6 +32,7 @@ import { containerAction, removeContainerAction } from "../actions";
 import { containerStateLabel } from "../container-words";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
+import { LogViewer } from "@/components/log-viewer";
 import { TerminalPanel } from "@/app/(app)/apps/deploy/terminal-panel";
 import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
 import {
@@ -796,9 +797,13 @@ function LogsTab({ query }: { query: string }) {
             {logs === null && !error ? (
                 <Skeleton className="h-64 w-full" />
             ) : (
-                <pre className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-md bg-[#0b0e14] p-3 text-xs leading-relaxed text-[#c9d1d9]">
-                    {logs?.trim() ? logs : t("logs.empty")}
-                </pre>
+                <LogViewer
+                    log={logs?.trim() ? logs : ""}
+                    name="container"
+                    searchable
+                    emptyText={t("logs.empty")}
+                    className="h-[26rem]"
+                />
             )}
         </div>
     );

@@ -15,6 +15,7 @@
  */
 
 import { APP_SECTIONS } from "@/lib/apps";
+import { appIntegrations, compileRoute, type AppIntegrationsView } from "@/lib/apps/app-integrations";
 
 /** One screen whose address names a record: the route as the file tree spells
  *  it, the kind of record, and the segment that holds its id. A null kind is a
@@ -26,9 +27,10 @@ export interface ScreenRecord {
 }
 
 /**
- * Every dynamic screen, signed-in side. Ordered most specific first, since the
- * first match wins. Routes of the installable apps are here too: the bundle
- * mounts them under the same paths.
+ * Every dynamic screen of core, signed-in side. Ordered most specific first,
+ * since the first match wins. An installed app's screens are its own to
+ * describe (`polaris.integrations.screenKinds`), tried before these: they are
+ * only ever under the paths its bundle serves.
  */
 export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/o/[slug]", kind: "organization profile", id: "slug" },
@@ -60,17 +62,12 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/game-servers/[[...path]]", kind: null },
     { route: "/mail-server/[id]", kind: "mail server domain", id: "id" },
     { route: "/apps/marketplace/[appId]", kind: "marketplace app", id: "appId" },
-    { route: "/apps/servers/cloud/[[...path]]", kind: null },
-    { route: "/apps/servers/security/[[...path]]", kind: null },
     { route: "/apps/servers/ups/[upsId]", kind: "ups", id: "upsId" },
     { route: "/apps/servers/[serverId]", kind: "server", id: "serverId" },
     // A device's one-time registration id, never a record to pass along.
     { route: "/vpn/register/[authId]", kind: null },
     { route: "/automations/runs/[runId]", kind: "automation run", id: "runId" },
     { route: "/automations/[id]", kind: "automation", id: "id" },
-    { route: "/calendar/booking/[id]", kind: "booking page", id: "id" },
-    { route: "/calendar/proposals/[id]", kind: "meeting poll", id: "id" },
-    { route: "/calendar/[[...path]]", kind: null },
     { route: "/chat/c/[channelId]/settings/[[...section]]", kind: "chat channel", id: "channelId" },
     { route: "/chat/c/[channelId]/[messageId]", kind: "chat message", id: "messageId" },
     { route: "/chat/c/[channelId]/[[...section]]", kind: "chat channel", id: "channelId" },
@@ -79,11 +76,9 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/chat/play/[sessionId]", kind: "game lobby", id: "sessionId" },
     { route: "/chat/s/[spaceId]/[[...section]]", kind: "chat space", id: "spaceId" },
     { route: "/chat/with/[userId]", kind: "direct conversation", id: "userId" },
-    { route: "/crm/[[...path]]", kind: null },
     { route: "/drive/drop-points/text/[id]", kind: "text request", id: "id" },
     { route: "/drive/drop-points/[id]", kind: "drop point", id: "id" },
     { route: "/drive/snippets/[id]", kind: "snippet", id: "id" },
-    { route: "/games/[[...path]]", kind: null },
     { route: "/mail/a/[accountId]", kind: "mail account", id: "accountId" },
     { route: "/mail/shared/[accountId]", kind: "shared mailbox", id: "accountId" },
     { route: "/mail/f/[folderId]", kind: "mail folder", id: "folderId" },
@@ -96,50 +91,34 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/office/kind/[kind]", kind: null },
     { route: "/office/p/[id]", kind: "office presentation", id: "id" },
     { route: "/office/s/[id]", kind: "office sheet", id: "id" },
-    { route: "/places/devices/automations/[id]", kind: "places automation", id: "id" },
-    { route: "/places/panels/[id]", kind: "places panel", id: "id" },
-    { route: "/places/[[...path]]", kind: null },
     { route: "/polar/artifacts/[id]", kind: "polar code deliverable", id: "id" },
     { route: "/polar/shared/[id]", kind: "shared polar chat", id: "id" },
-    { route: "/status-pages/[[...path]]", kind: null },
-    { route: "/hospitality/[[...path]]", kind: null },
     { route: "/tasks/l/[listId]", kind: "task list", id: "listId" },
     { route: "/tasks/s/[spaceId]", kind: "task space", id: "spaceId" },
     { route: "/tasks/t/[taskId]", kind: "task", id: "taskId" },
     { route: "/telemetry/[project]/[[...rest]]", kind: "telemetry project", id: "project" },
-    { route: "/translate/[[...path]]", kind: null },
-    { route: "/wall/[id]", kind: "wall panel", id: "id" },
     { route: "/watch/[kind]/[id]", kind: "watched resource", id: "id" },
     // An app the published catalog delivered: its screens are its own, named by the app.
     { route: "/x/[appId]/[[...path]]", kind: null }
 ];
 
-/** A route as the file tree spells it, as a pattern over real addresses, with
- *  the names of the segments it captures. */
-function compile(route: string): { pattern: RegExp; names: string[] } {
-    const names: string[] = [];
-    let source = "";
-    for (const segment of route.split("/").filter(Boolean)) {
-        const rest = /^\[\[\.\.\.(\w+)\]\]$/.exec(segment);
-        const one = /^\[(\w+)\]$/.exec(segment);
-        if (rest) {
-            names.push(rest[1]!);
-            source += "(?:/(.*))?";
-        } else if (one) {
-            names.push(one[1]!);
-            source += "/([^/]+)";
-        } else {
-            source += `/${segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`;
-        }
-    }
-    return { pattern: new RegExp(`^${source || "/"}/?$`), names };
-}
+const CORE = SCREEN_RECORDS.map((entry) => ({ entry, ...compileRoute(entry.route, "exact") }));
 
-const COMPILED = SCREEN_RECORDS.map((entry) => ({ entry, ...compile(entry.route) }));
+/** The installed apps' screens, then core's, compiled once per registration. */
+let compiled: { from: readonly AppIntegrationsView[]; list: typeof CORE } = { from: [], list: CORE };
+
+function screens(): typeof CORE {
+    const views = appIntegrations();
+    if (compiled.from !== views) {
+        const own = views.flatMap((view) => view.screenKinds.map((entry) => ({ entry, ...compileRoute(entry.route, "exact") })));
+        compiled = { from: views, list: [...own, ...CORE] };
+    }
+    return compiled.list;
+}
 
 /** The screen record a route matches, or null. Exported for the test. */
 export function screenRecordFor(pathname: string): ScreenRecord | null {
-    return COMPILED.find(({ pattern }) => pattern.test(pathname))?.entry ?? null;
+    return screens().find(({ pattern }) => pattern.test(pathname))?.entry ?? null;
 }
 
 export interface ScreenDescriptor {
@@ -164,7 +143,7 @@ export function screenFor(pathname: string): ScreenDescriptor {
         ...(app ? { app } : {}),
         ...(section ? { section: section.label } : {})
     };
-    const found = COMPILED.find(({ pattern }) => pattern.test(path));
+    const found = screens().find(({ pattern }) => pattern.test(path));
     if (!found?.entry.kind || !found.entry.id) return descriptor;
     const match = found.pattern.exec(path);
     const raw = match?.[found.names.indexOf(found.entry.id) + 1];

@@ -1,20 +1,22 @@
 "use client";
 
 /**
- * A venue's money settings: country, currency, tax classes and their rates,
- * whether menu prices include the tax, and cash rounding. Picking a country
- * fills everything from its preset; every field stays editable after. Also
- * the venue's own ways to pay and its tipping.
+ * A venue's settings: its name and ticket footer, country, currency, tax
+ * classes and their rates, whether menu prices include the tax, and cash
+ * rounding. Picking a country fills everything from its preset; every field
+ * stays editable after. Also
+ * the venue's own ways to pay and its tipping, its invoicing, and its digital menu by QR.
+ * Drawn as a dialog (the menu's "...") or as the Settings pages of the rail.
  */
 
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import type { VenueView } from "../lib/catalog";
 import { useDetectedCountry, useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
 import { FormDialog, Field } from "./menu-screen";
-import { TOUCH } from "./touch";
+import { TOUCH, TOUCH_TALL } from "./touch";
 import { Plus, X } from "lucide-react";
-import { Button, Input, Select, Switch, cn } from "@polaris/ui";
+import { Button, Input, Select, Switch, Textarea, cn, useToast } from "@polaris/ui";
 import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
 import { saveVenueAction } from "../actions/catalog";
 import { ManagersPanel } from "./managers-panel";
@@ -22,11 +24,24 @@ import { ViewPrefsFields } from "./view-menu";
 import { StaffPanel } from "./staff-panel";
 import { STAFF_MODES, type StaffMode } from "../model/staff-mode";
 import { PrintersPanel } from "./printers-panel";
-import { TendersEditor, TipsEditor } from "./payment-settings";
+import { ServicePanel } from "./service-settings";
+import { InvoiceSettingsFields, invoiceSettingsReady, typedPrefix, type InvoiceSettings } from "./invoice-settings";
+import { MenuLinkPanel } from "./menu-link-panel";
+import { SelfOrderPanel } from "./self-order-settings";
+import { TendersEditor, TipPoolEditor, TipsEditor } from "./payment-settings";
+import { readTipPool, type TipPool } from "../model/tip-pool";
 import { tendersProblem, typedPercents, type Tender } from "../model/tenders";
 import { PRESET_COUNTRIES, TAX_CLASSES, presetFor, type TaxClass, type TaxRates } from "../model/tax-presets";
+import { FOOTER_LINES, FOOTER_MAX, footerFits, normalFooter } from "../model/schemas";
+import { SETTINGS_PAGES, type SettingsPage } from "../model/settings-sections";
+import { SettingsLayout } from "./settings-nav";
 
 const ROUNDING = [0, 5, 10, 50, 100] as const;
+
+/** The dialog's order, all pages at once. */
+const DIALOG_ORDER: readonly SettingsPage[] = ["device", "venue", "taxes", "service", "payments", "invoicing", "staff", "printers", "guests"];
+/** The pages with fields that Save sends; the others save on their own (printers, links) or apply at once (this device). */
+const SAVED_PAGES: ReadonlySet<SettingsPage> = new Set(["venue", "taxes", "service", "payments", "invoicing", "staff"]);
 
 /** "21" or "5,5" typed -> basis points; null when it is not a rate. */
 export function typedRate(text: string): number | null {
@@ -42,15 +57,31 @@ function rateText(bp: number | undefined): string {
 }
 
 export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => void; onSaved: () => void }) {
+    return <VenueSettings venue={props.venue} onClose={props.onClose} onSaved={props.onSaved} />;
+}
+
+/**
+ * The same settings as pages, one per part with the list of pages beside them:
+ * the rail's Settings entry opens them without the menu's "...". What is typed
+ * on one page is kept while another is open, and Save sends it all.
+ */
+export function VenueSettingsPage(props: { venue: VenueView; onSaved: () => void; page?: SettingsPage }) {
+    return <VenueSettings venue={props.venue} onSaved={props.onSaved} page={props.page ?? SETTINGS_PAGES[0]} />;
+}
+
+function VenueSettings(props: { venue: VenueView; onSaved: () => void; onClose?: () => void; page?: SettingsPage }) {
     const t = useHospitalityT();
     const format = useHospitalityFormat();
     const v = props.venue;
     const detected = useDetectedCountry();
+    const [name, setName] = useState(v.name);
+    const [footer, setFooter] = useState(v.footer);
+    const footerText = normalFooter(footer);
+    const footerOk = footerFits(footerText);
     const [country, setCountry] = useState(v.country || detected);
     const [currency, setCurrency] = useState(v.currency);
     const [included, setIncluded] = useState(v.pricesIncludeTax);
     const [rounding, setRounding] = useState(v.cashRoundingCents);
-    const [freeAfterPaying, setFreeAfterPaying] = useState(v.freeAfterPaying);
     const [voidReasons, setVoidReasons] = useState<string[]>(v.voidReasons);
     const [compReasons, setCompReasons] = useState<string[]>(v.compReasons);
     const [staffMode, setStaffMode] = useState<StaffMode>(v.staffMode);
@@ -65,6 +96,17 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
     const [tipsEnabled, setTipsEnabled] = useState(payments && v.tipsEnabled);
     const [tipText, setTipText] = useState(payments ? v.tipPercents.join(", ") : "");
     const tipPercents = typedPercents(tipText);
+    // A copy from before pools were a setting has none: not pooled, as the venue was.
+    const [tipPool, setTipPool] = useState<TipPool | null>(() => readTipPool(v.tipPool));
+    // A venue drawn from what an older server sent has no invoice series: it is neither shown as changed nor saved.
+    const invoicing = typeof v.invoicePrefix === "string";
+    const [invoice, setInvoice] = useState<InvoiceSettings>(() => ({
+        businessName: v.businessName,
+        taxId: v.taxId,
+        address: v.address,
+        invoicePrefix: v.invoicePrefix ?? "F",
+        invoiceRequestDays: v.invoiceRequestDays ?? null
+    }));
     const start: TaxRates = v.taxRates ?? (v.country ? {} : presetFor(v.country || detected).rates);
     const [rates, setRates] = useState<Record<TaxClass, string>>(
         () => Object.fromEntries(TAX_CLASSES.map((c) => [c, rateText(start[c])])) as Record<TaxClass, string>
@@ -83,7 +125,7 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
     const badRate = parsed.some(([, text, bp]) => text.trim() !== "" && bp === null);
     const capped = LIMIT_ROLES.map((r) => [r, caps[r], caps[r].trim() === "" ? 0 : typedRate(caps[r])] as const);
     const badCap = capped.some(([, , bp]) => bp === null);
-    const ready = /^[A-Za-z]{3}$/.test(currency.trim()) && !badRate && !badCap && tendersProblem(tenders) === null && (!tipsEnabled || tipPercents !== null);
+    const ready = name.trim() !== "" && footerOk && /^[A-Za-z]{3}$/.test(currency.trim()) && !badRate && !badCap && tendersProblem(tenders) === null && (!tipsEnabled || (tipPercents !== null && tipPool !== null)) && (!invoicing || invoiceSettingsReady(invoice, v.ticketPrefix));
     const known = (PRESET_COUNTRIES as readonly string[]).includes(country);
     const options = [
         ...PRESET_COUNTRIES.map((code) => ({ value: code, label: t(`venue.countries.${code}`) })),
@@ -91,141 +133,249 @@ export function VenueSettingsDialog(props: { venue: VenueView; onClose: () => vo
         { value: "", label: t("venue.otherCountry") }
     ];
 
-    return (
-        <FormDialog
-            title={t("venue.settings")}
-            ready={ready}
-            onClose={props.onClose}
-            submit={() =>
-                unwrap(
-                    () =>
-                        saveVenueAction({
-                            id: v.id,
-                            name: v.name,
-                            businessName: v.businessName,
-                            taxId: v.taxId,
-                            address: v.address,
-                            footer: v.footer,
-                            ticketPrefix: v.ticketPrefix,
-                            currency: currency.trim().toUpperCase(),
-                            country,
-                            pricesIncludeTax: included,
-                            cashRoundingCents: rounding,
-                            freeAfterPaying,
-                            voidReasons,
-                            compReasons,
-                            staffMode,
-                            discountLimits: Object.fromEntries(capped.map(([r, , bp]) => [r, bp ?? 0])),
-                            ...(payments
-                                ? {
-                                      tenders: tenders.map((x) => ({ ...x, name: x.name.trim() })),
-                                      tipsEnabled,
-                                      // Tips off and the field left half typed: the venue keeps the ones it had.
-                                      tipPercents: tipPercents ?? v.tipPercents
-                                  }
-                                : {}),
-                            taxRates: Object.fromEntries(parsed.flatMap(([c, , bp]) => (bp === null ? [] : [[c, bp]])))
-                        }),
-                    t("errors.saveFailed")
-                ).then(props.onSaved)
-            }
-        >
-            {/* This device's view first: it is what a bar owner opens settings looking for. */}
-            <fieldset className="flex min-w-0 flex-col gap-2 border-b pb-4">
-                <legend className="mb-2 text-sm font-semibold">{t("view.title")}</legend>
-                <ViewPrefsFields />
-            </fieldset>
-            <div className="grid grid-cols-2 gap-3">
-                <Field label={t("venue.country")}>
-                    <Select value={country} onValueChange={pickCountry} options={options} />
-                </Field>
-                <Field label={`${t("venue.currency")} *`}>
-                    <Input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} autoCapitalize="characters" />
-                </Field>
-            </div>
-            {!known ? <p className="text-sm text-muted-foreground">{t("venue.noPreset")}</p> : null}
-            <fieldset className="flex flex-col gap-2">
-                <legend className="text-sm font-medium">{t("venue.rates")}</legend>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    {parsed.map(([c, text, bp]) => (
-                        <Field key={c} label={t(`venue.classes.${c}`)}>
-                            <Input
-                                value={text}
-                                onChange={(e) => setRates({ ...rates, [c]: e.target.value })}
-                                inputMode="decimal"
-                                placeholder="-"
-                                aria-invalid={text.trim() !== "" && bp === null}
-                                aria-describedby={`rate-${c}`}
-                            />
-                            <span id={`rate-${c}`} className="truncate text-xs text-muted-foreground">
-                                {bp === null ? (text.trim() === "" ? t("venue.unused") : t("venue.badRate")) : format.rate(bp)}
+    // What Save sends, built once: the page compares it with what was last saved.
+    const body = {
+        id: v.id,
+        name: name.trim(),
+        businessName: invoice.businessName.trim(),
+        taxId: invoice.taxId.trim().toUpperCase(),
+        address: invoice.address.trim(),
+        footer: footerText,
+        ticketPrefix: v.ticketPrefix,
+        ...(invoicing ? { invoicePrefix: typedPrefix(invoice.invoicePrefix) ?? "F", invoiceRequestDays: invoice.invoiceRequestDays } : {}),
+        currency: currency.trim().toUpperCase(),
+        country,
+        pricesIncludeTax: included,
+        cashRoundingCents: rounding,
+        voidReasons,
+        compReasons,
+        staffMode,
+        discountLimits: Object.fromEntries(capped.map(([r, , bp]) => [r, bp ?? 0])),
+        ...(payments
+            ? {
+                  tenders: tenders.map((x) => ({ ...x, name: x.name.trim() })),
+                  tipsEnabled,
+                  // Tips off and the field left half typed: the venue keeps the ones it had.
+                  tipPercents: tipPercents ?? v.tipPercents,
+                  ...(tipPool ? { tipPool } : {})
+              }
+            : {}),
+        taxRates: Object.fromEntries(parsed.flatMap(([c, , bp]) => (bp === null ? [] : [[c, bp]])))
+    };
+    const submit = () => unwrap(() => saveVenueAction(body), t("errors.saveFailed")).then(props.onSaved);
+
+    // One part per settings page; the dialog draws them all, the page the one it is on.
+    const parts: Record<SettingsPage, ReactNode> = {
+        venue: (
+            <>
+                <fieldset className="flex min-w-0 flex-col gap-3">
+                    <legend className="mb-1 text-sm font-semibold">{t("venue.ticket")}</legend>
+                    <Field label={`${t("venue.name")} *`}>
+                        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required aria-describedby="venue-name-hint" />
+                        <span id="venue-name-hint" className="text-xs text-muted-foreground">{t("venue.nameHint")}</span>
+                    </Field>
+                    <Field label={t("venue.footer")}>
+                        <Textarea
+                            value={footer}
+                            onChange={(e) => setFooter(e.target.value)}
+                            maxLength={FOOTER_MAX}
+                            rows={3}
+                            placeholder={t("venue.footerPlaceholder")}
+                            aria-invalid={!footerOk}
+                            aria-describedby="venue-footer-hint"
+                        />
+                        <span id="venue-footer-hint" className={cn("flex min-w-0 justify-between gap-2 text-xs", footerOk ? "text-muted-foreground" : "text-danger")}>
+                            <span className="min-w-0">
+                                {footerOk ? t("venue.footerHint", { lines: FOOTER_LINES }) : t("venue.footerTooLong", { lines: FOOTER_LINES, max: FOOTER_MAX })}
                             </span>
-                        </Field>
-                    ))}
+                            <span className="shrink-0 tabular-nums">{footerText.length}/{FOOTER_MAX}</span>
+                        </span>
+                    </Field>
+                </fieldset>
+                <div className="grid grid-cols-2 gap-3">
+                    <Field label={t("venue.country")}>
+                        <Select value={country} onValueChange={pickCountry} options={options} />
+                    </Field>
+                    <Field label={`${t("venue.currency")} *`}>
+                        <Input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} autoCapitalize="characters" />
+                    </Field>
                 </div>
-            </fieldset>
-            <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
-                <span className="min-w-0">
-                    <span className="block font-medium">{t("venue.included")}</span>
-                    <span className="block text-muted-foreground">{included ? t("venue.includedOn") : t("venue.includedOff")}</span>
-                </span>
-                <Switch checked={included} onChange={setIncluded} aria-label={t("venue.included")} />
-            </label>
-            <Field label={t("venue.rounding")}>
-                <Select
-                    value={String(rounding)}
-                    onValueChange={(value) => setRounding(Number(value))}
-                    options={ROUNDING.map((step) => ({
-                        value: String(step),
-                        label: step === 0 ? t("venue.roundNone") : t("venue.roundTo", { amount: format.money(step, currency.length === 3 ? currency : "EUR") })
-                    }))}
-                />
-            </Field>
-            <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
-                <span className="min-w-0">
-                    <span className="block font-medium">{t("venue.freeAfterPaying")}</span>
-                    <span className="block text-muted-foreground">{freeAfterPaying ? t("venue.freeOn") : t("venue.freeOff")}</span>
-                </span>
-                <Switch checked={freeAfterPaying} onChange={setFreeAfterPaying} aria-label={t("venue.freeAfterPaying")} />
-            </label>
-            <ReasonsEditor label={t("reasons.voidList")} value={voidReasons} onChange={setVoidReasons} />
-            <ReasonsEditor label={t("reasons.compList")} value={compReasons} onChange={setCompReasons} />
-            <fieldset className="flex flex-col gap-2">
-                <legend className="text-sm font-medium">{t("limits.title")}</legend>
-                <p className="text-xs text-muted-foreground">{t("limits.hint")}</p>
-                <div className="grid grid-cols-3 gap-3">
-                    {capped.map(([r, text, bp]) => (
-                        <Field key={r} label={t(`limits.roles.${r}`)}>
-                            <Input
-                                value={text}
-                                onChange={(e) => setCaps({ ...caps, [r]: e.target.value })}
-                                inputMode="decimal"
-                                placeholder="0"
-                                aria-invalid={bp === null}
-                                aria-describedby={`cap-${r}`}
-                            />
-                            <span id={`cap-${r}`} className="truncate text-xs text-muted-foreground">{bp === null ? t("venue.badRate") : bp === 0 ? t("limits.none") : format.rate(bp)}</span>
-                        </Field>
-                    ))}
-                </div>
-            </fieldset>
-            {payments ? (
-                <>
-                    <TendersEditor value={tenders} saved={savedTenders} onChange={setTenders} />
-                    <TipsEditor enabled={tipsEnabled} percents={tipText} valid={tipPercents !== null} onEnabled={setTipsEnabled} onPercents={setTipText} />
-                </>
-            ) : null}
-            <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
-                <legend className="mb-1 text-sm font-semibold">{t("staff.modeTitle")}</legend>
-                <Field label={t("staff.mode")}>
-                    <Select value={staffMode} onValueChange={(m) => setStaffMode(m as StaffMode)} options={STAFF_MODES.map((m) => ({ value: m, label: t(`staff.modes.${m}`) }))} />
+                {!known ? <p className="text-sm text-muted-foreground">{t("venue.noPreset")}</p> : null}
+            </>
+        ),
+        device: (
+            <>
+                <fieldset className="flex min-w-0 flex-col gap-2 border-b pb-4">
+                    <legend className="mb-2 text-sm font-semibold">{t("view.title")}</legend>
+                    <ViewPrefsFields />
+                </fieldset>
+            </>
+        ),
+        taxes: (
+            <>
+                <fieldset className="flex flex-col gap-2">
+                    <legend className="text-sm font-medium">{t("venue.rates")}</legend>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        {parsed.map(([c, text, bp]) => (
+                            <Field key={c} label={t(`venue.classes.${c}`)}>
+                                <Input
+                                    value={text}
+                                    onChange={(e) => setRates({ ...rates, [c]: e.target.value })}
+                                    inputMode="decimal"
+                                    placeholder="-"
+                                    aria-invalid={text.trim() !== "" && bp === null}
+                                    aria-describedby={`rate-${c}`}
+                                />
+                                <span id={`rate-${c}`} className="truncate text-xs text-muted-foreground">
+                                    {bp === null ? (text.trim() === "" ? t("venue.unused") : t("venue.badRate")) : format.rate(bp)}
+                                </span>
+                            </Field>
+                        ))}
+                    </div>
+                </fieldset>
+                <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
+                    <span className="min-w-0">
+                        <span className="block font-medium">{t("venue.included")}</span>
+                        <span className="block text-muted-foreground">{included ? t("venue.includedOn") : t("venue.includedOff")}</span>
+                    </span>
+                    <Switch checked={included} onChange={setIncluded} aria-label={t("venue.included")} />
+                </label>
+                <Field label={t("venue.rounding")}>
+                    <Select
+                        value={String(rounding)}
+                        onValueChange={(value) => setRounding(Number(value))}
+                        options={ROUNDING.map((step) => ({
+                            value: String(step),
+                            label: step === 0 ? t("venue.roundNone") : t("venue.roundTo", { amount: format.money(step, currency.length === 3 ? currency : "EUR") })
+                        }))}
+                    />
                 </Field>
-                <p className="text-xs text-muted-foreground">{t(`staff.modeHints.${staffMode}`)}</p>
-                {staffMode !== "none" ? <StaffPanel venueId={v.id} mode={staffMode} /> : null}
-            </fieldset>
-            <ManagersPanel venueId={v.id} />
-            <PrintersPanel venueId={v.id} />
+            </>
+        ),
+        service: (
+            <>
+                <ReasonsEditor label={t("reasons.voidList")} value={voidReasons} onChange={setVoidReasons} />
+                <ReasonsEditor label={t("reasons.compList")} value={compReasons} onChange={setCompReasons} />
+                <fieldset className="flex flex-col gap-2">
+                    <legend className="text-sm font-medium">{t("limits.title")}</legend>
+                    <p className="text-xs text-muted-foreground">{t("limits.hint")}</p>
+                    <div className="grid grid-cols-3 gap-3">
+                        {capped.map(([r, text, bp]) => (
+                            <Field key={r} label={t(`limits.roles.${r}`)}>
+                                <Input
+                                    value={text}
+                                    onChange={(e) => setCaps({ ...caps, [r]: e.target.value })}
+                                    inputMode="decimal"
+                                    placeholder="0"
+                                    aria-invalid={bp === null}
+                                    aria-describedby={`cap-${r}`}
+                                />
+                                <span id={`cap-${r}`} className="truncate text-xs text-muted-foreground">{bp === null ? t("venue.badRate") : bp === 0 ? t("limits.none") : format.rate(bp)}</span>
+                            </Field>
+                        ))}
+                    </div>
+                </fieldset>
+            </>
+        ),
+        payments: (
+            <>
+                {payments ? (
+                        <>
+                        <TendersEditor value={tenders} saved={savedTenders} onChange={setTenders} />
+                        <TipsEditor enabled={tipsEnabled} percents={tipText} valid={tipPercents !== null} onEnabled={setTipsEnabled} onPercents={setTipText} />
+                        {tipsEnabled ? <TipPoolEditor value={tipPool ?? readTipPool(v.tipPool)} onChange={setTipPool} /> : null}
+                        </>
+                    ) : null}
+            </>
+        ),
+        invoicing: (
+            <>
+                <InvoiceSettingsFields value={invoice} onChange={setInvoice} ticketPrefix={v.ticketPrefix} />
+            </>
+        ),
+        staff: (
+            <>
+                <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+                    <legend className="mb-1 text-sm font-semibold">{t("staff.modeTitle")}</legend>
+                    <Field label={t("staff.mode")}>
+                        <Select value={staffMode} onValueChange={(m) => setStaffMode(m as StaffMode)} options={STAFF_MODES.map((m) => ({ value: m, label: t(`staff.modes.${m}`) }))} />
+                    </Field>
+                    <p className="text-xs text-muted-foreground">{t(`staff.modeHints.${staffMode}`)}</p>
+                    {staffMode !== "none" ? <StaffPanel venueId={v.id} mode={staffMode} /> : null}
+                </fieldset>
+                <ManagersPanel venueId={v.id} />
+            </>
+        ),
+        // Steps and stations save on their own (switch by switch, station by station): no Save, and not in the dialog, whose station editor would stack a second dialog.
+        stations: <ServicePanel venueId={v.id} />,
+        printers: (
+            <>
+                <PrintersPanel venueId={v.id} />
+            </>
+        ),
+        guests: (
+            <>
+                <MenuLinkPanel venueId={v.id} venueName={v.name} />
+                <SelfOrderPanel venueId={v.id} venueName={v.name} />
+            </>
+        )
+    };
+    // The dialog keeps its order: this device's view first, it is what a bar owner opens settings looking for.
+    const fields = DIALOG_ORDER.map((page) => <Fragment key={page}>{parts[page]}</Fragment>);
+
+    return props.onClose ? (
+        <FormDialog title={t("venue.settings")} ready={ready} onClose={props.onClose} submit={submit}>
+            {fields}
         </FormDialog>
+    ) : (
+        <SettingsLayout pages={SETTINGS_PAGES.filter((page) => page !== "payments" || payments)} current={props.page ?? SETTINGS_PAGES[0]}>
+            <SettingsForm ready={ready} body={body} submit={submit} saves={SAVED_PAGES.has(props.page ?? SETTINGS_PAGES[0])}>
+                {parts[props.page ?? SETTINGS_PAGES[0]]}
+            </SettingsForm>
+        </SettingsLayout>
+    );
+}
+
+/**
+ * The settings page's frame: the fields, and Save pinned under them, usable
+ * once something differs from what was last saved (the panels inside save on
+ * their own and are not part of it). A page with nothing Save sends shows Save
+ * only while another page has a change waiting.
+ */
+function SettingsForm(props: { ready: boolean; body: object; submit: () => Promise<unknown>; saves: boolean; children: ReactNode }) {
+    const t = useHospitalityT();
+    const toast = useToast();
+    const current = JSON.stringify(props.body);
+    const [saved, setSaved] = useState(current);
+    const [pending, setPending] = useState(false);
+    const changed = current !== saved;
+    const can = props.ready && changed && !pending;
+    return (
+        <form
+            className="mx-auto flex w-full min-w-0 max-w-2xl flex-col gap-3 px-4 pt-6 sm:px-6"
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (!can) return;
+                setPending(true);
+                props
+                    .submit()
+                    .then(() => {
+                        setSaved(current);
+                        toast.show({ title: t("venue.saved") });
+                    })
+                    .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
+                    .finally(() => setPending(false));
+            }}
+        >
+            {props.children}
+            {props.saves || changed ? (
+                <div className="sticky bottom-0 -mx-4 mt-2 flex min-w-0 justify-end gap-2 border-t bg-background px-4 py-3 sm:-mx-6 sm:px-6">
+                    <Button type="submit" data-primary-action className={cn(TOUCH, !can && "opacity-60")} aria-disabled={!can}>
+                        {t("actions.save")}
+                    </Button>
+                </div>
+            ) : null}
+        </form>
     );
 }
 

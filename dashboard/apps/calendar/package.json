@@ -8,7 +8,889 @@
         "id": "calendar",
         "hostApi": "1.2",
         "extension": "src/lib/calendar-extension.ts#calendarExtension",
-        "slot": "src/screens/extension-slot.tsx#CalendarSlot"
+        "slot": "src/screens/extension-slot.tsx#CalendarSlot",
+        "integrations": {
+            "shortcuts": {
+                "list": "calendar",
+                "label": {
+                    "en-US": "Calendar",
+                    "es-ES": "Calendario"
+                },
+                "groups": {
+                    "calendarMove": {
+                        "en-US": "Moving around",
+                        "es-ES": "Moverse"
+                    },
+                    "calendarViews": {
+                        "en-US": "Views",
+                        "es-ES": "Vistas"
+                    },
+                    "calendarEvents": {
+                        "en-US": "Events",
+                        "es-ES": "Eventos"
+                    },
+                    "calendarApp": {
+                        "en-US": "The app",
+                        "es-ES": "La app"
+                    },
+                    "calendarGrid": {
+                        "en-US": "The grid",
+                        "es-ES": "Cuadrícula"
+                    },
+                    "calendarEditor": {
+                        "en-US": "The event editor",
+                        "es-ES": "El editor"
+                    },
+                    "calendarClock": {
+                        "en-US": "Stopwatch",
+                        "es-ES": "Cronómetro"
+                    }
+                },
+                "actions": [
+                    {
+                        "id": "calendar.previous",
+                        "group": "calendarMove",
+                        "scope": "calendar",
+                        "defaults": [
+                            "k",
+                            "p"
+                        ],
+                        "label": {
+                            "en-US": "Go to the previous period",
+                            "es-ES": "Periodo anterior"
+                        }
+                    },
+                    {
+                        "id": "calendar.next",
+                        "group": "calendarMove",
+                        "scope": "calendar",
+                        "defaults": [
+                            "j",
+                            "n"
+                        ],
+                        "label": {
+                            "en-US": "Go to the next period",
+                            "es-ES": "Periodo siguiente"
+                        }
+                    },
+                    {
+                        "id": "calendar.today",
+                        "group": "calendarMove",
+                        "scope": "calendar",
+                        "defaults": [
+                            "t"
+                        ],
+                        "label": {
+                            "en-US": "Today",
+                            "es-ES": "Hoy"
+                        }
+                    },
+                    {
+                        "id": "calendar.goTo",
+                        "group": "calendarMove",
+                        "scope": "calendar",
+                        "defaults": [
+                            "g"
+                        ],
+                        "label": {
+                            "en-US": "Go to a date",
+                            "es-ES": "Ir a una fecha"
+                        }
+                    },
+                    {
+                        "id": "calendar.view.day",
+                        "group": "calendarViews",
+                        "scope": "calendar",
+                        "defaults": [
+                            "1",
+                            "d"
+                        ],
+                        "label": {
+                            "en-US": "Day view",
+                            "es-ES": "Ver día"
+                        }
+                    },
+                    {
+                        "id": "calendar.view.week",
+                        "group": "calendarViews",
+                        "scope": "calendar",
+                        "defaults": [
+                            "2",
+                            "w"
+                        ],
+                        "label": {
+                            "en-US": "Week view",
+                            "es-ES": "Ver semana"
+                        }
+                    },
+                    {
+                        "id": "calendar.view.month",
+                        "group": "calendarViews",
+                        "scope": "calendar",
+                        "defaults": [
+                            "3",
+                            "m"
+                        ],
+                        "label": {
+                            "en-US": "Month view",
+                            "es-ES": "Ver mes"
+                        }
+                    },
+                    {
+                        "id": "calendar.view.year",
+                        "group": "calendarViews",
+                        "scope": "calendar",
+                        "defaults": [
+                            "4",
+                            "y"
+                        ],
+                        "label": {
+                            "en-US": "Year view",
+                            "es-ES": "Ver año"
+                        }
+                    },
+                    {
+                        "id": "calendar.view.list",
+                        "group": "calendarViews",
+                        "scope": "calendar",
+                        "defaults": [
+                            "5",
+                            "l",
+                            "a"
+                        ],
+                        "label": {
+                            "en-US": "List view",
+                            "es-ES": "Ver lista"
+                        }
+                    },
+                    {
+                        "id": "calendar.view.days",
+                        "group": "calendarViews",
+                        "scope": "calendar",
+                        "defaults": [
+                            "6",
+                            "x"
+                        ],
+                        "label": {
+                            "en-US": "Custom view",
+                            "es-ES": "Ver a medida"
+                        }
+                    },
+                    {
+                        "id": "calendar.create",
+                        "group": "calendarEvents",
+                        "scope": "calendar",
+                        "defaults": [
+                            "c"
+                        ],
+                        "label": {
+                            "en-US": "New event",
+                            "es-ES": "Nuevo evento"
+                        }
+                    },
+                    {
+                        "id": "calendar.open",
+                        "group": "calendarEvents",
+                        "scope": "calendar",
+                        "defaults": [
+                            "e"
+                        ],
+                        "label": {
+                            "en-US": "Open selected event",
+                            "es-ES": "Abrir evento elegido"
+                        }
+                    },
+                    {
+                        "id": "calendar.delete",
+                        "group": "calendarEvents",
+                        "scope": "calendar",
+                        "defaults": [
+                            "Delete",
+                            "Backspace"
+                        ],
+                        "label": {
+                            "en-US": "Delete selected event",
+                            "es-ES": "Borrar evento elegido"
+                        }
+                    },
+                    {
+                        "id": "calendar.undo",
+                        "group": "calendarEvents",
+                        "scope": "calendar",
+                        "defaults": [
+                            "z"
+                        ],
+                        "label": {
+                            "en-US": "Undo last change",
+                            "es-ES": "Deshacer cambio"
+                        }
+                    },
+                    {
+                        "id": "calendar.copy",
+                        "group": "calendarEvents",
+                        "scope": "calendar.grid",
+                        "defaults": [
+                            "Mod+c"
+                        ],
+                        "label": {
+                            "en-US": "Copy the selected event",
+                            "es-ES": "Copiar el evento elegido"
+                        }
+                    },
+                    {
+                        "id": "calendar.paste",
+                        "group": "calendarEvents",
+                        "scope": "calendar.grid",
+                        "defaults": [
+                            "Mod+v"
+                        ],
+                        "label": {
+                            "en-US": "Paste on the focused day",
+                            "es-ES": "Pegar en el día activo"
+                        }
+                    },
+                    {
+                        "id": "calendar.search",
+                        "group": "calendarApp",
+                        "scope": "calendar",
+                        "defaults": [
+                            "/"
+                        ],
+                        "label": {
+                            "en-US": "Search",
+                            "es-ES": "Buscar"
+                        }
+                    },
+                    {
+                        "id": "calendar.refresh",
+                        "group": "calendarApp",
+                        "scope": "calendar",
+                        "defaults": [
+                            "r"
+                        ],
+                        "label": {
+                            "en-US": "Refresh",
+                            "es-ES": "Actualizar"
+                        }
+                    },
+                    {
+                        "id": "calendar.settings",
+                        "group": "calendarApp",
+                        "scope": "calendar",
+                        "defaults": [
+                            "s"
+                        ],
+                        "label": {
+                            "en-US": "Settings",
+                            "es-ES": "Ajustes"
+                        }
+                    },
+                    {
+                        "id": "calendar.addCalendar",
+                        "group": "calendarApp",
+                        "scope": "calendar",
+                        "defaults": [
+                            "+"
+                        ],
+                        "label": {
+                            "en-US": "Create a calendar",
+                            "es-ES": "Crear calendario"
+                        }
+                    },
+                    {
+                        "id": "calendar.help",
+                        "group": "calendarApp",
+                        "scope": "calendar",
+                        "defaults": [
+                            "?"
+                        ],
+                        "label": {
+                            "en-US": "Keyboard shortcuts",
+                            "es-ES": "Atajos de teclado"
+                        }
+                    },
+                    {
+                        "id": "calendar.close",
+                        "group": "calendarApp",
+                        "scope": "calendar",
+                        "defaults": [],
+                        "fixed": [
+                            "Escape"
+                        ],
+                        "label": {
+                            "en-US": "Close",
+                            "es-ES": "Cerrar"
+                        }
+                    },
+                    {
+                        "id": "calendar.grid.moveFocus",
+                        "group": "calendarGrid",
+                        "scope": "calendar.grid",
+                        "defaults": [],
+                        "fixed": [
+                            "ArrowLeft",
+                            "ArrowRight",
+                            "ArrowUp",
+                            "ArrowDown"
+                        ],
+                        "label": {
+                            "en-US": "Move between days",
+                            "es-ES": "Moverse entre días"
+                        }
+                    },
+                    {
+                        "id": "calendar.grid.createHere",
+                        "group": "calendarGrid",
+                        "scope": "calendar.grid",
+                        "defaults": [],
+                        "fixed": [
+                            "Enter"
+                        ],
+                        "label": {
+                            "en-US": "New event on the focused day",
+                            "es-ES": "Nuevo evento en el día activo"
+                        }
+                    },
+                    {
+                        "id": "calendar.grid.menu",
+                        "group": "calendarGrid",
+                        "scope": "calendar.grid",
+                        "defaults": [
+                            "Shift+F10"
+                        ],
+                        "fixed": [
+                            "ContextMenu"
+                        ],
+                        "label": {
+                            "en-US": "Open the menu",
+                            "es-ES": "Abrir el menú"
+                        }
+                    },
+                    {
+                        "id": "calendar.editor.save",
+                        "group": "calendarEditor",
+                        "scope": "calendar.editor",
+                        "defaults": [
+                            "Mod+Enter",
+                            "Mod+s"
+                        ],
+                        "label": {
+                            "en-US": "Save, in the editor",
+                            "es-ES": "Guardar, en el editor"
+                        }
+                    },
+                    {
+                        "id": "calendar.editor.delete",
+                        "group": "calendarEditor",
+                        "scope": "calendar.editor",
+                        "defaults": [
+                            "Mod+Delete",
+                            "Mod+Backspace"
+                        ],
+                        "label": {
+                            "en-US": "Delete, in the editor",
+                            "es-ES": "Borrar, en el editor"
+                        }
+                    },
+                    {
+                        "id": "calendar.editor.duplicate",
+                        "group": "calendarEditor",
+                        "scope": "calendar.editor",
+                        "defaults": [
+                            "Mod+d"
+                        ],
+                        "label": {
+                            "en-US": "Duplicate, in the editor",
+                            "es-ES": "Duplicar, en el editor"
+                        }
+                    },
+                    {
+                        "id": "calendar.stopwatch.startStop",
+                        "group": "calendarClock",
+                        "scope": "clock",
+                        "defaults": [],
+                        "fixed": [
+                            "Space"
+                        ],
+                        "label": {
+                            "en-US": "Start or stop",
+                            "es-ES": "Iniciar o parar"
+                        }
+                    },
+                    {
+                        "id": "calendar.stopwatch.lap",
+                        "group": "calendarClock",
+                        "scope": "clock",
+                        "defaults": [
+                            "l"
+                        ],
+                        "label": {
+                            "en-US": "Lap",
+                            "es-ES": "Vuelta"
+                        }
+                    },
+                    {
+                        "id": "calendar.stopwatch.reset",
+                        "group": "calendarClock",
+                        "scope": "clock",
+                        "defaults": [
+                            "r"
+                        ],
+                        "label": {
+                            "en-US": "Reset",
+                            "es-ES": "A cero"
+                        }
+                    }
+                ]
+            },
+            "opens": [
+                {
+                    "route": "/calendar/e/[id]",
+                    "label": {
+                        "en-US": "Open event",
+                        "es-ES": "Ver evento"
+                    }
+                },
+                {
+                    "route": "/calendar/booking/[id]",
+                    "label": {
+                        "en-US": "Open event",
+                        "es-ES": "Ver evento"
+                    }
+                },
+                {
+                    "route": "/calendar/proposals/[id]",
+                    "label": {
+                        "en-US": "Open event",
+                        "es-ES": "Ver evento"
+                    }
+                },
+                {
+                    "route": "/cal/vote/[token]",
+                    "label": {
+                        "en-US": "Open event",
+                        "es-ES": "Ver evento"
+                    }
+                },
+                {
+                    "route": "/calendar",
+                    "label": {
+                        "en-US": "Open calendar",
+                        "es-ES": "Ver calendario"
+                    }
+                }
+            ],
+            "screenKinds": [
+                {
+                    "route": "/calendar/booking/[id]",
+                    "kind": "booking page",
+                    "id": "id"
+                },
+                {
+                    "route": "/calendar/proposals/[id]",
+                    "kind": "meeting poll",
+                    "id": "id"
+                },
+                {
+                    "route": "/calendar/[[...path]]",
+                    "kind": null
+                }
+            ],
+            "references": [
+                {
+                    "kind": "event",
+                    "route": "/calendar/e/[id]"
+                }
+            ],
+            "launcherParsers": [
+                {
+                    "parser": "clock",
+                    "post": "/api/calendar/time/quick",
+                    "opens": {
+                        "alarm": "/calendar/time?tab=alarms",
+                        "timer": "/calendar/time?tab=timers",
+                        "stopwatch": "/calendar/time?tab=stopwatch"
+                    }
+                }
+            ],
+            "notificationGroups": [
+                {
+                    "id": "calendar",
+                    "label": {
+                        "en-US": "Calendar",
+                        "es-ES": "Calendario"
+                    },
+                    "after": "tasks"
+                }
+            ],
+            "notificationKinds": [
+                {
+                    "id": "calendar.reminder",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "Event reminder",
+                        "es-ES": "Recordatorio"
+                    },
+                    "description": {
+                        "en-US": "A reminder set on an event or a task in your calendars.",
+                        "es-ES": "Un recordatorio puesto en un evento o una tarea de tus calendarios."
+                    },
+                    "level": "info",
+                    "target": "/calendar/e/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "calendar.clock",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "Alarm or timer went off",
+                        "es-ES": "Alarma o temporizador"
+                    },
+                    "description": {
+                        "en-US": "An alarm or a timer you set in Calendar's Time area went off.",
+                        "es-ES": "Sonó una alarma o un temporizador del área Hora de Calendario."
+                    },
+                    "level": "warning",
+                    "target": "/calendar/time",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "calendar.invitation",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "Invitation",
+                        "es-ES": "Invitación"
+                    },
+                    "description": {
+                        "en-US": "Somebody invited you to an event, or changed or canceled one you are in.",
+                        "es-ES": "Alguien te invitó a un evento, o cambió o canceló uno en el que estás."
+                    },
+                    "level": "info",
+                    "target": "/calendar/e/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": true
+                    }
+                },
+                {
+                    "id": "calendar.reply",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "Invitation answered",
+                        "es-ES": "Invitación respondida"
+                    },
+                    "description": {
+                        "en-US": "Somebody accepted, declined or answered maybe to an event you organized.",
+                        "es-ES": "Alguien aceptó, rechazó o respondió quizá a un evento que organizaste."
+                    },
+                    "level": "info",
+                    "target": "/calendar/e/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "calendar.shared",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "Calendar shared with you",
+                        "es-ES": "Calendario compartido"
+                    },
+                    "description": {
+                        "en-US": "Somebody shared one of their calendars with you or with a team you are in.",
+                        "es-ES": "Alguien compartió uno de sus calendarios contigo o con un equipo tuyo."
+                    },
+                    "level": "info",
+                    "target": "/calendar",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "calendar.booking",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "New booking",
+                        "es-ES": "Nueva reserva"
+                    },
+                    "description": {
+                        "en-US": "Somebody booked, moved or canceled time on one of your booking pages.",
+                        "es-ES": "Alguien reservó, movió o canceló tiempo en una de tus páginas de reserva."
+                    },
+                    "level": "info",
+                    "target": "/calendar/booking/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": true
+                    }
+                },
+                {
+                    "id": "calendar.proposal",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "Proposal answered",
+                        "es-ES": "Propuesta votada"
+                    },
+                    "description": {
+                        "en-US": "Somebody voted on the times of a meeting you proposed.",
+                        "es-ES": "Alguien votó las horas de una reunión que propusiste."
+                    },
+                    "level": "info",
+                    "target": "/calendar/proposals/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "calendar.syncFailed",
+                    "group": "calendar",
+                    "label": {
+                        "en-US": "A linked calendar stopped syncing",
+                        "es-ES": "Un calendario dejó de sincronizar"
+                    },
+                    "description": {
+                        "en-US": "A calendar you linked from Google, Microsoft or a CalDAV server refused Polaris or could not be reached.",
+                        "es-ES": "Un calendario enlazado de Google, Microsoft o un servidor CalDAV rechazó a Polaris o no respondió."
+                    },
+                    "level": "warning",
+                    "target": "/calendar/settings/accounts",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                }
+            ]
+        },
+        "shareSubjects": [
+            {
+                "subject": "calendar.calendar",
+                "capabilities": [
+                    "view",
+                    "edit"
+                ],
+                "principals": [
+                    "role"
+                ],
+                "table": "Calendar",
+                "label": {
+                    "en-US": "a calendar",
+                    "es-ES": "un calendario"
+                }
+            },
+            {
+                "subject": "calendar.booking",
+                "capabilities": [
+                    "view",
+                    "edit"
+                ],
+                "table": "CalendarBookingPage",
+                "label": {
+                    "en-US": "a page for bookings",
+                    "es-ES": "una página de reservas"
+                }
+            }
+        ],
+        "linkPreview": {
+            "label": {
+                "en-US": "Calendar",
+                "es-ES": "Calendario"
+            },
+            "description": {
+                "en-US": "Pick a time with this link.",
+                "es-ES": "Elige una hora con este enlace."
+            }
+        },
+        "catalog": {
+            "name": {
+                "en-US": "Calendar",
+                "es-ES": "Calendario"
+            },
+            "summary": {
+                "en-US": "Your calendars and the ones you link, with invitations and booking pages.",
+                "es-ES": "Tus calendarios y los que enlaces, con invitaciones y páginas de reserva."
+            },
+            "description": {
+                "en-US": "Keep calendars in Polaris and see Google, Outlook, iCloud and any CalDAV calendar beside them, synced both ways. Day, week, month, year and agenda views, repeating events, reminders, invitations people answer from their inbox, finding a time that suits everybody, sharing with people and teams, public links, and booking pages for anybody outside Polaris.",
+                "es-ES": "Ten calendarios en Polaris y ve a su lado los de Google, Outlook, iCloud y cualquier CalDAV, sincronizados en ambos sentidos. Vistas de día, semana, mes, año y agenda, eventos que se repiten, recordatorios, invitaciones que se responden desde el correo, encontrar una hora que convenga a todos, compartir con personas y equipos, enlaces públicos y páginas de reserva para quien no está en Polaris."
+            },
+            "permissions": [
+                "calendar.use"
+            ],
+            "category": "Productivity",
+            "icon": "CalendarDays",
+            "opensAt": "/calendar",
+            "settingsAt": "/calendar/admin",
+            "store": {
+                "released": "2026-10-01",
+                "rank": 2,
+                "featured": true,
+                "screenshots": [
+                    "calendar",
+                    "calendar-time"
+                ],
+                "replaces": [
+                    {
+                        "name": "Google Calendar",
+                        "logo": "google-calendar"
+                    },
+                    {
+                        "name": "Proton Calendar",
+                        "logo": "proton-calendar"
+                    },
+                    {
+                        "name": "Calendly",
+                        "logo": "calendly"
+                    }
+                ]
+            },
+            "nav": {
+                "category": "work",
+                "permission": "calendar.use",
+                "after": "mail",
+                "notificationGroups": [
+                    "calendar"
+                ],
+                "description": {
+                    "en-US": "Your calendars and the ones you link, in one place",
+                    "es-ES": "Tus calendarios y los que enlaces, en un solo sitio"
+                }
+            },
+            "sections": [
+                {
+                    "label": {
+                        "en-US": "Time",
+                        "es-ES": "Hora"
+                    },
+                    "path": "/calendar/time",
+                    "icon": "Clock",
+                    "keywords": [
+                        {
+                            "en-US": "clock"
+                        },
+                        {
+                            "en-US": "alarm"
+                        },
+                        {
+                            "en-US": "timer"
+                        },
+                        {
+                            "en-US": "stopwatch"
+                        },
+                        {
+                            "en-US": "hora"
+                        },
+                        {
+                            "en-US": "reloj"
+                        }
+                    ],
+                    "hidden": true
+                },
+                {
+                    "label": {
+                        "en-US": "Alarms",
+                        "es-ES": "Alarmas"
+                    },
+                    "path": "/calendar/time?tab=alarms",
+                    "icon": "AlarmClock",
+                    "keywords": [
+                        {
+                            "en-US": "alarm"
+                        },
+                        {
+                            "en-US": "wake up"
+                        },
+                        {
+                            "en-US": "alarma"
+                        },
+                        {
+                            "en-US": "despertador"
+                        }
+                    ],
+                    "hidden": true
+                },
+                {
+                    "label": {
+                        "en-US": "Timers & focus",
+                        "es-ES": "Temporizadores"
+                    },
+                    "path": "/calendar/time?tab=timers",
+                    "icon": "Timer",
+                    "keywords": [
+                        {
+                            "en-US": "timer"
+                        },
+                        {
+                            "en-US": "countdown"
+                        },
+                        {
+                            "en-US": "pomodoro"
+                        },
+                        {
+                            "en-US": "focus"
+                        },
+                        {
+                            "en-US": "temporizador"
+                        }
+                    ],
+                    "hidden": true
+                },
+                {
+                    "label": {
+                        "en-US": "Stopwatch",
+                        "es-ES": "Cronómetro"
+                    },
+                    "path": "/calendar/time?tab=stopwatch",
+                    "icon": "Watch",
+                    "keywords": [
+                        {
+                            "en-US": "laps"
+                        },
+                        {
+                            "en-US": "chronometer"
+                        },
+                        {
+                            "en-US": "cronometro"
+                        },
+                        {
+                            "en-US": "vueltas"
+                        }
+                    ],
+                    "hidden": true
+                },
+                {
+                    "label": {
+                        "en-US": "World clock",
+                        "es-ES": "Reloj mundial"
+                    },
+                    "path": "/calendar/time?tab=world",
+                    "icon": "Earth",
+                    "keywords": [
+                        {
+                            "en-US": "time zones"
+                        },
+                        {
+                            "en-US": "meeting planner"
+                        },
+                        {
+                            "en-US": "reloj mundial"
+                        },
+                        {
+                            "en-US": "zonas horarias"
+                        }
+                    ],
+                    "hidden": true
+                }
+            ]
+        }
     },
     "dependencies": {
         "@fullcalendar/core": "6.1.22",

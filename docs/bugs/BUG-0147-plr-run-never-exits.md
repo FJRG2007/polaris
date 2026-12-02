@@ -17,7 +17,7 @@ The session's events route keeps a stream open for up to 15 minutes while the
 session lives, and a session is idle, not over, after a turn. `plr run` stops
 reading at the turn's end, which returned out of `readSse`
 (`dashboard/packages/sdk/src/sse.ts`); its `finally` only released the
-reader's lock. The response body was never cancelled, so its connection stayed
+reader's lock. The response body was never canceled, so its connection stayed
 open and kept Node's event loop alive until the server closed it. The run's
 records show the turn ending four seconds after the prompt (`turn.end` at
 14:38:55.985) and the session idle three seconds later.

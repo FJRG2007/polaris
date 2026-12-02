@@ -79,6 +79,8 @@ export interface FilesMessage {
     readonly forum?: { readonly title: string; readonly tagIds: readonly string[] };
     /** Sealed only: written now and sent by the server at this time (`scheduleSealedMessage`). */
     readonly sendAt?: string;
+    /** Sealed only: a copy of another message passed on (`forward-sealed.ts`), drawn as forwarded. */
+    readonly forwarded?: boolean;
 }
 
 /**
@@ -260,12 +262,22 @@ export async function sendWithFiles(message: FilesMessage): Promise<"sent" | Exc
  * then the message is sealed with every file's key, digest, name, type, shape
  * and sound inside it. A file picked from a Drive is fetched into this
  * browser and sealed like the rest: a sealed message cannot lend a reference
- * the server reads, so it carries a sealed copy. Files sent to be seen once
- * are not sealed yet, so a message carrying them is not sent at all.
+ * the server reads, so it carries a sealed copy.
+ *
+ * A file sent to be seen once is sealed the same way, with nothing drawn from
+ * it beside the seal (no shape, blur or cover, as the plain card draws none),
+ * and the server is told only which uploads are view-once and their timers:
+ * it refuses the blob to anything but the phone app's signed opening, records
+ * the one opening and purges it, while the key that opens it stays in the seal
+ * and reaches the phone's own screen from the page that opened the message.
+ * The sender's page keeps no copy, as the plain sender cannot open theirs.
  */
 export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent" | Exclude<SendOutcome, void>> {
     const { channelId, body, track, report, notUploaded } = message;
-    if ((message.viewOnce ?? []).length > 0) return { error: message.notSent };
+    const viewOnce = (message.viewOnce ?? []).filter((choice) => choice.index < message.files.length);
+    // Never scheduled, as the composer and the plain scheduler say (`viewOnce.notScheduled`).
+    if (viewOnce.length > 0 && message.sendAt) return { error: message.notSent };
+    const once = new Set(viewOnce.map((choice) => choice.index));
     const fromDrive = message.fromDrive ?? [];
     const copied = fromDrive.length ? await keptAsFiles(fromDrive, message.notSent) : { files: [], failed: [] };
     if (copied.failed.length) return { error: copied.failed[0]! };
@@ -279,15 +291,16 @@ export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent"
     const discardAll = () => Promise.all(staged.map((id) => discardUpload(channelId, id)));
     for (let at = 0; at < files.length; at++) {
         const file = files[at]!;
-        const still = await posterFor(file).catch(() => null);
-        const shape = await measureMedia(file, still).catch(() => null);
+        const still = once.has(at) ? null : await posterFor(file).catch(() => null);
+        const shape = once.has(at) ? null : await measureMedia(file, still).catch(() => null);
         const sound = sounds[at];
-        const sealing = await sealedFiles.sealForUpload(file, {
-            shape,
-            durationMs: sound?.durationMs ?? null,
-            waveform: sound?.waveform ?? null,
-            spoiler: spoilers.includes(at)
-        });
+        // Seen once: nothing about it is sealed beside the bytes but what it is.
+        const sealing = await sealedFiles.sealForUpload(
+            file,
+            once.has(at)
+                ? {}
+                : { shape, durationMs: sound?.durationMs ?? null, waveform: sound?.waveform ?? null, spoiler: spoilers.includes(at) }
+        );
         // A Drive copy has no row in the box's tracker: only the files it was handed.
         const own = at < message.files.length ? track : undefined;
         const signal = own?.signal(at);
@@ -310,8 +323,8 @@ export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent"
         staged.push(id);
         own?.onFile(at, { phase: "sent", fraction: 1 });
         refs.push(sealing.ref(id));
-        // The sender's own page draws it from the bytes it already has.
-        sealedFiles.keepLocalFile(id, file);
+        // The sender's own page draws it from the bytes it already has; never one sent to be seen once.
+        if (!once.has(at)) sealedFiles.keepLocalFile(id, file);
     }
     message.beforePost?.();
     const fields = message.fields ?? {};
@@ -336,6 +349,8 @@ export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent"
             replyToId: fields.replyToId ?? null,
             ...(message.translation ? { translation: message.translation } : {}),
             ...(message.forum ? { title: message.forum.title, forumTags: message.forum.tagIds } : {}),
+            ...(viewOnce.length > 0 ? { viewOnce } : {}),
+            ...(message.forwarded ? { forwarded: true as const } : {}),
             files: refs
         });
         track?.onPosted?.(id);

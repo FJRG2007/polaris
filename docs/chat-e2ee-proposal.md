@@ -1,6 +1,6 @@
 # Propuesta v2: cifrado de extremo a extremo (E2EE) en Polaris Chat
 
-Fecha: 2026-11-21. Estado: propuesta; la fase 0 está hecha ([chat-e2ee-phase0.md](chat-e2ee-phase0.md)). Sustituye a la v1 de este mismo archivo (historial de git). Las afirmaciones sobre otros productos llevan la fuente entre corchetes `[n]`; las fuentes 1-57 son las de la v1 y se mantienen con el mismo número, las nuevas van de la 58 en adelante. Lo que es deducción o estimación propia aparece marcado como tal.
+Fecha: 2026-11-21. Estado: propuesta; la fase 0 está hecha ([chat-e2ee-phase0.md](chat-e2ee-phase0.md)); dónde está cada fase el 2026-12-01, en "Status (2026-12-01)" al final. Sustituye a la v1 de este mismo archivo (historial de git). Las afirmaciones sobre otros productos llevan la fuente entre corchetes `[n]`; las fuentes 1-57 son las de la v1 y se mantienen con el mismo número, las nuevas van de la 58 en adelante. Lo que es deducción o estimación propia aparece marcado como tal.
 
 > **2026-11-29: la recuperación de la organización (`ORK`, custodios, quórum) se eliminó** (VULN-0056): nadie salvo los participantes de una conversación puede leerla. Lo que este documento dice de `ORK` queda como historia del diseño; la vía de vuelta es el kit de recuperación personal ([chat-e2ee-mls.md](chat-e2ee-mls.md), "Recovery").
 
@@ -568,6 +568,71 @@ Resultado de la fase 0 (biblioteca elegida, medidas y riesgos): [chat-e2ee-phase
 | 14 | Activación para todas las instancias en una versión; migración automática al actualizar; retirada del código en claro en una versión posterior condicionada al estado | M | 13 |
 
 No hay entrega parcial visible: el usuario no debe ver una versión con funciones de menos. Las fases 1-13 se integran detrás de una bandera interna que no se expone en la interfaz, y se activan juntas en la 14.
+
+---
+
+## Status (2026-12-01)
+
+Auditoría del código de `main` (44ec1165bb) frente a las fases de la sección 14 y las puertas de 11.4. Las rutas de código son relativas a `dashboard/`; el detalle de cada pieza está en [chat-e2ee-mls.md](chat-e2ee-mls.md). Lo que cambió el plan desde que se escribió esta propuesta:
+
+- **Piloto, no activación conjunta.** Decisión del propietario del 2026-11-28: apagado por defecto (`CHAT_E2EE_DEFAULT_ON = false`, `apps/web/src/lib/chat/e2ee/flag.ts:14`), un administrador elige hasta 50 conversaciones de prueba desde Polaris apps > Chat > Settings (`flag.ts:23-27`, `lib/chat/e2ee/pilot.ts:31,56`), y la fase 14 sigue siendo cambiar esa constante en una versión.
+- **Solo lo privado se sella.** MD, grupos, canales privados y espacios por invitación; los canales públicos de libre acceso no son E2EE (`PUBLIC_CHANNELS_OPEN = false`, `lib/chat/e2ee/encryption-mode.ts:14`), con tope de 10.000 miembros por conversación sellada (`encryption-mode.ts:24`).
+- **Sin recuperación de la organización.** `ORK` y el quórum se retiraron (VULN-0056); la vía de vuelta es el kit de recuperación personal.
+- **Sin copia en claro de transición** (decisión 5), así que no hay "escritura doble".
+
+Columna "Pruebas": **U** = unitarias (vitest con base de datos en memoria, o `cargo test`); **MLS** = trabajo "web MLS devices (Node binding)" de CI, que corre las pruebas que necesitan el binding nativo; **2N** = flujo de dos navegadores (`.github/workflows/chat-e2ee-e2e.yml`, `apps/web/test/e2e/chat-e2ee/sealed-chat.e2e.ts`, escenarios 1-7, en verde en `main` el 2026-12-01).
+
+### Fases
+
+| Fase | Estado | Evidencia | Pruebas | Lo que falta |
+| --- | --- | --- | --- | --- |
+| 0 Biblioteca y medidas | Hecha en lo que bloquea | OpenMLS 0.9.2; suite híbrida X-Wing (ML-KEM-768 + X25519) en `crates/polaris-core/src/mls/mod.rs:15-27`; [chat-e2ee-phase0.md](chat-e2ee-phase0.md) | U (Rust) | Medidas en Android e iOS reales, ritmo del migrador a escala |
+| 1 Clave de cuenta y cierres | Hecha | `packages/chat-crypto/src/locks.ts:108,130`; cierres de contraseña (OPAQUE), passkey PRF, dispositivo, QR; almacenes nativos (`lib/chat/e2ee/platform-key-wrap.ts`); rotación de `AK` (VULN-0058) | U (`packages/chat-crypto/test`, `test/chat/e2ee/*key*`, `qr-key-transfer`, `key-rotation`); 2N crea la clave al entrar | Rotación y QR no ejecutados en un navegador. Un dispositivo que entró antes de que la cuenta tuviera clave no la recibe nunca (BUG-0232, en revisión) |
+| 2 `ORK` y custodios | Retirada y sustituida | Migración `20290120000000_chat_recovery_escrow_removed`; kit personal en `lib/chat/e2ee/recovery-kit-client.ts:63,78` | U (`recovery-code.test.ts`, `recovery-kit-client.test.ts`) | Tarjeta y restauración del kit en un navegador; migración de retirada contra PostgreSQL |
+| 3 Transparencia y confianza en el código web | Parcial | Registro de claves RFC 6962 (`lib/chat/e2ee/key-log.ts:113,151,226`), número de seguridad (`packages/chat-crypto/src/safety-number.ts:69`), aviso de cambio de clave (`peer-keys.ts`) | U (`key-log.test.ts` en ambos paquetes, `safety-number.test.ts`, `peer-keys.test.ts`) | Nada llama a `rotateLogKey`; sin gossip ni auditor externo; verificación del paquete web por extensión y escritorio, CSP estricta y Trusted Types sin construir (~10%) |
+| 4 Grupos MLS y mensajería | Hecha para texto y la mayoría de tipos | Servicio de entrega `lib/chat/e2ee/mls-delivery.ts`, dispositivo `mls-client.ts:387`; solo-sellado en el servidor (`lib/chat/messages.ts:1105`, `sealed-conversation.ts:31`); ediciones, respuestas, hilos, encuestas y votos, reacciones, programados, reenvíos, foros | U (más de 50 archivos en `test/chat/e2ee`), MLS, 2N escenario 7 (texto, archivos, voz y todas las acciones del mensaje en MD y grupo) | Forma sellada para editar un mensaje antiguo en claro dentro de una conversación ya sellada |
+| 5 Adjuntos | Hecha salvo rangos | Formato por bloques de 64 KiB (`packages/chat-crypto/src/file-content.ts:11-16`), `lib/chat/e2ee/sealed-files.ts`; ver una vez sellado (BUG-0108, `sealed-messages.ts:208`); notas de voz por la misma vía | U (`sealed-files`, `sealed-media`, `sealed-view-once*`, `file-content.test.ts`), 2N escenarios 6-7 | Service Worker de rangos para vídeo largo; iOS no tiene pantalla de "ver una vez" |
+| 6 Notificaciones | Parcial | Android y escritorio muestran remitente y "Nuevo mensaje" (`app/api/mobile/notices/route.ts:48,137`); el escritorio abre el aviso en el dispositivo (`components/message-toasts.tsx`) | U (`sealed-toasts.test.ts`) | Push cifrado (Web Push con contenido, iOS NSE): no construido; iOS no recibe avisos de mensajes en absoluto |
+| 7 Búsqueda | Casi hecha (~90%) | Segmentos compartidos `lib/chat/e2ee/search-segment.ts`, `search-segments-service.ts:41`, worker | U (`search-segment*.test.ts`, `sealed-search*.test.ts`); worker en Chromium sin cabeza (BUG-0066) | Flujo completo contra PostgreSQL y en navegador; resultados que llegan tarde no se pintan en vivo |
+| 8 Polar, webhooks, componentes, vistas previas | Parcial | Miembro de servicio (`lib/chat/e2ee/service-device.ts:142-189`), Polar sellado (`sealed-polar.ts`), tarjetas de enlace dentro del sello, traducción en el dispositivo; Polar apagado en chats sellados por defecto (BUG-0079, VULN-0054) | U (`sealed-polar`, `service-members`, `service-device`, `sealed-link-cards`) | Aprobar/Cancelar de Polar y el interruptor "Polar en este chat" sin ejecutar en navegador; imagen de las tarjetas de enlace; transcripción no revisada en esta auditoría |
+| 9 Canales grandes | Parcial (~60%) | Lotes de 100 (`mls-client.ts:81,89`), árbol fuera del Welcome, relleno de rutas, margen de altas (`crates/polaris-core/tests/mls_add_headroom.rs`) | U Rust (`mls_large_tree.rs`, `mls_path_fill.rs`, `mls_add_headroom.rs`), MLS (`mls-delivery.test.ts`) | ReInit o límite de commit mayor para grupos que ya pasaron el margen; 1.000+ miembros sin medir con relleno; una baja con el tope de 10.000 sin medir |
+| 10 Llamadas | Construida y activa para todos | `lib/chat/call-e2ee.ts:53-65`, ticket rechazado a clientes antiguos en `app/(app)/chat/meeting-actions.ts:351`; no depende de la bandera del chat sellado; reinyección de claves cerrada (VULN-0053) | U (`call-e2ee.test.ts`, `call-e2ee-session.test.ts`) | Ninguna prueba automática con dos dispositivos reales; Safari/WebKit, WebView de Android y WKWebView sin verificar |
+| 11 Moderación | Parcial | Reglas de espacio firmadas aplicadas en el cliente ([chat-e2ee-moderation.md](chat-e2ee-moderation.md), `lib/chat/space-moderation*.ts`); denuncias verificables de mensajes sellados (`sealed-report.ts:43`) | U (`space-moderation.test.ts`, `sealed-report.test.ts`, `message-disclosure.test.ts`) | Franking: sin construir (ninguna referencia en el código); archivo de cumplimiento descartado por decisión |
+| 12 Migrador | Parcial (~65%) | `lib/chat/e2ee/legacy-migration.ts:280,380`, corte, vuelta atrás y purga a 30 días, línea en Administración; desfase de clientes con mínimo por app (`client-version.ts:33-37`, 426 en `mls-handler.ts:98`); políticas de modo (`encryption-policy.ts:56,87`) | U (`legacy-migration*.test.ts`, `legacy-rollback.test.ts`, `encryption-policy.test.ts`); verificado una vez contra PostgreSQL real | Adjuntos, encuestas y filas de sistema del pasado no se migran; etiqueta "historial anterior a [fecha]"; migración a escala nunca ejecutada; vuelta atrás sin ejecutar en navegador |
+| 13 Aseguramiento | Parcial | Vectores RFC 9420 (`crates/polaris-core/tests/mls_rfc9420.rs`), propiedades (`mls_props.rs`), fuzzing (`crates/polaris-core/fuzz/fuzz_targets/`), interoperabilidad wasm en Chromium, Firefox y WebKit (`.github/workflows/rust-core.yml:353,426`), libro `docs/vulnerabilities` | CI en cada cambio de Rust y de chat | Ver puertas G1-G8 |
+| 14 Activación | No empezada (piloto activo) | `flag.ts:14` en `false`; lista de comprobación en chat-e2ee-mls.md, "Client readiness" | U (`flag.test.ts`, `pilot.test.ts`, `sealed-held.test.ts`) | Todo lo de "Bloqueos para activarlo para todos" |
+
+### Puertas de lanzamiento
+
+| Puerta | Estado | Evidencia | Lo que falta |
+| --- | --- | --- | --- |
+| G1 Los 21 fallos de 11.1 con prueba | Parcial | Hay pruebas sueltas para varios (nonces y AAD en `file-content.test.ts` y `message-content.test.ts`, alteración byte a byte en `locks.test.ts`, épocas y commits vía OpenMLS, reinyección en llamadas) | No hay un registro que asocie cada uno de los 21 puntos con su prueba; el 14 (franking) y el 19 (Trusted Types) no tienen código |
+| G2 Cinco revisiones adversariales cerradas | Parcial | Auditorías puntuales registradas como VULN-0053/0054/0056/0057/0058/0060, todas cerradas | Las cinco revisiones por área no se han hecho como tales; VULN-0059 (rotar el secreto maestro desde la interfaz) sigue abierta, media |
+| G3 Vectores RFC 9420 y propios en todos los clientes | Parcial | Solo los tres ficheros "passive client" (`crates/polaris-core-vectors/mls/rfc9420/`), en nativo, wasm y navegadores; vectores propios de `chat-crypto` | Las demás categorías de vectores RFC (tree math, secret tree, key schedule, etc.); Android e iOS no los ejecutan |
+| G4 Fuzzing de cada parser | Parcial | 60 s por objetivo en CI (`rust-core.yml:438-468`): GroupInfo, KeyPackage, mensajes MLS, Welcome, OPAQUE | Sin fuzzing de envoltorios, cabeceras de adjuntos, segmentos de índice, payloads de aviso, QR ni Markdown; tiempo mínimo sin acordar |
+| G5 Migración a escala | No empezada | Solo pruebas unitarias y una pasada contra PostgreSQL real | El conjunto sintético de decenas de millones con cortes de proceso |
+| G6 Caos y servidor malicioso | No empezada | Las comprobaciones del cliente existen (firma de segmentos, árbol contra el hash de GroupInfo, claves de llamada) | Ningún Servicio de Entrega simulado que intente cada ataque; ninguna suite de caos |
+| G7 Rendimiento | Parcial | 2N escenario 1 exige que un mensaje sellado llegue en menos de 500 ms (o la mitad del tiempo en claro) por encima del claro (BUG-0095, BUG-0104, BUG-0224) | Primer pintado en una sesión nueva frente al chat sin cifrar (decisión 11): sin medir |
+| G8 Modelo de amenazas firmado | No empezada | Secciones 1 y 11 de este documento | Revisión y firma |
+
+### Fallos reales (docs/bugs)
+
+Todos en "Fixed, watching" salvo el que está en revisión: BUG-0066, 0079, 0094, 0095, 0102, 0103, 0104, 0108 (visto otra vez en producción el 2026-11-30 porque el arreglo no había llegado a `main`), 0125, 0126, 0127, 0128, 0141, 0142, 0165 y 0224. El patrón: casi todos los encontró el propietario usando el piloto en unos minutos, no la suite unitaria, y por eso existe el flujo de dos navegadores.
+
+**En revisión: PR #1267** (`fix/android-chat-sealed-and-view-once`, BUG-0232). En el móvil Android del propietario todos los mensajes de un MD sellado decían "Esperando este mensaje" para siempre: el teléfono entró antes de que la cuenta tuviera clave de chat y nunca la recibió, y el dispositivo emisor no había sellado sus claves de historial a su propia cuenta. Cambia: un dispositivo nuevo entra en el grupo al abrir la conversación (`joinOnOpen` en `mls-client.ts`, `joinSealedOnOpen` en `sealed-chat.ts`), las claves que solo tenía un dispositivo se sellan a la cuenta en cuanto existe (`adoptAccount`), `epochKeyGaps` cuenta como suyas las épocas en las que el emisor selló, y la fila y el aviso de dispositivo nuevo dicen que hace falta la clave y cómo obtenerla. Pruebas: `sealed-join-on-open.test.ts`, `sealed-late-device.test.ts`, casos nuevos en `mls-delivery.test.ts` (los del binding nativo solo en el trabajo MLS de CI). Sin ejecutar en un teléfono ni en un navegador.
+
+### Bloqueos para activarlo para todos (por prioridad)
+
+1. **Que un dispositivo nuevo lea lo que le corresponde** (PR #1267): fusionar, y comprobar en el Android del propietario que un mensaje nuevo abre y que el historial abre tras el QR o el kit. Sin esto, cualquier persona que cambie de móvil ve mensajes vacíos.
+2. **El piloto en uso real**: el flujo de dos navegadores ya corre en modo `pilot` contra PostgreSQL (`test/e2e/chat-e2ee/seed.mjs:107-110`), pero solo en Chromium web; falta uso sostenido del propietario en chats elegidos en web, escritorio y Android sin fallos nuevos en docs/bugs (BUG-0232 salió de ahí).
+3. **iOS >= 0.1.4 aprobado en la App Store**: no existe ninguna etiqueta `ios-v*` publicada (`mobile/ios/project.yml:9` está en 0.1.5 sin publicar); es una fila de `SEALED_CHAT_MINIMUM` y la lista de comprobación lo exige.
+4. **Migración de los chats existentes** (fase 12, G5): migrar también adjuntos, encuestas y filas de sistema, la etiqueta del historial anterior y una pasada a escala con cortes de proceso. El propietario pidió que todo chat existente se migre.
+5. **Recuperación sin nadie más, probada en navegador**: el kit de recuperación y la restauración nunca se han ejecutado en un navegador, y las cuentas sin contraseña ni passkey (enlace mágico, conexión externa) dependen solo de él o del QR.
+6. **Canales y grupos grandes** (fase 9): sin ReInit, un grupo que ya pasó el margen de altas queda congelado; medir 1.000 y más miembros con relleno.
+7. **Puertas G1, G3, G4, G6 y G8**: registro de los 21 puntos con su prueba, el resto de vectores RFC 9420, fuzzing de los parsers propios, Servicio de Entrega malicioso simulado y modelo de amenazas firmado.
+8. **G7 primer pintado**: medir el tiempo hasta ver los últimos mensajes en una sesión nueva frente al chat sin cifrar (decisión 11).
+
+No bloquean la activación según chat-e2ee-mls.md, pero quedan: confianza en el código web (verificación del paquete, CSP estricta, Trusted Types), franking, push cifrado, aviso de mensajes en iOS y llamadas cifradas verificadas entre dos dispositivos reales.
 
 ---
 

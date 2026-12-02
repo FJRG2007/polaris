@@ -7,14 +7,19 @@
  * - `-p`: one turn. The prompt is standard input, the answer is printed, the
  *   process exits. The runner runs every queued prompt this way, resuming the
  *   conversation its hooks last named (`--resume <id>`).
- * - interactive: each line typed (or pasted, bracketed) is a prompt;
- *   `/model <id>` switches the model and `/compact` compacts.
+ * - interactive: each line typed (or pasted, bracketed) is a prompt, or one
+ *   of Claude Code's slash commands, which the agent answers itself
+ *   (`commands.ts`). While no turn runs, what background work reported and
+ *   the prompts CronCreate scheduled run as turns of their own.
  *
  * Ctrl-C interrupts the turn in progress; a second one while idle exits.
  * - `acp`: an Agent Client Protocol agent an editor runs (`acp-agent.ts`).
  *
  * Flags: `--resume <id>`, `--fork-session` (continue a copy of the resumed
- * conversation under a new id), `--permission-mode <mode>`, `--model <id>`.
+ * conversation under a new id), `--permission-mode <mode>`, `--model <id>`,
+ * `--effort <level>`, `--add-dir <path>` (repeatable), and the Claude Code
+ * flags a session's launch line carries (`--dangerously-skip-permissions`,
+ * `--allow-dangerously-skip-permissions`, `--append-system-prompt <text>`).
  * With `-p`: the prompt as an argument instead of on standard input, and
  * `--output-format text|json|stream-json` as `claude -p` takes it
  * (`headless.ts`); `--verbose` is accepted so a Claude Code command line runs
@@ -29,7 +34,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
 import * as readline from "node:readline";
-import { discoverRules } from "@/lib/polar/native/rules";
+import { discoverAllRules } from "@/lib/polar/native/rules";
+import { commandDirs, commandsAsSkills, discoverCommands, OUTPUT_STYLES, runCommand, type CommandHost, type OutputStyle } from "@/lib/polar/native/commands";
+import { discoverSubagentTypes, subagentDirs } from "@/lib/polar/native/agent-tool";
+import { readSkillFile, HOME_SKILL_DIRS } from "@/lib/polar/native/skills";
+import { dueCrons } from "@/lib/polar/native/cron";
+import { EFFORT_LEVELS, type EffortLevel } from "@/lib/polar/native/model-wire";
 import { CONVERSATION_ID, replayTranscript } from "@/lib/polar/native/resume";
 import { PERMISSION_MODES, type PermissionMode } from "@/lib/polar/native/tools";
 import { runAcp } from "@/lib/polar/native/acp-agent";
@@ -41,8 +51,9 @@ import { describeHooks, fetchUserHookSources, repoHookSources, sandboxUserHooks 
 import { discoverSkills, skillDirs, skillTool } from "@/lib/polar/native/skills";
 import { connectMcpServers, mcpNativeTools } from "@/lib/polar/native/mcp-client";
 import { launchModel, launchSession, readLaunchEnv, sessionRoutes, transcriptDir, transcriptPathOf, type LaunchConfig } from "@/lib/polar/native/launch";
-import { NATIVE_TOOLS, toolsFor } from "@/lib/polar/native/tools";
+import { NATIVE_TOOLS, stopAllBackground, toolsFor } from "@/lib/polar/native/tools";
 import { initMessage, OUTPUT_FORMATS, resultMessage, transcriptMessage, type OutputFormat } from "@/lib/polar/native/headless";
+import { memorySyncRunner, memorySyncScriptIn } from "@/lib/polar/native/memory-sync";
 
 /** The command line, parsed; anything unknown is refused by name. */
 export interface AgentArgs {
@@ -54,7 +65,14 @@ export interface AgentArgs {
     readonly outputFormat: OutputFormat;
     /** The prompt given as an argument to `-p`; null reads standard input. */
     readonly prompt: string | null;
+    readonly effort: EffortLevel | null;
+    readonly addDirs: readonly string[];
+    /** What the session tells the agent about its machine, or null. */
+    readonly appendSystemPrompt: string | null;
 }
+
+/** The longest `--append-system-prompt` taken. */
+const APPEND_MAX_CHARS = 20_000;
 
 export function parseArgs(argv: readonly string[]): AgentArgs | { error: string } {
     let oneTurn = false;
@@ -64,6 +82,10 @@ export function parseArgs(argv: readonly string[]): AgentArgs | { error: string 
     let model: string | null = null;
     let outputFormat: OutputFormat = "text";
     let prompt: string | null = null;
+    let effort: EffortLevel | null = null;
+    let bypass = false;
+    let appendSystemPrompt: string | null = null;
+    const addDirs: string[] = [];
     for (let index = 0; index < argv.length; index++) {
         const arg = argv[index] as string;
         const value = () => argv[++index] ?? "";
@@ -86,6 +108,24 @@ export function parseArgs(argv: readonly string[]): AgentArgs | { error: string 
             const given = value();
             if (!(OUTPUT_FORMATS as readonly string[]).includes(given)) return { error: `unknown output format: ${given}` };
             outputFormat = given as OutputFormat;
+        } else if (arg === "--effort") {
+            const given = value();
+            if (!(EFFORT_LEVELS as readonly string[]).includes(given)) return { error: `unknown effort level: ${given}` };
+            effort = given as EffortLevel;
+        } else if (arg === "--add-dir") {
+            const given = value();
+            if (!given || !path.isAbsolute(given)) return { error: "--add-dir needs an absolute folder" };
+            addDirs.push(path.resolve(given));
+        } else if (arg === "--dangerously-skip-permissions") {
+            // Claude Code's spelling of `--permission-mode bypassPermissions`;
+            // an explicit mode on the same line wins.
+            bypass = true;
+        } else if (arg === "--allow-dangerously-skip-permissions") {
+            // Lets a mode change reach bypass later; every mode is reachable here.
+        } else if (arg === "--append-system-prompt") {
+            const given = value().trim();
+            if (!given || given.length > APPEND_MAX_CHARS) return { error: "--append-system-prompt needs a text" };
+            appendSystemPrompt = given;
         } else if (arg === "--verbose") {
             // Claude Code asks for it beside stream-json; every line is printed here anyway.
         } else if (!arg.startsWith("-") && prompt === null) prompt = arg;
@@ -93,7 +133,8 @@ export function parseArgs(argv: readonly string[]): AgentArgs | { error: string 
     }
     if (prompt !== null && !oneTurn) return { error: "a prompt on the command line needs -p" };
     if (outputFormat !== "text" && !oneTurn) return { error: "--output-format needs -p" };
-    return { oneTurn, resume, fork, mode, model, outputFormat, prompt };
+    if (mode === null && bypass) mode = "bypassPermissions";
+    return { oneTurn, resume, fork, mode, model, outputFormat, prompt, effort, addDirs, appendSystemPrompt };
 }
 
 /** The file a resume reads, and the conversation id the run continues as. */
@@ -104,12 +145,38 @@ export function conversationOf(config: LaunchConfig, args: Pick<AgentArgs, "resu
     return { id: args.resume, from };
 }
 
-/** The session's `mcp.json`, where the boot wrote it, or null. A host
+/** The session's state folder as an absolute path, or null. A host
  *  session's folder may still read `$HOME/...`. */
-export function mcpConfigPath(stateDir: string | undefined, home: string): string | null {
+export function stateDirOf(stateDir: string | undefined, home: string): string | null {
     if (!stateDir) return null;
     const dir = stateDir.startsWith("$HOME/") ? path.join(home, stateDir.slice("$HOME/".length)) : stateDir;
-    return path.isAbsolute(dir) ? path.join(dir, "mcp.json") : null;
+    return path.isAbsolute(dir) ? dir : null;
+}
+
+/** The session's `mcp.json`, where the boot wrote it, or null. */
+export function mcpConfigPath(stateDir: string | undefined, home: string): string | null {
+    const dir = stateDirOf(stateDir, home);
+    return dir ? path.join(dir, "mcp.json") : null;
+}
+
+/** How the session's own words about its machine are headed in the prompt. */
+const SESSION_NOTES = "this Polaris session";
+
+/**
+ * The conversation's id, where a CLI's hook script keeps it
+ * (`<state>/agent-session-id`): the session's runner resumes it on its next
+ * turn and a restarted machine reopens it. A CLI writes it from every hook;
+ * this agent posts its hooks itself, so it writes it once it knows the id.
+ * Best effort: a folder that is not there is a session that keeps nothing.
+ */
+export function rememberConversation(stateDir: string | undefined, home: string, id: string): void {
+    const file = mcpConfigPath(stateDir, home);
+    if (!file || !CONVERSATION_ID.test(id)) return;
+    try {
+        fs.writeFileSync(path.join(path.dirname(file), "agent-session-id"), id);
+    } catch {
+        // No state folder here: nothing to reopen from.
+    }
 }
 
 /** Strips the bracketed-paste markers a terminal wraps pasted text in. */
@@ -159,12 +226,19 @@ async function main(): Promise<number> {
     // The token is this process's own; nothing the agent runs inherits it.
     delete process.env.POLARIS_SESSION_TOKEN;
     const log = (line: string) => process.stderr.write(`polaris-agent: ${line}\n`);
-    const skill = skillTool(await discoverSkills(ws, skillDirs(os.homedir(), config.POLARIS_WORKDIR)));
-    const mcp = await connectMcpServers(mcpConfigPath(config.POLARIS_STATE_DIR, os.homedir()), log);
+    const home = os.homedir();
+    const commands = await discoverCommands(ws, commandDirs(home, config.POLARIS_WORKDIR));
+    const skills = await discoverSkills(ws, skillDirs(home, config.POLARIS_WORKDIR));
+    // Commands the model may run are skills to it, as in Claude Code.
+    const skill = skillTool([...skills, ...commandsAsSkills(commands).filter((entry) => !skills.some((known) => known.name === entry.name))]);
+    const subagentTypes = await discoverSubagentTypes(ws, subagentDirs(home, config.POLARIS_WORKDIR));
+    const outputStyles = [...OUTPUT_STYLES, ...(await customOutputStyles(ws, [path.join(home, ".claude", "output-styles"), path.join(config.POLARIS_WORKDIR, ".claude", "output-styles")]))];
+    const mcp = await connectMcpServers(mcpConfigPath(config.POLARIS_STATE_DIR, home), log);
     if (mcp.length > 0) log(`MCP servers: ${mcp.map((server) => server.name).join(", ")}`);
 
     const conversation = conversationOf(config, args);
     const transcriptPath = transcriptPathOf(config, conversation.id);
+    rememberConversation(config.POLARIS_STATE_DIR, home, conversation.id);
     // Lines of a turn's messages go out only once the init line has.
     let streaming = false;
     fs.mkdirSync(config.POLARIS_TRANSCRIPT ? path.dirname(transcriptPath) : transcriptDir(), { recursive: true });
@@ -178,22 +252,37 @@ async function main(): Promise<number> {
         // A fork's file starts as a copy of its parent's, so its history reads whole.
         if (conversation.from !== transcriptPath && previous) fs.writeFileSync(transcriptPath, previous);
     }
-    const rules = discoverRules({ cwd: config.POLARIS_WORKDIR });
+    const discovered = discoverAllRules({ cwd: config.POLARIS_WORKDIR });
+    const rules = discovered.always;
     // The session's terminal is where a person sees which rules were read.
     if (rules.length > 0) process.stderr.write(`polaris-agent: instructions from ${rules.map((rule) => rule.file).join(", ")}\n`);
-    const session = launchSession(config, {
+    let outputStyle: OutputStyle = outputStyles[0]!;
+    // The repository's memory goes to Polaris after every turn, as a CLI's
+    // hook script sends it (`memory-sync.ts`), where the boot wrote the script.
+    const memoryScript = memorySyncScriptIn(stateDirOf(config.POLARIS_STATE_DIR, home));
+    const session = launchSession(args.effort ? { ...config, POLARIS_EFFORT: args.effort } : config, {
         writeTranscript: (line) => {
             fs.appendFileSync(transcriptPath, `${line}\n`);
             const message = streaming ? transcriptMessage(line, conversation.id) : null;
             if (message) process.stdout.write(`${JSON.stringify(message)}\n`);
         },
-        memory: rules.map(({ file, text }) => ({ file, text })),
+        memory: [
+            ...rules.map(({ file, text, path: where }) => ({ file, text, path: where })),
+            ...(args.appendSystemPrompt ? [{ file: SESSION_NOTES, text: args.appendSystemPrompt }] : [])
+        ],
         conversationId: conversation.id,
         ws,
         customTools: [...customTools, ...mcpNativeTools(mcp), ...(skill ? [skill] : [])],
         userHooks,
-        onHookNotice: log
+        onHookNotice: log,
+        subagentTypes,
+        pathRules: discovered.scoped,
+        // The skills' and commands' own files are read by the model, never written.
+        readRoots: [...HOME_SKILL_DIRS.map((dir) => path.join(home, dir)), path.join(home, ".claude", "commands"), path.join(home, ".claude", "agents")],
+        unattended: args.oneTurn,
+        ...(memoryScript ? { afterTurn: memorySyncRunner(memoryScript) } : {})
     });
+    for (const dir of args.addDirs) if (!session.state.dirs.includes(dir)) session.state.dirs.push(dir);
     if (args.mode) session.setMode(args.mode);
     if (previous) session.restore(replayTranscript(previous));
     await session.start(previous ? "resume" : "startup");
@@ -209,13 +298,75 @@ async function main(): Promise<number> {
         lastInterrupt = Date.now();
         process.stdout.write("\n(press Ctrl-C again to exit)\n");
     });
+    // Background commands and watches never outlive the agent.
+    process.on("exit", () => {
+        const saved = session.state.outputDir;
+        stopAllBackground(session.state);
+        // Nothing asynchronous finishes on exit: the saved outputs go now.
+        if (saved) fs.rmSync(saved, { recursive: true, force: true });
+    });
+
+    const host: CommandHost = {
+        session,
+        ws,
+        conversationId: conversation.id,
+        transcriptPath,
+        memory: rules,
+        skills,
+        commands,
+        outputStyles,
+        mcpServers: mcp.map((server) => ({ name: server.name, tools: server.tools.length })),
+        hooks: () => describeHooks(userHooks.sources),
+        setModel: (id) => {
+            const next = parseArgs(["--model", id]);
+            if ("error" in next) return next.error;
+            config = { ...config, POLARIS_MODEL: id };
+            session.setModel(launchModel(config), id);
+            return null;
+        },
+        setOutputStyle: (style) => {
+            outputStyle = style;
+            session.setOutputStyle(style);
+        },
+        outputStyle: () => outputStyle.name,
+        conversations: async () => pastConversations(transcriptDir(), conversation.id),
+        resume: async (id) => {
+            if (!CONVERSATION_ID.test(id)) return "That is not a conversation id; /resume lists them.";
+            const file = path.join(transcriptDir(), `${id}.jsonl`);
+            let text: string;
+            try {
+                text = fs.readFileSync(file, "utf8");
+            } catch {
+                return `No conversation ${id} on this machine.`;
+            }
+            session.restore(replayTranscript(text));
+            return null;
+        },
+        has: (program) => ws.has(program)
+    };
 
     const structured = args.oneTurn && args.outputFormat !== "text";
-    const run = async (prompt: string): Promise<boolean> => {
+    const run = async (prompt: string, internal = false): Promise<boolean> => {
         current = new AbortController();
         const began = Date.now();
         try {
-            const result = await session.turn(prompt, current.signal);
+            let text = prompt;
+            if (!internal) {
+                const outcome = await runCommand(prompt, host, current.signal);
+                if (outcome?.kind === "exit") {
+                    await session.end("prompt_input_exit");
+                    process.exit(0);
+                }
+                if (outcome?.kind === "done") {
+                    if (structured) {
+                        const message = resultMessage({ sessionId: conversation.id, durationMs: Date.now() - began, turn: { text: outcome.text, interrupted: false, stepLimit: false, steps: 0 } });
+                        process.stdout.write(`${JSON.stringify(message)}\n`);
+                    } else process.stdout.write(`${outcome.text}\n`);
+                    return true;
+                }
+                if (outcome?.kind === "prompt") text = outcome.text;
+            }
+            const result = await session.turn(text, current.signal);
             if (structured) {
                 const message = resultMessage({ sessionId: conversation.id, durationMs: Date.now() - began, turn: result });
                 process.stdout.write(`${JSON.stringify(message)}\n`);
@@ -259,50 +410,132 @@ async function main(): Promise<number> {
             process.stdout.write(`${JSON.stringify(init)}\n`);
             streaming = true;
         }
-        return (await run(prompt)) ? 0 : 1;
+        let succeeded = await run(prompt);
+        // As `claude -p`: stay until the background work it started reports.
+        const until = Date.now() + 10 * 60_000;
+        while (succeeded && session.backgroundRunning() && Date.now() < until) {
+            await new Promise((resolve) => setTimeout(resolve, 1_000));
+            const note = session.idleNotifications();
+            if (note) succeeded = await run(note, true);
+        }
+        const last = session.idleNotifications();
+        if (succeeded && last) succeeded = await run(last, true);
+        await session.end("other");
+        return succeeded ? 0 : 1;
     }
 
     if (process.stdout.isTTY) process.stdout.write("\u001b[?2004h");
     const input = readline.createInterface({ input: process.stdin, terminal: false });
+    // Typed prompts, and the turns background work and schedules start, one at a time.
+    const queue: { text: string; internal: boolean }[] = [];
+    let busy = false;
+    let closed = false;
+    const pump = async () => {
+        if (busy) return;
+        busy = true;
+        while (queue.length > 0) {
+            const next = queue.shift()!;
+            await run(next.text, next.internal);
+            process.stdout.write("> ");
+        }
+        busy = false;
+        if (closed) {
+            clearInterval(idle);
+            await session.end("other");
+            process.exit(0);
+        }
+    };
+    const idle = setInterval(() => {
+        if (busy || queue.length > 0) return;
+        const note = session.idleNotifications();
+        if (note) queue.push({ text: note, internal: true });
+        for (const scheduled of dueCrons(session.state)) queue.push({ text: scheduled, internal: false });
+        if (queue.length > 0) void pump();
+    }, 1_000);
     let buffer: string[] = [];
     let inPaste = false;
     process.stdout.write("> ");
-    for await (const raw of input) {
+    input.on("line", (raw) => {
         const state = pasteState(raw, inPaste);
         inPaste = state.inPaste;
         buffer.push(state.text);
-        if (inPaste) continue;
+        if (inPaste) return;
         const prompt = buffer.join("\n").trim();
         buffer = [];
         if (!prompt) {
-            process.stdout.write("> ");
-            continue;
+            if (!busy) process.stdout.write("> ");
+            return;
         }
-        if (prompt === "/exit") {
-            await session.end("prompt_input_exit");
-            return 0;
-        }
-        if (prompt === "/hooks") {
-            process.stdout.write(`${describeHooks(userHooks.sources)}\n> `);
-            continue;
-        }
-        if (prompt === "/compact") {
-            current = new AbortController();
-            await session.compact(current.signal).catch((error: unknown) => process.stdout.write(`${(error as Error).message}\n`));
-            current = null;
-        } else if (prompt.startsWith("/model ")) {
-            const model = prompt.slice("/model ".length).trim();
-            const next = parseArgs(["--model", model]);
-            if ("error" in next) process.stdout.write(`${next.error}\n`);
-            else {
-                config = { ...config, POLARIS_MODEL: model };
-                session.setModel(launchModel(config), model);
-            }
-        } else await run(prompt);
-        process.stdout.write("> ");
+        queue.push({ text: prompt, internal: false });
+        void pump();
+    });
+    await new Promise<void>((resolve) => input.once("close", () => resolve()));
+    closed = true;
+    if (!busy) {
+        clearInterval(idle);
+        await session.end("other");
+        return 0;
     }
-    await session.end("other");
+    // The queue's last turn ends the process once it is done.
+    await new Promise<never>(() => undefined);
     return 0;
+}
+
+/** The custom output styles: Markdown files with name and description. */
+async function customOutputStyles(ws: ReturnType<typeof nodeWorkspace>, dirs: readonly string[]): Promise<OutputStyle[]> {
+    const out: OutputStyle[] = [];
+    for (const dir of dirs) {
+        const entries = await ws.list(dir).catch(() => []);
+        for (const entry of entries) {
+            if (entry.kind !== "file" || !entry.name.endsWith(".md") || out.length >= 50) continue;
+            const text = (await ws.readFile(path.join(dir, entry.name)).catch(() => null))?.toString("utf8");
+            if (!text) continue;
+            const { fields, body } = readSkillFile(text);
+            const name = (fields.name ?? entry.name.slice(0, -3)).slice(0, 60);
+            if (!body.trim() || OUTPUT_STYLES.some((style) => style.name === name)) continue;
+            out.push({ name, description: (fields.description ?? "").slice(0, 200), prompt: body.trim().slice(0, 20_000) });
+        }
+    }
+    return out;
+}
+
+/** The conversations kept in `dir`, newest first, without `current`. */
+export function pastConversations(dir: string, current: string): { id: string; at: number; first: string }[] {
+    let names: string[];
+    try {
+        names = fs.readdirSync(dir).filter((name) => name.endsWith(".jsonl"));
+    } catch {
+        return [];
+    }
+    const rows = names
+        .map((name) => {
+            const file = path.join(dir, name);
+            try {
+                return { id: name.slice(0, -6), at: fs.statSync(file).mtimeMs, file };
+            } catch {
+                return null;
+            }
+        })
+        .filter((row): row is { id: string; at: number; file: string } => row !== null && row.id !== current && CONVERSATION_ID.test(row.id))
+        .sort((a, b) => b.at - a.at)
+        .slice(0, 50);
+    return rows.map((row) => {
+        let first = "";
+        try {
+            const head = fs.readFileSync(row.file, "utf8").slice(0, 64 * 1024);
+            for (const line of head.split("\n")) {
+                const record = JSON.parse(line) as { type?: string; isLocalCommand?: boolean; message?: { content?: { type?: string; text?: string }[] } };
+                const text = record.type === "user" && !record.isLocalCommand ? record.message?.content?.find((block) => block.type === "text")?.text : undefined;
+                if (text) {
+                    first = text.replace(/\s+/g, " ");
+                    break;
+                }
+            }
+        } catch {
+            // An unreadable head leaves the summary empty.
+        }
+        return { id: row.id, at: row.at, first };
+    });
 }
 
 /** Runs the program and exits with its status; the bundle's entry calls it

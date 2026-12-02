@@ -406,6 +406,8 @@ export function agentResumeStyle(cliId: string): "flag" | "subcommand" | "" {
     if (cliId === "codex") return "subcommand";
     // `gemini --resume <session id>`, from its session-management docs.
     if (cliId === "gemini") return "flag";
+    // Polaris's own agent (`polaris-native`) takes Claude Code's `--resume`.
+    if (cliId === "polaris-native") return "flag";
     return "";
 }
 

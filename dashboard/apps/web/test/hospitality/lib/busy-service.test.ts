@@ -36,6 +36,7 @@ vi.mock("@polaris/db", () => {
     return {
         Prisma: { DbNull: "DbNull", PrismaClientKnownRequestError: class extends Error {} },
         prisma: {
+            hospitalityStation: { findMany: vi.fn(async () => []) },
             hospitalityOrder: { findUnique: vi.fn(async () => ({ id: ORDER, venueId: "v", status: "open", taxIncluded: true })) },
             hospitalityProduct: { findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => db.products.filter((p) => where.id.in.includes(p.id))) },
             hospitalityPriceOverride: { findMany: vi.fn(async () => db.overrides) },

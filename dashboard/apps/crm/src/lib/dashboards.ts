@@ -18,6 +18,7 @@
  * Server-only.
  */
 
+import "./share-subjects";
 import { crmT } from "./i18n";
 import { listWhere } from "./query";
 import { prisma } from "@polaris/db";

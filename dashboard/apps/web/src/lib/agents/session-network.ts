@@ -4,7 +4,7 @@
  * wanted, does not load the container machinery to name one.
  */
 
-import { serviceNetwork } from "@polaris/deploy";
+import { serviceNetwork, shortHash } from "@polaris/deploy";
 import { getCapabilities } from "@polaris/config";
 
 /**
@@ -15,6 +15,18 @@ import { getCapabilities } from "@polaris/config";
  */
 export function sessionNetwork(sessionId: string): string {
     return serviceNetwork(`agent-session:${sessionId}`);
+}
+
+/**
+ * The network a session whose environment restricts its network is put on, and
+ * the only one: the host daemon creates every `polaris-net-i...` network
+ * `--internal`, with no route off the machine, and attaches only the
+ * dashboard to it (for the preview) - never the edge. Its egress proxy is the
+ * one way out (`environments/egress-proxy.ts`). Same shape as the other
+ * private networks, so the daemon's checks on a name hold for it too.
+ */
+export function sealedNetwork(sessionId: string): string {
+    return `polaris-net-i${shortHash(`agent-sealed:${sessionId}`, 10)}`;
 }
 
 /**

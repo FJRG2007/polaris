@@ -15,7 +15,7 @@
  * already left behind.
  */
 
-import type * as core from "@polaris/core";
+import * as core from "@polaris/core";
 import { Prisma, prisma } from "@polaris/db";
 import * as follow from "@/lib/follow/follow";
 import * as activity from "@/lib/activity/activity";
@@ -32,8 +32,9 @@ export const SWEEP_BATCH = 5000;
 
 /**
  * The table each kind of subject names by its id, or null where the id is not
- * a row: a fixed name (`dns.filter`, `watch.connectivity`) or a composite one
- * (`crm.record` is "<kind>:<uuid>"). `analytics.site` names a service, or - for
+ * a row: a fixed name (`dns.filter`, `watch.connectivity`). An installed app's
+ * subjects name their table in its manifest (`shareSubjects[].table`), null for
+ * a composite id; `orphanTargets` adds them (BUG-0230). `analytics.site` names a service, or - for
  * Polaris itself and a site run elsewhere - the site's own record, so a grant
  * on it is gone only when neither is left.
  */
@@ -53,11 +54,6 @@ export const SUBJECT_TABLES = {
     "place.room": "PlaceRoom",
     "watch.connectivity": null,
     "watch.alarm": "Alarm",
-    "status.page": "StatusPage",
-    "calendar.calendar": "Calendar",
-    "calendar.booking": "CalendarBookingPage",
-    "crm.record": null,
-    "crm.dashboard": "CrmDashboard",
     "automation.automation": "Automation",
     "analytics.site": ["Application", "AnalyticsSite"],
     "telemetry.project": "TelemetryProject",
@@ -72,7 +68,7 @@ export const SUBJECT_TABLES = {
     "place.place": "Place",
     "mail.mailbox": "MailAccount",
     "place.panel": "PlacePanel"
-} as const satisfies Record<core.GrantSubject, string | readonly string[] | null>;
+} as const satisfies Record<core.CoreGrantSubject, string | readonly string[] | null>;
 
 /** The table each kind of principal names. A link has no row behind it. */
 export const PRINCIPAL_TABLES = {
@@ -83,7 +79,7 @@ export const PRINCIPAL_TABLES = {
 
 /** Grant kinds that also keep a history, a discussion and followers, in the
  *  vocabulary those tables use. */
-const HISTORY_SUBJECT: Partial<Record<core.GrantSubject, activity.ActivitySubject>> = {
+const HISTORY_SUBJECT: Partial<Record<string, activity.ActivitySubject>> = {
     "task.task": "task",
     "place.server": "host"
 };
@@ -149,6 +145,10 @@ export function orphanTargets(): OrphanTarget[] {
     const subjects: OrphanTarget[] = [];
     for (const [kind, table] of Object.entries(SUBJECT_TABLES) as [string, string | readonly string[] | null][])
         if (table !== null) subjects.push({ side: "subject", kind, tables: typeof table === "string" ? [table] : table });
+    // The subjects installed apps declared, each with the table its manifest names.
+    for (const declared of core.appShareSubjects())
+        if (declared.table && IDENTIFIER.test(declared.table))
+            subjects.push({ side: "subject", kind: declared.subject, tables: [declared.table] });
     const principals = (Object.entries(PRINCIPAL_TABLES) as [string, string][]).map(
         ([kind, table]): OrphanTarget => ({ side: "principal", kind, tables: [table] })
     );

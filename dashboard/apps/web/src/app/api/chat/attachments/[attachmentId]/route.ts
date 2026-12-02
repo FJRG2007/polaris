@@ -69,8 +69,8 @@ export async function GET(
         return new Response(null, { status: 404 });
     }
 
-    // Sent to be seen once: never to a browser, the still included. The phone
-    // app opens it through `./once`, signed, and only once.
+    // Sent to be seen once: never from here, the still included. It opens
+    // through `./once`, which records the one open first.
     if (await viewOnceFile(attachmentId)) {
         return Response.json({ error: (await readerWords("chat"))("viewOnce.phoneOnly") }, { status: 403 });
     }

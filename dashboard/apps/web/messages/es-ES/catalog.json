@@ -101,10 +101,6 @@
             "summary": "Qué falló en tus apps y en Polaris, con la traza.",
             "description": "Apunta cualquier SDK de Sentry a Polaris y cada excepción llega aquí, agrupada en incidencias con la traza, la versión, el entorno, el sistema operativo y el navegador donde ocurrió. Resuelve, ignora y comparte un proyecto con quien lo arregla. Los errores se quedan en tu servidor."
         },
-        "calendar": {
-            "summary": "Tus calendarios y los que enlaces, con invitaciones y páginas de reserva.",
-            "description": "Ten calendarios en Polaris y ve a su lado los de Google, Outlook, iCloud y cualquier CalDAV, sincronizados en ambos sentidos. Vistas de día, semana, mes, año y agenda, eventos que se repiten, recordatorios, invitaciones que se responden desde el correo, encontrar una hora que convenga a todos, compartir con personas y equipos, enlaces públicos y páginas de reserva para quien no está en Polaris."
-        },
         "dns-blocker": {
             "summary": "Bloquea anuncios, rastreadores y malware en todos los dispositivos de tu red.",
             "description": "Un servidor DNS para toda tu red que se niega a resolver dominios de anuncios, rastreadores y malware, así móviles, teles y consolas quedan protegidos sin instalarles nada. Elige listas por categoría, permite o bloquea tus propios dominios, elige un resolutor cifrado y pon nombre a los dispositivos de tu red. Instalarlo no descarga nada: el filtro arranca en esta máquina, en el puerto 53, cuando lo enciendes."
@@ -112,14 +108,6 @@
         "mail-server": {
             "summary": "Correo en tus propios dominios, con el DNS escrito y comprobado por ti.",
             "description": "Envía y recibe correo en tus propios dominios. Polaris escribe los registros SPF, DKIM y DMARC, comprueba que están publicados y archiva los informes DMARC que devuelven los receptores. Crea buzones, alias y reenvíos desde aquí. Instalarlo no descarga nada: cada servidor de correo que configures se ejecuta como un contenedor en el equipo que elijas y publica allí los puertos 25, 465, 587, 993 y 4190."
-        },
-        "game-servers": {
-            "summary": "Crea y ejecuta servidores de Minecraft, ARK y FiveM en tus propios equipos.",
-            "description": "Instálalo una vez y crea tantos servidores como quieras, de cualquier juego que Polaris conozca: Minecraft para PC, móviles y consolas, ARK: Survival Evolved o FiveM para GTA V. Cada servidor tiene una dirección en tu dominio, una consola, moderación de jugadores, su propio horario y la memoria que necesita para los jugadores que esperas. No se descarga nada hasta que creas un servidor, y solo para el juego de ese servidor."
-        },
-        "home": {
-            "summary": "Tus lugares y las cámaras que los vigilan, en tus propios equipos.",
-            "description": "Una casa, una oficina, un taller: cada uno con sus cámaras. Míralas en directo, guarda lo importante y recibe un aviso cuando pase algo. Polaris abre cada cámara una sola vez y se la muestra a todos los que miran, así que la cámara nunca se queda sin conexiones. La detección la eliges tú por cámara (las alertas de la propia cámara, movimiento, personas o caras), junto con dónde se ejecuta y cada cuánto, para que una casa llena de cámaras no cueste un equipo."
         },
         "openclaw": {
             "name": "Asistente OpenClaw",
@@ -131,37 +119,9 @@
             "summary": "Un agente de IA de Hermes para tus canales de mensajería.",
             "description": "Despliega un agente de IA de Hermes que lleva las conversaciones de tus canales por su cuenta y pasa a una persona cuando hace falta."
         },
-        "status-pages": {
-            "summary": "Páginas públicas que muestran si tus servicios funcionan.",
-            "description": "Publica una página que muestra si tus servicios funcionan, con 90 días de disponibilidad a partir de pruebas HTTP, TCP, DNS y de latencia que hace el propio Polaris. Publica incidencias según avanzan y programa mantenimientos con antelación. Apunta las pruebas a tus apps desplegadas o a cualquier dirección. Al desinstalarla se detienen las pruebas y se conservan todas las páginas."
-        },
-        "translate": {
-            "summary": "Traduce texto entre idiomas, en el navegador o con tus propias claves.",
-            "description": "Escribe o pega texto y léelo en otro idioma mientras escribes, con el idioma detectado por ti. La traducción se hace en el navegador cuando se puede, con el modelo de Polar, o con DeepL y Google Cloud usando tus claves, y la pantalla siempre dice cuál respondió. Tus traducciones recientes se guardan solo para ti. Al desinstalarla no queda nada en marcha."
-        },
-        "crm": {
-            "summary": "Empresas, personas y los tratos que llevas, en un solo embudo.",
-            "description": "Guarda las empresas con las que trabajas, las personas que hay en ellas y cada oportunidad desde la primera llamada hasta el trato firmado, en tablas que se editan en el sitio y con totales bajo cada columna. Un CRM personal para ti, o uno compartido para una organización con sus propios roles. Instalarlo no ejecuta nada; desinstalarlo conserva cada registro para cuando vuelva."
-        },
-        "security-scans": {
-            "summary": "Malware, cambios en archivos, endurecimiento del sistema y vulnerabilidades de imágenes en tus servidores.",
-            "description": "Analiza los datos de las apps en busca de malware y aísla lo que encuentre, registra la huella de los archivos y mira qué cambió desde entonces, audita los ajustes de cada servidor y activa sus actualizaciones de seguridad automáticas, y comprueba la imagen de cada app en busca de vulnerabilidades conocidas con un inventario de software descargable. Los análisis se ejecutan de uno en uno por servidor, a demanda o con un horario, y nada sigue en marcha entre ellos."
-        },
-        "cloud-servers": {
-            "summary": "Crea servidores en tus proveedores cloud, listos en Polaris al arrancar.",
-            "description": "Conecta DigitalOcean, Hetzner Cloud, Vultr, Linode, AWS, Azure, Google Cloud o IONOS y crea servidores desde aquí. Cada uno se une a tus servidores de Polaris en su primer arranque. Enciéndelos y apágalos, reinicia, cambia su tamaño y destrúyelos, y consulta lo que cuesta cada uno cuando el proveedor publica sus precios."
-        },
-        "arcade": {
-            "summary": "Juegos para jugar solo o con otros desde una llamada.",
-            "description": "Abre un juego desde la página de Juegos, o empieza uno en una llamada y todos los que estén pueden unirse y verse jugar. Los juegos se ejecutan en el navegador y nada se ejecuta en tus servidores. Los administradores eligen quién puede jugar y quién puede jugar en llamadas."
-        },
         "vpn": {
             "summary": "Una VPN privada para tu gente, en tus propios servidores.",
             "description": "Conecta desde la app o la extensión de Polaris y elige por dónde sale tu tráfico, en tus propios servidores. Sin cuentas en ningún otro sitio."
-        },
-        "hospitality": {
-            "summary": "Lleva un bar o restaurante en tu propia red.",
-            "description": "Ten la carta con precios, IVA y alérgenos, impórtala de una hoja y cambia precios de golpe. Los camareros toman comandas desde el móvil o la tablet y la barra las ve al momento, todo en la red del local, sin necesitar internet. Al desinstalar se conservan la carta y los pedidos."
         }
     },
     "help": {

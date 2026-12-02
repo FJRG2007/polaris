@@ -11,8 +11,11 @@
 
 import { z } from "zod";
 import type * as status from "@/lib/agents/session-status";
+import { sessionTagSchema } from "@/lib/agents/session-lifecycle-shared";
 
-export const BOARD_COLUMNS = ["needs_you", "working", "in_review", "fix_needed", "ready", "done"] as const;
+// "failed" sits before "done": a session whose last turn errored, or that
+// failed outright, is somebody's to look at, never filed away as finished.
+export const BOARD_COLUMNS = ["needs_you", "working", "in_review", "fix_needed", "ready", "failed", "done"] as const;
 export type BoardColumn = (typeof BOARD_COLUMNS)[number];
 
 const COLUMN_OF: Record<status.SessionStatus, BoardColumn> = {
@@ -43,8 +46,12 @@ const COLUMN_OF: Record<status.SessionStatus, BoardColumn> = {
  */
 export function boardColumnOf(
     derived: status.SessionStatus,
-    prs: readonly Pick<status.PullFacts, "merged" | "closed" | "ci">[]
+    prs: readonly Pick<status.PullFacts, "merged" | "closed" | "ci">[],
+    /** The session failed, or its latest turn ended in an error. A merged
+     *  pull request still files it under done: the work landed. */
+    failed = false
 ): BoardColumn {
+    if (failed && derived !== "merged") return "failed";
     const column = COLUMN_OF[derived];
     if (column === "ready" && prs.some((pr) => !pr.merged && !pr.closed && pr.ci === "pending")) {
         return "in_review";
@@ -92,7 +99,9 @@ export const BOARD_FILTERS = z
             .trim()
             .regex(/^[a-z0-9-]{1,40}$/)
             .optional(),
-        person: z.string().uuid().optional()
+        person: z.string().uuid().optional(),
+        /** One of the viewer's own tags: only sessions they started carry it. */
+        tag: sessionTagSchema.optional()
     })
     .strict();
 export type BoardFilters = z.infer<typeof BOARD_FILTERS>;
@@ -115,6 +124,7 @@ export function filterQuery(filters: BoardFilters, done?: string | null): string
     if (filters.repo) params.set("repo", filters.repo);
     if (filters.agent) params.set("agent", filters.agent);
     if (filters.person) params.set("person", filters.person);
+    if (filters.tag) params.set("tag", filters.tag);
     if (done) params.set("done", done);
     return params.toString();
 }

@@ -8,7 +8,7 @@
  * mail. A second tab on the same session opening its own stream took the sixth,
  * and from then on every request of both tabs waited for a free connection that
  * never came: a message sent from it showed the agent thinking forever and never
- * reached the session (BUG-0140).
+ * reached the session (BUG-0250).
  */
 
 import { subscribeSharedStream } from "@/lib/shared-stream";

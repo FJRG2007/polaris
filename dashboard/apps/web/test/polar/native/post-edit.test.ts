@@ -128,7 +128,9 @@ describe("language server diagnostics", () => {
         expect(created.text).not.toContain("MEH");
         // The same server answers the change; fixed code reports nothing.
         const fixed = await tools.editTool.run({ file_path: target, old_string: "BAD", new_string: "good" }, context);
-        expect(fixed.text).toBe(`Edited ${target}: 1 replacement.`);
+        expect(fixed.text.startsWith(`Edited ${target}: 1 replacement.`)).toBe(true);
+        expect(fixed.text).toContain("const good = 2;");
+        expect(fixed.text).not.toContain("file_diagnostics");
     }, 20_000);
 
     it("skips silently when no server is installed, or the one there does not start", async () => {
