@@ -15,6 +15,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 const show = vi.fn();
 const writeText = vi.fn(async (_text: string) => undefined);
 
+vi.mock("@/app/(app)/launcher-item-actions", () => ({
+    listLauncherItemsAction: async () => ({ items: [] }),
+    saveLauncherItemAction: async () => ({ items: [] }),
+    orderLauncherFavoritesAction: async () => ({ items: [] }),
+    resetLauncherRankingAction: async () => ({ ok: true })
+}));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: vi.fn() }),
     usePathname: () => "/home"

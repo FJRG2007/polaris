@@ -445,7 +445,6 @@
         },
         "emoji": {
             "command": "Buscar emojis y símbolos",
-            "kind": "Comando",
             "keywords": "emoji símbolos emoticono carita carácter",
             "title": "Emojis y símbolos",
             "placeholder": "Buscar emojis y símbolos...",

@@ -15,6 +15,12 @@ const push = vi.fn();
 const show = vi.fn();
 const writeText = vi.fn(async (_text: string) => undefined);
 
+vi.mock("@/app/(app)/launcher-item-actions", () => ({
+    listLauncherItemsAction: async () => ({ items: [] }),
+    saveLauncherItemAction: async () => ({ items: [] }),
+    orderLauncherFavoritesAction: async () => ({ items: [] }),
+    resetLauncherRankingAction: async () => ({ ok: true })
+}));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push }),
     usePathname: () => "/home"
@@ -142,7 +148,7 @@ describe("file search", () => {
     it("offers the file actions on Ctrl+K and opens Drive's Share on the file", async () => {
         const field = await filesFor("beach");
         fireEvent.keyDown(field, { key: "k", ctrlKey: true });
-        expect(options()).toEqual(["Open", "Open in Drive", "Copy the Link", "Download", "Share the File"]);
+        expect(options()).toEqual(["Open", "Open in Drive", "Copy the Link", "Download", "Share the File", "Add to Favorites", "Set Alias", "Copy Deeplink", "Reset Ranking"]);
         fireEvent.click(screen.getByRole("option", { name: "Share the File" }));
         await waitFor(() =>
             expect(push).toHaveBeenCalledWith("/drive?c=drive-1&p=Photos%2F2026&share=beach-0.jpg")

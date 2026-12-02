@@ -445,7 +445,6 @@
         },
         "emoji": {
             "command": "Search Emoji & Symbols",
-            "kind": "Command",
             "keywords": "emoji symbols emoticon smiley character",
             "title": "Emoji & Symbols",
             "placeholder": "Search Emoji & Symbols...",

@@ -185,7 +185,7 @@ export function EmojiCommandRow(row: RowProps) {
             <span className="block min-w-0 flex-1 truncate text-sm" title={label}>
                 {label}
             </span>
-            <span className="shrink-0 text-xs text-muted-foreground">{t("search.emoji.kind")}</span>
+            <RowKind kind="command" />
         </Row>
     );
 }
