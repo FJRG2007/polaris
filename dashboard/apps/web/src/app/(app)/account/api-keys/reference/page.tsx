@@ -1,8 +1,8 @@
 /**
  * API reference (/account/api-keys/reference): every route a key can call, read
- * from the same list the OpenAPI document is built from. Nothing here waits on
- * data - the routes are known at build time and the instance's address comes
- * from the app-URL provider in the browser - so the page paints whole.
+ * from the same list the OpenAPI document is built from. The routes are known at
+ * build time; the only read is the API's own hostname, one setting, so the
+ * examples name the address a key is meant to be used on.
  */
 
 import type { ZodTypeAny } from "zod";
@@ -10,6 +10,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import { requireUser } from "@/lib/session";
 import { isOptional, toJsonSchema } from "@/lib/api-docs/json-schema";
 import { DOCUMENTED_ROUTES } from "@/lib/api-docs/routes";
+import { apiHostUrl } from "@/lib/domain-service";
 import { referenceCopy } from "@/lib/api-docs/reference-copy";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { ApiReferenceView, type ReferenceEntry } from "./api-reference-view";
@@ -89,6 +90,12 @@ function describeType(schema: Record<string, unknown>): string {
 
 export default async function ApiReferencePage() {
     await requireUser();
-    const t = await getTranslations("account");
-    return <ApiReferenceView entries={entries(t)} placeholder={PLACEHOLDER_KEY} />;
+    // One stored setting, read beside the translations: the examples are built on
+    // the API's own hostname when there is one, and drawing them on the dashboard's
+    // first would hand out the wrong address for a moment.
+    const [t, apiBase] = await Promise.all([
+        getTranslations("account"),
+        apiHostUrl().catch(() => null)
+    ]);
+    return <ApiReferenceView entries={entries(t)} placeholder={PLACEHOLDER_KEY} apiBase={apiBase} />;
 }

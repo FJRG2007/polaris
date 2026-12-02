@@ -44,13 +44,17 @@ const METHOD_TONE: Record<string, string> = {
 
 export function ApiReferenceView({
     entries,
-    placeholder
+    placeholder,
+    apiBase
 }: {
     entries: ReferenceEntry[];
     placeholder: string;
+    /** The API's own hostname as a base URL, when the owner gave it one. */
+    apiBase: string | null;
 }) {
     const t = useTranslations("account");
-    const base = useAppUrl();
+    const appBase = useAppUrl();
+    const base = apiBase ?? appBase;
     const tags = [...new Set(entries.map((entry) => entry.tag))];
     // i18n-ignore: an HTTP header, typed as is
     const header = `Authorization: Bearer ${placeholder}`;
@@ -96,6 +100,25 @@ export function ApiReferenceView({
                         className="min-w-0 flex-1"
                     />
                     <CopyButton value={header} />
+                </div>
+            </section>
+
+            <section className="flex flex-col gap-2">
+                <h2 className="text-sm font-semibold">{t("apiKeys.reference.address")}</h2>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {apiBase
+                        ? t("apiKeys.reference.addressOwn", { dashboard: appBase })
+                        : t("apiKeys.reference.addressShared")}
+                </p>
+                <div className="flex items-start gap-2">
+                    <CodeView
+                        value={base}
+                        language="http"
+                        copyable={false}
+                        label={t("apiKeys.reference.address")}
+                        className="min-w-0 flex-1"
+                    />
+                    <CopyButton value={base} />
                 </div>
             </section>
 

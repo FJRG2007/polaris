@@ -122,10 +122,16 @@ function operation(route: DocumentedRoute): JsonSchema {
     return op;
 }
 
-/** The whole document. `baseUrl` is the instance's own address, without a trailing slash. */
+/**
+ * The whole document. `baseUrl` is where the API is called, without a trailing
+ * slash: the API's own hostname when the owner gave it one. `alsoAt` lists the
+ * other addresses the same paths answer on - the dashboard's, which keeps serving
+ * them for integrations made before the API had a hostname of its own.
+ */
 export function buildOpenApi(
     baseUrl: string,
-    routes: readonly DocumentedRoute[] = DOCUMENTED_ROUTES
+    routes: readonly DocumentedRoute[] = DOCUMENTED_ROUTES,
+    alsoAt: readonly string[] = []
 ): JsonSchema {
     const paths: Record<string, Record<string, JsonSchema>> = {};
     for (const route of routes) {
@@ -139,7 +145,7 @@ export function buildOpenApi(
             description:
                 "Calls an API key can make. A key acts as the person who made it, and never with more than they can do themselves."
         },
-        servers: [{ url: baseUrl }],
+        servers: [...new Set([baseUrl, ...alsoAt])].map((url) => ({ url })),
         tags: [{ name: "Account" }, { name: "Deploy" }, { name: "MCP" }, { name: "Polar" }, { name: "Alerts" }, { name: "Analytics" }],
         components: {
             securitySchemes: {
