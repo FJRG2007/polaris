@@ -161,6 +161,8 @@ export interface BankConnectionView {
     /** When the bank's consent ends (Enable Banking); null when it does not. */
     readonly validUntil: string | null;
     readonly accounts: number;
+    /** A PayPal connection read through the instance's partner consent rather than the person's own app. */
+    readonly partner: boolean;
 }
 
 /** A provider application the whole instance connects banks through; its credential never leaves the server. */
@@ -169,6 +171,16 @@ export interface BankProviderAppView {
     readonly configured: boolean;
     /** The application id, safe to show. */
     readonly publicId: string;
+    readonly updatedAt: string | null;
+}
+
+/** The instance's PayPal partner setup; its secret never leaves the server. */
+export interface PayPalPartnerView {
+    readonly configured: boolean;
+    /** The partner's client id and merchant id, safe to show. */
+    readonly clientId: string;
+    readonly partnerMerchantId: string;
+    readonly environment: "live" | "sandbox";
     readonly updatedAt: string | null;
 }
 

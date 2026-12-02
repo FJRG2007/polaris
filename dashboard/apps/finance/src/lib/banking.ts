@@ -37,13 +37,14 @@ interface ConnectionRow {
     last_sync_at: Date | null;
     last_error: string;
     valid_until: Date | null;
+    merchant_id: string;
     accounts: unknown;
 }
 
 export async function listConnections(actor: FinanceActor): Promise<BankConnectionView[]> {
     const db = await financeDb();
     const rows = await db.query<ConnectionRow>(
-        `SELECT c.id::text AS id, c.provider, c.label, c.status, c.last_sync_at, c.last_error, c.valid_until,
+        `SELECT c.id::text AS id, c.provider, c.label, c.status, c.last_sync_at, c.last_error, c.valid_until, c.merchant_id,
                 (SELECT COUNT(*) FROM bank_link l WHERE l.connection_id = c.id) AS accounts
            FROM bank_connection c WHERE c.shelf_key = $1 ORDER BY c.created_at LIMIT 100`,
         actor.shelf.key
@@ -56,7 +57,8 @@ export async function listConnections(actor: FinanceActor): Promise<BankConnecti
         lastSyncAt: row.last_sync_at ? new Date(row.last_sync_at).toISOString() : null,
         lastError: row.last_error,
         validUntil: row.valid_until ? new Date(row.valid_until).toISOString() : null,
-        accounts: cents(row.accounts)
+        accounts: cents(row.accounts),
+        partner: row.provider === "paypal" && Boolean(row.merchant_id)
     }));
 }
 
@@ -156,6 +158,7 @@ const FAILURES = {
     "banking.appRejected": "error",
     "banking.paypalRejected": "reconnect",
     "banking.paypalNoSearch": "error",
+    "banking.paypalConsentRevoked": "reconnect",
     "banking.badKey": "error",
     "banking.providerUnreachable": "error",
     "banking.syncFailed": "error",
@@ -168,8 +171,8 @@ const isFailure = (caught: unknown): caught is FinanceRefusal & { key: FailureKe
 /** Reads the connection's accounts and stores what is new. Answers how many movements were added. */
 export async function syncConnection(actor: FinanceActor, id: string, now = new Date()): Promise<{ added: number; accounts: number }> {
     const db = await financeDb();
-    const [row] = await db.query<{ provider: BankConnectionView["provider"]; secret_cipher: Buffer | null; secret_nonce: Buffer | null; secret_key_id: string; valid_until: Date | null; environment: "live" | "sandbox" }>(
-        "SELECT provider, secret_cipher, secret_nonce, secret_key_id, valid_until, environment FROM bank_connection WHERE id = $1::uuid AND shelf_key = $2",
+    const [row] = await db.query<{ provider: BankConnectionView["provider"]; secret_cipher: Buffer | null; secret_nonce: Buffer | null; secret_key_id: string; valid_until: Date | null; environment: "live" | "sandbox"; merchant_id: string }>(
+        "SELECT provider, secret_cipher, secret_nonce, secret_key_id, valid_until, environment, merchant_id FROM bank_connection WHERE id = $1::uuid AND shelf_key = $2",
         id,
         actor.shelf.key
     );
@@ -192,6 +195,9 @@ export async function syncConnection(actor: FinanceActor, id: string, now = new 
             if (!sealed || (row.valid_until && new Date(row.valid_until).getTime() <= now.getTime())) return fail("banking.reconnectNeeded");
             const session = JSON.parse(sealed) as providers.EnableBankingConnectionSecret;
             remote = await providers.fetchEnableBanking(session, new Date(now.getTime() - SYNC_DAYS * 86_400_000).toISOString().slice(0, 10));
+        } else if (row.merchant_id) {
+            // Partner mode: the instance's partner reads on the merchant's behalf.
+            remote = await providers.fetchPayPalPartner(row.merchant_id, SYNC_DAYS, now);
         } else {
             const app = await providers.paypalCredential(actor.shelf.key, sealed, row.environment);
             if (!app) return fail("banking.reconnectNeeded");

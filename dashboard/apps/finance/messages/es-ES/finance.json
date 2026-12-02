@@ -335,7 +335,9 @@
             "appMissing": "Tu administrador no ha activado las conexiones bancarias.",
             "appRejected": "Enable Banking rechazó la aplicación de este Polaris. Un administrador tiene que revisarla en los ajustes de Finanzas.",
             "forbidden": "Tu rol no puede conectar bancos a estas cuentas.",
-            "failed": "No se pudo terminar de conectar el banco. Inténtalo de nuevo."
+            "failed": "No se pudo terminar de conectar el banco. Inténtalo de nuevo.",
+            "paypalNoConsent": "PayPal no dio acceso a los movimientos. Prueba otra vez y permítelo.",
+            "paypalPartnerRejected": "PayPal rechazó las credenciales de socio de Polaris. Un administrador debe revisarlas."
         },
         "app": {
             "setUp": "Activar",
@@ -379,7 +381,11 @@
         "paypal": {
             "title": "Conectar PayPal",
             "hint": "PayPal solo deja que una app lea la cuenta a la que pertenece. En el panel de desarrolladores de PayPal, con tu cuenta, crea una app REST con Transaction search activado y pega su ID de cliente y su secreto. Finanzas lee una cuenta por divisa, los últimos 90 días y luego en cada sincronización.",
-            "renewTitle": "Credenciales de PayPal"
+            "renewTitle": "Credenciales de PayPal",
+            "partnerTitle": "Conectar PayPal",
+            "partnerRenewTitle": "Reconectar PayPal",
+            "partnerHint": "Inicias sesión en PayPal y permites a Polaris leer movimientos y saldo; luego vuelves aquí.",
+            "go": "Ir a PayPal"
         },
         "appMissing": "Tu administrador no ha activado las conexiones bancarias.",
         "appRejected": "Enable Banking rechazó la aplicación de este Polaris. Un administrador tiene que revisarla en los ajustes de Finanzas.",
@@ -397,7 +403,29 @@
         "adminSetUp": "Aún no está configurado en este Polaris. Configúralo en los ajustes de Finanzas.",
         "adminReady": "Configurado para todos por tu administrador.",
         "paypalRejected": "PayPal rechazó el ID de cliente y el secreto. Revísalos o crea un secreto nuevo en el panel de desarrolladores de PayPal.",
-        "paypalNoSearch": "La app de PayPal no puede leer movimientos. Activa Transaction search en el panel de desarrolladores de PayPal y sincroniza de nuevo."
+        "paypalNoSearch": "La app de PayPal no puede leer movimientos. Activa Transaction search en el panel de desarrolladores de PayPal y sincroniza de nuevo.",
+        "paypalConsentRevoked": "Se retiró el acceso de Polaris a PayPal. Vuelve a conectar PayPal para sincronizar.",
+        "paypalNoConsent": "PayPal no dio acceso a los movimientos. Conecta de nuevo y permítelo.",
+        "paypalReturnTooLong": "La dirección de Polaris es muy larga para PayPal. Pide a tu administrador una más corta.",
+        "partner": {
+            "title": "Socio de PayPal (opcional)",
+            "intro": "Con acceso de socio de PayPal, cada persona conecta PayPal iniciando sesión y dando permiso. Sin él, cada una usa su app de PayPal.",
+            "name": "Socio de PayPal",
+            "needs": "Sin configurar: cada persona usa su app de PayPal.",
+            "configured": "Cliente {id}, comercio {merchant}, {when}",
+            "setUpTitle": "Configurar socio de PayPal",
+            "changeTitle": "Cambiar socio de PayPal",
+            "hint": "Pega las credenciales de la app REST de tu cuenta de socio aprobada. Polaris las comprueba con PayPal y guarda el secreto sellado.",
+            "merchantId": "ID de comercio del socio",
+            "attributionId": "Código BN",
+            "removeTitle": "¿Desactivar socio de PayPal?",
+            "removeBody": "Cada persona vuelve a usar su app. Las conexiones de socio dejan de sincronizar hasta reconfigurarlo.",
+            "saved": "Socio de PayPal configurado",
+            "invalid": {
+                "partnerMerchantId": "Usa el ID de comercio de PayPal, en mayúsculas.",
+                "attributionId": "Solo letras, números, puntos, guiones y guiones bajos."
+            }
+        }
     },
     "cycles": {
         "daily": "al día",

@@ -368,3 +368,98 @@ export function paypalAccounts(lines: readonly StatementLine[], balances: Readon
         lines: lines.filter((line) => line.currency === currency)
     }));
 }
+// --- PayPal partner mode ----------------------------------------------------
+//
+// An instance whose administrator holds PayPal partner access (approved for
+// Partner Referrals) connects each person's PayPal through PayPal's own
+// consent page instead of asking for their app. Sources, all on
+// developer.paypal.com: the Partner Referrals v2 schema
+// (api/partner-referrals/v2/schema.json), "Onboard sellers before payment"
+// (docs/multiparty/seller-onboarding/before-payment/) and the
+// PayPal-Auth-Assertion header (api/rest/requests/).
+
+/** Where PayPal sends the person back after its consent page, under the Polaris address. */
+export const PAYPAL_PARTNER_CALLBACK_PATH = "/api/finance/banking/paypal/callback";
+
+/** The schema's limit on `partner_config_override.return_url`. */
+export const PAYPAL_RETURN_URL_MAX = 127;
+
+/** What the person is asked to let the instance read: the schema's REST third-party features. */
+export const PAYPAL_PARTNER_FEATURES = ["ADVANCED_TRANSACTIONS_SEARCH", "PAYPAL_BALANCE"] as const;
+
+/** The scope a granted Transaction Search shows on the seller's status (`oauth_third_party[].scopes`). */
+export const PAYPAL_SEARCH_SCOPE = "https://uri.paypal.com/services/reporting/search/read";
+
+/** A PayPal payer (merchant) id, as the schema writes it: `^[0-9A-Z]+$`, at most 20. */
+export const PAYPAL_PAYER_ID = /^[0-9A-Z]{1,20}$/;
+
+/** How Connect PayPal goes: through the instance's partner consent when it is set up, else with the person's own app. */
+export function paypalConnectKind(partnerConfigured: boolean): "partner" | "own" {
+    return partnerConfigured ? "partner" : "own";
+}
+
+const base64 = (text: string) => btoa(text);
+
+/**
+ * The `PayPal-Auth-Assertion` header that makes a partner call on a merchant's
+ * behalf: an unsigned JWT, `{"alg":"none"}` . `{"iss": <partner client id>,
+ * "payer_id": <merchant>}` . empty signature, each part Base64-encoded.
+ */
+export function paypalAuthAssertion(clientId: string, payerId: string): string {
+    return `${base64(JSON.stringify({ alg: "none" }))}.${base64(JSON.stringify({ iss: clientId, payer_id: payerId }))}.`;
+}
+
+/** The Partner Referrals request: third-party API permissions for the features above, coming back to `returnUrl`. */
+export function paypalReferralBody(trackingId: string, returnUrl: string): object {
+    return {
+        tracking_id: trackingId,
+        partner_config_override: { return_url: returnUrl },
+        operations: [
+            {
+                operation: "API_INTEGRATION",
+                api_integration_preference: {
+                    rest_api_integration: { integration_method: "PAYPAL", integration_type: "THIRD_PARTY", third_party_details: { features: [...PAYPAL_PARTNER_FEATURES] } }
+                }
+            }
+        ],
+        // As in PayPal's documented request; the person keeps their own account.
+        products: ["EXPRESS_CHECKOUT"]
+    };
+}
+
+type Json = Record<string, unknown>;
+const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The consent page to send the person to (`links[rel=action_url]`), only on PayPal's own https host. */
+export function paypalActionUrl(answer: unknown): string | null {
+    const links = isObject(answer) && Array.isArray(answer.links) ? answer.links : [];
+    for (const link of links) {
+        if (!isObject(link) || link.rel !== "action_url" || typeof link.href !== "string") continue;
+        try {
+            const url = new URL(link.href);
+            if (url.protocol === "https:" && (url.hostname === "paypal.com" || url.hostname.endsWith(".paypal.com"))) return url.toString();
+        } catch {
+            return null;
+        }
+    }
+    return null;
+}
+
+/** The merchant a seller-status answer names, when it is a payer id. */
+export function paypalMerchantId(answer: unknown): string | null {
+    const id = isObject(answer) ? answer.merchant_id : null;
+    return typeof id === "string" && PAYPAL_PAYER_ID.test(id) ? id : null;
+}
+
+/** Whether a seller's status shows Transaction Search granted to this partner's client. */
+export function paypalGrantsSearch(answer: unknown, partnerClientId: string): boolean {
+    const integrations = isObject(answer) && Array.isArray(answer.oauth_integrations) ? answer.oauth_integrations : [];
+    return integrations.some(
+        (integration) =>
+            isObject(integration) &&
+            Array.isArray(integration.oauth_third_party) &&
+            integration.oauth_third_party.some(
+                (grant) => isObject(grant) && grant.partner_client_id === partnerClientId && Array.isArray(grant.scopes) && grant.scopes.includes(PAYPAL_SEARCH_SCOPE)
+            )
+    );
+}

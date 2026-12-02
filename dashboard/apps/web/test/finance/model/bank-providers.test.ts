@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as banking from "@polaris-app/finance/src/model/banking";
 import { createPublicKey, createVerify, generateKeyPairSync } from "node:crypto";
-import { paypalConnectInput, providerAppInput } from "@polaris-app/finance/src/model/schemas";
+import { paypalConnectInput, paypalPartnerInput, paypalPartnerStartInput, providerAppInput } from "@polaris-app/finance/src/model/schemas";
 import { enableBankingJwt, readPrivateKey } from "@polaris-app/finance/src/lib/enable-banking-jwt";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -169,5 +169,73 @@ describe("provider applications are the instance's", () => {
         expect(sql).toMatch(/INSERT INTO bank_instance_app[\s\S]*SELECT DISTINCT ON \(provider\)[\s\S]*FROM bank_provider_app[\s\S]*ORDER BY provider, updated_at[\s\S]*ON CONFLICT \(provider\) DO NOTHING/);
         expect(sql).toMatch(/UPDATE bank_connection[\s\S]*FROM bank_provider_app[\s\S]*bank_connection\.secret_cipher IS NULL/);
         expect(sql).not.toMatch(/\bDELETE\s+FROM\b|\bDROP\b/i);
+    });
+});
+
+describe("PayPal partner mode", () => {
+    const client = "AbC-partner_client0";
+    const decode = (part: string) => JSON.parse(Buffer.from(part, "base64").toString("utf8"));
+
+    it("sends Connect through PayPal's consent when the partner is set up, and asks for the person's own app when it is not", () => {
+        expect(banking.paypalConnectKind(true)).toBe("partner");
+        expect(banking.paypalConnectKind(false)).toBe("own");
+    });
+
+    it("names the merchant with an unsigned PayPal-Auth-Assertion: alg none, iss the partner client, payer_id the merchant", () => {
+        const assertion = banking.paypalAuthAssertion(client, "5VT3RDX64P5Z6");
+        const parts = assertion.split(".");
+        expect(parts).toHaveLength(3);
+        expect(decode(parts[0]!)).toEqual({ alg: "none" });
+        expect(decode(parts[1]!)).toEqual({ iss: client, payer_id: "5VT3RDX64P5Z6" });
+        expect(parts[2]).toBe("");
+        expect(assertion.endsWith(".")).toBe(true);
+    });
+
+    it("asks PayPal for third-party Transaction Search and balance, coming back to the callback with our tracking id", () => {
+        const body = banking.paypalReferralBody("ab12", "https://polaris.example/api/finance/banking/paypal/callback") as Record<string, any>;
+        expect(body.tracking_id).toBe("ab12");
+        expect(body.partner_config_override).toEqual({ return_url: "https://polaris.example/api/finance/banking/paypal/callback" });
+        expect(body.operations).toEqual([
+            {
+                operation: "API_INTEGRATION",
+                api_integration_preference: {
+                    rest_api_integration: { integration_method: "PAYPAL", integration_type: "THIRD_PARTY", third_party_details: { features: ["ADVANCED_TRANSACTIONS_SEARCH", "PAYPAL_BALANCE"] } }
+                }
+            }
+        ]);
+        expect(banking.PAYPAL_PARTNER_CALLBACK_PATH).toBe("/api/finance/banking/paypal/callback");
+    });
+
+    it("sends the person only to PayPal's own consent page", () => {
+        const links = (href: string, rel = "action_url") => ({ links: [{ rel: "self", href: "https://api-m.paypal.com/v2/customer/partner-referrals/x" }, { rel, href }] });
+        expect(banking.paypalActionUrl(links("https://www.sandbox.paypal.com/bizsignup/partner/entry?referralToken=abc"))).toBe("https://www.sandbox.paypal.com/bizsignup/partner/entry?referralToken=abc");
+        expect(banking.paypalActionUrl(links("https://paypal.com.evil.example/x"))).toBeNull();
+        expect(banking.paypalActionUrl(links("http://www.paypal.com/x"))).toBeNull();
+        expect(banking.paypalActionUrl(links("https://www.paypal.com/x", "self"))).toBeNull();
+        expect(banking.paypalActionUrl({})).toBeNull();
+    });
+
+    it("keeps a merchant only when its status shows Transaction Search granted to this partner", () => {
+        const status = (partnerClientId: string, scopes: string[]) => ({ merchant_id: "5VT3RDX64P5Z6", oauth_integrations: [{ oauth_third_party: [{ partner_client_id: partnerClientId, merchant_client_id: "m", scopes }] }] });
+        expect(banking.paypalMerchantId(status(client, []))).toBe("5VT3RDX64P5Z6");
+        expect(banking.paypalMerchantId({ merchant_id: "not-a-payer-id" })).toBeNull();
+        expect(banking.paypalGrantsSearch(status(client, ["https://uri.paypal.com/services/reporting/search/read"]), client)).toBe(true);
+        expect(banking.paypalGrantsSearch(status(client, ["https://uri.paypal.com/services/payments/refund"]), client)).toBe(false);
+        expect(banking.paypalGrantsSearch(status("another-partner", ["https://uri.paypal.com/services/reporting/search/read"]), client)).toBe(false);
+        expect(banking.paypalGrantsSearch(null, client)).toBe(false);
+    });
+
+    it("takes the partner credentials only in PayPal's shapes", () => {
+        const good = { clientId: "AbC-123_xyz0", secret: "EFg-456_uvw9", partnerMerchantId: " 5vt3rdx64p5z6 " };
+        expect(paypalPartnerInput.safeParse(good).data).toEqual({ ...good, partnerMerchantId: "5VT3RDX64P5Z6", environment: "live", attributionId: "" });
+        expect(paypalPartnerInput.safeParse({ ...good, partnerMerchantId: "TOO-LONG-AND-DASHED" }).success).toBe(false);
+        expect(paypalPartnerInput.safeParse({ ...good, attributionId: "bad code" }).success).toBe(false);
+        expect(paypalPartnerStartInput.safeParse({}).data).toEqual({ label: "", connectionId: null });
+    });
+
+    it("adds partner mode without touching a connection made with a person's own app", () => {
+        const sql = readFileSync(join(__dirname, "../../../../finance/migrations/0012_finance_paypal_partner.sql"), "utf8");
+        expect(sql).toMatch(/ALTER TABLE bank_connection ADD COLUMN IF NOT EXISTS merchant_id text NOT NULL DEFAULT ''/);
+        expect(sql).not.toMatch(/\bUPDATE\b|\bDELETE\s+FROM\b|\bDROP\b/i);
     });
 });

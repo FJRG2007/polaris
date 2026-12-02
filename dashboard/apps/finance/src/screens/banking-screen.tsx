@@ -23,16 +23,16 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { unwrap, useFinanceRead, useFinanceT } from "./i18n";
 import { Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
 import type { BankChoiceView, BankConnectionView, BankProviderAppView } from "../model/views";
-import { connectBankInput, enableBankingStartInput, paypalConnectInput } from "../model/schemas";
-import { BANK_PROVIDERS, ENABLE_BANKING_COUNTRIES, FINANCE_ADMIN_SETTINGS_HREF, claimUrlFromToken, needsApp, type BankProvider, type ProviderWithApp } from "../model/banking";
+import { connectBankInput, enableBankingStartInput, paypalConnectInput, paypalPartnerStartInput } from "../model/schemas";
+import { BANK_PROVIDERS, ENABLE_BANKING_COUNTRIES, FINANCE_ADMIN_SETTINGS_HREF, claimUrlFromToken, needsApp, paypalConnectKind, type BankProvider, type ProviderWithApp } from "../model/banking";
 import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Input, Select, Textarea, useToast } from "@polaris/ui";
 
-type Data = { connections: BankConnectionView[]; apps: BankProviderAppView[]; admin: boolean };
+type Data = { connections: BankConnectionView[]; apps: BankProviderAppView[]; admin: boolean; paypalPartner: boolean };
 
 type Opened = { kind: "simplefin" } | { kind: "enable_banking"; connectionId: string | null } | { kind: "paypal"; connectionId: string | null };
 
 /** What coming back from a bank means, by the `?bank=` the callback sent. */
-const RETURNS = ["connected", "cancelled", "expired", "noAccounts", "appMissing", "appRejected", "forbidden", "failed"] as const;
+const RETURNS = ["connected", "cancelled", "expired", "noAccounts", "appMissing", "appRejected", "paypalNoConsent", "paypalPartnerRejected", "forbidden", "failed"] as const;
 
 export function BankingScreen(_props: { manager: boolean }) {
     const t = useFinanceT();
@@ -45,7 +45,7 @@ export function BankingScreen(_props: { manager: boolean }) {
     const [syncing, setSyncing] = useState<string | null>(null);
     const read = useCallback(async () => {
         const answer = await unwrap(() => act.listConnectionsAction(), t("errors.readFailed"));
-        return { connections: answer.connections, apps: answer.apps, admin: answer.admin };
+        return { connections: answer.connections, apps: answer.apps, admin: answer.admin, paypalPartner: answer.paypalPartner };
     }, [t]);
     const data = useFinanceRead<Data>("banking", read);
 
@@ -187,7 +187,13 @@ export function BankingScreen(_props: { manager: boolean }) {
                                 <div className="flex min-w-0 flex-1 flex-col">
                                     <span className="font-medium">{t(`banking.provider.${provider}.name`)}</span>
                                     <span className="text-xs text-muted-foreground">
-                                        {needsApp(provider) ? (app?.configured ? t("banking.adminReady") : offReason) : t(`banking.provider.${provider}.needs`)}
+                                        {needsApp(provider)
+                                            ? app?.configured
+                                                ? t("banking.adminReady")
+                                                : offReason
+                                            : provider === "paypal" && data.data?.paypalPartner
+                                              ? t("banking.paypal.partnerHint")
+                                              : t(`banking.provider.${provider}.needs`)}
                                     </span>
                                 </div>
                                 {data.data === null ? null : (
@@ -208,7 +214,14 @@ export function BankingScreen(_props: { manager: boolean }) {
             </div>
             {opened?.kind === "simplefin" ? <SimpleFinDialog onClose={() => setOpened(null)} onDone={data.refresh} /> : null}
             {opened?.kind === "enable_banking" ? <EnableBankingDialog connectionId={opened.connectionId} onClose={() => setOpened(null)} /> : null}
-            {opened?.kind === "paypal" ? <PayPalDialog connectionId={opened.connectionId} onClose={() => setOpened(null)} onDone={data.refresh} /> : null}
+            {opened?.kind === "paypal" && data.data ? (
+                // Partner mode set up by the administrator: PayPal's consent page; otherwise the person's own app.
+                paypalConnectKind(data.data.paypalPartner) === "partner" ? (
+                    <PayPalPartnerDialog connectionId={opened.connectionId} onClose={() => setOpened(null)} />
+                ) : (
+                    <PayPalDialog connectionId={opened.connectionId} onClose={() => setOpened(null)} onDone={data.refresh} />
+                )
+            ) : null}
         </section>
     );
 }
@@ -347,6 +360,39 @@ function PayPalDialog(props: { connectionId: string | null; onClose: () => void;
             {props.connectionId ? null : (
                 <Field label={t("banking.label")}>
                     <Input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={80} placeholder="PayPal" />
+                </Field>
+            )}
+        </FormDialog>
+    );
+}
+
+/**
+ * PayPal in partner mode: the person goes to PayPal, signs in and allows the
+ * instance to read their transactions and balance, then comes back to the
+ * callback, then here. Nothing to paste.
+ */
+function PayPalPartnerDialog(props: { connectionId: string | null; onClose: () => void }) {
+    const t = useFinanceT();
+    const [label, setLabel] = useState("");
+    const parsed = paypalPartnerStartInput.safeParse({ label, connectionId: props.connectionId });
+    return (
+        <FormDialog
+            title={props.connectionId ? t("banking.paypal.partnerRenewTitle") : t("banking.paypal.partnerTitle")}
+            submitLabel={t("banking.paypal.go")}
+            ready={parsed.success}
+            onClose={props.onClose}
+            submit={async () => {
+                if (!parsed.success) return;
+                const answer = await unwrap(() => act.startPayPalPartnerAction(parsed.data), t("errors.saveFailed"));
+                window.location.assign(answer.url);
+                // The page is leaving for PayPal; the dialog stays as it is until it does.
+                await new Promise(() => undefined);
+            }}
+        >
+            <p className="text-sm text-muted-foreground">{t("banking.paypal.partnerHint")}</p>
+            {props.connectionId ? null : (
+                <Field label={t("banking.label")}>
+                    <Input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={80} placeholder="PayPal" autoFocus />
                 </Field>
             )}
         </FormDialog>

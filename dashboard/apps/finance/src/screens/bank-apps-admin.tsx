@@ -6,20 +6,22 @@
  * connects its banks through. Set up once by an administrator; its private key
  * is checked with Enable Banking, sealed on the server and never shown again.
  * Until it is set up, people see that their administrator has not enabled it.
+ * Optionally, the instance's PayPal partner credentials: with them, people
+ * connect PayPal through PayPal's consent page instead of their own app.
  */
 
 import * as act from "../actions/books";
 import { Settings2 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { hostUi } from "@polaris/app-host/client";
-import { providerAppInput } from "../model/schemas";
+import { paypalPartnerInput, providerAppInput } from "../model/schemas";
 import type { ProviderWithApp } from "../model/banking";
-import type { BankProviderAppView } from "../model/views";
+import type { BankProviderAppView, PayPalPartnerView } from "../model/views";
 import { Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
 import { ShelfContext, unwrap, useFinanceRead, useFinanceT } from "./i18n";
-import { Badge, Button, CopyButton, Textarea, Input, useToast } from "@polaris/ui";
+import { Badge, Button, CopyButton, Input, Select, Textarea, useToast } from "@polaris/ui";
 
-type Data = { apps: BankProviderAppView[]; redirectUrl: string };
+type Data = { apps: BankProviderAppView[]; redirectUrl: string; paypalPartner: PayPalPartnerView };
 
 /** The instance's reads are nobody's shelf: kept under a key of their own. */
 const INSTANCE = "instance";
@@ -38,9 +40,10 @@ function BankApps() {
     const format = hostUi.displayFormat.useDisplayFormat();
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
     const [opened, setOpened] = useState<ProviderWithApp | null>(null);
+    const [partnerOpen, setPartnerOpen] = useState(false);
     const read = useCallback(async () => {
         const answer = await unwrap(() => act.readProviderAppsAction(), t("errors.readFailed"));
-        return { apps: answer.apps, redirectUrl: answer.redirectUrl };
+        return { apps: answer.apps, redirectUrl: answer.redirectUrl, paypalPartner: answer.paypalPartner };
     }, [t]);
     const data = useFinanceRead<Data>("bank-apps", read);
 
@@ -57,6 +60,20 @@ function BankApps() {
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
         }
     };
+
+    const removePartner = async () => {
+        const ok = await confirm({ title: t("banking.partner.removeTitle"), description: t("banking.partner.removeBody"), confirmLabel: t("actions.remove"), danger: true });
+        if (!ok || !data.data) return;
+        const before = data.data;
+        data.replace({ ...before, paypalPartner: { configured: false, clientId: "", partnerMerchantId: "", environment: "live", updatedAt: null } });
+        try {
+            await unwrap(() => act.removePayPalPartnerAction(), t("errors.saveFailed"));
+        } catch (caught) {
+            data.replace(before);
+            toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        }
+    };
+    const partner = data.data?.paypalPartner;
 
     return (
         <section className="flex min-w-0 flex-col gap-3">
@@ -96,6 +113,37 @@ function BankApps() {
                     })}
                 </ul>
             )}
+            <div className="flex min-w-0 flex-col gap-1">
+                <h2 className="text-sm font-semibold">{t("banking.partner.title")}</h2>
+                <p className="text-sm text-muted-foreground">{t("banking.partner.intro")}</p>
+            </div>
+            {!partner ? (
+                data.error ? null : <RowsSkeleton rows={1} />
+            ) : (
+                <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border px-3 py-2.5 text-sm">
+                    <div className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate font-medium">{t("banking.partner.name")}</span>
+                        <span className="truncate text-xs text-muted-foreground" title={partner.clientId || undefined}>
+                            {partner.configured
+                                ? t("banking.partner.configured", { id: partner.clientId, merchant: partner.partnerMerchantId, when: partner.updatedAt ? format.date(partner.updatedAt) : "-" })
+                                : t("banking.partner.needs")}
+                        </span>
+                    </div>
+                    <Badge variant={partner.configured ? "success" : "neutral"}>{partner.configured ? t("banking.available") : t("banking.notSetUp")}</Badge>
+                    <div className="flex shrink-0 gap-1">
+                        <Button size="sm" variant="outline" onClick={() => setPartnerOpen(true)}>
+                            <Settings2 className="size-4 shrink-0" aria-hidden />
+                            {partner.configured ? t("banking.app.change") : t("banking.app.setUp")}
+                        </Button>
+                        {partner.configured ? (
+                            <Button size="sm" variant="ghost" onClick={() => void removePartner()} aria-label={t("actions.removeNamed", { name: t("banking.partner.name") })}>
+                                {t("actions.remove")}
+                            </Button>
+                        ) : null}
+                    </div>
+                </div>
+            )}
+            {partnerOpen && partner ? <PayPalPartnerDialog partner={partner} onClose={() => setPartnerOpen(false)} onDone={data.refresh} /> : null}
             {opened && data.data ? (
                 <ProviderAppDialog provider={opened} app={data.data.apps.find((one) => one.provider === opened) ?? null} redirectUrl={data.data.redirectUrl} onClose={() => setOpened(null)} onDone={data.refresh} />
             ) : null}
@@ -142,6 +190,62 @@ function ProviderAppDialog(props: { provider: ProviderWithApp; app: BankProvider
             </Field>
             <Field label={t("banking.app.privateKey")} required error={bad("privateKey", secret)}>
                 <Textarea value={secret} onChange={(event) => setSecret(event.target.value)} rows={6} spellCheck={false} autoComplete="off" className="font-mono text-xs" />
+            </Field>
+        </FormDialog>
+    );
+}
+
+/**
+ * Sets up (or replaces) the instance's PayPal partner credentials. The secret
+ * is never shown back: changing them means pasting the secret again.
+ */
+function PayPalPartnerDialog(props: { partner: PayPalPartnerView; onClose: () => void; onDone: () => void }) {
+    const t = useFinanceT();
+    const toast = useToast();
+    const [clientId, setClientId] = useState("");
+    const [secret, setSecret] = useState("");
+    const [partnerMerchantId, setPartnerMerchantId] = useState("");
+    const [attributionId, setAttributionId] = useState("");
+    const [environment, setEnvironment] = useState<"live" | "sandbox">(props.partner.environment);
+    const parsed = paypalPartnerInput.safeParse({ clientId, secret, partnerMerchantId, environment, attributionId });
+    const failed = (path: string) => !parsed.success && parsed.error.issues.some((issue) => issue.path[0] === path);
+    const bad = (path: "clientId" | "secret", value: string) => (value.trim() && failed(path) ? t(`banking.app.invalid.${path}`) : null);
+    const badPartner = (path: "partnerMerchantId" | "attributionId", value: string) => (value.trim() && failed(path) ? t(`banking.partner.invalid.${path}`) : null);
+    return (
+        <FormDialog
+            title={t(props.partner.configured ? "banking.partner.changeTitle" : "banking.partner.setUpTitle")}
+            submitLabel={t("banking.app.save")}
+            ready={parsed.success}
+            onClose={props.onClose}
+            submit={async () => {
+                if (!parsed.success) return;
+                await unwrap(() => act.savePayPalPartnerAction(parsed.data), t("errors.saveFailed"));
+                toast.show({ title: t("banking.partner.saved") });
+                props.onDone();
+            }}
+        >
+            <p className="text-sm text-muted-foreground">{t("banking.partner.hint")}</p>
+            <Field label={t("banking.app.clientId")} required error={bad("clientId", clientId)}>
+                <Input value={clientId} onChange={(event) => setClientId(event.target.value)} maxLength={200} autoFocus spellCheck={false} autoComplete="off" placeholder={props.partner.clientId || undefined} />
+            </Field>
+            <Field label={t("banking.app.secret")} required error={bad("secret", secret)}>
+                <Input type="password" value={secret} onChange={(event) => setSecret(event.target.value)} maxLength={200} spellCheck={false} autoComplete="off" />
+            </Field>
+            <Field label={t("banking.partner.merchantId")} required error={badPartner("partnerMerchantId", partnerMerchantId)}>
+                <Input value={partnerMerchantId} onChange={(event) => setPartnerMerchantId(event.target.value)} maxLength={20} spellCheck={false} autoComplete="off" placeholder={props.partner.partnerMerchantId || undefined} />
+            </Field>
+            <Field label={t("banking.partner.attributionId")} error={badPartner("attributionId", attributionId)}>
+                <Input value={attributionId} onChange={(event) => setAttributionId(event.target.value)} maxLength={127} spellCheck={false} autoComplete="off" />
+            </Field>
+            <Field label={t("banking.app.environment")}>
+                <Select
+                    value={environment}
+                    onValueChange={(value) => setEnvironment(value as "live" | "sandbox")}
+                    options={[
+                        { value: "live", label: t("banking.app.live") },
+                        { value: "sandbox", label: t("banking.app.sandbox") }
+                    ]}
+                />
             </Field>
         </FormDialog>
     );

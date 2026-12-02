@@ -9,7 +9,7 @@ import { z } from "zod";
 import { CYCLES } from "./cycle";
 import { MAX_CENTS } from "./money";
 import { RULE_DIRECTIONS, RULE_KINDS } from "./rules";
-import { ENABLE_BANKING_COUNTRIES, PROVIDERS_WITH_APP, looksLikePrivateKey } from "./banking";
+import { ENABLE_BANKING_COUNTRIES, PAYPAL_PAYER_ID, PROVIDERS_WITH_APP, looksLikePrivateKey } from "./banking";
 import { SUBSCRIPTION_STATES } from "./subscriptions";
 import { BUSINESS_DAY_RULES, INSTALLMENT_CYCLES } from "./payments";
 
@@ -181,6 +181,20 @@ export const providerAppInput = z.object({
     privateKey: z.string().trim().max(16_000).refine(looksLikePrivateKey)
 });
 export type ProviderAppInput = z.infer<typeof providerAppInput>;
+
+/** The instance's PayPal partner credentials, pasted once by an administrator and sealed on the server. */
+export const paypalPartnerInput = z.object({
+    clientId: z.string().trim().min(10).max(200).regex(/^[A-Za-z0-9_-]+$/),
+    secret: z.string().trim().min(10).max(200).regex(/^[A-Za-z0-9_-]+$/),
+    partnerMerchantId: z.string().trim().toUpperCase().regex(PAYPAL_PAYER_ID),
+    environment: z.enum(["live", "sandbox"]).default("live"),
+    /** The partner's BN code, when PayPal gave one. */
+    attributionId: z.string().trim().max(127).regex(/^[A-Za-z0-9_.-]*$/).default("")
+});
+export type PayPalPartnerInput = z.infer<typeof paypalPartnerInput>;
+
+/** Connect PayPal through the partner consent page; with `connectionId`, new consent for that connection. */
+export const paypalPartnerStartInput = z.object({ label: text(80).default(""), connectionId: uuid.nullable().default(null) });
 
 export const providerOnlyInput = z.object({ provider: z.enum(PROVIDERS_WITH_APP) });
 

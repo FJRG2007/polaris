@@ -213,19 +213,43 @@ export async function exportMovementsAction(raw: unknown): Promise<Outcome<{ csv
  * The shelf's connections and which instance providers are set up. `admin`
  * says whether the reader may set them up (in Management, never here).
  */
-export async function listConnectionsAction(): Promise<Outcome<{ connections: views.BankConnectionView[]; apps: views.BankProviderAppView[]; admin: boolean }>> {
+export async function listConnectionsAction(): Promise<Outcome<{ connections: views.BankConnectionView[]; apps: views.BankProviderAppView[]; admin: boolean; paypalPartner: boolean }>> {
     return outcome("finance.manage", async (actor) => {
-        const [connections, apps, t] = await Promise.all([banking.listConnections(actor), bankApps.readProviderApps(), financeT()]);
-        return { connections: connections.map((one) => ({ ...one, lastError: one.lastError ? t(one.lastError as FinanceKey) : "" })), apps, admin: actor.user.isAdmin };
+        const [connections, apps, partner, t] = await Promise.all([banking.listConnections(actor), bankApps.readProviderApps(), bankApps.readPayPalPartner(), financeT()]);
+        return {
+            connections: connections.map((one) => ({ ...one, lastError: one.lastError ? t(one.lastError as FinanceKey) : "" })),
+            apps,
+            admin: actor.user.isAdmin,
+            paypalPartner: partner.configured
+        };
     });
 }
 
 /** The instance's provider applications and the redirect URL Enable Banking needs, for the administrator's settings. */
-export async function readProviderAppsAction(): Promise<Outcome<{ apps: views.BankProviderAppView[]; redirectUrl: string }>> {
+export async function readProviderAppsAction(): Promise<Outcome<{ apps: views.BankProviderAppView[]; redirectUrl: string; paypalPartner: views.PayPalPartnerView }>> {
     return adminOutcome(async () => {
-        const [apps, redirectUrl] = await Promise.all([bankApps.readProviderApps(), bankApps.enableBankingRedirectUrl()]);
-        return { apps, redirectUrl };
+        const [apps, redirectUrl, paypalPartner] = await Promise.all([bankApps.readProviderApps(), bankApps.enableBankingRedirectUrl(), bankApps.readPayPalPartner()]);
+        return { apps, redirectUrl, paypalPartner };
     });
+}
+
+/** Checks the instance's PayPal partner credentials with PayPal and keeps them sealed. Administrators only. */
+export async function savePayPalPartnerAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.paypalPartnerInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return adminOutcome(async (userId) => (await bankApps.savePayPalPartner(userId, input.data), {}));
+}
+
+/** Switches PayPal partner mode off for the whole instance. Administrators only. */
+export async function removePayPalPartnerAction(): Promise<Outcome<object>> {
+    return adminOutcome(async (userId) => (await bankApps.removePayPalPartner(userId), {}));
+}
+
+/** Starts PayPal's consent page for the shelf (partner mode); the screen sends the person to the address it answers. */
+export async function startPayPalPartnerAction(raw: unknown): Promise<Outcome<{ url: string }>> {
+    const input = schema.paypalPartnerStartInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => ({ url: await bankApps.startPayPalPartner(actor, input.data) }));
 }
 
 /** Checks the instance's Enable Banking application with Enable Banking and keeps it sealed. Administrators only. */

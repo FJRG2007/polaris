@@ -335,7 +335,9 @@
             "appMissing": "Your administrator hasn't enabled bank connections.",
             "appRejected": "Enable Banking refused this Polaris's application. An administrator has to check it in Finance settings.",
             "forbidden": "Your role cannot connect banks for these books.",
-            "failed": "Could not finish connecting the bank. Try again."
+            "failed": "Could not finish connecting the bank. Try again.",
+            "paypalNoConsent": "PayPal didn't grant access to transactions. Try again and allow it.",
+            "paypalPartnerRejected": "PayPal refused this Polaris's partner credentials. An administrator has to check them."
         },
         "app": {
             "setUp": "Set up",
@@ -379,7 +381,11 @@
         "paypal": {
             "title": "Connect PayPal",
             "hint": "PayPal lets an app read only the account it belongs to. In the PayPal developer dashboard, signed in to your account, create a REST app with Transaction search on, then paste its client ID and secret. Finance reads one account per currency, the last 90 days, then every sync.",
-            "renewTitle": "New PayPal credentials"
+            "renewTitle": "New PayPal credentials",
+            "partnerTitle": "Connect PayPal",
+            "partnerRenewTitle": "Connect PayPal again",
+            "partnerHint": "You sign in at PayPal and allow Polaris to read your transactions and balance; then you come back here.",
+            "go": "Go to PayPal"
         },
         "appMissing": "Your administrator hasn't enabled bank connections.",
         "appRejected": "Enable Banking refused this Polaris's application. An administrator has to check it in Finance settings.",
@@ -397,7 +403,29 @@
         "adminSetUp": "Not set up for this Polaris yet. Set it up in Finance settings.",
         "adminReady": "Set up for everyone by your administrator.",
         "paypalRejected": "PayPal refused the client ID and secret. Check them, or create a new secret in the PayPal developer dashboard.",
-        "paypalNoSearch": "The PayPal app cannot read transactions. Turn on Transaction search for it in the PayPal developer dashboard, then sync again."
+        "paypalNoSearch": "The PayPal app cannot read transactions. Turn on Transaction search for it in the PayPal developer dashboard, then sync again.",
+        "paypalConsentRevoked": "PayPal access for Polaris was removed. Connect PayPal again to resume syncing.",
+        "paypalNoConsent": "PayPal didn't grant access to transactions. Connect again and allow it.",
+        "paypalReturnTooLong": "This Polaris address is too long for PayPal. Ask your administrator to use a shorter one.",
+        "partner": {
+            "title": "PayPal partner (optional)",
+            "intro": "With PayPal partner access, people connect PayPal by signing in and allowing access. Without it, each person enters their own PayPal app.",
+            "name": "PayPal partner",
+            "needs": "Not set up: people enter their own PayPal app.",
+            "configured": "Client {id}, merchant {merchant}, {when}",
+            "setUpTitle": "Set up PayPal partner",
+            "changeTitle": "Change PayPal partner",
+            "hint": "Paste the REST app credentials of your approved PayPal partner account. Polaris checks them with PayPal and keeps the secret sealed.",
+            "merchantId": "Partner merchant ID",
+            "attributionId": "BN code",
+            "removeTitle": "Turn off PayPal partner?",
+            "removeBody": "People connect PayPal with their own app again. Partner connections stop syncing until it's set up again.",
+            "saved": "PayPal partner is set up",
+            "invalid": {
+                "partnerMerchantId": "Use the merchant ID PayPal shows, in capitals.",
+                "attributionId": "Letters, numbers, dots, dashes and underscores only."
+            }
+        }
     },
     "cycles": {
         "daily": "daily",

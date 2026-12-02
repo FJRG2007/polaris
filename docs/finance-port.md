@@ -71,6 +71,58 @@ Inventory source: the source repository's tree (`gh api .../git/trees/HEAD?recur
   developer.paypal.com/docs/log-in-with-paypal/integrate/reference/,
   developer.paypal.com/api/transaction-search/v1/ (partner network note),
   developer.paypal.com/limited-release/commerce-platform/v3/reports/transaction-search-api-for-partners.
+- **PayPal partner mode (`0012`, optional).** An administrator with PayPal
+  partner access enters, in Finance settings, the partner REST app's client id
+  and secret, the partner's own merchant (payer) id, live or sandbox, and the
+  BN code if PayPal gave one (`paypal_partner_app`, secret sealed; removing it
+  keeps the row with no secret). Set up: Connect PayPal (and Connect again on
+  any PayPal connection) asks for nothing but a name and goes to PayPal; not
+  set up: the per-person app dialog exactly as before. What the docs support
+  and what is built:
+  - `POST /v2/customer/partner-referrals` with `tracking_id` (48 random hex
+    chars, single use, `paypal_partner_state`, one hour), `operations:
+    [{operation: API_INTEGRATION, api_integration_preference:
+    {rest_api_integration: {integration_method: PAYPAL, integration_type:
+    THIRD_PARTY, third_party_details: {features: [ADVANCED_TRANSACTIONS_SEARCH,
+    PAYPAL_BALANCE]}}}}]`, `products: [EXPRESS_CHECKOUT]` (as in PayPal's
+    sample) and `partner_config_override.return_url` (schema limit 127 chars,
+    refused with a sentence when longer); `PayPal-Partner-Attribution-Id` sent
+    only when a BN code is set. `legal_consents` is left out: optional in the
+    schema, and Finance shares no customer data with PayPal. The person is sent
+    to `links[rel=action_url]`, only when it is https on a paypal.com host.
+  - Back at `/api/finance/banking/paypal/callback`, PayPal appends `merchantId`
+    (our tracking id) and `permissionsGranted`. `merchantIdInPayPal` is never
+    trusted: the merchant is asked of PayPal by tracking id (`GET
+    /v1/customer/partners/{partner}/merchant-integrations?tracking_id=`), and
+    kept only when `GET .../merchant-integrations/{merchant}` lists
+    `https://uri.paypal.com/services/reporting/search/read` in an
+    `oauth_third_party` entry whose `partner_client_id` is ours. The
+    connection keeps only `merchant_id` (no secret).
+  - Each sync uses the partner's token with `PayPal-Auth-Assertion`: unsigned
+    JWT, `{"alg":"none"}` . `{"iss": <partner client id>, "payer_id":
+    <merchant>}` . empty signature, each part Base64-encoded, as PayPal's REST
+    requests page specifies.
+  - Consent revoked: PayPal lists the webhook `MERCHANT.PARTNER-CONSENT.REVOKED`
+    but publishes no payload for it (no documented merchant or tracking field),
+    so no webhook receiver is built. A 401/403 on Transaction Search for a
+    partner connection is read as consent taken back and marks it "Needs
+    connecting again" (`banking.paypalConsentRevoked`), whose button starts the
+    consent again. A refused partner token is the administrator's
+    (`appRejected`, error), never the person's.
+  - Partner Referrals is available to approved partners only (the schema's own
+    description), and `PAYPAL_BALANCE` is documented only as "Read the merchant
+    balance amount"; whether `/v1/reporting/balances` needs exactly that
+    feature is not stated, so a refused balance read leaves the balance empty,
+    as before.
+  - Sources (developer.paypal.com): api/partner-referrals/v2/schema.json;
+    docs/multiparty/seller-onboarding/before-payment/ (sample request, return
+    URL parameters, seller status calls and scopes); api/rest/requests/
+    (PayPal-Auth-Assertion, PayPal-Partner-Attribution-Id);
+    api/rest/webhooks/event-names/ (merchant onboarding events).
+  - Connections made with a person's own app (`merchant_id` empty) keep
+    reading with it in either mode; connecting one of them again in partner
+    mode turns it into a partner connection, and giving a partner connection
+    an app again (partner mode off) clears its merchant.
 - **Carry-over (`0011`, additive).** The first Enable Banking application any
   shelf set up (oldest `updated_at`) becomes the instance's; every PayPal
   connection without a credential takes its shelf's old app. `bank_provider_app`
@@ -169,6 +221,15 @@ Inventory source: the source repository's tree (`gh api .../git/trees/HEAD?recur
 | Purchase documents into prices | `src/model/documents.ts` `pricesFromDocument` (tested) | partial (f: recorded with source `document` once #1284 wires the reader) |
 
 ## Verification log
+
+- Round 7 (PayPal partner mode): `vitest run test/finance
+  test/apps/admin-settings-links.test.ts test/i18n test/app-bundles
+  --maxWorkers=2` (`bank-providers.test.ts`: the mode switch, the
+  PayPal-Auth-Assertion parts, the referral body, the action URL host check,
+  the merchant and granted-scope checks, the partner schema, `0012` additive),
+  and the web typecheck (`tsconfig.typecheck.json`). No PayPal call was made
+  (no partner account here), `0012` has not run against Postgres (no Docker),
+  and the consent round trip and screens were not opened in a browser.
 
 - Round 6 (provider apps move to the instance administrator): `vitest run
   test/finance test/apps/admin-settings-links.test.ts test/i18n
