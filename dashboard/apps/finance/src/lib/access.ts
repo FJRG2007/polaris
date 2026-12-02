@@ -79,3 +79,22 @@ export async function requireActor(need: FinancePermission = "finance.view"): Pr
     if (!allowed) throw new FinanceRefusal(need === "finance.view" ? "errors.notMember" : "errors.forbidden");
     return actor;
 }
+
+/**
+ * The actor an automation step runs as, on the shelf `key` names: the shelf's
+ * own person, or a member of its organization whose role there allows the
+ * work. The run-as account's Polaris permission was checked by the engine
+ * before the step was asked; this only decides the shelf. Null when the
+ * account has no business on it.
+ */
+export async function actorOnShelf(userId: string, key: string): Promise<FinanceActor | null> {
+    const user = { id: userId, isAdmin: false } as SessionUser;
+    if (key === shelfKey({ orgId: null, userId })) {
+        return { user, shelf: { orgId: null, userId, orgName: null, key }, can: EVERYTHING };
+    }
+    const orgId = key.startsWith("org:") ? key.slice(4) : null;
+    if (!orgId) return null;
+    const access = await host.workspaceScope.orgAccess({ id: userId, isAdmin: false }, orgId);
+    if (!access) return null;
+    return { user, shelf: { orgId, userId: null, orgName: null, key }, can: combine(EVERYTHING, orgAbilities(access.permissions)) };
+}

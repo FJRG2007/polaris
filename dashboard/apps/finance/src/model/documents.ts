@@ -91,3 +91,37 @@ export function fromReaderReceipt(read: ReaderReceipt): FinanceDocument {
         confident: read.confidence === "high"
     };
 }
+
+/** One purchase line ready for Supplier prices (`priceInput`), from a read document. */
+export interface DocumentPriceLine {
+    readonly supplierName: string;
+    readonly supplierTaxId: string;
+    readonly description: string;
+    readonly date: string;
+    readonly currency: string;
+    readonly quantity: number;
+    readonly unit: string;
+    readonly lineCents: number;
+    readonly vatBps: number;
+    readonly includesVat: boolean;
+}
+
+/**
+ * The document's lines as prices to record, or none when it lacks what a price
+ * needs (a supplier, a date, a currency). A line with no amount is left out;
+ * the VAT rate is the document's only one, or 0 when it has several, since a
+ * line does not say which applies. Lines are read before VAT, as an invoice
+ * prints them.
+ */
+export function pricesFromDocument(document: FinanceDocument): DocumentPriceLine[] {
+    const supplierName = document.supplierName ?? "";
+    const supplierTaxId = document.supplierTaxId ?? "";
+    if ((!supplierName && !supplierTaxId) || !document.date || !document.currency) return [];
+    const vatBps = document.taxes.length === 1 ? Math.round(document.taxes[0]!.ratePercent * 100) : 0;
+    return document.lines.flatMap((line) => {
+        const quantity = line.quantity ?? 1;
+        const lineCents = line.totalCents ?? (line.unitPriceCents === null ? null : Math.round(line.unitPriceCents * quantity));
+        if (lineCents === null || lineCents < 0 || !line.name) return [];
+        return [{ supplierName, supplierTaxId, description: line.name, date: document.date!, currency: document.currency!, quantity, unit: line.unit ?? "", lineCents, vatBps, includesVat: false }];
+    });
+}

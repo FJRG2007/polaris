@@ -111,6 +111,127 @@
                     }
                 }
             ],
+            "notificationKinds": [
+                {
+                    "id": "finance.price-rise",
+                    "label": {
+                        "en-US": "A supplier raised a price",
+                        "es-ES": "Un proveedor subió un precio"
+                    },
+                    "description": {
+                        "en-US": "The same article from the same supplier costs more per kg, litre or unit than your alert threshold allows.",
+                        "es-ES": "El mismo artículo del mismo proveedor cuesta más por kg, litro o unidad de lo que permite tu umbral de aviso."
+                    },
+                    "level": "warning",
+                    "target": "/finance/prices",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                }
+            ],
+            "automationSteps": [
+                {
+                    "type": "finance.action.recordMovement",
+                    "label": {
+                        "en-US": "Record income or an expense",
+                        "es-ES": "Registrar un ingreso o un gasto"
+                    },
+                    "description": {
+                        "en-US": "Book an amount on one of your accounts: a closed till's cash, a paid bill, anything another app reports.",
+                        "es-ES": "Apunta un importe en una de tus cuentas: el efectivo de un cierre de caja, una cuenta cobrada, lo que informe otra app."
+                    },
+                    "permission": "finance.manage",
+                    "fields": [
+                        {
+                            "key": "accountId",
+                            "kind": "id",
+                            "label": {
+                                "en-US": "Account",
+                                "es-ES": "Cuenta"
+                            },
+                            "hint": {
+                                "en-US": "Its id, from Finance > Accounts.",
+                                "es-ES": "Su id, en Finanzas > Cuentas."
+                            },
+                            "required": true
+                        },
+                        {
+                            "key": "type",
+                            "kind": "choice",
+                            "label": {
+                                "en-US": "Type",
+                                "es-ES": "Tipo"
+                            },
+                            "required": true,
+                            "options": [
+                                {
+                                    "value": "income",
+                                    "label": {
+                                        "en-US": "Income",
+                                        "es-ES": "Ingreso"
+                                    }
+                                },
+                                {
+                                    "value": "expense",
+                                    "label": {
+                                        "en-US": "Expense",
+                                        "es-ES": "Gasto"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "key": "amount",
+                            "kind": "number",
+                            "label": {
+                                "en-US": "Amount in cents",
+                                "es-ES": "Importe en céntimos"
+                            },
+                            "hint": {
+                                "en-US": "Empty to take it from what started the automation.",
+                                "es-ES": "Vacío para tomarlo de lo que inició la automatización."
+                            },
+                            "min": 1,
+                            "max": 10000000000000
+                        },
+                        {
+                            "key": "amountFrom",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "Amount from",
+                                "es-ES": "Importe desde"
+                            },
+                            "hint": {
+                                "en-US": "The trigger's field with the amount in cents, such as counted or due.",
+                                "es-ES": "El campo del disparador con el importe en céntimos, como counted o due."
+                            },
+                            "max": 40
+                        },
+                        {
+                            "key": "concept",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "Concept",
+                                "es-ES": "Concepto"
+                            },
+                            "max": 300
+                        },
+                        {
+                            "key": "categoryId",
+                            "kind": "id",
+                            "label": {
+                                "en-US": "Category",
+                                "es-ES": "Categoría"
+                            }
+                        }
+                    ],
+                    "output": {
+                        "movementId": "id",
+                        "amountCents": "number"
+                    }
+                }
+            ],
             "mcpTools": [
                 {
                     "name": "finance_accounts",
@@ -406,6 +527,32 @@
                         },
                         {
                             "en-US": "analytics"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Supplier prices",
+                        "es-ES": "Precios de proveedores"
+                    },
+                    "path": "/finance/prices",
+                    "icon": "Package",
+                    "group": "Plan",
+                    "keywords": [
+                        {
+                            "en-US": "unit price"
+                        },
+                        {
+                            "en-US": "price per kg"
+                        },
+                        {
+                            "en-US": "price increase"
+                        },
+                        {
+                            "en-US": "purchases"
+                        },
+                        {
+                            "en-US": "suppliers"
                         }
                     ]
                 },

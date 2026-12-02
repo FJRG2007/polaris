@@ -9,7 +9,8 @@
         "banking": "Bank connections",
         "subscriptions": "Subscriptions",
         "plan": "Plan",
-        "insights": "Insights"
+        "insights": "Insights",
+        "prices": "Supplier prices"
     },
     "hint": {
         "overview": "What you hold and what moved this month",
@@ -21,7 +22,8 @@
         "banking": "Movements that arrive from your bank on their own",
         "subscriptions": "What repeats, and what it really costs you",
         "plan": "Budgets, savings goals, debts and loans",
-        "insights": "Health, net worth and the next 90 days"
+        "insights": "Health, net worth and the next 90 days",
+        "prices": "What each supplier charges per kg, litre or unit"
     },
     "actions": {
         "cancel": "Cancel",
@@ -453,5 +455,75 @@
             "highDebt": "Debt payments take {percent}% of income; keep it under 35%.",
             "healthy": "Everything looks healthy."
         }
+    },
+    "prices": {
+        "attention": "Needs a look",
+        "attentionCount": "Needs a look ({count})",
+        "all": "All prices",
+        "search": "Search article or supplier",
+        "record": "Record a price",
+        "threshold": "Alert above {percent}",
+        "thresholdTitle": "When to alert",
+        "thresholdField": "Rise that raises an alert, in %",
+        "thresholdInvalid": "Write a percentage between 0.01 and 1000",
+        "thresholdHint": "Only the same article from the same supplier, measured the same way, can raise an alert. Anything less certain waits for you to review it.",
+        "calmTitle": "Nothing to look at",
+        "calmBody": "No price has risen above your threshold and every price was matched with confidence.",
+        "emptyTitle": "No prices yet",
+        "emptyBody": "Record a purchase line to start following what your suppliers charge per kg, litre or unit.",
+        "noMatch": "No price matches this search",
+        "rise": "Up {percent}",
+        "firstSeen": "First price",
+        "dismissed": "Ignored",
+        "reason": {
+            "supplier": "Supplier unclear",
+            "article": "Article unclear",
+            "unit": "Measured differently",
+            "measure": "Quantity unclear"
+        },
+        "discount": "discount {amount}",
+        "deposit": "deposit {amount}",
+        "shipping": "shipping {amount}",
+        "before": "was {price} on {date}",
+        "netOf": "{amount} before VAT",
+        "same": "Same article",
+        "newArticle": "New article",
+        "newSupplier": "New supplier",
+        "dismiss": "Ignore",
+        "becameAlert": "The price rose above your threshold",
+        "heldForReview": "Saved. It waits in Needs a look because the match is not certain.",
+        "supplier": "Supplier",
+        "article": "Article",
+        "code": "Supplier code",
+        "quantity": "Quantity",
+        "quantityInvalid": "Write a quantity above 0",
+        "unit": "Unit",
+        "unitHint": "kg, l, ud, box",
+        "packSize": "Each one holds",
+        "packHint": "24 x 33 cl",
+        "lineAmount": "Line amount",
+        "discountField": "Discount",
+        "discountTooBig": "The discount is larger than the line",
+        "vat": "VAT %",
+        "vatInvalid": "Write a rate between 0 and 100",
+        "includesVat": "The line amount and discount include VAT",
+        "depositField": "Deposit",
+        "shippingField": "Shipping",
+        "date": "Date",
+        "per": {
+            "kg": "/kg",
+            "l": "/l",
+            "unit": "/unit"
+        },
+        "alertTitle": "{article} from {supplier} costs more",
+        "alertBody": "Up {change}: {before} -> {now}",
+        "noQuantity": "The quantity bought is 0, so there is no price per unit to compare.",
+        "unitsDiffer": "The last price was per a different unit, so these cannot be the same article. Choose New article.",
+        "nothingToConfirm": "There is no supplier to confirm. Choose New supplier."
+    },
+    "automation": {
+        "accountGone": "The account the automation books on is gone or archived. Pick another one in the automation.",
+        "noAmount": "There is no amount: set one, or name the trigger's field that carries it.",
+        "defaultConcept": "Recorded by an automation"
     }
 }

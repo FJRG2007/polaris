@@ -9,7 +9,8 @@
         "banking": "Conexiones bancarias",
         "subscriptions": "Suscripciones",
         "plan": "Plan",
-        "insights": "Análisis"
+        "insights": "Análisis",
+        "prices": "Precios de proveedores"
     },
     "hint": {
         "overview": "Lo que tienes y lo que se ha movido este mes",
@@ -21,7 +22,8 @@
         "banking": "Movimientos que llegan solos desde tu banco",
         "subscriptions": "Lo que se repite, y lo que de verdad te cuesta",
         "plan": "Presupuestos, metas de ahorro, deudas y préstamos",
-        "insights": "Salud, patrimonio y los próximos 90 días"
+        "insights": "Salud, patrimonio y los próximos 90 días",
+        "prices": "Lo que cobra cada proveedor por kg, litro o unidad"
     },
     "actions": {
         "cancel": "Cancelar",
@@ -453,5 +455,75 @@
             "highDebt": "Las cuotas se llevan el {percent}% de los ingresos; mejor por debajo del 35%.",
             "healthy": "Todo tiene buena pinta."
         }
+    },
+    "prices": {
+        "attention": "Por revisar",
+        "attentionCount": "Por revisar ({count})",
+        "all": "Todos los precios",
+        "search": "Buscar artículo o proveedor",
+        "record": "Registrar un precio",
+        "threshold": "Avisar por encima de {percent}",
+        "thresholdTitle": "Cuándo avisar",
+        "thresholdField": "Subida que genera un aviso, en %",
+        "thresholdInvalid": "Escribe un porcentaje entre 0,01 y 1000",
+        "thresholdHint": "Solo el mismo artículo del mismo proveedor, medido igual, puede generar un aviso. Lo que no sea seguro espera a que lo revises.",
+        "calmTitle": "Nada que revisar",
+        "calmBody": "Ningún precio ha subido por encima de tu umbral y todos se han emparejado con seguridad.",
+        "emptyTitle": "Aún no hay precios",
+        "emptyBody": "Registra una línea de compra para empezar a seguir lo que cobran tus proveedores por kg, litro o unidad.",
+        "noMatch": "Ningún precio coincide con la búsqueda",
+        "rise": "Sube {percent}",
+        "firstSeen": "Primer precio",
+        "dismissed": "Ignorado",
+        "reason": {
+            "supplier": "Proveedor dudoso",
+            "article": "Artículo dudoso",
+            "unit": "Medido de otra forma",
+            "measure": "Cantidad dudosa"
+        },
+        "discount": "descuento {amount}",
+        "deposit": "envases {amount}",
+        "shipping": "portes {amount}",
+        "before": "antes {price} el {date}",
+        "netOf": "{amount} sin IVA",
+        "same": "Es el mismo",
+        "newArticle": "Artículo nuevo",
+        "newSupplier": "Proveedor nuevo",
+        "dismiss": "Ignorar",
+        "becameAlert": "El precio subió por encima de tu umbral",
+        "heldForReview": "Guardado. Espera en Por revisar porque el emparejamiento no es seguro.",
+        "supplier": "Proveedor",
+        "article": "Artículo",
+        "code": "Código del proveedor",
+        "quantity": "Cantidad",
+        "quantityInvalid": "Escribe una cantidad mayor que 0",
+        "unit": "Unidad",
+        "unitHint": "kg, l, ud, caja",
+        "packSize": "Cada una contiene",
+        "packHint": "24 x 33 cl",
+        "lineAmount": "Importe de la línea",
+        "discountField": "Descuento",
+        "discountTooBig": "El descuento es mayor que la línea",
+        "vat": "IVA %",
+        "vatInvalid": "Escribe un tipo entre 0 y 100",
+        "includesVat": "El importe y el descuento incluyen IVA",
+        "depositField": "Envases",
+        "shippingField": "Portes",
+        "date": "Fecha",
+        "per": {
+            "kg": "/kg",
+            "l": "/l",
+            "unit": "/ud"
+        },
+        "alertTitle": "{article} de {supplier} cuesta más",
+        "alertBody": "Sube {change}: {before} -> {now}",
+        "noQuantity": "La cantidad comprada es 0, así que no hay precio por unidad que comparar.",
+        "unitsDiffer": "El último precio era por otra unidad, así que no puede ser el mismo artículo. Elige Artículo nuevo.",
+        "nothingToConfirm": "No hay proveedor que confirmar. Elige Proveedor nuevo."
+    },
+    "automation": {
+        "accountGone": "La cuenta en la que apunta la automatización ya no existe o está archivada. Elige otra en la automatización.",
+        "noAmount": "No hay importe: pon uno o indica el campo del disparador que lo lleva.",
+        "defaultConcept": "Registrado por una automatización"
     }
 }

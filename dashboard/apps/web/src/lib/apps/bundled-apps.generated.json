@@ -797,6 +797,32 @@
             },
             {
                 "label": {
+                    "en-US": "Supplier prices",
+                    "es-ES": "Precios de proveedores"
+                },
+                "path": "/finance/prices",
+                "icon": "Package",
+                "group": "Plan",
+                "keywords": [
+                    {
+                        "en-US": "unit price"
+                    },
+                    {
+                        "en-US": "price per kg"
+                    },
+                    {
+                        "en-US": "price increase"
+                    },
+                    {
+                        "en-US": "purchases"
+                    },
+                    {
+                        "en-US": "suppliers"
+                    }
+                ]
+            },
+            {
+                "label": {
                     "en-US": "Settings",
                     "es-ES": "Ajustes"
                 },

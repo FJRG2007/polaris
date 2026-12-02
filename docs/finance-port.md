@@ -117,13 +117,19 @@ Inventory source: the source repository's tree (`gh api .../git/trees/HEAD?recur
 | Change history (`ChangeHistory`) | - | pending (e) |
 | AI chat, tools, execute-action, financial-data (`api/ai/*`, `lib/ai/*`) | Polar via MCP tools `finance_accounts`, `finance_transactions` | partial (more tools: categorize, budgets, forecast pending) |
 | Automations events | manifest `events`: `finance.transaction-created`, `finance.import-finished` | done (a/b) |
-| Notifications (import finished, budget over, price rise) | - | pending (notification kinds with a sender) |
+| Automation step: record income or an expense | manifest `automationSteps` `finance.action.recordMovement`, `src/lib/automation-steps.ts` (amount set, or read from the trigger's field by name; the run-as account must be able to change the account's shelf) | done (f) |
+| Notifications: price rise | manifest `notificationKinds` `finance.price-rise`, sent to whoever records the shelf's purchases | done (f) |
+| Notifications: import finished, budget over | - | pending |
 | Overview widget for Polaris home | - | pending (e) |
 | Developer API routes for Finance | - | pending |
-| Hospitality integration (sales, closings, purchase documents) via manifest contract; supplier unit-price tracking | - | pending (f) |
+| Hospitality integration via the manifests (no app imports the other) | an automation on Hospitality's `hospitality.shift-closed` (or `bill-paid`) runs Finance's `finance.action.recordMovement` with Amount from `counted` (or `due`); both manifests asserted in `test/finance/model/integrations.test.ts` | done (f; purchase documents arrive through phase c) |
+| Supplier unit-price tracking | `supplier_article`/`price_observation` (`0006`), `src/model/unit-price.ts`, `src/lib/prices.ts`, Supplier prices screen: per kg, l or unit from the line's unit or pack size; VAT, discount, deposit and shipping stored apart and never in the price; supplier by tax id, then by name/alias (a contact); article by supplier code, then name; an alert only on a confident match in the same unit and currency above the shelf's threshold (default 5 %), anything less certain marked review and settled from the row | done (f; a back-dated price does not re-assess later ones) |
+| Purchase documents into prices | `src/model/documents.ts` `pricesFromDocument` (tested) | partial (f: recorded with source `document` once #1284 wires the reader) |
 
 ## Verification log
 
+- Phase f: `vitest run test/finance` (unit-price, integrations, documents), the
+  bundled-app and automation-step manifest tests, web typecheck.
 - Phase a+b: `vitest run test/finance` (pure model and contract tests), web
   typecheck with the app sources. Database behaviour (the SQL in `src/lib`)
   has not been exercised against Postgres on this machine (no Docker).

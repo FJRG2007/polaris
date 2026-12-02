@@ -4,6 +4,7 @@
  */
 
 import type { FinanceMode } from "./shelf";
+import type { BaseUnit, PriceStatus, ReviewReason } from "./unit-price";
 
 export interface AbilitiesView {
     readonly view: boolean;
@@ -268,4 +269,41 @@ export interface InsightsView {
         readonly factors: readonly { key: string; score: number; status: "good" | "warning" | "critical"; value: number; unit: "months" | "percent" | "cents" }[];
         readonly alerts: readonly { type: string; severity: "critical" | "warning" | "info"; cents?: number; percent?: number; months?: number; date?: string }[];
     };
+}
+
+/** One price seen for a supplier's article, and what it was compared with. */
+export interface PriceView {
+    readonly id: string;
+    readonly date: string;
+    readonly supplierId: string | null;
+    readonly supplierName: string;
+    readonly articleId: string | null;
+    readonly articleName: string | null;
+    readonly description: string;
+    readonly currency: string;
+    readonly quantity: number;
+    readonly unit: string;
+    readonly packSize: string;
+    readonly lineCents: number;
+    readonly discountCents: number;
+    readonly vatBps: number;
+    readonly depositCents: number;
+    readonly shippingCents: number;
+    readonly netCents: number;
+    readonly baseUnit: BaseUnit;
+    /** Net cents per base unit, in thousandths of a cent. */
+    readonly basePriceMilli: number;
+    readonly previousMilli: number | null;
+    readonly previousDate: string | null;
+    readonly changeBps: number | null;
+    readonly status: PriceStatus;
+    readonly reviewReason: ReviewReason | null;
+    readonly source: "manual" | "document" | "automation";
+}
+
+export interface PricesView {
+    readonly thresholdBps: number;
+    readonly alerts: number;
+    readonly reviews: number;
+    readonly rows: readonly PriceView[];
 }

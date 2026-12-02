@@ -210,3 +210,41 @@ export const goalInput = z.object({
 export type GoalInput = z.infer<typeof goalInput>;
 
 export const contributionInput = z.object({ goalId: uuid, amountCents: z.number().int().min(-MAX_CENTS).max(MAX_CENTS).refine((value) => value !== 0), date: isoDay });
+
+/** One purchase line's price: who sold it, what, how much, and every part of what it cost. */
+export const priceInput = z
+    .object({
+        supplierName: text(160).default(""),
+        supplierTaxId: text(32).transform(normalizeTaxId).default(""),
+        description: z.string().trim().min(1).max(300),
+        code: text(64).default(""),
+        date: isoDay,
+        currency,
+        /** As invoiced, in the line's own unit: 2.5 (kg), 3 (boxes). */
+        quantity: z.number().positive().max(1_000_000),
+        unit: text(24).default(""),
+        /** What one item holds when the unit is a box or a pack: "24 x 33 cl". */
+        packSize: text(60).default(""),
+        lineCents: z.number().int().min(0).max(MAX_CENTS),
+        discountCents: z.number().int().min(0).max(MAX_CENTS).default(0),
+        /** VAT in basis points: 21 % is 2100. */
+        vatBps: z.number().int().min(0).max(10_000).default(0),
+        includesVat: z.boolean().default(false),
+        depositCents: z.number().int().min(0).max(MAX_CENTS).default(0),
+        shippingCents: z.number().int().min(0).max(MAX_CENTS).default(0)
+    })
+    .refine((value) => value.supplierName !== "" || value.supplierTaxId !== "", { path: ["supplierName"] })
+    .refine((value) => value.discountCents <= value.lineCents, { path: ["discountCents"] });
+export type PriceInput = z.infer<typeof priceInput>;
+
+export const priceListInput = z.object({
+    view: z.enum(["attention", "all"]).default("attention"),
+    search: text(120).default("")
+});
+export type PriceListInput = z.infer<typeof priceListInput>;
+
+/** A person's answer to a price held for review: the guess was right, it is something new, or ignore it. */
+export const priceReviewInput = z.object({ id: uuid, decision: z.enum(["same", "new", "dismiss"]) });
+
+/** The rise that raises an alert, in basis points: 5 % is 500. */
+export const priceThresholdInput = z.object({ thresholdBps: z.number().int().min(1).max(100_000) });

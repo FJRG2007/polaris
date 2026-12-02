@@ -17,6 +17,7 @@ import * as movements from "../lib/movements";
 import * as plan from "../lib/plan";
 import * as banking from "../lib/banking";
 import * as subscriptions from "../lib/subscriptions";
+import * as prices from "../lib/prices";
 import { financeT } from "../lib/i18n";
 import type { FinanceKey } from "../../messages";
 import { importStatement } from "../lib/import";
@@ -288,4 +289,31 @@ export async function removePlanItemAction(raw: unknown): Promise<Outcome<object
     const input = planItemInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("finance.manage", async (actor) => (await plan.removePlanItem(actor, input.data.kind, input.data.id), {}));
+}
+
+export async function readPricesAction(raw: unknown): Promise<Outcome<{ prices: views.PricesView; can: { record: boolean; manage: boolean } }>> {
+    const input = schema.priceListInput.safeParse(raw ?? {});
+    if (!input.success) return invalid();
+    return outcome("finance.view", async (actor) => ({
+        prices: await prices.readPrices(actor, input.data),
+        can: { record: actor.can.purchases, manage: actor.can.manage }
+    }));
+}
+
+export async function recordPriceAction(raw: unknown): Promise<Outcome<{ recorded: prices.RecordedPrice }>> {
+    const input = schema.priceInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.purchases", async (actor) => ({ recorded: await prices.recordPrice(actor, input.data) }));
+}
+
+export async function reviewPriceAction(raw: unknown): Promise<Outcome<{ recorded: prices.RecordedPrice }>> {
+    const input = schema.priceReviewInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.purchases", async (actor) => ({ recorded: await prices.reviewPrice(actor, input.data.id, input.data.decision) }));
+}
+
+export async function setPriceThresholdAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.priceThresholdInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await prices.setPriceThreshold(actor, input.data.thresholdBps), {}));
 }

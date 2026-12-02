@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { fromReaderReceipt, toCents } from "@polaris-app/finance/src/model/documents";
+import { fromReaderReceipt, pricesFromDocument, toCents } from "@polaris-app/finance/src/model/documents";
 
 describe("document reader adapter", () => {
     it("turns a read receipt into cents and Finance's units", () => {
@@ -42,5 +42,31 @@ describe("document reader adapter", () => {
         ]);
         expect(toCents(0.105)).toBe(11);
         expect(toCents(Number.NaN)).toBeNull();
+    });
+});
+
+describe("prices from a read document", () => {
+    it("turns its lines into prices and skips what a price cannot be made of", () => {
+        const document = fromReaderReceipt({
+            fields: {
+                merchant: "Distribuciones Pérez",
+                merchantTaxId: "B12345678",
+                date: "2026-11-30",
+                currency: "EUR",
+                taxes: [{ rate: 10 }],
+                items: [
+                    { name: "Tomate pera", quantity: 5, unit: "kg", unitPrice: 1.2 },
+                    { name: "Aceite 5 l", total: 32.5 },
+                    { name: "Nothing" }
+                ]
+            },
+            review: [],
+            confidence: "high"
+        });
+        expect(pricesFromDocument(document)).toEqual([
+            { supplierName: "Distribuciones Pérez", supplierTaxId: "B12345678", description: "Tomate pera", date: "2026-11-30", currency: "EUR", quantity: 5, unit: "kg", lineCents: 600, vatBps: 1000, includesVat: false },
+            { supplierName: "Distribuciones Pérez", supplierTaxId: "B12345678", description: "Aceite 5 l", date: "2026-11-30", currency: "EUR", quantity: 1, unit: "", lineCents: 3250, vatBps: 1000, includesVat: false }
+        ]);
+        expect(pricesFromDocument({ ...document, date: null })).toEqual([]);
     });
 });
