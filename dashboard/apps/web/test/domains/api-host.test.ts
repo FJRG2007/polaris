@@ -244,7 +244,7 @@ describe("the API hostname's record", () => {
 
 describe("the OpenAPI document with an API hostname", () => {
     it("names the API host first and keeps the dashboard's address", () => {
-        const doc = buildOpenApi("https://api.example.com", DOCUMENTED_ROUTES, ["https://polaris.example.com"]);
+        const doc = buildOpenApi("https://api.example.com", DOCUMENTED_ROUTES, [], ["https://polaris.example.com"]);
         expect(doc.servers).toEqual([{ url: "https://api.example.com" }, { url: "https://polaris.example.com" }]);
     });
 

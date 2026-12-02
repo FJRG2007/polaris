@@ -42,20 +42,57 @@ export function keptMessages(
         .slice(-CACHED_MESSAGES_PER_CHANNEL);
 }
 
+/** How many conversations this page keeps in memory for an instant switch. */
+export const REMEMBERED_CHANNELS = 40;
+
+/**
+ * The newest window of the conversations opened on this page, held in memory
+ * so going back to one draws it on the first frame - the local store is a
+ * database read away, which is a frame of skeleton on every switch. Most
+ * recently used last, and bounded: the oldest is let go of first. Only ever
+ * what the local store would also keep (never a locked conversation), and gone
+ * with the page.
+ */
+const remembered = new Map<string, ChatMessageView[]>();
+
+function remember(channelId: string, messages: ChatMessageView[]): void {
+    remembered.delete(channelId);
+    remembered.set(channelId, messages);
+    while (remembered.size > REMEMBERED_CHANNELS) {
+        const oldest = remembered.keys().next().value;
+        if (oldest === undefined) break;
+        remembered.delete(oldest);
+    }
+}
+
+/** What this page already holds of a conversation, without waiting on anything. */
+export function cachedMessagesNow(channelId: string): ChatMessageView[] | null {
+    const kept = remembered.get(channelId);
+    if (!kept) return null;
+    const fresh = keptMessages(kept);
+    return fresh.length > 0 ? fresh : null;
+}
+
 export async function readCachedMessages(channelId: string): Promise<ChatMessageView[] | null> {
+    const now = cachedMessagesNow(channelId);
+    if (now) return now;
     const kept = await chatStore.read<ChatMessageView[]>("messages", channelId);
     return kept ? keptMessages(kept) : null;
 }
 
 export function writeCachedMessages(channelId: string, messages: readonly ChatMessageView[]): void {
-    void chatStore.write("messages", channelId, keptMessages(messages));
+    const kept = keptMessages(messages);
+    remember(channelId, kept);
+    void chatStore.write("messages", channelId, kept);
 }
 
 export function forgetCachedMessages(channelId: string): void {
+    remembered.delete(channelId);
     void chatStore.forget("messages", channelId);
 }
 
 /** Forget everything this device kept of anybody's chat. */
 export function dropChatStore(): Promise<void> {
+    remembered.clear();
     return chatStore.clear();
 }

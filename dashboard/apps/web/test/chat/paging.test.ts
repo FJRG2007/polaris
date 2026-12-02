@@ -94,6 +94,14 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
+/** The shape of the conversation read; a direct message is one with ticks to move. */
+let kind = "text";
+const markDelivered = vi.fn(async () => [] as string[]);
+vi.mock("@/lib/chat/delivered", () => ({
+    markDelivered,
+    deliverEverywhere: async () => undefined
+}));
+
 vi.mock("@/lib/chat/access", () => ({
     // What the real one answers with, because the reader uses it: a page marks
     // the conversation delivered, and only a one-to-one conversation stamps the
@@ -101,7 +109,7 @@ vi.mock("@/lib/chat/access", () => ({
     requireChannel: async (_actor: unknown, channelId: string) => ({
         channelId,
         spaceId: null,
-        kind: "text",
+        kind,
         archived: false,
         member: true,
         mayPost: true,
@@ -138,6 +146,7 @@ const actor = { id: "ada" };
 
 beforeEach(() => {
     vi.clearAllMocks();
+    kind = "text";
 });
 
 describe("upwards, into the history", () => {
@@ -155,6 +164,15 @@ describe("upwards, into the history", () => {
         const older = await readChannel(actor, "c1", page.olderThan!);
         expect(older.messages[0]?.id).toBe("m030");
         expect(older.messages[49]?.id).toBe("m079");
+    });
+
+    it("moves the delivery mark for the newest page only, never for one above it", async () => {
+        kind = "dm";
+        const page = await readChannel(actor, "c1");
+        expect(markDelivered).toHaveBeenCalledTimes(1);
+
+        await readChannel(actor, "c1", page.olderThan!);
+        expect(markDelivered).toHaveBeenCalledTimes(1);
     });
 
     it("says nothing above once the last page is short of a full one", async () => {

@@ -54,6 +54,11 @@
             "hint": "Every time on screen is written in it. Automatic follows the device you are on.",
             "automatic": "Automatic"
         },
+        "region": {
+            "label": "Number format",
+            "hint": "How numbers and amounts are written. Automatic follows where your device is.",
+            "automatic": "Automatic ({region})"
+        },
         "temperature": {
             "label": "Temperature",
             "c": "Celsius",
@@ -488,6 +493,14 @@
                 "200": "OK",
                 "201": "Created",
                 "202": "Accepted"
+            },
+            "needsScope": "Needs the {scope} scope.",
+            "commonErrors": {
+                "400": "The request did not match the schema; the message names the field",
+                "401": "The key is missing, invalid, revoked, expired, or not allowed from here",
+                "403": "The key or its owner lacks the permission this needs",
+                "404": "Not found, or not visible to this key",
+                "429": "Too many calls with this key; wait the seconds in Retry-After"
             },
             "params": {
                 "format": "text answers in plain text instead of JSON",

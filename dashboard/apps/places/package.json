@@ -829,6 +829,127 @@
             "uninstallWarning": {
                 "en-US": "{name} leaves the switcher, and its camera and recognition containers stop. Your places, cameras and recordings are kept for when you install it again.",
                 "es-ES": "{name} sale del selector, y sus contenedores de cámaras y reconocimiento se detienen. Tus lugares, cámaras y grabaciones se conservan para cuando vuelvas a instalarla."
+            },
+            "automationNodes": [
+                {
+                    "type": "home.trigger.time",
+                    "kind": "trigger",
+                    "icon": "Clock",
+                    "label": {
+                        "en-US": "Places: at a time",
+                        "es-ES": "Lugares: a una hora"
+                    }
+                },
+                {
+                    "type": "home.trigger.interval",
+                    "kind": "trigger",
+                    "icon": "Repeat",
+                    "label": {
+                        "en-US": "Places: every so often",
+                        "es-ES": "Lugares: cada cierto tiempo"
+                    }
+                },
+                {
+                    "type": "home.trigger.change",
+                    "kind": "trigger",
+                    "icon": "Activity",
+                    "label": {
+                        "en-US": "Places: a device changes",
+                        "es-ES": "Lugares: cambia un equipo"
+                    }
+                },
+                {
+                    "type": "home.trigger.stays",
+                    "kind": "trigger",
+                    "icon": "Timer",
+                    "label": {
+                        "en-US": "Places: a device stays",
+                        "es-ES": "Lugares: equipo sin cambio"
+                    }
+                },
+                {
+                    "type": "home.trigger.threshold",
+                    "kind": "trigger",
+                    "icon": "Gauge",
+                    "label": {
+                        "en-US": "Places: a reading crosses",
+                        "es-ES": "Lugares: una lectura cruza"
+                    }
+                },
+                {
+                    "type": "home.trigger.sun",
+                    "kind": "trigger",
+                    "icon": "Sunrise",
+                    "label": {
+                        "en-US": "Places: sunrise or sunset",
+                        "es-ES": "Lugares: amanecer o anochecer"
+                    }
+                },
+                {
+                    "type": "home.condition.check",
+                    "kind": "condition",
+                    "icon": "ListChecks",
+                    "label": {
+                        "en-US": "Places: check the house",
+                        "es-ES": "Lugares: comprobar la casa"
+                    }
+                },
+                {
+                    "type": "home.action.device",
+                    "kind": "action",
+                    "icon": "Power",
+                    "label": {
+                        "en-US": "Places: operate a device",
+                        "es-ES": "Lugares: manejar un equipo"
+                    }
+                },
+                {
+                    "type": "home.action.wait",
+                    "kind": "action",
+                    "icon": "Hourglass",
+                    "label": {
+                        "en-US": "Places: wait for a device",
+                        "es-ES": "Lugares: esperar a un equipo"
+                    }
+                },
+                {
+                    "type": "home.action.notify",
+                    "kind": "action",
+                    "icon": "Bell",
+                    "label": {
+                        "en-US": "Places: tell somebody",
+                        "es-ES": "Lugares: avisar a alguien"
+                    },
+                    "notice": true
+                },
+                {
+                    "type": "home.action.run",
+                    "kind": "action",
+                    "icon": "Workflow",
+                    "label": {
+                        "en-US": "Places: run another",
+                        "es-ES": "Lugares: ejecutar otro"
+                    }
+                },
+                {
+                    "type": "home.action.privacy",
+                    "kind": "action",
+                    "icon": "EyeOff",
+                    "label": {
+                        "en-US": "Places: camera privacy",
+                        "es-ES": "Lugares: privacidad"
+                    }
+                }
+            ],
+            "automationRunErrors": {
+                "privacyFailed": {
+                    "en-US": "A camera did not switch privacy",
+                    "es-ES": "Una cámara no cambió su privacidad"
+                },
+                "camerasGone": {
+                    "en-US": "Those cameras are no longer here",
+                    "es-ES": "Esas cámaras ya no están"
+                }
             }
         }
     },

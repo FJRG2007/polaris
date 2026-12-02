@@ -21,7 +21,10 @@ export async function GET(): Promise<Response> {
     // it; the dashboard's address after it, since the same paths still answer there.
     const [api, app] = await Promise.all([apiHostUrl(), appBaseUrl()]);
     const dashboard = app.replace(/\/+$/, "");
-    return Response.json(buildOpenApi(api ?? dashboard, DOCUMENTED_ROUTES, api ? [dashboard] : []), {
+    // The installed apps' own routes, only while each is installed.
+    const { appApiRoutes } = await import("@/lib/app-extensions/registry");
+    const apps = await appApiRoutes().catch(() => []);
+    return Response.json(buildOpenApi(api ?? dashboard, DOCUMENTED_ROUTES, apps, api ? [dashboard] : []), {
         headers: { "cache-control": "public, max-age=300", "access-control-allow-origin": "*" }
     });
 }

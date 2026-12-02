@@ -10,6 +10,7 @@
  * reload, and then follows the judgments of the answers this screen watched.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { Button, cn } from "@polaris/ui";
 import * as goals from "@/lib/polar/goals";
 import { Play, Target, X } from "lucide-react";
@@ -103,6 +104,7 @@ export function PolarGoalBar({
     onContinue: () => void;
     onClear: () => void;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const active = goal.status === "active";
     const now = useNow(active);
@@ -138,7 +140,7 @@ export function PolarGoalBar({
                         max: goal.maxTurns,
                         minutes: Math.min(minutes, goals.GOAL_MINUTES_MAX),
                         limit: goals.GOAL_MINUTES_MAX,
-                        tokens: goal.tokens.toLocaleString()
+                        tokens: goal.tokens.toLocaleString(numberLocale)
                     })}
                 </p>
                 {goal.reason ? (

@@ -3,12 +3,17 @@
  * nowhere - with every other group intact - where it is not.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
 
 import { CRM_NODE_TYPES } from "@polaris-app/crm/src/model/automation-nodes";
 import { catalogGroups } from "@/app/(app)/automations/[id]/node-catalog";
+import { deliverApps, deliverManifests } from "../helpers/app-manifests";
+
+// The nodes Places, CRM and Game servers run come from their manifests, as the dashboard reads them.
+beforeAll(() => deliverManifests(["places", "crm", "game-servers"]));
+afterAll(() => deliverApps([]));
 
 const typesOf = (groups: ReturnType<typeof catalogGroups>) =>
     groups.flatMap((group) => group.items.map((item) => item.type));

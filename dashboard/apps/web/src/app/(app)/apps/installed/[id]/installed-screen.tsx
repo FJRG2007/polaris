@@ -23,6 +23,8 @@ import { canOpenGameTab, gameTabHref, isGameTab, settingsForViewer } from "./tab
 import { gameOfServer } from "@/lib/apps/games-catalog";
 import { heldOn, resourceAccess } from "@/lib/resource-access";
 import { Messages } from "@/components/i18n/messages";
+import { SeedRailNav } from "@/components/rail-nav-seed";
+import { installedNavOf } from "@/lib/apps/installed-nav";
 import { InstalledAppDashboard } from "./installed-app-dashboard";
 import { gamePermissionsFor, installRef } from "@/lib/apps/install-access";
 import { getInstalledApp, getInstalledAppSettings } from "@/lib/apps/install-service";
@@ -116,6 +118,9 @@ export async function InstalledAppScreen({
     return (
         <Messages namespaces={["installed", "catalog", "marketplace"]}>
             <PolarRecord kind="installed app" id={app.id} name={app.name} />
+            {/* The rail's screens, from the grants this page was drawn with, so
+                they are in the same paint as the screen and never after it. */}
+            <SeedRailNav installed={{ id, nav: installedNavOf(app.name, app.catalogId, held) }} />
             <InstalledAppDashboard
                 app={app}
                 // The full list is the Settings screen's; a reader who may not

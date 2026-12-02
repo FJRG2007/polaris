@@ -17,13 +17,19 @@
  */
 
 import {
+    MAIL_ADDRESS_FIELDS,
+    MAIL_ADDRESS_PARTS,
+    MAIL_ADDRESSED_VALUES,
     MAIL_FILTER_LIMITS,
     MAIL_HEADER_NAME,
+    MAIL_YES_NO_FIELDS,
+    mailNeedsValue,
     mailOperatorsFor,
     mailPatternProblem,
     mailSubjectShape,
     mailTakesValues,
     mailTellsCapitals,
+    type MailAddressPart,
     type MailRuleField,
     type MailRuleOperator
 } from "../mailbox.js";
@@ -642,8 +648,22 @@ export const mailRuleField = z.enum([
     "list",
     "header",
     "attachment",
-    "size"
+    "size",
+    "reply-to",
+    "addressed",
+    "anywhere",
+    "attachment-name",
+    "attachment-type",
+    "age",
+    "read",
+    "starred",
+    "spam-score"
 ]);
+
+/** Which part of a sender or recipient a condition looks at. */
+export const mailAddressPart = z.enum(
+    MAIL_ADDRESS_PARTS as [MailAddressPart, ...MailAddressPart[]]
+);
 
 export const mailRuleOperator = z.enum([
     "contains",
@@ -655,7 +675,9 @@ export const mailRuleOperator = z.enum([
     "matches",
     "greater-than",
     "less-than",
-    "similar"
+    "similar",
+    "exists",
+    "not-exists"
 ]);
 
 type ConditionLike = {
@@ -665,6 +687,7 @@ type ConditionLike = {
     header?: string;
     alternatives?: string[];
     caseSensitive?: boolean;
+    part?: MailAddressPart;
 };
 
 /** "Similar" is about a subject's shape, and the example it was written from is
@@ -682,7 +705,16 @@ function normalizeCondition<T extends ConditionLike>(condition: T): T {
         next.value = mailSubjectShape(next.value);
         if (next.alternatives) next.alternatives = next.alternatives.map(mailSubjectShape);
     }
-    if (next.field === "attachment") next.value = next.value.toLowerCase();
+    if (MAIL_YES_NO_FIELDS.includes(next.field) || next.field === "addressed")
+        next.value = next.value.toLowerCase();
+    // Whether a field is there at all compares with nothing.
+    if (!mailNeedsValue(next.operator)) {
+        next.value = "";
+        delete next.alternatives;
+        delete next.caseSensitive;
+    }
+    // A part means something only on a sender or a recipient.
+    if (!next.part || !MAIL_ADDRESS_FIELDS.includes(next.field)) delete next.part;
     if (next.field === "header") next.header = (next.header ?? "").trim().toLowerCase();
     else delete next.header;
     return next;
@@ -703,6 +735,10 @@ function checkCondition(
     if (!mailTellsCapitals(condition.operator, condition.field) && condition.caseSensitive) {
         issue("caseSensitive", "That comparison has no capitals to tell apart");
     }
+    if (mailNeedsValue(condition.operator) && !condition.value) {
+        issue("value", "Say what to look for");
+        return;
+    }
     if (condition.operator === "similar") {
         if (condition.field !== "subject") issue(fieldKey, "Only a subject can be similar");
         else if (!condition.value) issue("value", "That subject has no fixed words to match on");
@@ -720,8 +756,24 @@ function checkCondition(
     if (condition.field === "size" && !/^\d{1,12}$/.test(condition.value)) {
         issue("value", "Give a size as a whole number of bytes");
     }
-    if (condition.field === "attachment" && condition.value !== "yes" && condition.value !== "no") {
+    if (
+        MAIL_YES_NO_FIELDS.includes(condition.field) &&
+        condition.value !== "yes" &&
+        condition.value !== "no"
+    ) {
         issue("value", "Say yes or no");
+    }
+    if (
+        condition.field === "addressed" &&
+        !(MAIL_ADDRESSED_VALUES as readonly string[]).includes(condition.value)
+    ) {
+        issue("value", "Choose how it was addressed");
+    }
+    if (condition.field === "age" && !/^\d{1,5}$/.test(condition.value)) {
+        issue("value", "Give an age as a whole number of days");
+    }
+    if (condition.field === "spam-score" && !/^-?\d{1,4}(\.\d{1,2})?$/.test(condition.value)) {
+        issue("value", "Give a score as a number, like 5 or 4.5");
     }
     if (condition.operator === "matches") {
         const problem = mailPatternProblem(condition.value);
@@ -740,10 +792,11 @@ function checkCondition(
     }
 }
 
+/** Empty only for a comparison that takes no value ("is there one"); the
+ *  others are told to say what to look for by `checkCondition`. */
 const conditionValue = z
     .string()
     .trim()
-    .min(1, "Say what to look for")
     .max(MAIL_FILTER_LIMITS.value, "That is longer than a condition can be");
 
 /** The values a condition gives beside its first. Each as long as a value may
@@ -762,7 +815,8 @@ export const mailRuleConditionSchema = z
         value: conditionValue,
         header: z.string().trim().max(76).optional(),
         alternatives: conditionAlternatives,
-        caseSensitive: z.boolean().optional()
+        caseSensitive: z.boolean().optional(),
+        part: mailAddressPart.optional()
     })
     .transform(normalizeCondition)
     .superRefine((condition, context) => checkCondition(condition, context, "field"));
@@ -785,6 +839,8 @@ const trashAction = z.object({ kind: z.literal("trash") });
 const junkAction = z.object({ kind: z.literal("junk") });
 const pinAction = z.object({ kind: z.literal("pin") });
 const muteAction = z.object({ kind: z.literal("mute") });
+const importantAction = z.object({ kind: z.literal("important") });
+const neverSpamAction = z.object({ kind: z.literal("never-spam") });
 const forwardAction = z.object({
     kind: z.literal("forward"),
     // Validated as an address here as well as on the form, because this is the
@@ -809,6 +865,8 @@ export const mailRuleActionSchema = z.discriminatedUnion("kind", [
     junkAction,
     pinAction,
     muteAction,
+    importantAction,
+    neverSpamAction,
     forwardAction
 ]);
 
@@ -838,7 +896,8 @@ export const mailFilterConditionSchema = z
         value: conditionValue,
         header: z.string().trim().max(76).optional(),
         alternatives: conditionAlternatives,
-        caseSensitive: z.boolean().optional()
+        caseSensitive: z.boolean().optional(),
+        part: mailAddressPart.optional()
     })
     .transform((condition) => {
         const { field: _field, ...node } = normalizeCondition({
@@ -872,6 +931,8 @@ export const mailFilterStepSchema = z.discriminatedUnion("kind", [
     junkAction.extend({ id: filterNodeId }),
     pinAction.extend({ id: filterNodeId }),
     muteAction.extend({ id: filterNodeId }),
+    importantAction.extend({ id: filterNodeId }),
+    neverSpamAction.extend({ id: filterNodeId }),
     forwardAction.extend({ id: filterNodeId }),
     z.object({ id: filterNodeId, kind: z.literal("stop") })
 ]);
