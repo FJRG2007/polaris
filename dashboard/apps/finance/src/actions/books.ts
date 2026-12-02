@@ -14,6 +14,7 @@ import * as accounts from "../lib/accounts";
 import * as contacts from "../lib/contacts";
 import type * as views from "../model/views";
 import * as movements from "../lib/movements";
+import * as plan from "../lib/plan";
 import * as banking from "../lib/banking";
 import * as subscriptions from "../lib/subscriptions";
 import { financeT } from "../lib/i18n";
@@ -241,4 +242,50 @@ export async function decideRecurringAction(raw: unknown): Promise<Outcome<objec
 
 export async function findRecurringAction(): Promise<Outcome<{ page: views.SubscriptionsPageView }>> {
     return outcome("finance.manage", async (actor) => (await subscriptions.refreshRecurring(actor), { page: await subscriptions.readSubscriptionsPage(actor) }));
+}
+
+export async function readPlanAction(): Promise<Outcome<{ plan: views.PlanView }>> {
+    return outcome("finance.view", async (actor) => ({ plan: await plan.readPlan(actor) }));
+}
+
+export async function readInsightsAction(): Promise<Outcome<{ insights: views.InsightsView }>> {
+    return outcome("finance.view", async (actor) => ({ insights: await plan.readInsights(actor) }));
+}
+
+export async function saveBudgetAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.budgetInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await plan.saveBudget(actor, input.data), {}));
+}
+
+export async function saveDebtAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.debtInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await plan.saveDebt(actor, input.data), {}));
+}
+
+export async function addDebtPaymentAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.debtPaymentInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await plan.addDebtPayment(actor, input.data), {}));
+}
+
+export async function saveGoalAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.goalInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await plan.saveGoal(actor, input.data), {}));
+}
+
+export async function addContributionAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.contributionInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await plan.addContribution(actor, input.data), {}));
+}
+
+const planItemInput = z.object({ kind: z.enum(["budget", "debt", "goal"]), id: z.string().uuid() });
+
+export async function removePlanItemAction(raw: unknown): Promise<Outcome<object>> {
+    const input = planItemInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await plan.removePlanItem(actor, input.data.kind, input.data.id), {}));
 }

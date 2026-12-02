@@ -176,3 +176,37 @@ export const arrangementInput = z
 export type ArrangementInput = z.infer<typeof arrangementInput>;
 
 export const recurringDecisionInput = z.object({ id: uuid, decision: z.enum(["confirm", "dismiss", "subscribe"]) });
+
+export const budgetInput = z.object({ id: uuid.optional(), categoryId: uuid, limitCents: z.number().int().min(1).max(MAX_CENTS), currency });
+
+export const DEBT_KINDS = ["loan", "mortgage", "card", "installments", "personal", "other"] as const;
+
+export const debtInput = z.object({
+    id: uuid.optional(),
+    name: z.string().trim().min(1).max(120),
+    direction: z.enum(["owe", "owed"]),
+    kind: z.enum(DEBT_KINDS),
+    principalCents: z.number().int().min(1).max(MAX_CENTS),
+    currency,
+    /** Yearly interest in basis points: 4.5 % is 450. */
+    annualRateBps: z.number().int().min(0).max(100_000).default(0),
+    monthlyPaymentCents: z.number().int().min(0).max(MAX_CENTS).default(0),
+    startDate: isoDay,
+    contactId: uuid.nullable().default(null),
+    note: text(2000).default("")
+});
+export type DebtInput = z.infer<typeof debtInput>;
+
+export const debtPaymentInput = z.object({ debtId: uuid, amountCents: z.number().int().min(1).max(MAX_CENTS), date: isoDay });
+
+export const goalInput = z.object({
+    id: uuid.optional(),
+    name: z.string().trim().min(1).max(120),
+    targetCents: z.number().int().min(1).max(MAX_CENTS),
+    currency,
+    deadline: isoDay.nullable().default(null),
+    reserved: z.boolean().default(false)
+});
+export type GoalInput = z.infer<typeof goalInput>;
+
+export const contributionInput = z.object({ goalId: uuid, amountCents: z.number().int().min(-MAX_CENTS).max(MAX_CENTS).refine((value) => value !== 0), date: isoDay });

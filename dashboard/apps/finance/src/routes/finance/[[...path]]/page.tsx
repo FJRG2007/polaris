@@ -13,6 +13,8 @@ import { financeT } from "../../../lib/i18n";
 import { actorFor } from "../../../lib/access";
 import { own } from "../../../lib/own-permission";
 import { FinanceFrame } from "../../../screens/parts";
+import { InsightsScreen } from "../../../screens/insights-screen";
+import { PlanScreen } from "../../../screens/plan-screen";
 import { SubscriptionsScreen } from "../../../screens/subscriptions-screen";
 import { BankingScreen } from "../../../screens/banking-screen";
 import { financeScreen } from "../../../screens/sections";
@@ -36,7 +38,11 @@ export default async function FinancePage({ params }: { params: Promise<Record<s
     if (screen.manager && !manager) notFound();
     return (
         <FinanceFrame title={t(screen.key)} hint={t(screen.hint)} shelf={actor.shelf.key}>
-            {screen.path === "subscriptions" ? (
+            {screen.path === "insights" ? (
+                <InsightsScreen manager={manager} />
+            ) : screen.path === "plan" ? (
+                <PlanScreen manager={manager} />
+            ) : screen.path === "subscriptions" ? (
                 <SubscriptionsScreen manager={manager} />
             ) : screen.path === "banking" ? (
                 <BankingScreen manager={manager} />

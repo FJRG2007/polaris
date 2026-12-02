@@ -7,7 +7,9 @@
         "categories": "Categorías",
         "settings": "Ajustes",
         "banking": "Conexiones bancarias",
-        "subscriptions": "Suscripciones"
+        "subscriptions": "Suscripciones",
+        "plan": "Plan",
+        "insights": "Análisis"
     },
     "hint": {
         "overview": "Lo que tienes y lo que se ha movido este mes",
@@ -17,7 +19,9 @@
         "categories": "Categorías y las reglas que las llenan",
         "settings": "Personal o negocio, moneda, centros de coste",
         "banking": "Movimientos que llegan solos desde tu banco",
-        "subscriptions": "Lo que se repite, y lo que de verdad te cuesta"
+        "subscriptions": "Lo que se repite, y lo que de verdad te cuesta",
+        "plan": "Presupuestos, metas de ahorro, deudas y préstamos",
+        "insights": "Salud, patrimonio y los próximos 90 días"
     },
     "actions": {
         "cancel": "Cancelar",
@@ -339,5 +343,115 @@
         "confirm": "Confirmar",
         "dismiss": "No es recurrente",
         "onlyExpenses": "Solo un cargo puede convertirse en suscripción."
+    },
+    "plan": {
+        "budgets": "Presupuestos",
+        "goals": "Ahorro",
+        "debts": "Deudas y préstamos",
+        "add": {
+            "budgets": "Añadir presupuesto",
+            "goals": "Añadir meta de ahorro",
+            "debts": "Añadir deuda o préstamo"
+        },
+        "empty": {
+            "budgets": "Aún no hay presupuestos",
+            "goals": "Aún no hay metas de ahorro",
+            "debts": "Sin deudas ni préstamos"
+        },
+        "emptyBody": {
+            "budgets": "Pon un límite mensual a una categoría y mira cuánto lleva gastado este mes.",
+            "goals": "Ahorra para algo con un objetivo y, si quieres, una fecha.",
+            "debts": "Añade un préstamo, una tarjeta o dinero prestado para ver cuánto queda y cuándo termina."
+        },
+        "removeTitle": "¿Quitar esto?",
+        "budgetStatus": {
+            "near": "Casi agotado",
+            "over": "Pasado"
+        },
+        "spentOf": "{spent} de {limit}",
+        "leftOf": "Quedan {left} de {total}",
+        "left": "Quedan {amount}",
+        "over": "{amount} de más",
+        "reserved": "Apartado",
+        "late": "Fuera de plazo",
+        "by": "para el {date}",
+        "needs": "necesita {amount} al mes",
+        "contribute": "Añadir dinero",
+        "contributeTo": "Dinero para {name}",
+        "withdraw": "Sacar esto de la meta",
+        "payTo": "Pago de {name}",
+        "recordPayment": "Anotar pago",
+        "paidOff": "Pagada",
+        "direction": {
+            "owe": "Debes",
+            "owed": "Te deben"
+        },
+        "directionLabel": "Quién debe",
+        "kindLabel": "Tipo",
+        "kind": {
+            "loan": "Préstamo",
+            "mortgage": "Hipoteca",
+            "card": "Tarjeta de crédito",
+            "installments": "Pago a plazos",
+            "personal": "Entre personas",
+            "other": "Otro"
+        },
+        "rate": "{rate}% anual",
+        "endsOn": "termina el {date}",
+        "neverEnds": "la cuota no cubre los intereses",
+        "interestLeft": "{amount} de intereses por pagar",
+        "perMonth": "{amount} al mes",
+        "pickCategory": "Elige una categoría",
+        "monthlyLimit": "Límite mensual",
+        "target": "Objetivo",
+        "deadline": "Para el",
+        "reserveHint": "Apartar este dinero: no cuenta como disponible",
+        "principal": "Importe",
+        "yearlyRate": "Interés anual (%)",
+        "rateFormat": "Escribe un porcentaje como 4,5",
+        "monthlyPayment": "Cuota mensual",
+        "startDate": "Empezó el",
+        "budgetExists": "Esa categoría ya tiene presupuesto en esta moneda."
+    },
+    "insights": {
+        "health": "Salud financiera",
+        "status": {
+            "excellent": "Excelente",
+            "good": "Buena",
+            "fair": "Regular",
+            "poor": "Floja",
+            "critical": "Crítica"
+        },
+        "netWorth": "Patrimonio neto",
+        "netWorthHint": "{owed} que debes, {owedToYou} que te deben",
+        "safeToSpend": "Disponible este mes",
+        "safeToSpendHint": "Tras lo programado hasta fin de mes",
+        "monthEnd": "Saldo a fin de mes",
+        "otherCurrencies": "Las cuentas en {codes} no se incluyen: las cifras están en {currency}.",
+        "forecast": "Próximos 90 días",
+        "lowest": "mínimo {amount} el {date}",
+        "factors": "De qué sale la puntuación",
+        "factor": {
+            "runway": "Meses que cubre tu dinero",
+            "cashFlow": "Lo que guardas de lo que entra",
+            "forecast": "Saldo a fin de mes",
+            "debt": "Cuotas de deuda frente a ingresos",
+            "budget": "Cómo se reparte el gasto"
+        },
+        "months": "{months} meses",
+        "upcoming": "Próximos 30 días",
+        "noUpcoming": "Nada programado. Aquí salen las suscripciones, los movimientos recurrentes confirmados y las cuotas.",
+        "averages": "Medias de los tres últimos meses: {income} de entrada, {expense} de salida.",
+        "alert": {
+            "negativeForecast": "A este ritmo el saldo baja de cero el {date} ({amount}).",
+            "belowFloorForecast": "El {date} el saldo toca el dinero apartado ({amount}).",
+            "noEmergencyFund": "Tu dinero cubre menos de un mes de gastos.",
+            "lowEmergencyFund": "Tu dinero cubre {months} meses de gastos; tres es un colchón más seguro.",
+            "negativeCashFlow": "Gastas más de lo que entra ({percent}%).",
+            "lowSavingsRate": "Guardas un {percent}% de lo que entra; un 10% o más es más sano.",
+            "overIndebted": "Las cuotas se llevan el {percent}% de los ingresos.",
+            "highDebt": "Las cuotas se llevan el {percent}% de los ingresos; mejor por debajo del 35%.",
+            "healthy": "Todo tiene buena pinta."
+        }
     }
 }

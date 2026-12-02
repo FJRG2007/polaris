@@ -197,3 +197,75 @@ export interface SubscriptionsPageView {
     /** Effective monthly cost of the running ones, per currency. */
     readonly monthly: readonly { currency: string; cents: number }[];
 }
+
+export interface BudgetView {
+    readonly id: string;
+    readonly categoryId: string;
+    readonly categoryName: string;
+    readonly limitCents: number;
+    readonly currency: string;
+    /** Spent this calendar month in the category, refunds left out. */
+    readonly spentCents: number;
+    readonly percent: number;
+    readonly status: "ok" | "near" | "over";
+}
+
+export interface DebtView {
+    readonly id: string;
+    readonly name: string;
+    readonly direction: "owe" | "owed";
+    readonly kind: "loan" | "mortgage" | "card" | "installments" | "personal" | "other";
+    readonly principalCents: number;
+    readonly currency: string;
+    readonly annualRateBps: number;
+    readonly monthlyPaymentCents: number;
+    readonly startDate: string;
+    readonly paidCents: number;
+    readonly remainingCents: number;
+    readonly payoffDate: string | null;
+    readonly monthsLeft: number | null;
+    readonly interestLeftCents: number;
+    readonly contactName: string;
+    readonly closed: boolean;
+}
+
+export interface GoalView {
+    readonly id: string;
+    readonly name: string;
+    readonly targetCents: number;
+    readonly currency: string;
+    readonly deadline: string | null;
+    readonly savedCents: number;
+    readonly percent: number;
+    readonly monthlyNeededCents: number | null;
+    readonly late: boolean;
+    readonly reserved: boolean;
+}
+
+export interface PlanView {
+    readonly budgets: readonly BudgetView[];
+    readonly debts: readonly DebtView[];
+    readonly goals: readonly GoalView[];
+}
+
+export interface InsightsView {
+    /** The currency the figures are in: the shelf's own; other currencies are listed apart, never summed. */
+    readonly currency: string;
+    readonly otherCurrencies: readonly string[];
+    readonly balanceCents: number;
+    readonly netWorthCents: number;
+    readonly owedCents: number;
+    readonly owedToYouCents: number;
+    readonly avgMonthlyIncomeCents: number;
+    readonly avgMonthlyExpenseCents: number;
+    /** Left to spend this month once what is scheduled until its end and the reserved savings are set aside. */
+    readonly safeToSpendCents: number;
+    readonly forecast: { readonly days: readonly { date: string; balanceCents: number }[]; readonly lowest: { date: string; balanceCents: number }; readonly monthEnd: { date: string; balanceCents: number } };
+    readonly upcoming: readonly { date: string; cents: number; label: string }[];
+    readonly health: {
+        readonly score: number;
+        readonly status: "excellent" | "good" | "fair" | "poor" | "critical";
+        readonly factors: readonly { key: string; score: number; status: "good" | "warning" | "critical"; value: number; unit: "months" | "percent" | "cents" }[];
+        readonly alerts: readonly { type: string; severity: "critical" | "warning" | "info"; cents?: number; percent?: number; months?: number; date?: string }[];
+    };
+}

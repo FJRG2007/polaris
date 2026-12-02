@@ -359,6 +359,58 @@
                 },
                 {
                     "label": {
+                        "en-US": "Plan",
+                        "es-ES": "Plan"
+                    },
+                    "path": "/finance/plan",
+                    "icon": "Target",
+                    "group": "Plan",
+                    "keywords": [
+                        {
+                            "en-US": "budgets"
+                        },
+                        {
+                            "en-US": "savings goals"
+                        },
+                        {
+                            "en-US": "debts"
+                        },
+                        {
+                            "en-US": "loans"
+                        },
+                        {
+                            "en-US": "mortgage"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Insights",
+                        "es-ES": "Análisis"
+                    },
+                    "path": "/finance/insights",
+                    "icon": "TrendingUp",
+                    "group": "Money",
+                    "keywords": [
+                        {
+                            "en-US": "health"
+                        },
+                        {
+                            "en-US": "net worth"
+                        },
+                        {
+                            "en-US": "forecast"
+                        },
+                        {
+                            "en-US": "safe to spend"
+                        },
+                        {
+                            "en-US": "analytics"
+                        }
+                    ]
+                },
+                {
+                    "label": {
                         "en-US": "Settings",
                         "es-ES": "Ajustes"
                     },

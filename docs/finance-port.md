@@ -99,13 +99,17 @@ Inventory source: the source repository's tree (`gh api .../git/trees/HEAD?recur
 | Recurring occurrence exceptions, fulfil, business days, pass-through, duplicates (`RecurringOccurrenceException`, `lib/recurring/fulfill.ts`, `business-days.ts`, `pass-through.ts`, `duplicates.ts`) | - | pending (d) |
 | Pending payments + steps + settlement (`PendingPayment*`, `lib/pending-payments/*`) | - | pending (d) |
 | Payment groups, projection (`PaymentGroup`, `lib/payment-groups/*`) | - | pending (d) |
-| Budgets, group budgets (`Budget`, `lib/budgets`, `lib/groups/budget*.ts`) | - | pending (e) |
-| Debts, installments, loans, eligibility, amortization, limits (`Debt`, `Installment`, `lib/debt/*`, `lib/loans/*`, `docs/loans.md`, `installment-providers.ts`) | - | pending (e) |
-| Savings goals and contributions (`SavingsGoal`, `SavingsContribution`, `lib/actions/savings.ts`) | - | pending (e) |
+| Budgets (`Budget`, `lib/budgets`) | `budget`, `src/lib/plan.ts`, Plan screen (monthly use per category, near/over) | done (e) |
+| Group budgets (`lib/groups/budget*.ts`) | - | pending (e: category groups) |
+| Debts and loans, payments, amortization (`Debt`, `lib/debt/*`, `lib/loans/*`) | `debt`/`debt_payment`, `src/model/plan.ts` (`amortize`, `monthlyPayment`), Plan screen | done (e) |
+| Installment providers, loan eligibility and limits (`Installment`, `installment-providers.ts`, `docs/loans.md`) | - | pending (e) |
+| Savings goals and contributions, reserved money (`SavingsGoal`, `SavingsContribution`, `lib/actions/savings.ts`) | `savings_goal`/`savings_contribution`, Plan screen; a reserved goal is the health score's floor | done (e) |
 | Risk capital (`RiskVenture`, `RiskEntry`, `lib/risk-capital`) | - | pending (e) |
 | Wishlist, offers, price points, purchases (`Wishlist*`, `lib/wishlist/*`, `lib/actions/wishlist-detection.ts`) | - | pending (e) |
-| Calendar, forecast, scheduled flows (`api/calendar/*`, `lib/forecast.ts`, `lib/balance/scheduled-flows.ts`) | - | pending (e) |
-| Analytics, insights, financial health, net worth, safe to spend (`api/analytics`, `api/insights`, `lib/financial-health/*`, `lib/reports/net-worth.ts`, `lib/balance/safe-to-spend.ts`, `estimate.ts`) | Overview screen (balances, month in/out, top categories) | partial (health score, net worth, insights, safe-to-spend pending) |
+| Forecast, scheduled flows (`lib/forecast.ts`, `lib/balance/scheduled-flows.ts`) | `src/model/plan.ts` `forecastBalance`, Insights screen (90 days: subscriptions at effective cost, confirmed recurring, debt payments) | done (e) |
+| Calendar view of scheduled flows (`api/calendar/*`) | - | pending (e: a Polaris Calendar feed) |
+| Financial health, net worth, safe to spend (`lib/financial-health/score.ts`, `lib/reports/net-worth.ts`, `lib/balance/safe-to-spend.ts`) | `src/model/health.ts` (score ported factor by factor), `src/lib/plan.ts` `readInsights`, Insights screen | done (e; the budget-split factor is left out until categories say need/want) |
+| Analytics charts and AI insights (`api/analytics`, `api/insights`, `estimate.ts`) | Overview screen (balances, month in/out, top categories) | partial (charts per period pending) |
 | Simulation, calculators (`lib/simulation`, `lib/calculators/*`) | - | pending (e) |
 | Export (`lib/export/transactions.ts`, `lib/actions/export.ts`) | `src/model/export.ts`, Export CSV on Movements (the list's filters, up to 20,000 rows, formula-safe) | partial (CSV done; printable PDF pending) |
 | Search (`api/search`, command palette) | MCP `finance_transactions` | partial (Polaris search provider pending) |

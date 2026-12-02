@@ -7,7 +7,9 @@
         "categories": "Categories",
         "settings": "Settings",
         "banking": "Bank connections",
-        "subscriptions": "Subscriptions"
+        "subscriptions": "Subscriptions",
+        "plan": "Plan",
+        "insights": "Insights"
     },
     "hint": {
         "overview": "What you hold and what moved this month",
@@ -17,7 +19,9 @@
         "categories": "Categories and the rules that fill them",
         "settings": "Personal or business, currency, cost centres",
         "banking": "Movements that arrive from your bank on their own",
-        "subscriptions": "What repeats, and what it really costs you"
+        "subscriptions": "What repeats, and what it really costs you",
+        "plan": "Budgets, savings goals, debts and loans",
+        "insights": "Health, net worth and the next 90 days"
     },
     "actions": {
         "cancel": "Cancel",
@@ -339,5 +343,115 @@
         "confirm": "Confirm",
         "dismiss": "Not recurring",
         "onlyExpenses": "Only a charge can become a subscription."
+    },
+    "plan": {
+        "budgets": "Budgets",
+        "goals": "Savings",
+        "debts": "Debts and loans",
+        "add": {
+            "budgets": "Add budget",
+            "goals": "Add savings goal",
+            "debts": "Add debt or loan"
+        },
+        "empty": {
+            "budgets": "No budgets yet",
+            "goals": "No savings goals yet",
+            "debts": "No debts or loans"
+        },
+        "emptyBody": {
+            "budgets": "Set a monthly limit for a category and see how much of it this month has used.",
+            "goals": "Save toward something with a target and, if you like, a date.",
+            "debts": "Add a loan, a card or money lent to see what is left and when it ends."
+        },
+        "removeTitle": "Remove this?",
+        "budgetStatus": {
+            "near": "Almost used",
+            "over": "Over budget"
+        },
+        "spentOf": "{spent} of {limit}",
+        "leftOf": "{left} left of {total}",
+        "left": "{amount} left",
+        "over": "{amount} over",
+        "reserved": "Set aside",
+        "late": "Past its date",
+        "by": "by {date}",
+        "needs": "needs {amount} a month",
+        "contribute": "Add money",
+        "contributeTo": "Money for {name}",
+        "withdraw": "Take this out of the goal instead",
+        "payTo": "Payment of {name}",
+        "recordPayment": "Record payment",
+        "paidOff": "Paid off",
+        "direction": {
+            "owe": "You owe",
+            "owed": "Owed to you"
+        },
+        "directionLabel": "Who owes",
+        "kindLabel": "Kind",
+        "kind": {
+            "loan": "Loan",
+            "mortgage": "Mortgage",
+            "card": "Credit card",
+            "installments": "Pay in instalments",
+            "personal": "Between people",
+            "other": "Other"
+        },
+        "rate": "{rate}% a year",
+        "endsOn": "ends {date}",
+        "neverEnds": "the payment does not cover the interest",
+        "interestLeft": "{amount} interest to go",
+        "perMonth": "{amount} a month",
+        "pickCategory": "Choose a category",
+        "monthlyLimit": "Monthly limit",
+        "target": "Target",
+        "deadline": "By",
+        "reserveHint": "Set this money aside: it does not count as spendable",
+        "principal": "Amount",
+        "yearlyRate": "Yearly interest (%)",
+        "rateFormat": "Write a percentage like 4.5",
+        "monthlyPayment": "Monthly payment",
+        "startDate": "Started on",
+        "budgetExists": "That category already has a budget in this currency."
+    },
+    "insights": {
+        "health": "Financial health",
+        "status": {
+            "excellent": "Excellent",
+            "good": "Good",
+            "fair": "Fair",
+            "poor": "Poor",
+            "critical": "Critical"
+        },
+        "netWorth": "Net worth",
+        "netWorthHint": "{owed} owed, {owedToYou} owed to you",
+        "safeToSpend": "Safe to spend this month",
+        "safeToSpendHint": "After what is scheduled until the month ends",
+        "monthEnd": "Balance at month end",
+        "otherCurrencies": "Accounts in {codes} are not included: figures are in {currency}.",
+        "forecast": "Next 90 days",
+        "lowest": "lowest {amount} on {date}",
+        "factors": "What the score is made of",
+        "factor": {
+            "runway": "Months your money covers",
+            "cashFlow": "What you keep of what comes in",
+            "forecast": "Balance at month end",
+            "debt": "Debt payments against income",
+            "budget": "How spending is split"
+        },
+        "months": "{months} months",
+        "upcoming": "Next 30 days",
+        "noUpcoming": "Nothing scheduled. Subscriptions, confirmed recurring movements and loan payments show here.",
+        "averages": "Averages of the last three months: {income} in, {expense} out.",
+        "alert": {
+            "negativeForecast": "At this pace the balance goes below zero by {date} ({amount}).",
+            "belowFloorForecast": "By {date} the balance dips into the money set aside ({amount}).",
+            "noEmergencyFund": "Your money covers less than a month of spending.",
+            "lowEmergencyFund": "Your money covers {months} months of spending; three is a safer cushion.",
+            "negativeCashFlow": "You are spending more than comes in ({percent}%).",
+            "lowSavingsRate": "You keep {percent}% of what comes in; 10% or more is healthier.",
+            "overIndebted": "Debt payments take {percent}% of income.",
+            "highDebt": "Debt payments take {percent}% of income; keep it under 35%.",
+            "healthy": "Everything looks healthy."
+        }
     }
 }
