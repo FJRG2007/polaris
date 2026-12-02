@@ -37,6 +37,10 @@ export interface HostdCapabilityReport {
      *  Absent on a daemon that predates it, where an AMD or Intel card is left
      *  unused and llama.cpp runs on the processor. */
     readonly gpuDevices?: boolean;
+    /** Whether the daemon gives a service the shared memory it asks for
+     *  (`shmSizeMb`). Absent on a daemon that predates it, where vLLM and
+     *  SGLang keep a model to one card. */
+    readonly shmSize?: boolean;
     /** Whether the daemon passes a Dockerfile build its target stage and ARG
      *  values. Absent on a daemon that predates it, which ignores both. */
     readonly buildOptions?: boolean;
@@ -63,6 +67,7 @@ export interface Capabilities {
     readonly sealedNetworks: boolean;
     readonly countedRestart: boolean;
     readonly gpuDevices: boolean;
+    readonly shmSize: boolean;
     readonly buildOptions: boolean;
     readonly kubernetes: boolean;
     readonly systemd: boolean;
@@ -82,6 +87,7 @@ export const LIMITED_CAPABILITIES: Capabilities = {
     sealedNetworks: false,
     countedRestart: false,
     gpuDevices: false,
+    shmSize: false,
     buildOptions: false,
     kubernetes: false,
     systemd: false,
@@ -118,6 +124,7 @@ export function deriveCapabilities(
         sealedNetworks: reported.sealedNetworks ?? false,
         countedRestart: reported.countedRestart ?? false,
         gpuDevices: reported.gpuDevices ?? false,
+        shmSize: reported.shmSize ?? false,
         buildOptions: reported.buildOptions ?? false,
         kubernetes: reported.kubernetes,
         systemd: reported.systemd,

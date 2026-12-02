@@ -31,6 +31,7 @@ import * as rows from "@/lib/polar/server-models/rows";
 import * as la from "./llama-args";
 import type * as params from "./params";
 import { isHfRef } from "./hf";
+import { servingEngineOfImage, servingFailureFromOutput } from "./serving-args";
 
 export type LlamaRefusal = "not-gguf" | "unverified" | "draft" | "ports" | "unreachable" | "absent";
 
@@ -103,6 +104,19 @@ function registry(): Registry {
     return holder[REGISTRY];
 }
 
+/**
+ * Hold a runner as starting while `work` brings its container up, as
+ * `startRunner` does: the screen reads "starting" until it is up, and
+ * `stopRunner` waits for it.
+ */
+export function trackStart(engineId: string, tag: string, work: Promise<void>): void {
+    const state = registry();
+    state.checked.delete(keyOf(engineId, tag));
+    state.metrics.delete(keyOf(engineId, tag));
+    const started = work.finally(() => state.starting.delete(keyOf(engineId, tag)));
+    state.starting.set(keyOf(engineId, tag), started);
+}
+
 /** Forget everything held in memory. For tests. */
 export function resetLlamaState(): void {
     const holder = globalThis as { [REGISTRY]?: Registry };
@@ -113,7 +127,7 @@ const keyOf = (engineId: string, tag: string) => `${engineId}\n${tag}`;
 
 // ---- where it runs ----------------------------------------------------------------------
 
-async function engineTarget(engineId: string): Promise<{ applicationId: string; target: { id: string; kind: string; hostId: string | null; runtime: string; proxyNetwork: string } } | null> {
+export async function engineTarget(engineId: string): Promise<{ applicationId: string; target: { id: string; kind: string; hostId: string | null; runtime: string; proxyNetwork: string } } | null> {
     const install = await prisma.installedApp.findUnique({ where: { id: engineId }, select: { applicationId: true, targetId: true } });
     if (!install?.applicationId || !install.targetId) return null;
     const target = await prisma.deployTarget.findUnique({
@@ -124,7 +138,7 @@ async function engineTarget(engineId: string): Promise<{ applicationId: string; 
 }
 
 /** The model server's models volume, by its exact name on its machine. */
-async function modelsVolume(applicationId: string): Promise<string | null> {
+export async function modelsVolume(applicationId: string): Promise<string | null> {
     const volume = await prisma.volume.findFirst({
         where: { applicationId, kind: "volume" },
         select: { name: true, source: true },
@@ -136,7 +150,7 @@ async function modelsVolume(applicationId: string): Promise<string | null> {
 }
 
 /** The address a runner is published on: the model server's own. */
-async function runnerHostIp(engineId: string): Promise<string | null> {
+export async function runnerHostIp(engineId: string): Promise<string | null> {
     const endpoint = await engineEndpoint(engineId);
     if (endpoint.kind === "remote") return "127.0.0.1";
     return isIP(endpoint.host) !== 0 ? endpoint.host : null;
@@ -147,7 +161,7 @@ export function runnerFetch(engineId: string, port: number): typeof fetch {
     return endpointFetch(async () => ({ ...(await engineEndpoint(engineId)), port }));
 }
 
-async function withPorts<T>(engine: Pick<EngineRow, "id" | "ownerId">, work: (ports: RuntimePorts) => Promise<T>): Promise<T> {
+export async function withPorts<T>(engine: Pick<EngineRow, "id" | "ownerId">, work: (ports: RuntimePorts) => Promise<T>): Promise<T> {
     const placed = await engineTarget(engine.id);
     if (!placed) throw new Error("the model server has no machine");
     const { getPorts } = await import("@/lib/deploy/runtime");
@@ -234,12 +248,12 @@ export async function runnersOn(engineId: string): Promise<RunnerRow[]> {
     return found.map(rowOf);
 }
 
-async function runnerOf(engineId: string, tag: string): Promise<RunnerRow | null> {
+export async function runnerOf(engineId: string, tag: string): Promise<RunnerRow | null> {
     const found = await prisma.polarLlamaRunner.findUnique({ where: { engineId_tag: { engineId, tag } }, select: RUNNER_SELECT });
     return found ? rowOf(found) : null;
 }
 
-async function setStatus(id: string, status: string, code: string | null): Promise<void> {
+export async function setStatus(id: string, status: string, code: string | null): Promise<void> {
     await prisma.polarLlamaRunner.updateMany({ where: { id }, data: { status, code } }).catch(() => undefined);
 }
 
@@ -343,7 +357,7 @@ export interface StartInput {
     readonly onDemand: boolean;
 }
 
-async function takenPorts(targetId: string): Promise<Set<number>> {
+export async function takenPorts(targetId: string): Promise<Set<number>> {
     const taken = new Set<number>();
     const { takenHostPorts } = await import("@/lib/apps/port-registry");
     for (const key of await takenHostPorts(targetId).catch(() => new Set<string>())) {
@@ -479,8 +493,8 @@ export type RunnerStatus = { readonly state: "starting" | "loading" | "ready" } 
 const asFailure = (code: string | null): la.RunnerFailure =>
     (la.RUNNER_FAILURES as readonly string[]).includes(code ?? "") ? (code as la.RunnerFailure) : "exited";
 
-/** What stopped a container that is not running, read from its last lines. */
-async function whyStopped(engine: Pick<EngineRow, "id" | "ownerId">, project: string): Promise<la.RunnerFailure | "running" | "absent"> {
+/** What stopped a container that is not running, read from its last lines in the words its engine uses. */
+async function whyStopped(engine: Pick<EngineRow, "id" | "ownerId">, project: string, image = ""): Promise<la.RunnerFailure | "running" | "absent"> {
     return withPorts(engine, async (ports) => {
         let inspected: unknown;
         try {
@@ -501,7 +515,7 @@ async function whyStopped(engine: Pick<EngineRow, "id" | "ownerId">, project: st
                 { tail: 80 }
             )
             .catch(() => undefined);
-        return la.failureFromOutput(output) ?? "exited";
+        return (servingEngineOfImage(image) ? servingFailureFromOutput(output) : la.failureFromOutput(output)) ?? "exited";
     });
 }
 
@@ -528,7 +542,7 @@ export async function runnerStatus(engine: Pick<EngineRow, "id" | "ownerId">, ru
     } catch {
         // Not answering: its container says why.
     }
-    const why = await whyStopped(engine, la.runnerProject(engine.id, runner.tag)).catch(() => "absent" as const);
+    const why = await whyStopped(engine, la.runnerProject(engine.id, runner.tag), runner.image).catch(() => "absent" as const);
     if (why === "running") return remember({ state: "loading" });
     if (why === "absent") {
         if (now - runner.createdAt.getTime() < START_GRACE_MS) return remember({ state: "starting" });
@@ -565,7 +579,7 @@ export async function runnerMetrics(engineId: string, runner: Pick<RunnerRow, "t
 export async function readyRunner(
     engine: Pick<EngineRow, "id" | "ownerId">,
     tag: string,
-    start: (() => Promise<LlamaRefusal | null>) | null,
+    start: (() => Promise<string | null>) | null,
     signal?: AbortSignal | null
 ): Promise<RunnerRow | null> {
     let runner = await runnerOf(engine.id, tag);

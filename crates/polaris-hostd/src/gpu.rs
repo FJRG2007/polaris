@@ -26,6 +26,8 @@ use crate::host_security::{wait_all, TOOLS_IMAGE};
 pub const GPU_SCRIPT: &str = r#"if command -v nvidia-smi >/dev/null 2>&1; then
 t=; command -v timeout >/dev/null 2>&1 && t="timeout 10"
 $t nvidia-smi --query-gpu=index,uuid,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,name --format=csv,noheader,nounits </dev/null 2>/dev/null | head -n 16 | while IFS= read -r line; do printf 'gpu=%s\n' "$line"; done
+$t nvidia-smi --query-gpu=uuid,driver_version --format=csv,noheader,nounits </dev/null 2>/dev/null | head -n 16 | while IFS= read -r line; do printf 'gpudrv=%s\n' "$line"; done
+$t nvidia-smi --query-gpu=uuid,compute_cap --format=csv,noheader,nounits </dev/null 2>/dev/null | head -n 16 | while IFS= read -r line; do printf 'gpucc=%s\n' "$line"; done
 $t nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory --format=csv,noheader,nounits </dev/null 2>/dev/null | head -n 256 | while IFS=', ' read -r uuid pid mem; do cid=$(grep -o -E '[0-9a-f]{64}' "/proc/$pid/cgroup" 2>/dev/null | head -n 1); printf 'gpuproc=%s,%s,%s,%s\n' "$uuid" "$pid" "$mem" "$cid"; done
 fi
 "#;
@@ -166,7 +168,7 @@ mod tests {
         assert!(GPU_SCRIPT.contains("head -n 16"));
         assert!(GPU_SCRIPT.contains("head -n 256"));
         // A wedged driver hangs nvidia-smi; each call is cut off on its own.
-        assert_eq!(GPU_SCRIPT.matches("$t nvidia-smi").count(), 2);
+        assert_eq!(GPU_SCRIPT.matches("$t nvidia-smi").count(), 4);
         assert!(GPU_SCRIPT.contains("t=\"timeout 10\""));
         assert!(GPU_SCRIPT.trim_end().ends_with("fi"));
     }

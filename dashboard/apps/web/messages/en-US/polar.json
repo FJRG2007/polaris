@@ -2927,9 +2927,52 @@
     "localModels": {
         "label": "Your computers",
         "studio": {
+            "serving": {
+                "errors": {
+                    "not-downloaded": "This model has not finished downloading yet.",
+                    "no-nvidia": "vLLM and SGLang need an NVIDIA graphics card on this server.",
+                    "cards-unusable": "The server's NVIDIA card cannot be handed to a container yet.",
+                    "compute": "This server's NVIDIA card is too old for vLLM and SGLang.",
+                    "driver": "This server's NVIDIA driver is too old for vLLM and SGLang. Update the driver on the server.",
+                    "gated": "This model is gated. Accept its terms on Hugging Face and add your token in Integrations.",
+                    "gpu": "vLLM and SGLang cannot run on this server, so its safetensors models are not downloaded."
+                },
+                "refusal": {
+                    "no-nvidia": "vLLM and SGLang run on NVIDIA graphics cards only, and this server has none.",
+                    "cards-unusable": "This server has an NVIDIA card, but containers cannot use it yet.",
+                    "swarm": "vLLM and SGLang run on a single server, not on a swarm.",
+                    "compute": "This server's NVIDIA card is too old for vLLM and SGLang (they need one from 2018 or later).",
+                    "driver": "This server's NVIDIA driver is too old for vLLM and SGLang (they need version 580 or later). Update the driver on the server."
+                },
+                "onCards": "On the graphics card ({engine})",
+                "engineHint": {
+                    "vllm": "vLLM serves this model fastest on NVIDIA cards, and keeps its speed with several requests at once. Saving restarts it if it is loaded.",
+                    "sglang": "SGLang reuses the shared start of each request, which suits code and agents. Saving restarts it if it is loaded."
+                },
+                "notSnapshot": "vLLM and SGLang run safetensors models. Download this model as safetensors from Discover to use them.",
+                "searchHint": "Safetensors models run on vLLM or SGLang, on a server with an NVIDIA graphics card.",
+                "alsoAs": "Run on vLLM or SGLang",
+                "fastest": "Fastest here: {engine}",
+                "noneFits": "No version of this model fits on this server's graphics cards.",
+                "bestFit": "Best fit",
+                "oneCard": "vLLM and SGLang use one graphics card on this server until Polaris is updated from Settings.",
+                "blocked": {
+                    "no-safetensors": "No safetensors files",
+                    "no-config": "No model configuration",
+                    "format": "Format not supported",
+                    "unverifiable": "Files cannot be checked",
+                    "too-many-files": "Too many files"
+                },
+                "variant": {
+                    "too-large": "Too large for the cards",
+                    "compute": "Card too old for this format"
+                }
+            },
             "llama": {
                 "engine": "Engine",
                 "engines": {
+                    "vllm": "vLLM",
+                    "sglang": "SGLang",
                     "ollama": "Ollama",
                     "llamacpp": "llama.cpp"
                 },
@@ -2960,6 +3003,8 @@
                     "failed": "Stopped"
                 },
                 "failure": {
+                    "compute": "This graphics card is too old for this engine. It needs an NVIDIA card from 2018 or later.",
+                    "driver": "The server's NVIDIA driver is too old for this engine. Update the driver on the server.",
                     "memory": "There is not enough memory to load it with these settings. Lower the context or the GPU layers.",
                     "load": "llama.cpp could not read the model file.",
                     "architecture": "This llama.cpp release does not know the model's architecture.",
@@ -3122,6 +3167,8 @@
                         "lmstudio": "LM Studio"
                     },
                     "reasons": {
+                        "batching": "vLLM answers fastest on NVIDIA cards and keeps its speed when several people ask at once.",
+                        "prefix-cache": "SGLang reuses the shared start of each request, which speeds up code and agent work on NVIDIA cards.",
                         "gguf-native": "llama.cpp reads GGUF files directly with every tuning option.",
                         "vendor-cards": "llama.cpp uses AMD and Intel cards; Ollama's container does not.",
                         "apple-mlx": "MLX is built for Apple chips and is usually the fastest there.",
@@ -3298,6 +3345,7 @@
             },
             "received": "{done} of {total}",
             "failure": {
+                "auth": "Hugging Face asked for access. Accept the model's terms on Hugging Face and add your token in Integrations.",
                 "offline": "The model server stopped answering. Resume continues where it stopped.",
                 "checksum": "What arrived does not match the file Hugging Face publishes, so it was deleted.",
                 "size": "What arrived is not the size Hugging Face publishes, so it was deleted.",

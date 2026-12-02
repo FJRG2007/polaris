@@ -29,6 +29,8 @@ export const MAX_GPU_PROCESSES = 256;
 export const GPU_SCRIPT = `if command -v nvidia-smi >/dev/null 2>&1; then
 t=; command -v timeout >/dev/null 2>&1 && t="timeout 10"
 $t nvidia-smi --query-gpu=index,uuid,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,name --format=csv,noheader,nounits </dev/null 2>/dev/null | head -n 16 | while IFS= read -r line; do printf 'gpu=%s\\n' "$line"; done
+$t nvidia-smi --query-gpu=uuid,driver_version --format=csv,noheader,nounits </dev/null 2>/dev/null | head -n 16 | while IFS= read -r line; do printf 'gpudrv=%s\\n' "$line"; done
+$t nvidia-smi --query-gpu=uuid,compute_cap --format=csv,noheader,nounits </dev/null 2>/dev/null | head -n 16 | while IFS= read -r line; do printf 'gpucc=%s\\n' "$line"; done
 $t nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory --format=csv,noheader,nounits </dev/null 2>/dev/null | head -n 256 | while IFS=', ' read -r uuid pid mem; do cid=$(grep -o -E '[0-9a-f]{64}' "/proc/$pid/cgroup" 2>/dev/null | head -n 1); printf 'gpuproc=%s,%s,%s,%s\\n' "$uuid" "$pid" "$mem" "$cid"; done
 fi
 `;
@@ -46,6 +48,10 @@ export interface GpuReading {
     readonly memoryTotalBytes: number | null;
     readonly temperatureC: number | null;
     readonly powerWatts: number | null;
+    /** The driver's version (`580.95.05`), where the reading carried it. */
+    readonly driverVersion?: string | null;
+    /** The card's CUDA compute capability (8.9), where the reading carried it. */
+    readonly computeCapability?: number | null;
 }
 
 /** A process holding memory on a card, and the container it runs in, if any. */
@@ -127,8 +133,26 @@ export function parseGpuReport(output: string): GpuReport {
             if (process) processes.push(process);
         }
     }
-    gpus.sort((a, b) => a.index - b.index);
-    return { gpus, processes };
+    // The driver and the compute capability, on lines of their own: an old
+    // `nvidia-smi` that does not know `compute_cap` prints nothing for it.
+    const extra = new Map<string, { driverVersion?: string; computeCapability?: number }>();
+    for (const raw of output.split("\n")) {
+        const line = raw.trim();
+        const kind = line.startsWith("gpudrv=") ? "driver" : line.startsWith("gpucc=") ? "compute" : null;
+        if (!kind || extra.size > MAX_GPUS) continue;
+        const [uuid, value] = line.slice(line.indexOf("=") + 1).split(",").map((part) => part.trim());
+        if (!uuid || !value) continue;
+        const known = extra.get(uuid) ?? {};
+        if (kind === "driver" && /^\d{2,4}(?:\.\d{1,4}){0,3}$/.test(value)) known.driverVersion = value;
+        if (kind === "compute" && /^\d{1,2}\.\d{1,2}$/.test(value)) known.computeCapability = Number(value);
+        extra.set(uuid, known);
+    }
+    const read = gpus.map((gpu) => {
+        const known = extra.get(gpu.uuid);
+        return known ? { ...gpu, driverVersion: known.driverVersion ?? null, computeCapability: known.computeCapability ?? null } : gpu;
+    });
+    read.sort((a, b) => a.index - b.index);
+    return { gpus: read, processes };
 }
 
 /**

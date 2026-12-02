@@ -162,3 +162,34 @@ describe("quantFits", () => {
         expect(fit.quantFits(repo, null, 8192).every((entry) => entry.estimate === null)).toBe(true);
     });
 });
+
+describe("vLLM and SGLang", () => {
+    const nvidiaCards = (vramGiB: number, cards: number): core.LocalHardware => ({
+        cpu: { model: "", cores: 16 },
+        ramBytes: 128 * GIB,
+        gpus: Array.from({ length: cards }, () => ({ vendor: "nvidia" as const, name: "GPU", vramBytes: vramGiB * GIB, unified: false })),
+        freeDiskBytes: 500 * GIB
+    });
+
+    it("never place part of a model on the processor", () => {
+        const load = { weightsBytes: 20 * GIB, paramsB: 10, context: 8192 };
+        expect(fit.estimateLoad(load, nvidiaCards(16, 1), "llamacpp").placement).not.toBe("gpu");
+        expect(fit.estimateLoad(load, nvidiaCards(16, 1), "vllm").fit).toBe("no");
+        expect(fit.estimateLoad(load, nvidiaCards(32, 1), "vllm")).toMatchObject({ placement: "gpu" });
+    });
+
+    it("run faster split across cards", () => {
+        const load = { weightsBytes: 10 * GIB, paramsB: 10, context: 8192 };
+        const one = fit.estimateLoad(load, nvidiaCards(24, 1), "vllm");
+        const two = fit.estimateLoad(load, nvidiaCards(24, 2), "vllm");
+        expect(two.tokensPerSecond).toBeGreaterThan(one.tokensPerSecond);
+    });
+
+    it("run on NVIDIA cards only", () => {
+        const amd: core.LocalHardware = { ...nvidiaCards(24, 1), gpus: [{ vendor: "amd", name: "GPU", vramBytes: 24 * GIB, unified: false }] };
+        const load = { weightsBytes: 4 * GIB, paramsB: 7, context: 8192 };
+        expect(fit.estimateLoad(load, amd, "vllm").fit).toBe("no");
+        expect(fit.estimateLoad(load, amd, "sglang").fit).toBe("no");
+        expect(fit.estimateLoad(load, amd, "llamacpp").placement).toBe("gpu");
+    });
+});

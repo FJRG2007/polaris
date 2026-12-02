@@ -45,7 +45,7 @@ import {
 import { Cpu, Download, HardDrive, Pause, Play, Search, Settings2, Square, Trash2, X, Zap } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { LocalModelsScreen } from "@/lib/polar/local-models/screen";
-import type { ModelRow, RunnerView } from "@/lib/polar/local-models/runtime";
+import type { ModelRow, RunnerView, ServerRuntimeView as ModelsView } from "@/lib/polar/local-models/runtime";
 import type { DownloadView } from "@/lib/polar/local-models/downloads";
 import type { PresetView } from "@/lib/polar/local-models/presets";
 import type { HfRepo, HfSearchHit } from "@/lib/polar/local-models/hf";
@@ -87,6 +87,8 @@ async function postJson(url: string, body: unknown): Promise<{ ok: boolean; data
 function refusalText(t: Say, code: unknown): string {
     const llama = (["not-gguf", "unverified", "draft", "ports"] as const).find((entry) => entry === code);
     if (llama) return t(`localModels.studio.llama.errors.${llama}`);
+    const served = (["not-downloaded", "no-nvidia", "cards-unusable", "compute", "driver", "gated", "gpu"] as const).find((entry) => entry === code);
+    if (served) return t(`localModels.studio.serving.errors.${served}`);
     const known = [
         "absent", "unreachable", "unknown-model", "too-large", "invalid", "not-found", "blocked", "disk", "busy",
         "rate-limited", "unavailable", "exists", "missing", "limit", "forbidden", "gone", "public", "unknown", "swarm", "view-as", "too-large-body", "offline", "outdated"
@@ -342,6 +344,12 @@ function ModelsTab({
                     {view.llamaCardReason ? t(`localModels.studio.llama.cardUnusedWhy.${view.llamaCardReason}`) : t("localModels.studio.llama.cardUnused")}
                 </p>
             ) : null}
+            {screen.admin && view.servingRefusal && view.models.some((model) => model.snapshot) ? (
+                <p className={settingType.hint}>{t(`localModels.studio.serving.refusal.${view.servingRefusal}`)}</p>
+            ) : null}
+            {screen.admin && !view.servingRefusal && !view.servingSharedMemory && (view.hardware?.gpus.filter((gpu) => gpu.vendor === "nvidia").length ?? 0) > 1 && view.models.some((model) => model.snapshot) ? (
+                <p className={settingType.hint}>{t("localModels.studio.serving.oneCard")}</p>
+            ) : null}
             {view.models.length === 0 ? (
                 <EmptyState
                     icon={<Download className="size-5" />}
@@ -371,6 +379,7 @@ function ModelsTab({
                 <ModelSettingsDialog
                     t={t}
                     model={editing}
+                    servingRefusal={view.servingRefusal}
                     onClose={() => setEditing(null)}
                     onSave={async (setting) => {
                         const saved = await act({ kind: "settings", tag: editing.tag, setting }, t("localModels.studio.saved"));
@@ -439,7 +448,7 @@ function ModelLine({
                         {t(`localModels.studio.capability.${entry as "vision" | "tools" | "thinking" | "embedding"}`)}
                     </Badge>
                 ))}
-                {model.engine === "llamacpp" ? <Badge>{t("localModels.studio.llama.engines.llamacpp")}</Badge> : null}
+                {model.engine !== "ollama" ? <Badge>{t(`localModels.studio.llama.engines.${model.engine}`)}</Badge> : null}
                 {model.runner ? (
                     <Badge variant={model.runner.state === "failed" ? "danger" : model.runner.state === "ready" ? "success" : "primary"}>
                         {t(`localModels.studio.llama.status.${model.runner.state}`)}
@@ -526,7 +535,13 @@ function RunnerLine({ t, runner }: { t: Say; runner: RunnerView }) {
     }
     return (
         <>
-            <span>{runner.variant === "cpu" ? t("localModels.studio.llama.onCpu") : t(`localModels.studio.llama.onBackend.${runner.variant}`)}</span>
+            <span>
+                {runner.serving
+                    ? t("localModels.studio.serving.onCards", { engine: t(`localModels.studio.llama.engines.${runner.serving}`) })
+                    : runner.variant === "cpu"
+                      ? t("localModels.studio.llama.onCpu")
+                      : t(`localModels.studio.llama.onBackend.${runner.variant}`)}
+            </span>
             {runner.predictedPerSecond !== null ? (
                 <span>{t("localModels.studio.llama.measured", { speed: runner.predictedPerSecond, prompt: runner.promptPerSecond ?? 0 })}</span>
             ) : null}
@@ -549,11 +564,14 @@ function RunnerLine({ t, runner }: { t: Say; runner: RunnerView }) {
 function ModelSettingsDialog({
     t,
     model,
+    servingRefusal,
     onClose,
     onSave
 }: {
     t: Say;
     model: ModelRow;
+    /** Why the server cannot run vLLM or SGLang, or null when it can. */
+    servingRefusal: ModelsView["servingRefusal"];
     onClose: () => void;
     onSave: (setting: ModelSettingInput) => Promise<Record<string, unknown> | null>;
 }) {
@@ -607,14 +625,23 @@ function ModelSettingsDialog({
                             aria-label={t("localModels.studio.llama.engine")}
                             value={engine}
                             onValueChange={(next) => setEngine(next)}
-                            options={ENGINES.map((entry) => ({
-                                value: entry,
-                                label: t(`localModels.studio.llama.engines.${entry}`),
-                                disabled: entry === "llamacpp" && !model.llamaReady
-                            }))}
+                            options={ENGINES.map((entry) => {
+                                const serving = entry === "vllm" || entry === "sglang";
+                                // A snapshot runs on vLLM or SGLang only; a GGUF file never does.
+                                const disabled = model.snapshot ? !serving || servingRefusal !== null : serving || (entry === "llamacpp" && !model.llamaReady);
+                                return { value: entry, label: t(`localModels.studio.llama.engines.${entry}`), disabled };
+                            })}
                         />
                         <p className={settingType.hint}>
-                            {!model.llamaReady ? t("localModels.studio.llama.notGguf") : engine === "llamacpp" ? t("localModels.studio.llama.engineHint") : null}
+                            {model.snapshot
+                                ? servingRefusal
+                                    ? t(`localModels.studio.serving.refusal.${servingRefusal}`)
+                                    : t(`localModels.studio.serving.engineHint.${engine === "sglang" ? "sglang" : "vllm"}`)
+                                : !model.llamaReady
+                                  ? t("localModels.studio.llama.notGguf")
+                                  : engine === "llamacpp"
+                                    ? t("localModels.studio.llama.engineHint")
+                                    : t("localModels.studio.serving.notSnapshot")}
                         </p>
                     </div>
                     <div className="flex flex-col gap-2">
@@ -680,7 +707,7 @@ function DiscoverTab({
     step: (action: core.LocalInstallAction, done?: string) => Promise<boolean>;
 }) {
     const [query, setQuery] = useState("");
-    const [format, setFormat] = useState<"gguf" | "mlx">("gguf");
+    const [format, setFormat] = useState<"gguf" | "mlx" | "safetensors">("gguf");
     const [sort, setSort] = useState("downloads");
     const [hits, setHits] = useState<HfSearchHit[] | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -735,7 +762,8 @@ function DiscoverTab({
                     options={[
                         // File formats' own names, the same in every language.
                         { value: "gguf", label: "GGUF" }, // i18n-ignore
-                        { value: "mlx", label: "MLX" } // i18n-ignore
+                        { value: "mlx", label: "MLX" }, // i18n-ignore
+                        { value: "safetensors", label: "Safetensors" } // i18n-ignore
                     ]}
                 />
                 <Select
@@ -747,6 +775,7 @@ function DiscoverTab({
                 />
             </div>
             {format === "mlx" ? <p className={settingType.hint}>{t("localModels.studio.mlxHint")}</p> : null}
+            {format === "safetensors" ? <p className={settingType.hint}>{t("localModels.studio.serving.searchHint")}</p> : null}
             {error ? <p className={settingType.error}>{error}</p> : null}
             {hits === null ? (
                 <div className="flex flex-col gap-6">
@@ -776,7 +805,13 @@ function DiscoverTab({
                                     {t("localModels.studio.hitStats", { downloads: hit.downloads, likes: hit.likes })}
                                 </span>
                             </button>
-                            {open === hit.id ? <RepoPanel t={t} serverId={serverId} id={hit.id} format={hit.format} act={act} /> : null}
+                            {open === hit.id ? (
+                                hit.format === "safetensors" ? (
+                                    <SnapshotPanel t={t} serverId={serverId} id={hit.id} act={act} />
+                                ) : (
+                                    <RepoPanel t={t} serverId={serverId} id={hit.id} format={hit.format} act={act} />
+                                )
+                            ) : null}
                         </li>
                     ))}
                 </ul>
@@ -795,10 +830,11 @@ function RepoPanel({
     t: Say;
     serverId: string;
     id: string;
-    format: "gguf" | "mlx";
+    format: "gguf" | "mlx" | "safetensors";
     act: (action: Record<string, unknown>, done?: string) => Promise<Record<string, unknown> | null>;
 }) {
     const [context, setContext] = useState<number>(8192);
+    const [served, setServed] = useState(false);
     const [answer, setAnswer] = useState<RepoAnswer | null>(null);
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
@@ -868,6 +904,126 @@ function RepoPanel({
                     })}
                 </ul>
             )}
+            {repo.format === "gguf" ? (
+                <details className="min-w-0" onToggle={(event) => setServed(event.currentTarget.open)}>
+                    <summary className={cn(settingType.small, "cursor-pointer text-muted-foreground")}>{t("localModels.studio.serving.alsoAs")}</summary>
+                    {/* Read from the Hub only once opened: each version is a read of its own. */}
+                    {served ? <SnapshotPanel t={t} serverId={serverId} id={repo.id} act={act} /> : null}
+                </details>
+            ) : null}
+        </div>
+    );
+}
+
+/** What `/hf/snapshot` answers: a model's safetensors versions rated for one server. */
+interface SnapshotAnswer {
+    readonly base: string;
+    readonly refusal: "no-nvidia" | "cards-unusable" | "swarm" | "compute" | "driver" | null;
+    readonly engine: "vllm" | "sglang";
+    readonly chosen: string | null;
+    readonly variants: readonly {
+        readonly id: string;
+        readonly format: string;
+        readonly bits: number;
+        readonly gated: boolean;
+        readonly totalBytes: number;
+        readonly files: number;
+        readonly blocked: "no-safetensors" | "no-config" | "format" | "unverifiable" | "too-many-files" | null;
+        readonly estimate: core.FitEstimate | null;
+        readonly refusal: "blocked" | "too-large" | "compute" | null;
+    }[];
+}
+
+/**
+ * One model's safetensors versions for vLLM and SGLang: the repository, the
+ * model it was made from, and its AWQ, GPTQ and FP8 versions, each rated on
+ * the server's cards, the one that fits best marked, and why the server
+ * cannot run them when it cannot.
+ */
+function SnapshotPanel({
+    t,
+    serverId,
+    id,
+    act
+}: {
+    t: Say;
+    serverId: string;
+    id: string;
+    act: (action: Record<string, unknown>, done?: string) => Promise<Record<string, unknown> | null>;
+}) {
+    const [context, setContext] = useState<number>(8192);
+    const [answer, setAnswer] = useState<SnapshotAnswer | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    useEffect(() => {
+        let live = true;
+        const params = new URLSearchParams({ id, server: serverId, context: String(context) });
+        fetch(`/api/polar/local-models/hf/snapshot?${params.toString()}`, { cache: "no-store" })
+            .then(async (response) => {
+                const data = (await response.json().catch(() => ({}))) as SnapshotAnswer & { error?: string; };
+                if (!live) return;
+                if (!response.ok) setError(refusalText(t, data.error));
+                else {
+                    setError(null);
+                    setAnswer(data);
+                }
+            })
+            .catch(() => live && setError(refusalText(t, "unavailable")));
+        return () => {
+            live = false;
+        };
+    }, [id, serverId, context, t]);
+    if (error) return <p className={settingType.error}>{error}</p>;
+    if (!answer) return <Skeleton className="h-16 w-full" />;
+    const engineName = t(`localModels.studio.llama.engines.${answer.engine}`);
+    return (
+        <div className="flex min-w-0 flex-col gap-2 rounded-md bg-muted/40 p-2">
+            <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground", settingType.small)}>
+                {answer.refusal ? null : <span>{t("localModels.studio.serving.fastest", { engine: engineName })}</span>}
+                <Select
+                    aria-label={t("localModels.studio.plannedContext")}
+                    className="w-36"
+                    value={String(context)}
+                    onValueChange={(value) => setContext(Number(value))}
+                    options={CONTEXTS.map((tokens) => ({ value: String(tokens), label: t("localModels.studio.contextOption", { tokens }) }))}
+                />
+            </div>
+            {answer.refusal ? <p className={settingType.hint}>{t(`localModels.studio.serving.refusal.${answer.refusal}`)}</p> : null}
+            {!answer.refusal && answer.chosen === null ? <p className={settingType.hint}>{t("localModels.studio.serving.noneFits")}</p> : null}
+            <ul className="flex min-w-0 flex-col gap-1">
+                {answer.variants.map((variant) => (
+                    <li key={variant.id} className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className={cn(settingType.small, "min-w-0 truncate text-foreground")} title={variant.id}>
+                            {variant.id}
+                        </span>
+                        <Badge>{variant.format.toUpperCase()}</Badge>
+                        <span className={cn(settingType.small, "text-muted-foreground")}>{core.formatBytes(variant.totalBytes)}</span>
+                        {variant.id === answer.chosen ? <Badge variant="success">{t("localModels.studio.serving.bestFit")}</Badge> : null}
+                        {variant.gated ? <Badge variant="warning">{t("localModels.studio.gated")}</Badge> : null}
+                        {variant.estimate ? <FitBadge t={t} estimate={variant.estimate} /> : null}
+                        {variant.estimate && variant.estimate.tokensPerSecond > 0 ? (
+                            <span className={cn(settingType.small, "text-muted-foreground")}>{t("localModels.studio.estimatedSpeed", { speed: variant.estimate.tokensPerSecond })}</span>
+                        ) : null}
+                        <span className="ms-auto" />
+                        {variant.blocked ? (
+                            <span className={cn(settingType.small, "text-muted-foreground")}>{t(`localModels.studio.serving.blocked.${variant.blocked}`)}</span>
+                        ) : variant.refusal === "too-large" || variant.refusal === "compute" ? (
+                            <span className={cn(settingType.small, "text-muted-foreground")}>{t(`localModels.studio.serving.variant.${variant.refusal}`)}</span>
+                        ) : (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                disabled={answer.refusal !== null}
+                                title={answer.refusal ? t(`localModels.studio.serving.refusal.${answer.refusal}`) : undefined}
+                                onClick={() => void act({ kind: "snapshot", repo: variant.id }, t("localModels.studio.downloadStarted"))}
+                            >
+                                <Download className="size-3.5" aria-hidden />
+                                {t("localModels.studio.download")}
+                            </Button>
+                        )}
+                    </li>
+                ))}
+            </ul>
         </div>
     );
 }

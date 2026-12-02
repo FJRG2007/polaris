@@ -9,6 +9,7 @@ import * as core from "@polaris/core";
 import type { GpuReading } from "@/lib/gpu/nvidia";
 import type { DrmReport } from "@/lib/gpu/drm";
 import { isHfRef } from "@/lib/polar/local-models/hf";
+import { isSnapshotRef } from "@/lib/polar/local-models/snapshot-ref";
 import type { PolarProviderOption } from "@/lib/polar/models";
 
 /** The picker's provider for the models on the deployment's servers. */
@@ -28,9 +29,10 @@ export interface ServerModelRef {
  *  (`local-models/profile.ts`): Polaris's own, never listed as a model. */
 export const PROFILE_NAMESPACE = "polaris/";
 
-/** Whether `tag` names a model Ollama can hold: a registry tag or a Hub model. Pure. */
+/** Whether `tag` names a model of a model server: a registry tag or a Hub
+ *  model Ollama holds, or a safetensors snapshot vLLM or SGLang runs. Pure. */
 export function isModelTag(tag: unknown): tag is string {
-    return core.ollamaTagSchema.safeParse(tag).success || isHfRef(tag);
+    return core.ollamaTagSchema.safeParse(tag).success || isHfRef(tag) || isSnapshotRef(tag);
 }
 
 /** Whether `tag` is one of Polaris's profiles rather than a model. Pure. */
@@ -171,9 +173,12 @@ export interface TagInfo {
     readonly embedding?: boolean;
     /** Offered only while loaded (load on demand off), or hidden by an administrator. */
     readonly hidden?: boolean;
-    /** Run by llama.cpp rather than the server's Ollama. */
-    readonly engine?: "llamacpp";
+    /** Run by llama.cpp, vLLM or SGLang rather than the server's Ollama. */
+    readonly engine?: "llamacpp" | "vllm" | "sglang";
 }
+
+/** The engines' own names, as their projects write them. */
+const ENGINE_NAMES: Record<NonNullable<TagInfo["engine"]> | "ollama", string> = { ollama: "Ollama", llamacpp: "llama.cpp", vllm: "vLLM", sglang: "SGLang" }; // i18n-ignore product names
 
 /** The context window assumed for a server model, which no listing reports;
  *  the same figure the models on a person's computers are planned with. */
@@ -196,7 +201,7 @@ export function serverModelsProvider(
             return [
                 {
                     provider: SERVER_MODELS_PROVIDER,
-                    providerName: `${known?.engine === "llamacpp" ? "llama.cpp" : "Ollama"} - ${engine.serverName}`,
+                    providerName: `${ENGINE_NAMES[known?.engine ?? "ollama"]} - ${engine.serverName}`,
                     model: serverModelId({ engineId: engine.id, tag }),
                     name: `${tag} - ${engine.serverName}`,
                     reasoning: known?.thinking ?? false,

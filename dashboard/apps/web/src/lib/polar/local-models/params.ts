@@ -14,6 +14,12 @@
  * (`llama-args.ts`), which is what makes speculative decoding, mlock, RoPE and
  * a per-model KV cache real. It reads every sampling setting per request.
  *
+ * A model downloaded from Hugging Face as safetensors runs on vLLM or SGLang
+ * (`serving-args.ts`): one container per model, the whole model on the
+ * server's NVIDIA cards, batching many answers at once. They read the
+ * context, the KV cache's type and the seed at start, and every sampling
+ * setting per request.
+ *
  * What an engine does not read at all is said on screen, never silently
  * dropped: `ENGINE_SUPPORT` is the one table both the mapping and the screen use.
  *
@@ -22,7 +28,7 @@
 
 import { z } from "zod";
 
-export const ENGINES = ["ollama", "llamacpp"] as const;
+export const ENGINES = ["ollama", "llamacpp", "vllm", "sglang"] as const;
 export type Engine = (typeof ENGINES)[number];
 
 export const KV_CACHE_TYPES = ["f16", "q8_0", "q4_0"] as const;
@@ -155,6 +161,41 @@ export type InferenceKey = keyof InferenceParams;
  */
 export type Reach = "model" | "request" | "model+request" | "server" | "ignored";
 
+/** What vLLM and SGLang read: a few settings at start, every sampler per request. */
+const SERVING_SUPPORT: { load: Record<LoadKey, Reach>; inference: Record<InferenceKey, Reach> } = {
+    load: {
+        contextLength: "model",
+        // The whole model is on the cards, always: there are no layers to place.
+        gpuLayers: "ignored",
+        threads: "ignored",
+        batchSize: "ignored",
+        seed: "model",
+        useMmap: "ignored",
+        useMlock: "ignored",
+        ropeFreqBase: "ignored",
+        ropeFreqScale: "ignored",
+        draftModel: "ignored",
+        draftMax: "ignored",
+        draftMin: "ignored",
+        // Their attention kernels are always the fast ones.
+        flashAttention: "ignored",
+        kvCacheType: "model"
+    },
+    inference: {
+        temperature: "model+request",
+        topP: "model+request",
+        topK: "model+request",
+        minP: "model+request",
+        repeatPenalty: "model+request",
+        presencePenalty: "model+request",
+        frequencyPenalty: "model+request",
+        maxTokens: "model+request",
+        stop: "model+request",
+        seed: "model+request",
+        jsonSchema: "request"
+    }
+};
+
 export const ENGINE_SUPPORT: Record<Engine, { load: Record<LoadKey, Reach>; inference: Record<InferenceKey, Reach> }> = {
     ollama: {
         load: {
@@ -224,12 +265,19 @@ export const ENGINE_SUPPORT: Record<Engine, { load: Record<LoadKey, Reach>; infe
             seed: "model+request",
             jsonSchema: "request"
         }
-    }
+    },
+    vllm: SERVING_SUPPORT,
+    sglang: SERVING_SUPPORT
 };
 
 /** The engine a stored value names; anything else is Ollama. Pure. */
 export function engineOf(value: unknown): Engine {
-    return value === "llamacpp" ? "llamacpp" : "ollama";
+    return (ENGINES as readonly unknown[]).includes(value) ? (value as Engine) : "ollama";
+}
+
+/** Whether an engine runs a safetensors snapshot rather than a GGUF file. Pure. */
+export function isServingEngine(engine: Engine): engine is "vllm" | "sglang" {
+    return engine === "vllm" || engine === "sglang";
 }
 
 /** The load settings an engine does not read, of those set. Pure. */
@@ -335,6 +383,12 @@ export function overlayRequest(
         if (inference.topK !== undefined && unset("top_k")) out.top_k = inference.topK;
         if (inference.minP !== undefined && unset("min_p")) out.min_p = inference.minP;
         if (inference.repeatPenalty !== undefined && unset("repeat_penalty")) out.repeat_penalty = inference.repeatPenalty;
+    }
+    // vLLM and SGLang take the same samplers as extra fields, the penalty under its Transformers name.
+    if (isServingEngine(engine)) {
+        if (inference.topK !== undefined && unset("top_k")) out.top_k = inference.topK;
+        if (inference.minP !== undefined && unset("min_p")) out.min_p = inference.minP;
+        if (inference.repeatPenalty !== undefined && unset("repetition_penalty")) out.repetition_penalty = inference.repeatPenalty;
     }
     // Structured output only where the call is not using tools: a schema on
     // every answer would stop the model from ever calling one.

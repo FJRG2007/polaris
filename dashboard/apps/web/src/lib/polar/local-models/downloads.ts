@@ -15,7 +15,8 @@
 
 import { prisma } from "@polaris/db";
 import { engineFetch } from "@/lib/polar/server-models/transport";
-import { engineOn, serverHardwareOf } from "@/lib/polar/server-models/service";
+import { engineOn, listEngines, serverHardwareOf } from "@/lib/polar/server-models/service";
+import { isSnapshotRef } from "./snapshot-ref";
 import * as machine from "./download";
 import * as hf from "./hf";
 import { hfRepo } from "./hf-service";
@@ -215,7 +216,9 @@ async function entryFor(engineId: string, ref: string): Promise<Entry | null> {
 }
 
 /** Pause, resume or cancel one download. */
-export async function controlDownload(serverId: string, ref: unknown, step: "pause" | "resume" | "cancel"): Promise<DownloadRefusal | null> {
+export async function controlDownload(serverId: string, ref: unknown, step: "pause" | "resume" | "cancel"): Promise<DownloadRefusal | "gated" | "gpu" | null> {
+    // A safetensors snapshot downloads in a container of its own (`snapshots.ts`).
+    if (isSnapshotRef(ref)) return (await import("./snapshots")).controlSnapshot(serverId, ref, step);
     if (!hf.isHfRef(ref)) return "not-found";
     const engine = await engineOn(serverId);
     if (!engine) return "absent";
@@ -264,6 +267,9 @@ export interface DownloadView {
 
 /** One server's downloads, newest first; a finished one is listed until it is cleared by the next. */
 export async function downloadsOn(engineId: string): Promise<DownloadView[]> {
+    // A snapshot's row is what its container last said: read it again first.
+    const engine = (await listEngines().catch(() => [])).find((entry) => entry.id === engineId);
+    if (engine) await (await import("./snapshots")).refreshSnapshots(engine).catch(() => undefined);
     const found = await prisma.polarModelDownload.findMany({
         where: { engineId },
         orderBy: { updatedAt: "desc" },
@@ -271,10 +277,12 @@ export async function downloadsOn(engineId: string): Promise<DownloadView[]> {
         select: { ref: true, repo: true, quant: true, phase: true, code: true, receivedBytes: true, sizeBytes: true, sha256: true }
     });
     const held = registry().entries;
-    return found.map((row) => {
+    // A finished snapshot is a model, listed with the models rather than here.
+    return found.filter((row) => !(isSnapshotRef(row.ref) && row.phase === "done")).map((row) => {
         const live = held.get(keyOf(engineId, row.ref));
         const stored = (machine.DOWNLOAD_PHASES as readonly string[]).includes(row.phase) ? (row.phase as machine.DownloadPhase) : "paused";
-        const phase = live ? live.state.phase : machine.ACTIVE.has(stored) ? "paused" : stored;
+        // A snapshot keeps downloading in its container across a restart of the dashboard.
+        const phase = live ? live.state.phase : machine.ACTIVE.has(stored) && !isSnapshotRef(row.ref) ? "paused" : stored;
         const received = live ? machine.progressOf(live.state).received : Number(row.receivedBytes);
         const code = live ? live.state.code : ((machine.DOWNLOAD_FAILURES as readonly string[]).includes(row.code ?? "") ? (row.code as machine.DownloadFailure) : null);
         return {
@@ -286,13 +294,24 @@ export async function downloadsOn(engineId: string): Promise<DownloadView[]> {
             receivedBytes: Math.min(received, Number(row.sizeBytes) || received),
             sizeBytes: Number(row.sizeBytes),
             verified: live?.state.verified ?? phase === "done",
-            checked: row.sha256 !== null
+            // Every file of a snapshot is checked, against its LFS or git hash.
+            checked: row.sha256 !== null || isSnapshotRef(row.ref)
         };
     });
 }
 
 /** Clear a finished or failed download from the list. */
 export async function clearDownload(serverId: string, ref: unknown): Promise<DownloadRefusal | null> {
+    if (isSnapshotRef(ref)) {
+        // A failed or paused snapshot is cleared with its files; a finished one is removed as a model.
+        const engine = await engineOn(serverId);
+        if (!engine) return "absent";
+        const row = await prisma.polarModelDownload.findUnique({ where: { engineId_ref: { engineId: engine.id, ref } }, select: { phase: true } });
+        if (!row || row.phase === "done") return null;
+        if (machine.ACTIVE.has(row.phase as machine.DownloadPhase)) return "busy";
+        await (await import("./snapshots")).controlSnapshot(serverId, ref, "cancel");
+        return null;
+    }
     if (!hf.isHfRef(ref)) return "not-found";
     const engine = await engineOn(serverId);
     if (!engine) return "absent";

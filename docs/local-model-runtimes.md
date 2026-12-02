@@ -40,10 +40,15 @@ Per model and machine (`chooseRuntime`):
    - AMD or Intel card: llama.cpp, the only engine here that uses those cards
      (Vulkan, ROCm). Ollama's container gets NVIDIA cards only, so on these
      machines it would run on the processor.
-   - NVIDIA card: llama.cpp for one person at a time, with every GGUF setting.
+   - NVIDIA card, on a server that can run vLLM and SGLang (an NVIDIA card a
+     container can be handed, compute capability 7.5 or more, driver R580 or
+     newer, not a swarm) and a model that fits whole on its cards: vLLM, or
+     SGLang for code, tool and agent models, whose requests share long
+     prefixes. Otherwise llama.cpp, for one person at a time with every GGUF
+     setting.
    - No graphics card: llama.cpp on the processor.
 4. "Runs on" is the fastest of the runtimes Polaris installs on that machine:
-   llama.cpp, then Ollama. On a server an administrator overrides it per model
+   vLLM or SGLang where rule 3 picks them, then llama.cpp, then Ollama. On a server an administrator overrides it per model
    in the model's settings ("Engine"). On a computer paired through the
    desktop app, the app installs Ollama's portable build, and from desktop
    0.1.166 (`local-runtime`) llama.cpp's own `llama-server` too; each model's
@@ -52,7 +57,9 @@ Per model and machine (`chooseRuntime`):
 
 The grade and speed on the screen are computed on the cards that the runtime
 which runs the model can actually use, so an AMD card does not count for a
-model Ollama runs.
+model Ollama runs. For vLLM and SGLang the model counts as fitting only when
+it fits on the NVIDIA cards alone (neither offloads to the processor), and the
+speed grows with tensor parallelism across cards.
 
 ## What Polaris installs, and what it does not yet
 
@@ -61,7 +68,7 @@ model Ollama runs.
 | llama.cpp | Yes, a `llama-server` per model (CUDA, ROCm, Vulkan, CPU builds; the official `ghcr.io/ggml-org/llama.cpp` images, pinned by build tag and digest) | Yes, from desktop 0.1.166: the official release archive for the machine's card (CUDA 12, Vulkan, Metal, CPU), SHA-256 checked, running the GGUF file Ollama pulled | - |
 | Ollama | Yes, the model server container | Yes | - |
 | MLX | No | No | See "MLX on a Mac" below |
-| vLLM, SGLang | No | No | See "vLLM and SGLang on a server" below |
+| vLLM, SGLang | Yes, a container per model on a server with NVIDIA cards (`vllm/vllm-openai` and `lmsysorg/sglang`, pinned by tag and digest), running a safetensors snapshot | No | Computers: see "vLLM and SGLang on a server" below |
 | TensorRT-LLM | No | No | Per-card engine builds |
 | ExLlamaV3 | No | No | Its own weight format and Python stack |
 | ComfyUI | No | No | See "ComfyUI" below |
@@ -94,24 +101,49 @@ there.
 
 ### vLLM and SGLang on a server
 
-Not installed yet. Both are the right engines for many people on one model on
-NVIDIA cards, and both have official images (`vllm/vllm-openai` from the vLLM
-project, `lmsysorg/sglang` from the SGLang project). What a faithful install
-needs, and why it is a round of its own:
+Installed by Polaris on a server whose model server has an NVIDIA card. The
+pieces (`lib/polar/local-models/`):
 
-- safetensors weights: a Hugging Face snapshot download of every file of a
-  repository (resumable, each file checked against the SHA-256 the Hub
-  publishes for LFS files, with a disk check for the whole snapshot before
-  starting), next to the single-file GGUF downloads this screen has;
-- a runner per model, like `llama.ts`, with the whole model in GPU memory as
-  the fit rule (neither offloads layers to the processor the way llama.cpp
-  does), `--gpu-memory-utilization`, tensor parallelism across cards, and the
-  container's shared memory size;
-- images of 10 GB or more that cannot be pulled or started on the machine
-  this is built on (no Docker), so the container side would ship unexercised.
+- **Images** (`serving-args.ts`): each project's own (`vllm/vllm-openai`,
+  `lmsysorg/sglang`, the accounts their install guides pull from), pinned by
+  tag and the multi-arch index digest. Both are CUDA 13 builds for compute
+  capability 7.5 and up, so a machine is refused, with the reason on screen,
+  when it has no NVIDIA card, its cards cannot be handed to a container, it is
+  a swarm, a card is older than 7.5, or the driver is older than R580. What
+  the machine did not report is not held against it; the runner's own output
+  then names the failure (`servingFailureFromOutput`).
+- **Machine facts**: the GPU script (`lib/gpu/nvidia.ts`, the same in the
+  host daemon's `gpu.rs`) reads each card's driver and compute capability
+  on lines of their own (`gpudrv=`, `gpucc=`).
+- **Weights** (`snapshot.ts`, `snapshots.ts`): a safetensors snapshot of one
+  repository at one commit, named `hf.co/<owner>/<name>@<commit>`, kept in
+  the model server's models volume under `polaris-snapshots/`. A throwaway
+  `python:3.13-alpine` container (pinned by digest, standard library only)
+  downloads every file the engines read: resumable from each `.part`, each
+  LFS file checked against the SHA-256 the Hub publishes and every other file
+  against its git blob SHA-1, a disk check for the whole snapshot before it
+  starts, progress and failures as JSON lines the Downloads tab reads, pause,
+  resume and cancel. The Hugging Face token of the Integrations page, when
+  there is one, is sent for gated models to `huggingface.co` only, never to
+  the CDN it redirects to. Discover offers the model, the model it was
+  quantized from and its AWQ, GPTQ and FP8 versions, rated on the server's
+  cards, with the most precise one that fits whole marked (`chooseVariant`).
+- **Runners** (`serving.ts`): one container per loaded model, every card
+  (`gpus: all`), the models volume mounted by name, one private port in
+  the runner range, the same `PolarLlamaRunner` rows, routing, load on
+  demand, idle unload and failure states as llama.cpp's. Tensor parallelism
+  across cards needs the container's shared memory (`shm_size`): the host
+  daemon renders it from this version (capability `shmSize`); a daemon that
+  predates it keeps the runner on one card until Polaris is updated from
+  Settings.
+- **Settings**: a snapshot runs on vLLM by default, and "Engine" switches it to
+  SGLang; GGUF models keep llama.cpp and Ollama. No new environment key and
+  no database migration.
 
-Until then "Engine" offers only the runtimes that run here (llama.cpp and
-Ollama), and the screen names vLLM or SGLang only as the comparison.
+Not exercised: no container of either engine, and no download container, has
+been run on the machine this is built on (no Docker). The pure parts (flags,
+container specs, fit, the download plan and its progress) are covered by
+tests, and the download program by a harness against an in-memory Hub.
 
 ### ComfyUI
 

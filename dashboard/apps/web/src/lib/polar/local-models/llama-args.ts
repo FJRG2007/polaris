@@ -451,7 +451,8 @@ export function readLlamaMetrics(text: string): LlamaMetrics {
 }
 
 /** Why a runner stopped, in a word the screen says. Never a log line. */
-export const RUNNER_FAILURES = ["memory", "load", "architecture", "draft", "port", "gpu", "image", "exited", "start", "file"] as const;
+/** `compute` and `driver` are vLLM and SGLang runners: a card too old, a driver too old (`serving-args.ts`). */
+export const RUNNER_FAILURES = ["memory", "load", "architecture", "draft", "port", "gpu", "image", "exited", "start", "file", "compute", "driver"] as const;
 export type RunnerFailure = (typeof RUNNER_FAILURES)[number];
 
 /** What the end of llama-server's output says went wrong, or null when it says nothing known. Pure. */

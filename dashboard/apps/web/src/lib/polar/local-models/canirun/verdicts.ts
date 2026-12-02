@@ -53,7 +53,12 @@ const RANK: Record<canirun.Grade, number> = { S: 0, A: 1, B: 2, C: 3, D: 4, F: 5
  * use (Ollama's container gets NVIDIA's only); one nothing here runs is graded
  * on the whole machine, as the faster runtime would use it.
  */
-export function machineVerdicts(hardware: core.LocalHardware | null, installed: readonly FitEngine[]): MachineVerdicts {
+export function machineVerdicts(
+    hardware: core.LocalHardware | null,
+    installed: readonly FitEngine[],
+    /** The machine's NVIDIA cards can run vLLM and SGLang; absent where neither is installed. */
+    servingEligible = false
+): MachineVerdicts {
     const hardwareClass = runtimes.hardwareClass(hardware);
     const views = new Map<string, canirun.CanIRunHardware | null>();
     const viewFor = (engine: FitEngine | null): canirun.CanIRunHardware | null => {
@@ -62,7 +67,11 @@ export function machineVerdicts(hardware: core.LocalHardware | null, installed: 
         return views.get(key) ?? null;
     };
     const models = canirun.canIRunModels().map((model): ModelVerdict => {
-        const runtime = runtimes.chooseRuntime(runtimes.modelKind(model.useCase), hardwareClass, installed);
+        // Whole on the NVIDIA cards, at one of its sizes: what vLLM and SGLang need.
+        const cards = servingEligible ? viewFor("vllm") : null;
+        const fitsWhole = cards !== null && model.quants.some((quant) => canirun.evaluateQuant(model, quant, cards).status === "can-run");
+        const serving = servingEligible ? { eligible: true, fitsWhole, agentic: runtimes.isAgentic(model.useCase) } : null;
+        const runtime = runtimes.chooseRuntime(runtimes.modelKind(model.useCase), hardwareClass, installed, serving);
         const view = viewFor(runtime.here);
         const quants = model.quants.map((quant): QuantVerdict => ({
             name: quant.name,

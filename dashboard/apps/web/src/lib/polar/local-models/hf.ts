@@ -16,7 +16,7 @@ import * as core from "@polaris/core";
 /** The Hub's API, the only host this module builds addresses for. */
 export const HF_API = "https://huggingface.co/api";
 
-export const HF_FORMATS = ["gguf", "mlx"] as const;
+export const HF_FORMATS = ["gguf", "mlx", "safetensors"] as const;
 export type HfFormat = (typeof HF_FORMATS)[number];
 
 export const HF_SORTS = ["downloads", "likes", "trending", "updated"] as const;

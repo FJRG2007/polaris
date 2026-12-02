@@ -75,6 +75,22 @@ describe("an nvidia-smi reading", () => {
     });
 });
 
+describe("the driver and compute capability", () => {
+    it("are read per card, and left out where nvidia-smi does not print them", () => {
+        const report = nvidia.parseGpuReport(
+            [
+                OUTPUT,
+                "gpudrv=GPU-11111111-2222-3333-4444-555555555555, 580.95.05",
+                "gpucc=GPU-11111111-2222-3333-4444-555555555555, 8.9",
+                "gpucc=GPU-66666666-7777-8888-9999-000000000000, [N/A]"
+            ].join("\n")
+        );
+        expect(report.gpus[0]).toMatchObject({ driverVersion: "580.95.05", computeCapability: 8.9 });
+        expect(report.gpus[1]).toMatchObject({ driverVersion: null, computeCapability: null });
+        expect(nvidia.parseGpuReport(OUTPUT).gpus[0]).not.toHaveProperty("driverVersion");
+    });
+});
+
 describe("a card's processes, by container", () => {
     it("adds up each container's memory across the cards it holds", () => {
         const report = nvidia.parseGpuReport(OUTPUT);

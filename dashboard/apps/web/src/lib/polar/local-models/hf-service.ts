@@ -19,6 +19,7 @@
 import { rateLimit } from "@/lib/rate-limit-service";
 import { configuredRequest, readCapped } from "@/lib/safe-fetch";
 import * as hf from "./hf";
+import * as snapshot from "./snapshot";
 
 const SEARCH_TTL_MS = 10 * 60_000;
 const REPO_TTL_MS = 30 * 60_000;
@@ -157,4 +158,47 @@ export async function hfRepo(
     if (!hf.isRepoId(id)) return "not-found";
     const kind: hf.HfFormat = format === "mlx" ? "mlx" : "gguf";
     return cached(`repo:${kind}:${id}`, REPO_TTL_MS, userId, hf.repoUrl(id), (body) => hf.readRepo(body, kind) ?? "not-found", request, now);
+}
+
+/** One repository as a safetensors snapshot vLLM and SGLang run, at its newest commit. */
+export async function hfSnapshotRepo(
+    userId: string,
+    id: unknown,
+    request: Request = configuredRequest,
+    now = Date.now()
+): Promise<snapshot.SnapshotRepo | HfRefusal> {
+    if (!hf.isRepoId(id)) return "not-found";
+    return cached(`snapshot:${id}`, REPO_TTL_MS, userId, hf.repoUrl(id), (body) => snapshot.readSnapshotRepo(body) ?? "not-found", request, now);
+}
+
+/**
+ * A model and its quantized versions in safetensors: the repository itself,
+ * the model it was made from when it is a quantized one, and what the Hub
+ * lists as quantized from that model. Each read is one cached read; a
+ * version the Hub does not answer for is left out.
+ */
+export async function hfSnapshotVariants(
+    userId: string,
+    id: unknown,
+    request: Request = configuredRequest,
+    now = Date.now()
+): Promise<{ base: string; variants: snapshot.SnapshotRepo[] } | HfRefusal> {
+    if (!hf.isRepoId(id)) return "not-found";
+    const raw = await cached(`snapshot-card:${id}`, REPO_TTL_MS, userId, hf.repoUrl(id), (body) => ({ base: snapshot.baseModelOf(body) }), request, now);
+    if (isRefusal(raw)) return raw;
+    const base = raw.base ?? id;
+    const listed = await cached(
+        `snapshot-quantized:${base}`,
+        SEARCH_TTL_MS,
+        userId,
+        snapshot.quantizedSearchUrl(base),
+        (body) => (Array.isArray(body) ? body.flatMap((entry) => (hf.isRepoId((entry as { id?: unknown })?.id) ? [(entry as { id: string }).id] : [])).slice(0, 8) : []),
+        request,
+        now
+    );
+    const ids = [...new Set([base, id, ...(isRefusal(listed) ? [] : listed)])];
+    const repos = await Promise.all(ids.map((one) => hfSnapshotRepo(userId, one, request, now)));
+    const variants = repos.filter((repo): repo is snapshot.SnapshotRepo => !isRefusal(repo));
+    if (variants.length === 0) return isRefusal(repos[1]) ? repos[1] : "not-found";
+    return { base, variants };
 }

@@ -2927,9 +2927,52 @@
     "localModels": {
         "label": "Tus equipos",
         "studio": {
+            "serving": {
+                "errors": {
+                    "not-downloaded": "Este modelo aún no ha terminado de descargarse.",
+                    "no-nvidia": "vLLM y SGLang necesitan una tarjeta gráfica NVIDIA en este servidor.",
+                    "cards-unusable": "La tarjeta NVIDIA del servidor aún no se puede asignar a un contenedor.",
+                    "compute": "La tarjeta NVIDIA de este servidor es demasiado antigua para vLLM y SGLang.",
+                    "driver": "El controlador NVIDIA de este servidor es demasiado antiguo para vLLM y SGLang. Actualiza el controlador en el servidor.",
+                    "gated": "Este modelo tiene acceso limitado. Acepta sus condiciones en Hugging Face y añade tu token en Integraciones.",
+                    "gpu": "vLLM y SGLang no pueden ejecutarse en este servidor, así que sus modelos safetensors no se descargan."
+                },
+                "refusal": {
+                    "no-nvidia": "vLLM y SGLang solo funcionan con tarjetas gráficas NVIDIA, y este servidor no tiene ninguna.",
+                    "cards-unusable": "Este servidor tiene una tarjeta NVIDIA, pero los contenedores aún no pueden usarla.",
+                    "swarm": "vLLM y SGLang funcionan en un único servidor, no en un swarm.",
+                    "compute": "La tarjeta NVIDIA de este servidor es demasiado antigua para vLLM y SGLang (necesitan una de 2018 o posterior).",
+                    "driver": "El controlador NVIDIA de este servidor es demasiado antiguo para vLLM y SGLang (necesitan la versión 580 o posterior). Actualiza el controlador en el servidor."
+                },
+                "onCards": "En la tarjeta gráfica ({engine})",
+                "engineHint": {
+                    "vllm": "vLLM sirve este modelo más rápido en tarjetas NVIDIA y mantiene la velocidad con varias peticiones a la vez. Al guardar se reinicia si está cargado.",
+                    "sglang": "SGLang reutiliza el inicio común de cada petición, ideal para código y agentes. Al guardar se reinicia si está cargado."
+                },
+                "notSnapshot": "vLLM y SGLang ejecutan modelos safetensors. Descarga este modelo como safetensors desde Descubrir para usarlos.",
+                "searchHint": "Los modelos safetensors funcionan con vLLM o SGLang, en un servidor con tarjeta gráfica NVIDIA.",
+                "alsoAs": "Ejecutar con vLLM o SGLang",
+                "fastest": "Lo más rápido aquí: {engine}",
+                "noneFits": "Ninguna versión de este modelo cabe en las tarjetas gráficas de este servidor.",
+                "bestFit": "Recomendado",
+                "oneCard": "vLLM y SGLang usan una sola tarjeta gráfica en este servidor hasta que Polaris se actualice desde Ajustes.",
+                "blocked": {
+                    "no-safetensors": "Sin archivos safetensors",
+                    "no-config": "Sin configuración del modelo",
+                    "format": "Formato no compatible",
+                    "unverifiable": "Archivos no verificables",
+                    "too-many-files": "Muchos archivos"
+                },
+                "variant": {
+                    "too-large": "No cabe en las tarjetas",
+                    "compute": "Tarjeta antigua para este formato"
+                }
+            },
             "llama": {
                 "engine": "Motor",
                 "engines": {
+                    "vllm": "vLLM",
+                    "sglang": "SGLang",
                     "ollama": "Ollama",
                     "llamacpp": "llama.cpp"
                 },
@@ -2960,6 +3003,8 @@
                     "failed": "Detenido"
                 },
                 "failure": {
+                    "compute": "Esta tarjeta gráfica es demasiado antigua para este motor. Necesita una tarjeta NVIDIA de 2018 o posterior.",
+                    "driver": "El controlador NVIDIA del servidor es demasiado antiguo para este motor. Actualiza el controlador en el servidor.",
                     "memory": "No hay memoria suficiente para cargarlo con estos ajustes. Baja el contexto o las capas en GPU.",
                     "load": "llama.cpp no pudo leer el archivo del modelo.",
                     "architecture": "Esta versión de llama.cpp no conoce la arquitectura del modelo.",
@@ -3122,6 +3167,8 @@
                         "lmstudio": "LM Studio"
                     },
                     "reasons": {
+                        "batching": "vLLM responde más rápido en tarjetas NVIDIA y mantiene la velocidad cuando varias personas preguntan a la vez.",
+                        "prefix-cache": "SGLang reutiliza el inicio común de cada petición, lo que acelera el código y los agentes en tarjetas NVIDIA.",
                         "gguf-native": "llama.cpp lee los GGUF directamente, con todas las opciones de ajuste.",
                         "vendor-cards": "llama.cpp usa gráficas AMD e Intel; el contenedor de Ollama no.",
                         "apple-mlx": "MLX está hecho para los chips de Apple y suele ser el más rápido ahí.",
@@ -3298,6 +3345,7 @@
             },
             "received": "{done} de {total}",
             "failure": {
+                "auth": "Hugging Face ha pedido acceso. Acepta las condiciones del modelo en Hugging Face y añade tu token en Integraciones.",
                 "offline": "El servidor de modelos ha dejado de responder. Reanudar sigue donde se quedó.",
                 "checksum": "Lo que ha llegado no coincide con el archivo que publica Hugging Face, así que se ha borrado.",
                 "size": "Lo que ha llegado no tiene el tamaño que publica Hugging Face, así que se ha borrado.",

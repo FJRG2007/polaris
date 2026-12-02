@@ -24,7 +24,8 @@
 export const DOWNLOAD_PHASES = ["queued", "downloading", "verifying", "paused", "done", "failed", "canceled"] as const;
 export type DownloadPhase = (typeof DOWNLOAD_PHASES)[number];
 
-export const DOWNLOAD_FAILURES = ["offline", "checksum", "disk", "not-found", "registry", "size"] as const;
+/** `auth` is a snapshot's: the Hub refused the token for a gated model (`snapshot.ts`). */
+export const DOWNLOAD_FAILURES = ["offline", "checksum", "disk", "not-found", "registry", "size", "auth"] as const;
 export type DownloadFailure = (typeof DOWNLOAD_FAILURES)[number];
 
 export interface Expected {

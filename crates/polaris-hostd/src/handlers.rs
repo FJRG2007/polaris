@@ -87,6 +87,10 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // an AMD or Intel card. A dashboard newer than this daemon runs such a
         // model on the processor until it updates.
         "gpuDevices": true,
+        // Takes `shmSizeMb` on a service (`shm_size`), so vLLM and SGLang
+        // can split a model across several cards. A dashboard newer than this
+        // daemon keeps such a model on one card until it updates.
+        "shmSize": true,
         // Passes a Dockerfile build its target stage and ARG values
         // (`X-Polaris-Target`, `X-Polaris-Build-Args`). An older daemon ignores
         // both headers, so a dashboard refuses such a build there instead.
