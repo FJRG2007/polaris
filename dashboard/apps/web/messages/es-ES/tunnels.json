@@ -85,5 +85,82 @@
     "retired": {
         "leftover": "No se pudo limpiar el túnel de {hostname} en {servers}.",
         "notMoved": "El túnel de {hostname} no arrancó donde ahora funciona su servicio. Está en pausa; reanúdalo desde Túneles."
+    },
+    "shares": {
+        "title": "Puertos compartidos",
+        "description": "Puertos de un equipo o un servidor, en una dirección pública el tiempo que elijas.",
+        "emptyTitle": "Sin puertos compartidos",
+        "emptyDescription": "Ejecuta {command} en tu equipo, o comparte un puerto de un servidor.",
+        "stop": "Parar",
+        "addressUnknown": "Aún no se conoce la dirección pública.",
+        "started": "Inicio",
+        "ends": "Termina",
+        "withProcess": "Al cerrar la app que comparte",
+        "kept": "Al pararlo",
+        "protocol": {
+            "http": "HTTP",
+            "tcp": "TCP",
+            "udp": "UDP"
+        },
+        "access": {
+            "public": "Público",
+            "password": "Contraseña",
+            "org": "Organización"
+        },
+        "from": {
+            "cli": "Puerto {port} en {label}, desde la CLI, por {server}",
+            "desktop": "Puerto {port} en {label}, desde la app de escritorio, por {server}",
+            "server": "Puerto {port} del servidor {label}, por {server}"
+        },
+        "firewall": "Se entra por el puerto {protocol} {port} de {server}. Si no llega, ábrelo en su firewall."
+    },
+    "shareDialog": {
+        "trigger": "Compartir puerto",
+        "title": "Compartir puerto de servidor",
+        "description": "Para un puerto de tu equipo, ejecuta {command} en él o usa la app de escritorio.",
+        "server": "Servidor",
+        "serverHint": "El servicio debe escuchar en algo más que 127.0.0.1 en ese servidor.",
+        "port": "Puerto",
+        "portInvalid": "Escribe un puerto del 1 al 65535.",
+        "protocol": "Protocolo",
+        "name": "Nombre",
+        "nameHint": "Opcional. Si lo dejas vacío, se elige uno.",
+        "nameInvalid": "Usa de 3 a 40 minúsculas, cifras o guiones.",
+        "access": "Quién puede abrirlo",
+        "rawOpen": "Los puertos TCP y UDP responden a quien tenga la dirección.",
+        "password": "Contraseña",
+        "passwordShort": "Al menos 8 caracteres.",
+        "org": "Organización",
+        "pickOrg": "Elige una organización",
+        "noOrgs": "No estás en ninguna organización.",
+        "confirmPublic": "Cualquiera con la dirección puede abrirlo, sin contraseña ni inicio de sesión.",
+        "expiry": "Termina",
+        "expiries": {
+            "1h": "1 hora",
+            "8h": "8 horas",
+            "24h": "1 día",
+            "7d": "7 días",
+            "never": "Nunca"
+        },
+        "share": "Compartir",
+        "sharing": "Compartiendo"
+    },
+    "shareRefusals": {
+        "notFound": "Este puerto compartido ya no existe.",
+        "noServer": "Ese servidor no es tuyo.",
+        "httpHere": "Los HTTP se sirven en el dominio de este Polaris. Elige esta máquina, o comparte por TCP.",
+        "noDomain": "Aún no hay dominio para compartir. Configúralo en Ajustes > Dominios, o comparte por TCP.",
+        "nameTaken": "Ese nombre ya está en uso.",
+        "name": "Usa de 3 a 40 minúsculas, cifras o guiones para el nombre.",
+        "notMember": "No eres miembro de esa organización.",
+        "tooMany": "Ya tienes 20 puertos compartidos. Para uno antes.",
+        "slowDown": "Demasiados puertos abiertos en la última hora. Prueba más tarde.",
+        "full": "No queda ningún puerto libre en ese servidor.",
+        "noAddress": "Aún no se conoce la dirección pública de ese servidor.",
+        "unreachable": "Ahora no se puede llegar a ese servidor.",
+        "edge": "El borde de ese servidor aún no acepta rutas de Polaris. Configúralo de nuevo en Servidores.",
+        "leftover": "Se paró, pero no se pudo limpiar {servers}. Páralo de nuevo cuando vuelva.",
+        "generic": "No se pudo cambiar. Prueba de nuevo en un momento.",
+        "pickOrg": "Estás en más de una organización. Elige una."
     }
 }

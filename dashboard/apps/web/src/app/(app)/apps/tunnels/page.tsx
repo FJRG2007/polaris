@@ -4,6 +4,9 @@ import { requirePermission } from "@/lib/session";
 import { PageHeader, Skeleton } from "@polaris/ui";
 import { getTranslations } from "@/lib/i18n/request";
 import { listTunnels } from "@/lib/deploy/wireguard/tunnel-service";
+import { listShares } from "@/lib/deploy/wireguard/share-service";
+import { SharesView } from "./shares-view";
+import { prisma } from "@polaris/db";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +24,11 @@ export default async function TunnelsPage() {
             <Suspense fallback={<ListSkeleton />}>
                 <TunnelList />
             </Suspense>
+            <div className="mt-8">
+                <Suspense fallback={<ListSkeleton />}>
+                    <ShareList />
+                </Suspense>
+            </div>
         </>
     );
 }
@@ -29,6 +37,20 @@ async function TunnelList() {
     const user = await requirePermission("deploy.manage");
     const tunnels = await listTunnels(user.id);
     return <TunnelsView tunnels={tunnels} />;
+}
+
+async function ShareList() {
+    const user = await requirePermission("deploy.manage");
+    const [shares, memberships] = await Promise.all([
+        listShares(user.id),
+        prisma.organizationMember.findMany({
+            where: { userId: user.id },
+            select: { org: { select: { id: true, name: true } } },
+            orderBy: { createdAt: "asc" },
+            take: 100
+        })
+    ]);
+    return <SharesView shares={shares} orgs={memberships.map((row) => row.org)} />;
 }
 
 function ListSkeleton() {
