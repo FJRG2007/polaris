@@ -23,6 +23,8 @@ import { thumbnailKind } from "@/lib/drive-thumbnail-kind";
 import type { FileDetails } from "@/lib/search/file-details";
 import { useDisplayFormat } from "@/components/display-format";
 import { driveThumbnailUrls } from "@/app/(app)/drive/entry-thumbnail";
+import { CodeSurface } from "@/components/code-surface";
+import { languageForFile } from "@/lib/code-language";
 
 const detailsCache = new Map<string, FileDetails>();
 const MAX_CACHED = 100;
@@ -178,9 +180,12 @@ export function FileDetailPanel({ file }: { file: FileHit }) {
                 {file.name}
             </h3>
             {details?.excerpt ? (
-                <pre className="max-h-32 overflow-hidden whitespace-pre-wrap break-words rounded-md border border-border bg-background p-2 font-mono text-[0.6875rem] leading-snug text-muted-foreground">
-                    {details.excerpt}
-                </pre>
+                <CodeSurface
+                    code={details.excerpt}
+                    language={languageForFile(file.name)?.id ?? null}
+                    ariaLabel={t("search.files.preview", { name: file.name })}
+                    className="max-h-32 flex-none rounded-md border border-border bg-background"
+                />
             ) : null}
             <dl className="divide-y divide-border">
                 <Fact label={t("search.files.kind")} value={extension ? `${kindLabel} (${extension})` : kindLabel} />
