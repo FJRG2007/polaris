@@ -422,6 +422,23 @@
             "copyBoth": "Copy Question and Answer",
             "actions": "Answer actions",
             "useWith": "Use \"{query}\" with..."
+        },
+        "kinds": {
+            "command": "Command",
+            "application": "Application",
+            "game": "Game",
+            "app": "App",
+            "page": "Page",
+            "link": "Link",
+            "quicklink": "Quicklink",
+            "clipboard": "Clipboard",
+            "ai": "AI",
+            "plugin": "Plugin",
+            "project": "Project",
+            "service": "Service",
+            "database": "Managed Database",
+            "server": "Server",
+            "runner": "Runner"
         }
     },
     "editor": {

@@ -422,6 +422,23 @@
             "copyBoth": "Copiar pregunta y resultado",
             "actions": "Acciones",
             "useWith": "Usar \"{query}\" con..."
+        },
+        "kinds": {
+            "command": "Comando",
+            "application": "Aplicación",
+            "game": "Juego",
+            "app": "App",
+            "page": "Página",
+            "link": "Enlace",
+            "quicklink": "Atajo",
+            "clipboard": "Portapapeles",
+            "ai": "IA",
+            "plugin": "Plugin",
+            "project": "Proyecto",
+            "service": "Servicio",
+            "database": "Base de datos",
+            "server": "Servidor",
+            "runner": "Runner"
         }
     },
     "editor": {

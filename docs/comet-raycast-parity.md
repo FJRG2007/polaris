@@ -36,7 +36,7 @@ Status: **have**, **partial**, **missing**, **n/a** (not Polaris's to do, hidden
 
 | Feature | Raycast (source) | Comet today | Gap | Surfaces | Status |
 | --- | --- | --- | --- | --- | --- |
-| Root search | One field for apps, files, commands, actions (manual/search-bar) | The palette everywhere; desktop adds programs, clipboard, web | Row anatomy: type label at the right ("Command", "Quicklink", "Application") | D W E | partial |
+| Root search | One field for apps, files, commands, actions (manual/search-bar) | The palette everywhere; desktop adds programs, clipboard, web. Every palette row says its kind at the right: Command, Page, App, Application, Game, Quicklink, Link, Clipboard, Plugin, and resource kinds | Kind on record hits (they show their status there instead); the desktop's own panel rows | D W E | partial |
 | Quick AI hint | Fixed "Quick AI [Tab]" at the right of the field; Tab sends the text to Quick AI; hint can be hidden in settings (manual/ai/quick-ai) | In PR #1285: hint in the field, Tab opens Quick AI, the "Ask Polar" row removed | Setting to hide the hint; Tab on an empty field opening an empty prompt | W (D through the palette) | partial |
 | Frecency ranking | Picked more and more recently ranks higher; Reset Ranking action (manual/search-bar) | Desktop ranks programs by use (`launcher-usage`); web palette keeps recent searches only | Same ranking in the palette and extension; Reset Ranking | D W E | partial |
 | Favorites | Pinned items on top of an empty search, reorderable from the action panel (manual/search-bar) | None | Pin/unpin/reorder, stored on the account | D W E | missing |
@@ -44,7 +44,7 @@ Status: **have**, **partial**, **missing**, **n/a** (not Polaris's to do, hidden
 | Hotkey per command | Global hotkey for any command (manual/command-aliases-and-hotkeys) | Only the launcher's own hotkey | System-wide accelerator per command | D | missing |
 | Action panel | Ctrl/Cmd+K on every item: favorites, hotkey, alias, copy deeplink, disable, reset ranking (manual/action-panel) | Desktop program rows (Treat as Game/App) and the calculator card (copy, put in search, copy question and answer) | The panel on every row kind with the common actions | D W E | partial |
 | Footer | Primary action + "Actions Ctrl K" in the footer (screenshots) | Move/Open hints; primary action + Actions on the calculator card and host rows | Primary action named per row ("Open Command", "Copy to Clipboard") | D W E | partial |
-| Fallback commands | 'Use "x" with...' list: Search Files, Define Word, Google, DuckDuckGo; user-editable (manual/search-bar, screenshot) | Web search rows from the desktop host; labelled 'Use "x" with...' under a calculator answer | Configurable fallback list on every surface; web palette has no web search row | D W | partial |
+| Fallback commands | 'Use "x" with...' list: Search Files, Define Word, Google, DuckDuckGo; user-editable (manual/search-bar, screenshot) | Web search rows from the desktop host; labeled 'Use "x" with...' under a calculator answer | Configurable fallback list on every surface; web palette has no web search row | D W | partial |
 | Deeplinks | `raycast://` opens any command (manual/action-panel "Copy Deeplink") | `polaris://` opens pages, not commands | Command deeplinks | D | partial |
 | Navigation: search menu items, switch windows | Trigger the front app's menu items and switch windows (manual/navigation) | None | Per-OS accessibility APIs | D | missing |
 | Hyper key | Caps Lock as a shortcut layer (manual/hyper-key) | None | OS-level remap; needs a driver | D | n/a |
@@ -156,3 +156,4 @@ Batches by value, each its own PR with tests:
 | System commands | D (own panel and the dashboard's palette in the window) | `packages/core/src/launcher-commands.ts`, `clients/desktop/src/shared/system-commands.ts`, `apps/web/src/lib/search/search-host.ts` |
 | Program actions on Ctrl+K (Treat as Game / Application) | D | `apps/web/src/components/command-palette.tsx`, `clients/desktop/src/renderer/launcher.tsx` |
 | Calculator card and Quick AI hint | W (D through the palette) | PR #1285: `apps/web/src/components/calculation-card.tsx` |
+| Row kind at the right of each row | W (D through the palette) | `apps/web/src/components/search-rows.tsx` (`RowKind`, `entryKind`, `hostKind`) |
