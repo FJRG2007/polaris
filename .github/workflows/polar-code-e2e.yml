@@ -11,9 +11,10 @@ name: Polar Code end to end
 # Unit tests passed while real sessions clipped long prompts and lost the agent,
 # ignored Esc and Stop, and named sessions after box-drawing tables.
 #
-# Runs on every push to main, on pull requests that touch Polar Code or what
-# it runs on, and by hand on any branch (Actions > Polar Code end to end > Run
-# workflow). Free runner only.
+# Runs on pushes to main and pull requests that touch Polar Code or what it
+# runs on, and by hand on any branch (Actions > Polar Code end to end > Run
+# workflow), where it always runs. Free runner only. A push used to run it
+# whatever it changed: a soundboard fix held a runner for up to 90 minutes.
 #
 # The paths are matched by the `changes` job, not by `on.pull_request.paths`: a
 # workflow a path filter never starts leaves its check pending forever, so a
@@ -60,24 +61,58 @@ jobs:
     name: what changed
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Reading this workflow's own past runs, to find the last green one.
+    permissions:
+      contents: read
+      actions: read
     outputs:
       polar: ${{ steps.diff.outputs.polar }}
     steps:
       # A pull request's HEAD is its merge commit; its first parent is the base.
+      # A push needs the history back to its last green run.
       - uses: actions/checkout@v7
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name != 'workflow_dispatch' }}
         with:
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+          persist-credentials: false
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BRANCH: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$EVENT" != "pull_request" ]; then
+          # By hand it always runs. A push is compared with the last commit of its
+          # branch whose run went green, the way rust-core.yml does, not with
+          # `before`: a newer push cancels the run before it (see `concurrency`),
+          # and a cancelled or failed run has checked nothing, so comparing with
+          # `before` would let the next push skip what that one changed. No green
+          # run yet, an unreadable run list, or a commit not in this history (a
+          # force push) runs the session.
+          from=""
+          case "$EVENT" in
+            workflow_dispatch)
+              echo "polar=true" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+            pull_request) from="HEAD^1" ;;
+            push)
+              from=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/polar-code-e2e.yml/runs" \
+                -f branch="$BRANCH" -f status=success -f per_page=50 \
+                --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | .head_sha' 2>/dev/null \
+                | while read -r sha; do
+                    if git cat-file -e "$sha^{commit}" 2>/dev/null && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then echo "$sha"; break; fi
+                  done) || from=""
+              ;;
+          esac
+          if [ -z "$from" ] || ! git cat-file -e "$from^{commit}" 2>/dev/null; then
+            echo "Nothing green to compare this push with (before was ${BEFORE:-none}); the session runs."
             echo "polar=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           pattern='^(dashboard/apps/web/src/lib/agents/|dashboard/apps/web/src/lib/polar/|dashboard/apps/web/src/components/polar/|dashboard/apps/web/src/app/\(app\)/polar/|dashboard/apps/web/src/app/api/agents/|dashboard/apps/web/src/app/api/polar/|dashboard/apps/web/src/app/api/v1/sessions/|dashboard/apps/web/src/lib/shared-stream\.ts$|dashboard/apps/web/test/e2e/polar-code/|dashboard/packages/(agent-core|agent-runtime|cli|core|hostd-client|sdk)/|dashboard/services/agent-session/|crates/polaris-hostd/|\.github/workflows/polar-code-e2e\.yml$)'
-          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+          echo "Compared with: $from"
+          git diff --name-only "$from" HEAD > "$RUNNER_TEMP/changed.txt"
           if grep -qE "$pattern" "$RUNNER_TEMP/changed.txt"; then
             echo "polar=true" >> "$GITHUB_OUTPUT"
           else

@@ -79,6 +79,18 @@ describe("WEB_IMAGE_PATHS", () => {
             expect(gate).toMatch(/lock_reaches polaris-(hostd|tunnel)/);
         }
     });
+
+    it("rebuilds for a package-lock.json change only when the installed packages changed", () => {
+        // A workspace's own version is recorded in the lockfile too, and the
+        // extension's moves on nearly every merge.
+        expect(WEB_IMAGE_PATHS.test("dashboard/package-lock.json")).toBe(false);
+        const text = readFileSync(WORKFLOW, "utf8");
+        expect(text).not.toContain("package(-lock)?");
+        expect(text).toMatch(/npm_lock && web=true/);
+        const gates = text.split("\n").filter((line) => /&& out (guard|vision) true/.test(line));
+        expect(gates).toHaveLength(2);
+        for (const gate of gates) expect(gate).toMatch(/\|\| npm_lock; \}/);
+    });
 });
 
 describe("NOT_SHIPPED", () => {

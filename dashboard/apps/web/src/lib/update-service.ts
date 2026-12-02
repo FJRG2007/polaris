@@ -109,9 +109,15 @@ const CACHE_TTL_MS = 10 * 60 * 1000;
  *  Every app under `apps/` but the browser extension: the image builds the
  *  dashboard and the app packages it carries, while the extension ships in nothing
  *  a deployment runs. Counting it would leave the card promising a build that is
- *  never published, which is the state this filter exists to keep off the screen. */
+ *  never published, which is the state this filter exists to keep off the screen.
+ *
+ *  The lockfile is not in it: the workflow rebuilds for it only when the installed
+ *  packages changed, which a file list cannot tell, and a workspace version bump -
+ *  the extension's, on nearly every merge - changes it too. Counting it promised a
+ *  build after every one of those. A dependency change shows here once its image
+ *  is published, and it nearly always comes with a package.json, which counts. */
 export const WEB_IMAGE_PATHS =
-    /^dashboard\/apps\/(?!(?:extension|site|companion|streamdeck)\/)|^dashboard\/(packages|cli|patches|scripts)\/|^dashboard\/resources\/|^dashboard\/docker\/(Dockerfile|entrypoint\.sh)|^dashboard\/package(-lock)?\.json$|^crates\/polaris-core|^\.github\/workflows\/dashboard-publish\.yml$/;
+    /^dashboard\/apps\/(?!(?:extension|site|companion|streamdeck)\/)|^dashboard\/(packages|cli|patches|scripts)\/|^dashboard\/resources\/|^dashboard\/docker\/(Dockerfile|entrypoint\.sh)|^dashboard\/package\.json$|^crates\/polaris-core|^\.github\/workflows\/dashboard-publish\.yml$/;
 
 /** Tests and their runner's config: in the image's build context, in nothing it
  *  runs. A change to nothing else publishes no image worth offering, so it never

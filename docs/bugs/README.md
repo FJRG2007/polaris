@@ -246,3 +246,4 @@ Security findings are not kept here; they live in
 | BUG-0254 | `plr run` reported success with an empty result, before the agent's answer | CLI | Fixed, watching | dashboard/packages/cli/src/commands/run.ts | 2026-12-02 |
 | BUG-0258 | The web typecheck ran out of heap in CI and held back a publish | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-02 |
 | BUG-0262 | The soundboard said "Unmute to play sounds" to somebody already unmuted | Chat calls | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/soundboard-picker.tsx | 2026-12-02 |
+| BUG-0269 | CI jobs ran for changes they do not check, and held runners from the ones that mattered | CI | Fixed, watching | .github/workflows/polar-code-e2e.yml, .github/workflows/rust-core.yml, .github/workflows/dashboard-cache.yml, .github/workflows/dashboard-publish.yml, .github/workflows/ci.yml, .github/scripts/npm-lock-reaches.mjs | 2026-12-03 |
