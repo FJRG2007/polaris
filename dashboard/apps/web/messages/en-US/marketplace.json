@@ -61,8 +61,6 @@
         }
     },
     "uninstall": {
-        "games": "{name} leaves the switcher and stops running its checks. Delete your game servers first; worlds are never deleted by uninstalling.",
-        "home": "{name} leaves the switcher, and its camera and recognition containers stop. Your places, cameras and recordings are kept for when you install it again.",
         "other": "{name} leaves the switcher. What you made in it is kept for when you install it again.",
         "title": "Uninstall {name}?",
         "confirm": "Uninstall",

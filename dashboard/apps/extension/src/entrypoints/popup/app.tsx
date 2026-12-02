@@ -30,6 +30,7 @@ import type { UpdaterTrouble } from "@/lib/self-update";
 import type { Words } from "@/lib/words";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { askBackground, type ItemSummary, type Request, type VaultStatus } from "@/lib/messages";
+import { SiteLogo } from "./site-logo";
 // The subpath rather than the package: `@polaris/core` is a barrel over the whole
 // product's domain logic, and pulling it in for one function put a quarter of a
 // megabyte of zod schemas, CIDR arithmetic and camera geometry into a popup that
@@ -2182,6 +2183,7 @@ function Items({
      */
     const row = (item: ItemSummary, offerFill: boolean): React.JSX.Element => (
         <li key={item.id}>
+            <SiteLogo name={item.name} host={item.host} />
             <div className="item">
                 <div className="head">
                     <span className="name">{item.name}</span>

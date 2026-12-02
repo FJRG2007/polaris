@@ -7,7 +7,7 @@
 
 import { join } from "node:path";
 import * as core from "@polaris/core";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const doc = readFileSync(join(process.cwd(), "../../../docs/sharing-inventory.md"), "utf8");
@@ -30,6 +30,18 @@ const named = rows.flatMap((cells) =>
     [...(cells[2] ?? "").matchAll(/`([^`]+)`/g)].map((m) => m[1])
 );
 
+/** The subjects the installed apps declare in their manifests (BUG-0230). */
+const declared = readdirSync(join(process.cwd(), "..")).flatMap((name) => {
+    try {
+        const pkg = JSON.parse(readFileSync(join(process.cwd(), "..", name, "package.json"), "utf8")) as {
+            polaris?: { shareSubjects?: { subject: string }[] };
+        };
+        return (pkg.polaris?.shareSubjects ?? []).map((entry) => entry.subject);
+    } catch {
+        return [];
+    }
+});
+
 describe("the sharing inventory", () => {
     it("has a row for each object, with a decision", () => {
         expect(rows.length).toBeGreaterThan(20);
@@ -40,11 +52,12 @@ describe("the sharing inventory", () => {
     });
 
     it("names only subjects a grant can be about", () => {
-        for (const subject of named) expect(core.isGrantSubject(subject), subject).toBe(true);
+        for (const subject of named)
+            expect(core.isGrantSubject(subject) || declared.includes(subject), subject).toBe(true);
     });
 
     it("names every subject a grant can be about", () => {
-        for (const subject of core.GRANT_SUBJECTS) expect(named, subject).toContain(subject);
+        for (const subject of [...core.GRANT_SUBJECTS, ...declared]) expect(named, subject).toContain(subject);
     });
 
     it("says why an object is not shareable", () => {

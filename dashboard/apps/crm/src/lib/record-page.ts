@@ -6,6 +6,7 @@
  * Server-only.
  */
 
+import "./share-subjects";
 import { pinnedAmong } from "./favorites";
 import { loadFields } from "./fields";
 import { listTimeline } from "./timeline";

@@ -17,7 +17,7 @@
 import type { AppChatCommandDefinition, AppMcpPromptDefinition, AppMcpResourceDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppProvides, AppStepDefinition, AppStepField } from "@polaris/core";
 import { z } from "zod";
 import { APP_MCP_RESOURCE_TYPES } from "@polaris/core";
-import { Package } from "lucide-react";
+import { appIcon } from "./bundled-apps";
 import type { AppCategory, AppManifest } from "./catalog";
 import { HOST_API, hostApiVerdict } from "@polaris/app-host/version";
 
@@ -37,6 +37,11 @@ const APP_ID = /^[a-z][a-z0-9-]{1,47}$/;
 const PERMISSION = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9.-]{0,47}$/;
 
 const CATEGORIES: readonly AppCategory[] = ["Messaging", "Productivity", "AI", "Games", "Game servers", "Home", "Tools"];
+
+/** A page of the dashboard, with at most one query value (`/crm/companies?new=1`). */
+const SHELL_PATH = z.string().regex(/^\/[a-z][a-z0-9-]{0,47}(\/[a-z0-9-]{1,48}){0,4}(\?[a-z][a-zA-Z0-9]{0,31}=[a-z0-9-]{1,32})?$/);
+/** A lucide icon's name. */
+const SHELL_ICON = z.string().regex(/^[A-Z][A-Za-z0-9]{1,47}$/);
 
 const localized = (max: number) =>
     z.object({ "en-US": z.string().trim().min(1).max(max) }).catchall(z.string().trim().min(1).max(max));
@@ -103,9 +108,21 @@ export const runtimeAppEntrySchema = z.object({
             z.object({
                 key: z.string().regex(PERMISSION),
                 label: localized(80),
+                /** What it lets the holder do, in a sentence, under its box in the permission pickers. */
+                hint: localized(200).optional(),
                 implies: z.array(z.string().regex(PERMISSION)).max(8).default([]),
                 /** It changes something: the read-only policy template denies it. */
-                writes: z.boolean().default(false)
+                writes: z.boolean().default(false),
+                // --- What a minor may hold of it (BUG-0230) ---
+                /** A shape Polaris's own permissions use (`everyday`,
+                 *  `publicAddress`, `builder`) or a level per stage; absent or
+                 *  `floor` keeps it off every minor's account, as before. */
+                minor: z
+                    .union([
+                        z.enum(["everyday", "publicAddress", "builder", "floor"]),
+                        z.array(z.enum(["off", "guardian", "contacts", "on"])).length(5)
+                    ])
+                    .optional()
             })
         )
         .max(16)
@@ -223,13 +240,17 @@ export const runtimeAppEntrySchema = z.object({
         .array(
             z.object({
                 label: localized(40),
-                path: z.string().regex(/^\/x\/[a-z][a-z0-9-]{1,47}(\/[a-z0-9-]{1,48}){0,4}$/),
+                // Any page, so an entry for an app an image also carries (its own route root) still reads; only `/x/<id>/...` is filed for an app the image does not carry.
+                path: SHELL_PATH,
                 permission: z.string().regex(PERMISSION).optional(),
-                keywords: z.array(localized(40)).max(8).default([]),
-                hidden: z.boolean().default(false)
+                keywords: z.array(localized(40)).max(16).default([]),
+                hidden: z.boolean().default(false),
+                icon: SHELL_ICON.optional(),
+                group: z.string().trim().min(1).max(40).optional(),
+                requiresApp: z.string().regex(APP_ID).optional()
             })
         )
-        .max(16)
+        .max(24)
         .default([]),
     /**
      * What its bundle adds to the surfaces that are still code: each Overview
@@ -293,7 +314,20 @@ export const runtimeAppEntrySchema = z.object({
         .max(32)
         .default([]),
     /** Its settings page among its own screens (`/x/<id>/...`), drawn at Admin > Apps > <app> > Settings. */
-    settingsAt: z.string().regex(/^\/x\/[a-z][a-z0-9-]{1,47}(\/[a-z0-9-]{1,40}){0,4}$/).optional(),
+    settingsAt: SHELL_PATH.optional(),
+    // --- Shell metadata (BUG-0228) ---------------------------------------------
+    // How the dashboard draws the app, from its own manifest rather than from a
+    // list in the dashboard. An image draws the apps it carries from its own copy
+    // (`bundled-apps.ts`); these are what it reads for an app it does not.
+    /** A name from the dashboard's icon vocabulary (`APP_ICONS`); any other draws a package. */
+    icon: SHELL_ICON.optional(),
+    /** The day it entered the catalog, which "Recently added" sorts by. */
+    store: z
+        .object({
+            released: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+        })
+        .optional(),
+    // --- end shell metadata ------------------------------------------------------
     /** The bundle, pinned by digest: fetched from the dashboard's own registry and refused unless it hashes to this. */
     bundle: z.object({
         file: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,95}\.zip$/),
@@ -349,16 +383,21 @@ export type RuntimeAppFit =
     /** Written for a host API this dashboard has moved past: not offered at all. */
     | { readonly ok: false; readonly needs: "app" };
 
-/** Whether this dashboard can run an entry: its host API, the permissions it uses, and where its tables live. */
+/**
+ * Whether this dashboard can run an entry: its host API, the permissions it uses, and where its tables live.
+ * `carried` names the apps this image was built with: their core tables' migrations ship in it, so an entry
+ * with core tables runs here when its app is one of them, and needs a newer Polaris otherwise.
+ */
 export function appEntryFit(
     entry: RuntimeAppEntry,
     known: ReadonlySet<string>,
-    hostApi: string = HOST_API
+    hostApi: string = HOST_API,
+    carried: ReadonlySet<string> = new Set()
 ): RuntimeAppFit {
     const verdict = hostApiVerdict(entry.hostApi, hostApi);
     if (!verdict.ok && verdict.update === "app") return { ok: false, needs: "app" };
     const newer = { ok: false, needs: "polaris", version: entry.minPolaris ?? NEWER_POLARIS } as const;
-    if (!verdict.ok || entry.coreTables) return newer;
+    if (!verdict.ok || (entry.coreTables && !carried.has(entry.id))) return newer;
     const uses = entry.nav ? [...entry.permissions, entry.nav.permission] : entry.permissions;
     // Its own permissions it brings with it; any other must be one this dashboard has.
     const own = new Set(
@@ -384,7 +423,7 @@ export function runtimeManifest(entry: RuntimeAppEntry, fit: RuntimeAppFit, loca
         summary: entryText(entry.summary, locale),
         description: entryText(entry.description, locale),
         category: (CATEGORIES as readonly string[]).includes(entry.category) ? (entry.category as AppCategory) : "Tools",
-        icon: Package,
+        icon: appIcon(entry.icon),
         keywords: entry.keywords,
         installMethod: "builtin",
         capabilities: ["tool"],
@@ -395,6 +434,7 @@ export function runtimeManifest(entry: RuntimeAppEntry, fit: RuntimeAppFit, loca
         ...(entry.logo ? { logo: entry.logo } : {}),
         // Only a page among its own screens: an entry cannot point Settings at another app's.
         ...(entry.settingsAt?.startsWith(`${RUNTIME_APP_BASE}/${entry.id}/`) ? { settingsAt: entry.settingsAt } : {}),
+        ...(entry.store ? { store: entry.store } : {}),
         ...(fit.ok ? {} : { needsPolaris: entry.minPolaris ?? NEWER_POLARIS }),
         runtime: { version: entry.version }
     };
@@ -402,9 +442,19 @@ export function runtimeManifest(entry: RuntimeAppEntry, fit: RuntimeAppFit, loca
 
 /** What the browser is handed to register: plain data, the icon added back on its side. */
 export type RuntimeAppView = Omit<AppManifest, "icon"> & {
+    /** Its icon's name (`APP_ICONS`), turned back into the icon on the browser's side. */
+    readonly iconName?: string;
     readonly nav?: RuntimeAppEntry["nav"];
     /** Its own permissions, labeled in the reader's language, for a runnable entry. */
-    readonly permissionDefs?: readonly { key: string; label: string; implies: readonly string[]; writes: boolean }[];
+    readonly permissionDefs?: readonly {
+        key: string;
+        label: string;
+        hint?: string;
+        implies: readonly string[];
+        writes: boolean;
+        /** What a minor may hold of it (BUG-0230); see `registerAppPermissionMinors`. */
+        minor?: string | readonly string[];
+    }[];
     /** Its automation trigger events, labeled in the reader's language. */
     readonly events?: readonly {
         name: string;
@@ -415,7 +465,7 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     /** Its automation steps, labeled in the reader's language. */
     readonly automationSteps?: readonly AppStepDefinition[];
     /** Its screens, worded in the reader's language; only its own pages. */
-    readonly sections?: readonly { label: string; href: string; permission?: string; keywords: readonly string[]; hidden: boolean }[];
+    readonly sections?: readonly { label: string; href: string; permission?: string; keywords: readonly string[]; hidden: boolean; icon?: string; group?: string }[];
     /** What its bundle may add to the surfaces that are still code; set on every runnable entry. */
     readonly provides?: AppProvides;
     /** Its launcher commands that take a value, worded in the reader's language (and English). */
@@ -458,12 +508,18 @@ function fieldsIn(fields: z.infer<typeof declaredFields>, locale: string): AppSt
 }
 
 /** The entries a dashboard lists, with the ones written for a host API it has moved past left out. */
-export function runtimeViews(catalog: RuntimeAppCatalog | null, known: ReadonlySet<string>, locale: string): RuntimeAppView[] {
+export function runtimeViews(
+    catalog: RuntimeAppCatalog | null,
+    known: ReadonlySet<string>,
+    locale: string,
+    carried: ReadonlySet<string> = new Set()
+): RuntimeAppView[] {
     const views: RuntimeAppView[] = [];
     for (const entry of catalog?.apps ?? []) {
-        const fit = appEntryFit(entry, known);
+        const fit = appEntryFit(entry, known, HOST_API, carried);
         if (!fit.ok && fit.needs === "app") continue;
-        const { icon: _icon, ...view } = runtimeManifest(entry, fit, locale);
+        const { icon: _icon, ...manifest } = runtimeManifest(entry, fit, locale);
+        const view = entry.icon ? { ...manifest, iconName: entry.icon } : manifest;
         if (!fit.ok) {
             views.push(view);
             continue;
@@ -471,8 +527,10 @@ export function runtimeViews(catalog: RuntimeAppCatalog | null, known: ReadonlyS
         const permissionDefs = entry.permissionDefs.map((definition) => ({
             key: definition.key,
             label: entryText(definition.label, locale),
+            ...(definition.hint ? { hint: entryText(definition.hint, locale) } : {}),
             implies: definition.implies,
-            writes: definition.writes
+            writes: definition.writes,
+            ...(definition.minor ? { minor: definition.minor } : {})
         }));
         // An event without a permission of its own is gated like the app's place on the rail.
         const events = entry.events.map((event) => {
@@ -507,7 +565,9 @@ export function runtimeViews(catalog: RuntimeAppCatalog | null, known: ReadonlyS
                 href: section.path,
                 ...(section.permission ? { permission: section.permission } : {}),
                 keywords: section.keywords.map((keyword) => entryText(keyword, locale)),
-                hidden: section.hidden
+                hidden: section.hidden,
+                ...(section.icon ? { icon: section.icon } : {}),
+                ...(section.group ? { group: section.group } : {})
             }));
         const chatCommands: AppChatCommandDefinition[] = entry.chatCommands.map((command) => ({
             name: command.name,

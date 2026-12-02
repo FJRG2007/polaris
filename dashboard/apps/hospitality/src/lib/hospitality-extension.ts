@@ -7,6 +7,7 @@
  */
 
 import type { AppHostTypes } from "@polaris/app-host";
+import { own } from "./own-permission";
 
 type AppExtension = AppHostTypes["AppExtension"];
 
@@ -33,7 +34,7 @@ export const hospitalityExtension: AppExtension = {
         {
             kind: "service",
             defaultSize: "md",
-            permission: "hospitality.use",
+            permission: own("hospitality.use"),
             describe: async () => (await cards()).describe(),
             targets: async () => (await cards()).targets(),
             read: async (targets) => (await cards()).read(targets)

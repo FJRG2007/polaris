@@ -3,9 +3,9 @@ import type { Permission } from "@polaris/core";
 import { SCOPE_GROUPS } from "@/lib/api-key-scopes";
 import { levelOf, withLevel } from "@/lib/scope-levels";
 
-const storage = SCOPE_GROUPS.find((group) => group.title === "Storage");
+const storage = SCOPE_GROUPS.find((group) => group.title === "Drive");
 const levels = storage?.levels;
-if (!levels) throw new Error("Storage has levels");
+if (!levels) throw new Error("Drive has levels");
 
 describe("scope levels", () => {
     it("read keys stored before levels existed as the level they amount to", () => {

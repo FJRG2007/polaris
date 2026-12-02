@@ -112,7 +112,8 @@ describe("a Hospitality page answers before its data (BUG-0203)", () => {
 
     it("reads no screen data on the server", () => {
         // What the page may import: the host, its words, the screens' frame and route table,
-        // React's Fragment, and the venue choice read from the address (pure, no data).
+        // React's Fragment, the venue choice read from the address (pure, no data), and
+        // the cast that hands over the app's own permission keys (no data).
         const imports = [...pageSource.matchAll(/from "([^"]+)"/g)].map((match) => match[1] ?? "");
         for (const spec of imports) {
             const allowed =
@@ -121,6 +122,7 @@ describe("a Hospitality page answers before its data (BUG-0203)", () => {
                 spec === "../../../model/venue-choice" ||
                 spec === "@polaris/app-host" ||
                 spec === "../../../lib/i18n" ||
+                spec === "../../../lib/own-permission" ||
                 spec.startsWith("../../../screens/");
             expect(allowed, spec).toBe(true);
         }
