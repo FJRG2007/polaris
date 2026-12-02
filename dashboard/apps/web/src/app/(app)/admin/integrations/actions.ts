@@ -445,7 +445,7 @@ export async function saveApplePushAction(input: {
 export async function saveTenorAction(input: {
     enabled: boolean;
     apiKey?: string;
-    /** `tenor`, `giphy`, `lastfm`, `tailscale`, `deepl` or `google-translate`. Anything
+    /** `tenor`, `giphy`, `myinstants`, `lastfm`, `tailscale`, `deepl` or `google-translate`. Anything
      *  else is refused rather than written: this writes an integration row, and the
      *  slug is the row. */
     slug?: string;
@@ -454,6 +454,7 @@ export async function saveTenorAction(input: {
     const t = await getTranslations("admin");
     const slug =
         input.slug === "giphy" ||
+        input.slug === "myinstants" ||
         input.slug === "lastfm" ||
         input.slug === "tailscale" ||
         input.slug === "deepl" ||
