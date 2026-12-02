@@ -189,9 +189,39 @@
         "matchLabel": "Match",
         "match": {
             "merchant": "Who",
-            "concept": "Concept"
+            "concept": "Concept",
+            "description": "Contains",
+            "amount": "Amount only"
         },
-        "value": "Text"
+        "value": "Text",
+        "intro": "Rules file new movements on import and sync. Picking a category by hand teaches one; a category you picked is never changed by a rule.",
+        "edit": "Edit rule",
+        "placeholder": {
+            "merchant": "Who the bank names, e.g. Ana Lopez",
+            "concept": "A concept, e.g. NETFLIX.COM",
+            "description": "A word or phrase, e.g. parking"
+        },
+        "min": "From amount",
+        "max": "To amount",
+        "directionLabel": "Applies to",
+        "direction": {
+            "any": "Money in and out",
+            "in": "Money in",
+            "out": "Money out"
+        },
+        "atLeast": "From {amount}",
+        "upTo": "Up to {amount}",
+        "learned": "Learned",
+        "learnedHint": "Finance learned this rule from a category you picked by hand. Saving it makes it yours: later picks no longer change it.",
+        "hits": "{count, plural, =0 {Not used yet} one {Filed #} other {Filed #}}",
+        "refile": "File again",
+        "refiled": "{count, plural, =0 {Nothing changed} one {# movement filed again} other {# movements filed again}}",
+        "duplicate": "There is already a rule with that text, range and direction.",
+        "invalid": {
+            "text": "Write at least two characters.",
+            "amount": "Write at least one end of the range.",
+            "range": "The end has to be at least the start."
+        }
     },
     "contacts": {
         "new": "Add contact",
@@ -254,7 +284,7 @@
         "connect": "Connect a bank",
         "connectTitle": "Connect through SimpleFIN Bridge",
         "emptyTitle": "No bank connected",
-        "emptyBody": "A connection needs a SimpleFIN Bridge setup token: sign in at beta-bridge.simplefin.org, link your bank there, and create a token. Until then, import statements from Movements.",
+        "emptyBody": "Connect a bank with one of the providers below. Until then, import statements from Movements.",
         "tokenHint": "Paste the setup token SimpleFIN Bridge gave you. It works once: Finance exchanges it for access, keeps that sealed, and never shows it again.",
         "token": "Setup token",
         "label": "Name",
@@ -273,7 +303,6 @@
         },
         "providers": "Providers",
         "available": "Available",
-        "notYet": "Not available yet",
         "provider": {
             "simplefin": {
                 "name": "SimpleFIN Bridge",
@@ -281,11 +310,11 @@
             },
             "enable_banking": {
                 "name": "Enable Banking (European banks)",
-                "needs": "Needs an Enable Banking application for this Polaris. Finance cannot connect it yet; import statements meanwhile."
+                "needs": "Needs an Enable Banking application: its ID and private key."
             },
             "paypal": {
                 "name": "PayPal",
-                "needs": "Needs a PayPal REST application. Finance cannot connect it yet; download the PayPal activity as CSV meanwhile."
+                "needs": "Needs a PayPal REST app: its client ID and secret."
             }
         },
         "badToken": "That is not a SimpleFIN setup token. Copy the whole token from SimpleFIN Bridge.",
@@ -294,7 +323,74 @@
         "reconnectNeeded": "The bank access expired or was revoked. Create a new token in SimpleFIN Bridge and connect again.",
         "syncFailed": "The bank bridge did not answer. Try again in a few minutes.",
         "tooLarge": "The bank sent more than Finance reads at once. Try again; if it keeps failing, import a statement instead.",
-        "unavailable": "This provider cannot be synced yet."
+        "notSetUp": "Not set up",
+        "setUpFirst": "Set it up first",
+        "paypalExists": "PayPal is already connected.",
+        "validUntil": "Bank access until {when}",
+        "return": {
+            "connected": "Bank connected",
+            "cancelled": "The bank sign-in was canceled",
+            "expired": "That bank sign-in expired. Start it again.",
+            "noAccounts": "The bank shared no accounts. Start again and pick at least one.",
+            "appMissing": "Set up Enable Banking first.",
+            "appRejected": "Enable Banking refused the application. Check its ID and key.",
+            "forbidden": "Your role cannot connect banks for these books.",
+            "failed": "Could not finish connecting the bank. Try again."
+        },
+        "app": {
+            "setUp": "Set up",
+            "change": "Change",
+            "configured": "Set up with {id}, {when}",
+            "setUpTitle": "Set up {provider}",
+            "changeTitle": "Change {provider}",
+            "save": "Check and save",
+            "saved": "{provider} is set up",
+            "removeTitle": "Remove the {provider} setup?",
+            "removeBody": "Its connections stop syncing until it is set up again. Accounts and movements stay.",
+            "enable_banking": {
+                "hint": "Create an application in the Enable Banking control panel, add the address below as a redirect URL, then paste its ID and private key. Finance checks them with Enable Banking and keeps them sealed."
+            },
+            "paypal": {
+                "hint": "Create a REST app in the PayPal developer dashboard with transaction search on, then paste its client ID and secret. Finance reads the account the app belongs to."
+            },
+            "redirectUrl": "Redirect URL",
+            "redirectHint": "Add it to the application as is.",
+            "applicationId": "Application ID",
+            "privateKey": "Private key",
+            "clientId": "Client ID",
+            "secret": "Secret",
+            "environment": "Environment",
+            "live": "Live",
+            "sandbox": "Sandbox",
+            "invalid": {
+                "applicationId": "An application ID looks like 1a2b3c4d-....",
+                "privateKey": "Paste the whole private key file, from BEGIN to END.",
+                "clientId": "Paste the client ID as PayPal shows it.",
+                "secret": "Paste the secret as PayPal shows it."
+            }
+        },
+        "enableBanking": {
+            "title": "Connect a European bank",
+            "renewTitle": "Connect the bank again",
+            "go": "Go to the bank",
+            "hint": "You sign in at your bank and pick the accounts to share; then you come back here and the movements arrive.",
+            "country": "Country",
+            "bank": "Bank",
+            "pickBank": "Pick your bank",
+            "noBanks": "Enable Banking reaches no banks in that country."
+        },
+        "paypal": {
+            "title": "Connect PayPal",
+            "hint": "Finance reads the PayPal account the app belongs to: one account per currency, the last 90 days, then every sync."
+        },
+        "appMissing": "Set up this provider on Bank connections first.",
+        "appRejected": "The provider refused the application. Check its credentials and set it up again.",
+        "badKey": "That is not an RSA private key. Paste the whole key file.",
+        "providerUnreachable": "The provider did not answer. Try again in a few minutes.",
+        "bankUnknown": "That bank is not on the provider's list. Pick it again.",
+        "authExpired": "That bank sign-in expired. Start it again.",
+        "noAccounts": "The bank shared no accounts.",
+        "redirectRejected": "Enable Banking refused the redirect URL. Add the one shown in its setup to the application."
     },
     "cycles": {
         "daily": "daily",
@@ -791,7 +887,7 @@
     "history": {
         "title": "Change history",
         "empty": "No changes recorded yet.",
-        "line": "{action, select, create {Added} delete {Removed} other {Changed}} {entity, select, movement {movement} account {account} category {category} subscription {subscription} budget {budget} group_budget {group budget} debt {debt} goal {savings goal} wish {wish} venture {venture} charge {charge} exception {schedule} calendar {calendar} snapshot {bank balance} pending {pending payment} payment_group {payment group} provider {installment provider} installment {installment plan} method {payment method} recurring {recurring movement} other {record}}: {name}"
+        "line": "{action, select, create {Added} delete {Removed} other {Changed}} {entity, select, movement {movement} account {account} category {category} subscription {subscription} budget {budget} group_budget {group budget} debt {debt} goal {savings goal} wish {wish} venture {venture} charge {charge} exception {schedule} calendar {calendar} snapshot {bank balance} pending {pending payment} payment_group {payment group} provider {installment provider} installment {installment plan} method {payment method} recurring {recurring movement} rule {rule} bank_app {bank provider} other {record}}: {name}"
     },
     "balance": {
         "open": "See {name}'s balance over time",
@@ -983,5 +1079,21 @@
             "other": "Other"
         },
         "canceled": "Canceled"
+    },
+    "transfers": {
+        "pair": "Pair as transfer",
+        "unpair": "Unpair",
+        "pairTitle": "Pair {name}",
+        "pairHint": "Pick the other side of this transfer: money going the other way on another of your accounts, within ten days.",
+        "otherLeg": "Other side",
+        "noCandidates": "No movement on your other accounts fits within ten days. Import the other account's statement first.",
+        "unpairTitle": "Unpair this transfer?",
+        "unpairBody": "Both movements count as money in and out again, and later imports will not pair them on their own.",
+        "alreadyPaired": "One of them is already part of a transfer. Unpair it first.",
+        "noAccount": "Both movements need an account.",
+        "sameAccount": "A transfer goes between two different accounts.",
+        "sameSide": "One movement has to be money out and the other money in.",
+        "refunded": "A refunded movement cannot be part of a transfer.",
+        "notPaired": "That movement is not part of a transfer."
     }
 }

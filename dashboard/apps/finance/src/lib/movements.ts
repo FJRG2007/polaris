@@ -11,16 +11,17 @@ import { logChange, nameOf } from "./history";
 import { shelfSettings } from "./setup";
 import { host } from "@polaris/app-host";
 import { checkBudgets } from "./notify";
+import { learnRule } from "./categories";
 import { foldText } from "../model/text";
 import { FinanceRefusal } from "./errors";
 import { SIGNED_CENTS } from "./accounts";
-import { cents, day, financeDb } from "./db";
+import { cents, day, financeDb, type FinanceDb } from "./db";
 import type { FinanceActor } from "./access";
 import type { ExportInput, MovementInput, MovementListInput } from "../model/schemas";
 import { simplifyConcept } from "../model/merchants";
 import type { MovementPage, MovementView, OverviewView } from "../model/views";
 
-interface MovementRow {
+export interface MovementRow {
     id: string;
     date: unknown;
     type: MovementView["type"];
@@ -49,7 +50,7 @@ interface MovementRow {
     split_parts: unknown;
 }
 
-const SELECT = `SELECT m.id::text AS id, m.date, m.type, m.transfer_direction, m.amount_cents, m.currency, m.concept, m.notes, m.method, m.counterparty,
+export const MOVEMENT_SELECT = `SELECT m.id::text AS id, m.date, m.type, m.transfer_direction, m.amount_cents, m.currency, m.concept, m.notes, m.method, m.counterparty,
        m.account_id::text AS account_id, a.name AS account_name, m.category_id::text AS category_id, c.name AS category_name, m.category_source,
        m.contact_id::text AS contact_id, k.name AS contact_name, m.cost_center_id::text AS cost_center_id, m.source,
        m.transfer_group::text AS transfer_group, m.refunded, m.refund_of::text AS refund_of,
@@ -98,7 +99,7 @@ export async function listMovements(actor: FinanceActor, input: MovementListInpu
     const db = await financeDb();
     const search = input.search ? `%${foldText(input.search).replace(/[%_\\]/g, (match) => `\\${match}`)}%` : "";
     const rows = await db.query<MovementRow>(
-        `${SELECT}
+        `${MOVEMENT_SELECT}
           WHERE m.shelf_key = $1
             AND ($2::uuid IS NULL OR m.account_id = $2::uuid)
             AND ($3::uuid IS NULL OR m.category_id = $3::uuid)
@@ -155,7 +156,11 @@ export async function saveMovement(actor: FinanceActor, input: MovementInput): P
     // A transfer typed by hand leaves the account it is booked on; an edited one keeps the side it was on.
     const direction = input.type === "transfer" ? "out" : null;
     const [before] = input.id
-        ? await db.query<{ transfer_group: string | null }>("SELECT transfer_group::text AS transfer_group FROM movement WHERE id = $1::uuid AND shelf_key = $2", input.id, actor.shelf.key)
+        ? await db.query<{ transfer_group: string | null; category_id: string | null; counterparty: string }>(
+              "SELECT transfer_group::text AS transfer_group, category_id::text AS category_id, counterparty FROM movement WHERE id = $1::uuid AND shelf_key = $2",
+              input.id,
+              actor.shelf.key
+          )
         : [];
     const values = [
         actor.shelf.key,
@@ -191,7 +196,9 @@ export async function saveMovement(actor: FinanceActor, input: MovementInput): P
           );
     if (!row) throw new FinanceRefusal("errors.notFound");
     if (before?.transfer_group && input.type !== "transfer") await releaseTransfer(actor, before.transfer_group);
-    const [saved] = await db.query<MovementRow>(`${SELECT} WHERE m.id = $1::uuid AND m.shelf_key = $2`, row.id, actor.shelf.key);
+    // A category changed by hand is remembered for every movement like this one.
+    if (before && input.categoryId && input.categoryId !== before.category_id) await learnRule(db, actor.shelf.key, { concept: input.concept, counterparty: before.counterparty }, input.categoryId);
+    const [saved] = await db.query<MovementRow>(`${MOVEMENT_SELECT} WHERE m.id = $1::uuid AND m.shelf_key = $2`, row.id, actor.shelf.key);
     const view = movementView(saved!);
     if (!input.id) {
         // Its automations hear about it; a failure there never undoes the movement.
@@ -214,7 +221,7 @@ export async function saveMovement(actor: FinanceActor, input: MovementInput): P
  * The other leg of a transfer that stopped being one goes back to what its
  * bank said it was: money in or money out.
  */
-async function releaseTransfer(actor: FinanceActor, group: string): Promise<void> {
+export async function releaseTransfer(actor: FinanceActor, group: string): Promise<void> {
     const db = await financeDb();
     await db.execute(
         `UPDATE movement SET type = CASE transfer_direction WHEN 'in' THEN 'income' ELSE 'expense' END, transfer_direction = NULL, transfer_group = NULL, updated_at = now()
@@ -246,14 +253,26 @@ async function writeRemoveMovement(actor: FinanceActor, id: string): Promise<voi
 export async function setCategoryMany(actor: FinanceActor, ids: readonly string[], categoryId: string | null): Promise<number> {
     await requireOwnIds(actor, { accountId: null, categoryId, contactId: null, costCenterId: null });
     const db = await financeDb();
-    return cents(
-        await db.execute(
-            "UPDATE movement SET category_id = $3::uuid, category_source = 'manual', updated_at = now() WHERE shelf_key = $1 AND id = ANY($2::uuid[])",
-            actor.shelf.key,
-            [...new Set(ids)],
-            categoryId
-        )
+    const changed = await db.query<{ concept: string; counterparty: string }>(
+        "UPDATE movement SET category_id = $3::uuid, category_source = 'manual', updated_at = now() WHERE shelf_key = $1 AND id = ANY($2::uuid[]) RETURNING concept, counterparty",
+        actor.shelf.key,
+        [...new Set(ids)],
+        categoryId
     );
+    await learnFrom(db, actor, changed, categoryId);
+    return changed.length;
+}
+
+/** Learns a rule from each kind of movement filed by hand, once per key. */
+async function learnFrom(db: FinanceDb, actor: FinanceActor, rows: readonly { concept: string; counterparty: string }[], categoryId: string | null): Promise<void> {
+    if (!categoryId) return;
+    const seen = new Set<string>();
+    for (const row of rows.slice(0, 200)) {
+        const key = `${row.counterparty}\u0000${row.concept}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        await learnRule(db, actor.shelf.key, row, categoryId);
+    }
 }
 
 /** Every movement the filters keep, newest first, up to `EXPORT_LIMIT`. */
@@ -269,19 +288,18 @@ export async function exportMovements(actor: FinanceActor, input: ExportInput): 
     return { rows: rows.slice(0, EXPORT_LIMIT), truncated: next !== null || rows.length > EXPORT_LIMIT };
 }
 
-/** Files one movement under a category by hand; a rule never moves it again. */
+/** Files one movement under a category by hand; a rule never moves it again, and one is learned from it. */
 export async function setMovementCategory(actor: FinanceActor, movementId: string, categoryId: string | null): Promise<void> {
     await requireOwnIds(actor, { accountId: null, categoryId, contactId: null, costCenterId: null });
     const db = await financeDb();
-    const count = cents(
-        await db.execute(
-            "UPDATE movement SET category_id = $3::uuid, category_source = 'manual', updated_at = now() WHERE id = $1::uuid AND shelf_key = $2",
-            movementId,
-            actor.shelf.key,
-            categoryId
-        )
+    const changed = await db.query<{ concept: string; counterparty: string }>(
+        "UPDATE movement SET category_id = $3::uuid, category_source = 'manual', updated_at = now() WHERE id = $1::uuid AND shelf_key = $2 RETURNING concept, counterparty",
+        movementId,
+        actor.shelf.key,
+        categoryId
     );
-    if (count === 0) throw new FinanceRefusal("errors.notFound");
+    if (changed.length === 0) throw new FinanceRefusal("errors.notFound");
+    await learnFrom(db, actor, changed, categoryId);
 }
 
 /** The first of the month and today, in UTC, as the month's bounds. */
@@ -319,7 +337,7 @@ export async function readOverview(actor: FinanceActor, now = new Date()): Promi
             from,
             to
         ),
-        db.query<MovementRow>(`${SELECT} WHERE m.shelf_key = $1 ORDER BY m.date DESC, m.id DESC LIMIT 8`, actor.shelf.key)
+        db.query<MovementRow>(`${MOVEMENT_SELECT} WHERE m.shelf_key = $1 ORDER BY m.date DESC, m.id DESC LIMIT 8`, actor.shelf.key)
     ]);
     return {
         mode: settings.mode,

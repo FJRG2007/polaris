@@ -30,7 +30,8 @@ import {
     listCategoriesAction,
     listMovementsAction,
     removeMovementAction,
-    saveMovementAction
+    saveMovementAction,
+    unpairTransferAction
 } from "../actions/books";
 
 const ALL = "all";
@@ -122,6 +123,20 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
         const undo = patchRows((row) => (row.id === movement.id ? { ...row, flagged: false, flagNote: "" } : row));
         try {
             await unwrap(() => setFlagAction({ id: movement.id, flagged: false }), t("errors.saveFailed"));
+        } catch (caught) {
+            undo();
+            toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        }
+    };
+
+    const unpair = async (movement: MovementView) => {
+        const ok = await confirm({ title: t("transfers.unpairTitle"), description: t("transfers.unpairBody"), confirmLabel: t("transfers.unpair") });
+        if (!ok || !movement.transferGroup) return;
+        const group = movement.transferGroup;
+        const undo = patchRows((row) => (row.transferGroup === group ? { ...row, transferGroup: null } : row));
+        try {
+            await unwrap(() => unpairTransferAction({ movementId: movement.id }), t("errors.saveFailed"));
+            page.refresh();
         } catch (caught) {
             undo();
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
@@ -253,6 +268,7 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
                                         onExtra={setExtra}
                                         onRemove={() => void remove(movement)}
                                         onUnflag={() => void unflag(movement)}
+                                        onUnpair={() => void unpair(movement)}
                                     />
                                 ) : undefined
                             }

@@ -8,6 +8,8 @@
 import { z } from "zod";
 import { CYCLES } from "./cycle";
 import { MAX_CENTS } from "./money";
+import { RULE_DIRECTIONS, RULE_KINDS } from "./rules";
+import { ENABLE_BANKING_COUNTRIES, PROVIDERS_WITH_APP, looksLikePrivateKey } from "./banking";
 import { SUBSCRIPTION_STATES } from "./subscriptions";
 import { BUSINESS_DAY_RULES, INSTALLMENT_CYCLES } from "./payments";
 
@@ -36,7 +38,8 @@ export const CATEGORY_KINDS = ["expense", "income", "both"] as const;
 export const MOVEMENT_TYPES = ["income", "expense", "transfer"] as const;
 export const PAYMENT_METHODS = ["", "card", "bank_transfer", "bizum", "paypal", "cash", "direct_debit", "other"] as const;
 export const CONTACT_METHOD_KINDS = ["iban", "us_ach", "clabe", "uk_account", "bizum", "zelle", "venmo", "cash_app", "paypal", "other"] as const;
-export const RULE_MATCHES = ["merchant", "concept"] as const;
+/** Every kind of rule, for the rule form. */
+export const RULE_MATCHES = RULE_KINDS;
 
 export const accountInput = z.object({
     id: uuid.optional(),
@@ -117,11 +120,34 @@ export const movementListInput = z.object({
 });
 export type MovementListInput = z.infer<typeof movementListInput>;
 
-export const ruleInput = z.object({
-    matchType: z.enum(RULE_MATCHES),
-    matchValue: z.string().trim().min(2).max(120),
-    categoryId: uuid
-});
+const ruleBound = z.number().int().min(0).max(MAX_CENTS).nullable().default(null);
+
+/**
+ * A typed rule: who, a concept, a word in the description, or only an amount;
+ * any of them narrowed to an amount range and to money in or out. Text is
+ * needed for every kind but amount, and amount needs at least one end.
+ */
+export const ruleInput = z
+    .object({
+        id: uuid.optional(),
+        matchType: z.enum(RULE_KINDS),
+        matchValue: text(120).default(""),
+        minCents: ruleBound,
+        maxCents: ruleBound,
+        direction: z.enum(RULE_DIRECTIONS).default("any"),
+        categoryId: uuid
+    })
+    .superRefine((rule, context) => {
+        if (rule.matchType !== "amount" && rule.matchValue.length < 2) context.addIssue({ code: "custom", path: ["matchValue"], message: "rules.invalid.text" });
+        if (rule.matchType === "amount" && rule.minCents === null && rule.maxCents === null) context.addIssue({ code: "custom", path: ["minCents"], message: "rules.invalid.amount" });
+        if (rule.minCents !== null && rule.maxCents !== null && rule.minCents > rule.maxCents) context.addIssue({ code: "custom", path: ["maxCents"], message: "rules.invalid.range" });
+    })
+    .transform((rule) => (rule.matchType === "amount" ? { ...rule, matchValue: "" } : rule));
+export type RuleInput = z.infer<typeof ruleInput>;
+
+/** Two movements to pair as one transfer between the shelf's own accounts. */
+export const pairInput = z.object({ firstId: uuid, secondId: uuid }).refine((pair) => pair.firstId !== pair.secondId, { path: ["secondId"] });
+export const pairCandidatesInput = z.object({ movementId: uuid });
 
 export const bulkCategorizeInput = z.object({ ids: z.array(uuid).min(1).max(500), categoryId: uuid.nullable() });
 
@@ -147,6 +173,36 @@ export const connectBankInput = z.object({
     token: z.string().trim().min(16).max(4000),
     label: text(80).default("")
 });
+
+/** A provider application's credentials, pasted once and sealed on the server. */
+export const providerAppInput = z.discriminatedUnion("provider", [
+    z.object({
+        provider: z.literal("enable_banking"),
+        applicationId: z.string().trim().uuid(),
+        privateKey: z.string().trim().max(16_000).refine(looksLikePrivateKey)
+    }),
+    z.object({
+        provider: z.literal("paypal"),
+        clientId: z.string().trim().min(10).max(200).regex(/^[A-Za-z0-9_-]+$/),
+        secret: z.string().trim().min(10).max(200).regex(/^[A-Za-z0-9_-]+$/),
+        environment: z.enum(["live", "sandbox"]).default("live")
+    })
+]);
+export type ProviderAppInput = z.infer<typeof providerAppInput>;
+
+export const providerOnlyInput = z.object({ provider: z.enum(PROVIDERS_WITH_APP) });
+
+export const bankListInput = z.object({ country: z.enum(ENABLE_BANKING_COUNTRIES) });
+
+export const enableBankingStartInput = z.object({
+    country: z.enum(ENABLE_BANKING_COUNTRIES),
+    bankName: z.string().trim().min(1).max(200),
+    label: text(80).default(""),
+    /** The connection being renewed; null for a new one. */
+    connectionId: uuid.nullable().default(null)
+});
+
+export const paypalConnectInput = z.object({ label: text(80).default("") });
 
 export const subscriptionInput = z.object({
     id: uuid.optional(),

@@ -1,10 +1,12 @@
 /**
  * Bank connections on a shelf. A SimpleFIN setup token is claimed once for its
  * access address, which is sealed with the host's master key and kept in
- * Finance's own table - never `.env`, never shown again. Syncing reads the
- * last 90 days of every account the bridge holds, makes a Finance account for
- * one it has not seen, and stores the new movements through the same path a
- * statement import takes (deduplicated, filed, paired).
+ * Finance's own table - never `.env`, never shown again. Enable Banking and
+ * PayPal connect through an application the shelf sets up first
+ * (`./bank-providers`). Syncing reads the last 90 days of every account the
+ * provider holds, makes a Finance account for one it has not seen, and stores
+ * the new movements through the same path a statement import takes
+ * (deduplicated, filed by the rules, paired).
  *
  * Every address is reached through the host's guarded fetch: public addresses
  * only, one hop, a bounded answer. A failure is stored on the connection in a
@@ -14,6 +16,7 @@
  */
 
 import { storeLines } from "./import";
+import * as providers from "./bank-providers";
 import { cents, financeDb } from "./db";
 import { host } from "@polaris/app-host";
 import { FinanceRefusal } from "./errors";
@@ -33,13 +36,14 @@ interface ConnectionRow {
     status: BankConnectionView["status"];
     last_sync_at: Date | null;
     last_error: string;
+    valid_until: Date | null;
     accounts: unknown;
 }
 
 export async function listConnections(actor: FinanceActor): Promise<BankConnectionView[]> {
     const db = await financeDb();
     const rows = await db.query<ConnectionRow>(
-        `SELECT c.id::text AS id, c.provider, c.label, c.status, c.last_sync_at, c.last_error,
+        `SELECT c.id::text AS id, c.provider, c.label, c.status, c.last_sync_at, c.last_error, c.valid_until,
                 (SELECT COUNT(*) FROM bank_link l WHERE l.connection_id = c.id) AS accounts
            FROM bank_connection c WHERE c.shelf_key = $1 ORDER BY c.created_at LIMIT 100`,
         actor.shelf.key
@@ -51,6 +55,7 @@ export async function listConnections(actor: FinanceActor): Promise<BankConnecti
         status: row.status,
         lastSyncAt: row.last_sync_at ? new Date(row.last_sync_at).toISOString() : null,
         lastError: row.last_error,
+        validUntil: row.valid_until ? new Date(row.valid_until).toISOString() : null,
         accounts: cents(row.accounts)
     }));
 }
@@ -100,14 +105,16 @@ export async function removeConnection(actor: FinanceActor, id: string): Promise
     if (count === 0) throw new FinanceRefusal("errors.notFound");
 }
 
-async function fetchSimpleFin(access: string, now: Date): Promise<{ accounts: RemoteAccount[]; errors: string[] }> {
+async function fetchSimpleFin(access: string, now: Date, report: (errors: string[]) => void): Promise<{ accounts: RemoteAccount[]; errors: string[] }> {
     const split = splitAccessUrl(access);
     if (!split) throw new FinanceRefusal("banking.reconnectNeeded");
     const start = Math.floor(now.getTime() / 1000) - SYNC_DAYS * 86_400;
     const response = await host.safeFetch.configuredRequest(`${split.base}/accounts?start-date=${start}`, { headers: { authorization: split.authorization, accept: "application/json" }, timeoutMs: TIMEOUT_MS }, { allowPrivate: false });
     if (response.status === 401 || response.status === 403) throw new FinanceRefusal("banking.reconnectNeeded");
     if (!response.ok) throw new FinanceRefusal("banking.syncFailed");
-    return parseSimpleFinAccounts(await readJson(response));
+    const answer = parseSimpleFinAccounts(await readJson(response));
+    if (answer.errors.length) report(answer.errors);
+    return answer;
 }
 
 /** The Finance account a remote one feeds, made the first time it is seen. */
@@ -142,47 +149,67 @@ async function accountFor(actor: FinanceActor, connectionId: string, remote: Rem
     return made;
 }
 
+/** The sentences a failed sync leaves on its connection, and the status each one means. */
+const FAILURES = {
+    "banking.reconnectNeeded": "reconnect",
+    "banking.appMissing": "error",
+    "banking.appRejected": "error",
+    "banking.badKey": "error",
+    "banking.providerUnreachable": "error",
+    "banking.syncFailed": "error",
+    "banking.tooLarge": "error"
+} as const;
+type FailureKey = keyof typeof FAILURES;
+
+const isFailure = (caught: unknown): caught is FinanceRefusal & { key: FailureKey } => caught instanceof FinanceRefusal && Object.hasOwn(FAILURES, caught.key);
+
 /** Reads the connection's accounts and stores what is new. Answers how many movements were added. */
 export async function syncConnection(actor: FinanceActor, id: string, now = new Date()): Promise<{ added: number; accounts: number }> {
     const db = await financeDb();
-    const [row] = await db.query<{ provider: string; secret_cipher: Buffer | null; secret_nonce: Buffer | null; secret_key_id: string }>(
-        "SELECT provider, secret_cipher, secret_nonce, secret_key_id FROM bank_connection WHERE id = $1::uuid AND shelf_key = $2",
+    const [row] = await db.query<{ provider: BankConnectionView["provider"]; secret_cipher: Buffer | null; secret_nonce: Buffer | null; secret_key_id: string; valid_until: Date | null }>(
+        "SELECT provider, secret_cipher, secret_nonce, secret_key_id, valid_until FROM bank_connection WHERE id = $1::uuid AND shelf_key = $2",
         id,
         actor.shelf.key
     );
     if (!row) throw new FinanceRefusal("errors.notFound");
-    if (row.provider !== "simplefin") throw new FinanceRefusal("banking.unavailable");
-    const fail = async (key: "banking.reconnectNeeded" | "banking.syncFailed") => {
-        const status = key === "banking.reconnectNeeded" ? "reconnect" : "error";
-        await db.execute("UPDATE bank_connection SET status = $3, last_error = $4 WHERE id = $1::uuid AND shelf_key = $2", id, actor.shelf.key, status, key);
+    const fail = async (key: FailureKey): Promise<never> => {
+        await db.execute("UPDATE bank_connection SET status = $3, last_error = $4 WHERE id = $1::uuid AND shelf_key = $2", id, actor.shelf.key, FAILURES[key], key);
         throw new FinanceRefusal(key);
     };
-    const access =
+    const sealed =
         row.secret_cipher && row.secret_nonce
             ? await host.appSecrets.open({ encryptedSecret: new Uint8Array(row.secret_cipher), secretNonce: new Uint8Array(row.secret_nonce), secretKeyId: row.secret_key_id })
             : null;
-    if (!access) return fail("banking.reconnectNeeded");
-    let answer: { accounts: RemoteAccount[]; errors: string[] };
+    let remote: RemoteAccount[];
     try {
-        answer = await fetchSimpleFin(access, now);
+        if (row.provider === "simplefin") {
+            if (!sealed) return fail("banking.reconnectNeeded");
+            remote = (await fetchSimpleFin(sealed, now, (errors) => console.warn("polaris: the bank bridge reported:", errors.join(" | ")))).accounts;
+        } else if (row.provider === "enable_banking") {
+            // The bank's consent has an end; past it, only a new sign-in reads the account.
+            if (!sealed || (row.valid_until && new Date(row.valid_until).getTime() <= now.getTime())) return fail("banking.reconnectNeeded");
+            const session = JSON.parse(sealed) as providers.EnableBankingConnectionSecret;
+            remote = await providers.fetchEnableBanking(actor.shelf.key, session, new Date(now.getTime() - SYNC_DAYS * 86_400_000).toISOString().slice(0, 10));
+        } else {
+            remote = await providers.fetchPayPal(actor.shelf.key, SYNC_DAYS, now);
+        }
     } catch (caught) {
-        if (caught instanceof FinanceRefusal && caught.key === "banking.reconnectNeeded") return fail("banking.reconnectNeeded");
+        if (isFailure(caught)) return fail(caught.key);
         console.error("polaris: a finance bank sync failed:", caught);
         return fail("banking.syncFailed");
     }
-    if (answer.errors.length) console.warn("polaris: the bank bridge reported:", answer.errors.join(" | "));
     const [settings] = await db.query<{ currency: string }>("SELECT currency FROM settings WHERE shelf_key = $1", actor.shelf.key);
     let added = 0;
-    for (const remote of answer.accounts) {
-        const account = await accountFor(actor, id, remote, settings?.currency?.trim() || "EUR");
-        const result = await storeLines(actor, account, { format: "simplefin", lines: remote.lines, skipped: 0, failed: 0 }, {
-            fileName: remote.name,
+    for (const account of remote) {
+        const target = await accountFor(actor, id, account, settings?.currency?.trim() || "EUR");
+        const result = await storeLines(actor, target, { format: row.provider, lines: account.lines, skipped: 0, failed: 0 }, {
+            fileName: account.name,
             source: "bank",
-            // The bridge's balance is as of the sync.
-            closing: remote.balanceCents === null ? null : { day: new Date().toISOString().slice(0, 10), cents: remote.balanceCents }
+            // The provider's balance is as of the sync.
+            closing: account.balanceCents === null ? null : { day: now.toISOString().slice(0, 10), cents: account.balanceCents }
         });
         added += result.added;
     }
     await db.execute("UPDATE bank_connection SET status = 'active', last_error = '', last_sync_at = now() WHERE id = $1::uuid AND shelf_key = $2", id, actor.shelf.key);
-    return { added, accounts: answer.accounts.length };
+    return { added, accounts: remote.length };
 }

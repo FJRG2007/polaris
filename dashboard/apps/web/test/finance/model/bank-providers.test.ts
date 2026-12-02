@@ -1,0 +1,135 @@
+/**
+ * Enable Banking and PayPal without a network: the signed token, a session's
+ * accounts, transactions and balances as movements, the bank list, PayPal's
+ * 31-day windows, and the application form's schema.
+ */
+
+import { describe, expect, it } from "vitest";
+import * as banking from "@polaris-app/finance/src/model/banking";
+import { providerAppInput } from "@polaris-app/finance/src/model/schemas";
+import { createPublicKey, createVerify, generateKeyPairSync } from "node:crypto";
+import { enableBankingJwt, readPrivateKey } from "@polaris-app/finance/src/lib/enable-banking-jwt";
+
+const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+
+describe("Enable Banking", () => {
+    it("signs an RS256 token for the application that the public key verifies, valid an hour", () => {
+        const key = readPrivateKey(pem);
+        expect(key).not.toBeNull();
+        const token = enableBankingJwt("8f14e45f-ceea-4c6f-a8b1-9a2b3c4d5e6f", key!, new Date("2026-12-01T10:00:00Z"));
+        const [header, payload, signature] = token.split(".");
+        expect(JSON.parse(Buffer.from(header!, "base64url").toString())).toEqual({ typ: "JWT", alg: "RS256", kid: "8f14e45f-ceea-4c6f-a8b1-9a2b3c4d5e6f" });
+        const claims = JSON.parse(Buffer.from(payload!, "base64url").toString());
+        expect(claims).toMatchObject({ iss: "enablebanking.com", aud: "api.enablebanking.com" });
+        expect(claims.exp - claims.iat).toBe(3600);
+        const verified = createVerify("RSA-SHA256").update(`${header}.${payload}`).verify(createPublicKey(privateKey), Buffer.from(signature!, "base64url"));
+        expect(verified).toBe(true);
+        expect(readPrivateKey("not a key")).toBeNull();
+    });
+
+    it("reads a session's accounts by the id that survives a new sign-in", () => {
+        const session = banking.parseEnableBankingSession({
+            session_id: "s1",
+            accounts: [
+                { uid: "u1", identification_hash: "h1", currency: "eur", name: "Cuenta Nómina", account_id: { iban: "ES9121000418450200051332" } },
+                { uid: "u2", account_id: { iban: "ES7921000813610123456789" } },
+                { name: "no uid" }
+            ]
+        });
+        expect(session?.sessionId).toBe("s1");
+        expect(session?.accounts).toEqual([
+            { uid: "u1", remoteId: "h1", name: "Cuenta Nómina", currency: "EUR" },
+            { uid: "u2", remoteId: "ES7921000813610123456789", name: "ES79 ...6789", currency: "" }
+        ]);
+        expect(banking.parseEnableBankingSession({ accounts: [] })).toBeNull();
+    });
+
+    it("turns booked transactions into lines, debits out, pending ones left for later", () => {
+        const page = banking.parseEnableBankingTransactions({
+            transactions: [
+                { entry_reference: "e1", transaction_amount: { amount: "12.30", currency: "EUR" }, credit_debit_indicator: "DBIT", status: "BOOK", booking_date: "2026-11-02", creditor: { name: "MERCADONA" }, remittance_information: ["Compra", "tarjeta"] },
+                { transaction_amount: { amount: "1500.00", currency: "EUR" }, credit_debit_indicator: "CRDT", status: "BOOK", value_date: "2026-11-01", debtor: { name: "ACME SL" } },
+                { transaction_amount: { amount: "5.00", currency: "EUR" }, credit_debit_indicator: "DBIT", status: "PDNG", booking_date: "2026-11-03" }
+            ],
+            continuation_key: "next"
+        });
+        expect(page.continuationKey).toBe("next");
+        expect(page.lines).toHaveLength(2);
+        expect(page.lines[0]).toMatchObject({ type: "expense", amountCents: 1230, currency: "EUR", date: "2026-11-02", concept: "MERCADONA - Compra tarjeta", reference: "e1" });
+        expect(page.lines[1]).toMatchObject({ type: "income", amountCents: 150_000, date: "2026-11-01", concept: "ACME SL" });
+        expect(banking.parseEnableBankingTransactions({ transactions: [] }).continuationKey).toBeNull();
+    });
+
+    it("takes the booked balance first", () => {
+        expect(
+            banking.pickEnableBankingBalance({
+                balances: [
+                    { balance_type: "CLAV", balance_amount: { amount: "90.00" } },
+                    { balance_type: "CLBD", balance_amount: { amount: "-12.50" } }
+                ]
+            })
+        ).toBe(-1250);
+        expect(banking.pickEnableBankingBalance({ balances: [] })).toBeNull();
+    });
+
+    it("lists a country's banks once each, with the consent they allow, capped", () => {
+        const banks = banking.parseAspsps(
+            {
+                aspsps: [
+                    { name: "Banco B", country: "ES", maximum_consent_validity: 90 * 86_400 },
+                    { name: "Banco A", country: "ES", maximum_consent_validity: 10 * 365 * 86_400 },
+                    { name: "Banco A", country: "ES" },
+                    { name: "Other", country: "FR" }
+                ]
+            },
+            "ES"
+        );
+        expect(banks).toEqual([
+            { name: "Banco A", country: "ES", maxConsentDays: banking.MAX_CONSENT_DAYS },
+            { name: "Banco B", country: "ES", maxConsentDays: 90 }
+        ]);
+    });
+});
+
+describe("PayPal", () => {
+    it("reads 90 days in windows of at most 31", () => {
+        const windows = banking.paypalWindows(new Date("2026-12-01T12:00:00.500Z"), 90);
+        expect(windows).toHaveLength(3);
+        expect(windows.at(-1)!.end).toBe("2026-12-01T12:00:00Z");
+        for (const window of windows) expect(Date.parse(window.end) - Date.parse(window.start)).toBeLessThanOrEqual(31 * 86_400_000);
+    });
+
+    it("keeps completed movements, the fee apart, one account per currency", () => {
+        const page = banking.parsePayPalTransactions({
+            total_pages: 2,
+            transaction_details: [
+                {
+                    transaction_info: { transaction_id: "T1", transaction_initiation_date: "2026-11-05T09:00:00+0000", transaction_amount: { currency_code: "EUR", value: "25.00" }, fee_amount: { currency_code: "EUR", value: "-1.10" }, transaction_status: "S", transaction_subject: "Order 7" },
+                    payer_info: { payer_name: { alternate_full_name: "Ana Lopez" } }
+                },
+                { transaction_info: { transaction_id: "T2", transaction_initiation_date: "2026-11-06T09:00:00+0000", transaction_amount: { currency_code: "USD", value: "-10.00" }, transaction_status: "S" } },
+                { transaction_info: { transaction_id: "T3", transaction_initiation_date: "2026-11-07T09:00:00+0000", transaction_amount: { currency_code: "EUR", value: "-3.00" }, transaction_status: "P" } }
+            ]
+        });
+        expect(page.totalPages).toBe(2);
+        expect(page.lines.map((line) => [line.type, line.amountCents, line.currency, line.reference])).toEqual([
+            ["income", 2500, "EUR", "T1"],
+            ["expense", 110, "EUR", "T1:fee"],
+            ["expense", 1000, "USD", "T2"]
+        ]);
+        expect(page.lines[0]!.concept).toBe("Ana Lopez - Order 7");
+        const accounts = banking.paypalAccounts(page.lines, banking.parsePayPalBalances({ balances: [{ currency: "EUR", total_balance: { currency_code: "EUR", value: "100.00" } }] }));
+        expect(accounts.map((one) => [one.id, one.lines.length, one.balanceCents])).toEqual([
+            ["EUR", 2, 10_000],
+            ["USD", 1, null]
+        ]);
+    });
+
+    it("takes an application's credentials only in the shape the provider gives them", () => {
+        expect(providerAppInput.safeParse({ provider: "enable_banking", applicationId: "8f14e45f-ceea-4c6f-a8b1-9a2b3c4d5e6f", privateKey: pem }).success).toBe(true);
+        expect(providerAppInput.safeParse({ provider: "enable_banking", applicationId: "8f14e45f-ceea-4c6f-a8b1-9a2b3c4d5e6f", privateKey: "hello" }).success).toBe(false);
+        expect(providerAppInput.safeParse({ provider: "paypal", clientId: "AbC-123_xyz0", secret: "EFg-456_uvw9" }).data).toMatchObject({ environment: "live" });
+        expect(providerAppInput.safeParse({ provider: "paypal", clientId: "short", secret: "EFg-456_uvw9" }).success).toBe(false);
+    });
+});

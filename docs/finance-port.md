@@ -46,9 +46,27 @@ Inventory source: the source repository's tree (`gh api .../git/trees/HEAD?recur
   guarded fetch, and the access address is sealed with the master key through
   a new generic host service `host.appSecrets.{seal, open}` (host API 1.8) and
   kept in Finance's own `bank_connection` table. With no connection the screen
-  says what one needs and offers Connect. Enable Banking and PayPal need an
-  operator application the source app had; Finance lists them as "not
-  available yet" instead of taking a credential it cannot use.
+  says what one needs and offers Connect. Enable Banking and PayPal go through
+  an application the shelf sets up once on the same screen (Enable Banking:
+  application id and private key; PayPal: REST app client id, secret, live or
+  sandbox), checked with the provider before it is kept and sealed the same way
+  in `bank_provider_app` - never `.env`. Until then the provider reads "Not set
+  up" with what it needs, and Connect offers to set it up first. Enable Banking
+  sends the person to their bank and back to
+  `/api/finance/banking/callback` (the screen shows that address to register);
+  the session is sealed on the connection with the consent's end date.
+- **Auto-categorization** lives in `categorization_rule` (`0010`): who,
+  concept, a word in the description or only an amount, any of them narrowed
+  to an amount range and money in or out; typed on the Categories screen or
+  learned from a category picked by hand (a learned rule never overwrites a
+  typed one). The most specific match wins (`model/rules.ts`), then a built-in
+  table of well-known merchants files spending under the shelf's own category
+  for that kind (only when the shelf has one by such a name; nothing is
+  created). Applied on every import and sync, and to existing movements on
+  "File again" or after a rule is saved - only to movements whose category did
+  not come from a person (`category_source = 'auto'`). The older
+  `category_rule` rows move into the new table the first time a shelf's rules
+  are read (migrations here may only create and add).
 - **Host API 1.8** is Finance's slot (`workspaceScope`, `appSecrets`); 1.7 is
   the document reader's (#1284). When main gets 1.7, keep its `documents`
   service and stay on 1.8.
@@ -76,14 +94,14 @@ Inventory source: the source repository's tree (`gh api .../git/trees/HEAD?recur
 | Cost centers (business) | `cost_center` table, Settings screen | done (a) |
 | Bank accounts CRUD, balances, adjust (`BankAccount`, `api/bank-accounts/*`, `lib/actions/bank.ts`, `lib/balance/adjust.ts`, `account-type.ts`) | `account` table, `src/lib/accounts.ts`, Accounts screen; balance adjust from a reported balance (`src/lib/balances.ts` `adjustToSnapshot`) | done |
 | Running balance, balance snapshots, cash pool, reserve (`lib/balance/running-balance.ts`, `cash.ts`, `reserve.ts`, `BalanceSnapshot`) | `balance_snapshot` (`0009`), `src/lib/balances.ts`, `src/screens/balance-dialog.tsx` (an account's name opens it): every movement with the balance after it (a window over the movements, never stored), the bank's balances (statement, bank sync, typed) against the books' one for that day, Adjust books the difference | done (e; cash pool and reserve are the health score's reserved goals, already ported) |
-| Bank connections + sync + cron (`LinkedAccount`, `lib/banking/*`, `api/banking/*`, `api/cron/banking-sync`, `docs/banking.md`) | `bank_connection`/`bank_link`, `src/lib/banking.ts`, `src/model/banking.ts`, Bank connections screen | partial (b2: SimpleFIN connect, sealed credential, Sync now, auto-created accounts done; Enable Banking and PayPal listed as not available; scheduled sync done: the `finance-scheduled-sync` job (`src/lib/scheduled.ts`) syncs active connections every 6 hours and linked venues every hour, as whoever set each up; Enable Banking and PayPal stay off without provider credentials) |
-| Categories (`Category`, `lib/categories/*`) | `category` table, `src/lib/categories.ts`, Categories screen | partial (built-in catalog, auto-categorization tables of `categorization.ts`/`categories/auto.ts` pending) |
-| Category rules (`CategoryRule`, `lib/category-rules.ts`) | `category_rule`, `src/model/rules.ts`, Categories screen | done (b) |
+| Bank connections + sync + cron (`LinkedAccount`, `lib/banking/*`, `api/banking/*`, `api/cron/banking-sync`, `docs/banking.md`) | `bank_connection`/`bank_link`, `src/lib/banking.ts`, `src/model/banking.ts`, Bank connections screen | done (b2: SimpleFIN connect, sealed credential, Sync now, auto-created accounts; scheduled sync: the `finance-scheduled-sync` job (`src/lib/scheduled.ts`) syncs active connections every 6 hours and linked venues every hour, as whoever set each up. Enable Banking and PayPal: `src/lib/bank-providers.ts`, `src/lib/enable-banking-jwt.ts`, `bank_provider_app`/`bank_auth_state` (`0010`), parsers in `src/model/banking.ts`, the callback route, Bank connections > Providers (Set up, Change, Remove; Connect asks to set up first). Not exercised against either provider: no application credentials on this machine) |
+| Categories (`Category`, `lib/categories/*`) | `category` table, `src/lib/categories.ts`, Categories screen | done (auto-categorization: `categorization_rule` (`0010`), `src/model/rules.ts` `autoCategory`/`BUILTIN_TOPICS`, `src/lib/categories.ts` (`loadAutofile`, `learnRule`, `refileAuto`), learned from every category picked by hand (row, bulk, edit dialog); Categories > Rules: who, concept, contains, amount only, range, money in/out, learned badge, how many it filed, edit, File again) |
+| Category rules (`CategoryRule`, `lib/category-rules.ts`) | `categorization_rule` (was `category_rule`), `src/model/rules.ts`, Categories screen | done (b) |
 | Transactions list/create/edit/delete (`Transaction`, `api/transactions/*`, `lib/actions/transactions.ts`) | `movement` table, `src/lib/movements.ts`, Movements screen | done (edit dialog with notes, bulk categorize; split and flag from the row's menu, `src/screens/movement-extras.tsx`; `?q=` opens it searched) |
 | Transaction import: CaixaBank, Revolut (`lib/import/caixabank.ts`, `revolut.ts`, `dedupe.ts`, `api/transactions/import`) | `src/model/statements.ts`, `src/lib/import.ts`, Import dialog | done (b) |
 | Import: OFX, QIF, CAMT, generic XML (`lib/import/ofx.ts`, `qif.ts`, `camt.ts`, `xml.ts`) | `src/model/statement-formats.ts`, Import dialog | done (b) |
 | Statement balance reconciliation (`lib/import/statement.ts`, reconcile*) | `src/model/payments.ts` `statementClosing` (either file order), kept as a `statement` snapshot on import and a `bank` one on every SimpleFIN sync (`storeLines` `closing`), compared in the same transaction; the import toast says whether it matches and by how much it is off | done (e) |
-| Transfers detect/create/direction (`lib/transfers/*`) | `src/model/pairing.ts`, `src/lib/reconcile.ts`, run after every import/sync | done (b; a manual "pair these two" action pending) |
+| Transfers detect/create/direction (`lib/transfers/*`) | `src/model/pairing.ts`, `src/lib/reconcile.ts`, run after every import/sync | done (b; by hand: a movement's menu > Pair as transfer lists the other side on the shelf's other accounts within ten days, same amount first (`src/lib/transfers.ts`, `model/pairing.ts` `manualPairRefusal`/`rankPairCandidates`); Unpair takes a pair apart and marks both `pair_dismissed` (`0010`) so the next import leaves them alone) |
 | Refunds (`lib/transactions/refund*.ts`) | `movement.refunded`/`refund_of`, `src/model/pairing.ts`, badges in the list, left out of month totals | done (b; merchant canonical tables of `simplify.ts` pending) |
 | Transaction simplify / merchant tables (`lib/transactions/simplify.ts`, `hooks/use-transaction-icon.tsx`) | `src/model/merchants.ts`: a table of well-known merchants by the words their lines carry, else the concept without the bank's prefix, card mask, dates, references and legal suffix; `MovementView.merchant`, shown as who it was with when there is no contact | done (b; no merchant logos: a logo is sourced, never drawn, and none is bundled) |
 | Contacts CRUD, aliases, merge (`Contact`, `lib/contacts/merge.ts`, `api/contacts/*`) | `contact` table, `src/lib/contacts.ts`, Contacts screen | done (b) |
@@ -128,6 +146,17 @@ Inventory source: the source repository's tree (`gh api .../git/trees/HEAD?recur
 | Purchase documents into prices | `src/model/documents.ts` `pricesFromDocument` (tested) | partial (f: recorded with source `document` once #1284 wires the reader) |
 
 ## Verification log
+
+- Round 5 (auto-categorization, pairing by hand, Enable Banking and PayPal):
+  `vitest run test/finance` (`autofile.test.ts`: rule kinds, precedence,
+  built-in table, rule schema, manual pairing; `bank-providers.test.ts`: the
+  RS256 token verified with the public key, session, transactions, balances,
+  bank list, PayPal windows, fees and currencies, credential schemas),
+  `test/i18n`, `test/app-bundles`, `test/components/raw-file-inputs.test.ts`,
+  and the web typecheck (`tsconfig.typecheck.json`). The `0010` SQL and the new
+  queries have not run against Postgres here (no Docker); neither provider has
+  been called for real (no application credentials); the screens have not
+  been opened in a browser on this machine.
 
 - Round 4 (balances and reconciliation, flags, splits, merchants, notes,
   payments, groups, installments, payment methods, search, Polar tools,

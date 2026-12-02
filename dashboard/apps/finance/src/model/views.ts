@@ -54,10 +54,17 @@ export interface CategoryView {
 
 export interface RuleView {
     readonly id: string;
-    readonly matchType: "merchant" | "concept";
+    readonly matchType: "merchant" | "concept" | "description" | "amount";
     readonly matchValue: string;
     readonly categoryId: string;
     readonly categoryName: string;
+    readonly minCents: number | null;
+    readonly maxCents: number | null;
+    readonly direction: "any" | "in" | "out";
+    /** typed: written on the Categories screen; learned: kept from a category picked by hand. */
+    readonly origin: "typed" | "learned";
+    /** How many movements it has filed. */
+    readonly hits: number;
 }
 
 export interface ContactView {
@@ -151,7 +158,25 @@ export interface BankConnectionView {
     readonly lastSyncAt: string | null;
     /** A sentence for the screen, empty when the last sync worked. */
     readonly lastError: string;
+    /** When the bank's consent ends (Enable Banking); null when it does not. */
+    readonly validUntil: string | null;
     readonly accounts: number;
+}
+
+/** A provider application the shelf connects banks through; its credential never leaves the server. */
+export interface BankProviderAppView {
+    readonly provider: "enable_banking" | "paypal";
+    readonly configured: boolean;
+    /** The application or client id, safe to show. */
+    readonly publicId: string;
+    readonly environment: "live" | "sandbox";
+    readonly updatedAt: string | null;
+}
+
+export interface BankChoiceView {
+    readonly name: string;
+    readonly country: string;
+    readonly maxConsentDays: number;
 }
 
 export interface ArrangementView {

@@ -189,9 +189,39 @@
         "matchLabel": "Coincide",
         "match": {
             "merchant": "Quién",
-            "concept": "Concepto"
+            "concept": "Concepto",
+            "description": "Contiene",
+            "amount": "Solo importe"
         },
-        "value": "Texto"
+        "value": "Texto",
+        "intro": "Las reglas clasifican lo que llega al importar y sincronizar. Elegir una categoría a mano enseña una; la que eliges tú nunca la cambia una regla.",
+        "edit": "Editar regla",
+        "placeholder": {
+            "merchant": "Quién nombra el banco, p. ej. Ana López",
+            "concept": "Un concepto, p. ej. NETFLIX.COM",
+            "description": "Una palabra, p. ej. parking"
+        },
+        "min": "Desde",
+        "max": "Hasta",
+        "directionLabel": "Se aplica a",
+        "direction": {
+            "any": "Entradas y salidas",
+            "in": "Entradas",
+            "out": "Salidas"
+        },
+        "atLeast": "Desde {amount}",
+        "upTo": "Hasta {amount}",
+        "learned": "Aprendida",
+        "learnedHint": "Finanzas aprendió esta regla de una categoría que elegiste a mano. Al guardarla pasa a ser tuya y ya no cambia con lo que elijas después.",
+        "hits": "{count, plural, =0 {Sin usar} one {# aplicada} other {# aplicadas}}",
+        "refile": "Reclasificar",
+        "refiled": "{count, plural, =0 {Nada cambió} one {# movimiento reclasificado} other {# movimientos reclasificados}}",
+        "duplicate": "Ya hay una regla con ese texto, rango y sentido.",
+        "invalid": {
+            "text": "Escribe al menos dos caracteres.",
+            "amount": "Escribe al menos un extremo del rango.",
+            "range": "El final tiene que ser al menos el inicio."
+        }
     },
     "contacts": {
         "new": "Nuevo contacto",
@@ -254,7 +284,7 @@
         "connect": "Conectar un banco",
         "connectTitle": "Conectar con SimpleFIN Bridge",
         "emptyTitle": "Ningún banco conectado",
-        "emptyBody": "Una conexión necesita un token de configuración de SimpleFIN Bridge: entra en beta-bridge.simplefin.org, enlaza allí tu banco y crea un token. Mientras tanto, importa extractos desde Movimientos.",
+        "emptyBody": "Conecta un banco con uno de los proveedores de abajo. Mientras, importa extractos desde Movimientos.",
         "tokenHint": "Pega el token de configuración que te dio SimpleFIN Bridge. Sirve una vez: Finanzas lo cambia por un acceso, lo guarda sellado y no vuelve a mostrarlo.",
         "token": "Token inicial",
         "label": "Nombre",
@@ -273,7 +303,6 @@
         },
         "providers": "Proveedores",
         "available": "Disponible",
-        "notYet": "Aún no disponible",
         "provider": {
             "simplefin": {
                 "name": "SimpleFIN Bridge",
@@ -281,11 +310,11 @@
             },
             "enable_banking": {
                 "name": "Enable Banking (bancos europeos)",
-                "needs": "Necesita una aplicación de Enable Banking para este Polaris. Finanzas aún no puede conectarlo; mientras tanto, importa extractos."
+                "needs": "Necesita una aplicación de Enable Banking: su ID y su clave privada."
             },
             "paypal": {
                 "name": "PayPal",
-                "needs": "Necesita una aplicación REST de PayPal. Finanzas aún no puede conectarlo; mientras tanto, descarga la actividad de PayPal en CSV."
+                "needs": "Necesita una app REST de PayPal: su client ID y su secreto."
             }
         },
         "badToken": "Eso no es un token de configuración de SimpleFIN. Copia el token entero desde SimpleFIN Bridge.",
@@ -294,7 +323,74 @@
         "reconnectNeeded": "El acceso al banco caducó o se revocó. Crea un token nuevo en SimpleFIN Bridge y vuelve a conectar.",
         "syncFailed": "El puente bancario no ha respondido. Vuelve a intentarlo en unos minutos.",
         "tooLarge": "El banco ha enviado más de lo que Finanzas lee de una vez. Vuelve a intentarlo; si sigue fallando, importa un extracto.",
-        "unavailable": "Este proveedor aún no se puede sincronizar."
+        "notSetUp": "Inactivo",
+        "setUpFirst": "Configúralo antes",
+        "paypalExists": "PayPal ya está conectado.",
+        "validUntil": "Acceso al banco hasta {when}",
+        "return": {
+            "connected": "Banco conectado",
+            "cancelled": "Se canceló el acceso al banco",
+            "expired": "Ese acceso al banco caducó. Empieza de nuevo.",
+            "noAccounts": "El banco no compartió cuentas. Empieza de nuevo y elige al menos una.",
+            "appMissing": "Configura Enable Banking antes.",
+            "appRejected": "Enable Banking rechazó la aplicación. Revisa su ID y su clave.",
+            "forbidden": "Tu rol no puede conectar bancos a estas cuentas.",
+            "failed": "No se pudo terminar de conectar el banco. Inténtalo de nuevo."
+        },
+        "app": {
+            "setUp": "Activar",
+            "change": "Cambiar",
+            "configured": "Configurado con {id}, {when}",
+            "setUpTitle": "Configurar {provider}",
+            "changeTitle": "Cambiar {provider}",
+            "save": "Guardar",
+            "saved": "{provider} configurado",
+            "removeTitle": "¿Quitar la configuración de {provider}?",
+            "removeBody": "Sus conexiones dejan de sincronizar hasta que se configure otra vez. Cuentas y movimientos se quedan.",
+            "enable_banking": {
+                "hint": "Crea una aplicación en el panel de Enable Banking, añade la dirección de abajo como URL de redirección y pega su ID y su clave privada. Finanzas los comprueba con Enable Banking y los guarda sellados."
+            },
+            "paypal": {
+                "hint": "Crea una app REST en el panel de desarrolladores de PayPal con la búsqueda de transacciones activada y pega su client ID y su secreto. Finanzas lee la cuenta a la que pertenece la app."
+            },
+            "redirectUrl": "URL de vuelta",
+            "redirectHint": "Añádela a la aplicación tal cual.",
+            "applicationId": "ID de aplicación",
+            "privateKey": "Clave privada",
+            "clientId": "Client ID",
+            "secret": "Secreto",
+            "environment": "Entorno",
+            "live": "Real",
+            "sandbox": "Pruebas",
+            "invalid": {
+                "applicationId": "Un ID de aplicación es como 1a2b3c4d-....",
+                "privateKey": "Pega el archivo de la clave entero, de BEGIN a END.",
+                "clientId": "Pega el client ID tal como lo muestra PayPal.",
+                "secret": "Pega el secreto tal como lo muestra PayPal."
+            }
+        },
+        "enableBanking": {
+            "title": "Conectar un banco europeo",
+            "renewTitle": "Volver a conectar el banco",
+            "go": "Ir al banco",
+            "hint": "Entras en tu banco y eliges las cuentas a compartir; luego vuelves aquí y llegan los movimientos.",
+            "country": "País",
+            "bank": "Banco",
+            "pickBank": "Elige tu banco",
+            "noBanks": "Enable Banking no llega a bancos de ese país."
+        },
+        "paypal": {
+            "title": "Conectar PayPal",
+            "hint": "Finanzas lee la cuenta de PayPal de la app: una cuenta por moneda, los últimos 90 días y después cada sincronización."
+        },
+        "appMissing": "Configura antes este proveedor en Conexiones bancarias.",
+        "appRejected": "El proveedor rechazó la aplicación. Revisa sus credenciales y configúrala de nuevo.",
+        "badKey": "Eso no es una clave privada RSA. Pega el archivo de la clave entero.",
+        "providerUnreachable": "El proveedor no respondió. Inténtalo en unos minutos.",
+        "bankUnknown": "Ese banco no está en la lista del proveedor. Elígelo de nuevo.",
+        "authExpired": "Ese acceso al banco caducó. Empieza de nuevo.",
+        "noAccounts": "El banco no compartió cuentas.",
+        "redirectRejected": "Enable Banking rechazó la URL de redirección. Añade a la aplicación la que se muestra en su configuración."
     },
     "cycles": {
         "daily": "al día",
@@ -791,7 +887,7 @@
     "history": {
         "title": "Historial",
         "empty": "Aún no hay cambios.",
-        "line": "{action, select, create {Añadido} delete {Quitado} other {Cambiado}} {entity, select, movement {movimiento} account {cuenta} category {categoría} subscription {suscripción} budget {presupuesto} group_budget {grupo} debt {deuda} goal {meta de ahorro} wish {deseo} venture {inversión} charge {cargo} exception {calendario} calendar {calendario} snapshot {saldo del banco} pending {pago pendiente} payment_group {grupo de pagos} provider {proveedor de plazos} installment {plan a plazos} method {medio de pago} recurring {movimiento recurrente} other {registro}}: {name}"
+        "line": "{action, select, create {Añadido} delete {Quitado} other {Cambiado}} {entity, select, movement {movimiento} account {cuenta} category {categoría} subscription {suscripción} budget {presupuesto} group_budget {grupo} debt {deuda} goal {meta de ahorro} wish {deseo} venture {inversión} charge {cargo} exception {calendario} calendar {calendario} snapshot {saldo del banco} pending {pago pendiente} payment_group {grupo de pagos} provider {proveedor de plazos} installment {plan a plazos} method {medio de pago} recurring {movimiento recurrente} rule {regla} bank_app {proveedor bancario} other {registro}}: {name}"
     },
     "balance": {
         "open": "Ver el saldo de {name} en el tiempo",
@@ -983,5 +1079,21 @@
             "other": "Otro"
         },
         "canceled": "Anulado"
+    },
+    "transfers": {
+        "pair": "Emparejar traspaso",
+        "unpair": "Separar",
+        "pairTitle": "Emparejar {name}",
+        "pairHint": "Elige la otra parte del traspaso: dinero en sentido contrario en otra de tus cuentas, en diez días.",
+        "otherLeg": "Otra parte",
+        "noCandidates": "Ningún movimiento de tus otras cuentas encaja en diez días. Importa antes el extracto de la otra cuenta.",
+        "unpairTitle": "¿Separar el traspaso?",
+        "unpairBody": "Los dos movimientos vuelven a contar como entrada y salida, y las importaciones no los volverán a emparejar solas.",
+        "alreadyPaired": "Uno ya forma parte de un traspaso. Sepáralo antes.",
+        "noAccount": "Los dos movimientos necesitan una cuenta.",
+        "sameAccount": "Un traspaso va entre dos cuentas distintas.",
+        "sameSide": "Uno tiene que ser una salida y el otro una entrada.",
+        "refunded": "Un movimiento devuelto no puede formar parte de un traspaso.",
+        "notPaired": "Ese movimiento no forma parte de un traspaso."
     }
 }

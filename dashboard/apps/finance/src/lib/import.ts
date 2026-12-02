@@ -25,7 +25,8 @@ import { cents, day, financeDb } from "./db";
 import type { FinanceActor } from "./access";
 import type { ImportInput } from "../model/schemas";
 import type { ImportResultView } from "../model/views";
-import { applyRules, type CategoryRuleLike } from "../model/rules";
+import { autoCategory, factsDirection } from "../model/rules";
+import { countRuleHits, loadAutofile } from "./categories";
 import { extractCounterparty, matchContact, parseName, type ContactLike } from "../model/contact-extract";
 import { lineSignature, newLines, parseStatement, type ParsedStatement, type StatementLine } from "../model/statements";
 
@@ -85,14 +86,11 @@ export async function storeLines(
             counts.set(key, (counts.get(key) ?? 0) + 1);
         }
         const fresh = newLines(lines, (line) => lineSignature(line, account.id), counts);
-        const [rules, contactRows] = await Promise.all([
-            tx.query<{ match_type: "merchant" | "concept"; match_value: string; category_id: string }>(
-                "SELECT match_type, match_value, category_id::text AS category_id FROM category_rule WHERE shelf_key = $1",
-                actor.shelf.key
-            ),
+        const [autofile, contactRows] = await Promise.all([
+            loadAutofile(tx, actor.shelf.key),
             tx.query<{ id: string; name: string; aliases: string[] }>("SELECT id::text AS id, name, aliases FROM contact WHERE shelf_key = $1 LIMIT 20000", actor.shelf.key)
         ]);
-        const ruleList: CategoryRuleLike[] = rules.map((rule) => ({ matchType: rule.match_type, matchValue: rule.match_value, categoryId: rule.category_id }));
+        const ruleHits: (string | null)[] = [];
         const contacts: ContactLike[] = contactRows.map((row) => ({ id: row.id, name: row.name, aliases: row.aliases ?? [] }));
 
         const [batch] = await tx.query<{ id: string }>(
@@ -130,8 +128,17 @@ export async function storeLines(
                     }
                 }
             }
-            const categoryId = applyRules(line.concept, party?.name ?? "", ruleList);
-            if (categoryId) categorized++;
+            // Filed by the shelf's rules, else by the built-in table of well-known merchants.
+            const filed = autoCategory(
+                { concept: line.concept, counterparty: party?.name ?? "", amountCents: line.amountCents, direction: factsDirection(line.type, line.transferDirection) },
+                autofile.rules,
+                autofile.builtin
+            );
+            const categoryId = filed?.categoryId ?? null;
+            if (filed) {
+                categorized++;
+                ruleHits.push(filed.ruleId);
+            }
             await tx.execute(
                 `INSERT INTO movement (shelf_key, account_id, type, transfer_direction, amount_cents, currency, date, concept, method, counterparty, dedupe_hash, category_id, contact_id, source, import_id, created_by, reference)
                  VALUES ($1, $2::uuid, $3, $4, $5, $6, $7::date, $8, $9, $10, $11, $12::uuid, $13::uuid, $17, $14::uuid, $15::uuid, $16)
@@ -155,6 +162,7 @@ export async function storeLines(
                 meta.source
             );
         }
+        await countRuleHits(tx, actor.shelf.key, ruleHits);
         const skipped = lines.length - fresh.length + parsed.skipped + parsed.failed;
         await tx.execute("UPDATE import_batch SET added = $2, skipped = $3 WHERE id = $1::uuid", batch!.id, fresh.length, skipped);
         const paired = fresh.length > 0 ? await reconcileShelf(tx, actor.shelf.key, days[0]!, days.at(-1)!) : { transfers: 0, transfersToReview: 0, refunds: 0 };

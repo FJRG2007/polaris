@@ -2,7 +2,8 @@
 
 /**
  * A movement's menu and what it opens: flag it to look at again (with why),
- * split it across categories, and the Polaris notes linked to it - write one
+ * split it across categories, pair it with its other leg as a transfer (or
+ * take a transfer apart), and the Polaris notes linked to it - write one
  * from here or link one that exists. The parts of a split must add up to the
  * movement before Save is offered; a split can be put back together.
  */
@@ -12,7 +13,7 @@ import * as act from "../actions/payments";
 import { parseCents } from "../model/money";
 import { splitAddsUp } from "../model/payments";
 import { hostUi } from "@polaris/app-host/client";
-import { listCategoriesAction } from "../actions/books";
+import { listCategoriesAction, pairCandidatesAction, pairTransferAction } from "../actions/books";
 import { useCallback, useEffect, useState } from "react";
 import { Field, FormDialog, RowsSkeleton } from "./parts";
 import { flagInput, noteCreateInput } from "../model/schemas";
@@ -21,11 +22,11 @@ import { unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
 import type { CategoryView, LinkedNoteView, MovementDetailView, MovementView } from "../model/views";
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, Select, Textarea, useToast } from "@polaris/ui";
 
-export type MovementExtra = { kind: "flag"; movement: MovementView } | { kind: "split"; movement: MovementView } | { kind: "notes"; movement: MovementView };
+export type MovementExtra = { kind: "flag"; movement: MovementView } | { kind: "split"; movement: MovementView } | { kind: "notes"; movement: MovementView } | { kind: "pair"; movement: MovementView };
 
 const NONE = "none";
 
-export function MovementMenu(props: { movement: MovementView; onExtra: (extra: MovementExtra) => void; onUnflag: () => void; onRemove: () => void }) {
+export function MovementMenu(props: { movement: MovementView; onExtra: (extra: MovementExtra) => void; onUnflag: () => void; onUnpair: () => void; onRemove: () => void }) {
     const t = useFinanceT();
     const { movement } = props;
     return (
@@ -44,6 +45,11 @@ export function MovementMenu(props: { movement: MovementView; onExtra: (extra: M
                 {movement.type !== "transfer" && !movement.refunded ? (
                     <DropdownMenuItem onSelect={() => props.onExtra({ kind: "split", movement })}>{movement.splitParts > 0 || movement.splitOf ? t("split.view") : t("split.open")}</DropdownMenuItem>
                 ) : null}
+                {movement.transferGroup ? (
+                    <DropdownMenuItem onSelect={props.onUnpair}>{t("transfers.unpair")}</DropdownMenuItem>
+                ) : movement.accountId && !movement.refunded && !movement.splitOf ? (
+                    <DropdownMenuItem onSelect={() => props.onExtra({ kind: "pair", movement })}>{t("transfers.pair")}</DropdownMenuItem>
+                ) : null}
                 <DropdownMenuItem onSelect={() => props.onExtra({ kind: "notes", movement })}>{t("notes.open")}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={props.onRemove} className="text-destructive" aria-label={t("movements.removeNamed", { name: movement.concept })}>
                     {t("actions.remove")}
@@ -56,7 +62,63 @@ export function MovementMenu(props: { movement: MovementView; onExtra: (extra: M
 export function MovementExtraDialog({ extra, onClose, onChanged }: { extra: MovementExtra; onClose: () => void; onChanged: (patch: Partial<MovementView> | null) => void }) {
     if (extra.kind === "flag") return <FlagDialog movement={extra.movement} onClose={onClose} onChanged={onChanged} />;
     if (extra.kind === "split") return <SplitDialog movement={extra.movement} onClose={onClose} onChanged={() => onChanged(null)} />;
+    if (extra.kind === "pair") return <PairDialog movement={extra.movement} onClose={onClose} onChanged={() => onChanged(null)} />;
     return <NotesDialog movement={extra.movement} onClose={onClose} />;
+}
+
+/**
+ * Pairs a movement with its other leg by hand: the movements on the shelf's
+ * other accounts going the other way within ten days, the same amount first.
+ * Picking one and saving makes both one transfer.
+ */
+function PairDialog({ movement, onClose, onChanged }: { movement: MovementView; onClose: () => void; onChanged: () => void }) {
+    const t = useFinanceT();
+    const money = useMoney();
+    const format = hostUi.displayFormat.useDisplayFormat();
+    const read = useCallback(async () => (await unwrap(() => pairCandidatesAction({ movementId: movement.id }), t("errors.readFailed"))).candidates, [movement.id, t]);
+    const candidates = useFinanceRead<MovementView[]>(`pair:${movement.id}`, read);
+    const [chosen, setChosen] = useState<string | null>(null);
+    return (
+        <FormDialog
+            title={t("transfers.pairTitle", { name: movement.concept })}
+            ready={chosen !== null}
+            onClose={onClose}
+            submitLabel={t("transfers.pair")}
+            submit={async () => {
+                if (!chosen) return;
+                await unwrap(() => pairTransferAction({ firstId: movement.id, secondId: chosen }), t("errors.saveFailed"));
+                onChanged();
+            }}
+        >
+            <p className="text-sm text-muted-foreground">{t("transfers.pairHint")}</p>
+            {candidates.data === null ? (
+                candidates.error ? <p className="text-sm text-destructive">{candidates.error}</p> : <RowsSkeleton rows={3} />
+            ) : candidates.data.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("transfers.noCandidates")}</p>
+            ) : (
+                <ul className="flex max-h-80 flex-col divide-y overflow-y-auto rounded-lg border text-sm" role="radiogroup" aria-label={t("transfers.otherLeg")}>
+                    {candidates.data.map((one) => (
+                        <li key={one.id}>
+                            <button
+                                type="button"
+                                role="radio"
+                                aria-checked={chosen === one.id}
+                                onClick={() => setChosen(one.id)}
+                                className={`flex w-full min-w-0 items-center gap-2 px-3 py-2 text-start hover:bg-muted ${chosen === one.id ? "bg-muted font-medium" : ""}`}
+                            >
+                                <span className="w-20 shrink-0 text-xs tabular-nums text-muted-foreground">{format.date(`${one.date}T12:00:00Z`)}</span>
+                                <span className="flex min-w-0 flex-1 flex-col">
+                                    <span className="truncate" title={one.concept}>{one.concept}</span>
+                                    <span className="truncate text-xs text-muted-foreground" title={one.accountName}>{one.accountName}</span>
+                                </span>
+                                <span className="shrink-0 tabular-nums">{money(one.amountCents, one.currency)}</span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </FormDialog>
+    );
 }
 
 function FlagDialog({ movement, onClose, onChanged }: { movement: MovementView; onClose: () => void; onChanged: (patch: Partial<MovementView> | null) => void }) {

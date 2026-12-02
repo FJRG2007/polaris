@@ -5,10 +5,13 @@
  *
  * - SimpleFIN Bridge: the person pastes a setup token from their bridge; it is
  *   claimed once for an access address, sealed and kept. Works end to end.
- * - Enable Banking and PayPal: the source app reached them with an operator
- *   application (an Enable Banking app id and private key, a PayPal REST app);
- *   Finance lists them as not available yet rather than taking a credential it
- *   cannot use.
+ * - Enable Banking (European banks) and PayPal: reached through an
+ *   application the shelf sets up once - an Enable Banking application id and
+ *   its private key, a PayPal REST app's client id and secret - pasted on the
+ *   Bank connections screen and sealed. Until then the provider is shown
+ *   switched off, with what it needs. Enable Banking then sends the person to
+ *   their bank and back (`ENABLE_BANKING_CALLBACK_PATH`); PayPal reads the
+ *   account the app belongs to.
  *
  * Pure and client-safe.
  */
@@ -19,8 +22,6 @@ import { decimalCents } from "./statement-formats";
 export const BANK_PROVIDERS = ["simplefin", "enable_banking", "paypal"] as const;
 export type BankProvider = (typeof BANK_PROVIDERS)[number];
 
-/** Whether Finance can connect a provider today. */
-export const PROVIDER_AVAILABLE: Record<BankProvider, boolean> = { simplefin: true, enable_banking: false, paypal: false };
 
 /**
  * A SimpleFIN setup token is the claim address in base64. Only an https
@@ -124,4 +125,222 @@ export function parseSimpleFinAccounts(body: unknown): { accounts: RemoteAccount
         accounts.push({ id, name: text(raw.name) || id, institution: text(raw.org?.name), currency, balanceCents: decimalCents(text(raw.balance)), lines });
     }
     return { accounts, errors };
+}
+/** Providers reached through an application the shelf sets up first (its credentials pasted once, sealed). */
+export const PROVIDERS_WITH_APP = ["enable_banking", "paypal"] as const;
+export type ProviderWithApp = (typeof PROVIDERS_WITH_APP)[number];
+
+export function needsApp(provider: BankProvider): provider is ProviderWithApp {
+    return (PROVIDERS_WITH_APP as readonly string[]).includes(provider);
+}
+
+/** Where Enable Banking sends the person back after their bank, under the Polaris address. */
+export const ENABLE_BANKING_CALLBACK_PATH = "/api/finance/banking/callback";
+export const ENABLE_BANKING_API = "https://api.enablebanking.com";
+
+/** The countries Enable Banking reaches banks in (the EEA and the UK), for the bank picker. */
+export const ENABLE_BANKING_COUNTRIES = [
+    "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GB", "GR", "HR", "HU", "IE", "IS", "IT", "LI", "LT", "LU", "LV", "MT", "NL", "NO", "PL", "PT", "RO", "SE", "SI", "SK"
+] as const;
+
+/** The longest consent Finance asks a bank for; a bank may allow less. */
+export const MAX_CONSENT_DAYS = 180;
+
+/** A PEM private key as pasted: one RSA or PKCS#8 block, nothing else. The server reads it with the real parser. */
+export function looksLikePrivateKey(pem: string): boolean {
+    const label = "(RSA )?PRIVATE KEY";
+    return new RegExp(`^-{5}BEGIN ${label}-{5}\\s+[A-Za-z0-9+/=\\s]+-{5}END ${label}-{5}$`).test(pem.trim());
+}
+
+export interface EnableBankingAccount {
+    /** What the API is called with; it changes with every new sign-in. */
+    readonly uid: string;
+    /** What stays the same across sign-ins, so a renewed connection feeds the same Finance account. */
+    readonly remoteId: string;
+    readonly name: string;
+    readonly currency: string;
+}
+
+const isoCurrency = (value: unknown) => {
+    const code = text(value).toUpperCase();
+    return /^[A-Z]{3}$/.test(code) ? code : "";
+};
+
+/** The answer to `POST /sessions`: the session and the accounts the person shared. */
+export function parseEnableBankingSession(body: unknown): { sessionId: string; accounts: EnableBankingAccount[] } | null {
+    const root = (body ?? {}) as { session_id?: unknown; accounts?: unknown };
+    const sessionId = text(root.session_id);
+    if (!sessionId) return null;
+    const accounts: EnableBankingAccount[] = [];
+    for (const raw of Array.isArray(root.accounts) ? (root.accounts as Record<string, unknown>[]) : []) {
+        const uid = text(raw.uid);
+        if (!uid) continue;
+        const iban = text((raw.account_id as { iban?: unknown } | undefined)?.iban);
+        const hash = text(raw.identification_hash);
+        const name = text(raw.name) || text(raw.product) || (iban ? `${iban.slice(0, 4)} ...${iban.slice(-4)}` : uid.slice(0, 8));
+        accounts.push({ uid, remoteId: hash || iban || uid, name: name.slice(0, 120), currency: isoCurrency(raw.currency) });
+    }
+    return { sessionId, accounts };
+}
+
+interface EnableBankingTransaction {
+    entry_reference?: unknown;
+    transaction_id?: unknown;
+    transaction_amount?: { amount?: unknown; currency?: unknown };
+    credit_debit_indicator?: unknown;
+    status?: unknown;
+    booking_date?: unknown;
+    value_date?: unknown;
+    transaction_date?: unknown;
+    remittance_information?: unknown;
+    creditor?: { name?: unknown };
+    debtor?: { name?: unknown };
+}
+
+/** One page of `GET /accounts/{uid}/transactions` as statement lines; pending ones wait until they are booked. */
+export function parseEnableBankingTransactions(body: unknown): { lines: StatementLine[]; continuationKey: string | null } {
+    const root = (body ?? {}) as { transactions?: unknown; continuation_key?: unknown };
+    const lines: StatementLine[] = [];
+    for (const item of Array.isArray(root.transactions) ? (root.transactions as EnableBankingTransaction[]) : []) {
+        const status = text(item.status).toUpperCase();
+        if (status === "PDNG" || status === "PENDING") continue;
+        const amount = decimalCents(text(item.transaction_amount?.amount));
+        const date = [item.booking_date, item.value_date, item.transaction_date].map(text).find((value) => /^\d{4}-\d{2}-\d{2}/.test(value))?.slice(0, 10);
+        if (amount === null || !date) continue;
+        const indicator = text(item.credit_debit_indicator).toUpperCase();
+        // A debit is money out; a negative amount with no indicator is too.
+        const out = indicator ? indicator === "DBIT" : amount < 0;
+        const party = text(out ? item.creditor?.name : item.debtor?.name);
+        const remittance = Array.isArray(item.remittance_information) ? item.remittance_information.map(text).filter(Boolean).join(" ") : text(item.remittance_information);
+        const concept = [party, remittance].filter((part, index, all) => part && all.indexOf(part) === index).join(" - ");
+        lines.push({
+            type: out ? "expense" : "income",
+            transferDirection: null,
+            amountCents: Math.abs(amount),
+            currency: isoCurrency(item.transaction_amount?.currency),
+            date,
+            concept: (concept || "Movement").slice(0, 500),
+            method: "",
+            balanceCents: null,
+            reference: (text(item.entry_reference) || text(item.transaction_id)).slice(0, 200)
+        });
+    }
+    const continuationKey = text(root.continuation_key);
+    return { lines, continuationKey: continuationKey || null };
+}
+
+/** The balance to compare the books with: booked at the close of the day first, then the expected or available one. */
+export function pickEnableBankingBalance(body: unknown): number | null {
+    const balances = Array.isArray((body as { balances?: unknown } | null)?.balances) ? ((body as { balances: Record<string, unknown>[] }).balances) : [];
+    for (const type of ["CLBD", "ITBD", "XPCD", "ITAV", "CLAV", "OPBD"]) {
+        const found = balances.find((one) => text(one.balance_type).toUpperCase() === type);
+        const cents = found ? decimalCents(text((found.balance_amount as { amount?: unknown } | undefined)?.amount)) : null;
+        if (cents !== null) return cents;
+    }
+    return null;
+}
+
+/** A bank Enable Banking reaches, as the picker lists it. */
+export interface BankChoice {
+    readonly name: string;
+    readonly country: string;
+    /** The longest consent the bank gives, in days. */
+    readonly maxConsentDays: number;
+}
+
+/** `GET /aspsps` as the banks of one country, by name. */
+export function parseAspsps(body: unknown, country: string): BankChoice[] {
+    const list = Array.isArray((body as { aspsps?: unknown } | null)?.aspsps) ? ((body as { aspsps: Record<string, unknown>[] }).aspsps) : [];
+    const seen = new Set<string>();
+    const banks: BankChoice[] = [];
+    for (const raw of list) {
+        const name = text(raw.name);
+        if (!name || text(raw.country).toUpperCase() !== country || seen.has(name)) continue;
+        seen.add(name);
+        const seconds = Number(raw.maximum_consent_validity);
+        const days = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds / 86_400) : MAX_CONSENT_DAYS;
+        banks.push({ name, country, maxConsentDays: Math.max(1, Math.min(MAX_CONSENT_DAYS, days)) });
+    }
+    return banks.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export const PAYPAL_API = { live: "https://api-m.paypal.com", sandbox: "https://api-m.sandbox.paypal.com" } as const;
+
+/** PayPal answers at most 31 days per search; the days to read, newest window last. */
+export function paypalWindows(now: Date, days: number): { start: string; end: string }[] {
+    const windows: { start: string; end: string }[] = [];
+    const end = Math.floor(now.getTime() / 1000) * 1000;
+    for (let from = end - days * 86_400_000; from < end; from += 30 * 86_400_000) {
+        const to = Math.min(end, from + 30 * 86_400_000);
+        windows.push({ start: new Date(from).toISOString().replace(/\.\d{3}Z$/, "Z"), end: new Date(to).toISOString().replace(/\.\d{3}Z$/, "Z") });
+    }
+    return windows;
+}
+
+interface PayPalDetail {
+    transaction_info?: {
+        transaction_id?: unknown;
+        transaction_initiation_date?: unknown;
+        transaction_amount?: { currency_code?: unknown; value?: unknown };
+        fee_amount?: { currency_code?: unknown; value?: unknown };
+        transaction_status?: unknown;
+        transaction_subject?: unknown;
+        transaction_note?: unknown;
+    };
+    payer_info?: { email_address?: unknown; payer_name?: { alternate_full_name?: unknown; full_name?: unknown } };
+}
+
+/**
+ * One page of `GET /v1/reporting/transactions` as lines per currency. Only
+ * completed movements count (S, and V for a payment later reversed - the
+ * reversal is a movement of its own); the fee is a line of its own, so the
+ * balance adds up.
+ */
+export function parsePayPalTransactions(body: unknown): { lines: StatementLine[]; totalPages: number } {
+    const root = (body ?? {}) as { transaction_details?: unknown; total_pages?: unknown };
+    const lines: StatementLine[] = [];
+    for (const detail of Array.isArray(root.transaction_details) ? (root.transaction_details as PayPalDetail[]) : []) {
+        const info = detail.transaction_info ?? {};
+        const status = text(info.transaction_status).toUpperCase();
+        if (status !== "S" && status !== "V") continue;
+        const amount = decimalCents(text(info.transaction_amount?.value));
+        const currency = isoCurrency(info.transaction_amount?.currency_code);
+        const date = text(info.transaction_initiation_date).slice(0, 10);
+        if (amount === null || amount === 0 || !currency || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+        const party = text(detail.payer_info?.payer_name?.alternate_full_name) || text(detail.payer_info?.payer_name?.full_name);
+        const subject = text(info.transaction_subject) || text(info.transaction_note);
+        const concept = [party, subject].filter((part, index, all) => part && all.indexOf(part) === index).join(" - ") || "PayPal";
+        const id = text(info.transaction_id).slice(0, 180);
+        const base = { transferDirection: null, currency, date, method: "paypal" as const, balanceCents: null };
+        lines.push({ ...base, type: amount < 0 ? "expense" : "income", amountCents: Math.abs(amount), concept: concept.slice(0, 500), reference: id });
+        const fee = decimalCents(text(info.fee_amount?.value));
+        if (fee) lines.push({ ...base, type: fee < 0 ? "expense" : "income", amountCents: Math.abs(fee), concept: `PayPal fee - ${concept}`.slice(0, 500), reference: id ? `${id}:fee` : "" });
+    }
+    const pages = Number(root.total_pages);
+    return { lines, totalPages: Number.isFinite(pages) && pages > 0 ? Math.floor(pages) : 1 };
+}
+
+/** `GET /v1/reporting/balances` as the balance in each currency. */
+export function parsePayPalBalances(body: unknown): Map<string, number> {
+    const list = Array.isArray((body as { balances?: unknown } | null)?.balances) ? ((body as { balances: Record<string, unknown>[] }).balances) : [];
+    const balances = new Map<string, number>();
+    for (const raw of list) {
+        const currency = isoCurrency(raw.currency);
+        const cents = decimalCents(text((raw.total_balance as { value?: unknown } | undefined)?.value));
+        if (currency && cents !== null) balances.set(currency, cents);
+    }
+    return balances;
+}
+
+/** PayPal's lines and balances as one Finance account per currency. */
+export function paypalAccounts(lines: readonly StatementLine[], balances: ReadonlyMap<string, number>): RemoteAccount[] {
+    const currencies = new Set([...lines.map((line) => line.currency), ...balances.keys()]);
+    return [...currencies].sort().map((currency) => ({
+        id: currency,
+        name: `PayPal ${currency}`,
+        institution: "PayPal",
+        currency,
+        balanceCents: balances.get(currency) ?? null,
+        lines: lines.filter((line) => line.currency === currency)
+    }));
 }

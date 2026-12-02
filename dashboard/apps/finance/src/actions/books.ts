@@ -16,6 +16,8 @@ import type * as views from "../model/views";
 import * as movements from "../lib/movements";
 import * as plan from "../lib/plan";
 import * as banking from "../lib/banking";
+import * as bankApps from "../lib/bank-providers";
+import * as transfers from "../lib/transfers";
 import * as subscriptions from "../lib/subscriptions";
 import * as prices from "../lib/prices";
 import * as venues from "../lib/venues";
@@ -87,10 +89,33 @@ export async function removeCategoryAction(raw: unknown): Promise<Outcome<object
     return outcome("finance.manage", async (actor) => (await categories.removeCategory(actor, input.data.id), {}));
 }
 
-export async function saveRuleAction(raw: unknown): Promise<Outcome<object>> {
+export async function saveRuleAction(raw: unknown): Promise<Outcome<{ id: string; refiled: number }>> {
     const input = schema.ruleInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("finance.manage", async (actor) => (await categories.saveRule(actor, input.data), {}));
+    return outcome("finance.manage", async (actor) => categories.saveRule(actor, input.data));
+}
+
+/** Files every movement not filed by hand again, under the rules as they are now. */
+export async function refileAction(): Promise<Outcome<{ refiled: number }>> {
+    return outcome("finance.manage", async (actor) => ({ refiled: await categories.refileAuto(actor) }));
+}
+
+export async function pairCandidatesAction(raw: unknown): Promise<Outcome<{ candidates: views.MovementView[] }>> {
+    const input = schema.pairCandidatesInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => ({ candidates: await transfers.pairCandidates(actor, input.data.movementId) }));
+}
+
+export async function pairTransferAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.pairInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await transfers.pairByHand(actor, input.data.firstId, input.data.secondId), {}));
+}
+
+export async function unpairTransferAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.pairCandidatesInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await transfers.unpairByHand(actor, input.data.movementId), {}));
 }
 
 export async function removeRuleAction(raw: unknown): Promise<Outcome<object>> {
@@ -184,10 +209,51 @@ export async function exportMovementsAction(raw: unknown): Promise<Outcome<{ csv
     });
 }
 
-export async function listConnectionsAction(): Promise<Outcome<{ connections: views.BankConnectionView[] }>> {
+export async function listConnectionsAction(): Promise<Outcome<{ connections: views.BankConnectionView[]; apps: views.BankProviderAppView[]; redirectUrl: string }>> {
     return outcome("finance.manage", async (actor) => {
-        const [connections, t] = await Promise.all([banking.listConnections(actor), financeT()]);
-        return { connections: connections.map((one) => ({ ...one, lastError: one.lastError ? t(one.lastError as FinanceKey) : "" })) };
+        const [connections, apps, redirectUrl, t] = await Promise.all([banking.listConnections(actor), bankApps.readProviderApps(actor), bankApps.enableBankingRedirectUrl(), financeT()]);
+        return { connections: connections.map((one) => ({ ...one, lastError: one.lastError ? t(one.lastError as FinanceKey) : "" })), apps, redirectUrl };
+    });
+}
+
+/** Checks a provider application's credentials with the provider and keeps them sealed. */
+export async function saveProviderAppAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.providerAppInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => {
+        if (input.data.provider === "enable_banking") await bankApps.saveEnableBankingApp(actor, input.data);
+        else await bankApps.savePayPalApp(actor, input.data);
+        return {};
+    });
+}
+
+export async function removeProviderAppAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.providerOnlyInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await bankApps.removeProviderApp(actor, input.data.provider), {}));
+}
+
+export async function listBanksAction(raw: unknown): Promise<Outcome<{ banks: views.BankChoiceView[] }>> {
+    const input = schema.bankListInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => ({ banks: await bankApps.listBanks(actor, input.data.country) }));
+}
+
+/** Starts a sign-in at the person's bank; the screen sends them to the address it answers. */
+export async function startEnableBankingAction(raw: unknown): Promise<Outcome<{ url: string }>> {
+    const input = schema.enableBankingStartInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => ({ url: await bankApps.startEnableBanking(actor, input.data) }));
+}
+
+export async function connectPayPalAction(raw: unknown): Promise<Outcome<{ id: string; added: number }>> {
+    const input = schema.paypalConnectInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => {
+        const id = await bankApps.connectPayPal(actor, input.data.label);
+        // The first sync runs now; a failure there leaves the connection to retry from its row.
+        const synced = await banking.syncConnection(actor, id).catch(() => ({ added: 0 }));
+        return { id, added: synced.added };
     });
 }
 

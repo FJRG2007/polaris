@@ -127,3 +127,50 @@ export function pairRefunds(refunds: readonly PairingLeg[], purchases: readonly 
     }
     return pairs;
 }
+
+/** A movement as pairing by hand reads it. */
+export interface ManualLeg extends PairingLeg {
+    readonly transferDirection: "in" | "out" | null;
+    readonly transferGroup: string | null;
+    readonly refunded: boolean;
+}
+
+/** How far apart two legs paired by hand may be dated. */
+export const MANUAL_PAIR_WINDOW_DAYS = 10;
+
+/** Which way a leg moved its account's money. */
+export function legSide(leg: Pick<ManualLeg, "type" | "transferDirection">): "in" | "out" | null {
+    if (leg.type === "income") return "in";
+    if (leg.type === "expense") return "out";
+    return leg.transferDirection;
+}
+
+export type PairRefusal = "transfers.alreadyPaired" | "transfers.noAccount" | "transfers.sameAccount" | "transfers.sameSide" | "transfers.refunded";
+
+/**
+ * Why two movements cannot be paired by hand as one transfer, or null when
+ * they can: money leaving one of the shelf's accounts and arriving in another.
+ * The amounts and currencies may differ (a fee, an exchange), since each leg
+ * keeps moving its own account's balance.
+ */
+export function manualPairRefusal(first: ManualLeg, second: ManualLeg): PairRefusal | null {
+    if (first.transferGroup || second.transferGroup) return "transfers.alreadyPaired";
+    if (first.refunded || second.refunded) return "transfers.refunded";
+    if (!first.accountId || !second.accountId) return "transfers.noAccount";
+    if (first.accountId === second.accountId) return "transfers.sameAccount";
+    const sides = [legSide(first), legSide(second)];
+    if (!sides.includes("in") || !sides.includes("out")) return "transfers.sameSide";
+    return null;
+}
+
+/** The likeliest other legs first: same currency and amount, then the closest amount, then the closest day. */
+export function rankPairCandidates<T extends ManualLeg>(target: ManualLeg, candidates: readonly T[]): T[] {
+    const score = (leg: T) => [leg.currency === target.currency ? 0 : 1, Math.abs(leg.amountCents - target.amountCents), daysApart(leg.date, target.date)] as const;
+    return candidates
+        .filter((leg) => leg.id !== target.id && manualPairRefusal(target, leg) === null && daysApart(leg.date, target.date) <= MANUAL_PAIR_WINDOW_DAYS)
+        .sort((a, b) => {
+            const left = score(a);
+            const right = score(b);
+            return left[0] - right[0] || left[1] - right[1] || left[2] - right[2] || a.id.localeCompare(b.id);
+        });
+}

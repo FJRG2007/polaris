@@ -30,6 +30,7 @@ interface LegRow {
     date: unknown;
     concept: string;
     refunded: boolean;
+    pair_dismissed: boolean;
 }
 
 const shift = (isoDay: string, days: number) => new Date(Date.parse(`${isoDay}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
@@ -37,7 +38,7 @@ const shift = (isoDay: string, days: number) => new Date(Date.parse(`${isoDay}T0
 /** Reconcile the shelf's movements between `from` and `to` (the imported days). */
 export async function reconcileShelf(db: Queries, shelfKey: string, from: string, to: string): Promise<ReconcileResult> {
     const rows = await db.query<LegRow>(
-        `SELECT id::text AS id, account_id::text AS account_id, type, amount_cents, currency, date, concept, refunded
+        `SELECT id::text AS id, account_id::text AS account_id, type, amount_cents, currency, date, concept, refunded, pair_dismissed
            FROM movement
           WHERE shelf_key = $1 AND transfer_group IS NULL AND refund_of IS NULL AND type IN ('income', 'expense')
             AND date BETWEEN $2::date AND $3::date
@@ -47,6 +48,8 @@ export async function reconcileShelf(db: Queries, shelfKey: string, from: string
         shift(from, -REFUND_WINDOW_DAYS),
         shift(to, TRANSFER_WINDOW_DAYS)
     );
+    // A transfer somebody took apart by hand is not paired again on its own.
+    const dismissed = new Set(rows.filter((row) => row.pair_dismissed).map((row) => row.id));
     const legs: RefundCandidate[] = rows.map((row) => ({
         id: row.id,
         accountId: row.account_id,
@@ -59,7 +62,7 @@ export async function reconcileShelf(db: Queries, shelfKey: string, from: string
     }));
 
     const nearby = legs.filter((leg) => leg.date >= shift(from, -TRANSFER_WINDOW_DAYS));
-    const transfers = pairTransfers(nearby.filter((leg) => !leg.refunded));
+    const transfers = pairTransfers(nearby.filter((leg) => !leg.refunded && !dismissed.has(leg.id)));
     const paired = new Set<string>();
     for (const pair of transfers.linked) {
         const group = randomUUID();
