@@ -60,7 +60,7 @@ export function readPromotion(row: Omit<Promotion, "slots"> & { slots: unknown }
 
 export const PROMOTION_SELECT = {
     id: true, name: true, kind: true, value: true, buy: true, pay: true, productIds: true, categoryIds: true, slots: true, days: true,
-    fromMinute: true, toMinute: true, startsOn: true, endsOn: true, channels: true, code: true, manual: true, active: true, position: true
+    fromMinute: true, toMinute: true, startsOn: true, endsOn: true, channels: true, code: true, manual: true, active: true, position: true, areaIds: true
 } as const;
 
 /**
@@ -72,7 +72,7 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
     const order = await tx.hospitalityOrder.findUnique({
         where: { id: orderId },
         select: {
-            venueId: true, tableId: true, promoCode: true, promoIds: true, status: true, channel: true,
+            venueId: true, tableId: true, areaId: true, promoCode: true, promoIds: true, status: true, channel: true,
             payments: { select: { id: true }, take: 1 },
             lines: { select: { id: true, productId: true, unitPrice: true, quantity: true, modifiers: true, discount: true, status: true, createdAt: true, promoOff: true, promoName: true, setOf: true } }
         }
@@ -103,7 +103,8 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
         zone: venueZone(venue ?? {}),
         code: order.promoCode,
         manualIds: order.promoIds,
-        stacking: venue?.promoStacking
+        stacking: venue?.promoStacking,
+        areaId: order.areaId
     });
     for (const line of order.lines) {
         const next = result.lines.get(line.id) ?? { off: 0, name: "" };

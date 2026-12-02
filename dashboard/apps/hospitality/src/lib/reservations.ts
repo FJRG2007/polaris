@@ -30,13 +30,14 @@ const VIEW = {
     note: true,
     at: true,
     tableId: true,
+    roomId: true,
     quotedMinutes: true,
     createdAt: true,
     seatedAt: true,
     orderId: true
 } as const;
 
-type Row = { id: string; kind: string; status: string; name: string; phone: string; partySize: number; note: string; at: Date | null; tableId: string | null; quotedMinutes: number | null; createdAt: Date; seatedAt: Date | null; orderId: string | null };
+type Row = { id: string; kind: string; status: string; name: string; phone: string; partySize: number; note: string; at: Date | null; tableId: string | null; roomId?: string | null; quotedMinutes: number | null; createdAt: Date; seatedAt: Date | null; orderId: string | null };
 
 function viewOf(r: Row): rules.ReservationView {
     return {
@@ -49,6 +50,7 @@ function viewOf(r: Row): rules.ReservationView {
         note: r.note,
         at: r.at?.toISOString() ?? null,
         tableId: r.tableId,
+        roomId: r.roomId ?? null,
         quotedMinutes: r.quotedMinutes,
         createdAt: r.createdAt.toISOString(),
         seatedAt: r.seatedAt?.toISOString() ?? null,
@@ -81,19 +83,21 @@ export interface SeatingTable {
 }
 
 /** What the seat picker needs: every table of the venue, and the ones with an open check. */
-export async function readSeating(venueId: string): Promise<{ tables: SeatingTable[]; busy: string[] }> {
+export async function readSeating(venueId: string): Promise<{ tables: SeatingTable[]; busy: string[]; rooms: Array<{ id: string; name: string }> }> {
     const [rooms, open] = await Promise.all([
         prisma.hospitalityRoom.findMany({
             where: { venueId },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-            select: { name: true, tables: { orderBy: { createdAt: "asc" }, select: { id: true, name: true, seats: true } } },
+            select: { id: true, name: true, tables: { orderBy: { createdAt: "asc" }, select: { id: true, name: true, seats: true } } },
             take: 50
         }),
         prisma.hospitalityOrder.findMany({ where: { venueId, status: { in: LIVE }, tableId: { not: null } }, select: { tableId: true }, take: 500 })
     ]);
     return {
         tables: rooms.flatMap((room) => room.tables.map((t) => ({ id: t.id, name: t.name, seats: t.seats, room: room.name }))),
-        busy: open.flatMap((o) => (o.tableId ? [o.tableId] : []))
+        busy: open.flatMap((o) => (o.tableId ? [o.tableId] : [])),
+        // A whole room can be booked (a private event).
+        rooms: rooms.map((room) => ({ id: room.id, name: room.name }))
     };
 }
 
@@ -111,6 +115,7 @@ async function tableOfVenue(tableId: string | null, venueId: string): Promise<vo
 export async function saveReservation(input: rules.ReservationInput, actor: Actor): Promise<void> {
     ownVenue(actor, input.venueId);
     await tableOfVenue(input.tableId, input.venueId);
+    if (input.roomId && !(await prisma.hospitalityRoom.findFirst({ where: { id: input.roomId, venueId: input.venueId }, select: { id: true } }))) throw new HospitalityRefusal("floor.roomGone");
     const fields = {
         name: input.name,
         phone: input.phone,
@@ -118,6 +123,7 @@ export async function saveReservation(input: rules.ReservationInput, actor: Acto
         note: input.note,
         at: input.kind === "booking" && input.at ? new Date(input.at) : null,
         tableId: input.tableId,
+        roomId: input.kind === "booking" ? input.roomId : null,
         quotedMinutes: input.kind === "waitlist" ? input.quotedMinutes : null
     };
     const changed = await prisma.$transaction(async (tx) => {
@@ -126,7 +132,7 @@ export async function saveReservation(input: rules.ReservationInput, actor: Acto
             skipDuplicates: true
         });
         if (made.count > 0) {
-            await audit(tx, actor, { venueId: input.venueId, subjectId: input.id, kind: "reservation.add", payload: { kind: input.kind, partySize: input.partySize, at: fields.at?.toISOString() ?? null, tableId: input.tableId } });
+            await audit(tx, actor, { venueId: input.venueId, subjectId: input.id, kind: "reservation.add", payload: { kind: input.kind, partySize: input.partySize, at: fields.at?.toISOString() ?? null, tableId: input.tableId, roomId: fields.roomId } });
             return true;
         }
         const stored = await tx.hospitalityReservation.findUnique({ where: { id: input.id }, select: { ...VIEW, venueId: true } });
@@ -139,11 +145,12 @@ export async function saveReservation(input: rules.ReservationInput, actor: Acto
             stored.note === fields.note &&
             (stored.at?.getTime() ?? null) === (fields.at?.getTime() ?? null) &&
             stored.tableId === fields.tableId &&
+            (stored.roomId ?? null) === fields.roomId &&
             stored.quotedMinutes === fields.quotedMinutes;
         if (same) return false;
         const done = await tx.hospitalityReservation.updateMany({ where: { id: input.id, status: { in: ["booked", "waiting"] } }, data: fields });
         if (done.count === 0) throw new HospitalityRefusal("reservations.closed");
-        await audit(tx, actor, { venueId: input.venueId, subjectId: input.id, kind: "reservation.edit", payload: { partySize: fields.partySize, at: fields.at?.toISOString() ?? null, tableId: fields.tableId } });
+        await audit(tx, actor, { venueId: input.venueId, subjectId: input.id, kind: "reservation.edit", payload: { partySize: fields.partySize, at: fields.at?.toISOString() ?? null, tableId: fields.tableId, roomId: fields.roomId } });
         return true;
     });
     if (changed) publishHospitalityChange({ venueId: input.venueId, actorId: actor.id, topic: "floor" });

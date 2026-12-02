@@ -21,6 +21,7 @@
  * Server-only.
  */
 
+import { businessMonthDay, roomOpen } from "../model/venue-scenarios";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
@@ -140,24 +141,27 @@ interface Place {
     readonly table: { id: string; name: string } | null;
     readonly area: AreaPricing | null;
     readonly channel: Channel;
+    /** The table's room is closed or out of season now: its menu opens, ordering from it does not. */
+    readonly roomClosed?: boolean;
 }
 
-const VENUE_SELECT = { id: true, name: true, currency: true, country: true, timeZone: true, menuSlug: true, menuEnabled: true, selfOrderEnabled: true, selfOrderApproval: true } as const;
+const VENUE_SELECT = { id: true, name: true, currency: true, country: true, timeZone: true, menuSlug: true, menuEnabled: true, selfOrderEnabled: true, selfOrderApproval: true, dayEndsAt: true } as const;
 
 /** The table and venue of a token, or null for a link that opens nothing (unknown, changed, or the menu off). */
 async function placeOf(token: string): Promise<Place | null> {
     if (!TABLE_TOKEN.test(token)) return null;
-    const table = await prisma.hospitalityTable.findUnique({ where: { orderToken: token }, select: { id: true, name: true, room: { select: { venueId: true } } } });
+    const table = await prisma.hospitalityTable.findUnique({ where: { orderToken: token }, select: { id: true, name: true, room: { select: { venueId: true, closed: true, seasonFrom: true, seasonTo: true } } } });
     if (!table) return null;
     const venue = await prisma.hospitalityVenue.findUnique({ where: { id: table.room.venueId }, select: VENUE_SELECT });
     if (!venue?.menuEnabled || !venue.menuSlug) return null;
-    return { venue, table: { id: table.id, name: table.name }, area: await areaOfTable(prisma, table.id), channel: "dineIn" };
+    const day = businessMonthDay(Date.now(), venueZone(venue), venue.dayEndsAt);
+    return { venue, table: { id: table.id, name: table.name }, area: await areaOfTable(prisma, table.id), channel: "dineIn", roomClosed: !roomOpen(table.room, day) };
 }
 
 /** A place that takes orders now: its link opens, and the venue has ordering from the table on. */
 async function orderingPlace(token: string): Promise<Place | null> {
     const place = await placeOf(token);
-    return place?.venue.selfOrderEnabled ? place : null;
+    return place?.venue.selfOrderEnabled && !place.roomClosed ? place : null;
 }
 
 const FRESH_MS = 5_000;

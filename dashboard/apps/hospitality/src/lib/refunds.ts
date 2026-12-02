@@ -13,6 +13,7 @@
  * Server-only.
  */
 
+import { leaveTable } from "./rooms";
 import { openShift } from "./till";
 import { rectifyRefund } from "./invoices";
 import { readDiscount } from "./orders";
@@ -357,7 +358,7 @@ export async function walkOut(input: WalkOutInput, actor: Actor, approve: Approv
         const paid = order.payments.reduce((s, p) => s + p.amount + p.rounding, 0);
         const left = Math.max(0, totals.total - paid);
         await tx.hospitalityOrder.update({ where: { id: order.id }, data: { status: "walkout", total: totals.total, shiftId: shift.id, closedAt: new Date() } });
-        if (order.tableId && !venue?.freeAfterPaying) await tx.hospitalityTable.updateMany({ where: { id: order.tableId }, data: { dirtySince: new Date() } });
+        await leaveTable(tx, order.tableId, venue?.freeAfterPaying);
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId: order.id,

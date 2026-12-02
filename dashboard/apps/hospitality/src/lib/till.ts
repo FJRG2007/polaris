@@ -13,6 +13,7 @@
  * Server-only.
  */
 
+import { leaveTable } from "./rooms";
 import { chargeable } from "./accounts";
 import { settleLoyalty } from "./loyalty";
 import { Prisma, prisma } from "@polaris/db";
@@ -339,7 +340,7 @@ export async function pay(input: PayInput, actor: Actor, extra: { readonly drive
             await settleLoyalty(tx, order, totals, actor);
             // The guests leave: the table shows it needs cleaning until someone marks it,
             // unless the venue frees a paid table at once (a bar).
-            if (order.tableId && !venue?.freeAfterPaying) await tx.hospitalityTable.updateMany({ where: { id: order.tableId }, data: { dirtySince: new Date() } });
+            await leaveTable(tx, order.tableId, venue?.freeAfterPaying);
         }
         return { closed: closes, ticketNo, due: Math.max(0, totals.total - paidBefore - paidNow), paymentIds: fresh.map((p) => p.id) };
     });

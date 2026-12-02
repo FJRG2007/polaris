@@ -14,13 +14,14 @@ import { useHospitalityT } from "./i18n";
 import { cn, settingType } from "@polaris/ui";
 import { useSearchParams } from "next/navigation";
 import { settingsHref, type SettingsPage } from "../model/settings-sections";
-import { ChefHat, ConciergeBell, CreditCard, FileText, MonitorSmartphone, Percent, Printer, QrCode, Store, Users, type LucideIcon } from "lucide-react";
+import { ChefHat, ConciergeBell, CreditCard, FileText, LayoutGrid, MonitorSmartphone, Percent, Printer, QrCode, Store, Users, type LucideIcon } from "lucide-react";
 
 const ICONS: Record<SettingsPage, LucideIcon> = {
     venue: Store,
     device: MonitorSmartphone,
     taxes: Percent,
     service: ConciergeBell,
+    rooms: LayoutGrid,
     stations: ChefHat,
     payments: CreditCard,
     invoicing: FileText,

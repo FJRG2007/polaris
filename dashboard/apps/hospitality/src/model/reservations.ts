@@ -61,11 +61,15 @@ export const reservationInput = z
             ...guestFields,
             at: z.string().datetime().nullable().default(null),
             tableId: id.nullable().default(null),
+            /** A whole room booked (a private event) instead of one table. */
+            roomId: id.nullable().default(null),
             quotedMinutes: z.number().int().min(0).max(600).nullable().default(null)
         })
     )
     .superRefine((value, ctx) => {
         if (value.kind === "booking" && value.at === null) ctx.addIssue({ code: "custom", path: ["at"], message: "required" });
+        if (value.tableId !== null && value.roomId !== null) ctx.addIssue({ code: "custom", path: ["roomId"], message: "tableOrRoom" });
+        if (value.kind === "waitlist" && value.roomId !== null) ctx.addIssue({ code: "custom", path: ["roomId"], message: "booking" });
         if (value.kind === "waitlist" && value.quotedMinutes === null) ctx.addIssue({ code: "custom", path: ["quotedMinutes"], message: "required" });
     });
 export type ReservationInput = z.infer<typeof reservationInput>;
@@ -101,6 +105,8 @@ export interface ReservationView {
     /** A booking's time, ISO. */
     readonly at: string | null;
     readonly tableId: string | null;
+    /** A whole room booked (a private event); absent on a copy from before. */
+    readonly roomId?: string | null;
     readonly quotedMinutes: number | null;
     /** When the party joined the list (the waitlist's clock starts here). */
     readonly createdAt: string;
@@ -132,6 +138,22 @@ export function heldTables(bookings: ReadonlyArray<Pick<ReservationView, "id" | 
         if (!before || Date.parse(before.at) > at) held.set(b.tableId, { id: b.id, name: b.name, partySize: b.partySize, at: b.at });
     }
     return held;
+}
+
+/**
+ * A whole room's booking (a private event) as a booking of each of its
+ * tables, so every table of the room is held as a table booking holds one.
+ * Bookings of one table pass through as they are.
+ */
+export function withRoomBookings<B extends { tableId: string | null; roomId?: string | null }>(
+    bookings: readonly B[],
+    rooms: ReadonlyArray<{ readonly id: string; readonly tables: ReadonlyArray<{ readonly id: string }> }>
+): B[] {
+    return bookings.flatMap((b) => {
+        if (b.tableId || !b.roomId) return [b];
+        const room = rooms.find((r) => r.id === b.roomId);
+        return room ? room.tables.map((t) => ({ ...b, tableId: t.id })) : [];
+    });
 }
 
 /** A party still on the waitlist: how long they have waited and how much of the quote is left (negative: over it). */

@@ -75,8 +75,8 @@ describe("hospitality payments with tax and rounding", () => {
         expect(db.created[0]).toMatchObject({ amount: 1230, rounding: 2 });
         expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "payment.add", payload: expect.objectContaining({ amount: 1230, rounding: 2 }) }));
         expect(db.closed).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "paid", total: 1232 }) }));
-        // The guests leave: the table now needs cleaning.
-        expect(db.dirty).toHaveBeenCalledWith({ where: { id: "0196f1d2-0000-7000-8000-0000000000t1" }, data: { dirtySince: expect.any(Date) } });
+        // The guests leave: the table now needs cleaning - unless its room is a bar.
+        expect(db.dirty).toHaveBeenCalledWith({ where: { id: "0196f1d2-0000-7000-8000-0000000000t1", room: { service: { not: "counter" } } }, data: { dirtySince: expect.any(Date) } });
     });
 
     it("a venue that frees a paid table at once leaves it ready for guests", async () => {
@@ -84,7 +84,9 @@ describe("hospitality payments with tax and rounding", () => {
         check(true, [{ unitPrice: 1232, taxRateBp: 1000 }]);
         const answer = await till.pay(payment("cash", 1230), manager);
         expect(answer.closed).toBe(true);
-        expect(db.dirty).not.toHaveBeenCalled();
+        // Only a room that says it is a dining room keeps its tables to clean.
+        expect(db.dirty).toHaveBeenCalledWith({ where: { id: "0196f1d2-0000-7000-8000-0000000000t1", room: { service: "table" } }, data: { dirtySince: expect.any(Date) } });
+        expect(db.dirty).toHaveBeenCalledTimes(1);
     });
 
     it("never rounds a card payment, nor a cash amount that is not the rounded rest", async () => {

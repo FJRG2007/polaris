@@ -228,6 +228,7 @@ export function PricingDialog(props: { venueId: string; currency: string; produc
                             offer={editingOffer === "new" ? null : editingOffer}
                             products={props.products}
                             categories={props.categories}
+                            areas={view?.areas ?? []}
                             onDone={() => { setEditingOffer(null); saved(); }}
                             onFail={fail}
                         />
@@ -585,6 +586,8 @@ function OfferEditor(props: {
     offer: PricingView["promotions"][number] | null;
     products: ProductView[];
     categories: CategoryView[];
+    /** The venue's areas: an offer can run in some of them only (happy hour at the bar). */
+    areas: ReadonlyArray<{ id: string; name: string }>;
     onDone: () => void;
     onFail: (caught: Error) => void;
 }) {
@@ -609,7 +612,8 @@ function OfferEditor(props: {
         code: o?.code ?? null,
         manual: o?.manual ?? false,
         roles: [...((o?.roles ?? []) as PromotionInput["roles"])],
-        active: o?.active ?? true
+        active: o?.active ?? true,
+        areaIds: [...(o?.areaIds ?? [])]
     }));
     const [value, setValue] = useState(() => (!o ? "" : o.kind === "percent" ? String(o.value / 100) : o.kind === "multibuy" ? "" : format.typed(o.value)));
     const [pending, setPending] = useState(false);
@@ -706,6 +710,19 @@ function OfferEditor(props: {
                 channels={draft.channels}
                 onChange={(next) => set({ days: next.days, fromMinute: next.from, toMinute: next.to, channels: next.channels })}
             />
+            {props.areas.length > 0 ? (
+                <fieldset className="flex min-w-0 flex-col gap-1.5">
+                    <legend className="text-sm font-medium">{t("promotions.areas")}</legend>
+                    <div className="flex min-w-0 flex-wrap gap-2">
+                        <Chip on={draft.areaIds.length === 0} onClick={() => set({ areaIds: [] })}>{t("promotions.allAreas")}</Chip>
+                        {props.areas.map((a) => (
+                            <Chip key={a.id} on={draft.areaIds.includes(a.id)} onClick={() => set({ areaIds: draft.areaIds.includes(a.id) ? draft.areaIds.filter((x) => x !== a.id) : [...draft.areaIds, a.id] })}>
+                                {a.name}
+                            </Chip>
+                        ))}
+                    </div>
+                </fieldset>
+            ) : null}
             <div className="grid grid-cols-2 gap-3">
                 <Field label={t("promotions.startsOn")}>
                     <Input type="date" value={draft.startsOn ?? ""} onChange={(e) => set({ startsOn: e.target.value || null })} />

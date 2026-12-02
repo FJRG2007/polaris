@@ -5,6 +5,7 @@
  * Server-only.
  */
 
+import { seriesClash } from "../model/venue-scenarios";
 import { loadStations } from "./stations";
 import { hospitalityT } from "./i18n";
 import { stationLabel, type StationChoice } from "../model/stations";
@@ -332,12 +333,14 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
     };
     const saved = await prisma.$transaction(async (tx) => {
         const before = id ? await tx.hospitalityVenue.findUnique({ where: { id }, select: TAX_FIELDS }) : null;
+        const seriesBefore = id ? await tx.hospitalityVenue.findUnique({ where: { id }, select: SERIES_FIELDS }) : null;
         // A tender is never deleted: one left out of the list is kept archived, so old payments still name it.
         const kept = tenders === undefined ? undefined : await keepTenders(tx, id, tenders);
         const full = kept === undefined ? data : { ...data, tenders: kept as unknown as Prisma.InputJsonValue };
         const row = id
             ? await tx.hospitalityVenue.update({ where: { id }, data: full, select: { id: true, ...TAX_FIELDS } })
             : await tx.hospitalityVenue.create({ data: full, select: { id: true, ...TAX_FIELDS } });
+        await keepSeriesApart(tx, row.id, seriesBefore);
         const after = { currency: row.currency, country: row.country, taxRates: row.taxRates, pricesIncludeTax: row.pricesIncludeTax, cashRoundingCents: row.cashRoundingCents };
         if (JSON.stringify(before) !== JSON.stringify(after)) {
             await audit(tx, actor, { venueId: row.id, kind: "venue.tax", payload: { before, after } });
@@ -346,6 +349,23 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
     });
     publishHospitalityChange({ venueId: saved.id, actorId: actor.id, topic: "menu" });
     return saved.id;
+}
+
+const SERIES_FIELDS = { taxId: true, ticketPrefix: true, invoicePrefix: true } as const;
+
+/**
+ * Refuses a save that puts this venue on a numbering series another venue of
+ * the same business (tax id) already uses (model/venue-scenarios seriesClash).
+ * Only a save that changes the tax id or a prefix is checked, so a pair that
+ * shared a series before this rule can still save their other settings.
+ */
+async function keepSeriesApart(tx: Prisma.TransactionClient, id: string, before: { taxId: string; ticketPrefix: string; invoicePrefix: string } | null): Promise<void> {
+    const now = await tx.hospitalityVenue.findUniqueOrThrow({ where: { id }, select: SERIES_FIELDS });
+    if (before && before.taxId === now.taxId && before.ticketPrefix === now.ticketPrefix && before.invoicePrefix === now.invoicePrefix) return;
+    if (now.taxId.trim() === "") return;
+    const others = await tx.hospitalityVenue.findMany({ where: { id: { not: id }, taxId: { not: "" } }, select: { id: true, ...SERIES_FIELDS }, take: 5000 });
+    const taken = seriesClash({ id, ...now }, others);
+    if (taken) throw new HospitalityRefusal("moves.seriesTaken", { prefix: taken });
 }
 
 async function keepTenders(tx: Prisma.TransactionClient, venueId: string | null, next: readonly Tender[]): Promise<Tender[]> {

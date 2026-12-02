@@ -25,6 +25,7 @@ import { StaffPanel } from "./staff-panel";
 import { STAFF_MODES, type StaffMode } from "../model/staff-mode";
 import { PrintersPanel } from "./printers-panel";
 import { ServicePanel } from "./service-settings";
+import { RoomsPanel } from "./rooms-settings";
 import { InvoiceSettingsFields, invoiceSettingsReady, typedPrefix, type InvoiceSettings } from "./invoice-settings";
 import { MenuLinkPanel } from "./menu-link-panel";
 import { SelfOrderPanel } from "./self-order-settings";
@@ -308,6 +309,8 @@ function VenueSettings(props: { venue: VenueView; onSaved: () => void; onClose?:
         ),
         // Steps and stations save on their own (switch by switch, station by station): no Save, and not in the dialog, whose station editor would stack a second dialog.
         stations: <ServicePanel venueId={v.id} />,
+        // Rooms save switch by switch and open a move dialog of their own: a page, not part of the dialog.
+        rooms: <RoomsPanel venueId={v.id} venueName={v.name} />,
         printers: (
             <>
                 <PrintersPanel venueId={v.id} />

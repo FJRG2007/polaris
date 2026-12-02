@@ -20467,6 +20467,15 @@ model HospitalityRoom {
     name      String
     position  Float    @default(0)
     createdAt DateTime @default(now())
+    // How it serves (model/venue-scenarios): "" as the venue does, table (a dining room:
+    // a paid table waits to be cleaned) or counter (a bar: a paid table is free at once).
+    service   String   @default("")
+    // Closed by hand (a terrace in winter): off the floor and the table QR until reopened.
+    closed    Boolean  @default(false)
+    // Open only between these days of every year, "MM-DD" both ends (Jun 1 to Sep 30,
+    // or Nov 15 to Feb 28 across the new year); null both: all year.
+    seasonFrom String?
+    seasonTo   String?
 
     venue  HospitalityVenue   @relation(fields: [venueId], references: [id], onDelete: Cascade)
     tables HospitalityTable[]
@@ -20877,6 +20886,8 @@ model HospitalityReservation {
     partySize     Int       @default(2)
     at            DateTime?
     tableId       String?   @db.Uuid
+    // A whole room booked (a private event): every table of it is held, as a table booking holds one.
+    roomId        String?   @db.Uuid
     quotedMinutes Int?
     note          String    @default("")
     status        String    @default("booked")
@@ -21138,8 +21149,31 @@ model HospitalityPromotion {
     position    Float    @default(0)
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
+    // The areas it runs in (happy hour at the bar only); empty: the whole venue.
+    areaIds     String[] @default([]) @db.Uuid
 
     @@index([venueId, active])
+}
+
+// A room (or several, or every one: a merge) moved from one venue to another, new or
+// existing, with what went along: its area, the stations, staff, devices and bookings
+// that only served it. Sales never move: every check stays with the venue that took it,
+// on that venue's numbering. `plan` is what moved and from where (model/venue-scenarios),
+// so Undo puts back exactly that. The id is made by the screen, so a retried move runs once.
+model HospitalityVenueMove {
+    id           String    @id @db.Uuid
+    fromVenueId  String    @db.Uuid
+    toVenueId    String    @db.Uuid
+    // The move made the venue it went to.
+    createdVenue Boolean   @default(false)
+    plan         Json
+    byName       String    @default("")
+    at           DateTime  @default(now())
+    undoneAt     DateTime?
+    undoneByName String    @default("")
+
+    @@index([fromVenueId, at])
+    @@index([toVenueId, at])
 }
 
 // The third layer of a price: catalog -> venue override -> area override.

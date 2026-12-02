@@ -22,7 +22,8 @@ import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { audit, LIVE, nextNumber, ownVenue, touchOrder, type Actor } from "./audit";
 import { pickupKey, pickupLabel } from "../model/pickup";
-import { heldTables, HOLD_AFTER_MS, HOLD_BEFORE_MS, type TableBooking } from "../model/reservations";
+import { heldTables, HOLD_AFTER_MS, HOLD_BEFORE_MS, withRoomBookings, type TableBooking } from "../model/reservations";
+import { businessMonthDay, floorRooms } from "../model/venue-scenarios";
 import { publishHospitalityChange } from "./live";
 import { takeStock } from "./stock";
 import type { Approve } from "./approval";
@@ -248,9 +249,9 @@ export async function readService(venueId: string): Promise<ServiceView> {
         }),
         // Bookings that may hold a table now.
         prisma.hospitalityReservation.findMany({
-            where: { venueId, status: "booked", tableId: { not: null }, at: { gte: new Date(now - HOLD_AFTER_MS), lte: new Date(now + HOLD_BEFORE_MS) } },
+            where: { venueId, status: "booked", OR: [{ tableId: { not: null } }, { roomId: { not: null } }], at: { gte: new Date(now - HOLD_AFTER_MS), lte: new Date(now + HOLD_BEFORE_MS) } },
             orderBy: { at: "asc" },
-            select: { id: true, status: true, name: true, partySize: true, at: true, tableId: true },
+            select: { id: true, status: true, name: true, partySize: true, at: true, tableId: true, roomId: true },
             take: 200
         }),
         // Read with the floor, not after it: a venue with no areas answers none.
@@ -266,7 +267,7 @@ export async function readService(venueId: string): Promise<ServiceView> {
             take: 50
         }),
         prisma.hospitalityShift.findFirst({ where: { venueId, closedAt: null }, select: { id: true } }),
-        prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { deliveryFee: true, deliveryFreeOver: true, deliveryMinimum: true } })
+        prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { deliveryFee: true, deliveryFreeOver: true, deliveryMinimum: true, timeZone: true, country: true, dayEndsAt: true } })
     ]);
     const deliveries = await briefsOf(orders.filter((o) => o.channel === "delivery").map((o) => o.id));
     // The customers named on open checks, for the name on each (a venue with none asks nothing).
@@ -275,10 +276,15 @@ export async function readService(venueId: string): Promise<ServiceView> {
     const customerName = new Map(customers.map((c) => [c.id, c.name]));
     const spendOfArea = new Map(areas.map((a) => [a.id, a.minimumSpend]));
     const spendOfTable = new Map(rooms.flatMap((r) => r.tables.map((t) => [t.id, r.areaId ? (spendOfArea.get(r.areaId) ?? 0) : 0] as const)));
-    const held = heldTables(bookings.map((b) => ({ ...b, at: b.at?.toISOString() ?? null })), now);
+    // A whole room booked (a private event) holds each of its tables, as a table's own booking does.
+    const held = heldTables(withRoomBookings(bookings.map((b) => ({ ...b, at: b.at?.toISOString() ?? null })), rooms), now);
+    // A room closed or out of season is off the floor, unless a check is still open on one of its tables.
+    const today = businessMonthDay(now, venueZone(terms ?? {}), terms?.dayEndsAt ?? 360);
+    const liveTables = new Set(orders.flatMap((o) => (o.tableId ? [o.tableId] : [])));
+    const shown = floorRooms(rooms, liveTables, today);
     const lastPaid = new Map(paid.map((o) => [o.tableId, { orderId: o.id, ticketNo: o.ticketNo, total: o.total, closedAt: (o.closedAt ?? new Date()).toISOString() }]));
     return {
-        rooms: rooms.map((room) => ({
+        rooms: shown.map((room) => ({
             id: room.id,
             name: room.name,
             areaId: room.areaId,

@@ -76,6 +76,11 @@ export function ReservationsScreen() {
         const table = id ? data?.tables.find((x) => x.id === id) : null;
         return table ? `${t("floor.table")} ${table.name}` : null;
     };
+    // A whole room booked: a private event.
+    const roomName = (id: string | null) => {
+        const room = id ? data?.rooms?.find((x) => x.id === id) : null;
+        return room ? t("reservations.wholeRoom", { room: room.name }) : null;
+    };
 
     const setStatus = (party: View, status: "cancelled" | "noshow") => {
         const before = data;
@@ -119,7 +124,7 @@ export function ReservationsScreen() {
     const row = (r: View) => {
         const clock = r.kind === "waitlist" ? rules.waitClock(r, now) : null;
         const late = rules.isLate(r, now);
-        const table = tableName(r.tableId);
+        const table = tableName(r.tableId) ?? roomName(r.roomId ?? null);
         const open = rules.isOpenReservation(r.status);
         return (
             <li key={r.id} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
@@ -208,6 +213,7 @@ export function ReservationsScreen() {
                     kind={editing.kind}
                     party={editing.party}
                     tables={data.tables}
+                    rooms={data.rooms ?? []}
                     ahead={groups.waiting.length}
                     onClose={() => setEditing(null)}
                     onSave={(saved, send) => {
@@ -252,6 +258,7 @@ function PartyDialog(props: {
     kind: rules.ReservationKind;
     party: View | null;
     tables: ReservationsAnswer["tables"];
+    rooms: ReadonlyArray<{ id: string; name: string }>;
     /** Parties already waiting: the suggested quote grows with them. */
     ahead: number;
     onClose: () => void;
@@ -264,7 +271,9 @@ function PartyDialog(props: {
     const [phone, setPhone] = useState(p?.phone ?? "");
     const [size, setSize] = useState(p ? String(p.partySize) : "");
     const [at, setAt] = useState(localOf(p?.at ?? null));
-    const [tableId, setTableId] = useState(p?.tableId ?? "");
+    // One table, a whole room ("room:<id>", a private event) or neither.
+    const [tableId, setTableId] = useState(p?.tableId ?? (p?.roomId ? `room:${p.roomId}` : ""));
+    const roomId = tableId.startsWith("room:") ? tableId.slice(5) : null;
     const [quote, setQuote] = useState<number | null>(p?.quotedMinutes ?? (props.kind === "waitlist" ? rules.suggestedQuote(props.ahead) : null));
     const [note, setNote] = useState(p?.note ?? "");
     const draft = {
@@ -276,14 +285,15 @@ function PartyDialog(props: {
         partySize: Number(size) || 0,
         note,
         at: props.kind === "booking" ? isoOf(at) : null,
-        tableId: tableId || null,
+        tableId: tableId && !roomId ? tableId : null,
+        roomId: props.kind === "booking" ? roomId : null,
         quotedMinutes: props.kind === "waitlist" ? quote : null
     };
     const parsed = rules.reservationInput.safeParse(draft);
     const phoneBad = !rules.PHONE.test(rules.normalizeGuest({ name: "", phone }).phone ?? "");
     const ready = parsed.success && !phoneBad;
-    const original = p ? JSON.stringify([p.name, p.phone, p.partySize, p.note, p.at, p.tableId, p.quotedMinutes]) : null;
-    const unchanged = parsed.success && original === JSON.stringify([parsed.data.name, parsed.data.phone, parsed.data.partySize, parsed.data.note, parsed.data.at, parsed.data.tableId, parsed.data.quotedMinutes]);
+    const original = p ? JSON.stringify([p.name, p.phone, p.partySize, p.note, p.at, p.tableId, p.roomId ?? null, p.quotedMinutes]) : null;
+    const unchanged = parsed.success && original === JSON.stringify([parsed.data.name, parsed.data.phone, parsed.data.partySize, parsed.data.note, parsed.data.at, parsed.data.tableId, parsed.data.roomId, parsed.data.quotedMinutes]);
 
     const save = () => {
         if (!parsed.success || !ready || unchanged) return;
@@ -300,6 +310,7 @@ function PartyDialog(props: {
                 note: value.note,
                 at: value.at,
                 tableId: value.tableId,
+                roomId: value.roomId,
                 quotedMinutes: value.quotedMinutes,
                 createdAt: p?.createdAt ?? new Date().toISOString(),
                 seatedAt: null,
@@ -343,7 +354,11 @@ function PartyDialog(props: {
                                 <Select
                                     value={tableId || "none"}
                                     onValueChange={(v) => setTableId(v === "none" ? "" : v)}
-                                    options={[{ value: "none", label: t("reservations.anyTable") }, ...props.tables.map((x) => ({ value: x.id, label: `${x.name} - ${x.room} (${x.seats})` }))]}
+                                    options={[
+                                        { value: "none", label: t("reservations.anyTable") },
+                                        ...props.tables.map((x) => ({ value: x.id, label: `${x.name} - ${x.room} (${x.seats})` })),
+                                        ...props.rooms.map((r) => ({ value: `room:${r.id}`, label: t("reservations.wholeRoom", { room: r.name }) }))
+                                    ]}
                                 />
                             </label>
                         </div>

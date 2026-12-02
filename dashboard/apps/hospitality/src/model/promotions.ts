@@ -45,7 +45,9 @@ export const promotionSchema = z
         code: z.string().trim().toUpperCase().max(30).nullable().default(null).transform((c) => c || null),
         manual: z.boolean().default(false),
         roles: z.array(z.enum(["manager", "cashier", "waiter", "bar"])).max(4).default([]),
-        active: z.boolean().default(true)
+        active: z.boolean().default(true),
+        /** The areas it runs in (happy hour at the bar only); empty: the whole venue. */
+        areaIds: ids.max(100).default([])
     })
     .superRefine((p, ctx) => {
         if (p.kind === "multibuy" && !(p.buy >= 2 && p.pay >= 1 && p.pay < p.buy)) ctx.addIssue({ code: "custom", path: ["buy"], message: "multibuy" });
@@ -76,6 +78,8 @@ export interface Promotion {
     readonly manual: boolean;
     readonly active: boolean;
     readonly position: number;
+    /** The areas it runs in; empty or absent: the whole venue. */
+    readonly areaIds?: readonly string[];
 }
 
 export interface PromoLine {
@@ -100,6 +104,8 @@ export interface PromoContext {
     /** Manual promotions applied to this check. */
     readonly manualIds?: readonly string[];
     readonly stacking?: Stacking | string;
+    /** The area the check is in (its table's room's), null for none: an offer for some areas skips it. */
+    readonly areaId?: string | null;
 }
 
 export interface PromoResult {
@@ -125,6 +131,7 @@ export function eligible(promo: Promotion, line: PromoLine, ctx: PromoContext): 
     if (promo.channels.length > 0 && !promo.channels.includes(ctx.channel)) return false;
     if (promo.code && promo.code !== (ctx.code ?? "").trim().toUpperCase()) return false;
     if (promo.manual && !(ctx.manualIds ?? []).includes(promo.id)) return false;
+    if (promo.areaIds && promo.areaIds.length > 0 && !(ctx.areaId && promo.areaIds.includes(ctx.areaId))) return false;
     const clock = clockAt(line.orderedAt, ctx.zone);
     if (!inDates(promo.startsOn, promo.endsOn, clock) || !inWindow(promo.days, promo.fromMinute, promo.toMinute, clock)) return false;
     return promo.kind === "combo" ? promo.slots.some((s) => matches(s, line)) : matches(promo, line);

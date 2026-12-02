@@ -18,6 +18,8 @@ export interface ReservationsAnswer {
     /** The floor, for the seat picker: tables, and which have an open check. */
     readonly tables: stand.SeatingTable[];
     readonly busy: string[];
+    /** The rooms, for booking a whole one (a private event). Absent on a cached copy from before. */
+    readonly rooms?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
 }
 
 export async function readReservationsAction(raw: unknown): Promise<Outcome<ReservationsAnswer>> {
@@ -25,7 +27,7 @@ export async function readReservationsAction(raw: unknown): Promise<Outcome<Rese
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => {
         const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId);
-        if (!venue) return { venueId: null, list: [], tables: [], busy: [] };
+        if (!venue) return { venueId: null, list: [], tables: [], busy: [], rooms: [] };
         ownVenue(user, venue.id);
         const [list, seating] = await Promise.all([stand.readReservations(venue.id), stand.readSeating(venue.id)]);
         return { venueId: venue.id, list, ...seating };
