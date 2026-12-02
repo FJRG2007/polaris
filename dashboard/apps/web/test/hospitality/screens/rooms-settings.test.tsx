@@ -19,7 +19,15 @@ const state = vi.hoisted(() => ({
     previews: [] as Array<Record<string, unknown>>,
     moved: [] as Array<Record<string, unknown>>,
     undone: [] as string[],
-    blocked: false
+    blocked: false,
+    merge: false,
+    archived: [] as string[],
+    pushed: [] as string[]
+}));
+
+vi.mock("next/navigation", () => ({
+    usePathname: () => "/hospitality/settings/rooms",
+    useRouter: () => ({ push: (href: string) => state.pushed.push(href) })
 }));
 
 vi.mock("@polaris/app-host/client", async () => {
@@ -109,7 +117,7 @@ vi.mock("@polaris-app/hospitality/src/actions/venue-moves", () => ({
                     roomIds: [TERRACE],
                     staff: [],
                     devices: [],
-                    merge: false,
+                    merge: state.merge,
                     stationsStaying: [],
                     blockers: state.blocked
                         ? [{ kind: "liveCheck", room: "Terraza", table: "T2" }]
@@ -128,8 +136,13 @@ vi.mock("@polaris-app/hospitality/src/actions/venue-moves", () => ({
     },
     moveRoomsAction: async (input: Record<string, unknown>) => (
         state.moved.push(input),
-        { ok: true, venueId: "new" }
+        { ok: true, venueId: "0196f1d2-0000-7000-8000-000000000002" }
     ),
+    archiveVenueAction: async (input: { venueId: string }) => (
+        state.archived.push(input.venueId),
+        { ok: true }
+    ),
+    unarchiveVenueAction: async () => ({ ok: true }),
     undoMoveRoomsAction: async (input: { moveId: string }) => (
         state.undone.push(input.moveId),
         { ok: true }
@@ -146,7 +159,10 @@ beforeEach(() => {
         previews: [],
         moved: [],
         undone: [],
-        blocked: false
+        blocked: false,
+        merge: false,
+        archived: [],
+        pushed: []
     });
 });
 afterEach(cleanup);
@@ -221,5 +237,30 @@ describe("the Rooms settings page", () => {
         fireEvent.click(await screen.findByRole("button", { name: "moves.undo" }));
         await waitFor(() => expect(state.undone).toEqual(["move-1"]));
         expect(state.toasts.map((t) => t.title)).toContain("moves.undone");
+    });
+
+    it("offers to archive the venue a merge left empty, and moves the page to the venue the rooms went to", async () => {
+        state.merge = true;
+        render(<RoomsPanel venueId="0196f1d2-0000-7000-8000-000000000001" venueName="Casa Pepe" />);
+        await screen.findByText("Terraza");
+        fireEvent.click(screen.getByRole("button", { name: "roomsPage.move" }));
+        const dialog = await screen.findByRole("dialog");
+        // What the move is decided by is the server's review; here it answers a merge.
+        const inputs = within(dialog).getAllByRole("textbox");
+        fireEvent.change(inputs[0]!, { target: { value: "Bar Centro" } });
+        fireEvent.change(inputs[4]!, { target: { value: "bc" } });
+        fireEvent.change(inputs[5]!, { target: { value: "fb" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "moves.review" }));
+        fireEvent.click(await within(dialog).findByRole("button", { name: "moves.confirm" }));
+        const offer = await screen.findByRole("dialog", {
+            name: "venues.archiveOfferTitle:Casa Pepe"
+        });
+        fireEvent.click(within(offer).getByRole("button", { name: "venues.archive" }));
+        await waitFor(() =>
+            expect(state.archived).toEqual(["0196f1d2-0000-7000-8000-000000000001"])
+        );
+        await waitFor(() =>
+            expect(state.pushed[0]).toContain("venue=0196f1d2-0000-7000-8000-000000000002")
+        );
     });
 });

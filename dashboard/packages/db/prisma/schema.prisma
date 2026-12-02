@@ -21011,6 +21011,8 @@ model HospitalityVenue {
     loyaltyGroupId    String? @db.Uuid
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
+    // Archived (a venue a merge left empty): out of the pickers and new sales; its history stays readable.
+    archivedAt   DateTime?
     position     Float    @default(0)
     createdAt    DateTime @default(now())
     updatedAt    DateTime @updatedAt
@@ -21113,6 +21115,9 @@ model HospitalityArea {
     surchargeValue Int    @default(0)
     // Shown on each table's check in this area, never enforced.
     minimumSpend   Int    @default(0)
+    // A delivery-only brand (virtual brand): no rooms, chosen on a takeaway or delivery check,
+    // which then sells this area's menu at its prices and prints its name.
+    brand       Boolean  @default(false)
     position    Float    @default(0)
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
@@ -21330,10 +21335,14 @@ model HospitalityStaff {
     createdAt DateTime @default(now())
     // Contracted minutes a week, for the time clock's overtime; null follows the venue.
     weeklyMinutes Int?
+    // The other venues this person also works at (one profile, one PIN); empty: only `venueId`.
+    // Clock records and checks stay with the venue they were made at.
+    alsoVenueIds String[] @default([]) @db.Uuid
 
     venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
     @@index([venueId, active])
+    @@index([alsoVenueIds], type: Gin)
 }
 
 // The time clock: Spain's registro de jornada (RDL 8/2019), the start and end of

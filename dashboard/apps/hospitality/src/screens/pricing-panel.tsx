@@ -437,10 +437,12 @@ function AreaList(props: {
                           ? money(a.surchargeValue)
                           : "";
                 const detail = [
-                    a.roomIds
-                        .map((id) => roomName.get(id) ?? "")
-                        .filter(Boolean)
-                        .join(", "),
+                    a.brand
+                        ? t("brands.tag")
+                        : a.roomIds
+                              .map((id) => roomName.get(id) ?? "")
+                              .filter(Boolean)
+                              .join(", "),
                     surcharge && `${t("areas.surcharge")} ${surcharge}`,
                     t("areas.changed", { count: Object.keys(a.prices).length })
                 ]
@@ -477,6 +479,8 @@ function AreaEditor(props: {
     const [name, setName] = useState(a?.name ?? "");
     const [floorLabel, setFloorLabel] = useState(a?.floorLabel ?? "");
     const [roomIds, setRoomIds] = useState<string[]>(a?.roomIds ?? []);
+    /** A delivery-only brand: no rooms; picked on a takeaway or a delivery. */
+    const [brand, setBrand] = useState(a?.brand === true);
     const [kind, setKind] = useState(a?.surchargeKind ?? "none");
     const [surcharge, setSurcharge] = useState(
         a && a.surchargeKind === "percent"
@@ -516,7 +520,8 @@ function AreaEditor(props: {
                     surchargeKind: kind,
                     surchargeValue: kind === "none" ? 0 : surchargeValue,
                     minimumSpend,
-                    roomIds
+                    roomIds: brand ? [] : roomIds,
+                    brand
                 }),
             t("errors.saveFailed")
         )
@@ -531,7 +536,8 @@ function AreaEditor(props: {
                         surchargeKind: kind,
                         surchargeValue: kind === "none" ? 0 : surchargeValue,
                         minimumSpend,
-                        roomIds,
+                        roomIds: brand ? [] : roomIds,
+                        brand,
                         prices: {}
                     });
             })
@@ -563,31 +569,46 @@ function AreaEditor(props: {
                     />
                 </Field>
             </div>
-            <fieldset className="flex min-w-0 flex-col gap-1.5">
-                <legend className="text-sm font-medium">{t("areas.rooms")}</legend>
-                {props.rooms.length === 0 ? (
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <p className="text-sm text-muted-foreground">{t("areas.noRooms")}</p>
-                        <Button asChild variant="outline" size="sm" className={TOUCH}>
-                            <Link href="/hospitality?floor=edit">{t("floor.edit")}</Link>
-                        </Button>
-                    </div>
-                ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                        {props.rooms.map((r) => (
-                            <Chip
-                                key={r.id}
-                                on={roomIds.includes(r.id)}
-                                onClick={() => setRoomIds(toggle(roomIds, r.id))}
-                            >
-                                <span className="block max-w-48 truncate" title={r.name}>
-                                    {r.name}
-                                </span>
-                            </Chip>
-                        ))}
-                    </div>
-                )}
-            </fieldset>
+            <label
+                className={`flex min-h-8 min-w-0 items-center justify-between gap-3 text-sm ${TOUCH_ROW}`}
+            >
+                <span className="min-w-0">
+                    <span className="block font-medium">{t("brands.isBrand")}</span>
+                    <span className="block text-muted-foreground">{t("brands.isBrandHint")}</span>
+                </span>
+                <Switch
+                    checked={brand}
+                    onChange={(on: boolean) => setBrand(on)}
+                    aria-label={t("brands.isBrand")}
+                />
+            </label>
+            {brand ? null : (
+                <fieldset className="flex min-w-0 flex-col gap-1.5">
+                    <legend className="text-sm font-medium">{t("areas.rooms")}</legend>
+                    {props.rooms.length === 0 ? (
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <p className="text-sm text-muted-foreground">{t("areas.noRooms")}</p>
+                            <Button asChild variant="outline" size="sm" className={TOUCH}>
+                                <Link href="/hospitality?floor=edit">{t("floor.edit")}</Link>
+                            </Button>
+                        </div>
+                    ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                            {props.rooms.map((r) => (
+                                <Chip
+                                    key={r.id}
+                                    on={roomIds.includes(r.id)}
+                                    onClick={() => setRoomIds(toggle(roomIds, r.id))}
+                                >
+                                    <span className="block max-w-48 truncate" title={r.name}>
+                                        {r.name}
+                                    </span>
+                                </Chip>
+                            ))}
+                        </div>
+                    )}
+                </fieldset>
+            )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Field label={t("areas.surcharge")}>
                     <Select

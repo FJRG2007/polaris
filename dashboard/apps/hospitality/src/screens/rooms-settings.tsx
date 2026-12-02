@@ -16,7 +16,9 @@ import { hostUi } from "@polaris/app-host/client";
 import { useHospitalityLive } from "./live-client";
 import { PickList } from "./pick-list";
 import type { MoveView } from "../lib/venue-moves";
-import { ArrowRightLeft, Undo2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRightLeft, Undo2 } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { rememberVenue, venueHref } from "./venue-choice";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { RoomSettingsView, RoomsSettingsView } from "../lib/rooms";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
@@ -42,7 +44,11 @@ import {
     useToast
 } from "@polaris/ui";
 
-type Loaded = { view: RoomsSettingsView; moves: MoveView[] };
+type Loaded = {
+    view: RoomsSettingsView;
+    moves: MoveView[];
+    archived?: Array<{ id: string; name: string; archivedAt: string | null }>;
+};
 
 export function RoomsPanel(props: { venueId: string; venueName: string }) {
     const t = useHospitalityT();
@@ -52,6 +58,39 @@ export function RoomsPanel(props: { venueId: string; venueName: string }) {
     const [data, setData] = useState<Loaded | null>(() => readCache<Loaded>(cacheKey));
     const [moving, setMoving] = useState<string[] | null>(null);
     const [undoing, setUndoing] = useState<string | null>(null);
+    /** After a merge: the venue it went to, while this one is offered to be archived. */
+    const [merged, setMerged] = useState<string | null>(null);
+    const [archiving, setArchiving] = useState(false);
+    const router = useRouter();
+    const pathname = usePathname() ?? "";
+
+    const archive = () => {
+        if (!merged || archiving) return;
+        setArchiving(true);
+        unwrap(() => acts.archiveVenueAction({ venueId: props.venueId }), t("errors.saveFailed"))
+            .then(() => {
+                toast.show({ title: t("venues.archivedDone", { venue: props.venueName }) });
+                const to = merged;
+                setMerged(null);
+                // This venue is gone from the pickers: the page moves to the one the rooms went to.
+                rememberVenue(to);
+                router.push(venueHref(pathname, window.location.search, to));
+            })
+            .catch((caught: Error) =>
+                toast.show({ title: t("errors.saveFailed"), body: caught.message })
+            )
+            .finally(() => setArchiving(false));
+    };
+    const restore = (venue: { id: string; name: string }) => {
+        unwrap(() => acts.unarchiveVenueAction({ venueId: venue.id }), t("errors.saveFailed"))
+            .then(() => {
+                toast.show({ title: t("venues.restored", { venue: venue.name }) });
+                load();
+            })
+            .catch((caught: Error) =>
+                toast.show({ title: t("errors.saveFailed"), body: caught.message })
+            );
+    };
 
     const load = useCallback(() => {
         unwrap(
@@ -59,7 +98,7 @@ export function RoomsPanel(props: { venueId: string; venueName: string }) {
             t("errors.loadFailed")
         )
             .then((answer) => {
-                const next = { view: answer.view, moves: answer.moves };
+                const next = { view: answer.view, moves: answer.moves, archived: answer.archived };
                 setData(next);
                 writeCache(cacheKey, next);
             })
@@ -196,12 +235,73 @@ export function RoomsPanel(props: { venueId: string; venueName: string }) {
                     view={data.view}
                     initial={moving}
                     onClose={() => setMoving(null)}
-                    onMoved={(venue) => {
+                    onMoved={(venue, toVenueId, merge) => {
                         setMoving(null);
                         toast.show({ title: t("moves.moved", { venue }) });
+                        // Every room left: offer to archive this venue, now empty.
+                        if (merge) setMerged(toVenueId);
                         load();
                     }}
                 />
+            ) : null}
+            {data?.archived && data.archived.length > 0 ? (
+                <fieldset className="flex min-w-0 flex-col gap-2 border-t border-border pt-4">
+                    <legend className="mb-1 text-sm font-semibold">
+                        {t("venues.archivedTitle")}
+                    </legend>
+                    <p className={HINT}>{t("venues.archivedHint")}</p>
+                    <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border">
+                        {data.archived.map((v) => (
+                            <li key={v.id} className="flex min-w-0 items-center gap-3 px-3 py-2">
+                                <span className="min-w-0 flex-1 truncate text-sm" title={v.name}>
+                                    {v.name}
+                                </span>
+                                {v.archivedAt ? (
+                                    <span className={cn(HINT, "shrink-0")}>
+                                        {format.dateTime(v.archivedAt)}
+                                    </span>
+                                ) : null}
+                                <Button
+                                    variant="outline"
+                                    className={TOUCH}
+                                    onClick={() => restore(v)}
+                                >
+                                    <ArchiveRestore aria-hidden />
+                                    {t("venues.restore")}
+                                </Button>
+                            </li>
+                        ))}
+                    </ul>
+                </fieldset>
+            ) : null}
+            {merged ? (
+                <Dialog open onOpenChange={(open) => !open && setMerged(null)}>
+                    <DialogContent className="sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle className="truncate">
+                                {t("venues.archiveOfferTitle", { venue: props.venueName })}
+                            </DialogTitle>
+                        </DialogHeader>
+                        <div className="flex min-w-0 flex-col gap-4">
+                            <p className="text-sm">
+                                {t("venues.archiveOffer", { venue: props.venueName })}
+                            </p>
+                            <div className="flex justify-end gap-2">
+                                <Button variant="outline" onClick={() => setMerged(null)}>
+                                    {t("venues.keep")}
+                                </Button>
+                                <Button
+                                    disabled={archiving}
+                                    aria-busy={archiving}
+                                    onClick={archive}
+                                >
+                                    <Archive aria-hidden />
+                                    {t("venues.archive")}
+                                </Button>
+                            </div>
+                        </div>
+                    </DialogContent>
+                </Dialog>
             ) : null}
         </>
     );
@@ -393,7 +493,7 @@ function MoveDialog(props: {
     view: RoomsSettingsView;
     initial: string[];
     onClose: () => void;
-    onMoved: (venue: string) => void;
+    onMoved: (venue: string, toVenueId: string, merge: boolean) => void;
 }) {
     const t = useHospitalityT();
     const [id] = useState(() => crypto.randomUUID());
@@ -454,11 +554,13 @@ function MoveDialog(props: {
         if (!body || busy) return;
         setBusy(true);
         unwrap(() => acts.moveRoomsAction({ ...body, id }), t("errors.saveFailed"))
-            .then(() =>
+            .then((answer) =>
                 props.onMoved(
                     target === "new"
                         ? draft.name.trim()
-                        : (props.view.venues.find((v) => v.id === target)?.name ?? "")
+                        : (props.view.venues.find((v) => v.id === target)?.name ?? ""),
+                    answer.venueId,
+                    p?.plan.merge === true
                 )
             )
             .catch((caught: Error) => setPreview({ ok: false, error: caught.message }))

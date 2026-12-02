@@ -10,6 +10,13 @@
 import { describe, expect, it } from "vitest";
 import * as scenarios from "@polaris-app/hospitality/src/model/venue-scenarios";
 import {
+    otherVenues,
+    worksAt,
+    worksAtVenue
+} from "@polaris-app/hospitality/src/model/staff-venues";
+import { openOrderInput } from "@polaris-app/hospitality/src/model/order-schemas";
+import { areaInput } from "@polaris-app/hospitality/src/model/pricing-schemas";
+import {
     withRoomBookings,
     reservationInput
 } from "@polaris-app/hospitality/src/model/reservations";
@@ -504,5 +511,45 @@ describe("happy hour in one area", () => {
         expect(
             applyPromotions(lines, [older], { channel: "dineIn", zone: "UTC" }).lines.get("l1")?.off
         ).toBe(300);
+    });
+});
+
+describe("one person at several venues", () => {
+    it("finds them at their own venue and at the others they work at", () => {
+        expect(worksAt(VENUE)).toEqual({
+            OR: [{ venueId: VENUE }, { alsoVenueIds: { has: VENUE } }]
+        });
+        expect(worksAtVenue({ venueId: VENUE, alsoVenueIds: [u(2)] }, u(2))).toBe(true);
+        expect(worksAtVenue({ venueId: VENUE, alsoVenueIds: [] }, u(2))).toBe(false);
+        // A profile from before keeps working at its own venue only.
+        expect(worksAtVenue({ venueId: VENUE }, VENUE)).toBe(true);
+        expect(otherVenues(VENUE, [u(2), VENUE, u(2), u(3)])).toEqual([u(2), u(3)]);
+    });
+});
+
+describe("a delivery-only brand", () => {
+    it("is a check with no table, and an area with no rooms", () => {
+        const open = { id: u(1000), venueId: VENUE, takeaway: true };
+        expect(openOrderInput.safeParse({ ...open, tableId: null, areaId: AREA_BAR }).success).toBe(
+            true
+        );
+        expect(
+            openOrderInput.safeParse({ ...open, tableId: u(101), areaId: AREA_BAR }).success
+        ).toBe(false);
+        // A device queued before brands sends none.
+        expect(openOrderInput.safeParse({ ...open, tableId: null }).success).toBe(true);
+        expect(
+            areaInput.safeParse({ venueId: VENUE, name: "Burger Lab", brand: true }).success
+        ).toBe(true);
+        expect(
+            areaInput.safeParse({
+                venueId: VENUE,
+                name: "Burger Lab",
+                brand: true,
+                roomIds: [TERRACE]
+            }).success
+        ).toBe(false);
+        // An older editor that says nothing of brands leaves the switch as it is.
+        expect(areaInput.parse({ venueId: VENUE, name: "Terrace" }).brand).toBeUndefined();
     });
 });

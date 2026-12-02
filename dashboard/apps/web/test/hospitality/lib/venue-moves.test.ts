@@ -39,15 +39,18 @@ vi.mock("@polaris/db", () => {
             return false;
         if ("gte" in c && !(value !== null && (value as number) >= (c.gte as number))) return false;
         if ("gt" in c && !(value !== null && (value as number) > (c.gt as number))) return false;
+        if ("has" in c && !(Array.isArray(value) && value.includes(c.has))) return false;
         return true;
     };
     const matches = (row: Row, where: Record<string, unknown> = {}): boolean =>
         Object.entries(where).every(([key, cond]) =>
-            key === "OR"
-                ? (cond as Record<string, unknown>[]).some((w) => matches(row, w))
-                : key === "AND"
-                  ? (cond as Record<string, unknown>[]).every((w) => matches(row, w))
-                  : test(row[key] ?? null, cond)
+            key === "NOT"
+                ? !matches(row, cond as Record<string, unknown>)
+                : key === "OR"
+                  ? (cond as Record<string, unknown>[]).some((w) => matches(row, w))
+                  : key === "AND"
+                    ? (cond as Record<string, unknown>[]).every((w) => matches(row, w))
+                    : test(row[key] ?? null, cond)
         );
     const model = (name: string) => {
         const all = () => (db.rows[name] ??= []);
@@ -149,7 +152,8 @@ vi.mock("@polaris/db", () => {
         "hospitalityClockEvent",
         "hospitalityPriceOverride",
         "hospitalityProduct",
-        "hospitalityVenueMove"
+        "hospitalityVenueMove",
+        "hospitalityAuditEvent"
     ];
     const client: Record<string, unknown> = Object.fromEntries(names.map((n) => [n, model(n)]));
     client.$transaction = vi.fn(async (run: (tx: unknown) => Promise<unknown>) => {
@@ -174,6 +178,9 @@ vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({
 }));
 
 const moves = await import("@polaris-app/hospitality/src/lib/venue-moves");
+const staff = await import("@polaris-app/hospitality/src/lib/staff");
+const pricing = await import("@polaris-app/hospitality/src/lib/pricing");
+const { hashLinkPassword } = await import("@polaris/core/link-password");
 
 const u = (n: number) => `0196f1d2-0000-7000-8000-${String(n).padStart(12, "0")}`;
 const A = u(1);
@@ -273,8 +280,15 @@ beforeEach(() => {
             }
         ],
         hospitalityStaff: [
-            { id: u(301), venueId: A, name: "Ana", areaIds: [AREA], active: true },
-            { id: u(302), venueId: A, name: "Luis", areaIds: [], active: true }
+            {
+                id: u(301),
+                venueId: A,
+                name: "Ana",
+                areaIds: [AREA],
+                alsoVenueIds: [],
+                active: true
+            },
+            { id: u(302), venueId: A, name: "Luis", areaIds: [], alsoVenueIds: [], active: true }
         ],
         hospitalityDevice: [
             {
@@ -593,5 +607,141 @@ describe("moving a room to a venue of its own", () => {
         await moves.undoMove({ venueId: OTHER, moveId: u(807) }, manager);
         await moves.undoMove({ venueId: A, moveId: u(806) }, manager);
         expect(one("hospitalityRoom", TERRACE).venueId).toBe(A);
+    });
+});
+
+describe("archiving the venue a merge left empty", () => {
+    it("is refused while it still has a room, and afterwards hides it until restored", async () => {
+        await expect(moves.archiveVenue(A, manager)).rejects.toMatchObject({
+            key: "venues.archiveRooms",
+            values: { count: 2 }
+        });
+        await moves.moveRooms(
+            {
+                id: u(804),
+                venueId: A,
+                roomIds: [DINING, TERRACE],
+                target: { kind: "existing", venueId: OTHER },
+                staffIds: null,
+                deviceIds: null
+            },
+            manager
+        );
+        await moves.archiveVenue(A, manager);
+        expect(one("hospitalityVenue", A).archivedAt).toBeInstanceOf(Date);
+        expect((await moves.listArchivedVenues()).map((v) => v.id)).toEqual([A]);
+        // Its sales stay where they were made.
+        expect(one("hospitalityOrder", u(601)).venueId).toBe(A);
+        // The venue the rooms went to is the only open one now: it is never archived.
+        await expect(moves.archiveVenue(OTHER, manager)).rejects.toMatchObject({
+            key: "venues.archiveRooms"
+        });
+        await moves.unarchiveVenue(A, manager);
+        expect(one("hospitalityVenue", A).archivedAt).toBeNull();
+    });
+
+    it("is refused while a device is still linked to it, and for the last open venue", async () => {
+        rows("hospitalityRoom").length = 0;
+        await expect(moves.archiveVenue(A, manager)).rejects.toMatchObject({
+            key: "venues.archiveDevices",
+            values: { count: 1 }
+        });
+        one("hospitalityDevice", u(401)).revokedAt = new Date();
+        one("hospitalityVenue", OTHER).archivedAt = new Date();
+        await expect(moves.archiveVenue(A, manager)).rejects.toMatchObject({
+            key: "venues.archiveLast"
+        });
+    });
+
+    it("refuses a move into an archived venue", async () => {
+        one("hospitalityVenue", OTHER).archivedAt = new Date();
+        await expect(
+            moves.previewMove({
+                venueId: A,
+                roomIds: [TERRACE],
+                target: { kind: "existing", venueId: OTHER },
+                staffIds: null,
+                deviceIds: null
+            })
+        ).rejects.toMatchObject({ key: "moves.venueGone" });
+    });
+});
+
+describe("one person at several venues", () => {
+    it("adds a venue only with their PIN, then serves there too and leaves it from there", async () => {
+        one("hospitalityStaff", u(301)).pinHash = await hashLinkPassword("4821");
+        Object.assign(one("hospitalityStaff", u(301)), { role: "waiter", alsoVenueIds: [] });
+        Object.assign(one("hospitalityStaff", u(302)), { role: "waiter", alsoVenueIds: [] });
+        const input = { venueId: A, staffId: u(301), alsoVenueIds: [OTHER] };
+        await expect(staff.setStaffVenues(input, manager)).rejects.toMatchObject({
+            key: "staff.pinToShare"
+        });
+        await expect(
+            staff.setStaffVenues({ ...input, pin: "1111" }, manager)
+        ).rejects.toMatchObject({ key: "staff.wrongPin" });
+        // Someone at the other venue already has that PIN: an approval there must name one person.
+        rows("hospitalityStaff").push({
+            id: u(310),
+            venueId: OTHER,
+            name: "Rosa",
+            role: "manager",
+            active: true,
+            areaIds: [],
+            alsoVenueIds: [],
+            pinHash: await hashLinkPassword("4821")
+        });
+        await expect(
+            staff.setStaffVenues({ ...input, pin: "4821" }, manager)
+        ).rejects.toMatchObject({ key: "managers.pinTaken" });
+        one("hospitalityStaff", u(310)).pinHash = await hashLinkPassword("7350");
+        expect(await staff.setStaffVenues({ ...input, pin: "4821" }, manager)).toEqual([OTHER]);
+
+        const there = await staff.readServers(OTHER);
+        expect(there.find((p) => p.id === u(301))).toMatchObject({
+            name: "Ana",
+            homeVenueId: A,
+            alsoVenueIds: [OTHER]
+        });
+        // Let go from the other venue, they stay at their own.
+        await staff.removeServer(OTHER, u(301), manager);
+        expect(one("hospitalityStaff", u(301))).toMatchObject({
+            venueId: A,
+            active: true,
+            alsoVenueIds: []
+        });
+    });
+
+    it("refuses an archived venue and a person of another venue", async () => {
+        one("hospitalityVenue", OTHER).archivedAt = new Date();
+        await expect(
+            staff.setStaffVenues({ venueId: A, staffId: u(302), alsoVenueIds: [OTHER] }, manager)
+        ).rejects.toMatchObject({ key: "moves.venueGone" });
+        await expect(
+            staff.setStaffVenues({ venueId: OTHER, staffId: u(302), alsoVenueIds: [] }, manager)
+        ).rejects.toMatchObject({ key: "staff.gone" });
+    });
+});
+
+describe("the area a check sells at", () => {
+    it("is the brand a takeaway was opened with, and none without one", async () => {
+        rows("hospitalityArea").push({
+            id: u(30),
+            venueId: A,
+            name: "Burger Lab",
+            brand: true,
+            menuMode: "own",
+            surchargeKind: "none",
+            surchargeValue: 0,
+            minimumSpend: 0
+        });
+        const { prisma } = await import("@polaris/db");
+        expect(await pricing.areaOfOrder(prisma, { tableId: null, areaId: u(30) })).toEqual({
+            id: u(30),
+            menuMode: "own",
+            surchargeKind: "none",
+            surchargeValue: 0,
+            minimumSpend: 0
+        });
+        expect(await pricing.areaOfOrder(prisma, { tableId: null, areaId: null })).toBeNull();
     });
 });

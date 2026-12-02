@@ -451,3 +451,6 @@ export const undoMoveInput = z.object({ venueId: id, moveId: id });
 export type UndoMoveInput = z.infer<typeof undoMoveInput>;
 
 export const movesInput = z.object({ venueId: id });
+
+/** A venue archived or brought back. */
+export const archiveInput = z.object({ venueId: id });

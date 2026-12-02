@@ -219,7 +219,7 @@ export async function readRoomsSettings(
             take: 100
         }),
         prisma.hospitalityVenue.findMany({
-            where: { id: { not: venueId } },
+            where: { id: { not: venueId }, archivedAt: null },
             select: { id: true, name: true },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 500

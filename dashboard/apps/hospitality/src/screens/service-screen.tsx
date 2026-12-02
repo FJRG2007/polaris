@@ -455,8 +455,13 @@ function OrderPanel(props: {
     // a category that is not on it now falls back to the first one there is.
     const category = props.menu.categories.some((c) => c.id === chosen) ? chosen : (props.menu.categories[0]?.id ?? null);
     const [drafts, setDrafts] = useState<Draft[]>([]);
-    /** The area this table sells at; null for the venue's own prices (and every takeaway). */
-    const area = props.takeaway ? null : areaOfRoom(props.rooms, props.areas, props.table.roomId);
+    /** The venue's delivery-only brands: a takeaway or a delivery not sent yet can sell as one. */
+    const brands = (props.areas ?? []).filter((a) => a.brand);
+    const [brandId, setBrandId] = useState<string | null>(null);
+    /** The brand this check sells as: the one it was opened with, or the one picked before the first round. */
+    const brand = props.takeaway ? (brands.find((a) => a.id === (props.order ? props.order.areaId : brandId)) ?? null) : null;
+    /** The area this table sells at; null for the venue's own prices (and a takeaway with no brand). */
+    const area = props.takeaway ? brand : areaOfRoom(props.rooms, props.areas, props.table.roomId);
     /** A check at the bar: no table, no number, eaten here - it opens by name, takes rounds, moves to a table. */
     const barTab = Boolean(props.takeaway) && !props.delivery && (props.tab != null || (props.order !== undefined && isBarTab(props.order)));
     const modifiersOf = (d: Draft) => draftModifiers(d, props.menu.products);
@@ -669,7 +674,7 @@ function OrderPanel(props: {
             const ops = [
                 ...(props.order || offline.orderId
                     ? []
-                    : [{ id: `open:${orderId}`, kind: "open", payload: { id: orderId, venueId: props.venueId, tableId: props.takeaway ? null : props.table.id, covers, takeaway: Boolean(props.takeaway) && !props.delivery && !barTab, ...(barTab && props.tab ? { label: props.tab } : {}), ...(props.delivery ? { delivery: props.delivery } : {}) } }]),
+                    : [{ id: `open:${orderId}`, kind: "open", payload: { id: orderId, venueId: props.venueId, tableId: props.takeaway ? null : props.table.id, covers, takeaway: Boolean(props.takeaway) && !props.delivery && !barTab, ...(barTab && props.tab ? { label: props.tab } : {}), ...(props.delivery ? { delivery: props.delivery } : {}), ...(brand && !barTab ? { areaId: brand.id } : {}) } }]),
                 ...(drafts.length
                     ? [{
                           id: `add:${drafts[0]?.id ?? orderId}`,
@@ -908,6 +913,29 @@ function OrderPanel(props: {
             ) : null}
             </div>
             <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 lg:[grid-area:chips]", viewLines && "max-sm:hidden")}>
+            {props.takeaway && !barTab && brands.length > 0 ? (
+                // Which brand this order is for: picked before the first round, then fixed (its menu, prices and papers).
+                <div className="flex min-w-0 items-center gap-2 overflow-x-auto" role="group" aria-label={t("brands.pick")}>
+                    <span className="shrink-0 text-xs text-muted-foreground">{t("brands.pick")}</span>
+                    {props.order ? (
+                        <Badge variant="neutral" className="shrink-0">{brand?.name ?? t("brands.none")}</Badge>
+                    ) : (
+                        [{ id: null, name: t("brands.none") }, ...brands.map((b) => ({ id: b.id as string | null, name: b.name ?? "" }))].map((b) => (
+                            <Button
+                                key={b.id ?? "none"}
+                                type="button"
+                                size="sm"
+                                className="shrink-0"
+                                variant={brandId === b.id ? "secondary" : "outline"}
+                                aria-pressed={brandId === b.id}
+                                onClick={() => setBrandId(b.id)}
+                            >
+                                {b.name}
+                            </Button>
+                        ))
+                    )}
+                </div>
+            ) : null}
             <ProductSearch value={query} onChange={setQuery} onSubmit={takeCode} large={props.basic}>
                 <CameraScanButton onCode={scanned} large={props.basic} />
             </ProductSearch>

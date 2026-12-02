@@ -12,18 +12,49 @@ import * as moves from "../lib/venue-moves";
 import * as scenarios from "../model/venue-scenarios";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 
+type Archived = { id: string; name: string; archivedAt: string | null };
+
 export async function readRoomsSettingsAction(
     raw: unknown
-): Promise<Outcome<{ view: rooms.RoomsSettingsView; moves: moves.MoveView[] }>> {
+): Promise<
+    Outcome<{ view: rooms.RoomsSettingsView; moves: moves.MoveView[]; archived: Archived[] }>
+> {
     const input = scenarios.movesInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async () => {
-        const [view, list] = await Promise.all([
+        const [view, list, archived] = await Promise.all([
             rooms.readRoomsSettings(input.data.venueId),
-            moves.listMoves(input.data.venueId)
+            moves.listMoves(input.data.venueId),
+            moves.listArchivedVenues()
         ]);
-        return { view, moves: list };
+        return {
+            view,
+            moves: list,
+            archived: archived.map((v) => ({
+                ...v,
+                archivedAt: v.archivedAt?.toISOString() ?? null
+            }))
+        };
     });
+}
+
+/** Archives a venue a merge left empty: out of the pickers and new sales, its history kept. */
+export async function archiveVenueAction(raw: unknown): Promise<Outcome<object>> {
+    const input = scenarios.archiveInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome(
+        "hospitality.manage",
+        async (user) => (await moves.archiveVenue(input.data.venueId, user), {})
+    );
+}
+
+export async function unarchiveVenueAction(raw: unknown): Promise<Outcome<object>> {
+    const input = scenarios.archiveInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome(
+        "hospitality.manage",
+        async (user) => (await moves.unarchiveVenue(input.data.venueId, user), {})
+    );
 }
 
 export async function setRoomSettingsAction(raw: unknown): Promise<Outcome<object>> {

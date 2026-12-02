@@ -46,6 +46,21 @@ export async function areaOfTable(db: Db, tableId: string | null): Promise<AreaP
     return db.hospitalityArea.findUnique({ where: { id: areaId }, select: AREA_SELECT });
 }
 
+/**
+ * The area a check sells at: its table's (through the room) when it has one,
+ * else the one it was opened with - a delivery-only brand on a takeaway or a
+ * delivery. Null: the venue's own prices.
+ */
+export async function areaOfOrder(
+    db: Db,
+    order: { readonly tableId: string | null; readonly areaId?: string | null }
+): Promise<AreaPricing | null> {
+    if (order.tableId) return areaOfTable(db, order.tableId);
+    return order.areaId
+        ? db.hospitalityArea.findUnique({ where: { id: order.areaId }, select: AREA_SELECT })
+        : null;
+}
+
 export interface ProductRow {
     readonly id: string;
     readonly price: number;
@@ -157,7 +172,7 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
     });
     if (!order || order.payments.length > 0 || order.status === "paid" || order.status === "void")
         return;
-    const [promotions, venue, products, area] = await Promise.all([
+    const [promotions, venue, products] = await Promise.all([
         tx.hospitalityPromotion.findMany({
             where: { venueId: order.venueId, active: true },
             select: PROMOTION_SELECT,
@@ -171,8 +186,7 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
         tx.hospitalityProduct.findMany({
             where: { id: { in: order.lines.flatMap((l) => (l.productId ? [l.productId] : [])) } },
             select: { id: true, categoryId: true }
-        }),
-        order.tableId ? areaOfTable(tx, order.tableId) : Promise.resolve(null)
+        })
     ]);
     const category = new Map(products.map((p) => [p.id, p.categoryId]));
     // A delivery's fee is a line of the check but no dish: no offer takes anything off it.
@@ -205,7 +219,8 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
         code: order.promoCode,
         manualIds: order.promoIds,
         stacking: venue?.promoStacking,
-        areaId: order.tableId ? (area?.id ?? null) : order.areaId
+        // The area the check is in now (its table's, or its brand): an offer for some areas reads it.
+        areaId: (await areaOfOrder(tx, order))?.id ?? null
     });
     for (const line of order.lines) {
         const next = result.lines.get(line.id) ?? { off: 0, name: "" };

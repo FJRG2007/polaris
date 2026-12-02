@@ -13,6 +13,7 @@
  * Server-only.
  */
 
+import { worksAt } from "../model/staff-venues";
 import { leaveTable } from "./rooms";
 import { chargeable } from "./accounts";
 import { settleLoyalty } from "./loyalty";
@@ -764,7 +765,7 @@ export async function poolMembers(
 ): Promise<PoolMember[]> {
     const [profiles, actors] = await Promise.all([
         prisma.hospitalityStaff.findMany({
-            where: { venueId: shift.venueId },
+            where: worksAt(shift.venueId),
             select: { name: true, role: true },
             orderBy: { createdAt: "asc" },
             take: POOL_CAP

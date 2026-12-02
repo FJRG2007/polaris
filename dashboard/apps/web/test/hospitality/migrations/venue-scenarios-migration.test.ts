@@ -53,6 +53,16 @@ describe("hospitality venue scenarios migration", () => {
         expect(sql).toMatch(/"seasonFrom" TEXT;/);
         expect(sql).toMatch(/"seasonTo" TEXT;/);
         expect(sql).toMatch(/"HospitalityReservation" ADD COLUMN IF NOT EXISTS "roomId" UUID;/);
+        // No venue archived, no area a brand, nobody at a second venue.
+        expect(sql).toMatch(
+            /"HospitalityVenue" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMP\(3\);/
+        );
+        expect(sql).toContain(
+            `ALTER TABLE "HospitalityArea" ADD COLUMN IF NOT EXISTS "brand" BOOLEAN NOT NULL DEFAULT false`
+        );
+        expect(sql).toContain(
+            `ALTER TABLE "HospitalityStaff" ADD COLUMN IF NOT EXISTS "alsoVenueIds" UUID[] NOT NULL DEFAULT ARRAY[]::UUID[]`
+        );
     });
 
     it("matches the schema the client is generated from", () => {
@@ -62,6 +72,11 @@ describe("hospitality venue scenarios migration", () => {
         expect(model("HospitalityReservation")).toMatch(/roomId\s+String\?\s+@db\.Uuid/);
         expect(model("HospitalityPromotion")).toMatch(
             /areaIds\s+String\[\] @default\(\[\]\) @db\.Uuid/
+        );
+        expect(model("HospitalityVenue")).toMatch(/archivedAt\s+DateTime\?/);
+        expect(model("HospitalityArea")).toMatch(/brand\s+Boolean\s+@default\(false\)/);
+        expect(model("HospitalityStaff")).toMatch(
+            /alsoVenueIds\s+String\[\]\s+@default\(\[\]\) @db\.Uuid/
         );
         const move = model("HospitalityVenueMove");
         for (const field of ["fromVenueId", "toVenueId", "createdVenue", "plan", "undoneAt"])

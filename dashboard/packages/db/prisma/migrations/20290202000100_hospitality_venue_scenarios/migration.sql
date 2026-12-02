@@ -1,4 +1,5 @@
--- Hospitality venue scenarios: how each room serves (a dining room or a bar), a room
+-- Hospitality venue scenarios: archived venues, delivery-only brands, staff at several
+-- venues, how each room serves (a dining room or a bar), a room
 -- closed by hand or open only for its season (a summer terrace), a whole room booked
 -- for a private event, offers limited to some areas (happy hour at the bar only), and
 -- the record of rooms moved between venues (a room that becomes its own restaurant,
@@ -32,3 +33,13 @@ CREATE TABLE IF NOT EXISTS "HospitalityVenueMove" (
 );
 CREATE INDEX IF NOT EXISTS "HospitalityVenueMove_fromVenueId_at_idx" ON "HospitalityVenueMove"("fromVenueId", "at");
 CREATE INDEX IF NOT EXISTS "HospitalityVenueMove_toVenueId_at_idx" ON "HospitalityVenueMove"("toVenueId", "at");
+
+-- A venue archived (one a merge left empty): out of the pickers and new sales, history kept.
+ALTER TABLE "HospitalityVenue" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMP(3);
+
+-- A delivery-only brand: an area with no rooms that a takeaway or delivery check carries.
+ALTER TABLE "HospitalityArea" ADD COLUMN IF NOT EXISTS "brand" BOOLEAN NOT NULL DEFAULT false;
+
+-- One person at several venues: the venues besides their own. Empty: only their own, as today.
+ALTER TABLE "HospitalityStaff" ADD COLUMN IF NOT EXISTS "alsoVenueIds" UUID[] NOT NULL DEFAULT ARRAY[]::UUID[];
+CREATE INDEX IF NOT EXISTS "HospitalityStaff_alsoVenueIds_idx" ON "HospitalityStaff" USING GIN ("alsoVenueIds");

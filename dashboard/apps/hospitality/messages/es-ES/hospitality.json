@@ -1728,7 +1728,13 @@
         "editTitle": "Cambiar a {name}",
         "newPin": "PIN nuevo",
         "pinKept": "Sin cambios",
-        "clearPin": "Quitar su PIN"
+        "clearPin": "Quitar su PIN",
+        "alsoAt": "También en",
+        "alsoAtHint": "La misma persona y el mismo PIN en cada local. Sus fichajes quedan en el local donde ficha.",
+        "theirPin": "PIN de {name}",
+        "fromVenue": "De {venue}",
+        "leave": "Quitar a {name} de este local",
+        "pinToShare": "Escribe el PIN de {name} para añadir un local: no puede tenerlo nadie más allí."
     },
     "reports": {
         "title": "Informe de ventas",
@@ -3026,10 +3032,6 @@
         "move": "Pasar a otro local",
         "empty": "Aún sin salas. Dibújalas en el plano."
     },
-    "pick": {
-        "add": "Añadir",
-        "remove": "Quitar {name}"
-    },
     "moves": {
         "title": "Pasar salas a otro local",
         "rooms": "Salas",
@@ -3063,8 +3065,8 @@
         "confirm": "Mover",
         "moved": "Pasado a {venue}",
         "undo": "Deshacer",
-        "undone": "Movimiento deshecho",
-        "history": "Movimientos",
+        "undone": "Deshecho",
+        "history": "Historial",
         "line": "{rooms} de {from} a {to}",
         "by": "{when}, por {name}",
         "undoneTag": "Deshecho",
@@ -3078,5 +3080,34 @@
         "gone": "Ese movimiento ya no existe.",
         "laterMove": "Estas salas se movieron otra vez después. Deshaz ese movimiento antes.",
         "undoStationTaken": "Donde vuelven se creó un puesto llamado {name}. Renombra uno de los dos antes."
+    },
+    "venues": {
+        "archived": "Ese local está archivado. Elige otro.",
+        "archive": "Archivar",
+        "keep": "Mantenerlo",
+        "archiveOfferTitle": "¿Archivar {venue}?",
+        "archiveOffer": "{venue} se ha quedado sin salas. Archivado, sale del selector de locales y no admite ventas nuevas; sus ventas, facturas y cierres Z siguen en los informes. Puedes restaurarlo aquí.",
+        "archivedDone": "{venue} archivado",
+        "archivedTitle": "Locales archivados",
+        "archivedHint": "Fuera del selector y de las ventas nuevas. Sus informes y facturas se siguen pudiendo consultar.",
+        "restore": "Restaurar",
+        "restored": "{venue} restaurado",
+        "archiveRooms": "{count, plural, one {Aún tiene # sala. Muévela antes.} other {Aún tiene # salas. Muévelas antes.}}",
+        "archiveChecks": "{count, plural, one {Tiene # cuenta abierta. Ciérrala antes.} other {Tiene # cuentas abiertas. Ciérralas antes.}}",
+        "archiveTill": "Su caja está abierta. Haz su Z antes.",
+        "archiveDevices": "{count, plural, one {Aún tiene # equipo vinculado. Muévelo o desvincúlalo antes.} other {Aún tiene # equipos vinculados. Muévelos o desvincúlalos antes.}}",
+        "archiveLast": "Es el único local abierto."
+    },
+    "brands": {
+        "pick": "Marca",
+        "none": "Sin marca",
+        "gone": "Esa marca ya no existe.",
+        "isBrand": "Marca solo de reparto",
+        "isBrandHint": "Sin salas. Se elige en un pedido para llevar o a domicilio, que vende esta carta a estos precios e imprime su nombre.",
+        "tag": "Marca solo de reparto"
+    },
+    "pick": {
+        "add": "Añadir",
+        "remove": "Quitar {name}"
     }
 }

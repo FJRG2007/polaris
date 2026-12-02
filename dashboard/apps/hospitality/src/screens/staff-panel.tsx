@@ -21,12 +21,14 @@ import type { StaffMode } from "../model/staff-mode";
 import { useCallback, useEffect, useState } from "react";
 import { PIN_ROLES, type PinRole } from "../model/discount-limits";
 import { Button, Input, Select, Skeleton, useToast } from "@polaris/ui";
+import { StaffVenues } from "./staff-venues";
 import { addServerAction, readServersAction, removeServerAction } from "../actions/orders";
 
 export function StaffPanel({ venueId, mode }: { venueId: string; mode: StaffMode }) {
     const t = useHospitalityT();
     const toast = useToast();
     const [staff, setStaff] = useState<ServerView[] | null>(null);
+    const [venues, setVenues] = useState<Array<{ id: string; name: string }>>([]);
     const [name, setName] = useState("");
     const [pin, setPin] = useState("");
     const [role, setRole] = useState<PinRole>("waiter");
@@ -36,13 +38,17 @@ export function StaffPanel({ venueId, mode }: { venueId: string; mode: StaffMode
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
     const load = useCallback(() => {
         unwrap(() => readServersAction({ venueId }), t("errors.loadFailed"))
-            .then((answer) => setStaff(answer.staff))
+            .then((answer) => {
+                setStaff(answer.staff);
+                setVenues(answer.venues ?? []);
+            })
             .catch((caught: Error) => {
                 setStaff([]);
                 toast.show({ title: t("errors.loadFailed"), body: caught.message });
             });
     }, [venueId, t, toast]);
     useEffect(load, [load]);
+    const venueName = (id: string | undefined) => venues.find((v) => v.id === id)?.name ?? "";
     // The pin mode needs everyone to have one; otherwise a PIN is optional.
     const pinNeeded = mode === "pin";
     const pinOk = pin === "" ? !pinNeeded : weakPin(pin) === false;
@@ -74,17 +80,28 @@ export function StaffPanel({ venueId, mode }: { venueId: string; mode: StaffMode
             {staff?.length === 0 ? <p className="text-sm text-muted-foreground">{t("staff.empty")}</p> : null}
             {staff?.map((s) =>
                 editing === s.id ? (
-                    <StaffRowEditor
-                        key={s.id}
-                        venueId={venueId}
-                        person={s}
-                        pinRequired={pinNeeded}
-                        onCancel={() => setEditing(null)}
-                        onDone={() => {
-                            setEditing(null);
-                            load();
-                        }}
-                    />
+                    <div key={s.id} className="flex min-w-0 flex-col gap-2">
+                        <StaffRowEditor
+                            venueId={venueId}
+                            person={s}
+                            pinRequired={pinNeeded}
+                            onCancel={() => setEditing(null)}
+                            onDone={() => {
+                                setEditing(null);
+                                load();
+                            }}
+                        />
+                        <StaffVenues venueId={venueId} person={{ ...s, alsoVenueIds: s.alsoVenueIds ?? [] }} venues={venues} onSaved={load} />
+                    </div>
+                ) : (s.homeVenueId ?? venueId) !== venueId ? (
+                    // Someone of another venue who also works here: edited at their own venue, only let go from here.
+                    <div key={s.id} className={`flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5 ${TOUCH_ROW}`}>
+                        <span className="min-w-0 flex-1 truncate text-sm" title={s.name}>{s.name}</span>
+                        <span className="min-w-0 shrink truncate text-xs text-muted-foreground">{t("staff.fromVenue", { venue: venueName(s.homeVenueId) })}</span>
+                        <Button type="button" className={TOUCH} variant="ghost" size="icon" aria-label={t("staff.leave", { name: s.name })} title={t("staff.leave", { name: s.name })} onClick={() => remove(s)}>
+                            <Trash2 aria-hidden />
+                        </Button>
+                    </div>
                 ) : (
                 <div key={s.id} className={`flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5 ${TOUCH_ROW}`}>
                     <span className="min-w-0 flex-1 truncate text-sm" title={s.name}>{s.name}</span>

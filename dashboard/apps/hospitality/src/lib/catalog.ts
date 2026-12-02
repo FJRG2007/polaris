@@ -239,12 +239,17 @@ export async function resolveVenue(venueId: string | null): Promise<VenueMoney |
         tipsEnabled: true,
         tipPercents: true
     } as const;
+    // An archived venue takes no new sales: a screen asking for it works on the first open one.
     const own = venueId
-        ? await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select })
+        ? await prisma.hospitalityVenue.findFirst({
+              where: { id: venueId, archivedAt: null },
+              select
+          })
         : null;
     const row =
         own ??
         (await prisma.hospitalityVenue.findFirst({
+            where: { archivedAt: null },
             select,
             orderBy: [{ position: "asc" }, { createdAt: "asc" }]
         }));
@@ -298,6 +303,7 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
     early?.catch(() => undefined);
     const [rows, categories, products] = await Promise.all([
         prisma.hospitalityVenue.findMany({
+            where: { archivedAt: null },
             select: VENUE_SELECT,
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 200
@@ -1204,6 +1210,7 @@ export async function createVenue(
 /** Every venue, in the order the rail lists them: the first is the default. */
 export function listVenues(): Promise<{ id: string; name: string }[]> {
     return prisma.hospitalityVenue.findMany({
+        where: { archivedAt: null },
         select: { id: true, name: true },
         orderBy: [{ position: "asc" }, { createdAt: "asc" }],
         take: 500

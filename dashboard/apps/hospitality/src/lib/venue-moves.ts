@@ -156,9 +156,9 @@ async function readTarget(
     if (input.target.venueId === input.venueId) throw new HospitalityRefusal("moves.sameVenue");
     const venue = await db.hospitalityVenue.findUnique({
         where: { id: input.target.venueId },
-        select: { id: true }
+        select: { id: true, archivedAt: true }
     });
-    if (!venue) throw new HospitalityRefusal("moves.venueGone");
+    if (!venue || venue.archivedAt) throw new HospitalityRefusal("moves.venueGone");
     const keys = await db.hospitalityStation.findMany({
         where: { venueId: venue.id },
         select: { key: true },
@@ -747,4 +747,74 @@ export async function undoMove(input: scenarios.UndoMoveInput, actor: Actor): Pr
         publishHospitalityChange({ venueId, actorId: actor.id, topic: "floor" });
         publishHospitalityChange({ venueId, actorId: actor.id, topic: "devices" });
     }
+}
+
+/**
+ * Archives a venue left empty (a merge moved every room away): it leaves the
+ * pickers and takes no new sale, while its checks, invoices, Z reports and
+ * clockings stay readable in the reports. Refused while it still has a room,
+ * a check open, a till open or a linked device, and for the last open venue.
+ */
+export async function archiveVenue(venueId: string, actor: Actor): Promise<void> {
+    const done = await prisma.$transaction(
+        async (tx) => {
+            const venue = await tx.hospitalityVenue.findUnique({
+                where: { id: venueId },
+                select: { id: true, name: true, archivedAt: true }
+            });
+            if (!venue) throw new HospitalityRefusal("moves.venueGone");
+            if (venue.archivedAt) return false;
+            const [rooms, live, tills, devices, open] = await Promise.all([
+                tx.hospitalityRoom.count({ where: { venueId } }),
+                tx.hospitalityOrder.count({ where: { venueId, status: { in: LIVE } } }),
+                tx.hospitalityShift.count({ where: { venueId, closedAt: null } }),
+                tx.hospitalityDevice.count({ where: { venueId, revokedAt: null } }),
+                tx.hospitalityVenue.count({ where: { archivedAt: null, id: { not: venueId } } })
+            ]);
+            if (rooms > 0) throw new HospitalityRefusal("venues.archiveRooms", { count: rooms });
+            if (live > 0) throw new HospitalityRefusal("venues.archiveChecks", { count: live });
+            if (tills > 0) throw new HospitalityRefusal("venues.archiveTill");
+            if (devices > 0)
+                throw new HospitalityRefusal("venues.archiveDevices", { count: devices });
+            if (open === 0) throw new HospitalityRefusal("venues.archiveLast");
+            await tx.hospitalityVenue.update({
+                where: { id: venueId },
+                data: { archivedAt: new Date() },
+                select: { id: true }
+            });
+            await audit(tx, actor, {
+                venueId,
+                kind: "venue.archive",
+                payload: { name: venue.name }
+            });
+            return true;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    );
+    if (done) publishHospitalityChange({ venueId, actorId: actor.id, topic: "menu" });
+}
+
+/** Brings an archived venue back to the pickers and to sales, as it was. */
+export async function unarchiveVenue(venueId: string, actor: Actor): Promise<void> {
+    const done = await prisma.$transaction(async (tx) => {
+        const changed = await tx.hospitalityVenue.updateMany({
+            where: { id: venueId, archivedAt: { not: null } },
+            data: { archivedAt: null }
+        });
+        if (changed.count > 0) await audit(tx, actor, { venueId, kind: "venue.unarchive" });
+        return changed.count > 0;
+    });
+    if (done) publishHospitalityChange({ venueId, actorId: actor.id, topic: "menu" });
+}
+
+/** The archived venues, newest first, to bring one back. */
+export function listArchivedVenues(): Promise<
+    Array<{ id: string; name: string; archivedAt: Date | null }>
+> {
+    return prisma.hospitalityVenue.findMany({
+        where: { archivedAt: { not: null } },
+        select: { id: true, name: true, archivedAt: true },
+        orderBy: { archivedAt: "desc" },
+        take: 100
+    });
 }
