@@ -205,6 +205,6 @@ describe("an app's own automation triggers, from its manifest", () => {
         deliver([]);
         expect(isAppEventName("bakery.oven-ready")).toBe(false);
         expect(appEventOwner("bakery.oven-ready")).toBeNull();
-        expect(isAppEventName("game-server.started")).toBe(true);
+        expect(isAppEventName("deploy.failed")).toBe(true);
     });
 });

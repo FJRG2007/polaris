@@ -1,10 +1,10 @@
 /**
  * The node picker's catalog: every entry is a node the engine runs, nothing the
  * old flat palette offered is lost, presets carry settings the server accepts,
- * and Places shows up only where it is installed.
+ * and Places shows up only where it is installed, from its manifest.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: vi.fn() }));
@@ -14,6 +14,14 @@ import * as core from "@polaris/core";
 import * as nodes from "@polaris-app/places/src/lib/automation-nodes";
 import * as catalog from "@/app/(app)/automations/[id]/node-catalog";
 import { STEP_TYPES, TRIGGER_TYPES } from "@/app/(app)/automations/[id]/node-fields";
+import { deliverApps, deliverManifests } from "../helpers/app-manifests";
+
+/** The app id Places runs its nodes under. */
+const PLACES_APP = "home";
+
+// The nodes Places, CRM and Game servers run come from their manifests, as the dashboard reads them.
+beforeAll(() => deliverManifests(["places", "crm", "game-servers"]));
+afterAll(() => deliverApps([]));
 
 const types = (groups: catalog.CatalogGroup[]) =>
     groups.flatMap((group) => group.items.map((item) => item.type));
@@ -25,7 +33,7 @@ describe("the node catalog", () => {
     });
 
     it("offers only real node types", () => {
-        const all = types(catalog.catalogGroups({ triggers: true, apps: [catalog.PLACES_APP] }));
+        const all = types(catalog.catalogGroups({ triggers: true, apps: [PLACES_APP] }));
         for (const type of all)
             expect(core.isCoreNodeType(type) || nodes.PLACES_NODE_TYPES.includes(type)).toBe(true);
     });
@@ -35,7 +43,7 @@ describe("the node catalog", () => {
             catalog.catalogGroups({
                 triggers: true,
                 steps: false,
-                apps: [catalog.PLACES_APP, ...core.APP_EVENT_APPS]
+                apps: [PLACES_APP, ...core.APP_EVENT_APPS]
             })
         );
         expect(triggers.length).toBeGreaterThan(0);
@@ -43,7 +51,7 @@ describe("the node catalog", () => {
     });
 
     it("leaves triggers out where only a step fits", () => {
-        const steps = types(catalog.catalogGroups({ triggers: false, apps: [catalog.PLACES_APP] }));
+        const steps = types(catalog.catalogGroups({ triggers: false, apps: [PLACES_APP] }));
         expect(steps.some((type) => catalog.isTriggerType(type))).toBe(false);
         expect(steps).toContain("core.run");
         expect(steps).toContain(nodes.CONDITION_NODE_TYPE);
@@ -51,9 +59,9 @@ describe("the node catalog", () => {
 
     it("shows Places only where it is installed, as one group", () => {
         const without = catalog.catalogGroups({ triggers: true, apps: [] });
-        expect(without.some((group) => group.id === "places")).toBe(false);
-        const withPlaces = catalog.catalogGroups({ triggers: true, apps: [catalog.PLACES_APP] });
-        const places = withPlaces.filter((group) => group.id === "places");
+        expect(without.some((group) => group.id === PLACES_APP)).toBe(false);
+        const withPlaces = catalog.catalogGroups({ triggers: true, apps: [PLACES_APP] });
+        const places = withPlaces.filter((group) => group.id === PLACES_APP);
         expect(places).toHaveLength(1);
         expect(places[0]!.items.map((item) => item.type).sort()).toEqual(
             [...nodes.PLACES_NODE_TYPES].sort()
@@ -62,7 +70,7 @@ describe("the node catalog", () => {
 
     it("never lists a group id twice", () => {
         const ids = catalog
-            .catalogGroups({ triggers: true, apps: [catalog.PLACES_APP] })
+            .catalogGroups({ triggers: true, apps: [PLACES_APP] })
             .map((group) => group.id);
         expect(new Set(ids).size).toBe(ids.length);
     });
