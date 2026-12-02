@@ -53,6 +53,12 @@ describe("the order a document is read in", () => {
         expect(await reader.readInOrder([engine("device", null)])).toMatchObject({ ok: false, failure: "not-configured" });
     });
 
+    it("answers that a picture holds no text when no engine finds any", async () => {
+        const empty = reader.buildRead([], "polar");
+        const result = await reader.readInOrder([engine("device", reader.buildRead([], "device")), engine("polar", empty)]);
+        expect(result).toMatchObject({ ok: true, read: { source: "device", lines: [] } });
+    });
+
     it("does not swallow an error that is not a refusal", async () => {
         await expect(reader.readInOrder([engine("polar", new Error("boom"))])).rejects.toThrow("boom");
     });

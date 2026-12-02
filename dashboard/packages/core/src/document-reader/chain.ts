@@ -9,7 +9,9 @@
  *
  * Each step is asked only when the one before produced nothing, or produced a
  * read too unsure to stand alone. An unsure read is never thrown away: when no
- * later engine can do better, it is what comes back, marked as unsure.
+ * later engine can do better, it is what comes back, marked as unsure. A read
+ * that found no text at all is an answer too ("there is nothing written
+ * here"), given when no engine finds any.
  */
 
 import { readStandsAlone } from "./lines.js";
@@ -53,6 +55,9 @@ export type ChainResult = { ok: true; read: DocumentRead; tried: ReadSource[] } 
 export async function readInOrder(engines: readonly ReadEngine[]): Promise<ChainResult> {
     const tried: ReadSource[] = [];
     let unsure: DocumentRead | null = null;
+    // An engine that read the document and found no text in it: an answer, if
+    // no other engine finds any.
+    let empty: DocumentRead | null = null;
     let failure: ReadFailure | null = null;
     for (const engine of engines) {
         tried.push(engine.source);
@@ -64,11 +69,16 @@ export async function readInOrder(engines: readonly ReadEngine[]): Promise<Chain
             failure = caught.code;
             continue;
         }
-        if (!read || read.lines.length === 0) continue;
+        if (!read) continue;
+        if (read.lines.length === 0) {
+            empty ??= read;
+            continue;
+        }
         if (readStandsAlone(read)) return { ok: true, read, tried };
         // Keep the first unsure read; a later one is only better if it stands alone.
         unsure ??= read;
     }
     if (unsure) return { ok: true, read: unsure, tried };
+    if (empty) return { ok: true, read: empty, tried };
     return { ok: false, failure: failure ?? "not-configured", tried };
 }

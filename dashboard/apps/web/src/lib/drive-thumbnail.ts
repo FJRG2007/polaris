@@ -233,7 +233,7 @@ async function drawImage(bytes: Buffer): Promise<Buffer> {
  * directory is not there: the library warns and draws what it can, which is
  * still better than refusing to draw anything.
  */
-function pdfAssets(): { standardFontDataUrl?: string; cMapUrl?: string; cMapPacked?: boolean } {
+export function pdfAssets(): { standardFontDataUrl?: string; cMapUrl?: string; cMapPacked?: boolean } {
     const staged = join(process.cwd(), "public", "pdfjs");
     if (!existsSync(staged)) return {};
     // A plain path with a forward slash on the end, and both halves are load
