@@ -13,6 +13,7 @@
 
 import { createHash } from "node:crypto";
 import { host } from "@polaris/app-host";
+import { checkBudgets, tellImportFinished } from "./notify";
 import { FinanceRefusal } from "./errors";
 import { requireAccount } from "./accounts";
 import { reconcileShelf } from "./reconcile";
@@ -43,7 +44,7 @@ export async function importStatement(actor: FinanceActor, input: ImportInput): 
  */
 export async function storeLines(
     actor: FinanceActor,
-    account: { id: string; currency: string },
+    account: { id: string; currency: string; name?: string },
     parsed: Pick<ParsedStatement, "lines" | "skipped" | "failed"> & { format: string },
     meta: { fileName: string; source: "import" | "bank" }
 ): Promise<ImportResultView> {
@@ -153,5 +154,9 @@ export async function storeLines(
     await host.automations
         .emitOwnAppEvent({ app: "finance", name: "finance.import-finished", payload: { accountId: account.id, added: result.added, skipped: result.skipped }, key: `${account.id}:${Date.now()}`, permission: "finance.view" })
         .catch((caught: unknown) => console.error("polaris: finance could not announce an import:", caught));
+    if (result.added > 0) {
+        void tellImportFinished(actor, { importId: `${account.id}:${Date.now()}`, accountName: account.name ?? "", added: result.added, skipped: result.skipped });
+        void checkBudgets(actor, null);
+    }
     return result;
 }

@@ -9,6 +9,7 @@
 
 import { shelfSettings } from "./setup";
 import { host } from "@polaris/app-host";
+import { checkBudgets } from "./notify";
 import { foldText } from "../model/text";
 import { FinanceRefusal } from "./errors";
 import { SIGNED_CENTS } from "./accounts";
@@ -190,6 +191,7 @@ export async function saveMovement(actor: FinanceActor, input: MovementInput): P
             })
             .catch((caught: unknown) => console.error("polaris: finance could not announce a movement:", caught));
     }
+    if (view.type === "expense" && view.categoryId) void checkBudgets(actor, [view.categoryId]);
     return view;
 }
 

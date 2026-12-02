@@ -584,5 +584,26 @@
         "venueGone": "That venue is no longer one you can see in its app.",
         "alreadyLinked": "That venue is already connected to these books.",
         "syncFailed": "The venue could not be read just now. Try Sync now in a moment."
+    },
+    "notify": {
+        "importTitle": "Statement imported into {account}",
+        "importBody": "{added, plural, one {# movement added} other {# movements added}}, {skipped} already there",
+        "budgetTitle": "{category} is over budget",
+        "budgetBody": "{spent} spent this month of {limit}"
+    },
+    "widget": {
+        "label": "Finance",
+        "hint": "Balance, this month in and out, prices to look at and your venues' sales",
+        "books": "Your books",
+        "balance": "Balance",
+        "in": "In this month",
+        "out": "Out this month",
+        "prices": "Prices to look at",
+        "thisMonth": "This month"
+    },
+    "api": {
+        "rateLimited": "Too many calls with this key. Try again in {seconds} s.",
+        "forbidden": "This key or its owner cannot do this here: it needs {scope}.",
+        "invalid": "Check {field}: it is missing or not valid."
     }
 }

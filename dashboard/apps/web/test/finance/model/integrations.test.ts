@@ -51,3 +51,18 @@ describe("the price-rise bell", () => {
         expect(manifest.polaris.catalog.sections.some((section: { path: string }) => section.path === "/finance/prices")).toBe(true);
     });
 });
+
+describe("what the manifest declares for the rest of Polaris", () => {
+    it("declares every bell it sends and its Home card", () => {
+        const kinds = manifest.polaris.catalog.notificationKinds.map((one: { id: string }) => one.id);
+        expect(kinds).toEqual(expect.arrayContaining(["finance.price-rise", "finance.import-finished", "finance.budget-over"]));
+        expect(manifest.polaris.catalog.provides.overviewCards).toEqual(["money"]);
+    });
+
+    it("mounts its API routes and Venues screen", () => {
+        const app = join(__dirname, "../../../../finance/src/routes");
+        for (const file of ["api/finance/v1/accounts/route.ts", "api/finance/v1/movements/route.ts"]) expect(readFileSync(join(app, file), "utf8")).toContain("apiRoute(");
+        expect(readFileSync(join(__dirname, "../../../src/app/api/finance/[...path]/route.ts"), "utf8")).toContain("appRouteHandler");
+        expect(manifest.polaris.catalog.sections.some((section: { path: string }) => section.path === "/finance/venues")).toBe(true);
+    });
+});

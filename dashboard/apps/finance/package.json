@@ -128,6 +128,40 @@
                         "inapp": true,
                         "email": false
                     }
+                },
+                {
+                    "id": "finance.import-finished",
+                    "label": {
+                        "en-US": "A bank statement was imported",
+                        "es-ES": "Se importó un extracto bancario"
+                    },
+                    "description": {
+                        "en-US": "The movements a statement added, and how many were already there.",
+                        "es-ES": "Los movimientos que añadió un extracto y cuántos ya estaban."
+                    },
+                    "level": "success",
+                    "target": "/finance/transactions",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "finance.budget-over",
+                    "label": {
+                        "en-US": "A budget was exceeded",
+                        "es-ES": "Se superó un presupuesto"
+                    },
+                    "description": {
+                        "en-US": "This month's spending in a category went past its budget. Once per budget and month.",
+                        "es-ES": "El gasto de este mes en una categoría pasó su presupuesto. Una vez por presupuesto y mes."
+                    },
+                    "level": "warning",
+                    "target": "/finance/plan",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
                 }
             ],
             "feeds": {
@@ -647,6 +681,11 @@
                     "permission": "finance.manage"
                 }
             ],
+            "provides": {
+                "overviewCards": [
+                    "money"
+                ]
+            },
             "icon": "Wallet",
             "opensAt": "/finance",
             "store": {

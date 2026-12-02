@@ -584,5 +584,26 @@
         "venueGone": "Ese local ya no es uno que puedas ver en su app.",
         "alreadyLinked": "Ese local ya está conectado a estas cuentas.",
         "syncFailed": "No se pudo leer el local ahora. Prueba Sincronizar en un momento."
+    },
+    "notify": {
+        "importTitle": "Extracto importado en {account}",
+        "importBody": "{added, plural, one {# movimiento añadido} other {# movimientos añadidos}}, {skipped} ya estaban",
+        "budgetTitle": "{category} superó su presupuesto",
+        "budgetBody": "{spent} gastado este mes de {limit}"
+    },
+    "widget": {
+        "label": "Finanzas",
+        "hint": "Saldo, entradas y salidas del mes, precios por revisar y ventas de tus locales",
+        "books": "Tus cuentas",
+        "balance": "Saldo",
+        "in": "Entra este mes",
+        "out": "Sale este mes",
+        "prices": "Precios por revisar",
+        "thisMonth": "Este mes"
+    },
+    "api": {
+        "rateLimited": "Demasiadas llamadas con esta clave. Vuelve a intentarlo en {seconds} s.",
+        "forbidden": "Esta clave o su dueño no puede hacer esto aquí: necesita {scope}.",
+        "invalid": "Revisa {field}: falta o no es válido."
     }
 }

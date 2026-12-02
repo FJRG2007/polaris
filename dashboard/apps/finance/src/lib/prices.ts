@@ -13,8 +13,7 @@
  */
 
 import { financeTFor } from "./i18n";
-import { own } from "./own-permission";
-import { orgAbilities } from "./access";
+import { shelfPeople } from "./notify";
 import { host } from "@polaris/app-host";
 import { FinanceRefusal } from "./errors";
 import { cents, day, financeDb } from "./db";
@@ -444,20 +443,6 @@ export async function setPriceThreshold(actor: FinanceActor, thresholdBps: numbe
     );
 }
 
-/** Whoever records this shelf's purchases: its owner, or the organization's people allowed to. */
-async function purchasers(actor: FinanceActor): Promise<string[]> {
-    if (!actor.shelf.orgId) return [actor.user.id];
-    const orgId = actor.shelf.orgId;
-    const holders = new Set([...(await host.accessHolders.usersWithPermission(own("finance.purchases"))), ...(await host.accessHolders.usersWithPermission(own("finance.manage")))]);
-    const allowed = await Promise.all(
-        [...holders].slice(0, 200).map(async (userId) => {
-            const access = await host.workspaceScope.orgAccess({ id: userId, isAdmin: false }, orgId).catch(() => null);
-            return access && orgAbilities(access.permissions).purchases ? userId : null;
-        })
-    );
-    return allowed.filter((userId): userId is string => userId !== null);
-}
-
 /** The bell for a confident rise. Best-effort: a price is recorded whether or not anybody hears of it. */
 async function tellPriceRise(actor: FinanceActor, id: string): Promise<void> {
     try {
@@ -466,7 +451,7 @@ async function tellPriceRise(actor: FinanceActor, id: string): Promise<void> {
         if (!row) return;
         const price = toView(row);
         await Promise.allSettled(
-            (await purchasers(actor)).map(async (userId) => {
+            (await shelfPeople(actor, "purchases")).map(async (userId) => {
                 const { t, locale } = await financeTFor(userId);
                 const unit = t(`prices.per.${price.baseUnit}`);
                 return host.notificationsDispatch.notify({

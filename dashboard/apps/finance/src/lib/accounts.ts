@@ -96,10 +96,10 @@ export async function archiveAccount(actor: FinanceActor, id: string): Promise<v
 }
 
 /** Refuses an account that is not on this shelf, so a movement can never be booked to somebody else's. */
-export async function requireAccount(actor: FinanceActor, id: string): Promise<{ id: string; currency: string }> {
+export async function requireAccount(actor: FinanceActor, id: string): Promise<{ id: string; currency: string; name: string }> {
     const db = await financeDb();
-    const [row] = await db.query<{ id: string; currency: string }>(
-        "SELECT id::text AS id, currency FROM account WHERE id = $1::uuid AND shelf_key = $2 AND archived = false",
+    const [row] = await db.query<{ id: string; currency: string; name: string }>(
+        "SELECT id::text AS id, currency, name FROM account WHERE id = $1::uuid AND shelf_key = $2 AND archived = false",
         id,
         actor.shelf.key
     );
