@@ -10,6 +10,7 @@
  * runtime's `Intl`, and "Listen" is the browser's own speech synthesis.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { cn, CopyIcon, useCopied } from "@polaris/ui";
 import { MessageAction } from "@/components/polar/elements/message";
 import { useEffect, useRef, useState, type ComponentType } from "react";
@@ -205,11 +206,12 @@ function wallDate(value: string): Date {
 }
 
 export function WeatherCard({ view }: { view: visuals.WeatherView }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
     const label = useWeatherLabel();
     const unit = visuals.weatherUnits(view.units);
-    const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+    const whole = new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 0 });
     const degrees = (value: number) => `${whole.format(value)}${unit.temperature}`;
     const now = view.current;
     const asOf = view.asOf
@@ -415,11 +417,12 @@ export function TimeCard({ view }: { view: visuals.TimeView }) {
 // ---------------------------------------------------------------------------
 
 export function ConversionCard({ view }: { view: visuals.ConversionView }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
-    const from = visuals.amountText(view.from, view.type, locale);
-    const to = visuals.amountText(view.to, view.type, locale);
-    const how = visuals.rateText(view, locale) ?? view.formula?.trim();
+    const from = visuals.amountText(view.from, view.type, numberLocale);
+    const to = visuals.amountText(view.to, view.type, numberLocale);
+    const how = visuals.rateText(view, numberLocale) ?? view.formula?.trim();
     const asOf = view.asOf
         ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(
               wallDate(view.asOf)

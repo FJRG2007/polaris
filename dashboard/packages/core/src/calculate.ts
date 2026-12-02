@@ -77,8 +77,12 @@ export interface CalculationSource {
 
 /** What a question is answered with, besides what is typed. */
 export interface CalculatorContext {
-    /** The reader's locale: it settles "1.234.567" and the order of "5/12". */
+    /** The reader's locale: it settles the order of "5/12", and "1.234.567"
+     *  when `numberLocale` is left out. */
     readonly locale?: string;
+    /** The locale the reader's region writes numbers in (`DisplayFormat.numberLocale`):
+     *  it settles whether "1,5" is one and a half. */
+    readonly numberLocale?: string;
     /** The moment it is, in epoch milliseconds. Without it, no time or date is answered. */
     readonly now?: number;
     /** The reader's IANA time zone; the platform's when left out. */
@@ -1015,7 +1019,7 @@ export function calculation(input: string, context: CalculatorContext = {}): Cal
     if (!/\d|\bpi\b|\be\b|\btau\b|\bphi\b|π/i.test(text)) return null;
     if (looksLikeAnId(withoutCurrency(text))) return null;
     try {
-        const answer = answerOf(tokenize(text, decimalComma(context.locale)), context);
+        const answer = answerOf(tokenize(text, decimalComma(context.numberLocale ?? context.locale)), context);
         if (answer === null) return null;
         const { part } = answer;
         if (!Number.isFinite(part.value)) return null;
@@ -1070,6 +1074,8 @@ export function calculationDigits(value: number): number {
  *  ticker `Intl` does not know is written with up to 8. */
 function currencyDigits(currency: string): number | null {
     try {
+        // Only the digit count is read, which is the currency's and the same in
+        // every locale - so a fixed one, never the reader's region.
         return new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
     } catch {
         return null;
@@ -1083,6 +1089,8 @@ const CRYPTO: ReadonlySet<string> = new Set(["BTC", "ETH", "XRP", "LTC", "DOGE",
  *  never "1e+21" or a currency sign, so it reads back as the same number here
  *  and in a sheet. An amount of money keeps its currency's decimals: "652.19". */
 export function calculationText(value: number, currency: string | null = null): string {
+    // Fixed "en-US" on purpose: copied digits are read back by a calculator or a
+    // sheet, which expect a decimal point whatever the reader's region.
     if (currency !== null && !CRYPTO.has(currency)) {
         const digits = currencyDigits(currency);
         if (digits !== null) {
@@ -1125,35 +1133,40 @@ function timeText(result: Calculation & { time: time.CalculatedTime }, locale?: 
 /** The answer as it is shown, in the reader's locale: "652,19 €" in Spain,
  *  "€652.19" in the US, "1.234,5" for a plain number in Germany, "3,11 mi",
  *  "26 días", "12,5 %", "0xFF", "Tue 9:00". An answer waiting on a rate shows
- *  the two currencies, "USD -> GBP", for the caller to put words around. */
-export function formatCalculation(result: Calculation, locale?: string): string {
+ *  the two currencies, "USD -> GBP", for the caller to put words around.
+ *
+ *  `numberLocale` is how the reader's region writes numbers, which may not be
+ *  their language's (`DisplayFormat.numberLocale`). Anything with words in it -
+ *  a weekday, a unit spelled out - stays in `locale`. */
+export function formatCalculation(result: Calculation, locale?: string, numberLocale: string | undefined = locale): string {
     const digits = calculationDigits(result.value);
     if (result.unavailable) return `${result.from ?? ""} -> ${result.currency ?? ""}`;
     if (result.time) return timeText(result as Calculation & { time: time.CalculatedTime }, locale);
     if (result.base) return basedText(result.value, result.base);
     if (result.fraction) return fractionText(result.fraction);
     if (result.unit === "%") {
-        return new Intl.NumberFormat(locale, { style: "percent", maximumSignificantDigits: digits }).format(result.value / 100);
+        return new Intl.NumberFormat(numberLocale, { style: "percent", maximumSignificantDigits: digits }).format(result.value / 100);
     }
     if (result.unit) {
         const unit = units.unitById(result.unit);
         if (unit?.intl) {
-            return new Intl.NumberFormat(locale, {
+            // A unit spelled out is words, and words are the language's.
+            return new Intl.NumberFormat(unit.long ? locale : numberLocale, {
                 style: "unit",
                 unit: unit.intl,
                 unitDisplay: unit.long ? "long" : "short",
                 maximumSignificantDigits: digits
             }).format(result.value);
         }
-        return `${new Intl.NumberFormat(locale, { maximumSignificantDigits: digits }).format(result.value)} ${result.unit}`;
+        return `${new Intl.NumberFormat(numberLocale, { maximumSignificantDigits: digits }).format(result.value)} ${result.unit}`;
     }
     if (result.currency !== null) {
         if (CRYPTO.has(result.currency) || currencyDigits(result.currency) === null) {
-            return `${new Intl.NumberFormat(locale, { maximumSignificantDigits: digits }).format(result.value)} ${result.currency}`;
+            return `${new Intl.NumberFormat(numberLocale, { maximumSignificantDigits: digits }).format(result.value)} ${result.currency}`;
         }
-        return new Intl.NumberFormat(locale, { style: "currency", currency: result.currency }).format(result.value);
+        return new Intl.NumberFormat(numberLocale, { style: "currency", currency: result.currency }).format(result.value);
     }
-    return new Intl.NumberFormat(locale, { maximumSignificantDigits: digits }).format(result.value);
+    return new Intl.NumberFormat(numberLocale, { maximumSignificantDigits: digits }).format(result.value);
 }
 
 /** What copying an answer puts on the clipboard: plain digits for a number or

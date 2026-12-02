@@ -15,7 +15,7 @@
  * mean fetching another building's cameras in order not to show them.
  */
 
-import { Button, Select } from "@polaris/ui";
+import { Button, newOption, Select } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import { useRouter } from "next/navigation";
 import { PlaceDialog } from "./place-dialog";
@@ -23,7 +23,7 @@ import { usePlacesT } from "./use-places-t";
 import { choosePlaceAction } from "./actions";
 import { useState, useTransition } from "react";
 import type { PlaceView } from "../lib/place-kinds";
-import { Building2, Factory, House, MapPin, Plus, Share2 } from "lucide-react";
+import { Building2, Factory, House, MapPin, Share2 } from "lucide-react";
 
 const { ShareDialog } = hostUi.accessShareDialog;
 
@@ -81,14 +81,7 @@ export function PlaceSwitcher({
                 className="w-56"
                 options={
                     canManage
-                        ? [
-                              ...options,
-                              {
-                                  value: "new",
-                                  label: t("switcher.add"),
-                                  icon: <Plus className="size-4 shrink-0" />
-                              }
-                          ]
+                        ? [...options, newOption("new", t("switcher.add"))]
                         : options
                 }
             />

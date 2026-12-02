@@ -63,7 +63,7 @@ interface SettingBase<K extends string> {
  * snapshot so a page drawn by a newer Polaris never offers an older app a
  * setting it does not have.
  */
-export const APP_SETTING_FEATURES = ["overlayPin", "overlayLockKey", "overlayGames"] as const;
+export const APP_SETTING_FEATURES = ["overlayPin", "overlayLockKey", "overlayGames", "launcherStores"] as const;
 
 export type AppSettingFeature = (typeof APP_SETTING_FEATURES)[number];
 
@@ -217,6 +217,22 @@ const overlayGameSchema = z.object({
 
 export type AppOverlayGame = z.infer<typeof overlayGameSchema>;
 
+/**
+ * What the launcher's reader of one game store saw in its last listing: where
+ * it looked and whether each place was there, how many games it listed, and
+ * how many entries it left out by reason. Read-only, so a person can show it
+ * when a game is missing. `store` and `reason` stay open strings: a newer app
+ * may name one this page has no words for, and it is shown as it is.
+ */
+const launcherStoreSchema = z.object({
+    store: z.string().min(1).max(20),
+    places: z.array(z.object({ path: z.string().min(1).max(1000), found: z.boolean() })).max(40),
+    found: z.number().int().nonnegative(),
+    skipped: z.array(z.object({ reason: z.string().min(1).max(40), count: z.number().int().positive() })).max(30)
+});
+
+export type AppLauncherStore = z.infer<typeof launcherStoreSchema>;
+
 /** Turning the overlay on or off for one game, as a screen asks for it. */
 export const appOverlayGameChangeSchema = z
     .object({ key: z.string().min(1).max(260), on: z.boolean() })
@@ -277,6 +293,8 @@ const snapshotSchema = z.object({
     /** The launcher's key as a person reads it, and what stops it when it is not held. */
     launcherKey: z.string().max(60).catch("Alt+Space"),
     launcherProblem: z.string().max(500).nullable().catch(null),
+    /** The game stores' last listing (`launcherStores` feature); null before the first one. */
+    launcherStores: z.object({ at: z.number().int().nonnegative(), stores: z.array(launcherStoreSchema).max(8) }).nullable().catch(null),
     version: z.string().max(64).catch(""),
     /** The host this app opens, and every one it knows; changed only from the app's own page. */
     server: z.string().max(2048).nullable().catch(null),

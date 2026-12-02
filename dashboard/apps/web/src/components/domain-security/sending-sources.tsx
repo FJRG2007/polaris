@@ -9,6 +9,7 @@
  * that should not be sending at all.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { Badge, CopyButton } from "@polaris/ui";
 import { reportHost } from "@/lib/domain-security/records";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -29,8 +30,9 @@ export function SendingSources({
     view: DomainSecurityView;
     rua: readonly string[];
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("domainSecurity");
-    const format = new Intl.NumberFormat();
+    const format = new Intl.NumberFormat(numberLocale);
 
     if (!view.reportAddress) {
         const hosts = [

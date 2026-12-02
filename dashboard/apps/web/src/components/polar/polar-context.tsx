@@ -7,6 +7,7 @@
  * model's window when one is known.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { useEffect, useId, useState } from "react";
 import { ChevronDown, Minimize2 } from "lucide-react";
 import {
@@ -76,6 +77,7 @@ export function CompactionDivider({ summary, auto }: { summary: string; auto: bo
 /** What the whole chat has spent so far, from the saved answers. A chat that
  *  was never saved (temporary, or not sent yet) has spent nothing. */
 export function ChatSpend({ threadId }: { threadId: string | null }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
     const [state, setState] = useState<ThreadUsage | "empty" | "failed" | null>(
@@ -106,11 +108,11 @@ export function ChatSpend({ threadId }: { threadId: string | null }) {
             ) : usage ? (
                 <p className="text-sm tabular-nums text-muted-foreground" data-polar-chat-spend>
                     {t("contextUsage.chatTotal", {
-                        tokens: formatTokens(usage.inputTokens + usage.outputTokens, locale),
+                        tokens: formatTokens(usage.inputTokens + usage.outputTokens, locale, numberLocale),
                         answers: usage.answers
                     })}
                     {usage.answers > usage.unpriced
-                        ? ` - ${t("usage.cost", { cost: formatUsd(usage.costUsd, locale) })}`
+                        ? ` - ${t("usage.cost", { cost: formatUsd(usage.costUsd, numberLocale) })}`
                         : null}
                 </p>
             ) : (
@@ -141,6 +143,7 @@ export function ContextDialog({
     onClose: () => void;
     children?: React.ReactNode;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
     const fill = contextFill(used, window);
@@ -152,11 +155,11 @@ export function ContextDialog({
                     <DialogDescription>
                         {fill && window
                             ? t("contextUsage.used", {
-                                  used: formatTokens(used, locale),
-                                  window: formatTokens(window, locale),
+                                  used: formatTokens(used, locale, numberLocale),
+                                  window: formatTokens(window, locale, numberLocale),
                                   share: Math.round(fill.share * 100)
                               })
-                            : t("contextUsage.unknown", { used: formatTokens(used, locale) })}
+                            : t("contextUsage.unknown", { used: formatTokens(used, locale, numberLocale) })}
                     </DialogDescription>
                 </DialogHeader>
                 {fill ? (
@@ -217,6 +220,7 @@ export function ContextBar({
      *  agent does its own): the bar warns, and offers nothing to press. */
     onCompact: (() => void) | null;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
     const display = usePolarDisplay();
@@ -224,10 +228,10 @@ export function ContextBar({
     if (!display.showContextBar || !fill || !window) return null;
     const share = Math.round(fill.share * 100);
     const detail = t("contextBar.detail", {
-        used: formatTokens(used + draft, locale),
-        window: formatTokens(window, locale),
+        used: formatTokens(used + draft, locale, numberLocale),
+        window: formatTokens(window, locale, numberLocale),
         share,
-        draft: formatTokens(draft, locale)
+        draft: formatTokens(draft, locale, numberLocale)
     });
     return (
         <div className="flex flex-col gap-1 pb-2" data-polar-context-bar>

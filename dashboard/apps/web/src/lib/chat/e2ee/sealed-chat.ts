@@ -147,6 +147,17 @@ let viewer: string | null = null;
 let held = false;
 /** While held, which conversations are sealed already; nothing new becomes sealed then, so an answer stays true. */
 let opening: Promise<MlsDevice> | null = null;
+/**
+ * Whether this page's device holds the account's chat key (BUG-0232): null
+ * until the device opened. Without it, what is sealed to the account never
+ * opens here, however long a row waits, so the screen says so instead.
+ */
+let keyHere: boolean | null = null;
+const keyHereListeners = new Set<() => void>();
+/** When this page last looked for an account key that reached the browser after its device opened. */
+let keyCheckedAt = 0;
+/** How often a device opened without the account key looks for it again. */
+const KEY_RECHECK_MS = 30_000;
 let indexing: Promise<SealedSearchIndex> | null = null;
 let sharing: Promise<SegmentReader> | null = null;
 /** When each conversation's epoch was last put through a segment build on this page. */
@@ -159,6 +170,8 @@ const BUILD_DELAY_MS = 5_000;
 const SEGMENT_WAIT_MS = 2_000;
 /** Message id (and last edit) -> its opened content, or null when it did not open here. */
 const opened = new Map<string, SealedContent | null>();
+/** Conversations this page already had its device join (or find itself in) on opening them. */
+const joinedOnOpen = new Map<string, Promise<void>>();
 
 /** One sealed row to open: its id, and when it was last edited (absent if never). */
 export type SealedRef = string | { readonly id: string; readonly editedAt?: string };
@@ -180,12 +193,15 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
     sealing.clear();
     viewer = viewerId;
     opening = null;
+    setKeyHere(null);
+    keyCheckedAt = 0;
     void indexing?.then((index) => index.close()).catch(() => undefined);
     indexing = null;
     void sharing?.then((reader) => reader.clear()).catch(() => undefined);
     sharing = null;
     builtAt.clear();
     opened.clear();
+    joinedOnOpen.clear();
     waitingRows.clear();
     askedAt.clear();
 }
@@ -216,6 +232,9 @@ const sealing = new Map<string, { readonly at: number; readonly answer: Promise<
 const sealsBy = (answer: Sealing | undefined): answer is Sealing => (answer ? (held ? answer.sealed : answer.seals) : false);
 
 function sealingIn(channelId: string): Promise<Sealing> {
+    // A switch still on its way to the server decides what this send is: asked before it lands, the answer is the old one.
+    const switching = changing.get(channelId);
+    if (switching) return switching.then(() => sealingIn(channelId));
     const kept = sealing.get(channelId);
     if (kept && Date.now() - kept.at < SEALING_TTL_MS) return sealsBy(kept.settled) ? Promise.resolve(kept.settled) : kept.answer;
     const entry: { at: number; answer: Promise<Sealing>; settled?: Sealing } = { at: Date.now(), answer: import("./mls-client").then((client) => client.askSealing(channelId)), ...(kept?.settled ? { settled: kept.settled } : {}) };
@@ -239,6 +258,26 @@ function sealingIn(channelId: string): Promise<Sealing> {
  */
 export function forgetSealing(channelId: string): void {
     sealing.delete(channelId);
+}
+
+/** Switches of a conversation's sealing this page sent and the server has not answered yet. */
+const changing = new Map<string, Promise<void>>();
+
+/**
+ * Hold every send into `channelId` until `change` (the pilot switch) is
+ * answered, then ask again: the screen shows the switch at once, so a message
+ * typed right after it must not be sent on what the server said before it.
+ */
+export function sealingChanging(channelId: string, change: Promise<unknown>): void {
+    sealing.delete(channelId);
+    const settled: Promise<void> = change.then(
+        () => undefined,
+        () => undefined
+    ).finally(() => {
+        if (changing.get(channelId) === settled) changing.delete(channelId);
+        sealing.delete(channelId);
+    });
+    changing.set(channelId, settled);
 }
 
 /**
@@ -288,17 +327,85 @@ export function prepareSealedDevice(): void {
     void device().catch(() => undefined);
 }
 
+/**
+ * Have this device join a sealed conversation's group as it is opened, so it
+ * receives what is sent from then on (BUG-0232, `MlsDevice.joinOnOpen`). Once
+ * per conversation and page; a failure is let go and tried at the next open.
+ * When it joined, rows waiting on keys are opened again.
+ */
+export function joinSealedOnOpen(channelId: string): Promise<void> {
+    if (viewer === null) return Promise.resolve();
+    const known = joinedOnOpen.get(channelId);
+    if (known) return known;
+    const joining = device()
+        .then((mls) => mls.joinOnOpen(channelId))
+        .then((joined) => {
+            if (joined) keysArrived(channelId);
+        })
+        .catch((caught: unknown) => {
+            joinedOnOpen.delete(channelId);
+            console.warn("polaris: this device could not join the encrypted conversation it opened:", caught);
+        });
+    joinedOnOpen.set(channelId, joining);
+    return joining;
+}
+
 function device(): Promise<MlsDevice> {
     const userId = viewer;
     if (!userId) return Promise.reject(new Error("sealed chat is off"));
     // Imported on first use, so a page with sealed chat off never loads them.
     opening ??= Promise.all([import("./mls-browser"), import("./account-key-client")])
-        .then(async ([browser, keys]) => browser.openBrowserDevice(userId, (await accountHpkeFor(keys)) ?? undefined))
+        .then(async ([browser, keys]) => {
+            const mls = await browser.openBrowserDevice(userId, (await accountHpkeFor(keys)) ?? undefined);
+            keyCheckedAt = Date.now();
+            setKeyHere(mls.holdsAccountKey);
+            return mls;
+        })
         .catch((caught: unknown) => {
             opening = null;
             throw caught;
         });
-    return opening;
+    const current = opening;
+    void current.then((mls) => lookForLateKey(mls)).catch(() => undefined);
+    return current;
+}
+
+function setKeyHere(next: boolean | null): void {
+    if (keyHere === next) return;
+    keyHere = next;
+    for (const listener of keyHereListeners) listener();
+}
+
+/**
+ * A device opened before the account key reached this browser - the page was
+ * open when it was signed in elsewhere, handed over or restored - kept no
+ * account key for the rest of the page (BUG-0232). Looked for again at most
+ * every `KEY_RECHECK_MS`; once found the device takes it, and every row that
+ * waited on the account's envelopes is opened again.
+ */
+function lookForLateKey(mls: MlsDevice, now = Date.now()): void {
+    if (mls.holdsAccountKey || now - keyCheckedAt < KEY_RECHECK_MS) return;
+    keyCheckedAt = now;
+    void import("./account-key-client")
+        .then((keys) => keys.deviceAccountHpke())
+        .then((account) => {
+            if (!account || mls.holdsAccountKey) return;
+            mls.adoptAccount(account);
+            setKeyHere(true);
+            for (const channelId of new Set([...waitingRows.values()].map((row) => row.channelId))) keysArrived(channelId);
+        })
+        .catch(() => undefined);
+}
+
+/** Whether this device is known not to hold the account's chat key, so sealed rows waiting here never open by themselves. */
+export function sealedKeyMissingHere(): boolean {
+    return keyHere === false;
+}
+
+/** Told whenever `sealedKeyMissingHere` changes. */
+export function onSealedKeyHere(listener: () => void): () => void {
+    keyHereListeners.add(listener);
+    return () => void keyHereListeners.delete(listener);
 }
 
 function searchIndex(): Promise<SealedSearchIndex> {

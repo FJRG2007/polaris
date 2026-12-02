@@ -18,13 +18,52 @@ export const CONDITION_KINDS: readonly core.MailRuleField[] = [
     "to",
     "cc",
     "recipient",
+    "reply-to",
+    "addressed",
     "subject",
     "body",
+    "anywhere",
     "list",
     "header",
     "attachment",
-    "size"
+    "attachment-name",
+    "attachment-type",
+    "size",
+    "age",
+    "read",
+    "starred",
+    "spam-score"
 ];
+
+/** Under `rules.kinds.<key>`, `rules.fields.<key>` and `rules.kindHints.<key>`:
+ *  a catalog key holds no hyphen, and some stored kinds do. */
+const KIND_KEYS = {
+    from: "from",
+    to: "to",
+    cc: "cc",
+    recipient: "recipient",
+    "reply-to": "replyTo",
+    addressed: "addressed",
+    subject: "subject",
+    body: "body",
+    anywhere: "anywhere",
+    list: "list",
+    header: "header",
+    attachment: "attachment",
+    "attachment-name": "attachmentName",
+    "attachment-type": "attachmentType",
+    size: "size",
+    age: "age",
+    read: "read",
+    starred: "starred",
+    "spam-score": "spamScore"
+} as const satisfies Record<core.MailRuleField, string>;
+
+type KindKey = (typeof KIND_KEYS)[core.MailRuleField];
+
+function kindKey(kind: core.MailRuleField): KindKey | undefined {
+    return Object.hasOwn(KIND_KEYS, kind) ? KIND_KEYS[kind] : undefined;
+}
 
 /** Every step a filter can take, in the order the menus offer them. */
 export const STEP_KINDS: readonly core.MailFilterStepKind[] = [
@@ -35,11 +74,30 @@ export const STEP_KINDS: readonly core.MailFilterStepKind[] = [
     "read",
     "star",
     "label",
+    "important",
     "pin",
     "mute",
+    "never-spam",
     "forward",
     "stop"
 ];
+
+/** Under `rules.steps.<key>` and `rules.actions.<key>`. */
+const STEP_KEYS = {
+    move: "move",
+    archive: "archive",
+    trash: "trash",
+    junk: "junk",
+    read: "read",
+    star: "star",
+    label: "label",
+    important: "important",
+    pin: "pin",
+    mute: "mute",
+    "never-spam": "neverSpam",
+    forward: "forward",
+    stop: "stop"
+} as const satisfies Record<core.MailFilterStepKind, string>;
 
 /** Names of the comparisons, under `rules.operators.<key>`. */
 const OPERATOR_KEYS = {
@@ -52,30 +110,76 @@ const OPERATOR_KEYS = {
     matches: "matches",
     similar: "similar",
     "greater-than": "greaterThan",
-    "less-than": "lessThan"
+    "less-than": "lessThan",
+    exists: "exists",
+    "not-exists": "notExists"
 } as const satisfies Record<core.MailRuleOperator, string>;
 
 export function operatorText(operator: core.MailRuleOperator, t: Translator): string {
-    const key = OPERATOR_KEYS[operator];
+    const key = Object.hasOwn(OPERATOR_KEYS, operator) ? OPERATOR_KEYS[operator] : undefined;
     return key ? t(`rules.operators.${key}`) : operator;
 }
 
 export function conditionKindText(kind: core.MailRuleField, t: Translator): string {
-    return CONDITION_KINDS.includes(kind) ? t(`rules.kinds.${kind}`) : kind;
+    const key = kindKey(kind);
+    return key ? t(`rules.kinds.${key}`) : kind;
+}
+
+/** What a field holds, in a line, for the hint under it. */
+export function kindHint(kind: core.MailRuleField, t: Translator): string {
+    const key = kindKey(kind);
+    return key ? t(`rules.kindHints.${key}`) : "";
+}
+
+/** The two answers of a yes-or-no field, as its choices read. */
+export function yesNoText(kind: core.MailRuleField, yes: boolean, t: Translator): string {
+    switch (kind) {
+        case "read":
+            return yes ? t("rules.editor.isRead") : t("rules.editor.isUnread");
+        case "starred":
+            return yes ? t("rules.editor.isStarred") : t("rules.editor.notStarred");
+        default:
+            return yes ? t("rules.editor.hasAttachments") : t("rules.editor.noAttachments");
+    }
 }
 
 export function stepKindText(kind: core.MailFilterStepKind, t: Translator): string {
-    return STEP_KINDS.includes(kind) ? t(`rules.steps.${kind}`) : kind;
+    return Object.hasOwn(STEP_KEYS, kind) ? t(`rules.steps.${STEP_KEYS[kind]}`) : kind;
+}
+
+/** Whether a field compares text, so a value typed for one still means
+ *  something when the condition is moved to another. */
+export function comparesText(kind: core.MailRuleField): boolean {
+    return (
+        !core.MAIL_NUMBER_FIELDS.includes(kind) &&
+        !core.MAIL_YES_NO_FIELDS.includes(kind) &&
+        kind !== "addressed"
+    );
 }
 
 /** A condition of a kind, with the comparison that kind starts on and nothing
  *  to look for yet. */
 export function blankCondition(kind: core.MailRuleField): core.MailFilterCondition {
     const id = core.automationNodeId();
-    if (kind === "attachment") return { id, kind, operator: "is", value: "yes" };
-    if (kind === "size") return { id, kind, operator: "greater-than", value: "1048576" };
-    if (kind === "header") return { id, kind, operator: "contains", value: "", header: "" };
-    return { id, kind, operator: "contains", value: "" };
+    switch (kind) {
+        case "attachment":
+        case "starred":
+            return { id, kind, operator: "is", value: "yes" };
+        case "read":
+            return { id, kind, operator: "is", value: "no" };
+        case "addressed":
+            return { id, kind, operator: "is", value: "to" };
+        case "size":
+            return { id, kind, operator: "greater-than", value: "1048576" };
+        case "age":
+            return { id, kind, operator: "greater-than", value: "30" };
+        case "spam-score":
+            return { id, kind, operator: "greater-than", value: "5" };
+        case "header":
+            return { id, kind, operator: "contains", value: "", header: "" };
+        default:
+            return { id, kind, operator: "contains", value: "" };
+    }
 }
 
 /** A step of a kind. A folder, label or address to choose starts empty, so
@@ -101,8 +205,17 @@ export function blankDefinition(seed?: {
     similar: string;
 }): core.MailFilterDefinition {
     const items: core.MailFilterCondition[] = [
+        // The address alone, so a sender who changes the name they write under
+        // does not slip past it.
         ...(seed?.from
-            ? [{ ...blankCondition("from"), operator: "is" as const, value: seed.from }]
+            ? [
+                  {
+                      ...blankCondition("from"),
+                      operator: "is" as const,
+                      value: seed.from,
+                      part: "address" as const
+                  }
+              ]
             : []),
         ...(seed?.similar
             ? [{ ...blankCondition("subject"), operator: "similar" as const, value: seed.similar }]
@@ -130,23 +243,55 @@ export interface FilterLookup {
     readonly labelName: (id: string) => string | undefined;
 }
 
+/** What a condition looks at, as a phrase: "the sender's name". */
+function fieldText(condition: core.MailFilterCondition, t: Translator): string {
+    if (condition.kind === "header")
+        return t("rules.said.header", { header: condition.header || "?" });
+    const key = kindKey(condition.kind);
+    if (!key) return condition.kind;
+    const field = t(`rules.fields.${key}`);
+    if (condition.part && core.MAIL_ADDRESS_FIELDS.includes(condition.kind))
+        return t(`rules.fieldParts.${condition.part}`, { field });
+    return field;
+}
+
 /** One condition as a phrase: "the subject contains 'PR run failed:'". */
 export function describeCondition(condition: core.MailFilterCondition, t: Translator): string {
-    if (condition.kind === "attachment") {
-        return condition.value === "no"
-            ? t("rules.said.noAttachments")
-            : t("rules.said.hasAttachments");
+    const yes = condition.value !== "no";
+    const less = condition.operator === "less-than";
+    switch (condition.kind) {
+        case "attachment":
+            return yes ? t("rules.said.hasAttachments") : t("rules.said.noAttachments");
+        case "read":
+            return yes ? t("rules.said.isRead") : t("rules.said.isUnread");
+        case "starred":
+            return yes ? t("rules.said.isStarred") : t("rules.said.notStarred");
+        case "size": {
+            const size = core.formatBytes(Number(condition.value) || 0);
+            return less
+                ? t("rules.said.smallerThan", { size })
+                : t("rules.said.largerThan", { size });
+        }
+        case "age": {
+            const days = Number(condition.value) || 0;
+            return less ? t("rules.said.newerThan", { days }) : t("rules.said.olderThan", { days });
+        }
+        case "spam-score": {
+            const score = condition.value;
+            return less
+                ? t("rules.said.spamBelow", { score })
+                : t("rules.said.spamAbove", { score });
+        }
+        case "addressed": {
+            const as = condition.value === "cc" ? "Cc" : condition.value === "bcc" ? "Bcc" : "To";
+            return condition.operator === "is-not"
+                ? t(`rules.said.notAddressed${as}`)
+                : t(`rules.said.addressed${as}`);
+        }
     }
-    if (condition.kind === "size") {
-        const size = core.formatBytes(Number(condition.value) || 0);
-        return condition.operator === "less-than"
-            ? t("rules.said.smallerThan", { size })
-            : t("rules.said.largerThan", { size });
-    }
-    const field =
-        condition.kind === "header"
-            ? t("rules.said.header", { header: condition.header || "?" })
-            : t(`rules.fields.${condition.kind}`);
+    const field = fieldText(condition, t);
+    if (condition.operator === "exists") return t("rules.said.exists", { field });
+    if (condition.operator === "not-exists") return t("rules.said.notExists", { field });
     const negative = condition.operator === "not-contains" || condition.operator === "is-not";
     // "this" or "that": the template quotes the first and the last, the joins
     // quote the ones between.
@@ -179,7 +324,9 @@ export function describeStep(
         case "stop":
             return t("rules.said.stop");
         default:
-            return t(`rules.actions.${step.kind}`);
+            return Object.hasOwn(STEP_KEYS, step.kind)
+                ? t(`rules.actions.${STEP_KEYS[step.kind]}`)
+                : step.kind;
     }
 }
 
