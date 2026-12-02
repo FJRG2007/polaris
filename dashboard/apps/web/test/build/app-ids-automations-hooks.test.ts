@@ -32,6 +32,7 @@ const SURFACES = [
     "packages/core/src/automation-app-events.ts",
     "packages/core/src/automation-graph.ts",
     "apps/web/src/lib/automations/app-events.ts",
+    "apps/web/src/lib/automations/game-server-events.ts",
     "apps/web/src/app/(app)/automations",
     "apps/web/src/lib/chat/activity-sessions.ts",
     "apps/web/src/app/(app)/chat/activity-card-actions.ts",
@@ -42,7 +43,16 @@ const SURFACES = [
     "apps/web/src/app/(app)/chat/call-room.tsx",
     "apps/web/src/components/arcade",
     "apps/web/src/lib/arcade",
-    "apps/web/src/app/api/arcade"
+    "apps/web/src/app/api/arcade",
+    // The developer API: its reference, its OpenAPI document, the routes a key
+    // calls and the MCP tools. An app's routes and tools come from its extension
+    // and manifest (`apiRoutes`, `mcpTools`), listed only while it is installed.
+    "apps/web/src/lib/api-docs",
+    "apps/web/src/app/api/openapi.json",
+    "apps/web/src/app/api/v1",
+    "apps/web/src/lib/mcp/tools",
+    "apps/web/src/lib/mcp/catalog.ts",
+    "apps/web/src/app/(app)/account/api-keys"
 ];
 
 /** Why a file on those surfaces still names an app, until it moves. */
@@ -55,23 +65,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
     "packages/core/src/shortcuts.ts":
         "not an app: Tasks' own calendar view (`tasks.calendar.*`) reads like the Calendar app's id; the Calendar and Places keys come from their manifests",
 
-    // Not moved yet (docs/bugs/BUG-0231, parts 1 and 2, say why).
-    "packages/core/src/automation-app-events.ts":
-        "game-server.* and calendar.* events are stored by name in saved automations; manifest events need `<id>.` names, so moving them needs an alias shim",
-    "packages/core/src/automation-graph.ts":
-        "the same stored game-server.* event names, for their trigger fields",
-    "apps/web/src/lib/automations/app-events.ts":
-        "the permission and install check of those stored game-server and calendar events",
-    "apps/web/src/app/(app)/automations/shared.tsx":
-        "labels, icons and run-error words of home/game-servers/crm nodes, drawn even where the app is not installed; needs a manifest field for node words",
-    "apps/web/src/app/(app)/automations/[id]/canvas-editor.tsx":
-        "the same node words and the app nodes' own settings panels",
-    "apps/web/src/app/(app)/automations/[id]/node-catalog.ts":
-        "the catalog groups of the stored game-server events",
-    "apps/web/src/app/(app)/automations/automations-list.tsx":
-        "the app filter chips of home/crm automations made before the central engine",
-    "apps/web/src/app/(app)/automations/runs/[runId]/run-detail.tsx":
-        "the run words of home/game-servers/crm nodes",
+    // Not moved yet (docs/bugs/BUG-0231, parts 1 to 3, say why).
     "apps/web/src/lib/presence-activity/service.ts":
         "games played together in a call or lobby, read from the activity-session tables that stay in chat until arcade-in-chat moves",
     "apps/web/src/lib/presence-activity/recent.ts": "the same, for recent activity",

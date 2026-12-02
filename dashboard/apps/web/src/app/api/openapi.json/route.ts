@@ -16,7 +16,10 @@ export const dynamic = "force-dynamic";
 
 export async function GET(): Promise<Response> {
     const base = (await appBaseUrl()).replace(/\/+$/, "");
-    return Response.json(buildOpenApi(base), {
+    // The installed apps' own routes, only while each is installed.
+    const { appApiRoutes } = await import("@/lib/app-extensions/registry");
+    const apps = await appApiRoutes().catch(() => []);
+    return Response.json(buildOpenApi(base, undefined, apps), {
         headers: { "cache-control": "public, max-age=300", "access-control-allow-origin": "*" }
     });
 }

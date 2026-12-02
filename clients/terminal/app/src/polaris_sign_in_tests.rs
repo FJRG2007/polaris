@@ -1,4 +1,6 @@
+use super::profile::Profile;
 use super::*;
+use crate::polaris_hosts::Host;
 
 #[test]
 fn an_address_reduces_to_its_origin() {
@@ -86,4 +88,104 @@ fn the_device_name_fits_the_instance_limit() {
     assert!(!name.is_empty());
     assert!(name.chars().count() <= 80);
     assert!(!name.chars().any(char::is_control));
+}
+
+fn two_hosts() -> Hosts {
+    Hosts {
+        active: Some("a".repeat(32)),
+        hosts: vec![
+            Host {
+                id: "a".repeat(32),
+                origin: "https://home.example.com".to_owned(),
+                label: Some("Home".to_owned()),
+                instance: None,
+            },
+            Host {
+                id: "b".repeat(32),
+                origin: "https://work.example.com".to_owned(),
+                label: None,
+                instance: None,
+            },
+        ],
+    }
+}
+
+fn signed_in_as(name: &str) -> HostStatus {
+    HostStatus::SignedIn {
+        profile: Some(Profile {
+            name: Some(name.to_owned()),
+            email: Some("ada@example.com".to_owned()),
+            username: None,
+        }),
+        version: Some("95655e5".to_owned()),
+        avatar: Some("data:image/png;base64,AA==".to_owned()),
+    }
+}
+
+#[test]
+fn the_avatar_menu_names_the_person_the_host_and_the_other_hosts() {
+    let chrome = account_chrome(&two_hosts(), |_| signed_in_as("Ada Lovelace")).unwrap();
+    assert_eq!(chrome.name, "Ada Lovelace");
+    assert_eq!(chrome.email.as_deref(), Some("ada@example.com"));
+    assert_eq!(chrome.host_name, "Home");
+    assert_eq!(chrome.manage_url(), "https://home.example.com/account");
+    assert!(chrome.avatar.is_some());
+    assert_eq!(chrome.problem, None);
+    assert_eq!(
+        chrome.other_hosts,
+        vec![("b".repeat(32), "work.example.com".to_owned())]
+    );
+}
+
+#[test]
+fn an_unreachable_or_revoked_host_still_shows_whose_it_is() {
+    let chrome = account_chrome(&two_hosts(), |_| HostStatus::Unreachable).unwrap();
+    assert_eq!(chrome.name, "Home");
+    assert!(chrome.avatar.is_none());
+    assert!(chrome.problem.is_some());
+    let chrome = account_chrome(&two_hosts(), |_| HostStatus::SignedOut).unwrap();
+    assert!(chrome.problem.unwrap().contains("Sign in"));
+}
+
+#[test]
+fn signed_in_nowhere_has_no_account_chrome() {
+    assert!(account_chrome(&Hosts::default(), |_| HostStatus::Checking).is_none());
+}
+
+#[test]
+fn the_hosts_list_says_who_and_which_version() {
+    assert_eq!(
+        host_summary(&signed_in_as("Ada")),
+        "Signed in as Ada - version 95655e5"
+    );
+    assert_eq!(
+        host_summary(&HostStatus::SignedIn {
+            profile: None,
+            version: None,
+            avatar: None
+        }),
+        "Signed in"
+    );
+    assert_eq!(host_summary(&HostStatus::Unreachable), "Not answering");
+}
+
+#[test]
+fn a_late_answer_without_a_photo_keeps_the_one_already_shown() {
+    let fresh = HostStatus::SignedIn {
+        profile: None,
+        version: None,
+        avatar: None,
+    };
+    let kept = Some("data:image/png;base64,AA==".to_owned());
+    assert!(matches!(
+        keep_avatar(fresh.clone(), kept.clone(), true),
+        HostStatus::SignedIn {
+            avatar: Some(_),
+            ..
+        }
+    ));
+    assert!(matches!(
+        keep_avatar(HostStatus::Unreachable, kept, true),
+        HostStatus::Unreachable
+    ));
 }

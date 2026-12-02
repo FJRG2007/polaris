@@ -16,16 +16,15 @@ import {
     Share2,
     Copy,
     Trash2,
-    UserPlus,
     Wifi,
     Workflow,
     Rocket,
-    Gamepad2,
-    CalendarClock,
+    Puzzle,
     Siren,
     X,
     type LucideIcon
 } from "lucide-react";
+import { findApp } from "@/lib/apps/catalog";
 import {
     Badge,
     Button,
@@ -84,15 +83,12 @@ const NONE = "none";
  * offers no blank one of its own there: `actions` is what the app offers
  * instead, in the toolbar, and `after` what it draws under the list.
  */
-/** The apps whose automations the list can name and narrow to. */
-const ORIGIN_APPS = ["crm", "home"] as const;
-type OriginApp = (typeof ORIGIN_APPS)[number];
-
-/** The kinds of CRM record an automation made from the CRM acts on. */
-const CRM_OBJECTS = ["companies", "people", "opportunities"] as const;
-
-function isCrmObject(ref: string | null | undefined): ref is (typeof CRM_OBJECTS)[number] {
-    return (CRM_OBJECTS as readonly (string | null | undefined)[]).includes(ref);
+/**
+ * The name of the app that made an automation, from its manifest; null for one
+ * the catalog does not list, which the list then neither names nor narrows to.
+ */
+function originName(app: string): string | null {
+    return core.appNodesAppName(app) ?? findApp(app)?.name ?? null;
 }
 
 export function AutomationsList({
@@ -152,9 +148,10 @@ export function AutomationsList({
         () =>
             origin
                 ? []
-                : [...new Set(rows.flatMap((row) => (row.origin ? [row.origin] : [])))].filter(
-                      (app): app is OriginApp => (ORIGIN_APPS as readonly string[]).includes(app)
-                  ),
+                : [...new Set(rows.flatMap((row) => (row.origin ? [row.origin] : [])))].flatMap((app) => {
+                      const name = originName(app);
+                      return name ? [{ app, name }] : [];
+                  }),
         [rows, origin]
     );
     // A filter on a folder or tag that no longer exists shows everything rather than nothing.
@@ -284,13 +281,13 @@ export function AutomationsList({
                     aria-label={t("list.apps")}
                 >
                     <span className="text-xs text-muted-foreground">{t("list.apps")}</span>
-                    {madeBy.map((app) => (
+                    {madeBy.map(({ app, name }) => (
                         <Button key={app} asChild variant="ghost" size="sm" className="h-7 px-2">
                             <Link
                                 href={core.automationsListHref(app)}
-                                title={t("list.showApp", { name: t(`list.origins.${app}`) })}
+                                title={t("list.showApp", { name })}
                             >
-                                {t(`list.origins.${app}`)}
+                                {name}
                             </Link>
                         </Button>
                     ))}
@@ -375,11 +372,11 @@ export function AutomationsList({
                                         `modes.${(core.AUTOMATION_MODES as readonly string[]).includes(row.mode) ? (row.mode as core.AutomationMode) : "single"}`
                                     )}
                                     {" - "}
-                                    {row.origin === "crm" && isCrmObject(row.originRef) ? (
+                                    {row.origin && core.appOriginRef(row.origin, row.originRef) ? (
                                         <>
-                                            {t("list.origins.crm")}
+                                            {originName(row.origin) ?? row.origin}
                                             {": "}
-                                            {t(`list.crmObjects.${row.originRef}`)}
+                                            {core.appOriginRef(row.origin, row.originRef)}
                                             {" - "}
                                         </>
                                     ) : null}
@@ -927,12 +924,9 @@ function TagsDialog({
     );
 }
 
-const TEMPLATE_ICONS: Record<core.AutomationTemplate, LucideIcon> = {
+const TEMPLATE_ICONS: Record<core.BuiltInTemplate, LucideIcon> = {
     internetBack: Wifi,
-    gameServerCrashed: Gamepad2,
-    playerJoined: UserPlus,
     deployFailed: Rocket,
-    calendarStarting: CalendarClock,
     forwardAlerts: Siren
 };
 
@@ -949,8 +943,17 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
     const [pending, start] = useTransition();
     const shelves = useCachedAction("polaris.automations.shelves", creatableShelvesAction);
     const loaded = shelves.data?.ok ? shelves.data : null;
-    // A cached answer from before templates existed has none.
-    const templates = loaded?.templates ?? [];
+    // A cached answer from before templates existed has none; one from before app templates has no words for them.
+    const appTemplates = new Map((loaded?.appTemplates ?? []).map((card) => [card.key, card]));
+    const templates = (loaded?.templates ?? []).filter(
+        (template) => appTemplates.has(template) || Object.hasOwn(TEMPLATE_ICONS, template)
+    );
+    const templateWords = (template: core.AutomationTemplate) => {
+        const own = appTemplates.get(template);
+        if (own) return { name: own.name, description: own.description };
+        const key = template as core.BuiltInTemplate;
+        return { name: t(`templates.${key}.name`), description: t(`templates.${key}.description`) };
+    };
 
     const create = (template?: core.AutomationTemplate) =>
         start(async () => {
@@ -958,7 +961,7 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
             const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
             const answer = await createAutomationAction(
                 {
-                    name: template ? t(`templates.${template}.name`) : t("create.untitled"),
+                    name: template ? templateWords(template).name : t("create.untitled"),
                     description: "",
                     orgId: orgId === "personal" ? null : orgId,
                     template
@@ -1024,13 +1027,17 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
                         ) : (
                             <ul className="space-y-1">
                                 {templates.map((template) => {
-                                    const Icon = TEMPLATE_ICONS[template];
+                                    // An app's template wears the app's own icon, from its manifest.
+                                    const own = appTemplates.get(template);
+                                    const Icon =
+                                        (own ? findApp(own.app)?.icon : TEMPLATE_ICONS[template as core.BuiltInTemplate]) ?? Puzzle;
+                                    const words = templateWords(template);
                                     return (
                                         <StartOption
                                             key={template}
                                             icon={<Icon aria-hidden="true" />}
-                                            label={t(`templates.${template}.name`)}
-                                            description={t(`templates.${template}.description`)}
+                                            label={words.name}
+                                            description={words.description}
                                             disabled={pending}
                                             onPick={() => create(template)}
                                         />

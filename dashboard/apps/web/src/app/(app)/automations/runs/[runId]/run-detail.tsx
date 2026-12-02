@@ -369,7 +369,7 @@ function StepItem({
                 <div className="space-y-2 border-t border-border p-3">
                     {showData ? (
                         <>
-                            {node && NOTICE_NODES.has(node.type) ? (
+                            {node && isNoticeNode(node.type) ? (
                                 <NoticeReport output={step.output} />
                             ) : null}
                             <DataBlock title={t("runView.input")} value={step.input} />
@@ -400,8 +400,14 @@ export function DataBlock({ title, value }: { title: string; value: unknown }) {
     );
 }
 
-/** The nodes whose output is an automation notice's report (`lib/automations/notice.ts`). */
-const NOTICE_NODES = new Set(["core.notify", "home.action.notify"]);
+/**
+ * Whether a node's output is an automation notice's report
+ * (`lib/automations/notice.ts`): Polaris's own Notify, or an app's node its
+ * manifest marks as one.
+ */
+function isNoticeNode(type: string): boolean {
+    return type === "core.notify" || core.appNode(type)?.notice === true;
+}
 const NOTICE_CHANNELS = [
     "bell",
     "email",
