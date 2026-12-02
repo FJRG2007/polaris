@@ -625,7 +625,9 @@ export function replyRecipients(
     // headers so that it is on none of them: a reply to all that leaves it out
     // answers everybody on the thread except the people reading the thread.
     const list = envelope.listPost?.trim().toLowerCase() ?? "";
-    const named = [...answered, ...envelope.to, ...envelope.cc].some((entry) => key(entry) === list);
+    const named = [...answered, ...envelope.to, ...envelope.cc].some(
+        (entry) => key(entry) === list
+    );
     const posted = list && !named && !mine.has(list) ? [{ name: "", address: list }] : [];
     const to = dedupeAddresses([...answered, ...envelope.to.filter(notMe), ...posted]);
     const already = new Set(to.map(key));
@@ -665,14 +667,7 @@ export function dedupeAddresses(entries: readonly MailAddress[]): readonly MailA
  * called `Gesendete Objekte` has to work the same as one whose is not.
  */
 export type MailFolderRole =
-    | "inbox"
-    | "sent"
-    | "drafts"
-    | "trash"
-    | "junk"
-    | "archive"
-    | "all"
-    | "none";
+    "inbox" | "sent" | "drafts" | "trash" | "junk" | "archive" | "all" | "none";
 
 /**
  * The roles a person may point a folder at.
@@ -894,7 +889,56 @@ export type MailRuleField =
     /** One header by name, named in the condition's `header`. */
     | "header"
     | "attachment"
-    | "size";
+    | "size"
+    /** Where a reply goes, when the sender set it apart from themselves. */
+    | "reply-to"
+    /** How this mailbox was written to: in To, in Cc, or neither (a blind
+     *  copy or a list). Value `to`, `cc` or `bcc`. */
+    | "addressed"
+    /** The subject and the text together: "has the words". */
+    | "anywhere"
+    /** The file name of any attachment. */
+    | "attachment-name"
+    /** The type of any attachment, as its MIME type ("application/pdf"). */
+    | "attachment-type"
+    /** Whole days since it was sent. */
+    | "age"
+    /** Whether it has been read. Value `yes` or `no`. */
+    | "read"
+    /** Whether it is starred. Value `yes` or `no`. */
+    | "starred"
+    /** The score the mail server's own spam filter wrote on it. */
+    | "spam-score";
+
+/** Which part of an address a condition on a sender or recipient looks at.
+ *  None means the name and the address both, which is how every condition
+ *  saved before there was a choice reads. */
+export type MailAddressPart = "name" | "address" | "domain";
+
+export const MAIL_ADDRESS_PARTS: readonly MailAddressPart[] = ["name", "address", "domain"];
+
+/** The fields that hold people, which a condition can narrow to one part of. */
+export const MAIL_ADDRESS_FIELDS: readonly MailRuleField[] = [
+    "from",
+    "to",
+    "cc",
+    "recipient",
+    "reply-to"
+];
+
+/** The yes-or-no fields. */
+export const MAIL_YES_NO_FIELDS: readonly MailRuleField[] = ["attachment", "read", "starred"];
+
+/** The fields that hold a number. */
+export const MAIL_NUMBER_FIELDS: readonly MailRuleField[] = ["size", "age", "spam-score"];
+
+/** What "addressed" can be: in To, in Cc, or in neither. */
+export const MAIL_ADDRESSED_VALUES = ["to", "cc", "bcc"] as const;
+
+/** The headers a mail server's spam filter writes its score in, read in this
+ *  order: SpamAssassin's, Rspamd's, and the score inside SpamAssassin's status
+ *  line. */
+export const MAIL_SPAM_SCORE_HEADERS = ["x-spam-score", "x-rspamd-score", "x-spam-status"] as const;
 
 export type MailRuleOperator =
     | "contains"
@@ -908,7 +952,11 @@ export type MailRuleOperator =
     | "less-than"
     /** The subject has the same shape as the one in `value` - see
      *  `mailSubjectShape`. Subject only. */
-    | "similar";
+    | "similar"
+    /** The field has anything in it at all: a header that is there, a Reply-To
+     *  that was set. Takes no value. */
+    | "exists"
+    | "not-exists";
 
 /** The fields a filter could look at before conditions could look at one
  *  header or the Cc line alone. A rule saved by an older Polaris only ever
@@ -949,10 +997,19 @@ export const MAIL_TEXT_OPERATORS: readonly MailRuleOperator[] = [
 /** The comparisons a field can make. "Similar" is about a subject's shape, a
  *  size is a number, and whether there are attachments is yes or no. */
 export function mailOperatorsFor(field: MailRuleField): readonly MailRuleOperator[] {
-    if (field === "size") return ["greater-than", "less-than"];
-    if (field === "attachment") return ["is"];
+    if (MAIL_NUMBER_FIELDS.includes(field)) return ["greater-than", "less-than"];
+    if (MAIL_YES_NO_FIELDS.includes(field)) return ["is"];
+    if (field === "addressed") return ["is", "is-not"];
     if (field === "subject") return [...MAIL_TEXT_OPERATORS, "similar"];
-    return MAIL_TEXT_OPERATORS;
+    if (field === "body" || field === "anywhere") return MAIL_TEXT_OPERATORS;
+    if (field === "attachment-name" || field === "attachment-type") return MAIL_TEXT_OPERATORS;
+    // People, the mailing list and a header can also simply be there or not.
+    return [...MAIL_TEXT_OPERATORS, "exists", "not-exists"];
+}
+
+/** Whether a comparison asks for something to compare with. */
+export function mailNeedsValue(operator: MailRuleOperator): boolean {
+    return operator !== "exists" && operator !== "not-exists";
 }
 
 /** One condition: a field, a comparison and what to compare it with. `header`
@@ -968,13 +1025,17 @@ export interface MailRuleCondition {
     readonly alternatives?: readonly string[];
     /** Capitals count. Off by default: "Invoice" and "invoice" are the same. */
     readonly caseSensitive?: boolean;
+    /** On a sender or recipient: only the name, the address or the domain. */
+    readonly part?: MailAddressPart;
 }
 
 /** The comparisons a condition can give more values to: the ones over text.
  *  Given the field, a size or the yes-or-no attachment field takes one value
  *  whatever its comparison. */
 export function mailTakesValues(operator: MailRuleOperator, field?: MailRuleField): boolean {
-    if (field === "size" || field === "attachment") return false;
+    if (field && (MAIL_NUMBER_FIELDS.includes(field) || MAIL_YES_NO_FIELDS.includes(field)))
+        return false;
+    if (field === "addressed") return false;
     return MAIL_TEXT_OPERATORS.includes(operator) || operator === "similar";
 }
 
@@ -994,6 +1055,10 @@ export type MailRuleAction =
     | { readonly kind: "junk" }
     | { readonly kind: "pin" }
     | { readonly kind: "mute" }
+    /** Mark it important, the way the reader's own button does. */
+    | { readonly kind: "important" }
+    /** Keep it away from the junk filter that judges mail after the filters. */
+    | { readonly kind: "never-spam" }
     /**
      * Send it on to somebody else.
      *
@@ -1019,6 +1084,16 @@ export interface MailRuleSubject {
     readonly size: number;
     /** The headers kept with the message, by lowercased name. */
     readonly headers?: Readonly<Record<string, unknown>>;
+    readonly replyTo?: readonly MailAddress[];
+    /** Each attachment's file name and MIME type. */
+    readonly attachments?: readonly { readonly name: string; readonly contentType: string }[];
+    /** When it was sent, and the moment it is judged at, in milliseconds. */
+    readonly sentAt?: number;
+    readonly now?: number;
+    readonly seen?: boolean;
+    readonly flagged?: boolean;
+    /** This mailbox's own addresses, which "addressed" looks for. */
+    readonly me?: readonly string[];
 }
 
 /** How much of a filter there can be, and how much of a message a pattern is
@@ -1039,38 +1114,173 @@ export const MAIL_FILTER_LIMITS = {
 } as const;
 
 function joinAddresses(list: readonly MailAddress[]): string {
-    return list.map((entry) => `${entry.name} ${entry.address}`).join(" ");
+    return list.map((entry) => `${mailDecodeWords(entry.name)} ${entry.address}`).join(" ");
 }
 
-function fieldText(condition: MailRuleCondition, message: MailRuleSubject): string {
-    switch (condition.field) {
+/**
+ * A display name with any RFC 2047 encoded words left in it decoded:
+ * `=?UTF-8?B?Sm9zw6k=?=` reads as "José".
+ *
+ * The inbox sync's IMAP library decodes names as it reads the envelope, but a
+ * name can reach a row by other roads - an import, a header parsed by hand - and
+ * a filter on a name must not depend on which one it came by. Words in a
+ * charset this runtime cannot decode are left as they were.
+ */
+export function mailDecodeWords(text: string): string {
+    if (!text.includes("=?")) return text;
+    return text
+        .replace(/(\?=)\s+(?==\?)/g, "$1")
+        .replace(/=\?([^?\s]+)\?([bBqQ])\?([^?\s]*)\?=/g, (whole, charset: string, mode, data) => {
+            try {
+                const label = charset.split("*")[0]!;
+                const bytes =
+                    mode.toUpperCase() === "B"
+                        ? Uint8Array.from(atob(data), (char) => char.charCodeAt(0))
+                        : Uint8Array.from(
+                              data
+                                  .replace(/_/g, " ")
+                                  .replace(/=([0-9a-fA-F]{2})/g, (_: string, hex: string) =>
+                                      String.fromCharCode(parseInt(hex, 16))
+                                  ),
+                              (char: string) => char.charCodeAt(0)
+                          );
+                return new TextDecoder(label).decode(bytes);
+            } catch {
+                return whole;
+            }
+        });
+}
+
+/** The people a field holds, or null for a field that is not about people. */
+function peopleOf(field: MailRuleField, message: MailRuleSubject): readonly MailAddress[] | null {
+    switch (field) {
         case "from":
-            return joinAddresses(message.from);
+            return message.from;
         case "to":
-            return joinAddresses(message.to);
+            return message.to;
         case "cc":
-            return joinAddresses(message.cc);
+            return message.cc;
         case "recipient":
-            return joinAddresses([...message.to, ...message.cc]);
+            return [...message.to, ...message.cc];
+        case "reply-to":
+            return message.replyTo ?? [];
+        default:
+            return null;
+    }
+}
+
+/** One part of one address, as a condition reads it. No part is the name and
+ *  the address together, the way conditions saved before parts read. */
+function addressPart(entry: MailAddress, part: MailAddressPart | undefined): string {
+    const name = mailDecodeWords(entry.name).trim();
+    switch (part) {
+        case "name":
+            return name;
+        case "address":
+            return entry.address;
+        case "domain": {
+            const at = entry.address.lastIndexOf("@");
+            return at === -1 ? "" : entry.address.slice(at + 1);
+        }
+        default:
+            return `${name} ${entry.address}`.trim();
+    }
+}
+
+/**
+ * Everything a condition compares, as separate stretches of text: it holds when
+ * any of them does. A sender is one stretch per person - and, with no part
+ * chosen, also the name and the address on their own and every person in one
+ * line, so "is ada@example.com" holds for "Ada <ada@example.com>" and a
+ * condition saved before there were parts still finds what it found.
+ */
+function fieldTexts(condition: MailRuleCondition, message: MailRuleSubject): string[] {
+    const people = peopleOf(condition.field, message);
+    if (people) {
+        if (condition.part) return people.map((entry) => addressPart(entry, condition.part));
+        if (people.length === 0) return [];
+        return [
+            joinAddresses(people),
+            ...people.flatMap((entry) => [
+                addressPart(entry, undefined),
+                mailDecodeWords(entry.name).trim(),
+                entry.address
+            ])
+        ];
+    }
+    switch (condition.field) {
         case "subject":
-            return message.subject;
+            return [message.subject];
         case "body":
-            return message.text;
+            return [message.text];
+        case "anywhere":
+            return [message.subject, message.text];
         case "list":
-            return message.listId;
+            return [message.listId];
         case "header": {
             const value = message.headers?.[(condition.header ?? "").trim().toLowerCase()];
-            if (Array.isArray(value)) return value.map(String).join(" ");
-            return typeof value === "string" || typeof value === "number" ? String(value) : "";
+            if (Array.isArray(value)) return [value.map(String).join(" ")];
+            return [typeof value === "string" || typeof value === "number" ? String(value) : ""];
         }
-        case "attachment":
-            return message.hasAttachments ? "yes" : "no";
-        case "size":
-            return String(message.size);
+        case "attachment-name":
+            return (message.attachments ?? []).map((one) => mailDecodeWords(one.name));
+        case "attachment-type":
+            return (message.attachments ?? []).map((one) => one.contentType);
         default:
             // A field this build does not know, from a newer one: it holds nothing.
-            return "";
+            return [];
     }
+}
+
+/** The spam score a mail server wrote on a message, or NaN when none did. */
+export function mailSpamScore(headers: Readonly<Record<string, unknown>> | undefined): number {
+    for (const name of MAIL_SPAM_SCORE_HEADERS) {
+        const raw = headers?.[name];
+        const value = Array.isArray(raw) ? String(raw[0] ?? "") : raw == null ? "" : String(raw);
+        if (!value.trim()) continue;
+        const found =
+            name === "x-spam-status"
+                ? /\bscore=(-?\d+(?:\.\d+)?)/i.exec(value)
+                : /^\s*\[?\s*(-?\d+(?:\.\d+)?)/.exec(value);
+        if (found) return Number(found[1]);
+    }
+    return Number.NaN;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** What a number field holds, or NaN when the message does not say. */
+function fieldNumber(field: MailRuleField, message: MailRuleSubject): number {
+    switch (field) {
+        case "size":
+            return message.size;
+        case "age":
+            return message.sentAt === undefined
+                ? Number.NaN
+                : Math.floor(((message.now ?? Date.now()) - message.sentAt) / DAY_MS);
+        case "spam-score":
+            return mailSpamScore(message.headers);
+        default:
+            return Number.NaN;
+    }
+}
+
+/** What a yes-or-no field holds. */
+function fieldYes(field: MailRuleField, message: MailRuleSubject): boolean {
+    if (field === "read") return message.seen === true;
+    if (field === "starred") return message.flagged === true;
+    return message.hasAttachments;
+}
+
+/** How this mailbox was written to, or null when its addresses are not known. */
+function addressedAs(message: MailRuleSubject): "to" | "cc" | "bcc" | null {
+    const me = message.me ?? [];
+    if (me.length === 0) return null;
+    const mine = (list: readonly MailAddress[]) =>
+        list.some((entry) => me.some((own) => sameAddress(own, entry.address)));
+    if (mine(message.to)) return "to";
+    if (mine(message.cc)) return "cc";
+    return "bcc";
 }
 
 /**
@@ -1194,6 +1404,25 @@ export function mailComparable(text: string): string {
 }
 
 /**
+ * Text with its accents taken off: "José" and "Jose" compare the same, the way
+ * a person typing a name into a filter expects. Only for the comparisons that
+ * ignore capitals; one that counts capitals compares exactly.
+ */
+export function mailFolded(text: string): string {
+    return text
+        .normalize("NFD")
+        .replace(/\p{M}+/gu, "")
+        .normalize("NFC");
+}
+
+/** The comparisons that hold when their positive one does not. */
+const NEGATIVE: Partial<Record<MailRuleOperator, MailRuleOperator>> = {
+    "not-contains": "contains",
+    "is-not": "is",
+    "not-exists": "exists"
+};
+
+/**
  * Whether one condition holds.
  *
  * `matches` is a regular expression somebody typed, so a broken or unsafe one is
@@ -1205,59 +1434,65 @@ export function mailConditionHolds(
     message: MailRuleSubject,
     testPattern: MailPatternTest = plainPatternTest
 ): boolean {
-    const more = mailTakesValues(condition.operator, condition.field)
-        ? (condition.alternatives ?? [])
-        : [];
-    if (more.length === 0) return oneValueHolds(condition, message, testPattern);
-    const values = [condition.value, ...more];
-    // Every pattern in one run, so the server's time limit holds per condition.
-    if (condition.operator === "matches")
-        return patternHolds(condition, values, message, testPattern);
-    // "Does not contain this or that" means neither is there.
-    const negative = condition.operator === "not-contains" || condition.operator === "is-not";
-    return negative
-        ? values.every((value) => oneValueHolds({ ...condition, value }, message, testPattern))
-        : values.some((value) => oneValueHolds({ ...condition, value }, message, testPattern));
-}
-
-function oneValueHolds(
-    condition: MailRuleCondition,
-    message: MailRuleSubject,
-    testPattern: MailPatternTest
-): boolean {
-    if (condition.operator === "similar") {
-        // Stored as a shape already (see the schema), and shaped again here so a
-        // rule written by hand through the API with an example subject works too.
-        const shape = mailSubjectShape(condition.value);
-        return shape.length > 0 && mailSubjectShape(fieldText(condition, message)) === shape;
+    const field = condition.field;
+    if (MAIL_YES_NO_FIELDS.includes(field)) {
+        if (condition.operator !== "is") return false;
+        return fieldYes(field, message) === (condition.value.trim().toLowerCase() !== "no");
+    }
+    if (field === "addressed") {
+        const as = addressedAs(message);
+        if (as === null) return false;
+        const wanted = condition.value.trim().toLowerCase();
+        if (condition.operator === "is") return as === wanted;
+        if (condition.operator === "is-not") return as !== wanted;
+        return false;
     }
     if (condition.operator === "greater-than" || condition.operator === "less-than") {
-        const left = Number(fieldText(condition, message));
+        const left = fieldNumber(field, message);
         const right = Number(condition.value);
         if (!Number.isFinite(left) || !Number.isFinite(right)) return false;
         return condition.operator === "greater-than" ? left > right : left < right;
     }
-    // Capitals are folded away unless the condition says they count.
+    // "Does not contain" is "contains" turned over, across every person and
+    // every value: it holds when none of them is there.
+    const negative = NEGATIVE[condition.operator];
+    if (negative)
+        return !mailConditionHolds({ ...condition, operator: negative }, message, testPattern);
+
+    const texts = fieldTexts(condition, message);
+    if (condition.operator === "exists") return texts.some((text) => text.trim().length > 0);
+
+    const more = mailTakesValues(condition.operator, field) ? (condition.alternatives ?? []) : [];
+    const values = [condition.value, ...more];
+    // Every pattern in one run per stretch, so the server's time limit holds
+    // per condition.
+    if (condition.operator === "matches")
+        return patternHolds(condition, values, texts, testPattern);
+    return values.some((value) => texts.some((text) => oneValueHolds(condition, value, text)));
+}
+
+function oneValueHolds(condition: MailRuleCondition, value: string, text: string): boolean {
+    if (condition.operator === "similar") {
+        // Stored as a shape already (see the schema), and shaped again here so a
+        // rule written by hand through the API with an example subject works too.
+        const shape = mailSubjectShape(value);
+        return shape.length > 0 && mailSubjectShape(text) === shape;
+    }
+    // Capitals and accents are folded away unless the condition says capitals count.
     const comparable = condition.caseSensitive
-        ? (text: string) => mailSpacing(text).trim()
-        : mailComparable;
-    const haystack = comparable(fieldText(condition, message));
-    const needle = comparable(condition.value);
+        ? (one: string) => mailSpacing(one).trim()
+        : (one: string) => mailFolded(mailComparable(one));
+    const haystack = comparable(text);
+    const needle = comparable(value);
     switch (condition.operator) {
         case "contains":
             return haystack.includes(needle);
-        case "not-contains":
-            return !haystack.includes(needle);
         case "is":
-            return haystack.trim() === needle;
-        case "is-not":
-            return haystack.trim() !== needle;
+            return haystack === needle;
         case "starts-with":
-            return haystack.trimStart().startsWith(needle);
+            return haystack.startsWith(needle);
         case "ends-with":
-            return haystack.trimEnd().endsWith(needle);
-        case "matches":
-            return patternHolds(condition, [condition.value], message, testPattern);
+            return haystack.endsWith(needle);
         default:
             return false;
     }
@@ -1266,15 +1501,23 @@ function oneValueHolds(
 function patternHolds(
     condition: MailRuleCondition,
     patterns: readonly string[],
-    message: MailRuleSubject,
+    texts: readonly string[],
     testPattern: MailPatternTest
 ): boolean {
+    const fold = condition.caseSensitive ? (one: string) => one : mailFolded;
+    const folded = patterns.map(fold);
     try {
-        return testPattern(
-            patterns.length === 1 ? patterns[0]! : patterns,
-            mailSpacing(fieldText(condition, message)).slice(0, MAIL_FILTER_LIMITS.patternText),
-            condition.caseSensitive === true
-        );
+        // At most so many people are looked at, so a message sent to a thousand
+        // recipients costs no more than one sent to fifty.
+        return texts
+            .slice(0, 50)
+            .some((text) =>
+                testPattern(
+                    folded.length === 1 ? folded[0]! : folded,
+                    fold(mailSpacing(text)).slice(0, MAIL_FILTER_LIMITS.patternText),
+                    condition.caseSensitive === true
+                )
+            );
     } catch {
         return false;
     }
@@ -1366,6 +1609,7 @@ export interface MailFilterCondition {
     /** See `MailRuleCondition`. */
     readonly alternatives?: readonly string[];
     readonly caseSensitive?: boolean;
+    readonly part?: MailAddressPart;
 }
 
 export interface MailFilterGroup {
@@ -1411,7 +1655,8 @@ export function mailConditionOf(condition: MailFilterCondition): MailRuleConditi
         value: condition.value,
         ...(condition.header !== undefined ? { header: condition.header } : {}),
         ...(condition.alternatives?.length ? { alternatives: condition.alternatives } : {}),
-        ...(condition.caseSensitive ? { caseSensitive: true } : {})
+        ...(condition.caseSensitive ? { caseSensitive: true } : {}),
+        ...(condition.part ? { part: condition.part } : {})
     };
 }
 
@@ -1493,7 +1738,13 @@ export function mailFilterLegacy(definition: MailFilterDefinition): MailLegacyRu
                 }
               : null;
     const expressible =
-        flat !== null && flat.items.every((item) => MAIL_LEGACY_FIELDS.includes(item.kind));
+        flat !== null &&
+        flat.items.every(
+            (item) =>
+                MAIL_LEGACY_FIELDS.includes(item.kind) &&
+                !item.part &&
+                mailNeedsValue(item.operator)
+        );
     return {
         match: flat?.match ?? "all",
         conditions:

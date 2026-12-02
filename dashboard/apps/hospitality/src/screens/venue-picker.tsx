@@ -11,7 +11,8 @@
  * from the rail stays on it. What is named is what the server says the screen
  * is on (`venuePickAction`), never the address taken at its word. A linked
  * device is held to its own venue: it is shown that venue's name and nothing to
- * open. "New venue" is a manager's, and opens the dialog over the open screen.
+ * open. "New venue" is a manager's - the picker's shared "New ..." entry, last
+ * with its +, as in Deploy's - and opens the dialog over the open screen.
  */
 
 import { Skeleton } from "@polaris/ui";
@@ -131,7 +132,7 @@ function Picker({ manager }: { manager: boolean }) {
                 cache="hospitality-venues"
                 value={pick.venue?.id ?? null}
                 selectedLabel={pick.venue?.name}
-                fixed={manager ? [{ value: NEW_VENUE_OPTION, label: t("venue.new") }] : undefined}
+                create={manager ? { value: NEW_VENUE_OPTION, label: t("venue.new") } : undefined}
                 onValueChange={choose}
                 aria-label={t("venue.pick")}
                 placeholder={t("venue.pick")}

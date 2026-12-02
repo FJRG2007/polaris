@@ -52,11 +52,12 @@ describe("an amount field", () => {
         }
     });
 
-    it("reads in its currency, in the reader's language", () => {
-        expect(plainText(budget, 1200.5, format, "en-US")).toBe("$1,200.50");
+    it("reads in its currency, the way the reader's region writes numbers", () => {
+        expect(plainText(budget, 1200.5, format)).toBe("$1,200.50");
         // Intl separates the symbol with a no-break space.
-        expect(plainText(budget, 1200.5, format, "es-ES").replace(/\s/g, " ")).toBe("1200,50 US$");
-        expect(plainText(budget, null, format, "en-US")).toBe("");
+        const spain = createDisplayFormat({ ...DISPLAY_DEFAULTS, region: "ES" });
+        expect(plainText(budget, 1200.5, spain).replace(/\s/g, " ")).toBe("1200,50 US$");
+        expect(plainText(budget, null, format)).toBe("");
     });
 
     it("filters and totals as a number", () => {
@@ -73,11 +74,11 @@ describe("an amount field", () => {
             )
         ).toEqual({ cNum1: { lt: 99.5 } });
         expect(
-            totalText(budget, { key: "cNum1", aggregate: "sum", value: 2400 }, format, "en-US")
+            totalText(budget, { key: "cNum1", aggregate: "sum", value: 2400 }, format)
         ).toBe("$2,400.00");
         // A count is a count, not dollars.
         expect(
-            totalText(budget, { key: "cNum1", aggregate: "countAll", value: 3 }, format, "en-US")
+            totalText(budget, { key: "cNum1", aggregate: "countAll", value: 3 }, format)
         ).toBe("3");
     });
 

@@ -12,7 +12,7 @@
 
 import { gameOfServer } from "@polaris/core";
 import { GamesView } from "../../../screens/games-view";
-import { isGameServerApp } from "../../../lib/games-service";
+import { gameServerCatalogIds } from "../../../lib/game-catalog";
 import { adoptGameServersApp } from "../../../lib/game-install";
 import { NO_GAME_SERVER_PREFS, readGameServerPrefs } from "../../../lib/games-prefs";
 import { prisma } from "@polaris/db";
@@ -20,7 +20,6 @@ import * as duplicatePlan from "../../../lib/duplicate-plan";
 import { host } from "@polaris/app-host";
 
 const { findApp } = host.appsCatalog;
-const { listInstalledApps } = host.appsInstallService;
 const { requirePermissionAny, userHasManage } = host.session;
 const { gamePermissionsFor, reachableInstallIds } = host.appsInstallAccess;
 const { readInstallConfig } = host.appsInstallConfig;
@@ -34,7 +33,7 @@ export default async function GameServersPage() {
     const user = await requirePermissionAny("games.read");
     // None of these waits on another, so none waits behind another: the adoption
     // touches only the per-game manager rows, which the list below leaves out.
-    const [installed, canCreate, installs] = await Promise.all([
+    const [installed, canCreate, games] = await Promise.all([
         // One app turns this page on, whatever games end up being played on it.
         // An instance that still has the per-game managers it was built with is
         // adopted here, which is the first place its owner would notice either
@@ -44,11 +43,16 @@ export default async function GameServersPage() {
         // not an offer to start more.
         userHasManage(user, "games.manage"),
         reachableInstallIds(user, "games.read").then((granted) =>
-            listInstalledApps(user.id, granted)
+            gameServerInstalls(user.id, granted)
         )
     ]);
-    const games = installs.filter((install) => isGameServerApp(install.catalogId));
-    const [prefs, held, copying] = await Promise.all([
+    // An administrator holds every games permission on every server, which is
+    // what asking per server would answer - one ownership query per row, on the
+    // render every visit and every refresh of this page waits for. Asked only for
+    // everybody else, whose answer really can differ per server. Not while viewing
+    // as somebody: that view has to answer what THEY would see.
+    const everything = user.isAdmin && !user.viewingAs;
+    const [prefs, held] = await Promise.all([
         // Where this person keeps each of them - starred, put away - read for the
         // whole list in one go. Theirs alone: the same server is one somebody else
         // may have archived, and neither of them decides that for the other.
@@ -56,11 +60,14 @@ export default async function GameServersPage() {
             user.id,
             games.map((install) => install.id)
         ),
-        Promise.all(games.map((install) => gamePermissionsFor(user, install.id))),
-        // The copies still being made, and the ones that stopped part-way: their
-        // rows say how far they got instead of being an ordinary server.
-        copyStates(games.map((install) => install.id))
+        everything
+            ? games.map((): readonly string[] => ["games.manage"])
+            : Promise.all(games.map((install) => gamePermissionsFor(user, install.id)))
     ]);
+    // The copies still being made, and the ones that stopped part-way: their rows
+    // say how far they got instead of being an ordinary server. Read off the rows
+    // already in hand rather than a second query.
+    const copying = copyStates(games);
     const servers = games.map((install, index) => {
         const pref = prefs.get(install.id) ?? NO_GAME_SERVER_PREFS;
         return {
@@ -90,17 +97,39 @@ export default async function GameServersPage() {
     return <GamesView servers={servers} installed={installed !== null} canCreate={canCreate} />;
 }
 
-/** The copy state of each install that carries one, in one read. */
-async function copyStates(
-    ids: readonly string[]
-): Promise<Map<string, duplicatePlan.DuplicateState>> {
-    if (ids.length === 0) return new Map();
-    const rows = await prisma.installedApp.findMany({
-        where: { id: { in: [...ids] }, config: { contains: `"${duplicatePlan.DUPLICATE_KEY}":{` } },
-        select: { id: true, config: true }
+/**
+ * The game servers this person owns or was given, newest first, in one query and
+ * with only the columns the list draws. The general install list read every app
+ * the account has, every column of it - each one's whole configuration - only for
+ * all but the game servers to be dropped here.
+ */
+async function gameServerInstalls(ownerId: string, alsoIds: readonly string[]) {
+    const kept = { status: { not: "removed" }, catalogId: { in: gameServerCatalogIds() } };
+    const mine = { ownerId, ...kept };
+    return prisma.installedApp.findMany({
+        where: alsoIds.length > 0 ? { OR: [mine, { id: { in: [...alsoIds] }, ...kept }] } : mine,
+        select: {
+            id: true,
+            name: true,
+            catalogId: true,
+            applicationId: true,
+            status: true,
+            ownerId: true,
+            config: true
+        },
+        orderBy: { createdAt: "desc" }
     });
+}
+
+/** The copy state of each install that carries one. Only a config that names
+ *  the copy key is parsed at all. */
+function copyStates(
+    rows: readonly { id: string; config: string }[]
+): Map<string, duplicatePlan.DuplicateState> {
+    const marker = `"${duplicatePlan.DUPLICATE_KEY}":{`;
     const states = new Map<string, duplicatePlan.DuplicateState>();
     for (const row of rows) {
+        if (!row.config.includes(marker)) continue;
         const state = duplicatePlan.readDuplicateState(readInstallConfig(row.config));
         if (state) states.set(row.id, state);
     }

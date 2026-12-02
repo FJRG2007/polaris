@@ -30,8 +30,10 @@ import { clearUpdateInProgress, markUpdateInProgress } from "@/lib/update-in-pro
 import { LogViewer } from "@/components/log-viewer";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useDisplayFormat } from "@/components/display-format";
+import { RelativeTime } from "@/components/relative-time";
+import type { UpdateStatus } from "@/lib/update-service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import * as polls from "./update-polls";
 import * as adminPolls from "../admin-polls";
 import {
@@ -41,7 +43,7 @@ import {
     UPDATE_START_GRACE_MS,
     type UpdateLogTail
 } from "@/lib/update-log";
-import type { AutoUpdateMode, AutoUpdatePolicy, DisplayFormat, UpdateSource } from "@polaris/core";
+import type { AutoUpdateMode, AutoUpdatePolicy, UpdateSource } from "@polaris/core";
 import {
     Button,
     Card,
@@ -94,9 +96,31 @@ function sourceHint(source: UpdateSource, t: Translate): string {
     return source === "build" ? t("settings.source.buildHint") : t("settings.source.imageHint");
 }
 
-function formatChecked(iso: string, format: DisplayFormat, t: Translate): string {
-    const date = new Date(iso);
-    return Number.isNaN(date.getTime()) ? t("settings.updates.never") : format.dateTime(date);
+/** A date about the running build: relative, the full date on hover. A build
+ *  with no commit reference (a source or dev run) has nothing to date. */
+function dateText(iso: string | null | undefined, status: UpdateStatus, t: Translate): ReactNode {
+    if (!status.current) return "-";
+    return iso ? <RelativeTime iso={iso} /> : t("settings.updates.notRecorded");
+}
+
+/** The build an update would install, and when its image was published. */
+function publishedText(status: UpdateStatus, t: Translate): ReactNode {
+    const at = status.publishedAt;
+    if (!status.latest || !at) return status.latest ?? "-";
+    return t.rich("settings.updates.buildPublished", {
+        build: status.latest,
+        time: () => <RelativeTime key="time" iso={at} />
+    });
+}
+
+/** When the running build arrived here, and the build it replaced when known. */
+function installedText(status: UpdateStatus, t: Translate): ReactNode {
+    const since = status.running?.since;
+    if (!status.current || !since) return dateText(since, status, t);
+    const time = () => <RelativeTime key="time" iso={since} />;
+    return status.running?.from
+        ? t.rich("settings.updates.installedFrom", { time, build: status.running.from })
+        : t.rich("settings.updates.installedFromUnknown", { time });
 }
 
 // Last auto-check timestamp, module-level so the 30s throttle survives navigating
@@ -852,13 +876,18 @@ export function UpdatesView({
                             label={t("settings.updates.runningBuild")}
                             value={status?.current ?? null}
                         />
+                        <Row label={t("settings.updates.installedAt")} value={status ? installedText(status, t) : null} />
+                        <Row
+                            label={t("settings.updates.builtAt")}
+                            value={status ? dateText(status.running?.builtAt, status, t) : null}
+                        />
                         <Row
                             label={
                                 status?.source === "build"
                                     ? t("settings.updates.latestOn", { branch: deployment.branch })
                                     : t("settings.updates.publishedBuild")
                             }
-                            value={status ? (status.latest ?? "-") : null}
+                            value={status ? publishedText(status, t) : null}
                         />
                         <Row
                             label={t("settings.updates.fromHere")}
@@ -870,7 +899,13 @@ export function UpdatesView({
                         />
                         <Row
                             label={t("settings.updates.lastChecked")}
-                            value={status ? formatChecked(status.checkedAt, format, t) : null}
+                            value={
+                                status
+                                    ? Number.isNaN(Date.parse(status.checkedAt))
+                                        ? t("settings.updates.never")
+                                        : <RelativeTime iso={status.checkedAt} />
+                                    : null
+                            }
                         />
                     </dl>
 

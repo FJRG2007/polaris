@@ -45,6 +45,7 @@ import { readPublishedImage } from "./registry";
 import { getUpdateSource } from "./update-source";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { settleInstalled } from "@/lib/update-installed";
+import { runningBuild, type RunningBuild } from "@/lib/update-running";
 import { coalescer } from "@/lib/coalesce";
 import { DEFAULT_UPDATE_SOURCE, type UpdateSource } from "@polaris/core";
 
@@ -92,6 +93,9 @@ export interface UpdateStatus {
     readonly checkedAt: string;
     /** Present when the last check failed; the rest is best-effort/stale. */
     readonly error?: string;
+    /** When the running build arrived here and was built. Added as the answer is
+     *  served, never kept with it; absent from an answer made by an older build. */
+    readonly running?: RunningBuild;
 }
 
 /** Registry reads are cheap and updates land at CI speed; ten minutes is stale
@@ -460,10 +464,18 @@ export async function getUpdateStatus(force = false): Promise<UpdateStatus> {
         if (!cache && trustKept) cache = await keptStatus();
         if (cache) {
             if (now - cache.at >= CACHE_TTL_MS && inflight.size === 0) void check();
-            return cache.status;
+            return withRunning(cache.status);
         }
     }
-    return check();
+    return withRunning(await check());
+}
+
+/** The answer with the running build's dates, which a failure to read leaves out
+ *  rather than failing the answer. */
+async function withRunning(status: UpdateStatus): Promise<UpdateStatus> {
+    const published = { sha: status.latest, at: status.source === "image" ? status.publishedAt : null };
+    const running = await runningBuild(loadEnv().POLARIS_BUILD_SHA, published).catch(() => null);
+    return running ? { ...status, running } : status;
 }
 
 function check(): Promise<UpdateStatus> {

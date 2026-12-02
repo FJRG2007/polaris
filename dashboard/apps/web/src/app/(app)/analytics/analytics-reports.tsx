@@ -1046,11 +1046,11 @@ function RetentionPanel(props: PanelProps) {
 
 // --- revenue -------------------------------------------------------------------------
 
-function money(total: string, currency: string): string {
+function money(numberLocale: string, total: string, currency: string): string {
     const amount = Number(total);
     if (/^[A-Z]{3}$/.test(currency)) {
         try {
-            return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 2 }).format(amount);
+            return new Intl.NumberFormat(numberLocale, { style: "currency", currency, maximumFractionDigits: 2 }).format(amount);
         } catch {
             /* an unknown code: shown as written */
         }
@@ -1059,6 +1059,7 @@ function money(total: string, currency: string): string {
 }
 
 function RevenuePanel(props: PanelProps) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("analytics");
     const { answer, error, loading } = useReport<"revenue">(props, { kind: "revenue" });
     return (
@@ -1079,7 +1080,7 @@ function RevenuePanel(props: PanelProps) {
                             {answer.report.totals.map((row) => (
                                 <div key={row.currency} className="flex flex-col gap-0.5 rounded-md border border-border p-3">
                                     <span className="text-xs text-muted-foreground">{row.currency || t("revenue.noCurrency")}</span>
-                                    <span className="truncate text-xl font-semibold tabular-nums">{money(row.total, row.currency)}</span>
+                                    <span className="truncate text-xl font-semibold tabular-nums">{money(numberLocale, row.total, row.currency)}</span>
                                     <span className="text-xs text-muted-foreground">
                                         {t("revenue.counts", { events: grouped(row.events), visitors: grouped(row.visitors) })}
                                     </span>
@@ -1090,7 +1091,7 @@ function RevenuePanel(props: PanelProps) {
                             rows={answer.report.byEvent.map((row) => ({
                                 key: `${row.name}:${row.currency}`,
                                 value: row.events,
-                                note: money(row.total, row.currency),
+                                note: money(numberLocale, row.total, row.currency),
                                 label: <span title={row.name}>{row.name}</span>
                             }))}
                         />

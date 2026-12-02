@@ -280,6 +280,8 @@
         "down": "Parado",
         "starting": "Arrancando",
         "online": "En línea",
+        "stopping": "Parando",
+        "redeploying": "Redesplegando",
         "stopped": "Detenido",
         "unknown": "Cargando",
         "upSince": "desde",
