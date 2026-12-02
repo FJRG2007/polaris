@@ -79,27 +79,24 @@ describe("when nothing has been published", () => {
 });
 
 describe("waiting on GitHub", () => {
-    it("holds back only the files, each behind a boundary of its own", async () => {
-        // The cards, their rows and the steps are drawn before any release
-        // lookup answers; only these four wait, each in its own Suspense.
+    it("holds nothing back: every card is drawn whole, and only versions and links fill in", async () => {
+        // The cards, their rows, their buttons and the steps are all in the first
+        // paint. A Suspense boundary here put the whole body of a card - its
+        // Android and iOS rows, every description - behind a skeleton until GitHub
+        // and the stores answered (BUG-0250).
         const source = flat(await page);
         for (const lookup of [
             "<ExtensionFiles repo={repo} />",
             "<DesktopFiles repo={repo} />",
+            "<AndroidFiles repo={repo} />",
+            "<TerminalFiles repo={repo} />",
             "<StreamDeckRelease repo={repo} />",
             "<CompanionRelease repo={repo} />"
         ]) {
-            const at = source.indexOf(lookup);
-            expect(at).toBeGreaterThan(-1);
-            expect(source.slice(0, at).trimEnd().endsWith(">")).toBe(true);
-            expect(source.slice(source.lastIndexOf("<Suspense", at), at)).toContain("fallback=");
-            expect(
-                source
-                    .slice(at + lookup.length)
-                    .trimStart()
-                    .startsWith("</Suspense>")
-            ).toBe(true);
+            expect(source).toContain(lookup);
         }
+        expect(source).not.toContain("<Suspense");
+        expect(source).not.toContain("Skeleton");
     });
 });
 
