@@ -640,7 +640,7 @@ export function ContainersView({
                                 link: (chunks) => (
                                     <Link
                                         key="link"
-                                        href={`/apps/servers/${selected.hostId}`}
+                                        href={`/servers/${selected.hostId}`}
                                         className="underline hover:text-foreground"
                                     >
                                         {chunks}

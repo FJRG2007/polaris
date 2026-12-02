@@ -18,7 +18,7 @@ const browseCalls: { namespace: string | null; database: string | null | undefin
 let serverDatabases: string[] | null = ["analytics", "app", "billing"];
 let failOn: string | null = null;
 
-vi.mock("@/app/(app)/apps/databases/actions", () => ({
+vi.mock("@/app/(app)/databases/actions", () => ({
     browseAction: async (_id: string, namespace: string | null, database?: string | null) => {
         browseCalls.push({ namespace, database });
         if (failOn !== null && database === failOn) {
@@ -44,7 +44,7 @@ vi.mock("@/app/(app)/apps/databases/actions", () => ({
     })
 }));
 
-const { Workbench } = await import("@/app/(app)/apps/databases/workbench");
+const { Workbench } = await import("@/app/(app)/databases/workbench");
 
 beforeAll(() => {
     Object.assign(Element.prototype, {

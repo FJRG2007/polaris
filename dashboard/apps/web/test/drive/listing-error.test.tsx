@@ -65,10 +65,10 @@ describe("a folder that would not open", () => {
     });
 
     it("names the missing root access and links the server", () => {
-        render(panel(refused({ noRoot: true }), null, "/apps/servers/h1"));
+        render(panel(refused({ noRoot: true }), null, "/servers/h1"));
         expect(screen.getByRole("alert").textContent).toContain("without root access");
         expect(screen.getByRole("link", { name: "Open server" }).getAttribute("href")).toBe(
-            "/apps/servers/h1"
+            "/servers/h1"
         );
     });
 

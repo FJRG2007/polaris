@@ -10,6 +10,10 @@
         "integrations": {
             "screenKinds": [
                 {
+                    "route": "/servers/security/[[...path]]",
+                    "kind": null
+                },
+                {
                     "route": "/apps/servers/security/[[...path]]",
                     "kind": null
                 }
@@ -30,7 +34,7 @@
             },
             "category": "Tools",
             "icon": "ShieldCheck",
-            "opensAt": "/apps/servers/security",
+            "opensAt": "/servers/security",
             "store": {
                 "rank": 12,
                 "screenshots": [

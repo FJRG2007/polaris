@@ -75,7 +75,7 @@ export function BackupsTab({ serverId }: { serverId: string }) {
                                 <Badge variant="success">{t("backups.protected")}</Badge>
                             )}
                             <Button asChild size="sm" variant="outline">
-                                <Link href={`/apps/backups/${backups.resourceId}`}>
+                                <Link href={`/backups/${backups.resourceId}`}>
                                     {t("backups.copies")}
                                 </Link>
                             </Button>
@@ -97,7 +97,7 @@ export function BackupsTab({ serverId }: { serverId: string }) {
                         <span key={resource.id}>
                             {index > 0 ? ", " : ""}
                             <Link
-                                href={`/apps/backups/${resource.id}`}
+                                href={`/backups/${resource.id}`}
                                 className="text-primary hover:underline"
                             >
                                 {resource.name}

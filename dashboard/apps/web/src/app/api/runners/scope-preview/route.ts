@@ -1,7 +1,7 @@
 // the repositories a runner scope reaches. A route, not an action: see lib/poll-route.
 import { z } from "zod";
 import { jsonParam, pollRoute } from "@/lib/poll-route";
-import { previewScopeAction } from "@/app/(app)/apps/runners/actions";
+import { previewScopeAction } from "@/app/(app)/code/runners/actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

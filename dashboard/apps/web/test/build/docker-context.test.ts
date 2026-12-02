@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
  * `dashboard/.dockerignore` drops anything named `secrets` so a key directory
  * never reaches an image. The runner secrets screen lives in a folder of that
  * name, so it was dropped too: `next build` from a checkout served it, and every
- * deployed dashboard answered `/apps/runners/secrets` with its 404 page. Nothing
+ * deployed dashboard answered `/code/runners/secrets` with its 404 page. Nothing
  * else notices, because the image build succeeds without the route.
  *
  * The rules are matched the way Docker matches them: a pattern is anchored at the
@@ -94,7 +94,7 @@ describe("the dashboard image's build context", () => {
                 return [];
             }
         });
-        expect(files).toContain("apps/web/src/app/(app)/apps/runners/secrets/page.tsx");
+        expect(files).toContain("apps/web/src/app/(app)/code/runners/secrets/page.tsx");
         expect(files.filter((file) => excluded(file, list))).toEqual([]);
     });
 });

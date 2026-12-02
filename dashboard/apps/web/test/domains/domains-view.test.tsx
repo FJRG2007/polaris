@@ -21,9 +21,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 // The panel's server actions, which a render never calls but the import graph
 // pulls in - they reach Prisma, the SSH stack and the DNS helpers.
-vi.mock("../../src/app/(app)/admin/domains/actions", () => ({}));
-vi.mock("../../src/app/(app)/admin/domains/setup-actions", () => ({}));
-vi.mock("../../src/app/(app)/admin/domains/tailscale-actions", () => ({}));
+vi.mock("../../src/app/(app)/network/domains/actions", () => ({}));
+vi.mock("../../src/app/(app)/network/domains/setup-actions", () => ({}));
+vi.mock("../../src/app/(app)/network/domains/tailscale-actions", () => ({}));
 vi.mock("../../src/app/(app)/admin/integrations/actions", () => ({}));
 vi.mock("../../src/app/(app)/account/domains/dns-actions", () => ({}));
 vi.mock("../../src/app/(app)/apps/deploy/restore-actions", () => ({
@@ -31,7 +31,7 @@ vi.mock("../../src/app/(app)/apps/deploy/restore-actions", () => ({
     restoreHistoryAction: async () => ({})
 }));
 
-const { DomainsView } = await import("../../src/app/(app)/admin/domains/domains-view");
+const { DomainsView } = await import("../../src/app/(app)/network/domains/domains-view");
 
 describe("the domains panel before its read lands", () => {
     it("is already the page an operator can navigate by", () => {

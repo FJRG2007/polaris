@@ -17,7 +17,7 @@ import type {
     ServerRow,
     ServerStatus,
     ServerStatusPayload
-} from "../../src/app/(app)/apps/servers/types";
+} from "../../src/app/(app)/servers/types";
 import { withMessages } from "../setup/i18n";
 
 let statuses: ServerStatus[] = [];
@@ -34,21 +34,21 @@ vi.mock("@/components/use-live-resource", () => ({
         refresh: () => {}
     })
 }));
-vi.mock("../../src/app/(app)/apps/servers/actions", () => ({
+vi.mock("../../src/app/(app)/servers/actions", () => ({
     renameServerAction: async () => ({})
 }));
 vi.mock("../../src/app/(app)/apps/deploy/terminal-panel", () => ({ TerminalPanel: () => null }));
-vi.mock("../../src/app/(app)/apps/servers/host-dialog", () => ({ HostDialog: () => null }));
-vi.mock("../../src/app/(app)/apps/servers/quick-enroll", () => ({ QuickEnroll: () => null }));
-vi.mock("../../src/app/(app)/apps/servers/server-groups", () => ({ ServerGroups: () => null }));
-vi.mock("../../src/app/(app)/apps/servers/remove-server-dialog", () => ({
+vi.mock("../../src/app/(app)/servers/host-dialog", () => ({ HostDialog: () => null }));
+vi.mock("../../src/app/(app)/servers/quick-enroll", () => ({ QuickEnroll: () => null }));
+vi.mock("../../src/app/(app)/servers/server-groups", () => ({ ServerGroups: () => null }));
+vi.mock("../../src/app/(app)/servers/remove-server-dialog", () => ({
     RemoveServerDialog: () => null
 }));
-vi.mock("../../src/app/(app)/apps/servers/environment-dialog", () => ({
+vi.mock("../../src/app/(app)/servers/environment-dialog", () => ({
     EnvironmentDialog: () => null
 }));
 
-const { ServersView } = await import("../../src/app/(app)/apps/servers/servers-view");
+const { ServersView } = await import("../../src/app/(app)/servers/servers-view");
 
 function server(overrides: Partial<ServerRow> = {}): ServerRow {
     return {

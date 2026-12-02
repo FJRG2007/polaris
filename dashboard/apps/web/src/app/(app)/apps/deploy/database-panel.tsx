@@ -1264,7 +1264,7 @@ function CopySection({ overview, manage, ask }: { overview: Overview; manage: bo
                         {t("database.copy.noSaved", {
                             engine: core.dbEngineLabel(overview.engine)
                         })}{" "}
-                        <a href="/apps/databases" className="text-primary hover:underline">
+                        <a href="/databases" className="text-primary hover:underline">
                             {t("database.copy.openDatabases")}
                         </a>
                     </p>

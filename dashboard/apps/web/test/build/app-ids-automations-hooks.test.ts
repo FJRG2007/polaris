@@ -23,7 +23,7 @@ const SURFACES = [
     "apps/web/src/lib/update-changelog.ts",
     "apps/web/src/lib/backups",
     "apps/web/src/app/api/backups",
-    "apps/web/src/app/(app)/apps/backups",
+    "apps/web/src/app/(app)/backups",
     "apps/web/src/lib/badges",
     "apps/web/src/components/badges",
     "packages/core/src/badges.ts",

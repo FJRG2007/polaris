@@ -10,7 +10,7 @@
  */
 
 import type { ReactNode } from "react";
-import type { ServerRow } from "../../src/app/(app)/apps/servers/types";
+import type { ServerRow } from "../../src/app/(app)/servers/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MessagesWrapper } from "../setup/i18n";
@@ -38,27 +38,27 @@ vi.mock("@/components/use-live-resource", () => ({
         refresh: () => {}
     })
 }));
-vi.mock("../../src/app/(app)/apps/servers/actions", () => ({
+vi.mock("../../src/app/(app)/servers/actions", () => ({
     renameServerAction: async (input: unknown) => {
         renames.push(input);
         return renameAnswer;
     }
 }));
 vi.mock("../../src/app/(app)/apps/deploy/terminal-panel", () => ({ TerminalPanel: () => null }));
-vi.mock("../../src/app/(app)/apps/servers/host-dialog", () => ({ HostDialog: () => null }));
-vi.mock("../../src/app/(app)/apps/servers/quick-enroll", () => ({ QuickEnroll: () => null }));
-vi.mock("../../src/app/(app)/apps/servers/server-groups", () => ({ ServerGroups: () => null }));
-vi.mock("../../src/app/(app)/apps/servers/environment-dialog", () => ({
+vi.mock("../../src/app/(app)/servers/host-dialog", () => ({ HostDialog: () => null }));
+vi.mock("../../src/app/(app)/servers/quick-enroll", () => ({ QuickEnroll: () => null }));
+vi.mock("../../src/app/(app)/servers/server-groups", () => ({ ServerGroups: () => null }));
+vi.mock("../../src/app/(app)/servers/environment-dialog", () => ({
     EnvironmentDialog: () => null
 }));
-vi.mock("../../src/app/(app)/apps/servers/remove-server-dialog", () => ({
+vi.mock("../../src/app/(app)/servers/remove-server-dialog", () => ({
     RemoveServerDialog: ({ server }: { server: { id: string; name: string } | null }) => {
         removing = server;
         return null;
     }
 }));
 
-const { ServersView } = await import("../../src/app/(app)/apps/servers/servers-view");
+const { ServersView } = await import("../../src/app/(app)/servers/servers-view");
 
 const HOST_ID = "33333333-3333-4333-8333-333333333333";
 

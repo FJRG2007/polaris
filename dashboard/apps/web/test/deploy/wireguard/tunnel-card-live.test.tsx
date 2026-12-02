@@ -18,7 +18,7 @@ vi.mock("../../../src/app/(app)/deploy-target-options-actions", () => ({
     listServiceOptionsAction: async () => ({ items: [], next: null })
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock("../../../src/app/(app)/apps/tunnels/actions", () => ({
+vi.mock("../../../src/app/(app)/network/tunnels/actions", () => ({
     createTunnelAction: vi.fn(),
     removeTunnelAction: vi.fn(),
     setTunnelPausedAction: vi.fn(),
@@ -32,7 +32,7 @@ vi.mock("../../../src/app/(app)/apps/tunnels/actions", () => ({
     })
 }));
 
-const { TunnelsView } = await import("../../../src/app/(app)/apps/tunnels/tunnels-view");
+const { TunnelsView } = await import("../../../src/app/(app)/network/tunnels/tunnels-view");
 
 const TUNNEL: TunnelView = {
     id: "0190a8c4-0000-7000-8000-000000000001",

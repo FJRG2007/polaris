@@ -94,7 +94,7 @@ export async function GET(): Promise<Response> {
                 kind: "server",
                 label: host.name,
                 context: `${host.username}@${host.address}`,
-                href: "/apps/servers"
+                href: "/servers"
             });
         }
         for (const pool of pools.slice(0, MAX_PER_SOURCE)) {
@@ -103,7 +103,7 @@ export async function GET(): Promise<Response> {
                 kind: "runner",
                 label: pool.name,
                 context: pool.scopeSummary,
-                href: "/apps/runners"
+                href: "/code/runners"
             });
         }
     }

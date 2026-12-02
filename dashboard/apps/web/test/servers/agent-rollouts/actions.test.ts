@@ -76,7 +76,7 @@ vi.mock("@/lib/agent-rollouts/service", () => {
     };
 });
 
-const actions = await import("../../../src/app/(app)/apps/servers/rollouts/actions");
+const actions = await import("../../../src/app/(app)/servers/rollouts/actions");
 const containers = await import("../../../src/app/(app)/apps/containers/actions");
 
 beforeEach(() => {

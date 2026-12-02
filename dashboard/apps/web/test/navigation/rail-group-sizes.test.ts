@@ -8,6 +8,10 @@
  * each heading's entries together in the order they are declared, and keeps every
  * screen the two rails offered before they were regrouped - Management's now one
  * level down, inside the area its rail entry opens.
+ *
+ * Apps has since been split: its machines, network, code, databases and backups
+ * are apps of their own, and Management's domains moved to Network. A screen
+ * either rail offered is still offered by some rail.
  */
 
 import { describe, expect, it } from "vitest";
@@ -35,7 +39,7 @@ const PREVIOUS: Record<string, string[]> = {
         "/admin/safety",
         "/admin/consumption",
         "/admin/billing",
-        "/admin/domains",
+        "/network/domains",
         "/admin/display",
         "/admin/apps/polar/settings",
         "/admin/storage",
@@ -50,19 +54,19 @@ const PREVIOUS: Record<string, string[]> = {
     apps: [
         "/apps/deploy",
         "/apps/marketplace",
-        "/apps/servers",
-        "/apps/servers/compare",
-        "/apps/servers/insights",
-        "/apps/servers/rollouts",
-        "/apps/servers/security",
-        "/apps/servers/cloud",
-        "/apps/runners",
-        "/apps/tunnels",
-        "/apps/code",
-        "/apps/firewall",
-        "/apps/databases",
+        "/servers",
+        "/servers/compare",
+        "/servers/insights",
+        "/servers/rollouts",
+        "/servers/security",
+        "/servers/cloud",
+        "/code/runners",
+        "/network/tunnels",
+        "/code",
+        "/network/firewall",
+        "/databases",
         "/apps/containers",
-        "/apps/backups"
+        "/backups"
     ]
 };
 
@@ -86,9 +90,9 @@ describe.each(Object.keys(PREVIOUS))("the %s rail", (rail) => {
         expect(over).toEqual([]);
     });
 
-    it("draws more than one heading, each with more than one entry", () => {
+    it.runIf(rail === "admin")("draws more than one heading, each with more than one entry", () => {
         const groups = headings(sections);
-        expect(groups.size).toBeGreaterThan(rail === "admin" ? 1 : 3);
+        expect(groups.size).toBeGreaterThan(1);
         for (const [group, items] of groups) expect(items.length, group).toBeGreaterThan(1);
     });
 
@@ -98,13 +102,14 @@ describe.each(Object.keys(PREVIOUS))("the %s rail", (rail) => {
         expect(runs).toEqual([...new Set(runs)]);
     });
 
-    it("still offers every screen it offered before", () => {
+    it("still offers every screen it offered before, in this rail or another", () => {
         const hrefs = sections.map((section) => section.href);
-        // A subject whose base this rail lists is reached through it.
-        const nested = APP_SUBAPPS.filter((subapp) => hrefs.includes(subapp.base)).flatMap(
+        const everywhere = Object.values(APP_SECTIONS).flatMap((rail) => rail.map((section) => section.href));
+        // A subject whose base a rail lists is reached through it.
+        const nested = APP_SUBAPPS.filter((subapp) => everywhere.includes(subapp.base)).flatMap(
             (subapp) => subapp.sections.map((section) => section.href)
         );
-        expect(PREVIOUS[rail]!.filter((href) => ![...hrefs, ...nested].includes(href))).toEqual([]);
+        expect(PREVIOUS[rail]!.filter((href) => ![...everywhere, ...nested].includes(href))).toEqual([]);
         expect(new Set(hrefs).size).toBe(hrefs.length);
     });
 });

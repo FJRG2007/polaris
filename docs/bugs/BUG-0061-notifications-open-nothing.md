@@ -24,7 +24,7 @@ fix_commit:
 Notifications such as "a server still takes passwords", "a server has no
 firewall", "a server needs a restart" or "a UPS stopped answering" opened a
 page that did not show what they were about: the security ones landed on the
-Images tab, others on a generic list (`/apps/servers`, `/drive`,
+Images tab, others on a generic list (`/servers`, `/drive`,
 `/admin/users`, `/admin/settings`), and some carried no link at all.
 
 ## Cause

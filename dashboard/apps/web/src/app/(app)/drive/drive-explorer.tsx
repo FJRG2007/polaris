@@ -43,7 +43,7 @@ import { useRouter } from "next/navigation";
 import { TransfersPanel } from "./transfers-panel";
 import type { DriveJobView } from "@/lib/drive-jobs";
 import type { DriveAbilities } from "@/lib/drive-authz";
-import * as serverActions from "../apps/servers/actions";
+import * as serverActions from "../servers/actions";
 import { sendFile } from "@/components/transfers/move-file";
 import { UnifiConsoleButton } from "./unifi-console-button";
 import { ShareDialog, type ShareTarget } from "./share-dialog";
@@ -1082,7 +1082,7 @@ export function DriveExplorer({
                         // when somebody needs it.
                         serverHref={
                             isServerSource(connectionId)
-                                ? `/apps/servers/${connectionId.slice("host:".length)}`
+                                ? `/servers/${connectionId.slice("host:".length)}`
                                 : null
                         }
                         // No id when it is this machine: the search skips
@@ -1916,7 +1916,7 @@ function UnreachableServer({
                             </Button>
                         ) : null}
                         <Button size="sm" variant="ghost" asChild>
-                            <Link href={serverHref ?? "/apps/servers"}>
+                            <Link href={serverHref ?? "/servers"}>
                                 {serverHref
                                     ? t("explorer.down.open", { name })
                                     : t("explorer.down.openServers")}

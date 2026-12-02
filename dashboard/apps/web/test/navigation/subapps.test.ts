@@ -27,20 +27,20 @@ import {
 
 describe("resolveSubapp", () => {
     it("claims its own base and everything under it", () => {
-        expect(resolveSubapp("/apps/runners")?.id).toBe("runners");
-        expect(resolveSubapp("/apps/runners/runs")?.id).toBe("runners");
-        expect(resolveSubapp("/apps/runners/repos/anything")?.id).toBe("runners");
+        expect(resolveSubapp("/code/runners")?.id).toBe("runners");
+        expect(resolveSubapp("/code/runners/runs")?.id).toBe("runners");
+        expect(resolveSubapp("/code/runners/repos/anything")?.id).toBe("runners");
     });
 
     it("leaves the rest of the app alone", () => {
         expect(resolveSubapp("/apps/deploy")).toBeNull();
-        expect(resolveSubapp("/apps/servers")).toBeNull();
+        expect(resolveSubapp("/servers")).toBeNull();
         // A shared name prefix is not nesting.
-        expect(resolveSubapp("/apps/runners-archive")).toBeNull();
+        expect(resolveSubapp("/code/runners-archive")).toBeNull();
     });
 
     it("still belongs to the app that owns the path, so the switcher does not move", () => {
-        expect(resolveActiveApp("/apps/runners/runs").id).toBe("apps");
+        expect(resolveActiveApp("/code/runners/runs").id).toBe("code");
     });
 });
 

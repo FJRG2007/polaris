@@ -55,8 +55,8 @@ const ALLOWED: Readonly<Record<string, Readonly<Record<string, readonly [number,
         games: [3, NOT_THE_APP],
         home: [2, NOT_THE_APP],
         "/game-servers": [2, "out of scope: where a game server's own screens live (`GAME_SERVERS_BASE`, its breadcrumb), part of the game-servers runtimes"],
-        "/apps/servers/security": [1, NATIVE],
-        "/apps/servers/cloud": [1, NATIVE]
+        "/servers/security": [1, NATIVE],
+        "/servers/cloud": [1, NATIVE]
     },
     "apps/web/src/lib/setup/setup-wizard.ts": {
         calendar: [2, PRESETS],

@@ -151,6 +151,8 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
         "advice.noPublicAddress",
     "This Polaris instance cannot start containers, so it cannot run an agent itself.":
         "advice.noContainers",
+    "No runner pool covers this repository yet. Add one under Code > Runners.": "advice.noPool",
+    // The same advice from a Polaris before Runners moved into Code.
     "No runner pool covers this repository yet. Add one under Apps > Runners.": "advice.noPool",
     "This repository is public, so GitHub-hosted runners are free and nothing runs on your hardware.":
         "advice.public",

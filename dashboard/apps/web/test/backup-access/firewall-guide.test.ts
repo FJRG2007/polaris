@@ -7,7 +7,7 @@ import {
     relayFirewallRules,
     ruleState
 } from "@/lib/backup-access/firewall-guide";
-import { portText } from "@/app/(app)/admin/domains/guide-parts";
+import { portText } from "@/app/(app)/network/domains/guide-parts";
 import enAdmin from "../../messages/en-US/admin.json";
 import esAdmin from "../../messages/es-ES/admin.json";
 

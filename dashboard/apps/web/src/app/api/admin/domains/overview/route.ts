@@ -3,7 +3,7 @@
  *
  * One route rather than five reads in the page. The page awaited all of them
  * before rendering a single pixel, and one of them - the address list - dials the
- * tunnel daemon and probes every configured hostname, so opening /admin/domains
+ * tunnel daemon and probes every configured hostname, so opening /network/domains
  * held the navigation itself open for as long as the slowest of those took. Now
  * the shell paints and this fills it in.
  *
@@ -22,7 +22,7 @@ import { getDomainZones } from "@/lib/domain-zones";
 import { ownerDomainPolicy } from "@/lib/owner-domains";
 import { checkedAddresses } from "@/lib/address-health";
 import { appBaseUrl, getDomainConfig } from "@/lib/domain-service";
-import type { DomainsOverview } from "@/app/(app)/admin/domains/overview";
+import type { DomainsOverview } from "@/app/(app)/network/domains/overview";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -2,7 +2,7 @@
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { pollRoute } from "@/lib/poll-route";
-import { getWafRuleAction } from "@/app/(app)/apps/firewall/actions";
+import { getWafRuleAction } from "@/app/(app)/network/firewall/actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

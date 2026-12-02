@@ -17,8 +17,8 @@
 
 /** Each native app's catalog id and the screen it answers at. */
 export const NATIVE_APPS: Readonly<Record<string, string>> = {
-    "security-scans": "/apps/servers/security",
-    "cloud-servers": "/apps/servers/cloud"
+    "security-scans": "/servers/security",
+    "cloud-servers": "/servers/cloud"
 };
 
 /** The catalog ids of every native app. */

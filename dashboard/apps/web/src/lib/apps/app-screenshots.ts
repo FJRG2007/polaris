@@ -95,6 +95,11 @@ const BUILT_IN_SCENES: Readonly<Record<string, readonly string[]>> = {
     polar: ["polar"],
     automations: ["automations"],
     office: ["office", "office-doc"],
+    servers: ["cloud-servers", "security-scans"],
+    network: ["network"],
+    code: ["code"],
+    databases: ["databases"],
+    backups: ["backups"],
     watch: ["watch"],
     router: ["router"]
 };

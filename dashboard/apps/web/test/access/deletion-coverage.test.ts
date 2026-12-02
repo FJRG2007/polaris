@@ -54,7 +54,7 @@ const DELETERS: Record<GrantSubject, readonly Deleter[] | string> = {
     "automation.automation": [drop("web/src/lib/automations/service.ts", "automation.automation")],
     "analytics.site": [forget("web/src/lib/deploy-service.ts", "analytics.site")],
     "telemetry.project": [drop("web/src/app/(app)/telemetry/actions.ts", "telemetry.project")],
-    "backup.plan": [drop("web/src/app/(app)/apps/backups/actions.ts", "backup.plan")],
+    "backup.plan": [drop("web/src/app/(app)/backups/actions.ts", "backup.plan")],
     "dns.filter": "the house's one network filter, never deleted",
     "agents.session": [forget("web/src/lib/agents/agent-repo-service.ts", "agents.session")],
     "terminal.instance": [forget("web/src/lib/terminal/instances.ts", "terminal.instance")],

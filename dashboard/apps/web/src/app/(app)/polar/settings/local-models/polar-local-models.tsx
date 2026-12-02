@@ -60,7 +60,7 @@ import {
     type ModelSettingInput
 } from "@/lib/polar/local-models/params";
 import { SERVER_MODELS_PROVIDER, serverModelId } from "@/lib/polar/server-models/rows";
-import { ServerModels } from "@/app/(app)/apps/servers/server-models";
+import { ServerModels } from "@/app/(app)/servers/server-models";
 import { InferenceFields, LoadFields } from "./local-model-fields";
 
 type Say = ReturnType<typeof useTranslations<"polar">>;

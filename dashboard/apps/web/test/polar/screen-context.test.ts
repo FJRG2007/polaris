@@ -106,10 +106,10 @@ describe("screen descriptor", () => {
     });
 
     it("merges what a screen declares over what the address says", () => {
-        const plain = pageContextFrom("/apps/servers/lirio-0", "Servers", null);
-        expect(plain.app).toBe("apps");
+        const plain = pageContextFrom("/servers/lirio-0", "Servers", null);
+        expect(plain.app).toBe("servers");
         expect(plain.record).toEqual({ kind: "server", id: "lirio-0", name: undefined });
-        const named = pageContextFrom("/apps/servers/lirio-0", "Servers", {
+        const named = pageContextFrom("/servers/lirio-0", "Servers", {
             record: { kind: "server", id: "lirio-0", name: "Lirio" }
         });
         expect(named.record?.name).toBe("Lirio");

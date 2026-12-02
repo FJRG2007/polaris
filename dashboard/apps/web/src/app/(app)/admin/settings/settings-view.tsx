@@ -63,7 +63,7 @@ export function SettingsView({
                             <AddressList
                                 addresses={addresses}
                                 onChanged={setAddresses}
-                                manageHref="/admin/domains"
+                                manageHref="/network/domains"
                             />
                         ) : (
                             // Shaped like the rows it will become: a list of

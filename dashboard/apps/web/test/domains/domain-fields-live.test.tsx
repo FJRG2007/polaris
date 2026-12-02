@@ -11,14 +11,14 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const saved = vi.hoisted(() => ({ calls: [] as unknown[] }));
 
-vi.mock("../../src/app/(app)/admin/domains/actions", () => ({
+vi.mock("../../src/app/(app)/network/domains/actions", () => ({
     saveDomainsAction: async (input: unknown) => {
         saved.calls.push(input);
         return { config: { appDomain: "", sharingDomain: "", duckdnsSubdomain: "" } };
     }
 }));
-vi.mock("../../src/app/(app)/admin/domains/setup-actions", () => ({}));
-vi.mock("../../src/app/(app)/admin/domains/tailscale-actions", () => ({}));
+vi.mock("../../src/app/(app)/network/domains/setup-actions", () => ({}));
+vi.mock("../../src/app/(app)/network/domains/tailscale-actions", () => ({}));
 vi.mock("../../src/app/(app)/admin/integrations/actions", () => ({}));
 vi.mock("../../src/app/(app)/account/domains/dns-actions", () => ({}));
 vi.mock("../../src/app/(app)/apps/deploy/restore-actions", () => ({
@@ -26,7 +26,7 @@ vi.mock("../../src/app/(app)/apps/deploy/restore-actions", () => ({
     restoreHistoryAction: async () => ({})
 }));
 
-const { AppDomains, DuckDns } = await import("../../src/app/(app)/admin/domains/domains-view");
+const { AppDomains, DuckDns } = await import("../../src/app/(app)/network/domains/domains-view");
 
 const config = {
     appDomain: "polaris.example.com",

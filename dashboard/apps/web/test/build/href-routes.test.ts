@@ -55,7 +55,7 @@ describe("literal links", () => {
     const table = routes(join(SRC, "app"));
 
     it("reads the route table", () => {
-        expect(resolves("/apps/runners/secrets", table)).toBe(true);
+        expect(resolves("/code/runners/secrets", table)).toBe(true);
         expect(resolves("/tasks/s/abc", table)).toBe(true);
         expect(resolves("/tasks/spaces", table)).toBe(false);
     });

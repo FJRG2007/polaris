@@ -49,7 +49,7 @@ vi.mock("../../src/app/(app)/drive/conflict-actions", () => ({}));
 // imported. Stubbed as a promise that never settles, so the markup asserted
 // below is what a reader sees while the search is still running - which is the
 // state this panel is in for the first second every time it appears.
-vi.mock("../../src/app/(app)/apps/servers/actions", () => ({
+vi.mock("../../src/app/(app)/servers/actions", () => ({
     recoverServerAddressAction: () => new Promise(() => {})
 }));
 vi.mock("../../src/app/(app)/drive/files-view", () => ({

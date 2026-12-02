@@ -88,8 +88,8 @@ describe("PAGE_FILL", () => {
 
     it("is not wrapped around pages that grow downwards", () => {
         const documents = [
-            "apps/security-scans/src/routes/apps/servers/security/[[...path]]/page.tsx",
-            "apps/cloud-servers/src/routes/apps/servers/cloud/[[...path]]/page.tsx",
+            "apps/security-scans/src/routes/servers/security/[[...path]]/page.tsx",
+            "apps/cloud-servers/src/routes/servers/cloud/[[...path]]/page.tsx",
             "apps/status-pages/src/routes/status-pages/[[...path]]/page.tsx",
             "apps/arcade/src/routes/games/[[...path]]/page.tsx"
         ];

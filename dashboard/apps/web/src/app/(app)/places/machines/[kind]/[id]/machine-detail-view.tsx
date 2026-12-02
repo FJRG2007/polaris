@@ -89,7 +89,7 @@ export function MachineDetailView({
     const elsewhere = lent
         ? null
         : kind === "server"
-          ? { href: "/apps/servers", label: t("machines.openServers") }
+          ? { href: "/servers", label: t("machines.openServers") }
           : kind === "container"
             ? { href: container?.href ?? "/apps/containers", label: t("machines.openContainers") }
             : domain

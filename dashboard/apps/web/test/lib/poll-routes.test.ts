@@ -214,7 +214,7 @@ vi.mock("@/app/(app)/apps/deploy/project-actions", () => ({
     previewPromotionAction: actions.previewPromotionAction,
     volumeDetailAction: actions.volumeDetailAction
 }));
-vi.mock("@/app/(app)/apps/servers/actions", () => ({
+vi.mock("@/app/(app)/servers/actions", () => ({
     serverEdgeAction: actions.serverEdgeAction,
     enrollmentStatusAction: actions.enrollmentStatusAction,
     serverRemovalPlanAction: actions.serverRemovalPlanAction,
@@ -232,7 +232,7 @@ vi.mock("@/app/(app)/network-filter/actions", () => ({
     dnsInsightsAction: actions.dnsInsightsAction,
     dnsTailAction: actions.dnsTailAction
 }));
-vi.mock("@/app/(app)/apps/tunnels/actions", () => ({
+vi.mock("@/app/(app)/network/tunnels/actions", () => ({
     tunnelStatusesAction: actions.tunnelStatusesAction
 }));
 vi.mock("@/app/(app)/home/app-widget-actions", () => ({
@@ -373,7 +373,7 @@ vi.mock("@/app/(app)/chat/actions", () => ({
 vi.mock("@/app/(app)/admin/apps/[appId]/settings/_chat/actions", () => ({
     callServerSettingsAction: actions.callServerSettingsAction
 }));
-vi.mock("@/app/(app)/admin/domains/actions", () => ({
+vi.mock("@/app/(app)/network/domains/actions", () => ({
     networkStatusAction: actions.networkStatusAction
 }));
 vi.mock("@/app/(app)/admin/retention/actions", () => ({
@@ -410,7 +410,7 @@ vi.mock("@/app/(app)/account/privacy/actions", () => ({
 vi.mock("@/app/(app)/account/sessions/actions", () => ({
     trustedDeviceAction: actions.trustedDeviceAction
 }));
-vi.mock("@/app/(app)/apps/servers/ssh-key-actions", () => ({
+vi.mock("@/app/(app)/servers/ssh-key-actions", () => ({
     githubKeysAction: actions.githubKeysAction
 }));
 vi.mock("@/app/(app)/tasks/actions", () => ({
@@ -427,21 +427,21 @@ vi.mock("@/app/(app)/analytics/actions", () => ({
     getAnalyticsOverviewAction: actions.getAnalyticsOverviewAction,
     runAnalyticsReportAction: actions.runAnalyticsReportAction
 }));
-vi.mock("@/app/(app)/apps/backups/actions", () => ({
+vi.mock("@/app/(app)/backups/actions", () => ({
     listBackupKeysAction: actions.listBackupKeysAction
 }));
-vi.mock("@/app/(app)/apps/code/actions", () => ({
+vi.mock("@/app/(app)/code/actions", () => ({
     listWorkAction: actions.listWorkAction
 }));
 vi.mock("@/app/(app)/apps/containers/[containerId]/drive-link-actions", () => ({
     containerDriveLinkAction: actions.containerDriveLinkAction
 }));
-vi.mock("@/app/(app)/apps/databases/actions", () => ({
+vi.mock("@/app/(app)/databases/actions", () => ({
     engineOptionsAction: actions.engineOptionsAction,
     listManagedAction: actions.listManagedAction,
     listTunnelServersAction: actions.listTunnelServersAction
 }));
-vi.mock("@/app/(app)/apps/firewall/actions", () => ({
+vi.mock("@/app/(app)/network/firewall/actions", () => ({
     getWafAddressActivityAction: actions.getWafAddressActivityAction,
     getWafRuleAction: actions.getWafRuleAction
 }));
@@ -451,7 +451,7 @@ vi.mock("@/app/(app)/apps/installed/[id]/actions", () => ({
 vi.mock("@/app/(app)/apps/marketplace/actions", () => ({
     listStorageConnectionsAction: actions.listStorageConnectionsAction
 }));
-vi.mock("@/app/(app)/apps/runners/actions", () => ({
+vi.mock("@/app/(app)/code/runners/actions", () => ({
     probeRunnerHostAction: actions.probeRunnerHostAction,
     runnerPrincipalsAction: actions.runnerPrincipalsAction,
     previewScopeAction: actions.previewScopeAction
@@ -669,8 +669,8 @@ const deploy = () =>
         "@/app/(app)/apps/deploy/deploy-polls"
     );
 const servers = () =>
-    actual<typeof import("@/app/(app)/apps/servers/servers-polls")>(
-        "@/app/(app)/apps/servers/servers-polls"
+    actual<typeof import("@/app/(app)/servers/servers-polls")>(
+        "@/app/(app)/servers/servers-polls"
     );
 const dns = () =>
     actual<typeof import("@/app/(app)/network-filter/dns-blocker-polls")>(
@@ -816,8 +816,8 @@ const CASES: Case[] = [
         path: "/api/tunnels/statuses",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/tunnels/tunnels-polls")>(
-                    "@/app/(app)/apps/tunnels/tunnels-polls"
+                await actual<typeof import("@/app/(app)/network/tunnels/tunnels-polls")>(
+                    "@/app/(app)/network/tunnels/tunnels-polls"
                 )
             ).tunnelStatuses([ID, OTHER]),
         action: "tunnelStatusesAction",
@@ -2046,8 +2046,8 @@ const CASES: Case[] = [
         path: "/api/servers/removal-plan",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/servers/servers-polls")>(
-                    "@/app/(app)/apps/servers/servers-polls"
+                await actual<typeof import("@/app/(app)/servers/servers-polls")>(
+                    "@/app/(app)/servers/servers-polls"
                 )
             ).removalPlan("hostId-1"),
         action: "serverRemovalPlanAction",
@@ -2058,8 +2058,8 @@ const CASES: Case[] = [
         path: "/api/servers/groups",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/servers/servers-polls")>(
-                    "@/app/(app)/apps/servers/servers-polls"
+                await actual<typeof import("@/app/(app)/servers/servers-polls")>(
+                    "@/app/(app)/servers/servers-polls"
                 )
             ).hostGroups(),
         action: "listHostGroupsAction",
@@ -2070,8 +2070,8 @@ const CASES: Case[] = [
         path: "/api/servers/follow-state",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/servers/servers-polls")>(
-                    "@/app/(app)/apps/servers/servers-polls"
+                await actual<typeof import("@/app/(app)/servers/servers-polls")>(
+                    "@/app/(app)/servers/servers-polls"
                 )
             ).followState("hostId-1"),
         action: "serverFollowStateAction",
@@ -2082,8 +2082,8 @@ const CASES: Case[] = [
         path: "/api/servers/github-keys",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/servers/servers-polls")>(
-                    "@/app/(app)/apps/servers/servers-polls"
+                await actual<typeof import("@/app/(app)/servers/servers-polls")>(
+                    "@/app/(app)/servers/servers-polls"
                 )
             ).githubKeys(),
         action: "githubKeysAction",
@@ -2094,8 +2094,8 @@ const CASES: Case[] = [
         path: "/api/servers/leftover-auto-remove",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/servers/servers-polls")>(
-                    "@/app/(app)/apps/servers/servers-polls"
+                await actual<typeof import("@/app/(app)/servers/servers-polls")>(
+                    "@/app/(app)/servers/servers-polls"
                 )
             ).leftoverAutoRemove(),
         action: "leftoverAutoRemoveAction",
@@ -2106,8 +2106,8 @@ const CASES: Case[] = [
         path: "/api/servers/shared-host",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/servers/servers-polls")>(
-                    "@/app/(app)/apps/servers/servers-polls"
+                await actual<typeof import("@/app/(app)/servers/servers-polls")>(
+                    "@/app/(app)/servers/servers-polls"
                 )
             ).sharedHost("hostId-1"),
         action: "sharedHostAction",
@@ -2233,8 +2233,8 @@ const CASES: Case[] = [
         path: "/api/backups/keys",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/backups/backups-polls")>(
-                    "@/app/(app)/apps/backups/backups-polls"
+                await actual<typeof import("@/app/(app)/backups/backups-polls")>(
+                    "@/app/(app)/backups/backups-polls"
                 )
             ).backupKeys(),
         action: "listBackupKeysAction",
@@ -2245,8 +2245,8 @@ const CASES: Case[] = [
         path: "/api/code/work",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/code/code-polls")>(
-                    "@/app/(app)/apps/code/code-polls"
+                await actual<typeof import("@/app/(app)/code/code-polls")>(
+                    "@/app/(app)/code/code-polls"
                 )
             ).codeWork({ kind: "sample" }),
         action: "listWorkAction",
@@ -2269,8 +2269,8 @@ const CASES: Case[] = [
         path: "/api/databases/engines",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/databases/databases-polls")>(
-                    "@/app/(app)/apps/databases/databases-polls"
+                await actual<typeof import("@/app/(app)/databases/databases-polls")>(
+                    "@/app/(app)/databases/databases-polls"
                 )
             ).engineOptions(),
         action: "engineOptionsAction",
@@ -2281,8 +2281,8 @@ const CASES: Case[] = [
         path: "/api/databases/managed",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/databases/databases-polls")>(
-                    "@/app/(app)/apps/databases/databases-polls"
+                await actual<typeof import("@/app/(app)/databases/databases-polls")>(
+                    "@/app/(app)/databases/databases-polls"
                 )
             ).managedDatabases(),
         action: "listManagedAction",
@@ -2293,8 +2293,8 @@ const CASES: Case[] = [
         path: "/api/databases/tunnel-servers",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/databases/databases-polls")>(
-                    "@/app/(app)/apps/databases/databases-polls"
+                await actual<typeof import("@/app/(app)/databases/databases-polls")>(
+                    "@/app/(app)/databases/databases-polls"
                 )
             ).tunnelServers(),
         action: "listTunnelServersAction",
@@ -2305,8 +2305,8 @@ const CASES: Case[] = [
         path: "/api/firewall/address-activity",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/firewall/firewall-polls")>(
-                    "@/app/(app)/apps/firewall/firewall-polls"
+                await actual<typeof import("@/app/(app)/network/firewall/firewall-polls")>(
+                    "@/app/(app)/network/firewall/firewall-polls"
                 )
             ).addressActivity("ip-1", 24),
         action: "getWafAddressActivityAction",
@@ -2317,8 +2317,8 @@ const CASES: Case[] = [
         path: "/api/firewall/rule",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/firewall/firewall-polls")>(
-                    "@/app/(app)/apps/firewall/firewall-polls"
+                await actual<typeof import("@/app/(app)/network/firewall/firewall-polls")>(
+                    "@/app/(app)/network/firewall/firewall-polls"
                 )
             ).wafRule({ scopeType: "project", scopeId: "scopeId-1" }),
         action: "getWafRuleAction",
@@ -2365,8 +2365,8 @@ const CASES: Case[] = [
         path: "/api/runners/probe",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/runners/runners-polls")>(
-                    "@/app/(app)/apps/runners/runners-polls"
+                await actual<typeof import("@/app/(app)/code/runners/runners-polls")>(
+                    "@/app/(app)/code/runners/runners-polls"
                 )
             ).runnerHost("serverId-1"),
         action: "probeRunnerHostAction",
@@ -2377,8 +2377,8 @@ const CASES: Case[] = [
         path: "/api/runners/principals",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/runners/runners-polls")>(
-                    "@/app/(app)/apps/runners/runners-polls"
+                await actual<typeof import("@/app/(app)/code/runners/runners-polls")>(
+                    "@/app/(app)/code/runners/runners-polls"
                 )
             ).runnerPrincipals(),
         action: "runnerPrincipalsAction",
@@ -2389,8 +2389,8 @@ const CASES: Case[] = [
         path: "/api/runners/scope-preview",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/runners/runners-polls")>(
-                    "@/app/(app)/apps/runners/runners-polls"
+                await actual<typeof import("@/app/(app)/code/runners/runners-polls")>(
+                    "@/app/(app)/code/runners/runners-polls"
                 )
             ).scopePreview({ kind: "sample" }),
         action: "previewScopeAction",

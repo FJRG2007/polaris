@@ -275,7 +275,7 @@ services it deployed.
 
 ## Guided setup
 
-`/admin/domains` asks three questions and applies them together, because each one
+`/network/domains` asks three questions and applies them together, because each one
 constrains the next:
 
 1. **Where does this server run?** (`home-nat`, `home-cgnat`, `vps`, `cloud`)
@@ -303,7 +303,7 @@ running. A stored value this version does not know is treated as unrecorded, and
 layout is used to infer the strategy - the same fallback a setup saved before this key
 existed gets.
 
-Everything else on `/admin/domains` is either a question the setup does not answer - the
+Everything else on `/network/domains` is either a question the setup does not answer - the
 dashboard's own address, the sharing domain, the names it answers on, the DNS records -
 or the manual controls for settings the setup already wrote. Those (Network & exposure,
 DuckDNS) sit behind an **Advanced** disclosure with a Save each, so that one setting is
@@ -314,14 +314,14 @@ Platform rail:
 
 | Page                           | Holds                                                                  |
 | ------------------------------ | ---------------------------------------------------------------------- |
-| `/admin/domains/remote-access` | Backup access (relay, Cloudflare tunnel, carrier-NAT check), Tailscale |
-| `/admin/domains/ports`         | Game server ports and their policy, call ports, router steps           |
-| `/admin/domains/certificates`  | The `polaris.local` root certificate, the certificate contact          |
-| `/admin/domains/security`      | The domain security inventory                                          |
+| `/network/domains/remote-access` | Backup access (relay, Cloudflare tunnel, carrier-NAT check), Tailscale |
+| `/network/domains/ports`         | Game server ports and their policy, call ports, router steps           |
+| `/network/domains/certificates`  | The `polaris.local` root certificate, the certificate contact          |
+| `/network/domains/security`      | The domain security inventory                                          |
 
-A link to an anchor that moved (`/admin/domains#backup-access` in a notification stored
+A link to an anchor that moved (`/network/domains#backup-access` in a notification stored
 before the split) is sent on to the page that holds it - see
-`apps/web/src/app/(app)/admin/domains/moved-anchors.ts`.
+`apps/web/src/app/(app)/network/domains/moved-anchors.ts`.
 
 ### Reopening and resuming
 

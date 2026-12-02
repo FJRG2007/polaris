@@ -26,6 +26,7 @@ const POLL_ROUTES: Record<string, { action: string; args: readonly string[] }> =
     "/api/chat/meeting-list": { action: "listMeetingsAction", args: [] },
     "/api/chat/profile": { action: "profileAction", args: ["channelId", "userId"] },
     "/api/chat/rules": { action: "chatRulesAction", args: [] },
+    "/api/code/work": { action: "listWorkAction", args: ["input"] },
     "/api/deploy/freshness": { action: "deployFreshnessAction", args: ["applicationId"] },
     "/api/deploy/image-update": { action: "imageUpdateAction", args: ["applicationId"] },
     "/api/deploy/services/follow-state": {
@@ -42,6 +43,7 @@ const POLL_ROUTES: Record<string, { action: string; args: readonly string[] }> =
         args: []
     },
     "/api/office/google-link": { action: "officeGoogleLinkAction", args: ["documentId"] },
+    "/api/tunnels/statuses": { action: "tunnelStatusesAction", args: ["ids"] },
     "/api/tasks/detail": { action: "getTaskDetailAction", args: ["taskId"] },
     "/api/tasks/agent-handoff": { action: "agentHandoffChoicesAction", args: [] },
     "/api/vault/item-uses": { action: "itemUsesAction", args: ["itemId"] }

@@ -11,7 +11,7 @@ const HZ = id("cloud-account", 2);
 
 export const cloudServers = defineScene({
     id: "cloud-servers",
-    path: "/apps/servers/cloud",
+    path: "/servers/cloud",
     actions: (ctx) => {
         const server = (
             n: number,
@@ -121,7 +121,7 @@ export const cloudServers = defineScene({
             })
         };
     },
-    // The page `/apps/servers/cloud` draws: the screen the app serves at its root.
+    // The page `/servers/cloud` draws: the screen the app serves at its root.
     render: () => (
         <Chrome>
             <div className={PAGE_FILL}>

@@ -344,7 +344,7 @@ export function ConnectSection({ isAdmin }: { isAdmin: boolean }) {
             )}
             {isAdmin ? (
                 <Link
-                    href="/admin/domains/remote-access"
+                    href="/network/domains/remote-access"
                     className="w-fit text-sm text-primary hover:underline"
                 >
                     {t("connect.remoteAccess")}

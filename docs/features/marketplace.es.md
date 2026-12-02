@@ -98,3 +98,23 @@ de red.
   <source media="(prefers-color-scheme: light)" srcset="../assets/media/router-light-es-desktop.webp">
   <img src="../assets/media/router-dark-es-desktop.webp" alt="Router">
 </picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/network-light-es-desktop.webp">
+  <img src="../assets/media/network-dark-es-desktop.webp" alt="Red">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/code-light-es-desktop.webp">
+  <img src="../assets/media/code-dark-es-desktop.webp" alt="Código">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/databases-light-es-desktop.webp">
+  <img src="../assets/media/databases-dark-es-desktop.webp" alt="Bases de datos">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/backups-light-es-desktop.webp">
+  <img src="../assets/media/backups-dark-es-desktop.webp" alt="Copias">
+</picture>

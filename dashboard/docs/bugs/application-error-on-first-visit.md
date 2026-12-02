@@ -11,7 +11,7 @@
 `dashboard/apps/web/src/components/time-zone-reporter.tsx`,
 `dashboard/apps/web/src/components/i18n/i18n-provider.tsx`,
 `dashboard/apps/web/src/components/incoming-calls.tsx`,
-`dashboard/apps/web/src/app/(app)/apps/databases/stats-panel.tsx`,
+`dashboard/apps/web/src/app/(app)/databases/stats-panel.tsx`,
 `dashboard/apps/web/eslint.config.mjs`.
 **Guarded by:** `dashboard/apps/web/test/navigation/redirect-inside-loading.test.ts`,
 `dashboard/apps/web/test/components/use-router-settled.test.tsx`,

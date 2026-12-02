@@ -97,3 +97,23 @@ servers, Security scans, CRM and Network filter.
   <source media="(prefers-color-scheme: light)" srcset="../assets/media/router-light-en-desktop.webp">
   <img src="../assets/media/router-dark-en-desktop.webp" alt="Router">
 </picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/network-light-en-desktop.webp">
+  <img src="../assets/media/network-dark-en-desktop.webp" alt="Network">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/code-light-en-desktop.webp">
+  <img src="../assets/media/code-dark-en-desktop.webp" alt="Code">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/databases-light-en-desktop.webp">
+  <img src="../assets/media/databases-dark-en-desktop.webp" alt="Databases">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/backups-light-en-desktop.webp">
+  <img src="../assets/media/backups-dark-en-desktop.webp" alt="Backups">
+</picture>

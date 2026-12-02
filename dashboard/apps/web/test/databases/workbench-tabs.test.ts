@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import * as bench from "../../src/app/(app)/apps/databases/workbench-tabs";
+import * as bench from "../../src/app/(app)/databases/workbench-tabs";
 
 /** Three tables open, the last of them in front. */
 function threeTables(): bench.TabState {

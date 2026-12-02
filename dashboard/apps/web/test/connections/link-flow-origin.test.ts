@@ -258,13 +258,13 @@ describe("the way back to the app that sent somebody to Connected accounts", () 
     it("holds `?return=` in the state cookie and brings it back on the connections list", async () => {
         const started = await startConnectionLink(
             arriving(
-                "/api/connections/github/link?return=%2Fapps%2Fservers%2Fhost-1",
+                "/api/connections/github/link?return=%2Fservers%2Fhost-1",
                 "polaris.example.com"
             ),
             "github"
         );
         const state = held(started);
-        expect(state.target).toBe("/apps/servers/host-1");
+        expect(state.target).toBe("/servers/host-1");
 
         const finished = await finishConnectionCallback(
             callback(`code=code-1&state=${state.state}`, JSON.stringify(state)),
@@ -274,7 +274,7 @@ describe("the way back to the app that sent somebody to Connected accounts", () 
         expect(location.pathname).toBe("/account/connections");
         expect(location.searchParams.get("provider")).toBe("github");
         expect(location.searchParams.get("connection")).toBe("linked");
-        expect(location.searchParams.get("return")).toBe("/apps/servers/host-1");
+        expect(location.searchParams.get("return")).toBe("/servers/host-1");
     });
 
     it("keeps the way back when the trip is canceled at the provider", async () => {
@@ -285,14 +285,14 @@ describe("the way back to the app that sent somebody to Connected accounts", () 
                     provider: "github",
                     mode: "link",
                     state: "state-1",
-                    target: "/apps/servers/host-1"
+                    target: "/servers/host-1"
                 })
             ),
             "github"
         );
         const location = new URL(finished.headers.get("location") ?? "", REGISTERED);
         expect(location.searchParams.get("connection")).toBe("cancelled");
-        expect(location.searchParams.get("return")).toBe("/apps/servers/host-1");
+        expect(location.searchParams.get("return")).toBe("/servers/host-1");
     });
 
     it("drops a way back that would leave this deployment, at the start and on the way back", async () => {

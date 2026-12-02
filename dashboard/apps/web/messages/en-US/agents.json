@@ -734,7 +734,7 @@
     "advice": {
         "noPublicAddress": "A GitHub-hosted runner has to reach this Polaris instance, and it has no public address yet.",
         "noContainers": "This Polaris instance cannot start containers, so it cannot run an agent itself.",
-        "noPool": "No runner pool covers this repository yet. Add one under Apps > Runners.",
+        "noPool": "No runner pool covers this repository yet. Add one under Code > Runners.",
         "public": "This repository is public, so GitHub-hosted runners are free and nothing runs on your hardware.",
         "pool": "A runner pool already covers this repository, so it runs on your own machine instead of a hosted one.",
         "private": "This repository is private, and running it here spends no GitHub Actions minutes.",
@@ -819,11 +819,11 @@
         "suggests": "Polaris suggests {execution}: {reason}",
         "pool": "Runner pool",
         "notCovering": "{name} - does not cover this repository yet",
-        "widen": "Widen that pool's scope to include this repository under Apps > Runners, or its jobs will queue forever.",
-        "noPools": "You have no runner pools yet. Create one under Apps > Runners, then pick it here.",
+        "widen": "Widen that pool's scope to include this repository under Code > Runners, or its jobs will queue forever.",
+        "noPools": "You have no runner pools yet. Create one under Code > Runners, then pick it here.",
         "fix": {
             "actions": "Give Polaris a public address under Settings > Domains.",
-            "runners": "Add a pool under Apps > Runners, or point an existing one at this repository.",
+            "runners": "Add a pool under Code > Runners, or point an existing one at this repository.",
             "server": "The container engine has to be reachable from Polaris; check Settings > System."
         },
         "git": "Git access",
@@ -994,7 +994,7 @@
         "enigmaHint": "Installs your policies, conventions and guardrails into every agent before it starts.",
         "inherit": "Inherit",
         "howMuch": "How much of it",
-        "noPools": "You have no pools yet. Create one under Apps > Runners.",
+        "noPools": "You have no pools yet. Create one under Code > Runners.",
         "fallback": "If that provider refuses",
         "fallbackHint": "Tried in order when a run is turned away for the account's rate limit, an empty balance, a rejected key, or a window it did not fit in. Drag to reorder.",
         "saved": "Saved"

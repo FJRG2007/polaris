@@ -40,6 +40,10 @@ import { securityScans } from "./security-scans";
 import { crm } from "./crm";
 import { networkFilter } from "./network-filter";
 import { router } from "./router";
+import { network } from "./network";
+import { code } from "./code";
+import { databases } from "./databases";
+import { backups } from "./backups";
 import type { SceneDefinition } from "../runtime/scene";
 
 /** Every scene the README shows, in the order the capture takes them. */
@@ -88,6 +92,10 @@ export const SCENES: readonly SceneDefinition[] = [
     crm,
     networkFilter,
     router,
+    network,
+    code,
+    databases,
+    backups,
     marketplace,
     marketplaceInstall,
     launcher,

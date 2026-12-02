@@ -20,7 +20,7 @@ vi.mock("@/lib/app-bundles/actions", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 // The template dialog reaches Deploy's server actions; nothing here deploys.
 // The template form's login option reads the firewall's actions, which reach the server.
-vi.mock("@/app/(app)/apps/firewall/actions", () => ({
+vi.mock("@/app/(app)/network/firewall/actions", () => ({
     serviceLoginAccessAction: async () => ({}),
     getServiceLoginAction: async () => ({}),
     setServiceLoginAction: async () => ({}),

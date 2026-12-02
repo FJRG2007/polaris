@@ -262,9 +262,10 @@ export function integrationsView(
     if (!parsed.success) return null;
     const own = (route: string) => under(route, prefixes) || route === `/x/${app}` || route.startsWith(`/x/${app}/`);
     const block = parsed.data;
-    // `/x/<id>` and the API are every app's; the shared `/apps` area is core's.
+    // `/x/<id>` and the API are every app's; the shared `/apps` and `/servers`
+    // areas are core's, which several apps draw sections into.
     const namespaces = [...new Set([...prefixes].map((prefix) => prefix.split("/")[1] ?? ""))].filter(
-        (segment) => segment && !["x", "api", "apps"].includes(segment)
+        (segment) => segment && !["x", "api", "apps", "servers"].includes(segment)
     );
     const fallbackGroup = block.notificationGroups[0]?.id;
     return {

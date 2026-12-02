@@ -28,7 +28,7 @@ const cleanUninstallLeftoversAction = vi.fn();
 const uninstallLeftoversAction = vi.fn();
 const volumeMovesAction = vi.fn();
 
-vi.mock("../../src/app/(app)/apps/servers/actions", () => ({
+vi.mock("../../src/app/(app)/servers/actions", () => ({
     hostSpaceAction,
     reclaimBuildCacheAction,
     reclaimHostSpaceAction,
@@ -42,7 +42,7 @@ vi.mock("../../src/app/(app)/apps/servers/actions", () => ({
     volumeMovesAction
 }));
 
-const { ServerStorage } = await import("../../src/app/(app)/apps/servers/server-storage");
+const { ServerStorage } = await import("../../src/app/(app)/servers/server-storage");
 
 const leftovers: Leftovers = {
     containers: [

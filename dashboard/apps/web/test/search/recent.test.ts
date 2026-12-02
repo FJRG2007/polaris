@@ -63,7 +63,7 @@ describe("remembering a search", () => {
             scope: null,
             term: "",
             label: "Servers",
-            href: "/apps/servers"
+            href: "/servers"
         });
         expect(list.map((entry) => entry.label)).toEqual(["Servers", "Ship 2.1"]);
         expect(readRecentSearches()).toHaveLength(2);
@@ -125,7 +125,7 @@ describe("remembering a search", () => {
             scope: null,
             term: "",
             label: "Servers",
-            href: "/apps/servers"
+            href: "/servers"
         });
         rememberSearch({ kind: "result", scope: null, term: "", label: "Drive", href: "/drive" });
         const key = recentSearchKey({ kind: "result", scope: null, term: "", href: "/drive" });
@@ -229,7 +229,7 @@ describe("merging the account's copy", () => {
                 scope: "servers",
                 term: "node",
                 label: "node-0",
-                href: "/apps/servers",
+                href: "/servers",
                 usedAt: "2026-08-06T09:00:00.000Z"
             }
         ]);

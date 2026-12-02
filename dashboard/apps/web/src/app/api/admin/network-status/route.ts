@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { apiAdmin } from "@/lib/api-session";
 import { pollRoute } from "@/lib/poll-route";
-import { networkStatusAction } from "@/app/(app)/admin/domains/actions";
+import { networkStatusAction } from "@/app/(app)/network/domains/actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

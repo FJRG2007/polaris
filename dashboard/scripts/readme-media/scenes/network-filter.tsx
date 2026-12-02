@@ -7,7 +7,7 @@ import * as dns from "@/lib/dns-blocker/settings";
 import { routerBrandsFor } from "@/lib/router-guide";
 import { defineScene, type SceneContext } from "../runtime/scene";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { routerGuideIn } from "@/app/(app)/admin/domains/router-words";
+import { routerGuideIn } from "@/app/(app)/network/domains/router-words";
 import { DnsOverviewSection } from "@/app/(app)/network-filter/overview-section";
 import { DnsBlockerProvider } from "@/app/(app)/network-filter/dns-blocker-context";
 

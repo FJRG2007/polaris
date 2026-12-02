@@ -10,7 +10,7 @@ const HOST = id("server", 1);
 
 export const securityScans = defineScene({
     id: "security-scans",
-    path: "/apps/servers/security",
+    path: "/servers/security",
     actions: (ctx) => {
         const at = (minutes: number) => new Date(Date.parse(ago(ctx.now, minutes)));
         const scan = (
@@ -35,24 +35,53 @@ export const securityScans = defineScene({
             focusAction: () => ({ ok: true, data: null }),
             serversAction: () => ({
                 ok: true,
-                data: [
-                    {
-                        id: HOST,
-                        name: ctx.say("This machine", "Esta máquina"),
-                        local: true,
-                        everyHours: 24,
-                        updates: "security",
-                        distro: "Ubuntu 24.04"
-                    },
-                    {
-                        id: id("server", 2),
-                        name: "edge-01",
-                        local: false,
-                        everyHours: 24,
-                        updates: "all",
-                        distro: "Debian 12"
-                    }
-                ]
+                data: {
+                    items: [
+                        {
+                            id: HOST,
+                            name: ctx.say("This machine", "Esta máquina"),
+                            local: true,
+                            everyHours: 24,
+                            updates: "security",
+                            distro: "Ubuntu 24.04",
+                            pending: 0,
+                            securityPending: 0,
+                            reboot: "none",
+                            offByHandAt: null,
+                            rebootAt: null,
+                            held: [],
+                            firewall: "on",
+                            firewallClosing: null,
+                            firewallOffByHandAt: null,
+                            ssh: "on",
+                            sshHardened: null,
+                            sshBlocked: null,
+                            sshOffByHandAt: null
+                        },
+                        {
+                            id: id("server", 2),
+                            name: "edge-01",
+                            local: false,
+                            everyHours: 24,
+                            updates: "all",
+                            distro: "Debian 12",
+                            pending: 0,
+                            securityPending: 0,
+                            reboot: "none",
+                            offByHandAt: null,
+                            rebootAt: null,
+                            held: [],
+                            firewall: "on",
+                            firewallClosing: null,
+                            firewallOffByHandAt: null,
+                            ssh: "on",
+                            sshHardened: null,
+                            sshBlocked: null,
+                            sshOffByHandAt: null
+                        }
+                    ],
+                    next: null
+                }
             }),
             overviewAction: () => ({
                 ok: true,
@@ -102,7 +131,7 @@ export const securityScans = defineScene({
             })
         };
     },
-    // The page `/apps/servers/security` draws with no scan linked.
+    // The page `/servers/security` draws with no scan linked.
     render: () => (
         <Chrome>
             <div className={PAGE_FILL}>

@@ -1421,7 +1421,7 @@ async function bellAdmins(
         await notices
             .createNotification({
                 userId,
-                href: "/admin/domains/remote-access#backup-access",
+                href: "/network/domains/remote-access#backup-access",
                 ...compose(t)
             })
             .catch(() => undefined);

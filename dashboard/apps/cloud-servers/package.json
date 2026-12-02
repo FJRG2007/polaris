@@ -11,6 +11,10 @@
         "integrations": {
             "screenKinds": [
                 {
+                    "route": "/servers/cloud/[[...path]]",
+                    "kind": null
+                },
+                {
                     "route": "/apps/servers/cloud/[[...path]]",
                     "kind": null
                 }
@@ -31,7 +35,7 @@
             },
             "category": "Tools",
             "icon": "Cloud",
-            "opensAt": "/apps/servers/cloud",
+            "opensAt": "/servers/cloud",
             "store": {
                 "rank": 11,
                 "screenshots": [

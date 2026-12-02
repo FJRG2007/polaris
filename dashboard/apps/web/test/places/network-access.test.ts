@@ -85,7 +85,7 @@ vi.mock("@polaris-app/places/src/lib/device-accounts", async (original) => ({
     ]
 }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: vi.fn() }));
-vi.mock("@/app/(app)/apps/servers/server-rows", () => ({ listServerRows: async () => [] }));
+vi.mock("@/app/(app)/servers/server-rows", () => ({ listServerRows: async () => [] }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 

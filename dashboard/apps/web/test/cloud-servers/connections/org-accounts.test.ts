@@ -230,7 +230,7 @@ describe("the Cloud servers section of a hub", () => {
         await cloudConnectionsSlot({
             userId: "user-1",
             scope: org(true),
-            returnTo: "/apps/servers/cloud"
+            returnTo: "/servers/cloud"
         });
         expect(state.wheres[0]).toEqual({ organizationId: ORG.id });
     });

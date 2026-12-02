@@ -15,7 +15,7 @@ import type { WafPrincipalGrant } from "@polaris/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { withMessages } from "../setup/i18n";
 
-vi.mock("../../src/app/(app)/apps/firewall/actions", () => ({
+vi.mock("../../src/app/(app)/network/firewall/actions", () => ({
     findWafPeopleAction: async () => ({ results: [] }),
     listWafPrincipalsAction: async () => ({
         principals: [
@@ -26,8 +26,8 @@ vi.mock("../../src/app/(app)/apps/firewall/actions", () => ({
     })
 }));
 
-const { LoginPrincipals } = await import("../../src/app/(app)/apps/firewall/login-principals");
-const { LoginRulePage } = await import("../../src/app/(app)/apps/firewall/access-rules");
+const { LoginPrincipals } = await import("../../src/app/(app)/network/firewall/login-principals");
+const { LoginRulePage } = await import("../../src/app/(app)/network/firewall/access-rules");
 
 const SCOPE = { scopeType: "project" as const, scopeId: "00000000-0000-7000-8000-0000000000e1" };
 

@@ -44,7 +44,7 @@ export interface StrategyMeta {
 
 export const STRATEGY_META: Record<ExposureStrategy, StrategyMeta> = {
     "own-domain": {
-        // i18n-ignore the setup wizard says it by id (admin/domains/strategy-words)
+        // i18n-ignore the setup wizard says it by id (network/domains/strategy-words)
         label: "Your own domain",
         summary: "One wildcard DNS record per zone, and Polaris issues Let's Encrypt certificates for every hostname it mints.",
         dependency: "Your registrar - nothing else in the path.",
@@ -54,7 +54,7 @@ export const STRATEGY_META: Record<ExposureStrategy, StrategyMeta> = {
         needsDomain: true
     },
     duckdns: {
-        // i18n-ignore the setup wizard says it by id (admin/domains/strategy-words)
+        // i18n-ignore the setup wizard says it by id (network/domains/strategy-words)
         label: "Free DuckDNS domain",
         summary: "A free <name>.duckdns.org with wildcard support, kept pointed at this server as your IP changes.",
         dependency: "duckdns.org, free and account-based.",
@@ -64,7 +64,7 @@ export const STRATEGY_META: Record<ExposureStrategy, StrategyMeta> = {
         needsDomain: false
     },
     "free-subdomain": {
-        // i18n-ignore the setup wizard says it by id (admin/domains/strategy-words)
+        // i18n-ignore the setup wizard says it by id (network/domains/strategy-words)
         label: "Free automatic subdomain",
         summary: "Instant sslip.io hostnames that encode this server's IP. No setup, no account - public if the IP is, LAN-only otherwise.",
         dependency: "sslip.io public DNS, no account.",
@@ -74,7 +74,7 @@ export const STRATEGY_META: Record<ExposureStrategy, StrategyMeta> = {
         needsDomain: false
     },
     "cloudflare-tunnel": {
-        // i18n-ignore the setup wizard says it by id (admin/domains/strategy-words)
+        // i18n-ignore the setup wizard says it by id (network/domains/strategy-words)
         label: "Cloudflare tunnel",
         summary: "An outbound tunnel exposes each service on your domain. Works with no public IP and no open ports.",
         dependency: "A Cloudflare account, and their edge on every request.",
@@ -84,7 +84,7 @@ export const STRATEGY_META: Record<ExposureStrategy, StrategyMeta> = {
         needsDomain: true
     },
     "quick-tunnel": {
-        // i18n-ignore the setup wizard says it by id (admin/domains/strategy-words)
+        // i18n-ignore the setup wizard says it by id (network/domains/strategy-words)
         label: "Cloudflare quick link",
         summary: "A throwaway trycloudflare.com URL per service. Zero setup, but the URL changes every restart.",
         dependency: "Cloudflare, no account.",
@@ -132,7 +132,7 @@ export interface ApproachMeta {
 
 export const APPROACH_META: Record<ExposureApproach, ApproachMeta> = {
     ports: {
-        // i18n-ignore the setup wizard says it by id (admin/domains/strategy-words)
+        // i18n-ignore the setup wizard says it by id (network/domains/strategy-words)
         label: "Open ports 80 and 443",
         summary: "Visitors connect straight to this server. Nothing sits in between, and nothing has to keep working for it except your own line.",
         pros: [
@@ -147,7 +147,7 @@ export const APPROACH_META: Record<ExposureApproach, ApproachMeta> = {
         ]
     },
     tunnel: {
-        // i18n-ignore the setup wizard says it by id (admin/domains/strategy-words)
+        // i18n-ignore the setup wizard says it by id (network/domains/strategy-words)
         label: "Publish through a tunnel",
         summary: "This server dials out to a provider, which takes the traffic and passes it back down. Set up in Polaris, with nothing to change in the router.",
         pros: [

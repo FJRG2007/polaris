@@ -76,9 +76,9 @@ describe("with the apps installed", () => {
         expect(screenFor("/calendar/booking/b1").record).toEqual({ kind: "booking page", id: "b1" });
         expect(screenFor("/places/panels/p1").record).toEqual({ kind: "places panel", id: "p1" });
         expect(screenFor("/wall/w1").record).toEqual({ kind: "wall panel", id: "w1" });
-        expect(screenRecordFor("/apps/servers/cloud/new")?.kind).toBeNull();
+        expect(screenRecordFor("/servers/cloud/new")?.kind).toBeNull();
         // Core's own screens are unchanged.
-        expect(screenFor("/apps/servers/s1").record).toEqual({ kind: "server", id: "s1" });
+        expect(screenFor("/servers/s1").record).toEqual({ kind: "server", id: "s1" });
     });
 
     it("turns a pasted link to an app's page into a chip, and the chip back into its page", () => {

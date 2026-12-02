@@ -10,7 +10,7 @@
  */
 
 import { z } from "zod";
-import { listServerRows } from "@/app/(app)/apps/servers/server-rows";
+import { listServerRows } from "@/app/(app)/servers/server-rows";
 import { requirePermission, requireUser, type SessionUser } from "@/lib/session";
 import { spendGrant, type LiveGrant } from "@/lib/access/grants";
 import * as core from "@polaris/core";

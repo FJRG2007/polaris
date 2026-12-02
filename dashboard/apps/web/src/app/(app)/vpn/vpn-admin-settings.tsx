@@ -367,7 +367,7 @@ function BrowserRouteIssue({
             <span className="min-w-0 text-muted-foreground">{t(`nodes.browser.${issue}`)}</span>
             {owned && issue === "edge" ? (
                 <Link
-                    href={`/apps/servers/${encodeURIComponent(node.hostId)}`}
+                    href={`/servers/${encodeURIComponent(node.hostId)}`}
                     className={ui.buttonVariants({ size: "sm", variant: "secondary" })}
                 >
                     {t("nodes.browser.setUpEdge")}

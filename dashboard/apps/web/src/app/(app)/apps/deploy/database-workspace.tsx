@@ -21,13 +21,13 @@ import { formatBytes } from "@polaris/core";
 import * as actions from "./database-data-actions";
 import type { ExtensionView } from "@/lib/data/maintenance";
 import { useDisplayFormat } from "@/components/display-format";
-import { Workbench } from "@/app/(app)/apps/databases/workbench";
+import { Workbench } from "@/app/(app)/databases/workbench";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import type { HealthReport, TableHealth } from "@/lib/data/health";
-import { StatsPanel } from "@/app/(app)/apps/databases/stats-panel";
+import { StatsPanel } from "@/app/(app)/databases/stats-panel";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { DataSourceProvider, type DataSource } from "@/app/(app)/apps/databases/data-source";
+import { DataSourceProvider, type DataSource } from "@/app/(app)/databases/data-source";
 import {
     AlertTriangle,
     Eye,

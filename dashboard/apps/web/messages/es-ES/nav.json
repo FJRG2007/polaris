@@ -146,7 +146,22 @@
             "description": "Contraseñas, claves y secretos, cifrados en tu navegador"
         },
         "apps": {
-            "description": "Instala y ejecuta apps: despliegues, servidores, asistentes"
+            "description": "Proyectos, servicios, contenedores y plantillas"
+        },
+        "servers": {
+            "description": "Tus máquinas, en casa y en proveedores cloud"
+        },
+        "network": {
+            "description": "Dominios, túneles y el cortafuegos"
+        },
+        "code": {
+            "description": "Pull requests, issues y los runners que los compilan"
+        },
+        "databases": {
+            "description": "Conecta con cualquier base de datos y explórala"
+        },
+        "backups": {
+            "description": "Copias de todo, y cómo recuperarlas"
         },
         "home": {
             "description": "Tus lugares, sus cámaras y sus puertas: lo que han visto y qué hacer al respecto"

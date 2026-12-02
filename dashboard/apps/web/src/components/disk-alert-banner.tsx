@@ -181,7 +181,7 @@ export function DiskAlertBanner() {
                                 className="hidden sm:inline-flex"
                                 asChild
                             >
-                                <Link href="/apps/servers">{t("diskAlert.details")}</Link>
+                                <Link href="/servers">{t("diskAlert.details")}</Link>
                             </Button>
                             <button
                                 type="button"

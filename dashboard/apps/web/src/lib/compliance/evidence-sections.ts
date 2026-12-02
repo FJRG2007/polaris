@@ -360,7 +360,7 @@ function backups(readings: EvidenceReadings, { t, backups: tb, appKind }: Eviden
     return {
         id: "backups",
         title: t("sections.backups.title"),
-        where: [{ label: t("sections.backups.title"), href: "/apps/backups" }],
+        where: [{ label: t("sections.backups.title"), href: "/backups" }],
         facts: [
             { id: "backups.protected", label: t("facts.protectedItems"), value: b.total, text: String(b.total) },
             {
@@ -398,7 +398,7 @@ function backups(readings: EvidenceReadings, { t, backups: tb, appKind }: Eviden
                 return {
                     id: item.id,
                     label: item.name,
-                    href: `/apps/backups/${item.id}`,
+                    href: `/backups/${item.id}`,
                     facts: [
                         { id: "kind", label: t("facts.kind"), value: item.kind, text: appKind?.(item.kind) ?? kindLabel(tb, item.kind) },
                         {
@@ -441,7 +441,7 @@ function secrets(readings: EvidenceReadings, { t }: EvidenceWords): SectionDraft
         title: t("sections.secrets.title"),
         where: [
             { label: t("where.serviceVariables"), href: "/apps/deploy" },
-            { label: t("where.runnerSecrets"), href: "/apps/runners/secrets" }
+            { label: t("where.runnerSecrets"), href: "/code/runners/secrets" }
         ],
         facts: [
             {
@@ -551,7 +551,7 @@ function firewall(readings: EvidenceReadings, { t }: EvidenceWords): SectionDraf
     return {
         id: "firewall",
         title: t("sections.firewall.title"),
-        where: [{ label: t("sections.firewall.title"), href: "/apps/firewall" }],
+        where: [{ label: t("sections.firewall.title"), href: "/network/firewall" }],
         facts: [
             {
                 id: "firewall.instance-packs",

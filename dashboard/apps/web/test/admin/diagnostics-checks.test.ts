@@ -263,7 +263,7 @@ describe("each check against its source", () => {
         expect(await runCheck("dns")).toMatchObject({
             status: "fail",
             code: "unresolved",
-            fix: { kind: "link", href: "/admin/domains" }
+            fix: { kind: "link", href: "/network/domains" }
         });
     });
 

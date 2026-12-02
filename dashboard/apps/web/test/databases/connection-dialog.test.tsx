@@ -50,7 +50,7 @@ vi.mock("@/app/(app)/server-options-actions", () => ({
     })
 }));
 
-vi.mock("@/app/(app)/apps/databases/actions", () => ({
+vi.mock("@/app/(app)/databases/actions", () => ({
     // The real key reader, so this exercises the same parsing and passphrase
     // handling the server action wraps - only its rate limiting and
     // translation are stubbed out here.
@@ -80,7 +80,7 @@ vi.mock("@/app/(app)/apps/databases/actions", () => ({
     }
 }));
 
-const { ConnectionDialog } = await import("@/app/(app)/apps/databases/connection-dialog");
+const { ConnectionDialog } = await import("@/app/(app)/databases/connection-dialog");
 
 // What jsdom does not implement and Radix's menus call on the way open.
 beforeAll(() => {

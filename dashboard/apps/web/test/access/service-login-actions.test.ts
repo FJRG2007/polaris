@@ -81,7 +81,7 @@ vi.mock("@/lib/waf-service", () => ({
 }));
 
 const { getServiceLoginAction, setServiceLoginAction, serviceLoginAccessAction } = await import(
-    "../../src/app/(app)/apps/firewall/actions"
+    "../../src/app/(app)/network/firewall/actions"
 );
 
 beforeEach(() => {

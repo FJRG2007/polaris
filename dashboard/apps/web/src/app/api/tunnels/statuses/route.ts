@@ -1,7 +1,7 @@
 // Whether each listed tunnel is up, asked again while the page is open. A route, not an action: see lib/poll-route.
 import { z } from "zod";
 import { listParam, pollRoute } from "@/lib/poll-route";
-import { tunnelStatusesAction } from "@/app/(app)/apps/tunnels/actions";
+import { tunnelStatusesAction } from "@/app/(app)/network/tunnels/actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

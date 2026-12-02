@@ -12,9 +12,9 @@ import { describe, expect, it } from "vitest";
 import { withMessages } from "../../setup/i18n";
 import { translatorFor } from "@/lib/i18n/translate";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ruleDescription } from "@/app/(app)/apps/firewall/rule-language";
-import { ManagedRulePage } from "@/app/(app)/apps/firewall/managed-rule-page";
-import { localizeJail, localizeManaged } from "@/app/(app)/apps/firewall/waf-words";
+import { ruleDescription } from "@/app/(app)/network/firewall/rule-language";
+import { ManagedRulePage } from "@/app/(app)/network/firewall/managed-rule-page";
+import { localizeJail, localizeManaged } from "@/app/(app)/network/firewall/waf-words";
 import { DEFAULT_WAF_JAILS, WAF_MANAGED_RULES, wafManagedRule, type WafManagedRule } from "@polaris/core";
 
 const english = translatorFor("en-US", "firewall");

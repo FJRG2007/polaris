@@ -20,7 +20,7 @@ vi.mock("../../src/app/(app)/network-filter/actions", () => ({ dnsClientsAction 
 
 const { RouterDnsGuide, RouterDnsSteps, dnsUse } =
     await import("../../src/app/(app)/network-filter/router-dns-guide");
-const { RouterSteps } = await import("../../src/app/(app)/admin/domains/router-steps");
+const { RouterSteps } = await import("../../src/app/(app)/network/domains/router-steps");
 
 afterEach(cleanup);
 

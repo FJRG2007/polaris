@@ -20,7 +20,7 @@ const actions = vi.hoisted(() => ({
 
 vi.mock("@/app/(app)/apps/deploy/actions", () => actions);
 // The principal picker reads the directory; what matters here is the switch around it.
-vi.mock("@/app/(app)/apps/firewall/login-principals", () => ({ LoginPrincipals: () => null }));
+vi.mock("@/app/(app)/network/firewall/login-principals", () => ({ LoginPrincipals: () => null }));
 
 afterEach(() => {
     cleanup();

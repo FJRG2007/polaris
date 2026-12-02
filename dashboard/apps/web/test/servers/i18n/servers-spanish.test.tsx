@@ -12,9 +12,9 @@ import { describe, expect, it, vi } from "vitest";
 import { translatorFor } from "@/lib/i18n/translate";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ENROLLMENT_REFUSAL_MESSAGES } from "@polaris/core";
-import { environmentWords } from "@/app/(app)/apps/servers/environment-meta";
-import type { ServerRow, ServerStatusPayload } from "@/app/(app)/apps/servers/types";
-import { enrollmentRefusalText } from "@/app/(app)/apps/servers/enrollment-refusal-text";
+import { environmentWords } from "@/app/(app)/servers/environment-meta";
+import type { ServerRow, ServerStatusPayload } from "@/app/(app)/servers/types";
+import { enrollmentRefusalText } from "@/app/(app)/servers/enrollment-refusal-text";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }) }));
 vi.mock("@/components/use-live-resource", () => ({
@@ -28,16 +28,16 @@ vi.mock("@/components/use-live-resource", () => ({
         refresh: () => {}
     })
 }));
-vi.mock("@/app/(app)/apps/servers/actions", () => ({ renameServerAction: async () => ({}) }));
+vi.mock("@/app/(app)/servers/actions", () => ({ renameServerAction: async () => ({}) }));
 vi.mock("@/app/(app)/apps/deploy/terminal-panel", () => ({ TerminalPanel: () => null }));
-vi.mock("@/app/(app)/apps/servers/quick-enroll", () => ({ QuickEnroll: () => null }));
-vi.mock("@/app/(app)/apps/servers/server-groups", () => ({ ServerGroups: () => null }));
-vi.mock("@/app/(app)/apps/servers/remove-server-dialog", () => ({
+vi.mock("@/app/(app)/servers/quick-enroll", () => ({ QuickEnroll: () => null }));
+vi.mock("@/app/(app)/servers/server-groups", () => ({ ServerGroups: () => null }));
+vi.mock("@/app/(app)/servers/remove-server-dialog", () => ({
     RemoveServerDialog: () => null
 }));
-vi.mock("@/app/(app)/apps/servers/environment-dialog", () => ({ EnvironmentDialog: () => null }));
+vi.mock("@/app/(app)/servers/environment-dialog", () => ({ EnvironmentDialog: () => null }));
 
-const { ServersView } = await import("@/app/(app)/apps/servers/servers-view");
+const { ServersView } = await import("@/app/(app)/servers/servers-view");
 
 const row: ServerRow = {
     id: "33333333-3333-4333-8333-333333333333",

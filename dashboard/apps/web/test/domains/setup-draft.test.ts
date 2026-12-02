@@ -8,7 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ServerEnvironment } from "@polaris/core";
-import type { DomainSetupState } from "../../src/app/(app)/admin/domains/setup-actions";
+import type { DomainSetupState } from "../../src/app/(app)/network/domains/setup-actions";
 import {
     clearSetupDraft,
     configuredStrategy,
@@ -18,7 +18,7 @@ import {
     setupDraftSchema,
     writeSetupDraft,
     type SetupDraft
-} from "../../src/app/(app)/admin/domains/setup-draft";
+} from "../../src/app/(app)/network/domains/setup-draft";
 
 const DRAFT: SetupDraft = {
     step: 2,

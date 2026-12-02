@@ -734,7 +734,7 @@
     "advice": {
         "noPublicAddress": "Un runner de GitHub tiene que llegar a esta instancia de Polaris, y aún no tiene dirección pública.",
         "noContainers": "Esta instancia de Polaris no puede arrancar contenedores, así que no puede ejecutar un agente por sí misma.",
-        "noPool": "Aún no hay ningún grupo de runners que cubra este repositorio. Añade uno en Apps > Runners.",
+        "noPool": "Aún no hay ningún grupo de runners que cubra este repositorio. Añade uno en Code > Runners.",
         "public": "Este repositorio es público, así que los runners de GitHub son gratis y nada se ejecuta en tu hardware.",
         "pool": "Un grupo de runners ya cubre este repositorio, así que se ejecuta en tu propia máquina en vez de en una alojada.",
         "private": "Este repositorio es privado, y ejecutarlo aquí no gasta minutos de GitHub Actions.",
@@ -819,11 +819,11 @@
         "suggests": "Polaris sugiere {execution}: {reason}",
         "pool": "Grupo de runners",
         "notCovering": "{name} - aún no cubre este repositorio",
-        "widen": "Amplía el alcance de ese grupo para incluir este repositorio en Apps > Runners, o sus trabajos se quedarán en cola para siempre.",
-        "noPools": "Aún no tienes grupos de runners. Crea uno en Apps > Runners y elígelo aquí.",
+        "widen": "Amplía el alcance de ese grupo para incluir este repositorio en Code > Runners, o sus trabajos se quedarán en cola para siempre.",
+        "noPools": "Aún no tienes grupos de runners. Crea uno en Code > Runners y elígelo aquí.",
         "fix": {
             "actions": "Dale a Polaris una dirección pública en Ajustes > Dominios.",
-            "runners": "Añade un grupo en Apps > Runners, o apunta uno existente a este repositorio.",
+            "runners": "Añade un grupo en Code > Runners, o apunta uno existente a este repositorio.",
             "server": "Polaris tiene que poder llegar al motor de contenedores; revisa Ajustes > Sistema."
         },
         "git": "Acceso a Git",
@@ -994,7 +994,7 @@
         "enigmaHint": "Instala tus políticas, convenciones y guardarraíles en cada agente antes de que empiece.",
         "inherit": "Heredar",
         "howMuch": "Cuánto de él",
-        "noPools": "Aún no tienes grupos. Crea uno en Apps > Runners.",
+        "noPools": "Aún no tienes grupos. Crea uno en Code > Runners.",
         "fallback": "Si ese proveedor se niega",
         "fallbackHint": "Se prueban en orden cuando una ejecución se rechaza por el límite de la cuenta, un saldo vacío, una clave rechazada o una ventana en la que no cabía. Arrastra para reordenar.",
         "saved": "Guardado"

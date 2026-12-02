@@ -22,7 +22,7 @@ secrets
 # is left out of the image: it builds from a checkout and answers 404 wherever it
 # is deployed. A source tree under a `secrets` name anywhere else needs the same
 # line - test/build/docker-context.test.ts fails until it has one.
-!apps/web/src/app/(app)/apps/runners/secrets
+!apps/web/src/app/(app)/code/runners/secrets
 !apps/web/src/app/(app)/automations/secrets
 .git
 .gitignore

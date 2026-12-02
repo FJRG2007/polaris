@@ -28,7 +28,7 @@ describe("overview rows are whole links", () => {
                         memUsedBytes: 1024 ** 3,
                         memTotalBytes: 4 * 1024 ** 3,
                         spark: [10, 20, 30],
-                        href: "/apps/servers/s1"
+                        href: "/servers/s1"
                     }
                 ]}
             />,
@@ -37,7 +37,7 @@ describe("overview rows are whole links", () => {
         const links = screen.getAllByRole("link");
         expect(links).toHaveLength(1);
         const [row] = links;
-        expect(row?.getAttribute("href")).toBe("/apps/servers/s1");
+        expect(row?.getAttribute("href")).toBe("/servers/s1");
         expect(row?.textContent).toContain("lirio-0");
         expect(row?.textContent).toContain("42%");
         expect(row?.querySelector("a, button")).toBeNull();

@@ -539,7 +539,7 @@ export function subjectHref(subject: core.GrantSubject, subjectId: string): stri
         case "note.note":
             return `/notes?note=${encodeURIComponent(subjectId)}`;
         case "backup.plan":
-            return "/apps/backups";
+            return "/backups";
         case "task.task":
             return `/tasks/t/${subjectId}`;
         case "polar.project":

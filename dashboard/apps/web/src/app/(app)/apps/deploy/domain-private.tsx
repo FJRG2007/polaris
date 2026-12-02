@@ -10,7 +10,7 @@ import { useState, useTransition } from "react";
 import { setDomainPrivateAction } from "./actions";
 import { Loader2, Lock, LockOpen } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { LoginPrincipals } from "@/app/(app)/apps/firewall/login-principals";
+import { LoginPrincipals } from "@/app/(app)/network/firewall/login-principals";
 import { privateAccessSchema, type PrivateAccess } from "@/lib/deploy/private-domain";
 import {
     Button,

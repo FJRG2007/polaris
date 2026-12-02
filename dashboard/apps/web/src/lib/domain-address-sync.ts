@@ -560,7 +560,7 @@ async function notifyAdmins(
 ): Promise<void> {
     for (const userId of await administrators()) {
         const t = await wordsFor(userId, "notices");
-        const input = { userId, href: "/admin/domains", ...(await build(t)) };
+        const input = { userId, href: "/network/domains", ...(await build(t)) };
         if (!condition) {
             await notices.createNotification(input);
             continue;

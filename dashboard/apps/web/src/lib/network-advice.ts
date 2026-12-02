@@ -412,7 +412,7 @@ async function notifyAdmins(adviceIn: (t: Words) => RouterAdvice): Promise<void>
                 level: advice.level,
                 audience: "admins",
                 actionRequired: !advice.ok,
-                href: "/admin/domains",
+                href: "/network/domains",
                 metadata: { key: advice.key }
             });
         })

@@ -98,7 +98,7 @@ export function withOwners<R extends OwnedRecordInput>(
     });
 }
 
-const DOMAINS_PAGE = "/admin/domains";
+const DOMAINS_PAGE = "/network/domains";
 const TUNNEL_KEY = /^deploy\.ntunnel\.([0-9a-f-]{36})\.managed$/;
 
 function serviceHref(app: { id: string; environment: { projectId: string } }): string {

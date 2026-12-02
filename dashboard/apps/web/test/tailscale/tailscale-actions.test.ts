@@ -24,7 +24,7 @@ vi.mock("@/lib/tailscale/tailscale-service", () => ({
     TailscaleRefusal
 }));
 
-const actions = await import("../../src/app/(app)/admin/domains/tailscale-actions");
+const actions = await import("../../src/app/(app)/network/domains/tailscale-actions");
 
 beforeEach(() => {
     vi.clearAllMocks();

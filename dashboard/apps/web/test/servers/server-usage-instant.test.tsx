@@ -54,11 +54,11 @@ class MemoryStorage {
 
 // The probe is a server action against a real machine. It is never reached in a
 // static render, and stubbed so importing the module does not pull the server in.
-vi.mock("../../src/app/(app)/apps/servers/actions", () => ({
+vi.mock("../../src/app/(app)/servers/actions", () => ({
     serverMetricsAction: async () => null
 }));
 
-const { ServerUsage } = await import("../../src/app/(app)/apps/servers/server-usage");
+const { ServerUsage } = await import("../../src/app/(app)/servers/server-usage");
 
 /** What the browser shows first. */
 function paint(element: ReactElement): string {

@@ -9,7 +9,7 @@
 import { z } from "zod";
 
 /** The page an image's findings are on. */
-export const SECURITY_PATH = "/apps/servers/security";
+export const SECURITY_PATH = "/servers/security";
 
 /** Where Polaris's own images' findings live: Management > Security scans. */
 export const OWN_IMAGES_PATH = "/admin/security/scans";

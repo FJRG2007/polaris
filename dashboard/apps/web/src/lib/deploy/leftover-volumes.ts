@@ -106,7 +106,7 @@ export async function removeLeftoverVolumes(): Promise<RemovedVolume[]> {
             event: "server.space",
             ...say(translatorFor(DEFAULT_LOCALE, "notices")),
             say,
-            href: `/apps/servers/${LOCAL_MACHINE}`
+            href: `/servers/${LOCAL_MACHINE}`
         });
     }
     return removed;

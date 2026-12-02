@@ -15,11 +15,11 @@ import { withMessages } from "../setup/i18n";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DEFAULT_PORT_BLOCKS, parseBlockInput } from "../../src/lib/apps/port-block";
 
-vi.mock("../../src/app/(app)/admin/domains/actions", () => ({
+vi.mock("../../src/app/(app)/network/domains/actions", () => ({
     savePortPolicyAction: async () => ({ policy: "range" as const, blocks: DEFAULT_PORT_BLOCKS })
 }));
 
-const { PortPolicyForm } = await import("../../src/app/(app)/admin/domains/port-policy-form");
+const { PortPolicyForm } = await import("../../src/app/(app)/network/domains/port-policy-form");
 
 /** Re-reading the card afterwards is the card's business, and none of these get
  *  as far as saving. */

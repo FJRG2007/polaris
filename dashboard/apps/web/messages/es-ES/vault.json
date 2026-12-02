@@ -146,7 +146,7 @@
         "serverAddress": "Dirección del servidor",
         "serverAddressCopy": "la URL del servidor",
         "signInHint": "En la pantalla de inicio de sesión de la app, elige autoalojado y pega esto. Inicia sesión con el correo de tu cuenta de Polaris y tu contraseña maestra.",
-        "insecure": "Esta dirección no es HTTPS. La mayoría de clientes se niegan a iniciar sesión por una conexión sin cifrar, y con razón: configura antes un certificado en Gestión > Dominios.",
+        "insecure": "Esta dirección no es HTTPS. La mayoría de clientes se niegan a iniciar sesión por una conexión sin cifrar, y con razón: configura antes un certificado en Red > Dominios.",
         "whereTitle": "Dónde ponerla",
         "extension": "Extensión de navegador",
         "extensionHint": "Ábrela, pulsa la rueda de ajustes en la pantalla de inicio de sesión, elige \"Self-hosted\" y pega la dirección en Server URL.",

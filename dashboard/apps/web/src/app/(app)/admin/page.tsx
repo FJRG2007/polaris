@@ -80,7 +80,7 @@ const GROUPS = [
             { key: "apps", href: "/admin/apps", icon: Store },
             { key: "display", href: "/admin/display", icon: SlidersHorizontal },
             { key: "seasonalThemes", href: "/admin/seasonal-themes", icon: PartyPopper },
-            { key: "domains", href: "/admin/domains", icon: Globe }
+            { key: "domains", href: "/network/domains", icon: Globe }
         ]
     },
     {

@@ -24,7 +24,7 @@ vi.mock("next/navigation", () => ({
 
 const routes = await import("@polaris-app/cloud-servers/src/lib/cloud-routes");
 const page = (
-    await import("@polaris-app/cloud-servers/src/routes/apps/servers/cloud/[[...path]]/page")
+    await import("@polaris-app/cloud-servers/src/routes/servers/cloud/[[...path]]/page")
 ).default;
 
 const open = (path: string[] | undefined, search: Record<string, string> = {}) =>

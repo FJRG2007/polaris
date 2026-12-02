@@ -9,7 +9,7 @@ import { withMessages } from "../setup/i18n";
 import { describe, expect, it } from "vitest";
 import type { MachineGpus } from "@/lib/gpu/gpu-live";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GpuBody } from "@/app/(app)/apps/servers/server-gpu";
+import { GpuBody } from "@/app/(app)/servers/server-gpu";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     MAX_GPU_CONTAINERS,

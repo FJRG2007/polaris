@@ -308,7 +308,7 @@ function HostnamePicker({
         return (
             <p className="text-sm text-muted-foreground">
                 {t("hostname.noZones")}{" "}
-                <Link className="text-primary underline" href="/admin/domains">
+                <Link className="text-primary underline" href="/network/domains">
                     {t("hostname.openDomains")}
                 </Link>
             </p>

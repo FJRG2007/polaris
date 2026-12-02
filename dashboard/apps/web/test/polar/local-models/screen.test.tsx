@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { LocalModelsScreen } from "@/lib/polar/local-models/screen";
 
-vi.mock("@/app/(app)/apps/servers/server-models", () => ({ ServerModels: () => <div>staff picks list</div> }));
+vi.mock("@/app/(app)/servers/server-models", () => ({ ServerModels: () => <div>staff picks list</div> }));
 
 import { PolarLocalModels, readSchemaText } from "@/app/(app)/polar/settings/local-models/polar-local-models";
 

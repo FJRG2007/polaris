@@ -653,7 +653,7 @@ async function recipientsFor(known: KnownDomain): Promise<{ userId: string; href
             select: { id: true }
         });
         for (const admin of admins)
-            if (!out.has(admin.id)) out.set(admin.id, "/admin/domains/security");
+            if (!out.has(admin.id)) out.set(admin.id, "/network/domains/security");
     }
     return [...out.entries()].map(([userId, href]) => ({ userId, href }));
 }

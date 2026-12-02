@@ -35,7 +35,7 @@ ungrouped; People, Access and Communication are as they were.
 | Get started | `/admin/setup` | Platform | General |
 | Updates & settings | `/admin/settings` | Platform | General |
 | Display defaults | `/admin/display` | Platform | General |
-| Domains | `/admin/domains` | Platform | General |
+| Domains | `/network/domains` | Platform | General (now in the Network app) |
 | Integrations | `/admin/integrations` | Platform | Integrations |
 | AI providers | `/admin/apps/polar/settings/providers` | Platform | Polaris apps > Polar > Settings |
 | Agent defaults | `/admin/apps/polar/settings` | Platform | Polaris apps > Polar > Settings |
@@ -54,23 +54,44 @@ appear only once installed.
 | Screen | Path | Before | After |
 | --- | --- | --- | --- |
 | Agents | `/apps/agents` | (ungrouped) | Development |
-| Code | `/apps/code` | (ungrouped) | Development |
-| Runners | `/apps/runners` | Machines | Development |
-| Servers | `/apps/servers` | Machines | Machines |
-| Compare | `/apps/servers/compare` | Machines | Machines |
-| Insights | `/apps/servers/insights` | Machines | Machines |
-| Rollouts | `/apps/servers/rollouts` | Machines | Machines |
-| Security scans | `/apps/servers/security` | Machines | Machines |
-| Cloud servers | `/apps/servers/cloud` | Machines | Machines |
+| Code | `/code` | (ungrouped) | Development |
+| Runners | `/code/runners` | Machines | Development |
+| Servers | `/servers` | Machines | Machines |
+| Compare | `/servers/compare` | Machines | Machines |
+| Insights | `/servers/insights` | Machines | Machines |
+| Rollouts | `/servers/rollouts` | Machines | Machines |
+| Security scans | `/servers/security` | Machines | Machines |
+| Cloud servers | `/servers/cloud` | Machines | Machines |
 | Containers | `/apps/containers` | Machines | Machines |
-| Tunnels | `/apps/tunnels` | Machines | Network |
-| Firewall | `/apps/firewall` | Operations | Network |
+| Tunnels | `/network/tunnels` | Machines | Network |
+| Firewall | `/network/firewall` | Operations | Network |
 | Network filter | `/network-filter` | Operations | Network |
-| Databases | `/apps/databases` | Operations | Data & services |
-| Backups | `/apps/backups` | Operations | Data & services |
+| Databases | `/databases` | Operations | Data & services |
+| Backups | `/backups` | Operations | Data & services |
 | Mail server | `/mail-server` | Operations | Data & services |
 | Analytics | `/analytics` | - | An app of its own |
 | Telemetry | `/telemetry` | - | An app of its own |
 
 Paths, permissions (`needs`, `adminOnly`, `requiresApp`) and search keywords did
 not change, so search and breadcrumbs find every screen where they did before.
+
+## Apps split (2026-12)
+
+Apps is now Railway-shaped: projects and services (Deploy), Containers, and the
+Marketplace of deploy templates with what was installed from them. Everything
+else in its rail became an app of its own, so the Apps rail has no headings.
+Polaris's own apps are switched on from Management > Polaris apps
+(`/admin/apps`), as before. Path map and the optional-app plan:
+[`apps-railway-ia.md`](apps-railway-ia.md).
+
+| App | Screens | Gate |
+| --- | --- | --- |
+| Apps | Deploy, Marketplace, Containers | `deploy.read` |
+| Servers | Servers, Compare, Insights, Rollouts, Security scans, Cloud servers | `system.manage` |
+| Network | Tunnels, Firewall; Domains heading (Domains, Remote access, Ports, Certificates, Domain security) | `deploy.manage`; Domains admin only |
+| Code | Code (pull requests and issues), Runners | `agents.read`; Runners `system.manage` |
+| Databases | The database client | `deploy.read` |
+| Backups | Backups of everything | admin only |
+
+VPN and Router stay apps of their own at `/vpn` and `/router`, beside Network
+in the switcher. Section permissions (`needs`, `adminOnly`) did not change.

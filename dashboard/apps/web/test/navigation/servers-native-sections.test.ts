@@ -14,12 +14,12 @@ import { APP_SECTIONS, POLARIS_APPS, sectionOffered } from "@/lib/apps";
 import { SECURITY_PERMISSION } from "@polaris-app/security-scans/src/lib/access";
 
 const HREFS = Object.values(NATIVE_APPS);
-const servers = APP_SECTIONS.apps ?? [];
+const servers = APP_SECTIONS.servers ?? [];
 const APPS = join(process.cwd(), "..");
 
 describe("the Servers sections", () => {
     it("are in the Servers app's rail, grouped with the machines", () => {
-        const fleet = servers.find((section) => section.href === "/apps/servers");
+        const fleet = servers.find((section) => section.href === "/servers");
         for (const href of HREFS) {
             const section = servers.find((entry) => entry.href === href);
             expect(section, href).toBeDefined();
@@ -57,10 +57,10 @@ describe("the Servers sections", () => {
 
     it("are answered by a dashboard route and by the app's own page", () => {
         const pages = {
-            "/apps/servers/security":
-                "security-scans/src/routes/apps/servers/security/[[...path]]/page.tsx",
-            "/apps/servers/cloud":
-                "cloud-servers/src/routes/apps/servers/cloud/[[...path]]/page.tsx"
+            "/servers/security":
+                "security-scans/src/routes/servers/security/[[...path]]/page.tsx",
+            "/servers/cloud":
+                "cloud-servers/src/routes/servers/cloud/[[...path]]/page.tsx"
         };
         for (const [href, bundlePage] of Object.entries(pages)) {
             const route = join(process.cwd(), "src/app/(app)", href, "[[...path]]/page.tsx");
@@ -73,10 +73,10 @@ describe("the Servers sections", () => {
 
 describe("the old addresses", () => {
     const forwards: Record<string, string> = {
-        "/security": "/apps/servers/security",
-        "/security/:path*": "/apps/servers/security/:path*",
-        "/cloud-servers": "/apps/servers/cloud",
-        "/cloud-servers/:path*": "/apps/servers/cloud/:path*"
+        "/security": "/servers/security",
+        "/security/:path*": "/servers/security/:path*",
+        "/cloud-servers": "/servers/cloud",
+        "/cloud-servers/:path*": "/servers/cloud/:path*"
     };
 
     it("forward to the sections, deep links included, never permanently", async () => {

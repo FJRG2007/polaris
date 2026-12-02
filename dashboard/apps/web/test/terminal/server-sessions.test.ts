@@ -14,7 +14,7 @@ import {
     positiveInt
 } from "../../terminal-sessions.mjs";
 import { sessionFrame } from "../../src/app/(app)/apps/deploy/terminal-panel";
-import { initialTab } from "../../src/app/(app)/apps/servers/server-terminals";
+import { initialTab } from "../../src/app/(app)/servers/server-terminals";
 import {
     DEFAULT_TERMINAL_SESSION_CAP,
     MAX_TERMINAL_SESSION_CAP,
