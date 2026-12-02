@@ -5,7 +5,7 @@
  * event reaches only the automations whose runner may see the thing.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const findMany = vi.fn();
 const emitted: { type: string; input: Record<string, unknown> }[] = [];
@@ -40,6 +40,11 @@ vi.mock("@/app/(app)/automations/actions", () => ({}));
 import * as core from "@polaris/core";
 import * as events from "@/lib/automations/app-events";
 import * as catalog from "@/app/(app)/automations/[id]/node-catalog";
+import { deliverApps, deliverManifests } from "../helpers/app-manifests";
+
+// The nodes Places, CRM and Game servers run come from their manifests, as the dashboard reads them.
+beforeAll(() => deliverManifests(["places", "crm", "game-servers"]));
+afterAll(() => deliverApps([]));
 
 const deploy = {
     deploymentId: "dep-1",
@@ -129,7 +134,7 @@ describe("picker", () => {
             apps: ["game-servers", "deploy", "chat", "tasks"]
         });
         expect(all.find((group) => group.id === "game-servers")!.items.map((i) => i.value)).toEqual(
-            // Its events come from its manifest now (appEvents); its extension's steps stay here.
+            // Its events come from its manifest (appEvents); its extension's steps from its manifest's automationNodes.
             ["game-servers.action.power", "game-servers.action.command"]
         );
         for (const group of all)

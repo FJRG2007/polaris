@@ -19,7 +19,7 @@ import { z } from "zod";
 import { APP_MCP_RESOURCE_TYPES } from "@polaris/core";
 import { appIcon } from "./bundled-apps";
 import type { AppCategory, AppManifest } from "./catalog";
-import type { AppTemplateDefinition } from "@polaris/core";
+import type { AppNodeWords, AppTemplateDefinition } from "@polaris/core";
 import { HOST_API, hostApiVerdict } from "@polaris/app-host/version";
 
 /** Where the signed catalog is published: the same repository releases the device plugin catalog lives on. */
@@ -182,6 +182,37 @@ export const runtimeAppEntrySchema = z.object({
         )
         .max(32)
         .default([]),
+    /**
+     * How the screens word and draw the nodes its extension runs
+     * (`AppExtension.automationNodes`), each `<id>.<kind>.<name>`: listed in the
+     * editor's picker under the app while it is installed, and named on every
+     * screen while its manifest is listed. Apart from `automationSteps`, which
+     * the host itself runs from declared fields.
+     */
+    automationNodes: z
+        .array(
+            z.object({
+                type: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.(trigger|condition|action)\.[a-z][a-zA-Z0-9-]{0,47}$/),
+                kind: z.enum(["trigger", "condition", "action"]),
+                icon: SHELL_ICON.optional(),
+                label: localized(80),
+                hint: localized(200).optional(),
+                /** Its output is an automation notice's report. */
+                notice: z.boolean().default(false)
+            })
+        )
+        .max(32)
+        .default([]),
+    /** The run error codes its nodes store, in words. */
+    automationRunErrors: z
+        .record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,47}$/), localized(160))
+        .refine((errors) => Object.keys(errors).length <= 32)
+        .default({}),
+    /** What an automation it made acts on (its `originRef`), in words. */
+    automationOriginRefs: z
+        .record(z.string().regex(/^[a-z][a-zA-Z0-9-]{0,47}$/), localized(60))
+        .refine((refs) => Object.keys(refs).length <= 32)
+        .default({}),
     /**
      * The MCP tools it offers assistants, each `<id, "-" as "_">_<name>`, behind
      * one of its own permissions (the scope a key needs), with typed input and
@@ -500,6 +531,8 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     readonly eventPermissions?: readonly string[];
     /** Its automation steps, labeled in the reader's language. */
     readonly automationSteps?: readonly AppStepDefinition[];
+    /** How its extension's automation nodes, their run errors and its origins read, in the reader's language. */
+    readonly automationNodes?: AppNodeWords;
     /** Its screens, worded in the reader's language; only its own pages. */
     readonly sections?: readonly { label: string; href: string; permission?: string; keywords: readonly string[]; hidden: boolean; icon?: string; group?: string }[];
     /** What its bundle may add to the surfaces that are still code; set on every runnable entry. */
@@ -617,6 +650,24 @@ export function runtimeViews(
             output: step.output,
             fields: fieldsIn(step.fields, locale)
         }));
+        const localizedWords = (words: Record<string, Record<string, string>>) =>
+            Object.fromEntries(Object.entries(words).map(([key, text]) => [key, entryText(text, locale)]));
+        const automationNodes: AppNodeWords = {
+            nodes: entry.automationNodes.map((node) => ({
+                type: node.type,
+                kind: node.kind,
+                ...(node.icon ? { icon: node.icon } : {}),
+                label: entryText(node.label, locale),
+                ...(node.hint ? { hint: entryText(node.hint, locale) } : {}),
+                ...(node.notice ? { notice: true } : {})
+            })),
+            runErrors: localizedWords(entry.automationRunErrors),
+            originRefs: localizedWords(entry.automationOriginRefs)
+        };
+        const hasNodeWords =
+            automationNodes.nodes.length > 0 ||
+            Object.keys(automationNodes.runErrors).length > 0 ||
+            Object.keys(automationNodes.originRefs).length > 0;
         // Only its own pages, and only behind its own permissions.
         const own = `${RUNTIME_APP_BASE}/${entry.id}`;
         const sections = entry.sections
@@ -683,6 +734,7 @@ export function runtimeViews(
             ...(mcpPrompts.length ? { mcpPrompts } : {}),
             ...(notificationKinds.length ? { notificationKinds } : {}),
             ...(automationSteps.length ? { automationSteps } : {}),
+            ...(hasNodeWords ? { automationNodes } : {}),
             ...(mcpTools.length ? { mcpTools } : {}),
             ...(sections.length ? { sections } : {}),
             ...(chatCommands.length ? { chatCommands } : {}),

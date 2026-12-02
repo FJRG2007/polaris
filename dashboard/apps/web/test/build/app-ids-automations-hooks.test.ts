@@ -66,16 +66,6 @@ const ALLOWED: Readonly<Record<string, string>> = {
         "not an app: Tasks' own calendar view (`tasks.calendar.*`) reads like the Calendar app's id; the Calendar and Places keys come from their manifests",
 
     // Not moved yet (docs/bugs/BUG-0231, parts 1 to 3, say why).
-    "apps/web/src/app/(app)/automations/shared.tsx":
-        "labels, icons and run-error words of home/game-servers/crm nodes, drawn even where the app is not installed; needs a manifest field for node words",
-    "apps/web/src/app/(app)/automations/[id]/canvas-editor.tsx":
-        "the Places and CRM picker groups' icons, with their extension nodes (see node-catalog.ts); manifest-event and template groups use the app's own icon",
-    "apps/web/src/app/(app)/automations/[id]/node-catalog.ts":
-        "the picker lists the Places, CRM and Game servers extension nodes (automationNodes) by type; an extension node has no manifest declaration of its type and kind yet",
-    "apps/web/src/app/(app)/automations/automations-list.tsx":
-        "the app filter chips of home/crm automations made before the central engine",
-    "apps/web/src/app/(app)/automations/runs/[runId]/run-detail.tsx":
-        "the run words of home/game-servers/crm nodes",
     "apps/web/src/lib/presence-activity/service.ts":
         "games played together in a call or lobby, read from the activity-session tables that stay in chat until arcade-in-chat moves",
     "apps/web/src/lib/presence-activity/recent.ts": "the same, for recent activity",

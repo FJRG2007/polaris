@@ -5,7 +5,7 @@
  * picker as the canvas, so app events and app steps are there too.
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
@@ -20,6 +20,11 @@ import type * as core from "@polaris/core";
 import { MessagesWrapper } from "../setup/i18n";
 import type { AutomationDetail } from "@/lib/automations/service";
 import { NodeList } from "@/app/(app)/automations/[id]/automation-editor";
+import { deliverApps, deliverManifests } from "../helpers/app-manifests";
+
+// The nodes Places, CRM and Game servers run come from their manifests, as the dashboard reads them.
+beforeAll(() => deliverManifests(["places", "crm", "game-servers"]));
+afterAll(() => deliverApps([]));
 
 afterEach(cleanup);
 

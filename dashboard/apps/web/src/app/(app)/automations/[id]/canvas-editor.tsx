@@ -15,12 +15,10 @@ import {
     CopyPlus,
     Database,
     GitBranch,
-    House,
     Hourglass,
     Send,
     Server,
     Workflow,
-    Contact,
     ListChecks,
     MessagesSquare,
     Rocket,
@@ -828,8 +826,6 @@ const GROUP_ICONS: Partial<Record<catalog.CatalogGroupId, LucideIcon>> = {
     basics: Zap,
     polaris: Server,
     automations: Workflow,
-    places: House,
-    crm: Contact,
     polar: Sparkles,
     deploy: Rocket,
     chat: MessagesSquare,
@@ -876,6 +872,7 @@ export function Palette({
     rememberAppSteps(appSteps);
     rememberAppEvents(appEvents);
     const stepApps = new Map([
+        ...core.appNodesOf(apps).map((node) => [node.app, node.appName] as const),
         ...appSteps.map((step) => [step.app, step.appName] as const),
         ...appEvents.map((event) => [event.app, event.appName] as const)
     ]);

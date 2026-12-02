@@ -408,7 +408,136 @@
                     ],
                     "hidden": true
                 }
-            ]
+            ],
+            "automationNodes": [
+                {
+                    "type": "crm.trigger.record",
+                    "kind": "trigger",
+                    "icon": "Activity",
+                    "label": {
+                        "en-US": "When a CRM record changes",
+                        "es-ES": "Si cambia un registro del CRM"
+                    }
+                },
+                {
+                    "type": "crm.condition.match",
+                    "kind": "condition",
+                    "icon": "ListChecks",
+                    "label": {
+                        "en-US": "If the CRM record matches",
+                        "es-ES": "Si el registro del CRM coincide"
+                    }
+                },
+                {
+                    "type": "crm.action.updateRecord",
+                    "kind": "action",
+                    "icon": "Workflow",
+                    "label": {
+                        "en-US": "Update the CRM record",
+                        "es-ES": "Actualizar registro del CRM"
+                    }
+                },
+                {
+                    "type": "crm.action.createRecord",
+                    "kind": "action",
+                    "icon": "Workflow",
+                    "label": {
+                        "en-US": "Create a CRM record",
+                        "es-ES": "Crear registro del CRM"
+                    }
+                },
+                {
+                    "type": "crm.action.createTask",
+                    "kind": "action",
+                    "icon": "ListChecks",
+                    "label": {
+                        "en-US": "Create a task for the record",
+                        "es-ES": "Crear una tarea del registro"
+                    }
+                },
+                {
+                    "type": "crm.action.notify",
+                    "kind": "action",
+                    "icon": "Bell",
+                    "label": {
+                        "en-US": "Notify about the record",
+                        "es-ES": "Avisar sobre el registro"
+                    }
+                },
+                {
+                    "type": "crm.action.sendEmail",
+                    "kind": "action",
+                    "icon": "MessageCircle",
+                    "label": {
+                        "en-US": "Email about the record",
+                        "es-ES": "Correo sobre el registro"
+                    }
+                },
+                {
+                    "type": "crm.action.sendChat",
+                    "kind": "action",
+                    "icon": "MessageSquare",
+                    "label": {
+                        "en-US": "Post about the record",
+                        "es-ES": "Publicar sobre el registro"
+                    }
+                },
+                {
+                    "type": "crm.action.httpRequest",
+                    "kind": "action",
+                    "icon": "Globe",
+                    "label": {
+                        "en-US": "Send the record to an address",
+                        "es-ES": "Enviar el registro a una dirección"
+                    }
+                },
+                {
+                    "type": "crm.action.forEach",
+                    "kind": "action",
+                    "icon": "Repeat",
+                    "label": {
+                        "en-US": "For each matching record",
+                        "es-ES": "Por cada registro coincidente"
+                    }
+                },
+                {
+                    "type": "crm.action.waitFor",
+                    "kind": "action",
+                    "icon": "Hourglass",
+                    "label": {
+                        "en-US": "Wait until the record matches",
+                        "es-ES": "Esperar a que el registro coincida"
+                    }
+                }
+            ],
+            "automationRunErrors": {
+                "crmRunner": {
+                    "en-US": "The account it runs as can no longer use the CRM",
+                    "es-ES": "La cuenta con la que se ejecuta ya no puede usar el CRM"
+                },
+                "crmForbidden": {
+                    "en-US": "The account it runs as cannot change those records",
+                    "es-ES": "La cuenta con la que se ejecuta no puede cambiar esos registros"
+                },
+                "crmActionFailed": {
+                    "en-US": "The CRM did not do it",
+                    "es-ES": "El CRM no lo hizo"
+                }
+            },
+            "automationOriginRefs": {
+                "companies": {
+                    "en-US": "Companies",
+                    "es-ES": "Empresas"
+                },
+                "people": {
+                    "en-US": "People",
+                    "es-ES": "Personas"
+                },
+                "opportunities": {
+                    "en-US": "Opportunities",
+                    "es-ES": "Oportunidades"
+                }
+            }
         }
     },
     "dependencies": {

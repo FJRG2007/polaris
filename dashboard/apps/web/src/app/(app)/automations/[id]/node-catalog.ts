@@ -1,7 +1,7 @@
 /**
  * What the node picker offers, in groups a reader recognizes: where a thing
- * comes from (Polaris itself, other automations, Places) for triggers, and
- * what it is for (logic, timing, data, sending) for steps.
+ * comes from (Polaris itself, other automations, an installed app) for
+ * triggers, and what it is for (logic, timing, data, sending) for steps.
  *
  * Every entry is a node the engine already runs. A preset is one of those
  * nodes with its settings filled in - "the NAS went offline" is the On event
@@ -11,22 +11,17 @@
 
 import * as core from "@polaris/core";
 
-/** The app id Places contributes its nodes under. */
-export const PLACES_APP = "home";
-
 export type CatalogGroupId =
     | "basics"
     | "polaris"
     | "automations"
-    | "places"
-    | "crm"
     | "polar"
     | core.AppEventApp
     | "logic"
     | "timing"
     | "data"
     | "send"
-    // An installed app whose manifest declares steps, by its id.
+    // An installed app whose manifest declares nodes, steps or events, by its id.
     | (string & {});
 
 export interface CatalogItem {
@@ -131,37 +126,11 @@ const APP_EVENT_PRESETS: Readonly<Record<core.AppEventApp, readonly PresetKey[]>
     ]
 };
 
-/** Each app's steps, in the order its group lists them. */
+/** Polaris's own steps that belong to one of its parts, in the order its group lists them. */
 const APP_STEPS: Readonly<Record<string, readonly string[]>> = {
-    "game-servers": ["game-servers.action.power", "game-servers.action.command"],
     deploy: ["core.redeploy"],
     code: ["core.agentWork"]
 };
-
-const PLACES_TRIGGERS = ["time", "interval", "change", "stays", "threshold", "sun"].map(
-    (kind) => `${PLACES_APP}.trigger.${kind}`
-);
-const PLACES_STEPS = [
-    `${PLACES_APP}.condition.check`,
-    ...["device", "wait", "notify", "run", "privacy"].map((kind) => `${PLACES_APP}.action.${kind}`)
-];
-
-const CRM_APP = "crm";
-const CRM_TRIGGERS = [`${CRM_APP}.trigger.record`];
-const CRM_STEPS = [
-    `${CRM_APP}.condition.match`,
-    ...[
-        "updateRecord",
-        "createRecord",
-        "createTask",
-        "notify",
-        "sendEmail",
-        "sendChat",
-        "httpRequest",
-        "forEach",
-        "waitFor"
-    ].map((kind) => `${CRM_APP}.action.${kind}`)
-];
 
 /**
  * The groups the picker shows. `triggers` is false where only a step fits
@@ -176,9 +145,18 @@ export function catalogGroups(options: {
     readonly appSteps?: readonly { readonly app: string; readonly type: string }[];
     /** The events installed apps declare in their manifests, offered as triggers under each app. */
     readonly appEvents?: readonly { readonly app: string; readonly name: string }[];
+    /**
+     * The nodes apps' extensions run, as their manifests declare them
+     * (`automationNodes`); by default every one the registry holds. Only those
+     * of an app in `apps` are offered.
+     */
+    readonly appNodes?: readonly Pick<core.RegisteredAppNode, "app" | "type" | "kind">[];
 }): CatalogGroup[] {
-    const places = options.apps.includes(PLACES_APP);
-    const crm = options.apps.includes(CRM_APP);
+    const nodes = (options.appNodes ?? core.appNodesOf(options.apps)).filter((node) => options.apps.includes(node.app));
+    const nodeGroups = (triggers: boolean): CatalogGroup[] =>
+        nodes
+            .filter((node) => (node.kind === "trigger") === triggers)
+            .map((node) => ({ id: node.app, items: [plain(node.type)] }));
     const groups: CatalogGroup[] = [];
     if (options.triggers) {
         groups.push(
@@ -218,8 +196,8 @@ export function catalogGroups(options: {
                 ]
             }
         );
-        if (places) groups.push({ id: "places", items: PLACES_TRIGGERS.map(plain) });
-        if (crm) groups.push({ id: "crm", items: CRM_TRIGGERS.map(plain) });
+        // The triggers installed apps' extensions run, under each app.
+        groups.push(...nodeGroups(true));
         // An app's events only where the app is here to send them.
         for (const app of core.APP_EVENT_APPS)
             if (options.apps.includes(app))
@@ -256,8 +234,8 @@ export function catalogGroups(options: {
         // Steps that reach other automations; merged into the triggers' group of that name.
         { id: "automations", items: ["core.run", "core.announce"].map(plain) }
     );
-    if (places) groups.push({ id: "places", items: PLACES_STEPS.map(plain) });
-    if (crm) groups.push({ id: "crm", items: CRM_STEPS.map(plain) });
+    // The conditions and actions installed apps' extensions run, under each app.
+    groups.push(...nodeGroups(false));
     // An app's steps only where the app is here to do them; merged into its events' group.
     for (const [app, steps] of Object.entries(APP_STEPS)) {
         if (options.apps.includes(app)) groups.push({ id: app, items: steps.map(plain) });
@@ -267,7 +245,7 @@ export function catalogGroups(options: {
     return mergeSame(groups);
 }
 
-/** Two groups of one id (Places triggers and steps) shown as one. */
+/** Two groups of one id (an app's triggers and steps) shown as one. */
 function mergeSame(groups: CatalogGroup[]): CatalogGroup[] {
     const out: CatalogGroup[] = [];
     for (const group of groups) {

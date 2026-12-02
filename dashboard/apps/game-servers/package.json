@@ -277,7 +277,37 @@
                         "es-ES": "En {server}."
                     }
                 }
-            ]
+            ],
+            "automationNodes": [
+                {
+                    "type": "game-servers.action.power",
+                    "kind": "action",
+                    "icon": "Power",
+                    "label": {
+                        "en-US": "Game servers: start, stop or restart",
+                        "es-ES": "Juegos: arrancar, parar o reiniciar"
+                    }
+                },
+                {
+                    "type": "game-servers.action.command",
+                    "kind": "action",
+                    "icon": "SquareTerminal",
+                    "label": {
+                        "en-US": "Game servers: send a command",
+                        "es-ES": "Juegos: enviar comando"
+                    }
+                }
+            ],
+            "automationRunErrors": {
+                "gameServerForbidden": {
+                    "en-US": "The account it runs as cannot do that on that server",
+                    "es-ES": "La cuenta con la que se ejecuta no puede hacer eso en ese servidor"
+                },
+                "gameServerFailed": {
+                    "en-US": "The server did not do it",
+                    "es-ES": "El servidor no lo hizo"
+                }
+            }
         }
     },
     "dependencies": {

@@ -83,15 +83,12 @@ const NONE = "none";
  * offers no blank one of its own there: `actions` is what the app offers
  * instead, in the toolbar, and `after` what it draws under the list.
  */
-/** The apps whose automations the list can name and narrow to. */
-const ORIGIN_APPS = ["crm", "home"] as const;
-type OriginApp = (typeof ORIGIN_APPS)[number];
-
-/** The kinds of CRM record an automation made from the CRM acts on. */
-const CRM_OBJECTS = ["companies", "people", "opportunities"] as const;
-
-function isCrmObject(ref: string | null | undefined): ref is (typeof CRM_OBJECTS)[number] {
-    return (CRM_OBJECTS as readonly (string | null | undefined)[]).includes(ref);
+/**
+ * The name of the app that made an automation, from its manifest; null for one
+ * the catalog does not list, which the list then neither names nor narrows to.
+ */
+function originName(app: string): string | null {
+    return core.appNodesAppName(app) ?? findApp(app)?.name ?? null;
 }
 
 export function AutomationsList({
@@ -151,9 +148,10 @@ export function AutomationsList({
         () =>
             origin
                 ? []
-                : [...new Set(rows.flatMap((row) => (row.origin ? [row.origin] : [])))].filter(
-                      (app): app is OriginApp => (ORIGIN_APPS as readonly string[]).includes(app)
-                  ),
+                : [...new Set(rows.flatMap((row) => (row.origin ? [row.origin] : [])))].flatMap((app) => {
+                      const name = originName(app);
+                      return name ? [{ app, name }] : [];
+                  }),
         [rows, origin]
     );
     // A filter on a folder or tag that no longer exists shows everything rather than nothing.
@@ -283,13 +281,13 @@ export function AutomationsList({
                     aria-label={t("list.apps")}
                 >
                     <span className="text-xs text-muted-foreground">{t("list.apps")}</span>
-                    {madeBy.map((app) => (
+                    {madeBy.map(({ app, name }) => (
                         <Button key={app} asChild variant="ghost" size="sm" className="h-7 px-2">
                             <Link
                                 href={core.automationsListHref(app)}
-                                title={t("list.showApp", { name: t(`list.origins.${app}`) })}
+                                title={t("list.showApp", { name })}
                             >
-                                {t(`list.origins.${app}`)}
+                                {name}
                             </Link>
                         </Button>
                     ))}
@@ -374,11 +372,11 @@ export function AutomationsList({
                                         `modes.${(core.AUTOMATION_MODES as readonly string[]).includes(row.mode) ? (row.mode as core.AutomationMode) : "single"}`
                                     )}
                                     {" - "}
-                                    {row.origin === "crm" && isCrmObject(row.originRef) ? (
+                                    {row.origin && core.appOriginRef(row.origin, row.originRef) ? (
                                         <>
-                                            {t("list.origins.crm")}
+                                            {originName(row.origin) ?? row.origin}
                                             {": "}
-                                            {t(`list.crmObjects.${row.originRef}`)}
+                                            {core.appOriginRef(row.origin, row.originRef)}
                                             {" - "}
                                         </>
                                     ) : null}
