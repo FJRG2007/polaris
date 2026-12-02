@@ -5,7 +5,9 @@
         "accounts": "Accounts",
         "contacts": "Contacts",
         "categories": "Categories",
-        "settings": "Settings"
+        "settings": "Settings",
+        "banking": "Bank connections",
+        "subscriptions": "Subscriptions"
     },
     "hint": {
         "overview": "What you hold and what moved this month",
@@ -13,7 +15,9 @@
         "accounts": "Bank accounts, cards and cash",
         "contacts": "Who you pay and who pays you",
         "categories": "Categories and the rules that fill them",
-        "settings": "Personal or business, currency, cost centres"
+        "settings": "Personal or business, currency, cost centres",
+        "banking": "Movements that arrive from your bank on their own",
+        "subscriptions": "What repeats, and what it really costs you"
     },
     "actions": {
         "cancel": "Cancel",
@@ -21,7 +25,8 @@
         "edit": "Edit",
         "editNamed": "Edit {name}",
         "remove": "Remove",
-        "retry": "Try again"
+        "retry": "Try again",
+        "removeNamed": "Remove {name}"
     },
     "errors": {
         "generic": "That did not work. Try again in a moment.",
@@ -109,7 +114,18 @@
         "removeNamed": "Remove {name}",
         "emptyTitle": "No movements yet",
         "emptyBody": "Import a bank statement or add a movement by hand.",
-        "noMatch": "Nothing matches"
+        "noMatch": "Nothing matches",
+        "edit": "Edit movement",
+        "notes": "Notes",
+        "refunded": "Refunded",
+        "refund": "Refund",
+        "pairedTransfer": "Between your accounts",
+        "select": "Select {name}",
+        "selectAll": "Select all shown",
+        "selected": "{count, plural, one {# selected} other {# selected}}",
+        "setCategory": "Set category",
+        "clearSelection": "Clear selection",
+        "categorized": "{count, plural, one {# movement filed} other {# movements filed}}"
     },
     "import": {
         "open": "Import statement",
@@ -120,16 +136,21 @@
             "auto": "Recognize it",
             "caixabank": "CaixaBank (CSV)",
             "revolut": "Revolut (CSV)",
-            "csv": "Other CSV"
+            "csv": "Other CSV",
+            "ofx": "OFX / QFX",
+            "qif": "QIF",
+            "camt": "CAMT (ISO 20022 XML)"
         },
         "file": "File",
-        "hint": "Download the statement from your bank as CSV. Importing the same one again adds only what is new.",
+        "hint": "Download the statement from your bank as CSV, OFX, QIF or CAMT. Importing the same one again adds only what is new.",
         "tooBig": "The file is over 5 MB. Download a shorter period.",
         "done": "{added, plural, =0 {Nothing new to add} one {# movement added} other {# movements added}}",
         "summary": "{skipped} already there or skipped, {categorized} categorized, {linked} linked to a contact.",
-        "unknownFormat": "This file is not a statement Finance can read. Download it as CSV from CaixaBank or Revolut.",
+        "unknownFormat": "This file is not a statement Finance can read. Download it from your bank as OFX, QIF, CAMT or a CaixaBank or Revolut CSV.",
         "noLines": "The statement has no movements.",
-        "tooMany": "The statement has more than {max} movements. Download a shorter period."
+        "tooMany": "The statement has more than {max} movements. Download a shorter period.",
+        "paired": "{transfers} paired as transfers between your accounts, {refunds} refunds matched to their purchase, {created} new contacts.",
+        "review": "{count, plural, one {# possible transfer was left as it is: check it by hand.} other {# possible transfers were left as they are: check them by hand.}}"
     },
     "categories": {
         "title": "Categories",
@@ -196,5 +217,127 @@
         "costCenterPlaceholder": "New cost centre",
         "addCostCenter": "Add",
         "archive": "Archive"
+    },
+    "export": {
+        "open": "Export CSV",
+        "done": "{count, plural, one {# movement exported} other {# movements exported}}",
+        "truncated": "Only the newest {count} were exported. Narrow the filters to export the rest.",
+        "fileName": "movements",
+        "columns": {
+            "date": "Date",
+            "concept": "Concept",
+            "counterparty": "Counterparty",
+            "category": "Category",
+            "account": "Account",
+            "type": "Type",
+            "amount": "Amount",
+            "currency": "Currency",
+            "notes": "Notes"
+        }
+    },
+    "banking": {
+        "intro": "Connect a bank and its movements arrive here, filed and paired like an imported statement.",
+        "connect": "Connect a bank",
+        "connectTitle": "Connect through SimpleFIN Bridge",
+        "emptyTitle": "No bank connected",
+        "emptyBody": "A connection needs a SimpleFIN Bridge setup token: sign in at beta-bridge.simplefin.org, link your bank there, and create a token. Until then, import statements from Movements.",
+        "tokenHint": "Paste the setup token SimpleFIN Bridge gave you. It works once: Finance exchanges it for access, keeps that sealed, and never shows it again.",
+        "token": "Setup token",
+        "label": "Name",
+        "connected": "Bank connected",
+        "sync": "Sync now",
+        "reconnect": "Connect again",
+        "syncFailedTitle": "Could not sync",
+        "lastSync": "Synced {when}, {accounts, plural, one {# account} other {# accounts}}",
+        "neverSynced": "Not synced yet",
+        "removeTitle": "Remove this connection?",
+        "removeBody": "Its accounts and movements stay in your books; nothing new arrives from it.",
+        "status": {
+            "active": "Connected",
+            "error": "Last sync failed",
+            "reconnect": "Needs connecting again"
+        },
+        "providers": "Providers",
+        "available": "Available",
+        "notYet": "Not available yet",
+        "provider": {
+            "simplefin": {
+                "name": "SimpleFIN Bridge",
+                "needs": "Needs a setup token from your SimpleFIN Bridge account."
+            },
+            "enable_banking": {
+                "name": "Enable Banking (European banks)",
+                "needs": "Needs an Enable Banking application for this Polaris. Finance cannot connect it yet; import statements meanwhile."
+            },
+            "paypal": {
+                "name": "PayPal",
+                "needs": "Needs a PayPal REST application. Finance cannot connect it yet; download the PayPal activity as CSV meanwhile."
+            }
+        },
+        "badToken": "That is not a SimpleFIN setup token. Copy the whole token from SimpleFIN Bridge.",
+        "tokenUsed": "That token was already used. Create a new one in SimpleFIN Bridge and paste it here.",
+        "claimFailed": "SimpleFIN Bridge did not accept the token. Create a new one and try again.",
+        "reconnectNeeded": "The bank access expired or was revoked. Create a new token in SimpleFIN Bridge and connect again.",
+        "syncFailed": "The bank bridge did not answer. Try again in a few minutes.",
+        "tooLarge": "The bank sent more than Finance reads at once. Try again; if it keeps failing, import a statement instead.",
+        "unavailable": "This provider cannot be synced yet."
+    },
+    "cycles": {
+        "daily": "daily",
+        "weekly": "weekly",
+        "biweekly": "every two weeks",
+        "monthly": "monthly",
+        "bimonthly": "every two months",
+        "quarterly": "quarterly",
+        "semiannual": "every six months",
+        "yearly": "yearly"
+    },
+    "subscriptions": {
+        "monthly": "Subscriptions cost you a month",
+        "perMonth": "a month",
+        "new": "Add subscription",
+        "edit": "Edit subscription",
+        "emptyTitle": "No subscriptions yet",
+        "emptyBody": "Add one, or turn a recurring charge found below into one.",
+        "removeTitle": "Remove this subscription?",
+        "name": "Name",
+        "price": "Price per charge",
+        "cycle": "Charged",
+        "nextBilling": "Next charge",
+        "endDate": "Ends on",
+        "paidFrom": "Paid from",
+        "next": "next {date}",
+        "saved": "{amount} saved so far",
+        "arrangement": "Arrangement",
+        "arrangementTitle": "Arrangement for {name}",
+        "arrangementHint": "From the day you choose, the subscription is charged this way. What it cost before stays as it was.",
+        "stateLabel": "How it is paid",
+        "from": "From",
+        "now": "now",
+        "actualPrice": "Price you pay",
+        "sharedPercent": "Share the other person pays (%)",
+        "percentRange": "A whole number from 1 to 100",
+        "state": {
+            "normal": "Full price",
+            "free_trial": "Free trial",
+            "reduced_price": "Reduced price",
+            "shared": "Shared",
+            "paused": "Paused",
+            "cancelled": "Cancelled"
+        }
+    },
+    "recurring": {
+        "title": "Recurring movements found",
+        "findAgain": "Look again",
+        "emptyTitle": "Nothing recurring found yet",
+        "emptyBody": "After three charges or payments at a steady interval, they show up here.",
+        "confirmed": "Confirmed",
+        "confidence": "{percent}% sure",
+        "seen": "{count, plural, one {seen # time} other {seen # times}}",
+        "days": "usually between the {from} and the {to}",
+        "subscribe": "Make it a subscription",
+        "confirm": "Confirm",
+        "dismiss": "Not recurring",
+        "onlyExpenses": "Only a charge can become a subscription."
     }
 }

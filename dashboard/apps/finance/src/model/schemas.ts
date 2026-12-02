@@ -6,7 +6,9 @@
  */
 
 import { z } from "zod";
+import { CYCLES } from "./cycle";
 import { MAX_CENTS } from "./money";
+import { SUBSCRIPTION_STATES } from "./subscriptions";
 
 const uuid = z.string().uuid();
 const text = (max: number) => z.string().trim().max(max);
@@ -118,9 +120,15 @@ export const ruleInput = z.object({
     categoryId: uuid
 });
 
+export const bulkCategorizeInput = z.object({ ids: z.array(uuid).min(1).max(500), categoryId: uuid.nullable() });
+
+/** What an export takes: the list's own filters, without paging. */
+export const exportInput = movementListInput.omit({ cursor: true, limit: true });
+export type ExportInput = z.infer<typeof exportInput>;
+
 export const recategorizeInput = z.object({ movementId: uuid, categoryId: uuid.nullable(), remember: z.boolean().default(false) });
 
-export const IMPORT_FORMATS = ["auto", "caixabank", "revolut", "csv"] as const;
+export const IMPORT_FORMATS = ["auto", "caixabank", "revolut", "ofx", "qif", "camt", "csv"] as const;
 
 export const importInput = z.object({
     accountId: uuid,
@@ -130,3 +138,41 @@ export const importInput = z.object({
     content: z.string().min(1).max(5_000_000)
 });
 export type ImportInput = z.infer<typeof importInput>;
+
+export const connectBankInput = z.object({
+    /** A SimpleFIN setup token, as the bridge shows it. */
+    token: z.string().trim().min(16).max(4000),
+    label: text(80).default("")
+});
+
+export const subscriptionInput = z.object({
+    id: uuid.optional(),
+    name: z.string().trim().min(1).max(120),
+    priceCents: z.number().int().min(0).max(MAX_CENTS),
+    currency,
+    cycle: z.enum(CYCLES),
+    nextBilling: isoDay,
+    startDate: isoDay.nullable().default(null),
+    endDate: isoDay.nullable().default(null),
+    accountId: uuid.nullable().default(null),
+    categoryId: uuid.nullable().default(null),
+    contactId: uuid.nullable().default(null),
+    note: text(2000).default("")
+});
+export type SubscriptionInput = z.infer<typeof subscriptionInput>;
+
+/** A change of arrangement from a day on: the open one ends there and this one opens. */
+export const arrangementInput = z
+    .object({
+        subscriptionId: uuid,
+        fromDate: isoDay,
+        state: z.enum(SUBSCRIPTION_STATES),
+        actualPriceCents: z.number().int().min(0).max(MAX_CENTS).nullable().default(null),
+        sharedPercent: z.number().int().min(1).max(100).nullable().default(null),
+        sharedContactId: uuid.nullable().default(null)
+    })
+    .refine((value) => value.state !== "reduced_price" || value.actualPriceCents !== null, { path: ["actualPriceCents"] })
+    .refine((value) => value.state !== "shared" || value.sharedPercent !== null, { path: ["sharedPercent"] });
+export type ArrangementInput = z.infer<typeof arrangementInput>;
+
+export const recurringDecisionInput = z.object({ id: uuid, decision: z.enum(["confirm", "dismiss", "subscribe"]) });

@@ -4,7 +4,7 @@
  * the page serves, and a test holds the two together. Client-safe.
  */
 
-export type FinanceScreenId = "" | "transactions" | "accounts" | "contacts" | "categories" | "settings";
+export type FinanceScreenId = "subscriptions" | "banking" | "" | "transactions" | "accounts" | "contacts" | "categories" | "settings";
 
 export interface FinanceScreenRoute {
     /** The path segment under `/finance`; empty for the overview. */
@@ -21,7 +21,9 @@ export const FINANCE_SCREENS: readonly FinanceScreenRoute[] = [
     { path: "accounts", key: "tabs.accounts", hint: "hint.accounts", manager: false },
     { path: "contacts", key: "tabs.contacts", hint: "hint.contacts", manager: false },
     { path: "categories", key: "tabs.categories", hint: "hint.categories", manager: true },
-    { path: "settings", key: "tabs.settings", hint: "hint.settings", manager: true }
+    { path: "settings", key: "tabs.settings", hint: "hint.settings", manager: true },
+    { path: "banking", key: "tabs.banking", hint: "hint.banking", manager: true },
+    { path: "subscriptions", key: "tabs.subscriptions", hint: "hint.subscriptions", manager: false },
 ];
 
 /** The screen at `path` (the segments after `/finance`), or null when there is none. */

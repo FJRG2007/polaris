@@ -237,11 +237,18 @@ export const serverHost = {
     appData: {
         openAppDatabase: later(load.appBundleMigrations, "openAppDatabase")
     },
-    // Host API 1.7: the shelf the reader works from (theirs or an
+    // Host API 1.8: the shelf the reader works from (theirs or an
     // organization's) and what their role there holds, for any app that keeps both.
     workspaceScope: {
         currentShelf: later(load.workspaceHost, "currentShelf"),
         orgAccess: later(load.workspaceHost, "orgAccess")
+    },
+    // Host API 1.8: a credential an app keeps in its own tables, sealed with the
+    // master key so a database dump holds nothing usable. The same sealing Cloud
+    // servers uses; `open` answers null when the key it was sealed under is gone.
+    appSecrets: {
+        seal: later(load.cloudServersHost, "sealCloudSecret"),
+        open: later(load.cloudServersHost, "openCloudSecret")
     },
     apiSession: {
         apiUser: later(load.apiSession, "apiUser")

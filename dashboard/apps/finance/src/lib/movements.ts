@@ -14,7 +14,7 @@ import { FinanceRefusal } from "./errors";
 import { SIGNED_CENTS } from "./accounts";
 import { cents, day, financeDb } from "./db";
 import type { FinanceActor } from "./access";
-import type { MovementInput, MovementListInput } from "../model/schemas";
+import type { ExportInput, MovementInput, MovementListInput } from "../model/schemas";
 import type { MovementPage, MovementView, OverviewView } from "../model/views";
 
 interface MovementRow {
@@ -37,11 +37,15 @@ interface MovementRow {
     contact_name: string | null;
     cost_center_id: string | null;
     source: MovementView["source"];
+    transfer_group: string | null;
+    refunded: boolean;
+    refund_of: string | null;
 }
 
 const SELECT = `SELECT m.id::text AS id, m.date, m.type, m.transfer_direction, m.amount_cents, m.currency, m.concept, m.notes, m.method, m.counterparty,
        m.account_id::text AS account_id, a.name AS account_name, m.category_id::text AS category_id, c.name AS category_name, m.category_source,
-       m.contact_id::text AS contact_id, k.name AS contact_name, m.cost_center_id::text AS cost_center_id, m.source
+       m.contact_id::text AS contact_id, k.name AS contact_name, m.cost_center_id::text AS cost_center_id, m.source,
+       m.transfer_group::text AS transfer_group, m.refunded, m.refund_of::text AS refund_of
   FROM movement m
   LEFT JOIN account a ON a.id = m.account_id
   LEFT JOIN category c ON c.id = m.category_id
@@ -67,9 +71,15 @@ export function movementView(row: MovementRow): MovementView {
         contactId: row.contact_id,
         contactName: row.contact_name ?? "",
         costCenterId: row.cost_center_id,
-        source: row.source
+        source: row.source,
+        transferGroup: row.transfer_group,
+        refunded: row.refunded,
+        refundOf: row.refund_of
     };
 }
+
+/** The most rows one export reads. */
+export const EXPORT_LIMIT = 20_000;
 
 export async function listMovements(actor: FinanceActor, input: MovementListInput): Promise<MovementPage> {
     const db = await financeDb();
@@ -127,8 +137,11 @@ async function requireOwnIds(actor: FinanceActor, input: Pick<MovementInput, "ac
 export async function saveMovement(actor: FinanceActor, input: MovementInput): Promise<MovementView> {
     await requireOwnIds(actor, input);
     const db = await financeDb();
-    // A transfer typed by hand leaves the account it is booked on.
+    // A transfer typed by hand leaves the account it is booked on; an edited one keeps the side it was on.
     const direction = input.type === "transfer" ? "out" : null;
+    const [before] = input.id
+        ? await db.query<{ transfer_group: string | null }>("SELECT transfer_group::text AS transfer_group FROM movement WHERE id = $1::uuid AND shelf_key = $2", input.id, actor.shelf.key)
+        : [];
     const values = [
         actor.shelf.key,
         input.accountId,
@@ -147,7 +160,9 @@ export async function saveMovement(actor: FinanceActor, input: MovementInput): P
     ] as const;
     const [row] = input.id
         ? await db.query<{ id: string }>(
-              `UPDATE movement SET account_id = $2::uuid, cost_center_id = $3::uuid, type = $4, transfer_direction = $5, amount_cents = $6, currency = $7,
+              `UPDATE movement SET account_id = $2::uuid, cost_center_id = $3::uuid, type = $4,
+                      transfer_direction = CASE WHEN $4 = 'transfer' THEN COALESCE(transfer_direction, $5) ELSE NULL END,
+                      transfer_group = CASE WHEN $4 = 'transfer' THEN transfer_group ELSE NULL END, amount_cents = $6, currency = $7,
                       date = $8::date, concept = $9, notes = $10, method = $11, category_id = $12::uuid, category_source = $13, contact_id = $14::uuid, updated_at = now()
                 WHERE id = $15::uuid AND shelf_key = $1 RETURNING id::text AS id`,
               ...values,
@@ -160,6 +175,7 @@ export async function saveMovement(actor: FinanceActor, input: MovementInput): P
               actor.user.id
           );
     if (!row) throw new FinanceRefusal("errors.notFound");
+    if (before?.transfer_group && input.type !== "transfer") await releaseTransfer(actor, before.transfer_group);
     const [saved] = await db.query<MovementRow>(`${SELECT} WHERE m.id = $1::uuid AND m.shelf_key = $2`, row.id, actor.shelf.key);
     const view = movementView(saved!);
     if (!input.id) {
@@ -177,10 +193,61 @@ export async function saveMovement(actor: FinanceActor, input: MovementInput): P
     return view;
 }
 
+/**
+ * The other leg of a transfer that stopped being one goes back to what its
+ * bank said it was: money in or money out.
+ */
+async function releaseTransfer(actor: FinanceActor, group: string): Promise<void> {
+    const db = await financeDb();
+    await db.execute(
+        `UPDATE movement SET type = CASE transfer_direction WHEN 'in' THEN 'income' ELSE 'expense' END, transfer_direction = NULL, transfer_group = NULL, updated_at = now()
+          WHERE shelf_key = $1 AND transfer_group = $2::uuid AND source <> 'manual'`,
+        actor.shelf.key,
+        group
+    );
+    await db.execute("UPDATE movement SET transfer_group = NULL, updated_at = now() WHERE shelf_key = $1 AND transfer_group = $2::uuid", actor.shelf.key, group);
+}
+
 export async function removeMovement(actor: FinanceActor, id: string): Promise<void> {
     const db = await financeDb();
-    const count = cents(await db.execute("DELETE FROM movement WHERE id = $1::uuid AND shelf_key = $2", id, actor.shelf.key));
-    if (count === 0) throw new FinanceRefusal("errors.notFound");
+    // A refund whose purchase is gone is plain income again.
+    await db.execute("UPDATE movement SET refunded = false, updated_at = now() WHERE refund_of = $1::uuid AND shelf_key = $2", id, actor.shelf.key);
+    const [gone] = await db.query<{ transfer_group: string | null; refund_of: string | null }>(
+        "DELETE FROM movement WHERE id = $1::uuid AND shelf_key = $2 RETURNING transfer_group::text AS transfer_group, refund_of::text AS refund_of",
+        id,
+        actor.shelf.key
+    );
+    if (!gone) throw new FinanceRefusal("errors.notFound");
+    if (gone.transfer_group) await releaseTransfer(actor, gone.transfer_group);
+    // A purchase whose refund is gone counts as spending again.
+    if (gone.refund_of) await db.execute("UPDATE movement SET refunded = false, updated_at = now() WHERE id = $1::uuid AND shelf_key = $2", gone.refund_of, actor.shelf.key);
+}
+
+/** Files many movements under one category by hand at once; only the shelf's own are touched. */
+export async function setCategoryMany(actor: FinanceActor, ids: readonly string[], categoryId: string | null): Promise<number> {
+    await requireOwnIds(actor, { accountId: null, categoryId, contactId: null, costCenterId: null });
+    const db = await financeDb();
+    return cents(
+        await db.execute(
+            "UPDATE movement SET category_id = $3::uuid, category_source = 'manual', updated_at = now() WHERE shelf_key = $1 AND id = ANY($2::uuid[])",
+            actor.shelf.key,
+            [...new Set(ids)],
+            categoryId
+        )
+    );
+}
+
+/** Every movement the filters keep, newest first, up to `EXPORT_LIMIT`. */
+export async function exportMovements(actor: FinanceActor, input: ExportInput): Promise<{ rows: MovementView[]; truncated: boolean }> {
+    const page = await listMovements(actor, { ...input, cursor: null, limit: 1000 });
+    const rows = [...page.rows];
+    let next = page.next;
+    while (next && rows.length < EXPORT_LIMIT) {
+        const more = await listMovements(actor, { ...input, cursor: next, limit: 1000 });
+        rows.push(...more.rows);
+        next = more.next;
+    }
+    return { rows: rows.slice(0, EXPORT_LIMIT), truncated: next !== null || rows.length > EXPORT_LIMIT };
 }
 
 /** Files one movement under a category by hand; a rule never moves it again. */
@@ -220,14 +287,14 @@ export async function readOverview(actor: FinanceActor, now = new Date()): Promi
         ),
         db.query<{ currency: string; income: unknown; expense: unknown }>(
             `SELECT currency, SUM(amount_cents) FILTER (WHERE type = 'income') AS income, SUM(amount_cents) FILTER (WHERE type = 'expense') AS expense
-               FROM movement WHERE shelf_key = $1 AND date BETWEEN $2::date AND $3::date GROUP BY currency ORDER BY currency`,
+               FROM movement WHERE shelf_key = $1 AND refunded = false AND date BETWEEN $2::date AND $3::date GROUP BY currency ORDER BY currency`,
             actor.shelf.key,
             from,
             to
         ),
         db.query<{ name: string | null; currency: string; cents: unknown }>(
             `SELECT c.name, m.currency, SUM(m.amount_cents) AS cents FROM movement m LEFT JOIN category c ON c.id = m.category_id
-              WHERE m.shelf_key = $1 AND m.type = 'expense' AND m.date BETWEEN $2::date AND $3::date
+              WHERE m.shelf_key = $1 AND m.type = 'expense' AND m.refunded = false AND m.date BETWEEN $2::date AND $3::date
               GROUP BY c.name, m.currency ORDER BY SUM(m.amount_cents) DESC LIMIT 5`,
             actor.shelf.key,
             from,

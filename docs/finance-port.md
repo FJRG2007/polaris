@@ -1,14 +1,14 @@
 # Finance: port ledger
 
 Finance (`dashboard/apps/finance`, app id `finance`, es-ES "Finanzas") is the
-port of the owner's private the source app repo (the source repository) into an installable
-Polaris app. This file is the coverage ledger: every the source app feature, where it
-lives in Polaris, and its status. Keep it current with each commit so another
+port of the owner's private finance app (called "the source app" here) into an
+installable Polaris app. This file is the coverage ledger: every feature of the
+source app, where it lives in Polaris, and its status. Keep it current with each commit so another
 agent can resume from it. Status: `done`, `partial (<what is missing>)`,
 `pending (phase x)`, `mapped (<to what Polaris already has>)`, `dropped (<why>)`.
 
-Inventory source: `gh api repos/the source repository/git/trees/HEAD?recursive=1`
-(950 blobs; 114 API route files under `src/app/api`, 46 under `src/app/dash`,
+Inventory source: the source repository's tree (`gh api .../git/trees/HEAD?recursive=1`;
+950 blobs; 114 API route files under `src/app/api`, 46 under `src/app/dash`,
 ~170 under `src/lib`, ~200 components; 1583-line `prisma/schema.prisma` with
 41 models).
 
@@ -23,7 +23,7 @@ Inventory source: `gh api repos/the source repository/git/trees/HEAD?recursive=1
   in different currencies are never summed together.
 - **Workspaces** map onto Polaris's workspace scope (personal or an
   organization), read through a new generic host service
-  `host.workspaceScope.{currentShelf, orgAccess}` (host API 1.7). the source app's own
+  `host.workspaceScope.{currentShelf, orgAccess}` (host API 1.8). The source app's own
   workspaces, members, invitations and admin invitations are dropped: Polaris
   organizations, members and invitations already do that.
 - **Modes.** A personal shelf is `personal` by default and may switch to
@@ -41,9 +41,24 @@ Inventory source: `gh api repos/the source repository/git/trees/HEAD?recursive=1
   through the manifest's MCP tools; no DYMO key, Polar's own model resolution.
 - **MCP tools** read the caller's personal books: an MCP call carries no
   workspace choice. An organization's books are read from the screens.
-- **Bank connections** (Enable Banking, SimpleFIN, PayPal) need provider
-  credentials; they must ship switched off with a screen that names what is
-  missing and offers the fix inside Polaris (phase b2, pending).
+- **Bank connections** never read `.env`. A SimpleFIN Bridge setup token is
+  pasted on the Bank connections screen, claimed once through the host's
+  guarded fetch, and the access address is sealed with the master key through
+  a new generic host service `host.appSecrets.{seal, open}` (host API 1.8) and
+  kept in Finance's own `bank_connection` table. With no connection the screen
+  says what one needs and offers Connect. Enable Banking and PayPal need an
+  operator application the source app had; Finance lists them as "not
+  available yet" instead of taking a credential it cannot use.
+- **Host API 1.8** is Finance's slot (`workspaceScope`, `appSecrets`); 1.7 is
+  the document reader's (#1284). When main gets 1.7, keep its `documents`
+  service and stay on 1.8.
+- **Pairing after import**: transfers between the shelf's own accounts and
+  full refunds are linked conservatively (`model/pairing.ts`): an unhinted or
+  tied transfer match is counted "to review" and left alone; only an exact
+  full refund of the same merchant on the same account within 180 days links.
+- **Recurring detection** groups movements by concept identity key, type and
+  currency (three or more at a steady cycle and amount); the source app's
+  detector was re-derived on its own primitives (`concept.ts`, `cycle.ts`).
 - **Invoices and receipts** read documents through the core document reader
   being built on `feat/document-reader`; Finance keeps a thin adapter and never
   its own OCR (phase c).
@@ -61,24 +76,27 @@ Inventory source: `gh api repos/the source repository/git/trees/HEAD?recursive=1
 | Cost centres (business) | `cost_center` table, Settings screen | done (a) |
 | Bank accounts CRUD, balances, adjust (`BankAccount`, `api/bank-accounts/*`, `lib/actions/bank.ts`, `lib/balance/adjust.ts`, `account-type.ts`) | `account` table, `src/lib/accounts.ts`, Accounts screen | partial (balance adjust movement, running balance view pending) |
 | Running balance, balance snapshots, cash pool, reserve (`lib/balance/running-balance.ts`, `cash.ts`, `reserve.ts`, `BalanceSnapshot`) | - | pending (e) |
-| Bank connections + sync + cron (`LinkedAccount`, `lib/banking/*`, `api/banking/*`, `api/cron/banking-sync`, `docs/banking.md`) | - | pending (b2: switched off without credentials, screen with the fix) |
+| Bank connections + sync + cron (`LinkedAccount`, `lib/banking/*`, `api/banking/*`, `api/cron/banking-sync`, `docs/banking.md`) | `bank_connection`/`bank_link`, `src/lib/banking.ts`, `src/model/banking.ts`, Bank connections screen | partial (b2: SimpleFIN connect, sealed credential, Sync now, auto-created accounts done; Enable Banking and PayPal listed as not available; scheduled background sync pending - needs a host scheduler hook) |
 | Categories (`Category`, `lib/categories/*`) | `category` table, `src/lib/categories.ts`, Categories screen | partial (built-in catalog, auto-categorization tables of `categorization.ts`/`categories/auto.ts` pending) |
 | Category rules (`CategoryRule`, `lib/category-rules.ts`) | `category_rule`, `src/model/rules.ts`, Categories screen | done (b) |
-| Transactions list/create/delete (`Transaction`, `api/transactions/*`, `lib/actions/transactions.ts`) | `movement` table, `src/lib/movements.ts`, Movements screen | partial (edit dialog, bulk categorize/flag, reorder, detail page, refunds, split, notes pending) |
+| Transactions list/create/edit/delete (`Transaction`, `api/transactions/*`, `lib/actions/transactions.ts`) | `movement` table, `src/lib/movements.ts`, Movements screen | partial (edit dialog with notes, bulk categorize done; split, detail page, flagging pending) |
 | Transaction import: CaixaBank, Revolut (`lib/import/caixabank.ts`, `revolut.ts`, `dedupe.ts`, `api/transactions/import`) | `src/model/statements.ts`, `src/lib/import.ts`, Import dialog | done (b) |
-| Import: OFX, QIF, CAMT, generic XML, statement reconciliation (`lib/import/ofx.ts`, `qif.ts`, `camt.ts`, `xml.ts`, `statement.ts`, reconcile*) | - | pending (b) |
-| Transfers detect/create/direction (`lib/transfers/*`) | `movement.transfer_direction`/`transfer_group` columns | partial (columns only; pairing detection pending) |
-| Refunds (`lib/transactions/refund*.ts`) | - | pending (b) |
+| Import: OFX, QIF, CAMT, generic XML (`lib/import/ofx.ts`, `qif.ts`, `camt.ts`, `xml.ts`) | `src/model/statement-formats.ts`, Import dialog | done (b) |
+| Statement balance reconciliation (`lib/import/statement.ts`, reconcile*) | - | pending (e, with running balance) |
+| Transfers detect/create/direction (`lib/transfers/*`) | `src/model/pairing.ts`, `src/lib/reconcile.ts`, run after every import/sync | done (b; a manual "pair these two" action pending) |
+| Refunds (`lib/transactions/refund*.ts`) | `movement.refunded`/`refund_of`, `src/model/pairing.ts`, badges in the list, left out of month totals | done (b; merchant canonical tables of `simplify.ts` pending) |
 | Transaction simplify / merchant tables (`lib/transactions/simplify.ts`, `hooks/use-transaction-icon.tsx`) | - | pending (b) |
 | Contacts CRUD, aliases, merge (`Contact`, `lib/contacts/merge.ts`, `api/contacts/*`) | `contact` table, `src/lib/contacts.ts`, Contacts screen | done (b) |
-| Contact extraction and matching (`lib/contacts/extract.ts`, `detect.ts`) | `src/model/contact-extract.ts`, linked on import | partial (auto-creating contacts from detected names pending) |
+| Contact extraction and matching (`lib/contacts/extract.ts`, `detect.ts`) | `src/model/contact-extract.ts`, linked on import; a full name nobody has becomes an auto-created contact | done (b) |
 | Contact payment methods (`ContactPaymentMethod`, `lib/contacts/payment-methods.ts`, `payment-method-links.ts`) | `contact_payment_method` table | partial (table only; screens and linking pending) |
 | Matching primitives, GENERIC_TOKENS (`lib/matching/score.ts`, `subscriptions/matching.ts`) | `src/model/matching.ts` | done (b) |
 | Concept identity (`lib/recurring/concept.ts`) | `src/model/concept.ts` | done (b) |
 | Invoices, folders, batches, settle, steps, upload, matching, parse, storage (`Invoice*`, `lib/invoices/*`, `api/invoices*`, `api/invoice-*`) | - | pending (c) |
-| Receipts scan (`lib/receipts/*`, `api/receipts/scan`, `docs/receipts.md`) | core document reader (`feat/document-reader`) | pending (c) |
-| Subscriptions, arrangements, periods, effective cost, reconcile, savings (`Subscription*`, `lib/subscriptions/*`, `api/subscriptions/*`) | - | pending (d) |
-| Recurring patterns, occurrences, fulfil, business days (`RecurringPattern`, `RecurringOccurrenceException`, `lib/recurring/*`, `lib/actions/recurring-patterns.ts`) | - | pending (d) |
+| Receipts scan (`lib/receipts/*`, `api/receipts/scan`, `docs/receipts.md`) | core document reader (#1284, `feat/document-reader`); Finance's adapter `src/model/documents.ts` | partial (c: adapter from the reader's `ReceiptRead` to cents done and tested; wiring to `host.documents.readReceipt` waits for #1284 to merge) |
+| Subscriptions, arrangements, effective cost, savings (`Subscription*`, `lib/subscriptions/cycle.ts`, `effective.ts`, `savings.ts`) | `subscription`/`subscription_arrangement`, `src/model/subscriptions.ts`, `src/model/cycle.ts`, `src/lib/subscriptions.ts`, Subscriptions screen | done (d) |
+| Subscription periods override, charge matching/reconcile (`SubscriptionPeriod`, `lib/subscriptions/matching.ts`, `reconcile.ts`) | - | pending (d: linking each charge to its period) |
+| Recurring patterns: detect, confirm, dismiss, promote to subscription, day window (`RecurringPattern`, `lib/recurring/concept.ts`, `day-window.ts`, `lib/actions/recurring-patterns.ts`) | `recurring_pattern`, `src/model/recurring.ts`, Subscriptions screen | done (d) |
+| Recurring occurrence exceptions, fulfil, business days, pass-through, duplicates (`RecurringOccurrenceException`, `lib/recurring/fulfill.ts`, `business-days.ts`, `pass-through.ts`, `duplicates.ts`) | - | pending (d) |
 | Pending payments + steps + settlement (`PendingPayment*`, `lib/pending-payments/*`) | - | pending (d) |
 | Payment groups, projection (`PaymentGroup`, `lib/payment-groups/*`) | - | pending (d) |
 | Budgets, group budgets (`Budget`, `lib/budgets`, `lib/groups/budget*.ts`) | - | pending (e) |
@@ -89,7 +107,7 @@ Inventory source: `gh api repos/the source repository/git/trees/HEAD?recursive=1
 | Calendar, forecast, scheduled flows (`api/calendar/*`, `lib/forecast.ts`, `lib/balance/scheduled-flows.ts`) | - | pending (e) |
 | Analytics, insights, financial health, net worth, safe to spend (`api/analytics`, `api/insights`, `lib/financial-health/*`, `lib/reports/net-worth.ts`, `lib/balance/safe-to-spend.ts`, `estimate.ts`) | Overview screen (balances, month in/out, top categories) | partial (health score, net worth, insights, safe-to-spend pending) |
 | Simulation, calculators (`lib/simulation`, `lib/calculators/*`) | - | pending (e) |
-| Export (`lib/export/transactions.ts`, `lib/actions/export.ts`) | - | pending (b) |
+| Export (`lib/export/transactions.ts`, `lib/actions/export.ts`) | `src/model/export.ts`, Export CSV on Movements (the list's filters, up to 20,000 rows, formula-safe) | partial (CSV done; printable PDF pending) |
 | Search (`api/search`, command palette) | MCP `finance_transactions` | partial (Polaris search provider pending) |
 | Notes linked to movements (`Note`, `lib/actions/notes.ts`) | Polaris Notes | mapped (link pending) |
 | Change history (`ChangeHistory`) | - | pending (e) |

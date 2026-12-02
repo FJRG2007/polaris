@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Importing a bank statement: pick the account and the file (CaixaBank or
- * Revolut CSV, recognised from its columns), and see what was added. Running
+ * Importing a bank statement: pick the account and the file (OFX, QIF, CAMT,
+ * or a CaixaBank or Revolut CSV, recognised from its contents), and see what
+ * was added and what was paired. Running
  * the same statement twice adds nothing the second time.
  */
 
@@ -33,7 +34,12 @@ export function ImportDialog(props: { accounts: readonly AccountView[]; onClose:
                 if (!file) return;
                 const content = await file.text();
                 const { result } = await unwrap(() => importStatementAction({ accountId, format, fileName: file.name, content }), t("errors.saveFailed"));
-                toast.show({ title: t("import.done", { added: result.added }), body: t("import.summary", { skipped: result.skipped, categorized: result.categorized, linked: result.linkedContacts }) });
+                const body = [
+                    t("import.summary", { skipped: result.skipped, categorized: result.categorized, linked: result.linkedContacts }),
+                    result.transfers || result.refunds || result.createdContacts ? t("import.paired", { transfers: result.transfers, refunds: result.refunds, created: result.createdContacts }) : "",
+                    result.transfersToReview ? t("import.review", { count: result.transfersToReview }) : ""
+                ];
+                toast.show({ title: t("import.done", { added: result.added }), body: body.filter(Boolean).join(" ") });
                 props.onDone();
             }}
         >
@@ -44,7 +50,7 @@ export function ImportDialog(props: { accounts: readonly AccountView[]; onClose:
                 <Select value={format} onValueChange={(value) => setFormat(value as typeof format)} options={IMPORT_FORMATS.map((value) => ({ value, label: t(`import.formats.${value}`) }))} />
             </Field>
             <Field label={t("import.file")} required error={tooBig ? t("import.tooBig") : null}>
-                <input type="file" accept=".csv,.txt,text/csv" className="min-w-0 text-sm" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+                <input type="file" accept=".csv,.txt,.ofx,.qfx,.qif,.xml,.camt,.053,.052,text/csv,application/xml,text/xml" className="min-w-0 text-sm" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
             </Field>
             <p className="text-sm text-muted-foreground">{t("import.hint")}</p>
         </FormDialog>

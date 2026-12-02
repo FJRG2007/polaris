@@ -14,7 +14,12 @@ import * as accounts from "../lib/accounts";
 import * as contacts from "../lib/contacts";
 import type * as views from "../model/views";
 import * as movements from "../lib/movements";
+import * as banking from "../lib/banking";
+import * as subscriptions from "../lib/subscriptions";
+import { financeT } from "../lib/i18n";
+import type { FinanceKey } from "../../messages";
 import { importStatement } from "../lib/import";
+import { EXPORT_COLUMNS, buildCsv, type ExportColumn } from "../model/export";
 import * as categories from "../lib/categories";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 
@@ -157,4 +162,83 @@ export async function importStatementAction(raw: unknown): Promise<Outcome<{ res
     const input = schema.importInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("finance.manage", async (actor) => ({ result: await importStatement(actor, input.data) }));
+}
+
+export async function categorizeManyAction(raw: unknown): Promise<Outcome<{ updated: number }>> {
+    const input = schema.bulkCategorizeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => ({ updated: await movements.setCategoryMany(actor, input.data.ids, input.data.categoryId) }));
+}
+
+/** The movements the list's filters keep, as one CSV file in the reader's language. */
+export async function exportMovementsAction(raw: unknown): Promise<Outcome<{ csv: string; rows: number; truncated: boolean }>> {
+    const input = schema.exportInput.safeParse(raw ?? {});
+    if (!input.success) return invalid();
+    return outcome("finance.view", async (actor) => {
+        const [{ rows, truncated }, t] = await Promise.all([movements.exportMovements(actor, input.data), financeT()]);
+        const labels = Object.fromEntries(EXPORT_COLUMNS.map((column) => [column, t(`export.columns.${column}`)])) as Record<ExportColumn, string>;
+        return { csv: buildCsv(rows, labels, (type) => t(`movements.type.${type}`)), rows: rows.length, truncated };
+    });
+}
+
+export async function listConnectionsAction(): Promise<Outcome<{ connections: views.BankConnectionView[] }>> {
+    return outcome("finance.manage", async (actor) => {
+        const [connections, t] = await Promise.all([banking.listConnections(actor), financeT()]);
+        return { connections: connections.map((one) => ({ ...one, lastError: one.lastError ? t(one.lastError as FinanceKey) : "" })) };
+    });
+}
+
+export async function connectBankAction(raw: unknown): Promise<Outcome<{ id: string; added: number }>> {
+    const input = schema.connectBankInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => {
+        const id = await banking.connectSimpleFin(actor, input.data.token, input.data.label);
+        // The first sync runs now; a failure there leaves the connection to retry from its row.
+        const synced = await banking.syncConnection(actor, id).catch(() => ({ added: 0 }));
+        return { id, added: synced.added };
+    });
+}
+
+export async function syncBankAction(raw: unknown): Promise<Outcome<{ added: number; accounts: number }>> {
+    const input = schema.removeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => banking.syncConnection(actor, input.data.id));
+}
+
+export async function removeBankAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.removeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await banking.removeConnection(actor, input.data.id), {}));
+}
+
+export async function readSubscriptionsAction(): Promise<Outcome<{ page: views.SubscriptionsPageView }>> {
+    return outcome("finance.view", async (actor) => ({ page: await subscriptions.readSubscriptionsPage(actor) }));
+}
+
+export async function saveSubscriptionAction(raw: unknown): Promise<Outcome<{ id: string }>> {
+    const input = schema.subscriptionInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => ({ id: await subscriptions.saveSubscription(actor, input.data) }));
+}
+
+export async function removeSubscriptionAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.removeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await subscriptions.removeSubscription(actor, input.data.id), {}));
+}
+
+export async function changeArrangementAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.arrangementInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await subscriptions.changeArrangement(actor, input.data), {}));
+}
+
+export async function decideRecurringAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.recurringDecisionInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await subscriptions.decideRecurring(actor, input.data.id, input.data.decision), {}));
+}
+
+export async function findRecurringAction(): Promise<Outcome<{ page: views.SubscriptionsPageView }>> {
+    return outcome("finance.manage", async (actor) => (await subscriptions.refreshRecurring(actor), { page: await subscriptions.readSubscriptionsPage(actor) }));
 }

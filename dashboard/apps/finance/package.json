@@ -309,6 +309,56 @@
                 },
                 {
                     "label": {
+                        "en-US": "Bank connections",
+                        "es-ES": "Conexiones bancarias"
+                    },
+                    "path": "/finance/banking",
+                    "icon": "Link2",
+                    "group": "Setup",
+                    "keywords": [
+                        {
+                            "en-US": "bank sync"
+                        },
+                        {
+                            "en-US": "simplefin"
+                        },
+                        {
+                            "en-US": "open banking"
+                        },
+                        {
+                            "en-US": "connect bank"
+                        }
+                    ],
+                    "permission": "finance.manage"
+                },
+                {
+                    "label": {
+                        "en-US": "Subscriptions",
+                        "es-ES": "Suscripciones"
+                    },
+                    "path": "/finance/subscriptions",
+                    "icon": "CalendarClock",
+                    "group": "Plan",
+                    "keywords": [
+                        {
+                            "en-US": "recurring"
+                        },
+                        {
+                            "en-US": "netflix"
+                        },
+                        {
+                            "en-US": "shared"
+                        },
+                        {
+                            "en-US": "free trial"
+                        },
+                        {
+                            "en-US": "bills"
+                        }
+                    ]
+                },
+                {
+                    "label": {
                         "en-US": "Settings",
                         "es-ES": "Ajustes"
                     },

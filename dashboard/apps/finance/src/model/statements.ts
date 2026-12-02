@@ -7,14 +7,16 @@
  */
 
 import { parseCents } from "./money";
+import { isCamt, isOfx, isQif, parseCamt, parseOfx, parseQif } from "./statement-formats";
 
-export type StatementFormat = "caixabank" | "revolut";
+export type StatementFormat = "caixabank" | "revolut" | "ofx" | "qif" | "camt";
 
 export interface StatementLine {
     readonly type: "income" | "expense" | "transfer";
     readonly transferDirection: "in" | "out" | null;
     /** Always positive; the type says which way it went. */
     readonly amountCents: number;
+    /** ISO 4217; empty when the format states none and the account's own applies. */
     readonly currency: string;
     /** "YYYY-MM-DD". */
     readonly date: string;
@@ -22,6 +24,8 @@ export interface StatementLine {
     readonly method: "" | "card" | "bank_transfer" | "bizum" | "paypal" | "cash" | "other";
     /** The running balance the bank printed after this line, when it did. */
     readonly balanceCents: number | null;
+    /** The bank's own id for the line (OFX FITID, CAMT reference), or empty. */
+    readonly reference: string;
 }
 
 export interface ParsedStatement {
@@ -90,6 +94,9 @@ export function isRevolutCsv(text: string): boolean {
 export function detectFormat(text: string): StatementFormat | null {
     if (isCaixaBankCsv(text)) return "caixabank";
     if (isRevolutCsv(text)) return "revolut";
+    if (isCamt(text)) return "camt";
+    if (isOfx(text)) return "ofx";
+    if (isQif(text)) return "qif";
     return null;
 }
 
@@ -130,7 +137,8 @@ export function parseCaixaBank(text: string): ParsedStatement {
             date,
             concept: concept || "Movimiento",
             method: methodFromConcept(concept),
-            balanceCents: balance
+            balanceCents: balance,
+            reference: ""
         });
     }
     return { format: "caixabank", lines, failed, skipped: 0 };
@@ -184,7 +192,8 @@ export function parseRevolut(text: string): ParsedStatement {
             date: completed,
             concept: description || type || "Revolut",
             method: revolutMethod(type, description),
-            balanceCents: revolutCents(row["Balance"] ?? "")
+            balanceCents: revolutCents(row["Balance"] ?? ""),
+            reference: ""
         });
     }
     return { format: "revolut", lines, failed, skipped };
@@ -194,6 +203,9 @@ export function parseStatement(text: string, format: StatementFormat | "auto"): 
     const chosen = format === "auto" ? detectFormat(text) : format;
     if (chosen === "caixabank") return parseCaixaBank(text);
     if (chosen === "revolut") return parseRevolut(text);
+    if (chosen === "ofx") return parseOfx(text);
+    if (chosen === "qif") return parseQif(text);
+    if (chosen === "camt") return parseCamt(text);
     return null;
 }
 

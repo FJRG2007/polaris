@@ -92,6 +92,11 @@ export interface MovementView {
     readonly contactName: string;
     readonly costCenterId: string | null;
     readonly source: "manual" | "import" | "bank";
+    /** Paired with its other leg (a transfer). */
+    readonly transferGroup: string | null;
+    /** A refunded purchase or the refund itself: neither counts as income or spending. */
+    readonly refunded: boolean;
+    readonly refundOf: string | null;
 }
 
 export interface MovementPage {
@@ -119,4 +124,76 @@ export interface ImportResultView {
     readonly skipped: number;
     readonly categorized: number;
     readonly linkedContacts: number;
+    readonly createdContacts: number;
+    readonly transfers: number;
+    readonly transfersToReview: number;
+    readonly refunds: number;
+}
+
+export interface BankConnectionView {
+    readonly id: string;
+    readonly provider: "simplefin" | "enable_banking" | "paypal";
+    readonly label: string;
+    /** `reconnect`: the stored credential no longer opens or the bridge refused it. */
+    readonly status: "active" | "error" | "reconnect";
+    readonly lastSyncAt: string | null;
+    /** A sentence for the screen, empty when the last sync worked. */
+    readonly lastError: string;
+    readonly accounts: number;
+}
+
+export interface ArrangementView {
+    readonly id: string;
+    readonly fromDate: string;
+    readonly toDate: string | null;
+    readonly state: "normal" | "free_trial" | "reduced_price" | "shared" | "paused" | "cancelled";
+    readonly actualPriceCents: number | null;
+    readonly sharedPercent: number | null;
+    readonly sharedContactName: string;
+}
+
+export interface SubscriptionView {
+    readonly id: string;
+    readonly name: string;
+    readonly priceCents: number;
+    readonly currency: string;
+    readonly cycle: "daily" | "weekly" | "biweekly" | "monthly" | "bimonthly" | "quarterly" | "semiannual" | "yearly";
+    readonly nextBilling: string;
+    readonly startDate: string;
+    readonly endDate: string | null;
+    readonly state: ArrangementView["state"];
+    readonly running: boolean;
+    readonly accountId: string | null;
+    readonly categoryId: string | null;
+    readonly contactId: string | null;
+    readonly note: string;
+    /** What one charge costs the shelf under today's arrangement. */
+    readonly effectiveCents: number;
+    readonly effectiveMonthlyCents: number;
+    readonly savedCents: number;
+    readonly arrangements: readonly ArrangementView[];
+}
+
+export interface RecurringView {
+    readonly id: string;
+    readonly concept: string;
+    readonly type: "income" | "expense";
+    readonly currency: string;
+    readonly cycle: SubscriptionView["cycle"];
+    readonly averageCents: number;
+    readonly occurrences: number;
+    readonly lastDate: string;
+    readonly nextExpected: string;
+    readonly confidence: number;
+    readonly dayStart: number | null;
+    readonly dayEnd: number | null;
+    readonly status: "suggested" | "confirmed" | "dismissed";
+    readonly subscriptionId: string | null;
+}
+
+export interface SubscriptionsPageView {
+    readonly subscriptions: readonly SubscriptionView[];
+    readonly recurring: readonly RecurringView[];
+    /** Effective monthly cost of the running ones, per currency. */
+    readonly monthly: readonly { currency: string; cents: number }[];
 }

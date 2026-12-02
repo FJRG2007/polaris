@@ -3,7 +3,9 @@
  * that are new (a re-exported history adds nothing), file each under the
  * shelf's rules, and link the person or company it names to a contact - an
  * exact name or alias, or the one full name a Bizum's initials fit; anything
- * ambiguous is left unlinked rather than guessed. All of it lands in one
+ * ambiguous is left unlinked rather than guessed, and a full name nobody has
+ * yet becomes a contact. Transfers between the shelf's own accounts and
+ * refunds are then paired (`reconcile.ts`). All of it lands in one
  * transaction with its batch row, so a failure leaves the books as they were.
  *
  * Server-only.
@@ -13,13 +15,15 @@ import { createHash } from "node:crypto";
 import { host } from "@polaris/app-host";
 import { FinanceRefusal } from "./errors";
 import { requireAccount } from "./accounts";
+import { reconcileShelf } from "./reconcile";
+import { refreshRecurring } from "./subscriptions";
 import { cents, day, financeDb } from "./db";
 import type { FinanceActor } from "./access";
 import type { ImportInput } from "../model/schemas";
 import type { ImportResultView } from "../model/views";
 import { applyRules, type CategoryRuleLike } from "../model/rules";
-import { extractCounterparty, matchContact, type ContactLike } from "../model/contact-extract";
-import { lineSignature, newLines, parseStatement, type StatementLine } from "../model/statements";
+import { extractCounterparty, matchContact, parseName, type ContactLike } from "../model/contact-extract";
+import { lineSignature, newLines, parseStatement, type ParsedStatement, type StatementLine } from "../model/statements";
 
 const MAX_LINES = 20_000;
 
@@ -29,7 +33,24 @@ export async function importStatement(actor: FinanceActor, input: ImportInput): 
     if (!parsed) throw new FinanceRefusal("import.unknownFormat");
     if (parsed.lines.length === 0) throw new FinanceRefusal("import.noLines");
     if (parsed.lines.length > MAX_LINES) throw new FinanceRefusal("import.tooMany", { max: MAX_LINES });
-    const days = parsed.lines.map((line) => line.date).sort();
+    return storeLines(actor, account, parsed, { fileName: input.fileName, source: "import" });
+}
+
+/**
+ * Lines from a statement or a bank connection into one account: only what is
+ * new, filed, linked to contacts and paired. `source` is what the movements
+ * say they came from.
+ */
+export async function storeLines(
+    actor: FinanceActor,
+    account: { id: string; currency: string },
+    parsed: Pick<ParsedStatement, "lines" | "skipped" | "failed"> & { format: string },
+    meta: { fileName: string; source: "import" | "bank" }
+): Promise<ImportResultView> {
+    if (parsed.lines.length === 0) return { format: parsed.format, added: 0, skipped: parsed.skipped + parsed.failed, categorized: 0, linkedContacts: 0, createdContacts: 0, transfers: 0, transfersToReview: 0, refunds: 0 };
+    // A format that states no currency (QIF, some OFX) is in the account's own.
+    const lines = parsed.lines.map((line) => (line.currency ? line : { ...line, currency: account.currency }));
+    const days = lines.map((line) => line.date).sort();
     const db = await financeDb();
 
     const result = await db.transaction(async (tx) => {
@@ -50,7 +71,7 @@ export async function importStatement(actor: FinanceActor, input: ImportInput): 
             );
             counts.set(key, (counts.get(key) ?? 0) + 1);
         }
-        const fresh = newLines(parsed.lines, (line) => lineSignature(line, account.id), counts);
+        const fresh = newLines(lines, (line) => lineSignature(line, account.id), counts);
         const [rules, contactRows] = await Promise.all([
             tx.query<{ match_type: "merchant" | "concept"; match_value: string; category_id: string }>(
                 "SELECT match_type, match_value, category_id::text AS category_id FROM category_rule WHERE shelf_key = $1",
@@ -66,11 +87,12 @@ export async function importStatement(actor: FinanceActor, input: ImportInput): 
             actor.shelf.key,
             account.id,
             parsed.format,
-            input.fileName,
+            meta.fileName,
             actor.user.id
         );
         let categorized = 0;
         let linked = 0;
+        let created = 0;
         for (const { item: line, signature, occurrence } of fresh) {
             const party = extractCounterparty(line.concept);
             let contactId: string | null = null;
@@ -79,13 +101,27 @@ export async function importStatement(actor: FinanceActor, input: ImportInput): 
                 if (match && match.kind !== "ambiguous") {
                     contactId = match.contactId;
                     linked++;
+                } else if (!match && !parseName(party.name).isPartial) {
+                    // A full name nobody on the shelf has yet becomes a contact, marked as found rather
+                    // than typed; initials ("J. GARCIA") are never enough to make one.
+                    const [made] = await tx.query<{ id: string }>(
+                        `INSERT INTO contact (shelf_key, name, auto_created) VALUES ($1, $2, true)
+                         ON CONFLICT (shelf_key, lower(name)) DO UPDATE SET name = contact.name RETURNING id::text AS id`,
+                        actor.shelf.key,
+                        party.name.slice(0, 120)
+                    );
+                    if (made) {
+                        contacts.push({ id: made.id, name: party.name, aliases: [] });
+                        contactId = made.id;
+                        created++;
+                    }
                 }
             }
             const categoryId = applyRules(line.concept, party?.name ?? "", ruleList);
             if (categoryId) categorized++;
             await tx.execute(
-                `INSERT INTO movement (shelf_key, account_id, type, transfer_direction, amount_cents, currency, date, concept, method, counterparty, dedupe_hash, category_id, contact_id, source, import_id, created_by)
-                 VALUES ($1, $2::uuid, $3, $4, $5, $6, $7::date, $8, $9, $10, $11, $12::uuid, $13::uuid, 'import', $14::uuid, $15::uuid)
+                `INSERT INTO movement (shelf_key, account_id, type, transfer_direction, amount_cents, currency, date, concept, method, counterparty, dedupe_hash, category_id, contact_id, source, import_id, created_by, reference)
+                 VALUES ($1, $2::uuid, $3, $4, $5, $6, $7::date, $8, $9, $10, $11, $12::uuid, $13::uuid, $17, $14::uuid, $15::uuid, $16)
                  ON CONFLICT (shelf_key, account_id, dedupe_hash) WHERE dedupe_hash IS NOT NULL DO NOTHING`,
                 actor.shelf.key,
                 account.id,
@@ -101,14 +137,19 @@ export async function importStatement(actor: FinanceActor, input: ImportInput): 
                 categoryId,
                 contactId,
                 batch!.id,
-                actor.user.id
+                actor.user.id,
+                line.reference.slice(0, 200),
+                meta.source
             );
         }
-        const skipped = parsed.lines.length - fresh.length + parsed.skipped + parsed.failed;
+        const skipped = lines.length - fresh.length + parsed.skipped + parsed.failed;
         await tx.execute("UPDATE import_batch SET added = $2, skipped = $3 WHERE id = $1::uuid", batch!.id, fresh.length, skipped);
-        return { format: parsed.format, added: fresh.length, skipped, categorized, linkedContacts: linked };
+        const paired = fresh.length > 0 ? await reconcileShelf(tx, actor.shelf.key, days[0]!, days.at(-1)!) : { transfers: 0, transfersToReview: 0, refunds: 0 };
+        return { format: parsed.format, added: fresh.length, skipped, categorized, linkedContacts: linked, createdContacts: created, ...paired };
     });
 
+    // New movements can complete a recurring series; finding it is not worth failing the import over.
+    if (result.added > 0) await refreshRecurring(actor).catch((caught: unknown) => console.error("polaris: finance could not look for recurring movements:", caught));
     await host.automations
         .emitOwnAppEvent({ app: "finance", name: "finance.import-finished", payload: { accountId: account.id, added: result.added, skipped: result.skipped }, key: `${account.id}:${Date.now()}`, permission: "finance.view" })
         .catch((caught: unknown) => console.error("polaris: finance could not announce an import:", caught));

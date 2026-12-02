@@ -5,7 +5,9 @@
         "accounts": "Cuentas",
         "contacts": "Contactos",
         "categories": "Categorías",
-        "settings": "Ajustes"
+        "settings": "Ajustes",
+        "banking": "Conexiones bancarias",
+        "subscriptions": "Suscripciones"
     },
     "hint": {
         "overview": "Lo que tienes y lo que se ha movido este mes",
@@ -13,7 +15,9 @@
         "accounts": "Cuentas, tarjetas y efectivo",
         "contacts": "A quién pagas y quién te paga",
         "categories": "Categorías y las reglas que las llenan",
-        "settings": "Personal o negocio, moneda, centros de coste"
+        "settings": "Personal o negocio, moneda, centros de coste",
+        "banking": "Movimientos que llegan solos desde tu banco",
+        "subscriptions": "Lo que se repite, y lo que de verdad te cuesta"
     },
     "actions": {
         "cancel": "Cancelar",
@@ -21,7 +25,8 @@
         "edit": "Editar",
         "editNamed": "Editar {name}",
         "remove": "Quitar",
-        "retry": "Reintentar"
+        "retry": "Reintentar",
+        "removeNamed": "Quitar {name}"
     },
     "errors": {
         "generic": "No ha funcionado. Vuelve a intentarlo en un momento.",
@@ -109,7 +114,18 @@
         "removeNamed": "Quitar {name}",
         "emptyTitle": "Aún no hay movimientos",
         "emptyBody": "Importa un extracto del banco o añade un movimiento a mano.",
-        "noMatch": "Nada coincide"
+        "noMatch": "Nada coincide",
+        "edit": "Editar movimiento",
+        "notes": "Notas",
+        "refunded": "Devuelto",
+        "refund": "Devolución",
+        "pairedTransfer": "Entre tus cuentas",
+        "select": "Seleccionar {name}",
+        "selectAll": "Seleccionar todos los mostrados",
+        "selected": "{count, plural, one {# seleccionado} other {# seleccionados}}",
+        "setCategory": "Poner categoría",
+        "clearSelection": "Quitar selección",
+        "categorized": "{count, plural, one {# movimiento clasificado} other {# movimientos clasificados}}"
     },
     "import": {
         "open": "Importar extracto",
@@ -120,16 +136,21 @@
             "auto": "Reconocerlo",
             "caixabank": "CaixaBank (CSV)",
             "revolut": "Revolut (CSV)",
-            "csv": "Otro CSV"
+            "csv": "Otro CSV",
+            "ofx": "OFX / QFX",
+            "qif": "QIF",
+            "camt": "CAMT (XML ISO 20022)"
         },
         "file": "Archivo",
-        "hint": "Descarga el extracto de tu banco en CSV. Importar el mismo otra vez añade solo lo nuevo.",
+        "hint": "Descarga el extracto de tu banco en CSV, OFX, QIF o CAMT. Importar el mismo otra vez añade solo lo nuevo.",
         "tooBig": "El archivo pasa de 5 MB. Descarga un periodo más corto.",
         "done": "{added, plural, =0 {Nada nuevo que añadir} one {# movimiento añadido} other {# movimientos añadidos}}",
         "summary": "{skipped} ya estaban o se omitieron, {categorized} con categoría, {linked} enlazados a un contacto.",
-        "unknownFormat": "Finanzas no sabe leer este archivo. Descárgalo en CSV desde CaixaBank o Revolut.",
+        "unknownFormat": "Finanzas no sabe leer este archivo. Descárgalo de tu banco en OFX, QIF, CAMT o en CSV de CaixaBank o Revolut.",
         "noLines": "El extracto no tiene movimientos.",
-        "tooMany": "El extracto tiene más de {max} movimientos. Descarga un periodo más corto."
+        "tooMany": "El extracto tiene más de {max} movimientos. Descarga un periodo más corto.",
+        "paired": "{transfers} emparejados como traspasos entre tus cuentas, {refunds} devoluciones unidas a su compra, {created} contactos nuevos.",
+        "review": "{count, plural, one {# posible traspaso se ha dejado como estaba: revísalo a mano.} other {# posibles traspasos se han dejado como estaban: revísalos a mano.}}"
     },
     "categories": {
         "title": "Categorías",
@@ -196,5 +217,127 @@
         "costCenterPlaceholder": "Nuevo centro de coste",
         "addCostCenter": "Añadir",
         "archive": "Archivar"
+    },
+    "export": {
+        "open": "Exportar CSV",
+        "done": "{count, plural, one {# movimiento exportado} other {# movimientos exportados}}",
+        "truncated": "Solo se han exportado los {count} más recientes. Acota los filtros para exportar el resto.",
+        "fileName": "movimientos",
+        "columns": {
+            "date": "Fecha",
+            "concept": "Concepto",
+            "counterparty": "Contraparte",
+            "category": "Categoría",
+            "account": "Cuenta",
+            "type": "Tipo",
+            "amount": "Importe",
+            "currency": "Moneda",
+            "notes": "Notas"
+        }
+    },
+    "banking": {
+        "intro": "Conecta un banco y sus movimientos llegan aquí, clasificados y emparejados como un extracto importado.",
+        "connect": "Conectar un banco",
+        "connectTitle": "Conectar con SimpleFIN Bridge",
+        "emptyTitle": "Ningún banco conectado",
+        "emptyBody": "Una conexión necesita un token de configuración de SimpleFIN Bridge: entra en beta-bridge.simplefin.org, enlaza allí tu banco y crea un token. Mientras tanto, importa extractos desde Movimientos.",
+        "tokenHint": "Pega el token de configuración que te dio SimpleFIN Bridge. Sirve una vez: Finanzas lo cambia por un acceso, lo guarda sellado y no vuelve a mostrarlo.",
+        "token": "Token de configuración",
+        "label": "Nombre",
+        "connected": "Banco conectado",
+        "sync": "Sincronizar",
+        "reconnect": "Volver a conectar",
+        "syncFailedTitle": "No se ha podido sincronizar",
+        "lastSync": "Sincronizado {when}, {accounts, plural, one {# cuenta} other {# cuentas}}",
+        "neverSynced": "Aún sin sincronizar",
+        "removeTitle": "¿Quitar esta conexión?",
+        "removeBody": "Sus cuentas y movimientos se quedan en tus cuentas; no llegará nada nuevo de ella.",
+        "status": {
+            "active": "Conectado",
+            "error": "Falló la última sincronización",
+            "reconnect": "Hay que volver a conectar"
+        },
+        "providers": "Proveedores",
+        "available": "Disponible",
+        "notYet": "Aún no disponible",
+        "provider": {
+            "simplefin": {
+                "name": "SimpleFIN Bridge",
+                "needs": "Necesita un token de configuración de tu cuenta de SimpleFIN Bridge."
+            },
+            "enable_banking": {
+                "name": "Enable Banking (bancos europeos)",
+                "needs": "Necesita una aplicación de Enable Banking para este Polaris. Finanzas aún no puede conectarlo; mientras tanto, importa extractos."
+            },
+            "paypal": {
+                "name": "PayPal",
+                "needs": "Necesita una aplicación REST de PayPal. Finanzas aún no puede conectarlo; mientras tanto, descarga la actividad de PayPal en CSV."
+            }
+        },
+        "badToken": "Eso no es un token de configuración de SimpleFIN. Copia el token entero desde SimpleFIN Bridge.",
+        "tokenUsed": "Ese token ya se usó. Crea uno nuevo en SimpleFIN Bridge y pégalo aquí.",
+        "claimFailed": "SimpleFIN Bridge no ha aceptado el token. Crea uno nuevo y vuelve a intentarlo.",
+        "reconnectNeeded": "El acceso al banco caducó o se revocó. Crea un token nuevo en SimpleFIN Bridge y vuelve a conectar.",
+        "syncFailed": "El puente bancario no ha respondido. Vuelve a intentarlo en unos minutos.",
+        "tooLarge": "El banco ha enviado más de lo que Finanzas lee de una vez. Vuelve a intentarlo; si sigue fallando, importa un extracto.",
+        "unavailable": "Este proveedor aún no se puede sincronizar."
+    },
+    "cycles": {
+        "daily": "al día",
+        "weekly": "a la semana",
+        "biweekly": "cada dos semanas",
+        "monthly": "al mes",
+        "bimonthly": "cada dos meses",
+        "quarterly": "al trimestre",
+        "semiannual": "cada seis meses",
+        "yearly": "al año"
+    },
+    "subscriptions": {
+        "monthly": "Las suscripciones te cuestan al mes",
+        "perMonth": "al mes",
+        "new": "Añadir suscripción",
+        "edit": "Editar suscripción",
+        "emptyTitle": "Aún no hay suscripciones",
+        "emptyBody": "Añade una, o convierte en suscripción un cargo recurrente de los de abajo.",
+        "removeTitle": "¿Quitar esta suscripción?",
+        "name": "Nombre",
+        "price": "Precio por cargo",
+        "cycle": "Se cobra",
+        "nextBilling": "Próximo cargo",
+        "endDate": "Termina el",
+        "paidFrom": "Se paga desde",
+        "next": "próximo {date}",
+        "saved": "{amount} ahorrados hasta ahora",
+        "arrangement": "Acuerdo",
+        "arrangementTitle": "Acuerdo de {name}",
+        "arrangementHint": "Desde el día que elijas, la suscripción se cobra así. Lo que costó antes se queda como estaba.",
+        "stateLabel": "Cómo se paga",
+        "from": "Desde",
+        "now": "ahora",
+        "actualPrice": "Precio que pagas",
+        "sharedPercent": "Parte que paga la otra persona (%)",
+        "percentRange": "Un número entero del 1 al 100",
+        "state": {
+            "normal": "Precio completo",
+            "free_trial": "Prueba gratis",
+            "reduced_price": "Precio rebajado",
+            "shared": "Compartida",
+            "paused": "En pausa",
+            "cancelled": "Cancelada"
+        }
+    },
+    "recurring": {
+        "title": "Movimientos recurrentes encontrados",
+        "findAgain": "Buscar otra vez",
+        "emptyTitle": "Aún no se ha encontrado nada recurrente",
+        "emptyBody": "Tras tres cargos o cobros a intervalos regulares, aparecen aquí.",
+        "confirmed": "Confirmado",
+        "confidence": "{percent}% seguro",
+        "seen": "{count, plural, one {visto # vez} other {visto # veces}}",
+        "days": "normalmente entre el {from} y el {to}",
+        "subscribe": "Hacerla suscripción",
+        "confirm": "Confirmar",
+        "dismiss": "No es recurrente",
+        "onlyExpenses": "Solo un cargo puede convertirse en suscripción."
     }
 }
