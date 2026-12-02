@@ -118,10 +118,90 @@ export const appIntegrationsSchema = z.object({
         .max(4)
         .default([]),
     /** The kinds of notification it sends. */
-    notificationKinds: z.array(notificationKindSchema).max(32).default([])
+    notificationKinds: z.array(notificationKindSchema).max(32).default([]),
+
+    /* ---------------------------------------------------------------------- */
+    /* Shortcuts, badges and automations (refactor/apps-automations-shortcuts-badges) */
+    /* ---------------------------------------------------------------------- */
+
+    /**
+     * Its keyboard shortcuts, listed in Settings and its `?` sheet under its own
+     * list (`places`), each id `<list>.<action>`. Ids are what an account's moved
+     * keys are stored by, so a list keeps its name for good.
+     */
+    shortcuts: z
+        .object({
+            list: z.string().regex(/^[a-z][a-zA-Z0-9]{1,23}$/),
+            label: localized(40),
+            groups: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), localized(60)),
+            actions: z
+                .array(
+                    z.object({
+                        id: z.string().regex(/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*){1,4}$/),
+                        group: z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/),
+                        scope: z.string().regex(/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*){0,3}$/),
+                        defaults: z.array(z.string().min(1).max(40)).max(4),
+                        fixed: z.array(z.string().min(1).max(40)).max(4).optional(),
+                        label: localized(80)
+                    })
+                )
+                .max(64)
+        })
+        .optional(),
+    /**
+     * Its progress badges: each one a ladder of thresholds over a number its
+     * extension counts (`AppExtension.badgeValues`), drawn with its own glyph (one
+     * SVG path on a 24 by 24 grid). The id is what earned levels are stored by
+     * (`ladder:<id>`), so a badge keeps its id for good.
+     */
+    badges: z
+        .array(
+            z.object({
+                id: z.string().regex(/^[a-z][a-zA-Z0-9]{1,31}$/),
+                unit: z.enum(core.BADGE_UNITS),
+                thresholds: z
+                    .array(z.number().int().positive())
+                    .min(1)
+                    .max(10)
+                    .refine((steps) => steps.every((step, at) => at === 0 || step > steps[at - 1]!)),
+                name: localized(40),
+                description: localized(160),
+                glyph: z.string().max(400).regex(/^[MmLlHhVvCcSsQqTtAaZz0-9 .,-]+$/)
+            })
+        )
+        .max(4)
+        .default([])
 });
 
 export type AppIntegrations = z.infer<typeof appIntegrationsSchema>;
+
+/** Words in every language the manifest has, English always among them. */
+export type LocalizedWords = Readonly<Record<string, string>>;
+
+/** One app's shortcut list, its words kept in every language so each reader picks theirs. */
+export interface AppShortcutsView {
+    readonly list: string;
+    readonly label: LocalizedWords;
+    readonly groups: Readonly<Record<string, LocalizedWords>>;
+    readonly actions: readonly {
+        readonly id: string;
+        readonly group: string;
+        readonly scope: string;
+        readonly defaults: readonly string[];
+        readonly fixed?: readonly string[];
+        readonly label: LocalizedWords;
+    }[];
+}
+
+/** One app's progress badge, its words in every language. */
+export interface AppBadgeView {
+    readonly id: string;
+    readonly unit: core.BadgeUnit;
+    readonly thresholds: readonly number[];
+    readonly name: LocalizedWords;
+    readonly description: LocalizedWords;
+    readonly glyph: string;
+}
 
 /** One app's integrations in one language: what the server hands the browser. */
 export interface AppIntegrationsView {
@@ -140,10 +220,14 @@ export interface AppIntegrationsView {
     /** Its notification groups and kinds, in every language it wrote (core picks the reader's). */
     readonly notificationGroups?: readonly AppIntegrations["notificationGroups"][number][];
     readonly notificationKinds?: readonly (AppIntegrations["notificationKinds"][number] & { readonly group: string })[];
+    /** Its keyboard shortcuts; only ids under its own list. */
+    readonly shortcuts?: AppShortcutsView;
+    /** Its progress badges. */
+    readonly badges?: readonly AppBadgeView[];
 }
 
 /** A localized text in the reader's language, else its language's nearest, else English. */
-function textIn(words: Readonly<Record<string, string>>, locale: string): string {
+export function textIn(words: Readonly<Record<string, string>>, locale: string): string {
     const language = locale.split("-")[0];
     const near = Object.keys(words).find((key) => key.split("-")[0] === language);
     return words[locale] ?? (near ? words[near] : undefined) ?? (words["en-US"] as string);
@@ -200,7 +284,16 @@ export function integrationsView(
         notificationKinds: block.notificationKinds.flatMap((kind) => {
             const group = kind.group ?? fallbackGroup;
             return group && own(kind.target) ? [{ ...kind, group }] : [];
-        })
+        }),
+        ...(block.shortcuts
+            ? {
+                  shortcuts: {
+                      ...block.shortcuts,
+                      actions: block.shortcuts.actions.filter((action) => action.id.startsWith(`${block.shortcuts!.list}.`))
+                  }
+              }
+            : {}),
+        ...(block.badges.length ? { badges: block.badges } : {})
     };
 }
 
@@ -218,6 +311,16 @@ export function registerAppIntegrations(views: readonly AppIntegrationsView[]): 
     state.key = key;
     state.views = views;
     registerNotificationKinds(views);
+    core.registerAppShortcuts(
+        views.flatMap((view) =>
+            view.shortcuts
+                ? [{ app: view.app, list: view.shortcuts.list, definitions: view.shortcuts.actions.map(({ label: _label, ...action }) => action) }]
+                : []
+        )
+    );
+    core.registerAppBadgeLadders(
+        views.flatMap((view) => (view.badges ?? []).map((badge) => ({ app: view.app, id: badge.id, unit: badge.unit, thresholds: badge.thresholds })))
+    );
 }
 
 const INTEGRATIONS_SOURCE = "integrations";
@@ -266,6 +369,29 @@ function registerNotificationKinds(views: readonly AppIntegrationsView[]): void 
             }
         );
     }
+}
+
+/** The words an installed app gave one of its shortcut lists, groups or actions; null for core's own. */
+export function appShortcutWords(): {
+    list: (list: string) => LocalizedWords | null;
+    group: (list: string, group: string) => LocalizedWords | null;
+    action: (id: string) => LocalizedWords | null;
+} {
+    const lists = new Map(state.views.flatMap((view) => (view.shortcuts ? [[view.shortcuts.list, view.shortcuts] as const] : [])));
+    return {
+        list: (list) => lists.get(list)?.label ?? null,
+        group: (list, group) => lists.get(list)?.groups[group] ?? null,
+        action: (id) => lists.get(id.split(".")[0]!)?.actions.find((action) => action.id === id)?.label ?? null
+    };
+}
+
+/** The installed app's progress badge by its id, words and glyph included; null for core's own. */
+export function appBadge(id: string): (AppBadgeView & { app: string }) | null {
+    for (const view of state.views) {
+        const badge = view.badges?.find((entry) => entry.id === id);
+        if (badge) return { ...badge, app: view.app };
+    }
+    return null;
 }
 
 /** Every app's integrations registered now. */

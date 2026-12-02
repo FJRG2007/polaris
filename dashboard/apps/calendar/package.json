@@ -10,6 +10,439 @@
         "extension": "src/lib/calendar-extension.ts#calendarExtension",
         "slot": "src/screens/extension-slot.tsx#CalendarSlot",
         "integrations": {
+            "shortcuts": {
+                "list": "calendar",
+                "label": {
+                    "en-US": "Calendar",
+                    "es-ES": "Calendario"
+                },
+                "groups": {
+                    "calendarMove": {
+                        "en-US": "Moving around",
+                        "es-ES": "Moverse"
+                    },
+                    "calendarViews": {
+                        "en-US": "Views",
+                        "es-ES": "Vistas"
+                    },
+                    "calendarEvents": {
+                        "en-US": "Events",
+                        "es-ES": "Eventos"
+                    },
+                    "calendarApp": {
+                        "en-US": "The app",
+                        "es-ES": "La app"
+                    },
+                    "calendarGrid": {
+                        "en-US": "The grid",
+                        "es-ES": "Cuadrícula"
+                    },
+                    "calendarEditor": {
+                        "en-US": "The event editor",
+                        "es-ES": "El editor"
+                    },
+                    "calendarClock": {
+                        "en-US": "Stopwatch",
+                        "es-ES": "Cronómetro"
+                    }
+                },
+                "actions": [
+                    {
+                        "id": "calendar.previous",
+                        "group": "calendarMove",
+                        "scope": "calendar",
+                        "defaults": [
+                            "k",
+                            "p"
+                        ],
+                        "label": {
+                            "en-US": "Go to the previous period",
+                            "es-ES": "Periodo anterior"
+                        }
+                    },
+                    {
+                        "id": "calendar.next",
+                        "group": "calendarMove",
+                        "scope": "calendar",
+                        "defaults": [
+                            "j",
+                            "n"
+                        ],
+                        "label": {
+                            "en-US": "Go to the next period",
+                            "es-ES": "Periodo siguiente"
+                        }
+                    },
+                    {
+                        "id": "calendar.today",
+                        "group": "calendarMove",
+                        "scope": "calendar",
+                        "defaults": [
+                            "t"
+                        ],
+                        "label": {
+                            "en-US": "Today",
+                            "es-ES": "Hoy"
+                        }
+                    },
+                    {
+                        "id": "calendar.goTo",
+                        "group": "calendarMove",
+                        "scope": "calendar",
+                        "defaults": [
+                            "g"
+                        ],
+                        "label": {
+                            "en-US": "Go to a date",
+                            "es-ES": "Ir a una fecha"
+                        }
+                    },
+                    {
+                        "id": "calendar.view.day",
+                        "group": "calendarViews",
+                        "scope": "calendar",
+                        "defaults": [
+                            "1",
+                            "d"
+                        ],
+                        "label": {
+                            "en-US": "Day view",
+                            "es-ES": "Ver día"
+                        }
+                    },
+                    {
+                        "id": "calendar.view.week",
+                        "group": "calendarViews",
+                        "scope": "calendar",
+                        "defaults": [
+                            "2",
+                            "w"
+                        ],
+                        "label": {
+                            "en-US": "Week view",
+                            "es-ES": "Ver semana"
+                        }
+                    },
+                    {
+                        "id": "calendar.view.month",
+                        "group": "calendarViews",
+                        "scope": "calendar",
+                        "defaults": [
+                            "3",
+                            "m"
+                        ],
+                        "label": {
+                            "en-US": "Month view",
+                            "es-ES": "Ver mes"
+                        }
+                    },
+                    {
+                        "id": "calendar.view.year",
+                        "group": "calendarViews",
+                        "scope": "calendar",
+                        "defaults": [
+                            "4",
+                            "y"
+                        ],
+                        "label": {
+                            "en-US": "Year view",
+                            "es-ES": "Ver año"
+                        }
+                    },
+                    {
+                        "id": "calendar.view.list",
+                        "group": "calendarViews",
+                        "scope": "calendar",
+                        "defaults": [
+                            "5",
+                            "l",
+                            "a"
+                        ],
+                        "label": {
+                            "en-US": "List view",
+                            "es-ES": "Ver lista"
+                        }
+                    },
+                    {
+                        "id": "calendar.view.days",
+                        "group": "calendarViews",
+                        "scope": "calendar",
+                        "defaults": [
+                            "6",
+                            "x"
+                        ],
+                        "label": {
+                            "en-US": "Custom view",
+                            "es-ES": "Ver a medida"
+                        }
+                    },
+                    {
+                        "id": "calendar.create",
+                        "group": "calendarEvents",
+                        "scope": "calendar",
+                        "defaults": [
+                            "c"
+                        ],
+                        "label": {
+                            "en-US": "New event",
+                            "es-ES": "Nuevo evento"
+                        }
+                    },
+                    {
+                        "id": "calendar.open",
+                        "group": "calendarEvents",
+                        "scope": "calendar",
+                        "defaults": [
+                            "e"
+                        ],
+                        "label": {
+                            "en-US": "Open selected event",
+                            "es-ES": "Abrir evento elegido"
+                        }
+                    },
+                    {
+                        "id": "calendar.delete",
+                        "group": "calendarEvents",
+                        "scope": "calendar",
+                        "defaults": [
+                            "Delete",
+                            "Backspace"
+                        ],
+                        "label": {
+                            "en-US": "Delete selected event",
+                            "es-ES": "Borrar evento elegido"
+                        }
+                    },
+                    {
+                        "id": "calendar.undo",
+                        "group": "calendarEvents",
+                        "scope": "calendar",
+                        "defaults": [
+                            "z"
+                        ],
+                        "label": {
+                            "en-US": "Undo last change",
+                            "es-ES": "Deshacer cambio"
+                        }
+                    },
+                    {
+                        "id": "calendar.copy",
+                        "group": "calendarEvents",
+                        "scope": "calendar.grid",
+                        "defaults": [
+                            "Mod+c"
+                        ],
+                        "label": {
+                            "en-US": "Copy the selected event",
+                            "es-ES": "Copiar el evento elegido"
+                        }
+                    },
+                    {
+                        "id": "calendar.paste",
+                        "group": "calendarEvents",
+                        "scope": "calendar.grid",
+                        "defaults": [
+                            "Mod+v"
+                        ],
+                        "label": {
+                            "en-US": "Paste on the focused day",
+                            "es-ES": "Pegar en el día activo"
+                        }
+                    },
+                    {
+                        "id": "calendar.search",
+                        "group": "calendarApp",
+                        "scope": "calendar",
+                        "defaults": [
+                            "/"
+                        ],
+                        "label": {
+                            "en-US": "Search",
+                            "es-ES": "Buscar"
+                        }
+                    },
+                    {
+                        "id": "calendar.refresh",
+                        "group": "calendarApp",
+                        "scope": "calendar",
+                        "defaults": [
+                            "r"
+                        ],
+                        "label": {
+                            "en-US": "Refresh",
+                            "es-ES": "Actualizar"
+                        }
+                    },
+                    {
+                        "id": "calendar.settings",
+                        "group": "calendarApp",
+                        "scope": "calendar",
+                        "defaults": [
+                            "s"
+                        ],
+                        "label": {
+                            "en-US": "Settings",
+                            "es-ES": "Ajustes"
+                        }
+                    },
+                    {
+                        "id": "calendar.addCalendar",
+                        "group": "calendarApp",
+                        "scope": "calendar",
+                        "defaults": [
+                            "+"
+                        ],
+                        "label": {
+                            "en-US": "Create a calendar",
+                            "es-ES": "Crear calendario"
+                        }
+                    },
+                    {
+                        "id": "calendar.help",
+                        "group": "calendarApp",
+                        "scope": "calendar",
+                        "defaults": [
+                            "?"
+                        ],
+                        "label": {
+                            "en-US": "Keyboard shortcuts",
+                            "es-ES": "Atajos de teclado"
+                        }
+                    },
+                    {
+                        "id": "calendar.close",
+                        "group": "calendarApp",
+                        "scope": "calendar",
+                        "defaults": [],
+                        "fixed": [
+                            "Escape"
+                        ],
+                        "label": {
+                            "en-US": "Close",
+                            "es-ES": "Cerrar"
+                        }
+                    },
+                    {
+                        "id": "calendar.grid.moveFocus",
+                        "group": "calendarGrid",
+                        "scope": "calendar.grid",
+                        "defaults": [],
+                        "fixed": [
+                            "ArrowLeft",
+                            "ArrowRight",
+                            "ArrowUp",
+                            "ArrowDown"
+                        ],
+                        "label": {
+                            "en-US": "Move between days",
+                            "es-ES": "Moverse entre días"
+                        }
+                    },
+                    {
+                        "id": "calendar.grid.createHere",
+                        "group": "calendarGrid",
+                        "scope": "calendar.grid",
+                        "defaults": [],
+                        "fixed": [
+                            "Enter"
+                        ],
+                        "label": {
+                            "en-US": "New event on the focused day",
+                            "es-ES": "Nuevo evento en el día activo"
+                        }
+                    },
+                    {
+                        "id": "calendar.grid.menu",
+                        "group": "calendarGrid",
+                        "scope": "calendar.grid",
+                        "defaults": [
+                            "Shift+F10"
+                        ],
+                        "fixed": [
+                            "ContextMenu"
+                        ],
+                        "label": {
+                            "en-US": "Open the menu",
+                            "es-ES": "Abrir el menú"
+                        }
+                    },
+                    {
+                        "id": "calendar.editor.save",
+                        "group": "calendarEditor",
+                        "scope": "calendar.editor",
+                        "defaults": [
+                            "Mod+Enter",
+                            "Mod+s"
+                        ],
+                        "label": {
+                            "en-US": "Save, in the editor",
+                            "es-ES": "Guardar, en el editor"
+                        }
+                    },
+                    {
+                        "id": "calendar.editor.delete",
+                        "group": "calendarEditor",
+                        "scope": "calendar.editor",
+                        "defaults": [
+                            "Mod+Delete",
+                            "Mod+Backspace"
+                        ],
+                        "label": {
+                            "en-US": "Delete, in the editor",
+                            "es-ES": "Borrar, en el editor"
+                        }
+                    },
+                    {
+                        "id": "calendar.editor.duplicate",
+                        "group": "calendarEditor",
+                        "scope": "calendar.editor",
+                        "defaults": [
+                            "Mod+d"
+                        ],
+                        "label": {
+                            "en-US": "Duplicate, in the editor",
+                            "es-ES": "Duplicar, en el editor"
+                        }
+                    },
+                    {
+                        "id": "calendar.stopwatch.startStop",
+                        "group": "calendarClock",
+                        "scope": "clock",
+                        "defaults": [],
+                        "fixed": [
+                            "Space"
+                        ],
+                        "label": {
+                            "en-US": "Start or stop",
+                            "es-ES": "Iniciar o parar"
+                        }
+                    },
+                    {
+                        "id": "calendar.stopwatch.lap",
+                        "group": "calendarClock",
+                        "scope": "clock",
+                        "defaults": [
+                            "l"
+                        ],
+                        "label": {
+                            "en-US": "Lap",
+                            "es-ES": "Vuelta"
+                        }
+                    },
+                    {
+                        "id": "calendar.stopwatch.reset",
+                        "group": "calendarClock",
+                        "scope": "clock",
+                        "defaults": [
+                            "r"
+                        ],
+                        "label": {
+                            "en-US": "Reset",
+                            "es-ES": "A cero"
+                        }
+                    }
+                ]
+            },
             "opens": [
                 {
                     "route": "/calendar/e/[id]",

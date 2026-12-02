@@ -173,6 +173,8 @@ export const gameServersExtension: AppExtension = {
 
     // The bans, timeouts and kicks on the players linked to an account, for its
     // Account standing page.
+    // The hours behind its progress badge, counted when somebody's badges are.
+    badgeValues: async (userId) => (await import("./badge-values")).gameServerBadgeValues(userId),
     gameSanctions: async (userId) => (await import("./sanctions-service")).sanctionsForUser(userId),
 
     // Somebody invited because they play here has just made their account.
