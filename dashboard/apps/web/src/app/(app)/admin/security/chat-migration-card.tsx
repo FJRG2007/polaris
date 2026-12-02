@@ -42,7 +42,7 @@ export function ChatMigrationCard({ progress, conversations }: { progress: Progr
             setBusy(null);
             if ("error" in outcome) return toast.show({ title: outcome.error });
             setRows((all) => all.map((r) => (r.channelId === row.channelId ? { ...r, state: "rolledBack", canRollBack: false } : r)));
-            toast.show({ title: t("security.chatMigration.rolledBack", { count: outcome.restored, shown: outcome.restored.toLocaleString() }) });
+            toast.show({ title: t("security.chatMigration.rolledBack", { count: outcome.restored, shown: outcome.restored.toLocaleString(format.numberLocale) }) });
         });
     };
 
@@ -64,13 +64,13 @@ export function ChatMigrationCard({ progress, conversations }: { progress: Progr
                 <div className="flex flex-col gap-1">
                     <h2 className="text-sm font-medium">{t("security.chatMigration.title")}</h2>
                     <p className={settingType.hint}>
-                        {t("security.chatMigration.summary", { total, cut: progress.cut.toLocaleString(), shown: total.toLocaleString() })}
+                        {t("security.chatMigration.summary", { total, cut: progress.cut.toLocaleString(format.numberLocale), shown: total.toLocaleString(format.numberLocale) })}
                     </p>
                     {progress.waitingOnBackup && progress.remaining > 0 ? (
                         <p className={cn(settingType.small, "text-warning")}>{t("security.chatMigration.waitingOnBackup")}</p>
                     ) : null}
                     {progress.failed > 0 ? (
-                        <p className={settingType.error}>{t("security.chatMigration.failed", { count: progress.failed, shown: progress.failed.toLocaleString() })}</p>
+                        <p className={settingType.error}>{t("security.chatMigration.failed", { count: progress.failed, shown: progress.failed.toLocaleString(format.numberLocale) })}</p>
                     ) : null}
                 </div>
                 {rows.length ? (

@@ -68,6 +68,11 @@ export async function registerNode(): Promise<void> {
     const { loadEnv: envForWarmup } = await import("@polaris/config");
     void warmAppReleases(envForWarmup().POLARIS_REPO).catch(() => undefined);
     void androidStores().catch(() => undefined);
+    // When this build arrived: noted now, at the restart an update is, so the
+    // Updates screen can say when this deployment was last updated. A database
+    // not answering yet is noted on the first read instead, with this same time.
+    const { noteRunningBuild } = await import("./lib/update-running");
+    void noteRunningBuild(envForWarmup().POLARIS_BUILD_SHA).catch(() => undefined);
 
     const { afterPredecessor, whenAlone } = await import("./lib/deploy/dashboard-peers");
     const { startMetricsCollector } = await import("./lib/metrics-collector-service");

@@ -59,7 +59,7 @@ import { ScheduledBar, type ScheduledShown } from "./scheduled-bar";
 import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar";
 import { RecoveryKitNotice } from "./recovery-kit-notice";
 import { SealedNotice } from "./sealed-notice";
-import { handSealed, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { handSealed, joinSealedOnOpen, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 import { readableUpTo, unreadSealed } from "./sealed-receipts";
 import { openedScheduled, resealDue } from "./sealed-scheduled";
 import { ChannelHeader, PanelSearch } from "./channel-header";
@@ -2620,7 +2620,11 @@ export function ChannelView({
     useEffect(() => {
         let live = true;
         sealsSendsIn(channelId).then(
-            (sealed) => live && setSealedHere(sealed),
+            (sealed) => {
+                if (live) setSealedHere(sealed);
+                // A device new to the conversation joins it now, not at its first send (BUG-0232).
+                if (sealed) void joinSealedOnOpen(channelId);
+            },
             () => live && setSealedHere(true)
         );
         return () => {

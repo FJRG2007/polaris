@@ -121,13 +121,18 @@ export async function sweepBudgets(now: Date = new Date()): Promise<{ checked: n
         });
         if (claimed.count === 0) continue;
 
-        const format = core.createDisplayFormat({ ...core.DISPLAY_DEFAULTS, currency: rates.currency });
         const title =
             due >= 100
                 ? `${budget.org.name} has gone past its budget for ${view.monthLabel}`
                 : `${budget.org.name} has used ${due}% of its budget for ${view.monthLabel}`;
-        const body = `${format.currency(spent)} of ${format.currency(budget.amount)} so far this month.`;
         for (const userId of await orgPeopleHolding(budget.orgId, "settings.manage")) {
+            // The amounts as each recipient's region writes them, in the
+            // budget's own currency.
+            const preferences = await import("@/lib/display-prefs-service")
+                .then((service) => service.resolveDisplayPreferencesFor(userId))
+                .catch(() => core.DISPLAY_DEFAULTS);
+            const format = core.createDisplayFormat({ ...preferences, currency: rates.currency });
+            const body = `${format.currency(spent)} of ${format.currency(budget.amount)} so far this month.`;
             await notify({
                 userId,
                 event: "billing.budget",
