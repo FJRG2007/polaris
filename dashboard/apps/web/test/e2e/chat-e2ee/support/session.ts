@@ -139,6 +139,9 @@ export async function refuseAccountKeyCreation(context: BrowserContext): Promise
     return () => context.unroute("**/api/e2ee/keys", handler);
 }
 
+/** How many times a sign-in refused for too many attempts is tried before the scenario fails. */
+const SIGN_IN_ATTEMPTS = 4;
+
 /**
  * Sign in through the sign-in form, the way the owner did: a password sign-in
  * is also when the browser makes or opens the account's chat key, which a
@@ -147,11 +150,28 @@ export async function refuseAccountKeyCreation(context: BrowserContext): Promise
 export async function signIn(context: BrowserContext, username: string): Promise<Page> {
     if (!PASSWORD) throw new Error("E2E_PASSWORD is not set");
     const page = await context.newPage();
-    await page.goto("/oauth/login");
-    await page.locator('input[autocomplete="username"]').fill(username);
-    await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
-    await page.locator('form button[type="submit"]').first().click();
-    await page.waitForURL((url) => !url.pathname.startsWith("/oauth/login"), { timeout: 60_000 });
+    for (let attempt = 1; ; attempt++) {
+        await page.goto("/oauth/login");
+        await page.locator('input[autocomplete="username"]').fill(username);
+        await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
+        // Every browser here signs in from 127.0.0.1, and the sign-in limit counts by address: three
+        // per ten seconds, the ten seconds running from the last one let through (better-auth's
+        // `/sign-in/*` rule). Four devices signed in a few seconds apart - a phone and a computer for
+        // each of two people - is the fourth refused, which no real person sharing an address with
+        // nine browsers would meet. Refused, it waits as long as the answer says and signs in again.
+        const limited = page
+            .waitForResponse((answer) => answer.status() === 429 && new URL(answer.url()).pathname.startsWith("/api/auth/sign-in/"), { timeout: 60_000 })
+            .catch(() => new Promise<never>(() => undefined));
+        await page.locator('form button[type="submit"]').first().click();
+        const refused = await Promise.race([
+            limited,
+            page.waitForURL((url) => !url.pathname.startsWith("/oauth/login"), { timeout: 60_000 }).then(() => null)
+        ]);
+        if (!refused) break;
+        if (attempt >= SIGN_IN_ATTEMPTS) throw new Error(`${username} was refused sign-in ${attempt} times in a row for too many attempts`);
+        const seconds = Number(refused.headers()["x-retry-after"] ?? "10");
+        await page.waitForTimeout((Number.isFinite(seconds) ? seconds + 1 : 11) * 1_000);
+    }
     if (new URL(page.url()).pathname.startsWith("/oauth/")) {
         throw new Error(`${username} signed in but was sent to ${page.url()} instead of the dashboard`);
     }
