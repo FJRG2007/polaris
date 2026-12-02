@@ -21,6 +21,8 @@
  * Server-only.
  */
 
+import { loadStations } from "./stations";
+import { DIRECT, DIRECT_ROUTE, stationLabel } from "../model/stations";
 import { prisma } from "@polaris/db";
 import type { Actor } from "./audit";
 import { hospitalityT, type HospitalityTranslator } from "./i18n";
@@ -95,6 +97,8 @@ export interface VenuePrinting {
     readonly stations: Record<string, string>;
     /** Every station a category or product sends its lines to: kitchen and bar first, then the venue's own names. */
     readonly stationNames: string[];
+    /** The name each of those is shown by (the venue's own name for one of its stations). Missing from an older server. */
+    readonly stationLabels?: Record<string, string>;
     /** The backup of each printer that has one, only where both are still there. */
     readonly backup: Record<string, string>;
 }
@@ -124,18 +128,23 @@ export function printerDown(problem: string | null | undefined): boolean {
 }
 
 /** Kitchen and bar always (the menu offers them), then every other name in use, once, in alphabetical order. */
-export function stationNames(used: ReadonlyArray<string | null>): string[] {
-    const own = new Set(used.map((name) => name?.trim() ?? "").filter((name) => name !== "" && name !== "kitchen" && name !== "bar"));
-    return ["kitchen", "bar", ...[...own].sort((a, b) => a.localeCompare(b))];
+export function stationNames(used: ReadonlyArray<string | null>, venueKeys: readonly string[] = []): string[] {
+    const own = new Set(used.map((name) => name?.trim() ?? "").filter((name) => name !== "" && name !== "kitchen" && name !== "bar" && name !== DIRECT_ROUTE && !venueKeys.includes(name)));
+    // A venue's own stations in its order; a name only the menu uses after them.
+    const listed = venueKeys.length > 0 ? [...venueKeys] : ["kitchen", "bar"];
+    return [...listed, ...[...own].sort((a, b) => a.localeCompare(b))];
 }
 
 export async function readVenuePrinting(venueId: string): Promise<VenuePrinting> {
-    const [printers, venue, categories, products] = await Promise.all([
+    const [printers, venue, categories, products, own, t] = await Promise.all([
         host.receiptPrinters.listPrinters(),
         prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } }),
         prisma.hospitalityCategory.findMany({ distinct: ["station"], select: { station: true } }),
-        prisma.hospitalityProduct.findMany({ where: { station: { not: null } }, distinct: ["station"], select: { station: true } })
+        prisma.hospitalityProduct.findMany({ where: { station: { not: null } }, distinct: ["station"], select: { station: true } }),
+        loadStations(prisma, venueId),
+        hospitalityT()
     ]);
+    const names = stationNames([...categories, ...products].map((row) => row.station), own.map((s) => s.key));
     const map = printerMap(venue.printers);
     const till = map.till ?? null;
     const known = new Set(printers.map((p) => p.id));
@@ -143,7 +152,8 @@ export async function readVenuePrinting(venueId: string): Promise<VenuePrinting>
         printers: printers.map(printerView),
         till: till && known.has(till) ? till : null,
         stations: Object.fromEntries(Object.entries(stationMap(map)).filter(([, id]) => known.has(id))),
-        stationNames: stationNames([...categories, ...products].map((row) => row.station)),
+        stationNames: names,
+        stationLabels: Object.fromEntries(names.map((key) => [key, stationLabel(key, own, (kind) => t(`stations.${kind}`))])),
         backup: Object.fromEntries(Object.entries(backupMap(map)).filter(([from, to]) => from !== to && known.has(from) && known.has(to)))
     };
 }
@@ -642,22 +652,23 @@ export type KitchenPrint = Record<string, PrintOutcome>;
  */
 export async function printKitchen(orderId: string, lineIds: readonly string[], actor: Actor, again = false, only?: readonly string[]): Promise<KitchenPrint> {
     if (lineIds.length === 0) return {};
-    const { venue, print } = await orderForPrint(orderId, actor);
+    const { venue, print, order } = await orderForPrint(orderId, actor);
     const stations = stationMap(printerMap(venue.printers));
     const fired = new Set(lineIds);
     const byStation = new Map<string, PrintLine[]>();
     for (const line of print.lines) {
-        if (!fired.has(line.id) || line.status === "void" || (only && !only.includes(line.station))) continue;
+        // A line served by whoever took it has no station and no paper.
+        if (!fired.has(line.id) || line.status === "void" || line.station === DIRECT || (only && !only.includes(line.station))) continue;
         byStation.set(line.station, [...(byStation.get(line.station) ?? []), line]);
     }
     const outcomes: KitchenPrint = {};
     if (![...byStation.keys()].some((station) => stations[station])) return outcomes;
-    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
+    const [t, locale, own] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale(), loadStations(prisma, order.venueId)]);
     const words = ticketWords(t, readTenders(venue.tenders));
     for (const [station, lines] of byStation) {
         const printerId = stations[station];
         if (!printerId) continue;
-        const stationName = station === "kitchen" || station === "bar" ? t(`stations.${station}`) : station;
+        const stationName = stationLabel(station, own, (kind) => t(`stations.${kind}`));
         const document = kitchenTicket({ stationName, order: print, lines, locale, at: new Date(), words });
         const ids = lines.map((l) => l.id).sort().join(",");
         const key = `kitchen:${station}:${createHash("sha256").update(ids).digest("hex").slice(0, 40)}${again ? `:${randomUUID()}` : ""}`;

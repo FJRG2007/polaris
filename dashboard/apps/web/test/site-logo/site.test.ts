@@ -14,7 +14,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { baseDomain, markDomains } from "@/lib/mailbox/sender-domain";
+import { baseDomain, markDomains } from "@/lib/site-logo/site";
 
 describe("the domain a sending host belongs to", () => {
     it("finds the plain one under a sending subdomain", () => {

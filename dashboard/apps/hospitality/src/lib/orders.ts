@@ -30,6 +30,9 @@ import * as events from "./events";
 import { applyReprice, areaOfTable, itemsInArea, previewReprice, repriceOrder, type MovePreview } from "./pricing";
 import { channelOf, clockAt, readSchedule, soldNow, venueZone, type Channel } from "../model/availability";
 import { briefsOf, cancelWithOrder, checkMinimum, kitchenMoves, openDelivery, termsOf, type DeliveryBrief } from "./delivery";
+import { routerFor } from "./stations";
+import { callWhenReady } from "./pickup";
+import { DIRECT } from "../model/stations";
 import type { DeliveryTerms } from "../model/delivery";
 import { surchargeOf } from "../model/promotions";
 import { allocate, unitWithModifiers } from "../model/pricing";
@@ -457,7 +460,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     const order = await liveOrder(input.orderId, actor);
     // The dishes chosen in set menus are read with the products: their names, stations and sold-out marks.
     const ids = [...new Set(input.lines.flatMap((l) => [l.productId, ...(l.set ?? []).map((p) => p.productId)]))];
-    const [products, area, stored, venue] = await Promise.all([
+    const [products, area, stored, venue, route] = await Promise.all([
         prisma.hospitalityProduct.findMany({
             where: { id: { in: ids } },
             include: { category: { select: { station: true } } }
@@ -467,7 +470,9 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
             where: { id: { in: input.lines.map((l) => l.id) } },
             select: { id: true }
         }),
-        prisma.hospitalityVenue.findUnique({ where: { id: order.venueId }, select: { taxRates: true, timeZone: true, country: true } })
+        prisma.hospitalityVenue.findUnique({ where: { id: order.venueId }, select: { taxRates: true, timeZone: true, country: true } }),
+        // The product's route (kitchen, bar, served directly) made a station for the room the table is in (model/stations).
+        routerFor(prisma, order.venueId, order.tableId)
     ]);
     // Catalog -> venue -> area, in one query per layer (lib/pricing).
     const items = await itemsInArea(prisma, order.venueId, area, products);
@@ -486,7 +491,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     const dishOf = (productId: string): SetDish | undefined => {
         const p = product.get(productId);
         const item = p ? items.get(p.id) : undefined;
-        return p && item ? { id: p.id, name: p.name, available: item.available, station: p.station ?? p.category.station, modifiers: groupsOf(p.modifiers) } : undefined;
+        return p && item ? { id: p.id, name: p.name, available: item.available, station: route(p.station ?? p.category.station), modifiers: groupsOf(p.modifiers) } : undefined;
     };
     const rows = fresh.flatMap((line) => {
         const p = product.get(line.productId);
@@ -520,7 +525,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
             note: line.note,
             course: line.course,
             seat: line.seat,
-            station: p.station ?? p.category.station,
+            station: route(p.station ?? p.category.station),
             byName: actor.name
         }];
     });
@@ -551,7 +556,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
             note: line.note,
             course: 0,
             seat: line.seat,
-            station: p.station ?? p.category.station,
+            station: route(p.station ?? p.category.station),
             status: SET_STATUS,
             byName: actor.name
         };
@@ -606,14 +611,22 @@ export async function fireLines(orderId: string, course: number | null, actor: A
     const fired = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, orderId, actor);
         // Read under the order's lock, so a second till firing at once finds them sent.
-        const lines = await tx.hospitalityOrderLine.findMany({ where: { orderId, status: { not: "void" } }, select: { id: true, course: true, status: true, setOf: true } });
+        const lines = await tx.hospitalityOrderLine.findMany({ where: { orderId, status: { not: "void" } }, select: { id: true, course: true, status: true, setOf: true, station: true } });
         const picked = only ? new Set(only) : null;
         const going = lines.filter((l) => (picked ? picked.has(l.id) && l.status === "pending" : course === null ? firesNow(l, lines, hold) : l.status === "pending" && l.course === course));
         const ids = going.map((l) => l.id);
         if (ids.length === 0) return ids;
         // A delivery below the venue's minimum order is not cooked yet: the check says what is missing.
         if (order.channel === "delivery") await checkMinimum(tx, orderId);
-        await tx.hospitalityOrderLine.updateMany({ where: { id: { in: ids }, status: "pending" }, data: { status: "sent", sentAt } });
+        // A line nobody prepares (a caña, a tapa from the counter) is served as it is sent: no ticket, no screen.
+        const direct = going.filter((l) => l.station === DIRECT).map((l) => l.id);
+        const made = ids.filter((id) => !direct.includes(id));
+        if (made.length > 0) await tx.hospitalityOrderLine.updateMany({ where: { id: { in: made }, status: "pending" }, data: { status: "sent", sentAt } });
+        if (direct.length > 0) {
+            await tx.hospitalityOrderLine.updateMany({ where: { id: { in: direct }, status: "pending" }, data: { status: "served", sentAt, readyAt: sentAt, servedAt: sentAt } });
+            // A takeaway of only such things is ready to hand over at once.
+            await callWhenReady(tx, [orderId], actor, order.venueId);
+        }
         // A set menu is under way once its first dish is: from then on it keeps its price, like a line sent.
         const sets = [...new Set(going.flatMap((l) => (l.setOf ? [l.setOf] : [])))];
         if (sets.length > 0) await tx.hospitalityOrderLine.updateMany({ where: { id: { in: sets }, orderId, sentAt: null }, data: { sentAt } });

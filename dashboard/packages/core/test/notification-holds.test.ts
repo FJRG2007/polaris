@@ -48,22 +48,27 @@ describe("hold schemas", () => {
         expect(holds.parseNotificationHolds(JSON.stringify(saved))).toEqual(saved);
     });
 
-    it("drops only the holds of a retired event or group, keeping the rest", () => {
+    it("drops only a broken hold, and keeps one on a kind nobody declares right now without applying it", () => {
         const kept = { days: WEEKDAYS, startMinute: 540, endMinute: 1080 };
         const stored = {
             mutes: {
+                // An app's kind whose bundle has not registered it yet: kept for when it does.
                 "event:old.retired": { until: null },
+                "event:Not An Id": { until: null },
                 [`group:${GROUP}`]: { until: null },
                 [`event:${EVENT}`]: { until: "not a date" }
             },
-            schedules: { "group:retired": kept, [`event:${EVENT}`]: kept }
+            schedules: { "group:retired": kept, "group:": kept, [`event:${EVENT}`]: kept }
         };
-        expect(holds.parseNotificationHolds(JSON.stringify(stored))).toEqual(
+        const parsed = holds.parseNotificationHolds(JSON.stringify(stored));
+        expect(parsed).toEqual(
             withHolds({
-                mutes: { [`group:${GROUP}`]: { until: null } },
-                schedules: { [`event:${EVENT}`]: kept }
+                mutes: { "event:old.retired": { until: null }, [`group:${GROUP}`]: { until: null } },
+                schedules: { "group:retired": kept, [`event:${EVENT}`]: kept }
             })
         );
+        expect(holds.holdMuted(parsed, "old.retired", NOW)).toBe(false);
+        expect(holds.holdTargetSchema.safeParse({ kind: "event", id: "old.retired" }).success).toBe(false);
         expect(holds.parseNotificationHolds(JSON.stringify({ mutes: [] }))).toEqual(
             holds.EMPTY_NOTIFICATION_HOLDS
         );

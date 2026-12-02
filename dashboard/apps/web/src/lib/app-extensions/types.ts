@@ -558,6 +558,18 @@ export interface AppExtension {
      * (`quietHour` in `lib/update-changelog.ts`). Bounded reads of one column.
      */
     readonly activitySamples?: (since: Date, limit: number) => Promise<readonly Date[]>;
+
+    /* ---------------------------------------------------------------------- */
+    /* Profile badges (refactor/apps-automations-shortcuts-badges)            */
+    /* ---------------------------------------------------------------------- */
+
+    /**
+     * The raw value of each progress badge its manifest declares
+     * (`polaris.integrations.badges`), by badge id, for one account: games
+     * joined, hours on a server. Bounded, indexed reads on the account; an id
+     * it leaves out is not counted this time, and nothing earned is taken back.
+     */
+    readonly badgeValues?: (userId: string) => Promise<Readonly<Record<string, number>>>;
 }
 
 /**
@@ -894,4 +906,41 @@ export interface AppWidgetInput {
     readonly control: string;
     /** A toggle's on, a number's value, a choice's option; an action sends true. */
     readonly value: boolean | number | string;
+}
+
+// ---------------------------------------------------------------------------
+// Sharing an app's own things (BUG-0230)
+//
+// Declared here by interface merging, apart from the hooks above, so the
+// sharing layer's additions stay in one block. The vocabulary of a subject
+// (its capabilities, who it may go to, its table) is the app's manifest
+// (`polaris.shareSubjects`, registered with `registerAppShareSubjects`); what
+// only code can answer is here.
+// ---------------------------------------------------------------------------
+
+/** What only the app can say about one of its share subjects. */
+export interface AppShareResolver {
+    /**
+     * Whether this account may hand the thing to somebody else: the strongest
+     * standing it has, never being able to open it. False refuses the share.
+     */
+    readonly mayShare: (user: { readonly id: string; readonly isAdmin: boolean }, subjectId: string) => Promise<boolean>;
+    /** The owner's account id for each of these ids, for "People with access". */
+    readonly owners?: (subjectIds: readonly string[]) => Promise<readonly (readonly [string, string | null])[]>;
+    /** Whether an id has the shape this subject names; a UUID when absent. */
+    readonly validId?: (subjectId: string) => boolean;
+    /** Where the person it was shared with finds it, or null for no link. */
+    readonly href?: (subjectId: string) => string | null;
+}
+
+export interface AppExtension {
+    /** By subject (`crm.record`), what only its code answers about sharing it.
+     *  Each subject must also be declared in the app's `shareSubjects`. */
+    readonly shareResolvers?: () => Promise<Readonly<Record<string, AppShareResolver>>>;
+    /** What its public pages preview as in a chat: its manifest's `linkPreview`,
+     *  per locale (`en-US` at least). Never the page's own name. */
+    readonly linkPreview?: {
+        readonly label: Readonly<Record<string, string>>;
+        readonly description: Readonly<Record<string, string>>;
+    };
 }

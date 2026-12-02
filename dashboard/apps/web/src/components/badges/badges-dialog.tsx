@@ -14,7 +14,9 @@ import { BadgeIcon } from "./badge-icon";
 import type { BadgeView } from "@/lib/badges/badge-service";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useDisplayFormat } from "@/components/display-format";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import * as core from "@polaris/core";
+import { textIn } from "@/lib/apps/app-integrations";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import {
     cn,
     Dialog,
@@ -34,13 +36,9 @@ const CATEGORIES = [
     "messages",
     "calls",
     "tasks",
-    "arcade",
-    "servers",
     "gameTime",
     "gameVariety"
 ] as const;
-const UNITS = ["days", "messages", "minutes", "tasks", "games", "hours"] as const;
-
 type Category = (typeof CATEGORIES)[number];
 
 function categoryOf(badge: BadgeView): Category {
@@ -49,16 +47,25 @@ function categoryOf(badge: BadgeView): Category {
         : "custom";
 }
 
+/** What a badge is about: an installed app's ladder in its own words, else the catalog's. */
+export function badgeCategory(t: T, locale: string, badge: BadgeView): string {
+    return badge.words ? textIn(badge.words.name, locale) : t(`categories.${categoryOf(badge)}.name`);
+}
+
+function badgeAbout(t: T, locale: string, badge: BadgeView): string {
+    return badge.words ? textIn(badge.words.description, locale) : t(`categories.${categoryOf(badge)}.description`);
+}
+
 /** The badge's own name: a custom badge's words, or its category and level. */
-export function badgeName(t: T, badge: BadgeView): string {
+export function badgeName(t: T, locale: string, badge: BadgeView): string {
     if (badge.kind === "custom" && badge.name) return badge.name;
-    const category = t(`categories.${categoryOf(badge)}.name`);
+    const category = badgeCategory(t, locale, badge);
     return badge.levelName ? `${category} · ${t(`levels.${badge.levelName}`)}` : category;
 }
 
 export function amountOf(t: T, unit: string | null, count: number): string {
-    return unit && (UNITS as readonly string[]).includes(unit)
-        ? t(`units.${unit as (typeof UNITS)[number]}`, { count })
+    return unit && (core.BADGE_UNITS as readonly string[]).includes(unit)
+        ? t(`units.${unit as core.BadgeUnit}`, { count })
         : String(count);
 }
 
@@ -71,6 +78,7 @@ export function BadgeStrip({
     className?: string;
 }) {
     const t = useTranslations("badges");
+    const locale = useLocale();
     const [open, setOpen] = useState<BadgeView | null>(null);
     if (badges.length === 0) return null;
     return (
@@ -84,12 +92,13 @@ export function BadgeStrip({
                         <button
                             type="button"
                             onClick={() => setOpen(badge)}
-                            aria-label={t("openBadge", { name: badgeName(t, badge) })}
-                            title={badgeName(t, badge)}
+                            aria-label={t("openBadge", { name: badgeName(t, locale, badge) })}
+                            title={badgeName(t, locale, badge)}
                             className="flex rounded p-0.5 hover:bg-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:p-1"
                         >
                             <BadgeIcon
                                 icon={badge.icon}
+                                glyph={badge.glyph}
                                 kind={badge.kind}
                                 level={badge.level}
                                 className="size-[18px]"
@@ -102,9 +111,9 @@ export function BadgeStrip({
                 <Dialog open onOpenChange={(next) => !next && setOpen(null)}>
                     <DialogContent className="max-w-md">
                         <DialogHeader>
-                            <DialogTitle>{badgeName(t, open)}</DialogTitle>
+                            <DialogTitle>{badgeName(t, locale, open)}</DialogTitle>
                             <DialogDescription>
-                                {t(`categories.${categoryOf(open)}.name`)}
+                                {badgeCategory(t, locale, open)}
                             </DialogDescription>
                         </DialogHeader>
                         <BadgeDetail badge={open} />
@@ -118,25 +127,24 @@ export function BadgeStrip({
 /** Everything about one badge: what it is, when, how rare, how far, and its ladder. */
 export function BadgeDetail({ badge, hidden = false }: { badge: BadgeView; hidden?: boolean }) {
     const t = useTranslations("badges");
+    const locale = useLocale();
     const format = useDisplayFormat();
-    const category = categoryOf(badge);
     const description =
-        badge.kind === "custom" && badge.description
-            ? badge.description
-            : t(`categories.${category}.description`);
+        badge.kind === "custom" && badge.description ? badge.description : badgeAbout(t, locale, badge);
     return (
         <div className="flex min-w-0 flex-col gap-3">
             <div className="flex min-w-0 items-center gap-3">
                 <BadgeIcon
                     icon={badge.icon}
+                    glyph={badge.glyph}
                     kind={badge.kind}
                     level={Math.max(1, badge.level)}
                     locked={!badge.owned}
                     className="size-14"
                 />
                 <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium" title={badgeName(t, badge)}>
-                        {badgeName(t, badge)}
+                    <p className="truncate text-sm font-medium" title={badgeName(t, locale, badge)}>
+                        {badgeName(t, locale, badge)}
                     </p>
                     <p className="text-xs text-muted-foreground">{description}</p>
                     {badge.kind === "ladder" && (
@@ -163,7 +171,7 @@ export function BadgeDetail({ badge, hidden = false }: { badge: BadgeView; hidde
                         aria-valuemin={0}
                         aria-valuemax={100}
                         aria-valuenow={Math.round(badge.progress.fraction * 100)}
-                        aria-label={badgeName(t, badge)}
+                        aria-label={badgeName(t, locale, badge)}
                         className="h-1.5"
                         value={badge.progress.fraction * 100}
                     />
@@ -190,6 +198,7 @@ export function BadgeDetail({ badge, hidden = false }: { badge: BadgeView; hidde
                             >
                                 <BadgeIcon
                                     icon={badge.icon}
+                                    glyph={badge.glyph}
                                     kind={badge.kind}
                                     level={level.level}
                                     locked={level.unlockedAt === null}
@@ -233,6 +242,7 @@ export function BadgesDialog({
     onClose: () => void;
 }) {
     const t = useTranslations("badges");
+    const locale = useLocale();
     const [picked, setPicked] = useState<BadgeView | null>(shown[0] ?? available[0] ?? null);
     const tile = (badge: BadgeView) => (
         <li key={badge.key}>
@@ -240,8 +250,8 @@ export function BadgesDialog({
                 type="button"
                 onClick={() => setPicked(badge)}
                 aria-pressed={picked?.key === badge.key}
-                aria-label={badgeName(t, badge)}
-                title={badgeName(t, badge)}
+                aria-label={badgeName(t, locale, badge)}
+                title={badgeName(t, locale, badge)}
                 className={cn(
                     "flex w-full min-w-0 flex-col items-center gap-1 rounded-md p-2 text-center hover:bg-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     picked?.key === badge.key && "bg-card-hover"
@@ -249,12 +259,13 @@ export function BadgesDialog({
             >
                 <BadgeIcon
                     icon={badge.icon}
+                    glyph={badge.glyph}
                     kind={badge.kind}
                     level={Math.max(1, badge.level)}
                     locked={!badge.owned}
                     className="size-10"
                 />
-                <span className="w-full truncate text-[0.6875rem]">{badgeName(t, badge)}</span>
+                <span className="w-full truncate text-[0.6875rem]">{badgeName(t, locale, badge)}</span>
             </button>
         </li>
     );

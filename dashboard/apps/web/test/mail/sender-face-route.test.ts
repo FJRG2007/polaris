@@ -44,6 +44,7 @@ vi.mock("@/lib/avatar-service", () => ({
 
 // No site answers, so a hunt ends in "nothing".
 vi.mock("@/lib/safe-fetch", () => ({
+    IMAGE_ACCEPT: "image/*,*/*;q=0.8",
     follow: async () => null,
     readAtMost: async () => null,
     readCapped: async () => null,

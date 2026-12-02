@@ -9,6 +9,7 @@
  * cache while the server is asked again.
  */
 
+import "../lib/share-subjects";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ExternalLink, Eye, Pencil, Plus, Share2, Trash2 } from "lucide-react";

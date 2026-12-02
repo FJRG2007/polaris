@@ -5,6 +5,9 @@
  * Server-only.
  */
 
+import { loadStations } from "./stations";
+import { hospitalityT } from "./i18n";
+import { stationLabel, type StationChoice } from "../model/stations";
 import { z } from "zod";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
@@ -57,6 +60,9 @@ export interface VenueView {
     readonly cashRoundingCents: number;
     /** A paid table is free at once (true) or left to clean first (false). */
     readonly freeAfterPaying: boolean;
+    /** Service steps (model/stations); missing on a cached copy, which reads as on. */
+    readonly prepStep?: boolean;
+    readonly passStep?: boolean;
     /** The venue's own reasons; empty: the screen offers the built-in ones. */
     readonly voidReasons: string[];
     readonly compReasons: string[];
@@ -153,6 +159,8 @@ export interface MenuView {
     readonly venueId: string | null;
     readonly categories: CategoryView[];
     readonly products: ProductView[];
+    /** The chosen venue's stations, for a category's or product's route; missing on a cached copy. */
+    readonly stations?: StationChoice[];
 }
 
 const groups = z.array(modifierGroupSchema);
@@ -179,6 +187,8 @@ const VENUE_SELECT = {
     pricesIncludeTax: true,
     cashRoundingCents: true,
     freeAfterPaying: true,
+    prepStep: true,
+    passStep: true,
     voidReasons: true,
     compReasons: true,
     discountLimits: true,
@@ -203,7 +213,7 @@ export async function resolveVenue(venueId: string | null): Promise<VenueMoney |
 
 /** A venue's own prices and its best sellers: what the menu needs beyond the shared catalog. */
 function venueExtras(venueId: string) {
-    return Promise.all([prisma.hospitalityPriceOverride.findMany({ where: { venueId } }), salesOf(venueId)]);
+    return Promise.all([prisma.hospitalityPriceOverride.findMany({ where: { venueId } }), salesOf(venueId), loadStations(prisma, venueId)]);
 }
 
 const PRODUCT_SELECT = {
@@ -259,15 +269,17 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
         tipPool: readTipPool(v.tipPool)
     }));
     const venue = venues.find((v) => v.id === venueId) ?? venues[0] ?? null;
-    const [overrides, sales] = !venue
-        ? [[], new Map<string, number>()]
+    const [overrides, sales, stations] = !venue
+        ? [[], new Map<string, number>(), []]
         : early && venue.id === venueId
           ? await early
           : await venueExtras(venue.id);
     const byProduct = new Map(overrides.map((o) => [o.productId, o]));
+    const t = stations.length > 0 ? await hospitalityT() : null;
     return {
         venues,
         venueId: venue?.id ?? null,
+        ...(t ? { stations: stations.map((s) => ({ key: s.key, kind: s.kind, label: stationLabel(s.key, stations, (kind) => t(`stations.${kind}`)) })) } : {}),
         categories: categories.map((c) => ({ ...c, translations: readTranslations(c.translations) })),
         products: products.map((p) => {
             const own = byProduct.get(p.id);
@@ -377,7 +389,7 @@ export async function deleteCategory(id: string, actorId: string, withProducts =
 async function refuseOfferedDishes(gone: ReadonlySet<string>): Promise<void> {
     const sets = await prisma.hospitalityProduct.findMany({ where: { setMenu: { not: Prisma.DbNull } }, select: { id: true, name: true, setMenu: true }, take: 2000 });
     const offering = setMenusOffering(gone, sets);
-    if (offering.length > 0) throw new HospitalityRefusal("menu.inSetMenu", { name: offering[0] });
+    if (offering.length > 0) throw new HospitalityRefusal("menu.inSetMenu", { name: offering[0]! });
 }
 
 /**

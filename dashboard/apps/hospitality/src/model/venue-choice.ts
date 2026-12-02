@@ -2,11 +2,13 @@
  * Which venue the dashboard's hospitality screens work on (BUG-0194).
  *
  * The choice travels in the address (`?venue=<id>`), so a link, a reload and
- * the back button all keep it. When the address names none, the last venue
- * this person picked on this browser is used (kept in localStorage under a key
- * that carries their account id, so two people sharing a till do not inherit
- * each other's venue), and with neither the server's default - the first
- * venue - stands.
+ * the back button all keep it. It is picked in the app bar, beside the app
+ * switcher, the way a Deploy project or a firewall scope is
+ * (`screens/venue-picker.tsx`). When the address names none - a screen opened
+ * from the rail - the last venue this person picked in this tab is used, then
+ * the last one they picked on this browser (both kept under a key that carries
+ * their account id, so two people sharing a till do not inherit each other's
+ * venue), and with neither the server's default - the first venue - stands.
  *
  * Only a hint: every action still resolves the venue on the server, and a
  * linked device is held to its own whatever the browser sends (`ownVenue`,
@@ -34,12 +36,12 @@ export function venueIdOrNull(value: string | null | undefined): string | null {
 }
 
 /**
- * The venue asked for: the address wins, then this account's last pick on this
- * browser, then the pick an older screen kept for the tab. Null leaves it to
- * the server (its first venue). A linked device never takes the address or a
- * pick: it works on the venue it was linked to.
+ * The venue asked for: the address wins, then this account's last pick in this
+ * tab, then its last pick on this browser, then the pick an older screen kept
+ * for the tab. Null leaves it to the server (its first venue). A linked device
+ * never takes the address or a pick: it works on the venue it was linked to.
  */
-export function pickVenue(from: { device: boolean; param: string | null; remembered: string | null; legacy: string | null }): string | null {
+export function pickVenue(from: { device: boolean; param: string | null; tab?: string | null; remembered: string | null; legacy: string | null }): string | null {
     if (from.device) return venueIdOrNull(from.legacy);
-    return venueIdOrNull(from.param) ?? venueIdOrNull(from.remembered) ?? venueIdOrNull(from.legacy);
+    return venueIdOrNull(from.param) ?? venueIdOrNull(from.tab) ?? venueIdOrNull(from.remembered) ?? venueIdOrNull(from.legacy);
 }

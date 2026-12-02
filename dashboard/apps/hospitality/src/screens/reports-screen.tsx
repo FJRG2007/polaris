@@ -148,7 +148,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
     const pickVenue = (value: string) => {
         setScope(value);
         writeCache("reports:all", value === ALL);
-        // A venue picked here is the venue every screen works on, as in the rail's switcher.
+        // A venue picked here is the venue every screen works on, as in the app bar's picker.
         if (value !== ALL && value !== chosenVenue()) {
             rememberVenue(value);
             router.push(venueHref(pathname, window.location.search, value));

@@ -129,7 +129,8 @@ function onSite(app: AppManifest): AppManifest {
  */
 function storeList(webLocale: string, showcase: site.ShowcaseSection[]): site.SiteApp[] {
     const t = translator(messages(webLocale, "marketplace"));
-    const words = translator(messages(webLocale, "catalog"));
+    // `localizeApp` reads an app's own words for `t.locale`, as the dashboard's translator carries it.
+    const words = Object.assign(translator(messages(webLocale, "catalog")), { locale: webLocale });
     const deploy = translator(messages(webLocale, "deploy"));
     const nav = translator(messages(webLocale, "nav"));
     const navLabel = (label: string) =>

@@ -46,3 +46,23 @@ did not carry it, and `seedSample` only ever made the first venue.
 
 - Against a live dashboard and database (no Docker here); `createVenue` is
   tested through its action with the catalog mocked.
+
+## Follow-up (2026-12-01): picked in the app bar
+
+The owner asked for venues to be picked the way every other project is - a
+Deploy project, a firewall scope, an Analytics site - rather than from a switch
+at the top of the rail, which only Hospitality had.
+
+- `apps/hospitality/src/screens/venue-picker.tsx`: the venue is chosen in the
+  app bar beside the app switcher (`hostUi.headerPortal`, host API 1.6) through
+  `PagedPicker`, and at the top of the page where the bar has no room. "New
+  venue" is a fixed entry for a manager. A linked device sees its venue's name
+  and no picker.
+- `apps/hospitality/src/actions/venues.ts`, `lib/venue-picker.ts`: the picker's
+  list (a page at a time, searched on the server) and the venue the open screen
+  is on, both answered for the caller - a device only ever gets its own.
+- The pick is kept per account in this tab (sessionStorage) and on this browser
+  (localStorage), so rail links, which no longer carry `?venue=`, keep each tab
+  on its own venue.
+- Removed: `components/rail-switcher.tsx`, `APP_RAIL_SWITCHERS`, the manifest's
+  `railSwitcher` and `/api/hospitality/venue-switcher`; no other app used them.

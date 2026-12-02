@@ -17,6 +17,7 @@ import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { host } from "@polaris/app-host";
 import { hospitalityT } from "../../../lib/i18n";
+import { own } from "../../../lib/own-permission";
 import { HospitalityScreen } from "../../../screens/menu-screen";
 import { ServiceScreen } from "../../../screens/service-screen";
 import { KitchenScreen } from "../../../screens/kitchen-screen";
@@ -36,6 +37,7 @@ import { TabFrame } from "../../../screens/frame";
 import { hospitalityScreen } from "../../../screens/sections";
 import { ScreenSkeleton } from "../../../screens/screen-skeleton";
 import { NewVenueDialog } from "../../../screens/new-venue";
+import { VenuePicker } from "../../../screens/venue-picker";
 import { NEW_VENUE_PARAM, NEW_VENUE_VALUE, VENUE_PARAM, venueIdOrNull, venueMemoryKey } from "../../../model/venue-choice";
 
 type Query = Record<string, string | string[] | undefined>;
@@ -50,8 +52,8 @@ export default async function HospitalityPage({ params, searchParams }: { params
     // longer waits for the first to answer (BUG-0203); the `use` one still
     // decides, as it sends away anybody who fails it before anything is drawn.
     const [user, manager, raw, t, query] = await Promise.all([
-        host.session.requirePermission("hospitality.use"),
-        host.session.requireUser().then((user) => host.session.sessionCan(user, "hospitality.manage")),
+        host.session.requirePermission(own("hospitality.use")),
+        host.session.requireUser().then((user) => host.session.sessionCan(user, own("hospitality.manage"))),
         params.then((all) => all.path),
         hospitalityT(),
         searchParams ?? Promise.resolve<Query>({})
@@ -61,12 +63,12 @@ export default async function HospitalityPage({ params, searchParams }: { params
     // The register is a manager's: a waiter is not offered it in the rail, and the address answers 404.
     if (screen.manager && !manager) notFound();
     const tab = screen.path;
-    // The venue picked in the rail (BUG-0194): only which screen state to start
+    // The venue picked in the app bar (BUG-0194): only which screen state to start
     // afresh - every action still resolves the venue on the server.
     const venue = venueIdOrNull(one(query[VENUE_PARAM])) ?? "";
     const creating = manager && one(query[NEW_VENUE_PARAM]) === NEW_VENUE_VALUE;
     return (
-        <TabFrame title={t(screen.key)} tab={tab} hint={t(screen.hint)} venueKey={venueMemoryKey(user.id)}>
+        <TabFrame title={t(screen.key)} tab={tab} hint={t(screen.hint)} venueKey={venueMemoryKey(user.id)} picker={<VenuePicker manager={manager} />}>
             {creating ? <NewVenueDialog /> : null}
             <Fragment key={venue}>
             {tab === "menu" ? (

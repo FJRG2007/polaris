@@ -7,6 +7,9 @@ import { describe, expect, it } from "vitest";
 import * as core from "@polaris/core";
 import { POLARIS_APPS } from "@/lib/apps";
 import { applyAppMute, appMuteState, appMuteTargets, mutableApp } from "@/lib/app-mutes";
+import { registerPackageIntegrations } from "../helpers/app-integrations";
+
+registerPackageIntegrations();
 
 const NOW = new Date("2026-11-12T10:00:00.000Z");
 const EMPTY: core.NotificationHolds = { mutes: {}, schedules: {} };
@@ -39,7 +42,8 @@ describe("the app to notification mapping", () => {
             for (const group of app.notificationGroups ?? []) {
                 expect(owners.get(group), `${group} is ${owners.get(group)}'s`).toBeUndefined();
                 owners.set(group, app.id);
-                expect(core.NOTIFICATION_GROUPS).toContain(group);
+                // Core's own, or one the app registered for its kinds (Calendar's, Hospitality's).
+                expect(core.isNotificationGroup(group), group).toBe(true);
             }
         }
     });

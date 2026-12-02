@@ -18,12 +18,79 @@
                     "route": "/games/[[...path]]",
                     "kind": null
                 }
+            ],
+            "badges": [
+                {
+                    "id": "arcade",
+                    "unit": "games",
+                    "thresholds": [
+                        1,
+                        5,
+                        20,
+                        75,
+                        150,
+                        300,
+                        500,
+                        1000,
+                        2000,
+                        5000
+                    ],
+                    "name": {
+                        "en-US": "Player",
+                        "es-ES": "Jugador"
+                    },
+                    "description": {
+                        "en-US": "Games joined in the arcade.",
+                        "es-ES": "Partidas jugadas en el arcade."
+                    },
+                    "glyph": "M7 10h2V8h2v2h2v2h-2v2H9v-2H7zM15 10.5h.01M17.5 12.5h.01"
+                }
             ]
+        },
+        "catalog": {
+            "name": {
+                "en-US": "Games",
+                "es-ES": "Juegos"
+            },
+            "summary": {
+                "en-US": "Games to play on your own, or together from a call.",
+                "es-ES": "Juegos para jugar solo o con otros desde una llamada."
+            },
+            "description": {
+                "en-US": "Open a game from the Games page, or start one in a call and everyone there can join and see each other play. Games run in the browser and nothing runs on your servers. Admins choose who may play and who may play in calls.",
+                "es-ES": "Abre un juego desde la página de Juegos, o empieza uno en una llamada y todos los que estén pueden unirse y verse jugar. Los juegos se ejecutan en el navegador y nada se ejecuta en tus servidores. Los administradores eligen quién puede jugar y quién puede jugar en llamadas."
+            },
+            "permissions": [
+                "arcade.open"
+            ],
+            "category": "Games",
+            "icon": "Joystick",
+            "opensAt": "/games",
+            "keywords": [
+                "games",
+                "play",
+                "arcade",
+                "activities"
+            ],
+            "store": {
+                "released": "2026-10-24",
+                "rank": 16
+            },
+            "nav": {
+                "category": "games",
+                "permission": "arcade.open",
+                "after": "dns-blocker",
+                "description": {
+                    "en-US": "Play on your own, or together from a call",
+                    "es-ES": "Juega solo o con otros desde una llamada"
+                }
+            }
         }
     },
     "dependencies": {
         "@polaris/app-host": "0.1.0",
         "@polaris/core": "0.1.0",
+        "@polaris/db": "0.1.0",
         "@polaris/ui": "0.1.0",
         "lucide-react": "0.469.0",
         "three": "0.187.0",

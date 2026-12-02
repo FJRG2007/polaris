@@ -1,7 +1,7 @@
 # BUG-0231: Core names installable apps in update timing and backups, so another app goes missing
 
 - Area: Apps, updates, backups
-- Status: Fixed in part (what remains is listed below)
+- Status: Fixed in part (parts 1 and 2; what remains is listed in each)
 - Reported: 2026-12-01 (app-boundary audit of origin/main 68989509d3)
 
 ## Seen
@@ -93,3 +93,82 @@ Unit tests and both type-check programs (dashboard with the game-servers and
 places sources, and Hospitality's). Not exercised on a real instance: a
 scheduled update stepping back while a venue takes orders, and the backups
 console listing and restoring a world.
+
+## Part 2: shortcuts and badges
+
+### Seen
+
+- `dashboard/packages/core/src/shortcuts.ts` held the Calendar app's 33
+  shortcuts and Places' 4 clip shortcuts in core's table, with `calendar` and
+  `places` in `SHORTCUT_APPS` and their words in core's `shortcuts.json`. An app
+  outside that table could not bring a key at all.
+- `dashboard/packages/core/src/badges.ts:76-77` listed the `arcade` and
+  `servers` ladders; `dashboard/apps/web/src/lib/badges/badge-service.ts:43-66`
+  counted them from `prisma.arcadeSessionPlayer` and the game-server player
+  tables, and `components/badges/{badges-dialog,badge-icon}.tsx` worded, ordered
+  and drew them by name. A third app with a progress badge had nowhere to put it.
+
+### Changed
+
+- `polaris.integrations` (`lib/apps/app-integrations.ts`) gains two fields,
+  carried by the bundle manifest for an app built into the image and one
+  delivered later alike, and registered on the server and in the browser by the
+  same `registerAppIntegrations` (`RuntimeAppsRegistrar`):
+  - `shortcuts`: the app's list, its groups and actions with their keys and
+    words in every language. `core.registerAppShortcuts` adds them to the table
+    (`allShortcuts()`, `shortcutLists()`, `shortcutDefinition()`); a list named
+    like one of core's, an id outside the list, or a key everywhere (`global`) is
+    refused. The keyboard in `@polaris/ui` recomputes the keys in force when the
+    table changes. Calendar and Places declare theirs with the ids they had, so a
+    key somebody moved is found where it was.
+  - `badges`: a ladder per entry (id, unit, thresholds, words, one SVG glyph).
+    `core.registerAppBadgeLadders` adds them (`badgeLadders()`,
+    `badgeLadder()`); one named like a core ladder is refused. The app counts it
+    through a new extension hook, `badgeValues(userId)`. Games and Game servers
+    declare `arcade` and `servers` and count them with the reads core made
+    (`apps/arcade/src/lib/badge-values.ts`, `apps/game-servers/src/lib/badge-values.ts`).
+- Stored data keeps working:
+  - Moved keys: `cleanShortcutOverrides` and the save schema keep a well-formed
+    id under a list that is not core's while its app is not registered (not
+    installed, or its bundle not loaded yet), so a save never drops it.
+  - Earned levels: `BadgeUnlock` rows keep their `ladder:arcade` /
+    `ladder:servers` keys. A ladder whose app's count failed is neither written
+    nor taken back (missing is "not known now", never zero); one whose app is not
+    installed is not shown, and its rows and its place in the person's
+    arrangement are kept for when it is again.
+- Guard: the shortcut and badge files leave the allowlist. `shortcuts.ts` stays
+  on it as a legit exception: `tasks.calendar.*` is Tasks' own calendar view,
+  which the pattern reads as the Calendar app's id.
+
+### Not changed in part 2 (still on the guard's allowlist)
+
+- Automations, all of it: the stored `game-server.*` / `calendar.event-starting`
+  events, the app node labels, icons and run errors, the catalog groups, the
+  templates and `APP_EVENT_APPS`. The events are also emitted from core
+  (`lib/automations/game-server-events.ts`, called by the install power switch
+  and through the host API), so moving them means moving the emitters, an alias
+  shim over three stored places (the trigger rows' `subjectKey`, the graph's
+  `core.onEvent` config and the waits resumed by name) and a nullable field kind
+  for manifest events (`cause` is null when a crash has no cause). Done halfway it
+  would leave saved automations triggering on one name and drawn under another;
+  it is its own change.
+- Arcade in chat and the presence reads of games played together, as in part 1.
+
+### Tests
+
+- `dashboard/packages/core/test/shortcuts/app-shortcuts.test.ts`: an app's list
+  joins after core's, cannot take a core list, id or `global`; moved keys of an
+  app that is not registered survive clean and save, and apply once it is.
+- `dashboard/apps/web/test/apps/app-shortcuts-badges.test.ts`: every app
+  package's shortcuts and badges parse whole with en-US and es-ES words; Calendar
+  and Places keys and the Games / Game servers ladders register under their
+  stored ids; an app ladder cannot replace a core one.
+- `dashboard/apps/web/test/badges/badge-service.test.ts`: an app ladder is
+  counted, worded and recorded; levels earned before the move survive a failed
+  count and an uninstalled app, with the arrangement row, and show again.
+
+### Verified
+
+Unit tests and the type-check programs. Not exercised on a real instance: the
+shortcut settings and Calendar's `?` sheet listing the app keys, and a profile
+showing the Player and Explorer badges.

@@ -26,11 +26,9 @@
             "chat": "Shared chat",
             "analytics": "Analytics",
             "send": "Secure send",
-            "places": "Shared access",
+            "access": "Shared access",
             "profile": "Profile",
-            "org": "Organization",
-            "calendar": "Calendar",
-            "status": "Status page"
+            "org": "Organization"
         },
         "descriptions": {
             "share": "Open the link to see what was shared.",
@@ -46,11 +44,9 @@
             "chat": "A conversation shared with you.",
             "analytics": "Site statistics shared with you.",
             "send": "Encrypted - only the link can open it.",
-            "places": "Access shared with you.",
+            "access": "Access shared with you.",
             "profile": "A profile on Polaris.",
-            "org": "An organization on Polaris.",
-            "calendar": "Pick a time with this link.",
-            "status": "Current service status."
+            "org": "An organization on Polaris."
         }
     },
     "pages": {
@@ -113,11 +109,6 @@
             "place.panel": "a wall panel",
             "watch.connectivity": "the connectivity record",
             "watch.alarm": "an alarm",
-            "status.page": "a public status page",
-            "calendar.calendar": "a calendar",
-            "calendar.booking": "a page for bookings",
-            "crm.record": "a record in the CRM",
-            "crm.dashboard": "a CRM dashboard",
             "automation.automation": "a saved automation",
             "analytics.site": "a site's visitor numbers",
             "telemetry.project": "a telemetry project's issues",

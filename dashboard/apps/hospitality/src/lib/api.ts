@@ -30,6 +30,7 @@ import { hospitalityT, hospitalityTFor, type HospitalityTranslator } from "./i18
 import { API_ERRORS, queryOf, refusalCode, type ApiErrorCode } from "../model/api";
 import type { Actor } from "./audit";
 import type { HospitalityKey } from "../../messages";
+import { own } from "./own-permission";
 
 export type ApiScope = "hospitality.use" | "hospitality.manage";
 /** Which per-minute budget a call spends. */
@@ -84,7 +85,7 @@ function problem(code: ApiErrorCode, message: string, headers?: Record<string, s
 
 /** A key with `scope`, or 403. Handlers whose scope depends on the input call it. */
 export function need(caller: Pick<ApiCaller, "scopes">, scope: ApiScope): void {
-    if (!caller.scopes.includes(scope)) throw new ApiProblem("forbidden", "api.forbidden", { scope });
+    if (!caller.scopes.includes(own(scope))) throw new ApiProblem("forbidden", "api.forbidden", { scope });
 }
 
 /** The query parsed against `schema`, or 400. */

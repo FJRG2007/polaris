@@ -8,6 +8,7 @@
  * Server-only.
  */
 
+import "./share-subjects";
 import { crmT } from "./i18n";
 import { CrmRefusal } from "./errors";
 import { loadFields } from "./fields";
