@@ -19,7 +19,7 @@ import { Avatar } from "@/components/avatar";
 import type { LucideIcon } from "lucide-react";
 import type { ClockCommand, RecentSearch } from "@polaris/core";
 import { LAUNCHER_COMMANDS, typedUrl } from "@polaris/core";
-import { AlarmClock, AppWindow, Calculator, Clipboard, Clock, CornerDownLeft, Gamepad2, Globe, Link, Power, Timer, Watch, X } from "lucide-react";
+import { AlarmClock, AppWindow, Calculator, Clipboard, Clock, CornerDownLeft, Gamepad2, Globe, Link, Power, Smile, Timer, Watch, X } from "lucide-react";
 import type { HostRow, HostRowAction, HostRowKind } from "@/lib/search/search-host";
 import type { CommandEntry } from "@/lib/search/entries";
 import type { SearchHit } from "@/lib/search/lookup-service";
@@ -114,6 +114,21 @@ export function CommandRow({ scope, ...row }: RowProps & { scope: SearchScopeDef
             <kbd className="shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-[0.625rem] leading-none text-muted-foreground">
                 {scope.sigil ?? `/${scope.keywords[0]}`}
             </kbd>
+        </Row>
+    );
+}
+
+/** Comet's Emoji & Symbols command, as Raycast lists it: its name, and "Command" at the right. */
+export function EmojiCommandRow(row: RowProps) {
+    const t = useTranslations("components");
+    const label = t("search.emoji.command");
+    return (
+        <Row {...row} label={label}>
+            <Smile className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span className="block min-w-0 flex-1 truncate text-sm" title={label}>
+                {label}
+            </span>
+            <span className="shrink-0 text-xs text-muted-foreground">{t("search.emoji.kind")}</span>
         </Row>
     );
 }

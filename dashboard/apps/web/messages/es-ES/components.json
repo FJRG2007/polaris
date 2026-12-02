@@ -422,6 +422,61 @@
             "copyBoth": "Copiar pregunta y resultado",
             "actions": "Acciones",
             "useWith": "Usar \"{query}\" con..."
+        },
+        "emoji": {
+            "command": "Buscar emojis y símbolos",
+            "kind": "Comando",
+            "keywords": "emoji símbolos emoticono carita carácter",
+            "title": "Emojis y símbolos",
+            "placeholder": "Buscar emojis y símbolos...",
+            "back": "Volver a buscar",
+            "category": "Categoría",
+            "allCategories": "Todas",
+            "symbolCategory": "Símbolos: {name}",
+            "footerNamed": "Buscar emojis y símbolos - {name}",
+            "copied": "Copiado al portapapeles",
+            "copyFailed": "No se pudo copiar",
+            "favorited": "Añadido a favoritos",
+            "unfavorited": "Quitado de favoritos",
+            "loadFailed": "No cargaron los emojis.",
+            "retry": "Reintentar",
+            "empty": "Ningún emoji o símbolo.",
+            "tone": "Tono de piel: {tone}",
+            "tones": {
+                "default": "Normal",
+                "light": "Claro",
+                "mediumLight": "Medio claro",
+                "medium": "Medio",
+                "mediumDark": "Medio oscuro",
+                "dark": "Oscuro"
+            },
+            "actions": {
+                "copy": "Copiar",
+                "paste": "Pegar en la app",
+                "copyName": "Copiar nombre",
+                "copyCode": "Copiar código",
+                "favorite": "A favoritos",
+                "unfavorite": "Quitar de favoritos"
+            },
+            "sections": {
+                "favorites": "Favoritos",
+                "recent": "Recientes",
+                "results": "Resultados",
+                "smileys": "Caras y emociones",
+                "people": "Personas y cuerpo",
+                "nature": "Naturaleza",
+                "food": "Comida y bebida",
+                "travel": "Viajes y lugares",
+                "activities": "Actividades",
+                "objects": "Objetos",
+                "symbols": "Símbolos",
+                "flags": "Banderas",
+                "arrows": "Flechas",
+                "math": "Matemáticas",
+                "currency": "Monedas",
+                "punctuation": "Puntuación",
+                "shapes": "Formas"
+            }
         }
     },
     "editor": {

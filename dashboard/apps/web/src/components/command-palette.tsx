@@ -20,7 +20,7 @@
  */
 
 import * as core from "@polaris/core";
-import { Compass, CornerDownRight, Loader2, Search, X } from "lucide-react";
+import { ArrowLeft, Compass, CornerDownRight, Loader2, Search, X } from "lucide-react";
 import { launcherCommandEntries } from "@/lib/search/launcher-commands";
 import { launcherParsersOf } from "@/lib/apps/app-integrations";
 import { useTourEntries } from "@/components/tours/guided-tours";
@@ -59,6 +59,7 @@ import { useNavLabel } from "@/components/i18n/use-nav-label";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import {
     ClockRow,
+    EmojiCommandRow,
     clockCommandText,
     CommandRow,
     EntryRow,
@@ -71,6 +72,7 @@ import {
     type HostActionEntry
 } from "@/components/search-rows";
 import { QuickAiFooter, QuickAiView, useQuickAi } from "@/components/polar/quick-ai";
+import * as emojiView from "@/components/emoji-symbols";
 import {
     CALCULATION_ACTIONS,
     CalculationActionRow,
@@ -199,7 +201,12 @@ type Row =
     | { kind: "hit"; id: string; group: string; hit: SearchHit }
     | { kind: "recent"; id: string; group: string; entry: core.RecentSearch }
     | { kind: "host"; id: string; group: string; row: HostRow }
-    | { kind: "link"; id: string; group: string; link: core.TypedUrl };
+    | { kind: "link"; id: string; group: string; link: core.TypedUrl }
+    | { kind: "emoji"; id: string; group: string };
+
+/** What finds the Emoji & Symbols command whatever the reader's language: the
+ *  English and Spanish names, beside the reader's own from the catalog. */
+const EMOJI_COMMAND_WORDS = "emoji emojis symbols emoticon smiley unicode character símbolos emoticono carácter";
 
 /** The row's id in the document, for `aria-activedescendant` to point at. */
 function rowElementId(row: Row): string {
@@ -323,6 +330,40 @@ export function CommandPalette({
             [host, navigate, toast]
         )
     );
+    // Comet's Emoji & Symbols command, drawn in this panel in place of the results.
+    const emoji = emojiView.useEmojiSymbols(
+        query,
+        useMemo(
+            () => ({
+                paste: host?.paste,
+                notify: (title: string) => toast.show({ key: "search-emoji", title }),
+                locale
+            }),
+            [host, toast, locale]
+        )
+    );
+    const emojiActive = emoji.active;
+    const emojiEscape = emoji.escape;
+    const emojiExitRef = useRef(emoji.exit);
+    emojiExitRef.current = emoji.exit;
+    useEffect(() => {
+        if (!open) emojiExitRef.current();
+    }, [open]);
+    // Escape inside the command closes its actions, then clears the search,
+    // then goes back to the root search; it never closes the panel.
+    useEffect(() => {
+        if (!open || !emojiActive) return;
+        function onKeyDown(event: KeyboardEvent) {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            emojiEscape(() => setQuery(""));
+            fieldRef.current?.focus();
+        }
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => window.removeEventListener("keydown", onKeyDown, true);
+    }, [open, emojiActive, emojiEscape]);
+
     const quickActive = quick.active;
     const quickEscape = quick.escape;
     const quickResetRef = useRef(quick.reset);
@@ -853,6 +894,7 @@ export function CommandPalette({
         return trimmed ? matching.slice(0, MAX_RECENT_SUGGESTIONS) : matching;
     }, [recent, scope, trimmed]);
 
+    const emojiCommandWords = `${t("search.emoji.command")} ${t("search.emoji.keywords")} ${EMOJI_COMMAND_WORDS}`;
     const rows = useMemo(() => {
         const commands: Row[] = suggestions.map((definition) => ({
             kind: "command",
@@ -981,7 +1023,12 @@ export function CommandPalette({
             .filter((row) => row.kind === "host" && row.row.kind === "web")
             .map((row) => (calculation !== null ? { ...row, group: t("search.card.useWith", { query: trimmed }) } : row));
         const named = others.filter((row) => !(row.kind === "host" && row.row.kind === "web"));
-        return [...links, ...sum, ...clock, ...opened, ...remembered, ...commands, ...found, ...named, ...web];
+        // Comet's own commands, found by name in every language the dashboard has.
+        const tools: Row[] =
+            !scope && trimmed && !writingCommand && core.searchItems([emojiCommandWords], trimmed, [{ text: (words: string) => words }]).length > 0
+                ? [{ kind: "emoji", id: "emoji", group: t("search.commands") }]
+                : [];
+        return [...links, ...sum, ...clock, ...opened, ...tools, ...remembered, ...commands, ...found, ...named, ...web];
     }, [
         host,
         hostRows,
@@ -996,6 +1043,7 @@ export function CommandPalette({
         navigation,
         t,
         navLabel,
+        emojiCommandWords,
         clockCommand,
         polarOn
     ]);
@@ -1169,6 +1217,14 @@ export function CommandPalette({
             setOpen(false);
             return;
         }
+        if (row.kind === "emoji") {
+            setHostPanel(null);
+            setCalcPanel(null);
+            emoji.open();
+            setQuery("");
+            fieldRef.current?.focus();
+            return;
+        }
         if (row.kind === "command") {
             setScope(row.scope);
             setQuery("");
@@ -1221,7 +1277,7 @@ export function CommandPalette({
     /** The keys are on the calculator's card. */
     const onCalculation = activeRow?.kind === "calculation";
     /** Tab opens Quick AI: something typed, Polar is this person's, and no command is being spelled out. */
-    const quickAiOffered = polarOn && Boolean(trimmed) && !scope && suggestions.length === 0;
+    const quickAiOffered = polarOn && Boolean(trimmed) && !scope && suggestions.length === 0 && !emoji.active;
 
     /** Ctrl+K, or Cmd+K on a Mac: the key Raycast opens a row's actions with. */
     function isActionsKey(event: ReactKeyboardEvent<HTMLInputElement>): boolean {
@@ -1308,6 +1364,10 @@ export function CommandPalette({
     function onFieldKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
         if (quick.active) {
             quick.onKey(event, query, () => setQuery(""));
+            return;
+        }
+        if (emoji.active) {
+            emoji.onKey(event, mac);
             return;
         }
         if (hostPanel) return onHostPanelKeyDown(event, hostPanel);
@@ -1405,16 +1465,30 @@ export function CommandPalette({
                 query={query}
                 onQueryChange={onFieldChange}
                 onFieldKeyDown={onFieldKeyDown}
-                placeholder={quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.placeholder")}
-                fieldLabel={quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.label")}
+                placeholder={emoji.active ? t("search.emoji.placeholder") : quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.placeholder")}
+                fieldLabel={emoji.active ? t("search.emoji.placeholder") : quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.label")}
                 fieldRef={fieldRef}
                 fieldProps={{ enterKeyHint: "go" }}
-                activeId={quick.active ? undefined : hostPanel ? hostEntryId(hostPanel.active) : calcPanel !== null ? calcEntryId(calcPanel) : rows[active] ? rowElementId(rows[active]!) : undefined}
+                activeId={emoji.active ? emoji.activeId : quick.active ? undefined : hostPanel ? hostEntryId(hostPanel.active) : calcPanel !== null ? calcEntryId(calcPanel) : rows[active] ? rowElementId(rows[active]!) : undefined}
                 listId="polaris-search-results"
-                listLabel={quick.active ? t("search.quickAi.label") : t("search.results")}
+                listLabel={emoji.active ? t("search.emoji.title") : quick.active ? t("search.quickAi.label") : t("search.results")}
                 listRef={listRef}
                 lead={
-                    scope && ScopeIcon ? (
+                    emoji.active ? (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                emoji.exit();
+                                setQuery("");
+                                fieldRef.current?.focus();
+                            }}
+                            title={t("search.emoji.back")}
+                            aria-label={t("search.emoji.back")}
+                            className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                            <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
+                        </button>
+                    ) : scope && ScopeIcon ? (
                         <span className="flex shrink-0 items-center gap-1 rounded-md bg-muted py-1 ps-2 pe-1 text-xs font-medium">
                             <ScopeIcon className="size-3.5" aria-hidden="true" />
                             {scopeWords(t, scope.id).label}
@@ -1440,6 +1514,7 @@ export function CommandPalette({
                                 aria-hidden="true"
                             />
                         ) : null}
+                        {emoji.active ? <emojiView.EmojiCategorySelect emoji={emoji} onPicked={() => fieldRef.current?.focus()} /> : null}
                         {/* Raycast's fixed "Quick AI [Tab]" at the end of the field. */}
                         {quickAiOffered && !quick.active ? (
                             <button
@@ -1484,7 +1559,9 @@ export function CommandPalette({
                     ) : null
                 }
                 footer={
-                    quick.active ? (
+                    emoji.active ? (
+                        <emojiView.EmojiSymbolsFooter emoji={emoji} mac={mac} />
+                    ) : quick.active ? (
                         <QuickAiFooter quick={quick} />
                     ) : (
                     <>
@@ -1566,7 +1643,13 @@ export function CommandPalette({
                     their own names - somebody searching for a person
                     types the name that account is under. */}
                 <PlainNames>
-                    {quick.active ? (
+                    {emoji.active ? (
+                        emoji.panel !== null ? (
+                            <emojiView.EmojiActionsList emoji={emoji} />
+                        ) : (
+                            <emojiView.EmojiSymbolsGrid emoji={emoji} scrollRef={listRef} />
+                        )
+                    ) : quick.active ? (
                         <QuickAiView quick={quick} onSettings={quick.navigateTo} />
                     ) : calcPanel !== null ? (
                         <SearchGroup label={t("search.card.actions")}>
@@ -1663,6 +1746,9 @@ export function CommandPalette({
                                                 onHover={hover}
                                             />
                                         );
+                                    }
+                                    if (row.kind === "emoji") {
+                                        return <EmojiCommandRow key={row.id} id={rowElementId(row)} selected={selected} onSelect={select} onHover={hover} />;
                                     }
                                     if (row.kind === "command") {
                                         return (
