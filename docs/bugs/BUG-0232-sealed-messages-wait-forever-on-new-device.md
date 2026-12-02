@@ -161,6 +161,32 @@ Tests: `sealed-join-on-open.test.ts` (page side, failing before);
 opens the conversation" and "two new devices opening at once" (CI MLS job
 only: they need the native binding).
 
+## A chat just chosen for the pilot took its next message in the clear
+
+The two-browser run on this branch (46756740651, scenario 5, also red on
+`perf/android-chat` in 46752768490, so not caused by the changes above) chose
+the "Switch test" chat for the pilot and sent two messages; neither was sealed
+and no encryption line appeared. The trace shows why: the switch answered
+`ok` at 22:54:34.5, and at 22:54:36.6 `/api/e2ee/mls` `group` still said
+`seals: false`, so both messages went to `/api/chat/send`, which accepted them.
+
+The pilot list is read through a five-second cache (`storedRollout`,
+`flag.ts`), and the switch clears it with `forgetChatE2eeRollout`. The cache
+was a module binding, and the production build gives the server action and the
+route handlers each their own copy of the module: the action cleared its copy
+while the routes kept the list they read 4.8 s earlier. Whether the scenario
+passed depended on whether the page had asked within the last five seconds.
+
+Changed:
+
+- `flag.ts`: the kept read lives on `globalThis` (`Symbol.for`), so clearing it
+  in one copy clears it for every copy in the process. Test:
+  `pilot.test.ts`, "is answered at once by every copy of the module after a
+  chat is chosen" (a second copy via `vi.resetModules`; failed before).
+- `sealed-pilot-row.tsx` / `sealed-chat.ts` `sealingChanging`: the switch is
+  shown at once, so a send started before the server answers it now waits for
+  that answer and asks again, instead of going out on the answer from before.
+
 ## Verified
 
 - `test/chat/e2ee/mls-delivery.test.ts`: "counts an epoch its author sealed
