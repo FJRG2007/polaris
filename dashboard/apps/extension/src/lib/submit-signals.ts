@@ -66,6 +66,29 @@ export function requestSendsForm(request: SentRequest, pressedAt: number, within
     return status >= 200 && status < 400;
 }
 
+/**
+ * Whether a press can be what sent the login: it came after the last thing typed
+ * into it. A press followed by more typing - "Next" on the email page, then the
+ * password - was a step, and a request the page sends while the password is
+ * still being typed is not the form going: taken as one, it handed over the
+ * first few characters as the whole password.
+ */
+export function pressAfterTyping(pressedAt: number, typedAt: number): boolean {
+    return pressedAt !== 0 && pressedAt >= typedAt;
+}
+
+/**
+ * The password to hand over: what the box holds now, while it is still in the
+ * page and holds something, and what was last read from it otherwise.
+ *
+ * Read at the moment the form goes rather than trusted from the last keystroke
+ * seen: a value put in by paste, by the browser, or by a framework re-rendering
+ * the box is the one the site received.
+ */
+export function finalPassword(remembered: string, box: HTMLInputElement | null): string {
+    return box !== null && box.isConnected && box.value !== "" ? box.value : remembered;
+}
+
 /** Whether an address is on the page's own origin. */
 export function onOrigin(address: string, origin: string): boolean {
     try {
