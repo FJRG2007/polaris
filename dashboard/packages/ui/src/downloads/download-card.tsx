@@ -126,7 +126,7 @@ export function DownloadRow({
     /** Whether the mark is set on a tile here; false when it brings its own. */
     tile?: boolean;
     name: string;
-    detail?: string;
+    detail?: ReactNode;
     action?: ReactNode;
     /** Anything that belongs under the row, such as a line to copy. */
     children?: ReactNode;

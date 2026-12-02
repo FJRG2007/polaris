@@ -575,8 +575,18 @@ impl AutoupdateState {
                 log::warn!("Error downloading update {e:#}");
                 // We commonly get errors as the autoupdate code runs when a laptop wakes up
                 // briefly while asleep, but the network call to download gets cancelled when
-                // returning to sleep. So we fail silently and wait for the next update poll.
-                self.stage = AutoupdateStage::NoUpdateAvailable;
+                // returning to sleep. So we wait for the next update poll, which retries.
+                //
+                // On the open-source channel the version is published on GitHub whether or
+                // not this download worked, and saying "Up to date" over it is what kept a
+                // download that always failed out of sight: Settings showed "Up to date"
+                // while every poll logged a 404. So the version is announced, with the
+                // release page to get it from, until a later poll downloads it.
+                self.stage = if ChannelState::channel() == Channel::Oss {
+                    AutoupdateStage::UnableToUpdateToNewVersion { new_version }
+                } else {
+                    AutoupdateStage::NoUpdateAvailable
+                };
                 Err(e)
             }
         };
@@ -844,6 +854,7 @@ async fn fetch_version(
     Ok(github::ReleaseCheck {
         version: channel_version.version_info(),
         held_back: None,
+        installer_sha256: None,
     })
 }
 
@@ -1215,9 +1226,13 @@ fn release_assets_directory_url(channel: Channel, version: &str) -> String {
         }
         Channel::Dev => format!("{releases_base_url}/dev/{version}"),
         // Polaris Terminal publishes to GitHub releases, where one release's assets sit
-        // under its tag. `version` is that tag verbatim - see
-        // `github::version_from_tag`.
-        Channel::Oss => format!("{}/download/{version}", github::RELEASES_URL),
+        // under its tag. `version` is what the build reports, which is the tag
+        // less its product prefix - see `github::version_from_tag`.
+        Channel::Oss => format!(
+            "{}/download/{}",
+            github::RELEASES_URL,
+            github::release_tag(version)
+        ),
         Channel::Local | Channel::Integration => {
             unreachable!("local/integration autoupdate not supported");
         }
