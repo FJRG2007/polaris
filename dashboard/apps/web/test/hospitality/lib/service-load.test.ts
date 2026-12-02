@@ -30,6 +30,7 @@ vi.mock("@polaris/db", () => ({
         hospitalityCategory: { findMany: query("categories", () => []) },
         hospitalityProduct: { findMany: query("products", () => []) },
         hospitalityPriceOverride: { findMany: query("overrides", () => []) },
+        hospitalityStation: { findMany: query("stations", () => []) },
         hospitalityOrderLine: { groupBy: query("sales", () => []) },
         hospitalityRoom: { findMany: query("rooms", () => []) },
         hospitalityOrder: { findMany: query("orders", () => []) },
@@ -46,7 +47,7 @@ const { readServiceScreen } = await import("@polaris-app/hospitality/src/lib/ser
 // "orders" three times: the open checks, each table's last paid one, and paid takeaways not collected;
 // "bookings": the bookings that hold a table now; "areas" and "offers": area prices and manual offers; "shift": whether the till is open;
 // "delivery": the venue's delivery terms.
-const ALL = ["venues", "categories", "products", "overrides", "sales", "rooms", "orders", "orders", "orders", "bookings", "areas", "offers", "shift", "delivery"];
+const ALL = ["venues", "categories", "products", "overrides", "sales", "stations", "rooms", "orders", "orders", "orders", "bookings", "areas", "offers", "shift", "delivery"];
 
 describe("hospitality service first load", () => {
     beforeEach(() => {

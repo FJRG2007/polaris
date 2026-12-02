@@ -43,6 +43,8 @@ vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async ()
 vi.mock("@polaris-app/hospitality/src/screens/view-menu", () => ({ ViewMenu: () => null, PhoneHint: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/connection", () => ({ DegradedBanner: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/print-agent", () => ({ PrintAgent: () => null }));
+// The venue picker in the app bar is its own test (venue-picker.test.tsx).
+vi.mock("@polaris-app/hospitality/src/screens/venue-picker", () => ({ VenuePicker: () => null }));
 // A screen whose browser module has not arrived yet draws nothing, as `AppBundleMount` does.
 const pending = () => null;
 vi.mock("@polaris-app/hospitality/src/screens/menu-screen", () => ({ HospitalityScreen: pending }));

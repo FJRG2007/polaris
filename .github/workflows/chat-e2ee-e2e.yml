@@ -16,7 +16,9 @@ on:
       - "dashboard/packages/chat-crypto/**"
       - "dashboard/apps/web/test/e2e/chat-e2ee/**"
       - ".github/workflows/chat-e2ee-e2e.yml"
+  # Only main: a branch with a pull request is already run by pull_request, so push on every branch ran it twice.
   push:
+    branches: [main]
     paths:
       - "dashboard/apps/web/src/lib/chat/**"
       - "dashboard/apps/web/src/app/(app)/chat/**"

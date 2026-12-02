@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * BUG-0194: the venue picked in the rail drives every hospitality screen. The
- * screens ask for the venue the address names, else this account's last pick
- * on this browser, else the server's first; a linked device never takes either
+ * BUG-0194: the venue picked in the app bar drives every hospitality screen.
+ * The screens ask for the venue the address names, else this account's last
+ * pick in this tab, then on this browser, else the server's first; a linked device never takes either
  * and stays on its own venue. What a screen kept is kept per venue, so a
  * switch never draws the other venue's floor while the new one loads.
  */
@@ -76,6 +76,19 @@ describe("the venue the screens ask for", () => {
         expect(window.localStorage.getItem(KEY)).toBe(JSON.stringify(B));
         expect(chosenVenue()).toBe(B);
         expect(venueHref("/hospitality/till", "?new=venue&x=1", A)).toBe(`/hospitality/till?x=1&venue=${A}`);
+    });
+
+    it("is this tab's own pick before the browser's, so two tabs on two venues keep apart", () => {
+        // Tab B picked Bar Playa last, which is now the browser's pick; this tab picked Bar Centro.
+        window.localStorage.setItem(KEY, JSON.stringify(B));
+        window.sessionStorage.setItem(KEY, JSON.stringify(A));
+        expect(chosenVenue()).toBe(A);
+        // A tab that never picked starts on the browser's last one.
+        window.sessionStorage.clear();
+        expect(chosenVenue()).toBe(B);
+        rememberVenue(A);
+        expect(window.sessionStorage.getItem(KEY)).toBe(JSON.stringify(A));
+        expect(pickVenue({ device: false, param: null, tab: "not-a-venue", remembered: B, legacy: null })).toBe(B);
     });
 
     it("keeps each venue's cached screens apart", () => {

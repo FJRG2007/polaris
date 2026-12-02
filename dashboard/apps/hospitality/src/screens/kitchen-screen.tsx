@@ -38,6 +38,7 @@ import { chosenVenue } from "./venue-choice";
 import { LoadFailed } from "./states";
 import { AllergyBanner, ClashMark } from "./allergy-banner";
 import { DeliveryStrip } from "./delivery-parts";
+import type { StationChoice } from "../model/stations";
 import { byCourse, courseKey } from "../model/courses";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 
@@ -67,7 +68,12 @@ export function KitchenScreen() {
     useWakeLock();
     const soundRef = useRef(sound);
     soundRef.current = sound;
-    const at = station === "kitchen" || station === "bar" ? station : null;
+    // The venue's own stations ("Barra terraza"); until the first read, the kitchen and the bar every venue had.
+    const [stations, setStations] = useState<StationChoice[]>(() => readCache<StationChoice[]>("stations") ?? []);
+    // Off in the venue's service steps: every line is served by whoever takes it, nothing comes here.
+    const [prepOn, setPrepOn] = useState(true);
+    const kind = stations.find((s) => s.key === station)?.kind ?? station;
+    const at = kind === "kitchen" || kind === "bar" ? kind : null;
 
     const load = useCallback(() => {
         unwrap(
@@ -84,6 +90,11 @@ export function KitchenScreen() {
                 setPace(answer.pace ?? null);
                 setMessages(answer.messages ?? []);
                 writeCache(`kitchen:${station}`, answer.tickets);
+                setPrepOn(answer.prepStep !== false);
+                if (answer.stations) {
+                    setStations(answer.stations);
+                    writeCache("stations", answer.stations);
+                }
             })
             // With nothing on screen yet the failure takes the screen; with tickets showing, they stay and a toast says it.
             .catch((caught: Error) => (shown.current === null ? setFailed(caught.message) : toast.show({ title: t("errors.loadFailed"), body: caught.message })));
@@ -136,8 +147,11 @@ export function KitchenScreen() {
                     }}
                     options={[
                         { value: "all", label: t("kitchen.all") },
-                        { value: "kitchen", label: t("stations.kitchen") },
-                        { value: "bar", label: t("stations.bar") }
+                        ...(stations.length > 0
+                            ? stations.map((s) => ({ value: s.key, label: s.label }))
+                            : [{ value: "kitchen", label: t("stations.kitchen") }, { value: "bar", label: t("stations.bar") }]),
+                        // A station picked here before it was removed stays readable until another is picked.
+                        ...(station !== "all" && stations.length > 0 && !stations.some((s) => s.key === station) ? [{ value: station, label: station }] : [])
                     ]}
                 />
                 </div>
@@ -168,7 +182,7 @@ export function KitchenScreen() {
                     {[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}
                 </div>
             ) : tickets.length === 0 ? (
-                <EmptyState title={t("kitchen.empty")} description={t("kitchen.emptyHint")} />
+                <EmptyState title={t("kitchen.empty")} description={prepOn ? t("kitchen.emptyHint") : t("steps.prepOffHint")} />
             ) : (
                 <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {tickets.map((ticket, index) => {

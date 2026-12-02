@@ -51,7 +51,6 @@ import { useInstalledNav } from "@/components/use-installed-nav";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import { useDesktopAppSettings, usePhoneAppSettings } from "@/components/desktop-app";
-import { RailSwitcher, useRailCarry } from "@/components/rail-switcher";
 
 export function AppSidebar({
     appIds = [],
@@ -118,10 +117,6 @@ export function AppSidebar({
     const marks = useLauncherMarks(railIds.some((id) => (unread[id] ?? 0) > 0));
     const desktop = useDesktopAppSettings();
     const phone = usePhoneAppSettings();
-    // An app whose screens all work on one of several things - a venue - opens
-    // its rail with the switch between them, and its links carry the choice on.
-    const switcher = !subapp && !onOverview ? (nav.APP_RAIL_SWITCHERS[app.id] ?? null) : null;
-    const carried = useRailCarry(switcher?.param ?? null);
     const sections = subapp
         ? subapp.sections
         : onOverview
@@ -171,7 +166,6 @@ export function AppSidebar({
         const inApp = subapp !== null || app.id !== nav.OVERVIEW_APP_ID;
         return (
             <nav className="flex min-w-0 flex-col gap-5">
-                {switcher ? <RailSwitcher config={switcher} sheet /> : null}
                 {subapp && showParent ? (
                     <SheetGroup>
                         <IntentLink href={subapp.parent.href} className={SHEET_ROW}>
@@ -190,7 +184,6 @@ export function AppSidebar({
                                 sections={sections}
                                 inApp={inApp}
                                 mark={marks.markAction}
-                                carried={carried}
                                 sheet
                             />
                         ))}
@@ -226,7 +219,6 @@ export function AppSidebar({
 
     return (
         <nav className="flex flex-col gap-1">
-            {switcher ? <RailSwitcher config={switcher} /> : null}
             {subapp && showParent ? (
                 <IntentLink
                     href={subapp.parent.href}
@@ -254,7 +246,6 @@ export function AppSidebar({
                             sections={sections}
                             inApp={subapp !== null || app.id !== nav.OVERVIEW_APP_ID}
                             mark={marks.markAction}
-                            carried={carried}
                         />
                     ))}
                 </div>
@@ -336,7 +327,6 @@ function RailLink({
     sections,
     inApp,
     mark,
-    carried = "",
     sheet = false
 }: {
     item: nav.AppSection;
@@ -348,8 +338,6 @@ function RailLink({
     inApp: boolean;
     /** The app's own "mark read", for a row in the list of apps. */
     mark?: LauncherMarks["markAction"];
-    /** The rail switcher's choice (`venue=<id>`), carried on to this screen. */
-    carried?: string;
     /** A row of the phone screen rather than of the column. */
     sheet?: boolean;
 }) {
@@ -369,8 +357,7 @@ function RailLink({
     // An app in the list of apps opens where it was left, exactly as the
     // launcher opens it; an app's own screens are addresses, not apps.
     const places = useLastPlaces(!inApp && appId ? [{ id: appId, href: item.href }] : []);
-    const target = (!inApp && places[appId]) || item.href;
-    const href = carried ? `${target}${target.includes("?") ? "&" : "?"}${carried}` : target;
+    const href = (!inApp && places[appId]) || item.href;
     // Offered only on a row whose badge is up: the mark is the badge's, and the
     // app's own "read" decides whether there is anything it can take down.
     const markRead = !inApp && appId && unread > 0 ? (mark?.(appId, label) ?? null) : null;

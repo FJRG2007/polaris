@@ -50,8 +50,10 @@ function pick(classes: string, property: "text" | "bg", dark: boolean): Rgb {
     const prefix = dark ? "dark:" : "";
     const found = classes.split(/\s+/).find((c) => c.startsWith(`${prefix}${property}-`) && (dark || !c.includes(":")));
     expect(found, `${prefix}${property}- in "${classes}"`).toBeTruthy();
-    const [, hue, step] = /-([a-z]+)-(\d+)$/.exec(found!)!;
-    return hex((colors as unknown as Record<string, Record<string, string>>)[hue][step]);
+    const [, hue = "", step = ""] = /-([a-z]+)-(\d+)$/.exec(found!) ?? [];
+    const value = (colors as unknown as Record<string, Record<string, string> | undefined>)[hue]?.[step];
+    expect(value, `${hue} ${step} in Tailwind's palette`).toBeTruthy();
+    return hex(value!);
 }
 
 /** Every page and hover background the themes define (`tokens.css`), split by lightness. */

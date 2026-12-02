@@ -1,9 +1,8 @@
 /**
- * BUG-0194: the venue switcher's list, and the server holding every screen to
- * a venue the caller may act on. The `?venue=` a browser sends is a request,
- * never a grant: a linked device is held to its own venue whatever it sends
- * and is offered no switcher, making a venue is a manager's, and an account
- * that cannot use Hospitality gets no list at all.
+ * BUG-0194: the server holding every screen to a venue the caller may act on.
+ * The `?venue=` a browser sends is a request, never a grant: a linked device
+ * is held to its own venue whatever it sends, and making a venue is a
+ * manager's. The picker's own list is `venue-picker-actions.test.ts`.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -50,8 +49,8 @@ vi.mock("@polaris-app/hospitality/src/lib/catalog", () => ({
 }));
 vi.mock("@polaris-app/hospitality/src/lib/kitchen-pass", () => ({ readPass: async () => [] }));
 vi.mock("@polaris-app/hospitality/src/lib/kitchen-messages", () => ({ readMessages: async () => [] }));
+vi.mock("@polaris-app/hospitality/src/lib/stations", () => ({ loadStations: async () => [], passStepOf: async () => true }));
 
-const { GET } = await import("@polaris-app/hospitality/src/routes/api/hospitality/venue-switcher/route");
 const { readMenuAction, createVenueAction } = await import("@polaris-app/hospitality/src/actions/catalog");
 const { readPassScreenAction } = await import("@polaris-app/hospitality/src/actions/kitchen");
 
@@ -62,40 +61,6 @@ beforeEach(() => {
     state.resolved = [];
     state.menus = [];
     state.created = [];
-});
-
-describe("the venue switcher's list", () => {
-    it("lists every venue for a manager, with where to make another and the key the pick is kept under", async () => {
-        const body = await (await GET()).json();
-        expect(body).toEqual({
-            locked: false,
-            items: [
-                { id: A, name: "Bar Centro" },
-                { id: B, name: "Bar Playa" }
-            ],
-            remember: "hospitality:venue:user-1",
-            create: "new=venue"
-        });
-    });
-
-    it("offers a waiter the venues and no way to make one", async () => {
-        state.manager = false;
-        const body = await (await GET()).json();
-        expect(body.items).toHaveLength(2);
-        expect(body.create).toBeNull();
-    });
-
-    it("locks a linked device to its venue: no list, no switch", async () => {
-        state.cookie = "device-a";
-        const body = await (await GET()).json();
-        expect(body).toMatchObject({ locked: true, items: [], create: null });
-    });
-
-    it("answers somebody who cannot use Hospitality with nothing", async () => {
-        state.signedIn = false;
-        const response = await GET();
-        expect(response.status).toBe(403);
-    });
 });
 
 describe("the server decides the venue, not the address", () => {

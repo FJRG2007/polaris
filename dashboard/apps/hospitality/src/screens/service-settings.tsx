@@ -1,0 +1,176 @@
+"use client";
+
+/**
+ * How the venue serves: the steps it uses (preparation at the stations, the
+ * pass, cleaning a table after it pays) and its stations - each kitchen and
+ * bar, the rooms it serves, and the venue's own (a pizza oven). Each change
+ * saves on its own, shown at once and put back if the server refuses it.
+ */
+
+import { Pencil, Plus } from "lucide-react";
+import { unwrap, useHospitalityT } from "./i18n";
+import { FormDialog, Field } from "./menu-screen";
+import type { StationsView } from "../lib/stations";
+import { useCallback, useEffect, useState } from "react";
+import { HINT, TOUCH, TOUCH_ROW, TOUCH_TALL } from "./touch";
+import { Button, Checkbox, Input, Select, Skeleton, Switch, cn, useToast } from "@polaris/ui";
+import { STATION_KINDS, type ServiceSteps, type Station, type StationKind } from "../model/stations";
+import { readStationsAction, removeStationAction, saveStationAction, setStepAction } from "../actions/stations";
+
+const STEPS = ["prep", "pass", "cleaning"] as const;
+
+export function ServicePanel({ venueId }: { venueId: string }) {
+    const t = useHospitalityT();
+    const toast = useToast();
+    const [view, setView] = useState<StationsView | null>(null);
+    const [editing, setEditing] = useState<Station | "new" | null>(null);
+    const load = useCallback(() => {
+        unwrap(() => readStationsAction({ venueId }), t("errors.loadFailed"))
+            .then(setView)
+            .catch((caught: Error) => toast.show({ title: t("errors.loadFailed"), body: caught.message }));
+    }, [venueId, t, toast]);
+    useEffect(load, [load]);
+
+    const switchStep = (step: (typeof STEPS)[number], on: boolean) => {
+        if (!view) return;
+        const before = view.steps;
+        setView({ ...view, steps: { ...before, [step]: on } });
+        unwrap(() => setStepAction({ venueId, step, on }), t("errors.saveFailed"))
+            .then((answer) => setView((v) => v && { ...v, steps: answer.steps }))
+            .catch((caught: Error) => {
+                setView((v) => v && { ...v, steps: before });
+                toast.show({ title: t("errors.saveFailed"), body: caught.message });
+            });
+    };
+
+    const name = (s: Station) => s.name || (s.kind === "other" ? s.key : t(`stations.${s.kind}`));
+    const roomsOf = (s: Station) =>
+        s.roomIds.length === 0 ? t("stations.allRooms") : view?.rooms.filter((r) => s.roomIds.includes(r.id)).map((r) => r.name).join(", ") || t("stations.allRooms");
+
+    return (
+        <>
+            <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+                <legend className="mb-1 text-sm font-semibold">{t("steps.title")}</legend>
+                <p className={HINT}>{t("steps.hint")}</p>
+                {view === null ? <Skeleton className="h-24" /> : STEPS.map((step) => <StepSwitch key={step} step={step} steps={view.steps} onChange={switchStep} />)}
+            </fieldset>
+            <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+                <legend className="mb-1 text-sm font-semibold">{t("stations.title")}</legend>
+                <p className={HINT}>{t("stations.hint")}</p>
+                {view && !view.steps.prep ? <p className="text-sm text-muted-foreground">{t("steps.prepOffHint")}</p> : null}
+                {view === null ? <Skeleton className="h-10" /> : null}
+                {view?.stations.map((s) => (
+                    <div key={s.id} className={cn("flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5", TOUCH_ROW)}>
+                        <span className="flex min-w-0 flex-1 flex-col">
+                            <span className="truncate text-sm font-medium" title={name(s)}>{name(s)}</span>
+                            <span className="truncate text-xs text-muted-foreground" title={roomsOf(s)}>
+                                {t(`stations.kinds.${s.kind}`)} - {roomsOf(s)}
+                            </span>
+                        </span>
+                        <Button className={cn("shrink-0", TOUCH)} variant="ghost" size="icon" aria-label={t("stations.edit", { name: name(s) })} onClick={() => setEditing(s)}>
+                            <Pencil aria-hidden />
+                        </Button>
+                    </div>
+                ))}
+                {view ? (
+                    <Button type="button" className={cn("self-start", TOUCH)} variant="outline" onClick={() => setEditing("new")}>
+                        <Plus aria-hidden /> {t("stations.add")}
+                    </Button>
+                ) : null}
+            </fieldset>
+            {editing && view ? (
+                <StationDialog
+                    venueId={venueId}
+                    station={editing === "new" ? null : editing}
+                    rooms={view.rooms}
+                    canRemove={view.stations.length > 1}
+                    onClose={() => setEditing(null)}
+                    onSaved={() => {
+                        setEditing(null);
+                        load();
+                    }}
+                />
+            ) : null}
+        </>
+    );
+}
+
+function StepSwitch(props: { step: (typeof STEPS)[number]; steps: ServiceSteps; onChange: (step: (typeof STEPS)[number], on: boolean) => void }) {
+    const t = useHospitalityT();
+    const on = props.steps[props.step];
+    return (
+        <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
+            <span className="min-w-0">
+                <span className="block font-medium">{t(`steps.${props.step}.title`)}</span>
+                <span className="block text-muted-foreground">{t(on ? `steps.${props.step}.on` : `steps.${props.step}.off`)}</span>
+            </span>
+            <Switch checked={on} onChange={(next) => props.onChange(props.step, next)} aria-label={t(`steps.${props.step}.title`)} />
+        </label>
+    );
+}
+
+function StationDialog(props: {
+    venueId: string;
+    station: Station | null;
+    rooms: ReadonlyArray<{ id: string; name: string }>;
+    canRemove: boolean;
+    onClose: () => void;
+    onSaved: () => void;
+}) {
+    const t = useHospitalityT();
+    const toast = useToast();
+    const s = props.station;
+    const [id] = useState(() => s?.id ?? crypto.randomUUID());
+    const [name, setName] = useState(s?.name ?? "");
+    const [kind, setKind] = useState<StationKind>(s?.kind ?? "kitchen");
+    const [roomIds, setRoomIds] = useState<string[]>(() => [...(s?.roomIds ?? [])]);
+    const [removing, setRemoving] = useState(false);
+    // A kitchen or a bar may stay unnamed (it reads "Kitchen"); a station of the venue's own needs one.
+    const ready = kind !== "other" || name.trim() !== "";
+    const toggleRoom = (roomId: string, on: boolean) => setRoomIds((all) => (on ? [...all, roomId] : all.filter((x) => x !== roomId)));
+    const remove = () => {
+        if (!s || removing) return;
+        setRemoving(true);
+        unwrap(() => removeStationAction({ venueId: props.venueId, id: s.id }), t("errors.saveFailed"))
+            .then(props.onSaved)
+            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
+            .finally(() => setRemoving(false));
+    };
+    return (
+        <FormDialog
+            title={s ? t("stations.editTitle") : t("stations.newTitle")}
+            ready={ready}
+            onClose={props.onClose}
+            aside={
+                s && props.canRemove ? (
+                    <Button type="button" className={TOUCH} variant="ghost" disabled={removing} onClick={remove}>
+                        {t("stations.remove")}
+                    </Button>
+                ) : undefined
+            }
+            submit={() =>
+                unwrap(() => saveStationAction({ venueId: props.venueId, id, name: name.trim(), kind, roomIds }), t("errors.saveFailed")).then(props.onSaved)
+            }
+        >
+            <Field label={kind === "other" ? `${t("stations.name")} *` : t("stations.name")}>
+                <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder={kind === "other" ? t("stations.namePlaceholder") : t(`stations.${kind}`)} autoFocus />
+            </Field>
+            <Field label={t("stations.kind")}>
+                <Select value={kind} onValueChange={(value) => setKind(value as StationKind)} options={STATION_KINDS.map((k) => ({ value: k, label: t(`stations.kinds.${k}`) }))} />
+                <span className={HINT}>{t(`stations.kindHints.${kind}`)}</span>
+            </Field>
+            {props.rooms.length > 1 ? (
+                <fieldset className="flex min-w-0 flex-col gap-2">
+                    <legend className="mb-1 text-sm font-medium">{t("stations.rooms")}</legend>
+                    <p className={HINT}>{t("stations.roomsHint")}</p>
+                    {props.rooms.map((room) => (
+                        <label key={room.id} className={cn("flex min-w-0 items-center gap-2 text-sm", TOUCH_TALL)}>
+                            <Checkbox checked={roomIds.includes(room.id)} onChange={(e) => toggleRoom(room.id, e.target.checked)} />
+                            <span className="min-w-0 truncate" title={room.name}>{room.name}</span>
+                        </label>
+                    ))}
+                </fieldset>
+            ) : null}
+        </FormDialog>
+    );
+}

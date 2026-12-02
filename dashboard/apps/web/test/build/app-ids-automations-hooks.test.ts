@@ -52,8 +52,10 @@ const ALLOWED: Readonly<Record<string, string>> = {
         "one-time carry-over of game-world backups stored before the backup engine, behind a per-owner marker",
     "apps/web/src/lib/backups/manage.ts":
         "applyWorldSchedule is the host API (host.backupsManage) the Game servers World screen calls; kept for bundles built against it",
+    "packages/core/src/shortcuts.ts":
+        "not an app: Tasks' own calendar view (`tasks.calendar.*`) reads like the Calendar app's id; the Calendar and Places keys come from their manifests",
 
-    // Not moved in this PR (docs/bugs/BUG-0231 lists each).
+    // Not moved yet (docs/bugs/BUG-0231, parts 1 and 2, say why).
     "packages/core/src/automation-app-events.ts":
         "game-server.* and calendar.* events are stored by name in saved automations; manifest events need `<id>.` names, so moving them needs an alias shim",
     "packages/core/src/automation-graph.ts":
@@ -70,13 +72,6 @@ const ALLOWED: Readonly<Record<string, string>> = {
         "the app filter chips of home/crm automations made before the central engine",
     "apps/web/src/app/(app)/automations/runs/[runId]/run-detail.tsx":
         "the run words of home/game-servers/crm nodes",
-    "packages/core/src/shortcuts.ts":
-        "calendar and places shortcuts: the table is read synchronously in the browser, so an app's shortcuts need a client registry first",
-    "packages/core/src/badges.ts":
-        "the arcade and servers ladders: stored as ladder:arcade / ladder:servers, worded and drawn on the client; needs a manifest badges field",
-    "apps/web/src/lib/badges/badge-service.ts": "counts those two ladders from the arcade and game-server tables",
-    "apps/web/src/components/badges/badges-dialog.tsx": "orders those two ladders",
-    "apps/web/src/components/badges/badge-icon.tsx": "draws those two ladders",
     "apps/web/src/lib/presence-activity/service.ts":
         "games played together in a call or lobby, read from the activity-session tables that stay in chat until arcade-in-chat moves",
     "apps/web/src/lib/presence-activity/recent.ts": "the same, for recent activity",

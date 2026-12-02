@@ -13,21 +13,26 @@
  * that has spent this whole feature being unable to read them.
  */
 
-import { useState } from "react";
-import { Loader2, Upload } from "lucide-react";
+import { useRef, useState } from "react";
+import { FileUp, Loader2, Upload } from "lucide-react";
 import * as vaultCrypto from "@/lib/vault/crypto";
 import { readImportFile } from "@/lib/vault/portability";
+import { DropZone } from "@/components/drop-zone";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { importRefusalText } from "../vault-labels";
-import { Card, CardBody, CardHeader, CardTitle, cn, Input, settingType } from "@polaris/ui";
+import { Card, CardBody, CardHeader, CardTitle, cn, settingType } from "@polaris/ui";
 import { decryptFolders, encryptItem, type VaultItem } from "../vault-model";
 import { saveFolderAction, saveItemAction, vaultContentsAction } from "../vault-actions";
+
+/** What the readers in `lib/vault/portability.ts` understand. */
+const ACCEPT = ".json,.csv,.xml,text/csv,application/json,application/xml,text/xml";
 
 export function VaultImport({ vaultKey }: { vaultKey: vaultCrypto.SymmetricKey | null }) {
     const t = useTranslations("vault");
     const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [done, setDone] = useState<string | null>(null);
+    const picker = useRef<HTMLInputElement>(null);
 
     async function onFile(file: File): Promise<void> {
         if (!vaultKey) {
@@ -95,16 +100,35 @@ export function VaultImport({ vaultKey }: { vaultKey: vaultCrypto.SymmetricKey |
                 <p className={cn(settingType.body, "text-muted-foreground")}>
                     {t("port.importIntro")}
                 </p>
-                <Input
-                    type="file"
-                    accept=".json,.csv,.xml,text/csv,application/json,application/xml,text/xml"
+                {/* Only this computer, never the shared picker: a Drive or
+                    address pick is fetched through the server, and this file
+                    holds passwords in the clear. */}
+                <DropZone
                     disabled={progress !== null}
+                    label={t("port.file")}
+                    onChoose={() => picker.current?.click()}
+                    onFiles={(files) => {
+                        const file = files[0];
+                        if (file) void onFile(file);
+                    }}
+                    className="flex flex-col items-center gap-2 rounded-lg px-4 py-5 text-center"
+                >
+                    <FileUp className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                    <span className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("port.drop")}
+                    </span>
+                    <span className={settingType.hint}>{t("port.dropFormats")}</span>
+                </DropZone>
+                <input
+                    ref={picker}
+                    type="file"
+                    accept={ACCEPT}
+                    hidden
                     onChange={(event) => {
                         const file = event.target.files?.[0];
-                        if (file) void onFile(file);
                         event.target.value = "";
+                        if (file) void onFile(file);
                     }}
-                    aria-label={t("port.file")}
                 />
                 {progress ? (
                     <p className={cn(settingType.body, "flex items-center gap-2 text-muted-foreground")}>

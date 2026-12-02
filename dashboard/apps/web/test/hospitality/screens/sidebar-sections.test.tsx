@@ -39,6 +39,8 @@ vi.mock("@polaris-app/hospitality/src/screens/view-menu", () => ({
 }));
 vi.mock("@polaris-app/hospitality/src/screens/connection", () => ({ DegradedBanner: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/print-agent", () => ({ PrintAgent: () => null }));
+// The venue picker in the app bar is its own test (venue-picker.test.tsx).
+vi.mock("@polaris-app/hospitality/src/screens/venue-picker", () => ({ VenuePicker: () => null }));
 const stub = (name: string) => () => <div data-testid="screen">{name}</div>;
 vi.mock("@polaris-app/hospitality/src/screens/menu-screen", () => ({ HospitalityScreen: stub("menu") }));
 vi.mock("@polaris-app/hospitality/src/screens/service-screen", () => ({ ServiceScreen: stub("service") }));

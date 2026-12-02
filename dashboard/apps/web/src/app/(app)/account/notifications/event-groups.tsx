@@ -127,7 +127,7 @@ export function EventGroups({
     useEffect(() => setOpen(readOpenGroups()), []);
     // A group with no rule handed in is one the account cannot open: the page
     // leaves out the rules of apps it has no access to.
-    const groups = core.NOTIFICATION_GROUPS.filter((group) =>
+    const groups = core.notificationGroups().filter((group) =>
         core.notificationEvents().some((entry) => entry.group === group && state.has(entry.id))
     );
 
