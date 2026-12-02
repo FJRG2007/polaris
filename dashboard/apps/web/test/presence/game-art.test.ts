@@ -8,8 +8,12 @@
  *   addresses, and a picture is only ever taken from their own image hosts;
  * - the curated id wins over a reported one, and a reported one is learned for
  *   older desktop apps that send none;
+ * - the game's own square icon is taken first, then its logo, then its box
+ *   art, and never a header, banner or screenshot;
  * - a picture is redrawn as a 128px WebP, fetched once and shared by readers
- *   asking at once, and a store that had none is not asked again at once.
+ *   asking at once, and a store that had none is not asked again at once;
+ * - a picture kept under the old rule is fetched again, and kept while no store
+ *   answers or the server's fetch limit holds it back.
  */
 
 import * as core from "@polaris/core";
@@ -21,7 +25,14 @@ const fake = vi.hoisted(() => ({
     metadataCalls: 0,
     imageCalls: 0,
     metadata: null as unknown,
-    image: null as Uint8Array | null
+    info: null as unknown,
+    image: null as Uint8Array | null,
+    imageUrls: [] as string[],
+    allowed: true
+}));
+
+vi.mock("@/lib/rate-limit-service", () => ({
+    rateLimit: async () => ({ ok: fake.allowed, retryAfterMs: fake.allowed ? 0 : 1000 })
 }));
 
 vi.mock("@polaris/db", () => ({
@@ -45,15 +56,16 @@ vi.mock("@polaris/db", () => ({
 }));
 
 vi.mock("@/lib/safe-fetch", () => ({
-    follow: async () => {
+    follow: async (url: URL) => {
         fake.metadataCalls += 1;
         await new Promise((resolve) => setTimeout(resolve, 5));
-        const text = JSON.stringify(fake.metadata);
-        return { ok: fake.metadata !== null, text };
+        const body = url.hostname === "api.steamcmd.net" ? fake.info : fake.metadata;
+        return { ok: body !== null, text: JSON.stringify(body) };
     },
     readCapped: async (response: { text: string }) => new TextEncoder().encode(response.text),
-    fetchImage: async () => {
+    fetchImage: async (url: string) => {
         fake.imageCalls += 1;
+        fake.imageUrls.push(url);
         return fake.image ? { name: "art", contentType: "image/png", bytes: fake.image } : null;
     }
 }));
@@ -76,6 +88,84 @@ const STEAM_ANSWER = {
     }
 };
 
+/** Hashes as Steam writes them (fixtures, not a real app's). */
+const STEAM_ICON = "0123456789abcdef0123456789abcdef01234567";
+const CLIENT_ICON = "fedcba9876543210fedcba9876543210fedcba98";
+
+/** What `api.steamcmd.net` answers for an app, cut down to what is read. */
+const STEAM_INFO = {
+    status: "success",
+    data: {
+        "100": {
+            common: {
+                clienticon: CLIENT_ICON,
+                icon: STEAM_ICON,
+                library_assets_full: { library_logo: { image: { english: "logo.png" }, image2x: { english: "logo_2x.png" } } }
+            }
+        }
+    }
+};
+
+/** The Microsoft Store catalog's images for Roblox (9NBLGGGZM6WM), recorded 2026-12-03 and cut down. */
+const ROBLOX = {
+    Products: [
+        {
+            LocalizedProperties: [
+                {
+                    Images: [
+                        { ImagePurpose: "Logo", Width: 100, Height: 100, Uri: "//store-images.s-microsoft.com/image/apps.5303.logo100" },
+                        { ImagePurpose: "Tile", Width: 300, Height: 300, Uri: "//store-images.s-microsoft.com/image/apps.51943.tile300" },
+                        { ImagePurpose: "Tile", Width: 620, Height: 620, Uri: "//store-images.s-microsoft.com/image/apps.39928.tile620" },
+                        { ImagePurpose: "Tile", Width: 620, Height: 300, Uri: "//store-images.s-microsoft.com/image/apps.12845.widetile" },
+                        { ImagePurpose: "Hero", Width: 2400, Height: 1200, Uri: "//store-images.s-microsoft.com/image/apps.43898.hero" },
+                        { ImagePurpose: "Screenshot", Width: 1366, Height: 768, Uri: "//store-images.s-microsoft.com/image/apps.39134.shot" },
+                        { ImagePurpose: "Logo", Width: 300, Height: 300, Uri: "//store-images.s-microsoft.com/image/apps.48683.logo300" },
+                        { ImagePurpose: "BoxArt", Width: 1080, Height: 1080, Uri: "//store-images.s-microsoft.com/image/apps.58700.boxart" },
+                        { ImagePurpose: "Poster", Width: 720, Height: 1080, Uri: "//store-images.s-microsoft.com/image/apps.53518.poster" }
+                    ]
+                }
+            ]
+        }
+    ]
+};
+
+/** A Windows `.ico` holding these pictures, each a PNG or a bare 32-bit bitmap. */
+function ico(entries: { side: number; data: Uint8Array; }[]): Uint8Array {
+    const header = 6 + entries.length * 16;
+    const total = header + entries.reduce((sum, entry) => sum + entry.data.length, 0);
+    const out = new Uint8Array(total);
+    const view = new DataView(out.buffer);
+    view.setUint16(2, 1, true);
+    view.setUint16(4, entries.length, true);
+    let offset = header;
+    entries.forEach(({ side, data }, index) => {
+        const at = 6 + index * 16;
+        out[at] = side === 256 ? 0 : side;
+        out[at + 1] = side === 256 ? 0 : side;
+        view.setUint16(at + 6, 32, true);
+        view.setUint32(at + 8, data.length, true);
+        view.setUint32(at + 12, offset, true);
+        out.set(data, offset);
+        offset += data.length;
+    });
+    return out;
+}
+
+/** A 32-bit bitmap entry of one colour (BGRA), bottom row first, with its AND mask. */
+function bitmap(side: number, bgra: [number, number, number, number]): Uint8Array {
+    const pixels = side * side * 4;
+    const mask = Math.ceil(side / 32) * 4 * side;
+    const out = new Uint8Array(40 + pixels + mask);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, 40, true);
+    view.setInt32(4, side, true);
+    view.setInt32(8, side * 2, true);
+    view.setUint16(12, 1, true);
+    view.setUint16(14, 32, true);
+    for (let i = 0; i < side * side; i++) out.set(bgra, 40 + i * 4);
+    return out;
+}
+
 async function picture(width: number, height: number): Promise<Uint8Array> {
     const { default: sharp } = await import("sharp");
     return new Uint8Array(
@@ -89,7 +179,10 @@ beforeEach(() => {
     fake.metadataCalls = 0;
     fake.imageCalls = 0;
     fake.metadata = null;
+    fake.info = null;
     fake.image = null;
+    fake.imageUrls = [];
+    fake.allowed = true;
 });
 
 describe("what a computer may say about a game's picture", () => {
@@ -127,28 +220,80 @@ describe("where a picture is looked for", () => {
         );
     });
 
-    it("asks the Microsoft Store for a product this server found, and takes its box art scaled down", () => {
+    it("takes Steam's icon over its box art, and never its header", () => {
+        const withIcon = structuredClone(STEAM_ANSWER);
+        Object.assign(withIcon.response.store_items[0]!.assets, { community_icon: STEAM_ICON });
+        expect(sources.artCandidates("steam:100", withIcon)).toEqual([
+            { kind: "icon", url: `https://shared.akamai.steamstatic.com/community_assets/images/apps/100/${STEAM_ICON}.jpg` },
+            { kind: "boxart", url: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/100/abc123/library_capsule.jpg?t=1" }
+        ]);
+        // A game whose only picture is the header (a banner) draws the glyph.
+        const headerOnly = { response: { store_items: [{ assets: { asset_url_format: "steam/apps/100/${FILENAME}", header: "def456/header.jpg" } }] } };
+        expect(sources.artCandidates("steam:100", headerOnly)).toEqual([]);
+        // An icon is only ever a hash, never a path.
+        const bogus = { response: { store_items: [{ assets: { community_icon: "../../x" } }] } };
+        expect(sources.artCandidates("steam:100", bogus)).toEqual([]);
+    });
+
+    it("asks Steam's PICS info for the client icon and the library logo", () => {
+        expect(sources.steamInfoUrl("steam:252950")).toBe("https://api.steamcmd.net/v1/info/252950");
+        expect(sources.steamInfoUrl("gog:1207658924")).toBeNull();
+        expect(sources.steamInfoUrl("msstore:BT5P2X999VH2")).toBeNull();
+        expect(sources.steamInfoCandidates("steam:100", STEAM_INFO)).toEqual([
+            { kind: "icon", url: `https://shared.akamai.steamstatic.com/community_assets/images/apps/100/${CLIENT_ICON}.ico` },
+            { kind: "logo", url: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/100/logo.png" }
+        ]);
+        // Another app's info, or one naming a path, gives nothing.
+        expect(sources.steamInfoCandidates("steam:101", STEAM_INFO)).toEqual([]);
+        const escaping = { data: { "100": { common: { clienticon: "../x", library_assets_full: { library_logo: { image: { english: "../../logo.png" } } } } } } };
+        expect(sources.steamInfoCandidates("steam:100", escaping)).toEqual([]);
+        expect(sources.steamInfoCandidates("steam:100", undefined)).toEqual([]);
+    });
+
+    it("ranks every answer's pictures icon first, then logo, then box art", () => {
+        const ranked = sources.rankCandidates(
+            [{ kind: "logo", url: "https://a/logo" }],
+            [{ kind: "boxart", url: "https://a/box" }, { kind: "icon", url: "https://a/icon" }, { kind: "icon", url: "https://a/icon" }]
+        );
+        expect(ranked.map((candidate) => candidate.url)).toEqual(["https://a/icon", "https://a/logo", "https://a/box"]);
+    });
+
+    it("asks the Microsoft Store for a product this server found, and takes its icon over its box art", () => {
         expect(sources.metadataUrl("msstore:BT5P2X999VH2")).toBe(
             "https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=BT5P2X999VH2&market=US&languages=en-US"
         );
-        const images = [
-            { ImagePurpose: "Logo", Width: 50, Uri: "//store-images.s-microsoft.com/image/apps.1.logo50" },
-            { ImagePurpose: "Logo", Width: 300, Uri: "//store-images.s-microsoft.com/image/apps.2.logo300" },
-            { ImagePurpose: "BoxArt", Width: 2160, Uri: "//store-images.s-microsoft.com/image/apps.3.boxart" }
-        ];
         const answer = (list: unknown[]) => ({ Products: [{ LocalizedProperties: [{ Images: list }] }] });
-        expect(sources.artUrlFrom("msstore:BT5P2X999VH2", answer(images))).toBe(
-            "https://store-images.s-microsoft.com/image/apps.3.boxart?w=256&h=256"
+        // Roblox's catalog entry, cut down: the square logo is its mark, the box art its key art.
+        expect(sources.artUrlFrom("msstore:9NBLGGGZM6WM", ROBLOX)).toBe(
+            "https://store-images.s-microsoft.com/image/apps.48683.logo300?w=256&h=256"
         );
-        expect(sources.artUrlFrom("msstore:BT5P2X999VH2", answer(images.slice(0, 2)))).toBe(
-            "https://store-images.s-microsoft.com/image/apps.2.logo300?w=256&h=256"
+        // No logo: the largest square tile, never a wide one.
+        const tiles = ROBLOX.Products[0]!.LocalizedProperties[0]!.Images.filter((image) => image.ImagePurpose !== "Logo");
+        expect(sources.artUrlFrom("msstore:9NBLGGGZM6WM", answer(tiles))).toBe(
+            "https://store-images.s-microsoft.com/image/apps.39928.tile620?w=256&h=256"
         );
+        // Fortnite publishes no logo or tile: its square box art.
+        const fortnite = [
+            { ImagePurpose: "Screenshot", Width: 3840, Height: 2160, Uri: "//store-images.s-microsoft.com/image/apps.1.shot" },
+            { ImagePurpose: "Poster", Width: 1440, Height: 2160, Uri: "//store-images.s-microsoft.com/image/apps.2.poster" },
+            { ImagePurpose: "BoxArt", Width: 2160, Height: 2160, Uri: "//store-images.s-microsoft.com/image/apps.3.boxart" }
+        ];
+        expect(sources.artCandidates("msstore:BT5P2X999VH2", answer(fortnite))).toEqual([
+            { kind: "boxart", url: "https://store-images.s-microsoft.com/image/apps.3.boxart?w=256&h=256" },
+            { kind: "boxart", url: "https://store-images.s-microsoft.com/image/apps.2.poster?w=256&h=256" }
+        ]);
+        // A screenshot or a small logo alone is nothing.
+        expect(sources.artUrlFrom("msstore:BT5P2X999VH2", answer([fortnite[0], { ImagePurpose: "Logo", Width: 50, Height: 50, Uri: "//store-images.s-microsoft.com/image/apps.4.logo50" }]))).toBeNull();
         expect(sources.artUrlFrom("msstore:BT5P2X999VH2", answer([{ ImagePurpose: "BoxArt", Width: 9, Uri: "https://evil.example/x" }]))).toBeNull();
-        expect(sources.artUrlFrom("msstore:BT5P2X999VH2", answer([images[0]]))).toBeNull();
         // Only this server writes a Microsoft Store id; a computer cannot report one.
         expect(sources.resolvable("msstore:BT5P2X999VH2")).toBe(true);
         expect(sources.resolvable("msstore:bt5p2x999vh2")).toBe(false);
         expect(core.gameReportSchema.parse({ game: { key: "a.exe", name: "A", startedAt: "2026-11-24T00:00:00.000Z", store: "msstore:BT5P2X999VH2" } }).game?.store).toBeUndefined();
+    });
+
+    it("gives the picture an address a browser has not kept under the old rule", () => {
+        expect(sources.artRoute("steam:252950")).toBe(`/api/activity/game-art/steam%3A252950?v=${sources.ART_VERSION}`);
+        expect(sources.ART_VERSION).toBeGreaterThan(1);
     });
 
     it("never takes a picture from anywhere but the store's own image hosts", () => {
@@ -185,7 +330,8 @@ describe("the picture this server keeps", () => {
         fake.metadata = STEAM_ANSWER;
         fake.image = await picture(600, 900);
         const [first, second] = await Promise.all([gameArt("steam:100"), gameArt("steam:100")]);
-        expect(fake.metadataCalls).toBe(1);
+        // Steam's store and its PICS info, once each.
+        expect(fake.metadataCalls).toBe(2);
         expect(fake.imageCalls).toBe(1);
         expect(first).toEqual(second);
         const { default: sharp } = await import("sharp");
@@ -193,7 +339,7 @@ describe("the picture this server keeps", () => {
         expect([meta.format, meta.width, meta.height]).toEqual(["webp", ART_SIDE, ART_SIDE]);
         // Kept: the next reader is answered without asking the store.
         await gameArt("steam:100");
-        expect(fake.metadataCalls).toBe(1);
+        expect(fake.metadataCalls).toBe(2);
     });
 
     it("refuses what is not a picture, and does not ask again at once", async () => {
@@ -201,7 +347,7 @@ describe("the picture this server keeps", () => {
         fake.image = new TextEncoder().encode("<html>not a picture</html>");
         expect(await gameArt("steam:100")).toBeNull();
         expect(await gameArt("steam:100")).toBeNull();
-        expect(fake.metadataCalls).toBe(1);
+        expect(fake.metadataCalls).toBe(2);
     });
 
     it("never fetches for a store it does not ask", async () => {
@@ -215,5 +361,81 @@ describe("the picture this server keeps", () => {
         expect(await artRefOfReport("fixture-game.exe", undefined)).toBe("gog:5");
         await artRefOfReport("fixture-game.exe", "steam:9");
         expect(fake.keys.get("fixture-game.exe")).toBe("gog:5");
+    });
+    it("draws Steam's client icon first, fitted whole on a clear square", async () => {
+        fake.metadata = STEAM_ANSWER;
+        fake.info = STEAM_INFO;
+        const { default: sharp } = await import("sharp");
+        const png = new Uint8Array(await sharp({ create: { width: 256, height: 256, channels: 4, background: { r: 10, g: 120, b: 200, alpha: 1 } } }).png().toBuffer());
+        fake.image = ico([{ side: 32, data: bitmap(32, [0, 0, 255, 255]) }, { side: 256, data: png }]);
+        const art = await gameArt("steam:100");
+        expect(fake.imageUrls).toEqual([`https://shared.akamai.steamstatic.com/community_assets/images/apps/100/${CLIENT_ICON}.ico`]);
+        const { data, info } = await sharp(art!).raw().toBuffer({ resolveWithObject: true });
+        expect([info.width, info.height]).toEqual([ART_SIDE, ART_SIDE]);
+        // The 256px PNG inside, not the 32px red bitmap beside it.
+        for (const [channel, want] of [10, 120, 200].entries()) expect(Math.abs(data[channel]! - want)).toBeLessThanOrEqual(4);
+    });
+
+    it("moves on to the next picture when one is not a picture", async () => {
+        fake.metadata = STEAM_ANSWER;
+        fake.info = STEAM_INFO;
+        fake.image = new TextEncoder().encode("<html>not a picture</html>");
+        expect(await gameArt("steam:100")).toBeNull();
+        // Client icon, library logo, then box art: all tried, the header never.
+        expect(fake.imageUrls).toHaveLength(3);
+        expect(fake.imageUrls.some((url) => url.includes("header"))).toBe(false);
+    });
+
+    it("fetches again a picture kept under the old rule, and keeps it while no store answers", async () => {
+        const old = Buffer.from(await picture(128, 128));
+        fake.art.set("steam:100", { image: old, fetchedAt: new Date(sources.ART_SINCE.getTime() - 60_000) });
+        // No store answers: the old picture is drawn and kept as it was.
+        expect(Buffer.from((await gameArt("steam:100"))!)).toEqual(old);
+        expect(fake.art.get("steam:100")!.image).toEqual(old);
+        // The server's fetch limit holds it back: the same.
+        fake.metadata = STEAM_ANSWER;
+        fake.image = await picture(600, 900);
+        fake.allowed = false;
+        const calls = fake.metadataCalls;
+        expect(Buffer.from((await gameArt("steam:100"))!)).toEqual(old);
+        expect(fake.metadataCalls).toBe(calls);
+        // Allowed and answered: redrawn under the new rule and kept.
+        fake.allowed = true;
+        const fresh = await gameArt("steam:100");
+        expect(Buffer.from(fresh!)).not.toEqual(old);
+        expect(fake.art.get("steam:100")!.fetchedAt.getTime()).toBeGreaterThanOrEqual(sources.ART_SINCE.getTime());
+    });
+});
+
+describe("the largest picture in an icon file", () => {
+    it("takes the largest PNG or 32-bit bitmap, top row first", async () => {
+        const { isIco, largestIconPicture } = await import("@/lib/presence-activity/ico");
+        const small = bitmap(16, [0, 0, 255, 255]);
+        const large = bitmap(48, [255, 0, 0, 0]);
+        // Bottom row first in the file: paint the file's first row green, the picture's last.
+        large.set([0, 255, 0, 0], 40);
+        const file = ico([{ side: 16, data: small }, { side: 48, data: large }]);
+        expect(isIco(file)).toBe(true);
+        const picked = largestIconPicture(file);
+        expect(picked?.format).toBe("rgba");
+        if (picked?.format !== "rgba") return;
+        expect([picked.width, picked.height]).toEqual([48, 48]);
+        // Blue, made opaque because the bitmap kept its transparency in the mask.
+        expect([...picked.pixels.subarray(0, 4)]).toEqual([0, 0, 255, 255]);
+        const last = (48 * 47) * 4;
+        expect([...picked.pixels.subarray(last, last + 4)]).toEqual([0, 255, 0, 255]);
+        const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+        expect(largestIconPicture(ico([{ side: 48, data: large }, { side: 256, data: png }]))).toEqual({ format: "png", bytes: png });
+    });
+
+    it("refuses what is not an icon, an entry past the end, and palette bitmaps", async () => {
+        const { isIco, largestIconPicture } = await import("@/lib/presence-activity/ico");
+        expect(isIco(new TextEncoder().encode("<html>not an icon at all</html>"))).toBe(false);
+        expect(largestIconPicture(new Uint8Array(30))).toBeNull();
+        const truncated = ico([{ side: 32, data: bitmap(32, [1, 2, 3, 255]) }]).subarray(0, 100);
+        expect(largestIconPicture(truncated)).toBeNull();
+        const palette = bitmap(32, [1, 2, 3, 255]);
+        new DataView(palette.buffer).setUint16(14, 8, true);
+        expect(largestIconPicture(ico([{ side: 32, data: palette }]))).toBeNull();
     });
 });
