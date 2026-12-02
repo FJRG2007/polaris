@@ -40,7 +40,7 @@ import { AppActionsMenu } from "@/components/app-actions-menu";
 import { appMuteState } from "@/lib/app-mutes";
 import { useAppMutes } from "@/components/app-mutes-context";
 import { useFavoriteApps } from "@/components/favorite-apps-context";
-import { useInstalledNav } from "@/components/use-installed-nav";
+import { useInstalledNav } from "@/components/rail-nav-seed";
 import { anythingWaiting, useAppUnread } from "@/components/app-unread";
 import { launcherOrder, type AppUsage } from "@/lib/app-launcher";
 import { AppSwitcher, DropdownMenuItem, type PolarisApp } from "@polaris/ui";

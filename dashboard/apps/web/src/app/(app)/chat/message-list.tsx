@@ -19,7 +19,7 @@
  */
 
 import { useOpenedSealed } from "./opened-sealed";
-import { openedContent, sealedChatActive } from "@/lib/chat/e2ee/sealed-chat";
+import { onSealedKeyHere, openedContent, sealedChatActive, sealedKeyMissingHere } from "@/lib/chat/e2ee/sealed-chat";
 import { sealedRowShell } from "./sealed-receipts";
 import { prefetchMedia } from "./media-download";
 import { rewritable } from "./rewritable";
@@ -66,6 +66,7 @@ import {
     useMemo,
     useRef,
     useState,
+    useSyncExternalStore,
     type ReactNode
 } from "react";
 import { recentEmoji, rememberEmoji } from "./recents";
@@ -999,6 +1000,8 @@ const Message = memo(function Message({
 }) {
     const t = useTranslations("chat");
     const format = useDisplayFormat();
+    // Whether this device lacks the account's chat key, so a waiting sealed row says so (BUG-0232).
+    const keyMissingHere = useSyncExternalStore(onSealedKeyHere, sealedKeyMissingHere, () => false);
     const emojiSet = emoji?.set ?? null;
     const baseUrl = useAppUrl();
     const [showingHistory, setShowingHistory] = useState(false);
@@ -1137,11 +1140,13 @@ const Message = memo(function Message({
     );
     // A sealed row with nothing opened yet is never an empty bubble (BUG-0103, BUG-0126): still opening or
     // waiting for its key it reads as WhatsApp's "Waiting for this message"; tried and not opened, it says so.
-    const sealedShell = sealedRowShell(message, openedContent(message.id, message.sealedEditedAt), sealedChatActive());
+    // On a device without the account's chat key it says that instead (BUG-0232): no wait would ever open it there.
+    const sealedShell = sealedRowShell(message, openedContent(message.id, message.sealedEditedAt), sealedChatActive(), keyMissingHere);
+    const sealedWords = { waiting: "messageList.sealedWaiting", unopened: "messageList.sealedUnopened", noKey: "messageList.sealedNoKey" } as const;
     const bodyText = sealedShell ? (
         <p className={cn("flex items-center gap-1.5 text-sm italic text-muted-foreground", captionBelow && "mt-1")}>
             {sealedShell === "waiting" ? <WaitingClock className="size-3.5 shrink-0" aria-hidden /> : <LockKeyhole className="size-3.5 shrink-0" aria-hidden />}
-            <span className="min-w-0">{t(sealedShell === "waiting" ? "messageList.sealedWaiting" : "messageList.sealedUnopened")}</span>
+            <span className="min-w-0">{t(sealedWords[sealedShell])}</span>
         </p>
     ) : (
         <div className={cn("text-sm", captionBelow && "mt-1")}>

@@ -10,6 +10,7 @@
  * draw is shown as that same text.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { downloadBytes } from "@/lib/download";
 import { Input, cn, CopyIcon, useCopied } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -279,10 +280,10 @@ function ViewBody({ view, label }: { view: PolarView; label: string }) {
     }
 }
 
-function cellText(value: string | number | null): string {
+function cellText(numberLocale: string, value: string | number | null): string {
     if (value === null) return "";
     return typeof value === "number"
-        ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }).format(value)
+        ? new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 6 }).format(value)
         : value;
 }
 
@@ -300,6 +301,7 @@ function Grid({
     rows: readonly (readonly (string | number | null)[])[];
     highlight?: number;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const side = (index: number) => (align[index] === "end" ? "text-end" : "text-start");
     return (
         <div className="-mx-3 -my-3 min-w-0 overflow-x-auto overscroll-x-contain">
@@ -338,7 +340,7 @@ function Grid({
                                             highlight === index && "bg-primary/5"
                                         )}
                                     >
-                                        {cellText(row[index] ?? null)}
+                                        {cellText(numberLocale, row[index] ?? null)}
                                     </Cell>
                                 );
                             })}
@@ -395,6 +397,7 @@ function readField(
 }
 
 function Calculator({ view }: { view: CalculatorView }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const [typed, setTyped] = useState<Record<string, string>>(() =>
         Object.fromEntries(
@@ -475,7 +478,8 @@ function Calculator({ view }: { view: CalculatorView }) {
                             {whole
                                 ? formatResult(
                                       calculate(output.formula, values),
-                                      output.decimals ?? 2
+                                      output.decimals ?? 2,
+                                      numberLocale
                                   )
                                 : "-"}
                             {output.unit ? ` ${output.unit}` : ""}
