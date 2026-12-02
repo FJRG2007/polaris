@@ -1,4 +1,4 @@
-# BUG-0255: Local models could not run on your own computer, and a stopped model server could only be waited on
+# BUG-0256: Local models could not run on your own computer, and a stopped model server could only be waited on
 
 - Area: Polar; Local models
 - Status: Fixed, watching
