@@ -168,7 +168,7 @@ export function FileDetailPanel({ file }: { file: FileHit }) {
         <aside
             aria-label={t("search.files.details", { name: file.name })}
             data-testid="search-file-details"
-            className="flex min-w-0 flex-col gap-3 overflow-y-auto p-3"
+            className="flex min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain p-3"
         >
             <Preview
                 file={file}
