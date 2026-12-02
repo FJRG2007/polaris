@@ -12,6 +12,7 @@
  * needs that page too. Server-only.
  */
 
+import "./share-subjects";
 import * as core from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";

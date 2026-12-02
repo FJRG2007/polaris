@@ -18,7 +18,8 @@
  * note to the notes list), and only then to the offline page. The build's own
  * scripts and styles it needs are kept with it (their names change with every
  * build, so a kept one is never stale). No API answer is ever kept, nor a
- * redirect, nor a public page, the Vault or the PIN screen; an app behind the
+ * redirect, nor a public page but a linked device's own screen (`KEPT_PAGES`),
+ * nor the Vault or the PIN screen; an app behind the
  * PIN is dropped from here by the page (`offline-shell`), so the lock cannot be
  * walked around offline. The kept pages are bounded (`PAGES_KEPT`, oldest out
  * first) and the whole shell is deleted when the account signs out or changes
@@ -41,10 +42,17 @@ const KEPT_SECTIONS = [
     "drive", "game-servers", "games", "home", "mail", "mail-server", "network-filter", "notes", "office",
     "places", "polar", "router", "status-pages", "hospitality", "tasks", "telemetry", "tools", "translate", "vpn", "watch", "x"
 ];
+/* Pages outside the signed-in app kept the same way, by their exact address: the
+ * screen a linked till, handheld or kitchen display is left open on, so one that
+ * reloads while the server is down still opens its work (and its own queue sends
+ * what it took when the server is back). Never what is under it: a receipt's
+ * address (`/hospitality-link/r/<token>`) is a guest's, not the device's. */
+const KEPT_PAGES = ["/hospitality-link"];
 /* How many pages are kept at most; the least recently loaded go first. */
 const PAGES_KEPT = 80;
 
 function isKeptPage(url) {
+    if (KEPT_PAGES.includes(url.pathname)) return true;
     const section = url.pathname.split("/")[1] || "";
     return KEPT_SECTIONS.includes(section);
 }
@@ -113,8 +121,10 @@ function keptPage(url, answer) {
 /* The pages a page may ask to have kept before they were ever opened here: the
  * desktop app's own settings (Settings > This app) and its device plugins, which
  * read from the app rather than the network once drawn, so every one opens
- * offline - one opened offline is a full navigation, answered from here. */
-const WARMABLE = /^\/account\/(?:app\/[a-z]{1,20}|plugins|addons)$/;
+ * offline - one opened offline is a full navigation, answered from here. And a
+ * linked device's screen, which asks on the load that first registered this
+ * worker, a load the worker did not see. */
+const WARMABLE = /^\/(?:account\/(?:app\/[a-z]{1,20}|plugins|addons)|hospitality-link)$/;
 const WARM_MOST = 16;
 
 /** Loads and keeps each path not kept yet, one at a time. */

@@ -88,3 +88,36 @@ describe("where a point lands", () => {
         expect(annotation.toPicture(80, 10, box, null)).toEqual([0.5, 0.0625]);
     });
 });
+
+describe("telling pens apart, and keeping a flood out", () => {
+    it("gives a seat the same starting pen on every screen, never the white one", () => {
+        expect(annotation.seatColor("seat-a")).toBe(annotation.seatColor("seat-a"));
+        for (const seat of ["a", "b", "c", "presenter", "viewer-42", ""]) {
+            const index = annotation.seatColor(seat);
+            expect(index).toBeGreaterThanOrEqual(0);
+            expect(index).toBeLessThan(annotation.STROKE_COLORS.length - 1);
+        }
+    });
+
+    it("tags each author once, at the end of their newest stroke", () => {
+        const board: Board = new Map();
+        annotation.addStroke(board, "ana", stroke([[0.1, 0.1]]), 0);
+        annotation.addStroke(board, "ana", { ...stroke([[0.3, 0.4]]), id: "b" }, 5);
+        annotation.addStroke(board, "bob", stroke([[0.9, 0.9]]), 3);
+        expect(annotation.penTips(board)).toEqual([
+            { from: "ana", color: annotation.STROKE_COLORS[0], at: [0.3, 0.4], last: 5 },
+            { from: "bob", color: annotation.STROKE_COLORS[0], at: [0.9, 0.9], last: 3 }
+        ]);
+    });
+
+    it("takes a burst, then only the steady rate, per sender", () => {
+        const allow = annotation.createRateGate(10, 5);
+        const taken = Array.from({ length: 8 }, () => allow("flood", 0)).filter(Boolean);
+        expect(taken).toHaveLength(5);
+        // Somebody else is not held back by the flood.
+        expect(allow("calm", 0)).toBe(true);
+        // A tenth of a second later, one more.
+        expect(allow("flood", 100)).toBe(true);
+        expect(allow("flood", 100)).toBe(false);
+    });
+});

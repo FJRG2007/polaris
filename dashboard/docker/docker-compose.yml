@@ -427,6 +427,15 @@ services:
           stun_servers:
             - stun.l.google.com:19302
             - stun1.l.google.com:19302
+          # Let the server pause somebody's video when their line cannot carry
+          # even its smallest copy. LiveKit's default is not to (`allow_pause`
+          # is false in its DefaultConfig), so a viewer on a slow, lossy line
+          # kept being sent more video than fit, and the voice riding the same
+          # line came out robotic (BUG-0161). Paused, the voice gets the line;
+          # the video resumes by itself when the estimate has room again.
+          congestion_control:
+            enabled: true
+            allow_pause: true
         logging:
           level: info
     volumes:

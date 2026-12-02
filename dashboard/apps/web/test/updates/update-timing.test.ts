@@ -13,7 +13,9 @@ import {
     parseUpdateTiming,
     recordUpdateSample,
     settleUpdateTiming,
-    updateProgress
+    UNDERWAY_MAX_MS,
+    updateProgress,
+    updateUnderway
 } from "@/lib/update-timing";
 
 const MIN = 60_000;
@@ -113,5 +115,21 @@ describe("parseUpdateTiming", () => {
         expect(parseUpdateTiming(null)).toEqual({ run: null, history: [] });
         expect(parseUpdateTiming("{not json")).toEqual({ run: null, history: [] });
         expect(parseUpdateTiming(JSON.stringify({ run: "x", history: [MIN] }))).toEqual({ run: null, history: [MIN] });
+    });
+});
+
+describe("updateUnderway", () => {
+    const now = 10 * MIN * 1000;
+    const run = (startedAt: number, from: string | null) => ({ run: { startedAt, from }, history: [] });
+
+    it("is on while the build that accepted the update still serves, for a while", () => {
+        expect(updateUnderway(run(now - MIN, "old"), "old", now)).toBe(true);
+    });
+
+    it("is off once the new build answers, with no run, or for a run nobody settled long ago", () => {
+        expect(updateUnderway(run(now - MIN, "old"), "new", now)).toBe(false);
+        expect(updateUnderway({ run: null, history: [] }, "old", now)).toBe(false);
+        expect(updateUnderway(run(now - UNDERWAY_MAX_MS - 1, "old"), "old", now)).toBe(false);
+        expect(updateUnderway(run(now + MIN, "old"), "old", now)).toBe(false);
     });
 });

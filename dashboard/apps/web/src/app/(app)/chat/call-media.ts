@@ -16,6 +16,7 @@ import { micConstraints } from "./mic-cleanup";
 import { screenFit } from "./call-quality";
 import { withCameraDevice } from "./camera-device";
 import { canPickDesktopShare, pickDesktopShare } from "./desktop-share-picker";
+import { ownAudioCanBeLeftOut, screenAudioRequest } from "./share-audio";
 
 /**
  * Open what this browser can, and say what it could not.
@@ -214,25 +215,18 @@ export async function openScreen(video: MediaTrackConstraints): Promise<MediaStr
         if (pick.kind === "device") return openCaptureDevice(pick, video);
         if (pick.kind === "source") await desktop.chooseShare({ id: pick.id, sound: pick.sound });
     }
+    // Whether the system can keep the call out of the sound. Asked once and
+    // kept; the first answer is a quick round trip to the browser, well inside
+    // the few seconds the press on Share stays usable for.
+    const restrictOwnAudio = screenSoundWorthAsking() && (await ownAudioCanBeLeftOut());
     const ask = (withSound: boolean) =>
         navigator.mediaDevices.getDisplayMedia(
+            // Offered, never forced: the browser's picker has the box that says
+            // whether a tab's or the system's sound goes with it. The call
+            // itself is left out of that sound where the system can - see
+            // `share-audio`.
             withSound
-                ? {
-                      ...PICKER,
-                      video,
-                      // Offered, never forced: the browser's picker has the box
-                      // that says whether a tab's or the system's sound goes
-                      // with it. Raw, because echo canceling a film against the
-                      // call is what turns music into mush.
-                      audio: {
-                          echoCancellation: false,
-                          noiseSuppression: false,
-                          autoGainControl: false
-                      },
-                      // Chrome's names for "offer the whole system's sound too"
-                      // and "keep playing the tab here while it is shared".
-                      ...({ systemAudio: "include", suppressLocalAudioPlayback: false } as object)
-                  }
+                ? { ...PICKER, video, ...screenAudioRequest(restrictOwnAudio) }
                 : { ...PICKER, video }
         );
 

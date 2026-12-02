@@ -221,8 +221,14 @@ export const runnerCapabilitiesSchema = frame("capabilities", {
  *   puts the files back to one of them and forward again, with the same shadow
  *   git repository a container session uses (`snapshot.run`,
  *   `snapshot.answer`).
+ * - `native-agent`: runs Polaris's own agent (`polaris-agent`, engine
+ *   `polaris-native`): a `session.start` for it carries `native`, the bundle's
+ *   path on this Polaris with its digest and the launch variables; the runner
+ *   fetches the bundle from the address it dials, checks the digest, and runs
+ *   it with Node in a terminal like any other agent. A runner without it is
+ *   never sent such a start.
  */
-export const RUNNER_FEATURES = ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install"] as const;
+export const RUNNER_FEATURES = ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent"] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
 /** Whether a runner's capabilities announce `feature`. */
@@ -543,6 +549,43 @@ export const runnerRepositorySchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("none") })
 ]);
 
+/** The largest `polaris-agent` bundle a runner downloads. */
+export const NATIVE_BUNDLE_MAX_BYTES = 64 * 1024 * 1024;
+
+/** A launch value: one line, as a process environment can hold it. */
+const envValue = (max: number) => z.string().max(max).regex(/^[^\u0000-\u001f\u007f]*$/, "control character");
+
+/**
+ * What a runner needs to start Polaris's own agent (`native-agent`): where on
+ * this Polaris its bundle is and the digest it must have, and the launch
+ * variables `polaris-agent` reads (`lib/agents/native-launch.ts`), exactly
+ * these names. The runner adds the ones that are its own (`POLARIS_WORKDIR`,
+ * `POLARIS_STATE_DIR`, `POLARIS_PLACE`).
+ */
+export const runnerNativeLaunchSchema = z.object({
+    bundle: z.object({
+        /** A path on this Polaris, fetched from the address the runner already
+         *  dials, never an address the frame names. */
+        path: shortText(200)
+            .regex(/^\/api\/[A-Za-z0-9/_.-]+$/)
+            .refine((path) => !path.includes(".."), { message: "no parent segments" }),
+        /** The bundle's SHA-256, hex. Sent over the authenticated socket, so a
+         *  copy that arrives altered is refused whatever the download said. */
+        sha256: z.string().regex(/^[0-9a-f]{64}$/),
+        bytes: z.number().int().min(1).max(NATIVE_BUNDLE_MAX_BYTES)
+    }),
+    env: z.object({
+        POLARIS_URL: z.string().url().max(500).refine((url) => /^https?:\/\//.test(url), { message: "http(s) only" }),
+        POLARIS_SESSION_ID: envValue(100).regex(/^[A-Za-z0-9_-]{1,100}$/),
+        /** The session's reporting token, which is also its model token. */
+        POLARIS_SESSION_TOKEN: envValue(512).min(16),
+        POLARIS_MODEL: envValue(200).min(1),
+        POLARIS_REPOSITORY: envValue(255),
+        POLARIS_EFFORT: envValue(10)
+    })
+});
+export type RunnerNativeLaunch = z.infer<typeof runnerNativeLaunchSchema>;
+
 export const serverSessionStartSchema = frame("session.start", {
     sessionId: id,
     cli: cliId,
@@ -572,7 +615,10 @@ export const serverSessionStartSchema = frame("session.start", {
     /** The person's subagent size guideline and how many run at once; null
      *  (or absent, from a server before them) leaves the tool's own default. */
     workflowSize: z.enum(WORKFLOW_SIZE_GUIDELINES).nullable().optional(),
-    maxAgents: z.number().int().min(1).max(AGENT_CONCURRENCY_MAX).nullable().optional()
+    maxAgents: z.number().int().min(1).max(AGENT_CONCURRENCY_MAX).nullable().optional(),
+    /** For `cli: "polaris-native"` only, and only to a runner that announced
+     *  `native-agent`. An older runner never reads it. */
+    native: runnerNativeLaunchSchema.optional()
 });
 
 export const serverPromptSchema = frame("prompt", {

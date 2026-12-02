@@ -208,6 +208,19 @@ function valueOf(reading: MetricReading): number | string {
     return typeof reading === "string" ? reading : reading.value;
 }
 
+/**
+ * Where an alarm's notice opens: the server or service it watches, on its
+ * Alarms tab with this alarm marked; a domain's alarm, the alarm list with it
+ * marked. Never the Watch overview, which does not say which alarm fired.
+ */
+export function alarmHref(alarm: Pick<AlarmRow, "id" | "targetType" | "targetId">): string {
+    const marked = `?alarm=${encodeURIComponent(alarm.id)}`;
+    const target = encodeURIComponent(alarm.targetId);
+    if (alarm.targetType === "host") return `/watch/server/${target}${marked}`;
+    if (alarm.targetType === "application") return `/watch/service/${target}${marked}`;
+    return `/watch/alarms${marked}`;
+}
+
 async function notifyTransition(
     alarm: AlarmRow,
     kind: "triggered" | "resolved",
@@ -225,7 +238,7 @@ async function notifyTransition(
             : t("notices.recovered", { name: alarm.name }),
         body: said,
         actionRequired: triggered,
-        href: "/watch",
+        href: alarmHref(alarm),
         metadata: { alarmId: alarm.id }
     });
     if (alarm.notifyChannelId && alarm.notifyPeerId) {

@@ -59,6 +59,20 @@ HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Rockstar Games\\Launcher
         ]);
     });
 
+    it("Rockstar: a title keyed by its short code is named after its install folder, the name its art is found by", () => {
+        const keys = reg(`
+HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Rockstar Games\\GTAV Enhanced
+    InstallFolder    REG_SZ    C:\\Program Files\\Rockstar Games\\Grand Theft Auto V Enhanced
+
+HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Rockstar Games\\Fixture Code
+    InstallFolder    REG_SZ    D:\\Games
+`);
+        expect(stores.rockstarFolders(keys)).toEqual([
+            { name: "Grand Theft Auto V Enhanced", folder: "C:\\Program Files\\Rockstar Games\\Grand Theft Auto V Enhanced", store: "rockstar:gtav-enhanced" },
+            { name: "Fixture Code", folder: "D:\\Games", store: "rockstar:fixture-code" }
+        ]);
+    });
+
     it("EA: the EA Games key's Install Dir, and Origin's manifest path", () => {
         const keys = reg(`
 HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\EA Games\\Battlefield 2042
@@ -93,6 +107,14 @@ HKEY_CURRENT_USER\\System\\GameConfigStore\\Children\\b2
     MatchedExeFullPath    REG_SZ    C:\\Windows\\System32\\notepad.exe
 `);
         expect(stores.gameConfigFolders(keys, "C:\\Windows").map((game) => game.folder)).toEqual(["E:\\Games\\Hades\\x64"]);
+        expect(stores.gameConfigFolders(keys, "C:\\Windows").map((game) => game.name)).toEqual(["Hades"]);
+    });
+
+    it("Game Bar names the game, never its build folder", () => {
+        expect(stores.gameNameFromExe("D:\\SteamLibrary\\steamapps\\common\\Fixture Game\\Binaries\\Win64\\Fixture-Win64-Shipping.exe")).toBe("Fixture Game");
+        expect(stores.gameNameFromExe("C:\\Program Files\\Fixture Studio\\bin\\fixture.exe")).toBe("Fixture Studio");
+        expect(stores.gameNameFromExe("D:\\Games\\bin\\x64\\fixture.exe")).toBe("fixture");
+        expect(stores.gameNameFromExe("C:\\bin\\fixture.exe")).toBe("fixture");
     });
 
     it("Xbox: a title folder holding MicrosoftGame.config, on any drive", async () => {

@@ -13,6 +13,7 @@
  * Server-only.
  */
 
+import "./share-subjects";
 import { calendarT } from "./i18n";
 import type * as engine from "../engine";
 import { prisma } from "@polaris/db";

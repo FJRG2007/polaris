@@ -1,19 +1,19 @@
 /**
- * One of the signed-in person's Polar memories: PATCH rewrites it, DELETE
- * removes it. Another person's id answers as a memory that does not exist.
+ * One of the signed-in person's Polar memory notes: PATCH changes any of its
+ * fields (pinning included), DELETE removes it. Another person's id answers
+ * as a note that does not exist.
  */
 
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
-import { memoryTextSchema } from "@/lib/polar/shared";
 import { rateLimit } from "@/lib/rate-limit-service";
-import { deletePolarMemory, editPolarMemory } from "@/lib/polar/memory";
+import { deletePolarMemory, updatePolarMemory } from "@/lib/polar/memory";
+import { MEMORY_WRITES_PER_MINUTE, patchSchema } from "../schemas";
 
 export const dynamic = "force-dynamic";
 
 const idSchema = z.string().uuid();
-const patchSchema = z.object({ text: memoryTextSchema }).strict();
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -25,14 +25,19 @@ export async function PATCH(request: Request, { params }: Params): Promise<Respo
     if (user.viewingAs) return NextResponse.json({ error: "view_as" }, { status: 403 });
     const id = idSchema.safeParse((await params).id);
     if (!id.success) return NOT_FOUND();
-    const limited = await rateLimit(`polar-memory:${user.id}`, 60, 60_000);
+    const limited = await rateLimit(`polar-memory:${user.id}`, MEMORY_WRITES_PER_MINUTE, 60_000);
     if (!limited.ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     const body = patchSchema.safeParse(await request.json().catch(() => null));
     if (!body.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
-    const saved = await editPolarMemory(user.id, id.data, body.data.text);
+    const saved = await updatePolarMemory(user.id, id.data, body.data);
     if (saved === null) return NOT_FOUND();
-    if (typeof saved === "string") return NextResponse.json({ error: saved }, { status: 400 });
-    return NextResponse.json({ memory: saved });
+    if (!saved.ok) {
+        return NextResponse.json(
+            { error: saved.refusal, field: saved.field ?? null },
+            { status: saved.refusal === "name_taken" ? 409 : 400 }
+        );
+    }
+    return NextResponse.json({ memory: saved.memory });
 }
 
 export async function DELETE(_request: Request, { params }: Params): Promise<Response> {
@@ -41,6 +46,8 @@ export async function DELETE(_request: Request, { params }: Params): Promise<Res
     if (user.viewingAs) return NextResponse.json({ error: "view_as" }, { status: 403 });
     const id = idSchema.safeParse((await params).id);
     if (!id.success) return NOT_FOUND();
+    const limited = await rateLimit(`polar-memory:${user.id}`, MEMORY_WRITES_PER_MINUTE, 60_000);
+    if (!limited.ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     return (await deletePolarMemory(user.id, id.data))
         ? NextResponse.json({ ok: true })
         : NOT_FOUND();

@@ -183,7 +183,8 @@ describe("Polar as an ACP agent", () => {
             "default",
             "acceptEdits",
             "plan",
-            "bypassPermissions"
+            "bypassPermissions",
+            "auto"
         ]);
         run.connection.close();
     });

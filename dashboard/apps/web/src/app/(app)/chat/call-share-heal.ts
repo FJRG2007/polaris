@@ -126,3 +126,93 @@ export function watchShare(
         verdict: "resubscribe"
     };
 }
+/**
+ * A shared screen the sharer is capturing and not sending.
+ *
+ * The other half of a blank share, and the one only the sharer can see: the
+ * publication went up, the screen is producing frames, and the sender has put
+ * none of them on the wire - so every viewer holds a subscription that never
+ * delivers its first frame, while the sharer's own preview looks perfect.
+ * Stopping and sharing again was the only way out (BUG-0161). Now, once the
+ * capture has been moving for `SHARE_UNSENT_MS` with not one frame sent, the
+ * share is put up again on the same backoff a reconnection uses, at most once
+ * per entry of `SHARE_REPUBLISH_DELAYS_MS` per pick.
+ */
+export const SHARE_UNSENT_MS = 4_000;
+
+/** Frames counted on a shared screen's sender: captured from the screen, sent
+ *  on any of its copies, and the width the capture is being filmed at. */
+export interface ShareCounts {
+    readonly captured: number;
+    readonly sent: number;
+    readonly width?: number;
+}
+
+/** One entry of a sender's stats report, narrowed to what `shareCountsFrom`
+ *  reads. */
+export interface SendStatEntry {
+    readonly type?: string;
+    readonly kind?: string;
+    readonly frames?: number;
+    readonly width?: number;
+    readonly framesSent?: number;
+}
+
+/** The counts a sender's report carries, or null when it has no capture yet. */
+export function shareCountsFrom(entries: Iterable<SendStatEntry> | undefined): ShareCounts | null {
+    if (!entries) return null;
+    let captured: number | undefined;
+    let width: number | undefined;
+    let sent = 0;
+    for (const entry of entries) {
+        if (entry.kind !== "video") continue;
+        if (entry.type === "media-source") {
+            captured = Math.max(captured ?? 0, entry.frames ?? 0);
+            width = entry.width ?? width;
+        } else if (entry.type === "outbound-rtp") {
+            sent += entry.framesSent ?? 0;
+        }
+    }
+    return captured === undefined ? null : { captured, sent, width };
+}
+
+/** What the sharer knows about whether its screen is leaving this browser. */
+export interface SendWatch {
+    /** The publication being watched. */
+    readonly sid: string;
+    readonly captured: number;
+    /** Whether any frame has gone out on this publication. */
+    readonly sent: boolean;
+    /** When the capture was first seen moving with nothing sent, if it has been. */
+    readonly movingSince: number | null;
+    /** Republishes asked for on this pick, carried across publications. */
+    readonly tries: number;
+}
+
+/** Fold a fresh reading of the sender into the watch, and say whether the share
+ *  has to be put up again. */
+export function watchSend(
+    previous: SendWatch | undefined,
+    reading: {
+        readonly sid: string;
+        readonly captured: number;
+        readonly sent: number;
+        readonly at: number;
+    }
+): { watch: SendWatch; republish: boolean; } {
+    const { sid, captured, at } = reading;
+    if (!previous || previous.sid !== sid) {
+        return {
+            watch: { sid, captured, sent: reading.sent > 0, movingSince: null, tries: previous?.tries ?? 0 },
+            republish: false
+        };
+    }
+    if (previous.sent || reading.sent > 0) {
+        return { watch: { ...previous, captured, sent: true, movingSince: null }, republish: false };
+    }
+    const movingSince = previous.movingSince ?? (captured > previous.captured ? at : null);
+    const watch = { ...previous, captured, movingSince };
+    if (movingSince === null || at - movingSince < SHARE_UNSENT_MS) return { watch, republish: false };
+    if (previous.tries >= SHARE_REPUBLISH_DELAYS_MS.length) return { watch, republish: false };
+    return { watch: { ...watch, movingSince: null, tries: previous.tries + 1 }, republish: true };
+}

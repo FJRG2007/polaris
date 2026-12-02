@@ -935,3 +935,66 @@ export async function gameSanctionsFor(
         );
     return { sanctions, incomplete };
 }
+
+/* -------------------------------------------------------------------------- */
+/* Update timing and badges (refactor/apps-automations-hooks)                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The installed apps offering a hook, where a failed lookup of what is
+ * installed counts the app in: these answers hold an update back from cutting
+ * somebody's work, and a lookup that failed is no reason to stop asking.
+ */
+async function offeringWhileInstalled(hook: keyof AppExtension): Promise<AppExtension[]> {
+    const offering = extensions().filter((extension) => extension[hook]);
+    const installed = await Promise.all(
+        offering.map((extension) => isAppInstalled(extension.id).catch(() => true))
+    );
+    return offering.filter((_, index) => installed[index]);
+}
+
+/**
+ * Whether any installed app has people working in it right now (`busyNow`).
+ * A failed read rejects, as the reads it replaces did: the caller decides what
+ * a failure means.
+ */
+export async function appsBusyNow(now: Date): Promise<boolean> {
+    const answers = await Promise.all(
+        (await offeringWhileInstalled("busyNow")).map((extension) => extension.busyNow!(now))
+    );
+    return answers.some(Boolean);
+}
+
+/** The moments people worked in the installed apps since `since` (`activitySamples`). */
+export async function appActivitySamples(since: Date, limit: number): Promise<Date[]> {
+    const lists = await Promise.all(
+        (await offeringWhileInstalled("activitySamples")).map((extension) =>
+            extension.activitySamples!(since, limit)
+        )
+    );
+    return lists.flat();
+}
+
+/* -------------------------------------------------------------------------- */
+/* Profile badges (refactor/apps-automations-shortcuts-badges)                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The installed apps' badge values for one account (`badgeValues`), merged by
+ * badge id. An app whose read fails adds nothing, so its ladders are left as
+ * recorded rather than counted as zero; a value that is not a finite number is
+ * dropped the same way.
+ */
+export async function appBadgeValues(userId: string): Promise<Record<string, number>> {
+    const offering = extensions().filter((extension) => extension.badgeValues);
+    const installed = await Promise.all(offering.map((extension) => isAppInstalled(extension.id).catch(() => false)));
+    const answers = await Promise.all(
+        offering
+            .filter((_, index) => installed[index])
+            .map((extension) => extension.badgeValues!(userId).catch(() => ({}) as Readonly<Record<string, number>>))
+    );
+    const values: Record<string, number> = {};
+    for (const answer of answers)
+        for (const [id, value] of Object.entries(answer)) if (Number.isFinite(value) && !Object.hasOwn(values, id)) values[id] = value;
+    return values;
+}

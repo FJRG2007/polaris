@@ -7,7 +7,409 @@
     "polaris": {
         "id": "crm",
         "extension": "src/lib/crm-extension.ts#crmExtension",
-        "slot": "src/screens/extension-slot.tsx#CrmSlot"
+        "slot": "src/screens/extension-slot.tsx#CrmSlot",
+        "integrations": {
+            "screenKinds": [
+                {
+                    "route": "/crm/[[...path]]",
+                    "kind": null
+                }
+            ],
+            "recordWords": [
+                "crm"
+            ]
+        },
+        "shareSubjects": [
+            {
+                "subject": "crm.record",
+                "capabilities": [
+                    "view"
+                ],
+                "table": null,
+                "label": {
+                    "en-US": "a record in the CRM",
+                    "es-ES": "un registro del CRM"
+                }
+            },
+            {
+                "subject": "crm.dashboard",
+                "capabilities": [
+                    "view"
+                ],
+                "table": "CrmDashboard",
+                "label": {
+                    "en-US": "a CRM dashboard",
+                    "es-ES": "un panel del CRM"
+                }
+            }
+        ],
+        "orgPermissionDefs": [
+            {
+                "key": "crm.companies.edit",
+                "label": {
+                    "en-US": "Add and change companies",
+                    "es-ES": "Añadir y cambiar empresas"
+                },
+                "area": {
+                    "en-US": "CRM",
+                    "es-ES": "CRM"
+                }
+            },
+            {
+                "key": "crm.companies.delete",
+                "label": {
+                    "en-US": "Delete companies",
+                    "es-ES": "Borrar empresas"
+                },
+                "area": {
+                    "en-US": "CRM",
+                    "es-ES": "CRM"
+                }
+            },
+            {
+                "key": "crm.people.edit",
+                "label": {
+                    "en-US": "Add and change people",
+                    "es-ES": "Añadir y cambiar personas"
+                },
+                "area": {
+                    "en-US": "CRM",
+                    "es-ES": "CRM"
+                }
+            },
+            {
+                "key": "crm.people.delete",
+                "label": {
+                    "en-US": "Delete people",
+                    "es-ES": "Borrar personas"
+                },
+                "area": {
+                    "en-US": "CRM",
+                    "es-ES": "CRM"
+                }
+            },
+            {
+                "key": "crm.opportunities.edit",
+                "label": {
+                    "en-US": "Add and change opportunities",
+                    "es-ES": "Añadir y cambiar oportunidades"
+                },
+                "area": {
+                    "en-US": "CRM",
+                    "es-ES": "CRM"
+                }
+            },
+            {
+                "key": "crm.opportunities.delete",
+                "label": {
+                    "en-US": "Delete opportunities",
+                    "es-ES": "Borrar oportunidades"
+                },
+                "area": {
+                    "en-US": "CRM",
+                    "es-ES": "CRM"
+                }
+            }
+        ],
+        "catalog": {
+            "name": {
+                "en-US": "CRM",
+                "es-ES": "CRM"
+            },
+            "summary": {
+                "en-US": "Companies, people and the deals you are working, in one pipeline.",
+                "es-ES": "Empresas, personas y los tratos que llevas, en un solo embudo."
+            },
+            "description": {
+                "en-US": "Keep the companies you work with, the people at them and every opportunity from first call to signed deal, in tables you edit in place, with totals under each column. A personal CRM for yourself, or a shared one for an organization with its own roles. Installing it runs nothing; uninstalling keeps every record for when it comes back.",
+                "es-ES": "Guarda las empresas con las que trabajas, las personas que hay en ellas y cada oportunidad desde la primera llamada hasta el trato firmado, en tablas que se editan en el sitio y con totales bajo cada columna. Un CRM personal para ti, o uno compartido para una organización con sus propios roles. Instalarlo no ejecuta nada; desinstalarlo conserva cada registro para cuando vuelva."
+            },
+            "permissions": [
+                "crm.use"
+            ],
+            "category": "Productivity",
+            "icon": "Handshake",
+            "opensAt": "/crm",
+            "store": {
+                "released": "2026-10-09",
+                "rank": 4,
+                "featured": true,
+                "screenshots": [
+                    "crm"
+                ],
+                "replaces": [
+                    {
+                        "name": "HubSpot",
+                        "logo": "hubspot"
+                    }
+                ]
+            },
+            "nav": {
+                "category": "work",
+                "permission": "crm.use",
+                "after": "calendar",
+                "favorites": true,
+                "description": {
+                    "en-US": "Companies, people and the deals you are working",
+                    "es-ES": "Empresas, personas y los tratos que llevas"
+                }
+            },
+            "sections": [
+                {
+                    "label": {
+                        "en-US": "Companies",
+                        "es-ES": "Empresas"
+                    },
+                    "path": "/crm/companies",
+                    "icon": "Building2",
+                    "keywords": [
+                        {
+                            "en-US": "accounts"
+                        },
+                        {
+                            "en-US": "organizations"
+                        },
+                        {
+                            "en-US": "customers"
+                        },
+                        {
+                            "en-US": "clients"
+                        },
+                        {
+                            "en-US": "domains"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "People",
+                        "es-ES": "Personas"
+                    },
+                    "path": "/crm/people",
+                    "icon": "Contact",
+                    "keywords": [
+                        {
+                            "en-US": "contacts"
+                        },
+                        {
+                            "en-US": "leads"
+                        },
+                        {
+                            "en-US": "email"
+                        },
+                        {
+                            "en-US": "phone"
+                        },
+                        {
+                            "en-US": "job title"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Opportunities",
+                        "es-ES": "Oportunidades"
+                    },
+                    "path": "/crm/opportunities",
+                    "icon": "Target",
+                    "keywords": [
+                        {
+                            "en-US": "deals"
+                        },
+                        {
+                            "en-US": "pipeline"
+                        },
+                        {
+                            "en-US": "stages"
+                        },
+                        {
+                            "en-US": "sales"
+                        },
+                        {
+                            "en-US": "amount"
+                        },
+                        {
+                            "en-US": "close date"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Dashboards",
+                        "es-ES": "Paneles"
+                    },
+                    "path": "/crm/dashboards",
+                    "icon": "ChartColumn",
+                    "keywords": [
+                        {
+                            "en-US": "charts"
+                        },
+                        {
+                            "en-US": "reports"
+                        },
+                        {
+                            "en-US": "analytics"
+                        },
+                        {
+                            "en-US": "pipeline value"
+                        },
+                        {
+                            "en-US": "kpi"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Forecast",
+                        "es-ES": "Previsión"
+                    },
+                    "path": "/crm/forecast",
+                    "icon": "TrendingUp",
+                    "keywords": [
+                        {
+                            "en-US": "sales forecast"
+                        },
+                        {
+                            "en-US": "pipeline"
+                        },
+                        {
+                            "en-US": "weighted"
+                        },
+                        {
+                            "en-US": "quota"
+                        },
+                        {
+                            "en-US": "close date"
+                        },
+                        {
+                            "en-US": "revenue"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Roles",
+                        "es-ES": "Roles"
+                    },
+                    "path": "/crm/roles",
+                    "icon": "ShieldCheck",
+                    "keywords": [
+                        {
+                            "en-US": "permissions"
+                        },
+                        {
+                            "en-US": "field access"
+                        },
+                        {
+                            "en-US": "hidden fields"
+                        },
+                        {
+                            "en-US": "read-only"
+                        },
+                        {
+                            "en-US": "own records"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Audit log",
+                        "es-ES": "Auditoría"
+                    },
+                    "path": "/crm/audit",
+                    "icon": "History",
+                    "keywords": [
+                        {
+                            "en-US": "activity"
+                        },
+                        {
+                            "en-US": "history"
+                        },
+                        {
+                            "en-US": "who changed"
+                        },
+                        {
+                            "en-US": "changes"
+                        },
+                        {
+                            "en-US": "events"
+                        },
+                        {
+                            "en-US": "export"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "New company",
+                        "es-ES": "Nueva empresa"
+                    },
+                    "path": "/crm/companies?new=1",
+                    "icon": "Building2",
+                    "keywords": [
+                        {
+                            "en-US": "create"
+                        },
+                        {
+                            "en-US": "add"
+                        },
+                        {
+                            "en-US": "account"
+                        },
+                        {
+                            "en-US": "customer"
+                        },
+                        {
+                            "en-US": "client"
+                        }
+                    ],
+                    "hidden": true
+                },
+                {
+                    "label": {
+                        "en-US": "New person",
+                        "es-ES": "Nueva persona"
+                    },
+                    "path": "/crm/people?new=1",
+                    "icon": "Contact",
+                    "keywords": [
+                        {
+                            "en-US": "create"
+                        },
+                        {
+                            "en-US": "add"
+                        },
+                        {
+                            "en-US": "contact"
+                        },
+                        {
+                            "en-US": "lead"
+                        }
+                    ],
+                    "hidden": true
+                },
+                {
+                    "label": {
+                        "en-US": "New opportunity",
+                        "es-ES": "Nueva oportunidad"
+                    },
+                    "path": "/crm/opportunities?new=1",
+                    "icon": "Target",
+                    "keywords": [
+                        {
+                            "en-US": "create"
+                        },
+                        {
+                            "en-US": "add"
+                        },
+                        {
+                            "en-US": "deal"
+                        }
+                    ],
+                    "hidden": true
+                }
+            ]
+        }
     },
     "dependencies": {
         "@polaris/app-host": "0.1.0",

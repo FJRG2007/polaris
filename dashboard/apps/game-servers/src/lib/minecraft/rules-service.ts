@@ -101,6 +101,23 @@ function assertKnownRuleNames(): void {
 }
 
 /**
+ * Every rule's answer and the difficulty's, as one text.
+ *
+ * Over one connection where the server can be asked several things at once
+ * (`sayEach`): a shell running `rcon-cli` once per rule was a connection per
+ * rule, each a pair of lines in the server's console. A server that did not
+ * answer all of them is asked the old way, whose output is what tells a server
+ * that is down from one that refused.
+ */
+async function askEveryRule(server: ServerContainer): Promise<string> {
+    const commands = [...GAME_RULES.map((rule) => ["gamerule", rule.id]), ["difficulty"]];
+    const answers = server.sayEach ? await server.sayEach(commands).catch(() => null) : null;
+    if (answers && answers.every((answer) => answer !== null)) return answers.join("\n");
+    const script = commands.map((argv) => `rcon-cli ${argv.join(" ")}`).join("; ");
+    return (await server.run(["sh", "-c", script])).output;
+}
+
+/**
  * Ask the server what every rule is set to.
  *
  * A rule the server has never heard of answers with a parser error rather than a
@@ -121,12 +138,7 @@ export async function readWorldRules(server: ServerContainer): Promise<WorldRule
         };
     }
     assertKnownRuleNames();
-    const script = [
-        ...GAME_RULES.map((rule) => `rcon-cli gamerule ${rule.id}`),
-        "rcon-cli difficulty"
-    ].join("; ");
-    const result = await server.run(["sh", "-c", script]);
-    const output = stripFormatting(result.output);
+    const output = stripFormatting(await askEveryRule(server));
     const values = parseGameRules(output);
     // A server that is down answers every one of them with a refused connection,
     // which parses to no rules - and "this version has none of these" is a very

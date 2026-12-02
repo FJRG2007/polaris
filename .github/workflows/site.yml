@@ -72,7 +72,12 @@ env:
 
 jobs:
   build:
-    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request') }}
+    # After another workflow, only when that run can have published a release:
+    # a tag (desktop-v*, extension-v*, cli-v*, dashboard-v*), a run by hand, or the
+    # companion and Stream Deck plugin, which release from main. Desktop also runs
+    # for every desktop change on main and releases nothing there; each of those
+    # rebuilt and redeployed the whole site for nothing (BUG-0153).
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request' && (github.event.workflow_run.event == 'workflow_dispatch' || github.event.workflow_run.head_branch != 'main' || github.event.workflow_run.name == 'Companion module' || github.event.workflow_run.name == 'Stream Deck plugin')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

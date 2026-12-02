@@ -22,7 +22,7 @@ import { apiAdmin } from "@/lib/api-session";
 import { recordAudit } from "@/lib/audit-service";
 import { evidenceExport } from "@/lib/compliance/evidence-export";
 import { readEvidence } from "@/lib/compliance/evidence-readings";
-import { readerWords } from "@/lib/i18n/reader-words";
+import { readerLocale, readerWords } from "@/lib/i18n/reader-words";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,7 +33,11 @@ export async function POST(): Promise<Response> {
     try {
         // In the reader's words, the file as much as the screen: they are the
         // same report, and the one sent to an auditor is the one they read here.
-        const words = { t: await readerWords("compliance"), backups: await readerWords("backups") };
+        const words = {
+            t: await readerWords("compliance"),
+            backups: await readerWords("backups"),
+            locale: await readerLocale()
+        };
         const report = await readEvidence(new Date(), words);
         const answer = evidenceExport(report, words.t);
         await recordAudit({

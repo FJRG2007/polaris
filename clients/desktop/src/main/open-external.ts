@@ -219,11 +219,44 @@ const deps: OpenExternalDeps = {
     log: writeLog
 };
 
+/**
+ * How long the same address is opened only once. One click can reach
+ * `openExternal` by more than one path - the preload's click hold and the
+ * window-open handler for a page that both follows an anchor and calls
+ * `window.open`, `will-navigate` and `will-redirect` for one navigation, a link
+ * the system delivers to the app twice - and each would be its own browser
+ * tab. Long enough to cover those, short enough that clicking the link again
+ * on purpose opens it again.
+ */
+export const REPEAT_MS = 2000;
+
+/** The last address handed out, and when. */
+export interface HandedOut {
+    readonly address: string;
+    readonly at: number;
+}
+
+/** Whether `address` repeats the one handed out within `REPEAT_MS`, so it is not opened again. Pure, for the tests. */
+export function isRepeat(address: string, now: number, last: HandedOut | null, windowMs: number = REPEAT_MS): boolean {
+    return last !== null && last.address === address && now - last.at >= 0 && now - last.at < windowMs;
+}
+
+let lastHanded: HandedOut | null = null;
+
 /** Open a link outside the app, for callers that do not wait on the outcome.
- *  When every route refused it, the person is told and offered the address. */
-export function openExternal(url: string): void {
+ *  When every route refused it, the person is told and offered the address.
+ *  The same address asked again within `REPEAT_MS` is the same click and
+ *  opens nothing more. */
+export function openExternal(url: string, now: number = Date.now()): void {
     const address = outsideAddress(url);
-    if (address) rememberLink(address);
+    if (address && isRepeat(address, now, lastHanded)) {
+        deps.log(`Not opened again: ${logTarget(address)} was handed out ${String(now - (lastHanded?.at ?? now))} ms ago`, null);
+        return;
+    }
+    if (address) {
+        lastHanded = { address, at: now };
+        rememberLink(address);
+    }
     void openOutsideOutcome(url, deps).then((outcome) => {
         if (outcome === "failed" && address) sayFailed(address);
     });

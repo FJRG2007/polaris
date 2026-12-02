@@ -17,6 +17,9 @@
  * - **session-bound**: it names the session that asked for it, which must still be
  *   alive when it is redeemed, so signing out or revoking that session kills every
  *   ticket it minted;
+ * - **browser-bound**: it is redeemed only by a browser that sends the same
+ *   browser and system the asking session recorded (`sameBrowser`), so a ticket that left
+ *   the device it was minted on does not open a session anywhere else;
  * - **short-lived** (`HANDOFF_TTL_MS`) and **single-use** (its nonce is consumed
  *   in the database, atomically);
  * - **MACed** with a key derived from the instance's own private key, so no
@@ -27,6 +30,7 @@
  */
 
 import { z } from "zod";
+import { bindingBreach, describeClient, isHandheld } from "@polaris/core";
 import { createHash, createHmac, randomBytes, timingSafeEqual, type KeyObject } from "node:crypto";
 
 /** How long a minted ticket may wait to be used. Long enough to outlast an outage
@@ -130,4 +134,53 @@ export function landingPath(value: unknown): string {
 /** The origins a ticket may be minted for: https alternates other than this one. */
 export function handoffTargets(addresses: readonly string[], here: string): string[] {
     return addresses.filter((origin) => origin !== here && origin.startsWith("https://"));
+}
+
+/** A browser as a session recorded it, or as a request announces it. */
+export interface BrowserClaim {
+    readonly userAgent: string | null;
+    readonly userAgentBrands: string | null;
+    readonly userAgentPlatform: string | null;
+}
+
+/**
+ * Whether the browser presenting a ticket is the one whose session asked for it,
+ * by the comparison that binds a session to its client (`bindingBreach`) plus the
+ * system, both read the way every screen names a device, so a browser that
+ * updated itself in between is still the same browser. An asking
+ * session whose browser was never recorded has nothing to compare against and is
+ * not refused for it.
+ */
+export function sameBrowser(asker: BrowserClaim | null, presented: BrowserClaim): boolean {
+    if (!asker?.userAgent) return true;
+    const was = describeClient(asker.userAgent, asker.userAgentBrands, asker.userAgentPlatform);
+    const here = describeClient(presented.userAgent, presented.userAgentBrands, presented.userAgentPlatform);
+    const breach = bindingBreach(
+        { bindClient: true, pinScope: "off", pinThisSession: null },
+        {
+            os: was.os,
+            browser: was.browser,
+            claimedOs: was.claimedOs,
+            claimedBrowser: was.claimedBrowser,
+            brandHinted: asker.userAgentBrands !== null,
+            platformHinted: asker.userAgentPlatform !== null,
+            ip: null,
+            handheld: isHandheld(was.os)
+        },
+        {
+            os: here.os,
+            browser: here.browser,
+            claimedOs: here.claimedOs,
+            claimedBrowser: here.claimedBrowser,
+            brandHinted: presented.userAgentBrands !== null,
+            platformHinted: presented.userAgentPlatform !== null,
+            ip: null
+        }
+    );
+    if (breach !== null) return false;
+    // The client binding lets the system differ, since a browser claims whatever
+    // system it is asked to over a session's life. A move takes seconds, so here
+    // a system that reads differently on both sides is another device.
+    const known = (os: string) => os !== "Unknown OS";
+    return !(known(was.os) && known(here.os) && was.os !== here.os);
 }

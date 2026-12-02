@@ -15,12 +15,16 @@ import {
     availabilityInput,
     bulkPriceApplyInput,
     bulkPriceInput,
+    categoryDeleteInput,
     categoryInput,
+    categoryOrderInput,
+    duplicateProductInput,
     idInput,
     COUNTRY,
     importApplyInput,
     importInput,
     mappingQuery,
+    productOrderInput,
     productSaveInput,
     undoChangeInput,
     venueInput
@@ -45,6 +49,21 @@ export async function saveVenueAction(raw: unknown): Promise<Outcome<{ id: strin
     return outcome("hospitality.manage", async (user) => ({ id: await catalog.saveVenue(input.data, user) }));
 }
 
+/** Another venue: a manager names it and picks its country; the rest is that country's preset. */
+const newVenueInput = z.object({
+    name: z.string().trim().min(1).max(80),
+    country: z.string().trim().toUpperCase().regex(COUNTRY).default("")
+});
+
+export async function createVenueAction(raw: unknown): Promise<Outcome<{ id: string }>> {
+    const input = newVenueInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => {
+        const t = await hospitalityT();
+        return { id: await catalog.createVenue({ ...input.data, room: t("setup.sampleRoom") }, user) };
+    });
+}
+
 export async function saveCategoryAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = categoryInput.safeParse(raw);
     if (!input.success) return invalid();
@@ -52,15 +71,36 @@ export async function saveCategoryAction(raw: unknown): Promise<Outcome<{ id: st
 }
 
 export async function deleteCategoryAction(raw: unknown): Promise<Outcome<object>> {
-    const input = idInput.safeParse(raw);
+    const input = categoryDeleteInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await catalog.deleteCategory(input.data.id, user.id), {}));
+    return outcome("hospitality.manage", async (user) => (await catalog.deleteCategory(input.data.id, user.id, input.data.withProducts), {}));
 }
 
 export async function saveProductAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = productSaveInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => ({ id: await catalog.saveProduct(input.data, user.id) }));
+}
+
+/** A product copied as a new one, next to it, to change what differs. */
+export async function duplicateProductAction(raw: unknown): Promise<Outcome<{ id: string }>> {
+    const input = duplicateProductInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ id: await catalog.duplicateProduct(input.data.id, input.data.name, user.id) }));
+}
+
+/** The categories in a new order: the menu, the order screen and the guest menu show them so. */
+export async function orderCategoriesAction(raw: unknown): Promise<Outcome<object>> {
+    const input = categoryOrderInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => (await catalog.orderCategories(input.data.ids, user.id), {}));
+}
+
+/** A category's products in a new order, and whether the order screen keeps it or puts best sellers first. */
+export async function orderProductsAction(raw: unknown): Promise<Outcome<object>> {
+    const input = productOrderInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => (await catalog.orderProducts(input.data.categoryId, input.data.ids, input.data.handOrdered, user.id), {}));
 }
 
 export async function deleteProductAction(raw: unknown): Promise<Outcome<object>> {

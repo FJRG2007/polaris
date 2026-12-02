@@ -53,7 +53,8 @@ describe("sendOrQueue", () => {
         expect(ops).toHaveLength(1);
         expect(ops[0]).toMatchObject({ id: "r1", kind: "refund" });
         expect(ops[0]!.payload.offlineAt).toBeGreaterThanOrEqual(before);
-        expect(JSON.stringify(ops)).not.toContain("1234");
+        // Quoted, so a timestamp whose digits happen to include 1234 is not mistaken for the PIN.
+        expect(JSON.stringify(ops)).not.toContain('"1234"');
         expect(ops[0]!.payload).not.toHaveProperty("pin");
     });
 });

@@ -131,7 +131,15 @@ export const CAMERA_LADDER: QualityLadder = {
  * sixty frames a second, uncapped, with an allowance to match - a 4K monitor
  * full of small text, or a game, is the one thing in a call that can genuinely
  * use that much, and giving it less is how a shared terminal comes out
- * unreadable and a game comes out choppy. It is what auto opens at and stays at.
+ * unreadable and a game comes out choppy. It stays on the menu for whoever picks
+ * it.
+ *
+ * Auto opens at 1080p30 instead, as Discord does. Measured on the same machine
+ * (BUG-0161), three software VP8 copies of the source at 1440p60 cost the sharer
+ * 1.12 cores; hardware H.264 at 1080p30 cost 0.35, and a slow viewer's voices
+ * went from a sixth concealed (robotic) to 1.5% once the video left them room.
+ * Most screens are read, not raced, and the rung that never stutters is the
+ * better default.
  */
 export const SCREEN_LADDER: QualityLadder = {
     rungs: {
@@ -167,7 +175,7 @@ export const SCREEN_LADDER: QualityLadder = {
             detailKey: "callQuality.fullSize"
         }
     },
-    ceiling: "max",
+    ceiling: "high",
     floor: "low"
 };
 
@@ -340,12 +348,19 @@ export interface SenderStatEntry {
  * because reducing an empty array with no initial value throws - inside a
  * floating promise, which would take the screen's reading down with the
  * camera's.
+ *
+ * `strained` is the system saying the whole machine is short of processor
+ * (`call-pressure`). It is read as the encoder's own "cpu", because that is
+ * what it means for the call: the rung costs more than this computer has, and
+ * a shared game was slowing down everything on it, the mouse included, long
+ * before the encoder itself started dropping frames (BUG-0161).
  */
 export function senderHealthFrom(
     stats: readonly SenderStatEntry[] | undefined,
     connection: string,
     countFrames: boolean,
-    uplink: Uplink = {}
+    uplink: Uplink = {},
+    strained = false
 ): CallHealth {
     if (!stats || stats.length === 0) return { connection, ...uplink };
     const top = stats.reduce((best, entry) =>
@@ -359,7 +374,7 @@ export function senderHealthFrom(
     );
     return {
         connection,
-        limitation: limited?.qualityLimitationReason ?? top.qualityLimitationReason,
+        limitation: strained ? "cpu" : (limited?.qualityLimitationReason ?? top.qualityLimitationReason),
         fps: countFrames ? top.framesPerSecond : undefined,
         ...uplink
     };
@@ -554,20 +569,106 @@ export function levelOf(setting: CallQuality, auto: CallLevel): CallLevel {
  * How a shared screen should be encoded at this rung.
  *
  * The content hint is read off the framerate, as `screenIsMotion` is, and a
- * screen auto has had to bring down is hinted as detail. What it gives up under
- * pressure is always frames, never size.
+ * screen auto has had to bring down is hinted as detail. Until the share is
+ * seen to be moving, what it gives up under pressure is frames, never size.
+ *
+ * `moving` is what the encoder showed rather than what the rung guessed - see
+ * `screenStarved`. A screen found starving is a game or a film, and from then
+ * on it is hinted motion and keeps its frames, giving up size instead: the
+ * W3C default for a "motion" track (mst-content-hint, section 4.3).
  */
 export function screenTuning(
     level: CallLevel,
-    degraded: boolean
+    degraded: boolean,
+    moving = false
 ): { hint: "motion" | "detail"; preference: RTCDegradationPreference } {
+    if (moving) return { hint: "motion", preference: "maintain-framerate" };
     const motion = !degraded && screenIsMotion(level);
     // Whatever the content, a shared screen keeps its size and gives up frames
-    // when the line narrows - what Discord's Go Live does, and what nobody
-    // notices. Giving up size instead is how a 1080p share reached a viewer
-    // with a fast connection at 540p (BUG-0036): text at half its size is
-    // unreadable, a game at half its framerate is still a game.
+    // when the line narrows - what nobody notices on a page of text. Giving up
+    // size instead is how a 1080p share reached a viewer with a fast
+    // connection at 540p (BUG-0036). A game is the exception, and it is caught
+    // by what the encoder does with it rather than guessed (BUG-0161).
     return { hint: motion ? "motion" : "detail", preference: "maintain-resolution" };
+}
+
+/** One entry of a shared screen's stats report, narrowed to what
+ *  `screenFramesFrom` reads. */
+export interface FrameStatEntry {
+    readonly id?: string;
+    readonly type?: string;
+    readonly kind?: string;
+    readonly frames?: number;
+    readonly framesEncoded?: number;
+    readonly frameWidth?: number;
+    readonly active?: boolean;
+}
+
+/** Frames counted on a shared screen at one moment: captured from the screen,
+ *  and encoded on its largest copy that is being sent. */
+export interface ScreenFrames {
+    readonly at: number;
+    readonly captured: number;
+    /** Encoded frames per copy, by stats id, with the copy's width. */
+    readonly encoded: ReadonlyMap<string, { readonly frames: number; readonly width: number }>;
+}
+
+/** Below this many captured frames a second the screen is not moving enough to
+ *  judge: a still page captures next to nothing, and encodes all of it. */
+const STARVED_FROM_FPS = 10;
+/** A copy encoding under this share of what is captured is being starved. A
+ *  still page measured 0.69 under load, a game 0.03. */
+const STARVED_SHARE = 0.25;
+
+/** The frames a shared screen's report counts, or null when it has none. */
+export function screenFramesFrom(
+    entries: Iterable<FrameStatEntry> | undefined,
+    at: number
+): ScreenFrames | null {
+    if (!entries) return null;
+    let captured: number | undefined;
+    const encoded = new Map<string, { frames: number; width: number }>();
+    for (const entry of entries) {
+        if (entry.kind !== undefined && entry.kind !== "video") continue;
+        if (entry.type === "media-source" && typeof entry.frames === "number") captured = entry.frames;
+        if (
+            entry.type === "outbound-rtp" &&
+            entry.id &&
+            entry.active !== false &&
+            typeof entry.framesEncoded === "number"
+        ) {
+            encoded.set(entry.id, { frames: entry.framesEncoded, width: entry.frameWidth ?? 0 });
+        }
+    }
+    if (captured === undefined || encoded.size === 0) return null;
+    return { at, captured, encoded };
+}
+
+/**
+ * Whether a shared screen is moving faster than its encoder is allowed to keep
+ * up with, between two readings.
+ *
+ * Held to its full size (`maintain-resolution`), a high-motion picture - a
+ * game - overshoots its allowance on every frame and the encoder drops nearly
+ * all of them: 1.9 encoded frames a second from a 60 fps source, measured,
+ * which is the share that freezes while the pointer still moves. The browser
+ * reports no limitation while it does this, so the walk down never sees it.
+ * The largest copy is the one judged, since it is the one watched.
+ */
+export function screenStarved(before: ScreenFrames | null, after: ScreenFrames | null): boolean {
+    if (!before || !after) return false;
+    const seconds = (after.at - before.at) / 1000;
+    if (seconds < 1) return false;
+    const captured = (after.captured - before.captured) / seconds;
+    if (captured < STARVED_FROM_FPS) return false;
+    let top: { frames: number; width: number; id: string } | undefined;
+    for (const [id, copy] of after.encoded) {
+        if (!before.encoded.has(id)) continue;
+        if (!top || copy.width > top.width) top = { ...copy, id };
+    }
+    if (!top) return false;
+    const encoded = (top.frames - (before.encoded.get(top.id)?.frames ?? 0)) / seconds;
+    return encoded < captured * STARVED_SHARE;
 }
 
 /** One extra, smaller copy of a shared screen, in the shape the media client's
@@ -582,9 +683,6 @@ export interface ScreenLayer {
 /** The copy every share falls back to first: 720p at 15 fps, LiveKit's own
  *  `ScreenSharePresets.h720fps15` (1.5 Mbps). Sharp enough to read code on. */
 const SCREEN_FALLBACK = { edge: 720, frameRate: 15, maxBitrate: 1_500_000 } as const;
-/** The second copy, for a screen well above 1080p: LiveKit's
- *  `ScreenSharePresets.h1080fps30` (5 Mbps). */
-const SCREEN_MIDDLE = { edge: 1080, frameRate: 30, maxBitrate: 5_000_000 } as const;
 
 /**
  * The smaller copies a shared screen is sent with beside its own size.
@@ -592,9 +690,10 @@ const SCREEN_MIDDLE = { edge: 1080, frameRate: 30, maxBitrate: 5_000_000 } as co
  * Left to the media client, a screen gets one copy at half its size and a
  * quarter of its allowance: 960x540 under a 1080p share, the only thing the
  * server could forward whenever the full copy was not getting through
- * (BUG-0036). Here the first fallback is 720p - and a screen far above 1080p
- * gets a 1080p copy between - so a share that has to come down lands on
- * something still readable. No copy is ever the source's own size: a second
+ * (BUG-0036). Here the fallback is 720p, so a share that has to come down
+ * lands on something still readable. It is the only extra copy: every copy is
+ * one more encoder on the sharer's machine, and a 1080p copy between a source
+ * and 720p made three of them (BUG-0161). No copy is ever the source's own size: a second
  * full-size encode is the sharer's machine doing the hardest work twice.
  *
  * Sizes are cut on the short edge, in the screen's own shape, and each copy's
@@ -621,7 +720,6 @@ export function screenLayers(
     };
     const layers: ScreenLayer[] = [];
     if (edge > SCREEN_FALLBACK.edge) layers.push(layer(SCREEN_FALLBACK));
-    if (edge > SCREEN_MIDDLE.edge * 1.25) layers.push(layer(SCREEN_MIDDLE));
     return layers;
 }
 

@@ -840,15 +840,27 @@ function storeId(store: string, name: string): string {
 /** Keys that sit beside Rockstar's games without being one. */
 const ROCKSTAR_NOT_GAMES = /^(rockstar games|launcher|social club|rockstar games social club|rockstar games launcher)$/i;
 
-/** Rockstar's titles from `reg query ... /s` of its key. */
+/** A game's title from its install folder's name, or null when that folder is a build or library folder. */
+function folderTitle(dir: string): string | null {
+    const name = basename(dir).trim();
+    return name && !BUILD_FOLDER.test(name) && !LIBRARY_FOLDER.test(name) && label.safeParse(name).success ? name : null;
+}
+
+/**
+ * Rockstar's titles from `reg query ... /s` of its key. A key is named with
+ * Rockstar's own short code (`GTAV`, `GTAV Enhanced`), not the title, so a game
+ * is named after its install folder (`Grand Theft Auto V Enhanced`), which is
+ * the title as the stores sell it and the name its art is looked up by. The
+ * key name stays its id, and its name when the folder is not a title.
+ */
 export function rockstarFolders(keys: readonly RegistryKey[]): GameFolder[] {
     const out: GameFolder[] = [];
     for (const found of keys) {
-        const name = lastSegment(found.key);
-        if (!name || ROCKSTAR_NOT_GAMES.test(name)) continue;
+        const key = lastSegment(found.key);
+        if (!key || ROCKSTAR_NOT_GAMES.test(key)) continue;
         for (const value of ["installfolder", "installfolderepic", "installfoldersteam"]) {
             const dir = folderValue(found.values.get(value));
-            if (dir) out.push({ name, folder: dir, store: storeId("rockstar", name) });
+            if (dir) out.push({ name: folderTitle(dir) ?? key, folder: dir, store: storeId("rockstar", key) });
         }
     }
     return out;
@@ -889,6 +901,26 @@ export function battleNetFolders(keys: readonly RegistryKey[]): GameFolder[] {
     return out;
 }
 
+/** Folders a game keeps its executable in, named for the build rather than the game. */
+const BUILD_FOLDER = /^(bin|bin32|bin64|binaries|win32|win64|x86|x64|x86_64|amd64|windows|windowsnoeditor|release|retail|shipping|game|client|launcher)$/i;
+
+/** Folders that hold many games, so never the name of one. */
+const LIBRARY_FOLDER = /^(program files|program files \(x86\)|games|steamapps|common|steamlibrary|epic games|gog galaxy|xboxgames|content)$/i;
+
+/**
+ * A game's name from its executable's path: the nearest folder above it that is
+ * neither a build folder (`bin`, `x64`, `Binaries\Win64`) nor a library folder,
+ * else the executable's own name.
+ */
+export function gameNameFromExe(exe: string): string {
+    const parts = win32.dirname(exe).split(/[\\/]+/).filter(Boolean).slice(1);
+    for (const part of parts.reverse()) {
+        if (LIBRARY_FOLDER.test(part)) break;
+        if (!BUILD_FOLDER.test(part)) return part;
+    }
+    return win32.basename(exe, win32.extname(exe));
+}
+
 /** Windows' Game Bar matches: the folder of each `MatchedExeFullPath`, never a system one. */
 export function gameConfigFolders(keys: readonly RegistryKey[], windowsDir: string): GameFolder[] {
     const out: GameFolder[] = [];
@@ -897,7 +929,7 @@ export function gameConfigFolders(keys: readonly RegistryKey[], windowsDir: stri
         if (!exe || !/\.exe$/i.test(exe) || !folder.safeParse(exe).success) continue;
         const dir = win32.dirname(exe);
         if (dir.toLowerCase().startsWith(windowsDir.toLowerCase())) continue;
-        out.push({ name: basename(dir), folder: dir, store: "windows:gamebar" });
+        out.push({ name: gameNameFromExe(exe), folder: dir, store: "windows:gamebar" });
     }
     return out;
 }

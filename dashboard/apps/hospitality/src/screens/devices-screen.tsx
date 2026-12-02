@@ -8,17 +8,20 @@
  * sessions, API keys) and follows the live channel, so a device that links or
  * is unlinked elsewhere shows here without a reload.
  */
-import { TOUCH } from "./touch";
+import { HINT, TOUCH } from "./touch";
 import type { DeviceView } from "../lib/devices";
 import { useHospitalityFormat } from "./format";
 import { readMenuAction } from "../actions/catalog";
 import { useHospitalityLive } from "./live-client";
 import { LanAddressPanel } from "./lan-address";
 import { LoadFailed, NoVenue } from "./states";
-import { useCallback, useEffect, useState } from "react";
-import { readCache, unwrap, useHospitalityT } from "./i18n";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { USER_CODE_EXAMPLE, codeFromLink } from "../model/device-link";
+import { unwrap, useHospitalityT } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { DEFAULT_DEVICE_ROLE, DEVICE_ROLES, type DeviceRole } from "../model/device-roles";
-import { ChefHat, Link2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, Unlink } from "lucide-react";
+import { ChefHat, Link2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, TabletSmartphone, Unlink } from "lucide-react";
 import { approveDeviceAction, listDevicesAction, renameDeviceAction, revokeDeviceAction, setDeviceRoleAction } from "../actions/devices";
 import {
     Badge,
@@ -41,7 +44,7 @@ import {
 
 const DEVICES_TOPIC = ["devices"] as const;
 
-const ROLE_ICON: Record<DeviceRole, typeof Smartphone> = { handheld: Smartphone, pos: Store, kds: ChefHat, customer: Monitor };
+const ROLE_ICON: Record<DeviceRole, typeof Smartphone> = { handheld: Smartphone, pos: Store, kds: ChefHat, customer: Monitor, kiosk: TabletSmartphone };
 
 export function DevicesScreen() {
     const t = useHospitalityT();
@@ -49,8 +52,16 @@ export function DevicesScreen() {
     const format = useHospitalityFormat();
     const [venueId, setVenueId] = useState<string | null | undefined>(undefined);
     const [devices, setDevices] = useState<DeviceView[] | undefined>(undefined);
-    const [code, setCode] = useState("");
+    // Arrived from the QR a device shows: its code is already in the field, and the caret waits on the name.
+    const scanned = codeFromLink(useSearchParams()?.get("code"));
+    const [code, setCode] = useState(scanned);
     const [name, setName] = useState("");
+    const nameField = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (!scanned) return;
+        setCode(scanned);
+        nameField.current?.focus();
+    }, [scanned]);
     const [role, setRole] = useState<DeviceRole>(DEFAULT_DEVICE_ROLE);
     const [linking, setLinking] = useState(false);
     const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
@@ -59,7 +70,7 @@ export function DevicesScreen() {
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
 
     const load = useCallback(() => {
-        unwrap(() => readMenuAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
+        unwrap(() => readMenuAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
             .then((answer) => {
                 setVenueId(answer.menu.venueId);
                 setFailed(null);
@@ -107,16 +118,16 @@ export function DevicesScreen() {
             <section className="flex min-w-0 flex-col gap-3" aria-labelledby="hospitality-link-device">
                 <div className="flex min-w-0 flex-col gap-1">
                     <h2 id="hospitality-link-device" className="text-base font-semibold">{t("devices.linkTitle")}</h2>
-                    <p className={settingType.hint}>{t("devices.linkHint")}</p>
+                    <p className={HINT}>{t("devices.linkHint")}</p>
                 </div>
                 <div className="grid min-w-0 gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,12rem)_auto] sm:items-end">
                     <label className="flex min-w-0 flex-col gap-1.5">
                         <span className={cn(settingType.title)}>{t("devices.code")}</span>
-                        <Input className="font-mono uppercase" value={code} maxLength={20} autoComplete="off" placeholder="ABCD-EFGH" onChange={(e) => setCode(e.target.value.toUpperCase())} />
+                        <Input className="font-mono uppercase" value={code} maxLength={20} autoComplete="off" placeholder={USER_CODE_EXAMPLE} onChange={(e) => setCode(e.target.value.toUpperCase())} />
                     </label>
                     <label className="flex min-w-0 flex-col gap-1.5">
                         <span className={cn(settingType.title)}>{t("devices.name")}</span>
-                        <Input value={name} maxLength={60} placeholder={t("devices.namePlaceholder")} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && link()} />
+                        <Input ref={nameField} value={name} maxLength={60} placeholder={t("devices.namePlaceholder")} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && link()} />
                     </label>
                     <label className="flex min-w-0 flex-col gap-1.5">
                         <span className={cn(settingType.title)}>{t("devices.role")}</span>
@@ -126,7 +137,7 @@ export function DevicesScreen() {
                         <Link2 aria-hidden /> {t("devices.link")}
                     </Button>
                 </div>
-                <p className={settingType.hint}>{t(`devices.roleHints.${role}`)}</p>
+                <p className={HINT}>{t(`devices.roleHints.${role}`)}</p>
             </section>
 
             <LanAddressPanel />
@@ -134,7 +145,7 @@ export function DevicesScreen() {
             <section className="flex min-w-0 flex-col gap-3" aria-labelledby="hospitality-linked">
                 <div className="flex min-w-0 items-baseline justify-between gap-3">
                     <h2 id="hospitality-linked" className="text-base font-semibold">{t("devices.listTitle")}</h2>
-                    {devices && devices.length > 0 ? <span className={settingType.hint}>{t("devices.count", { count: devices.length })}</span> : null}
+                    {devices && devices.length > 0 ? <span className={HINT}>{t("devices.count", { count: devices.length })}</span> : null}
                 </div>
                 <div className="overflow-x-auto rounded-lg border border-border">
                     <table className={cn(settingType.body, "w-full")}>
@@ -162,7 +173,7 @@ export function DevicesScreen() {
                                 <tr>
                                     <td colSpan={5} className="px-3 py-10 text-center">
                                         <p className="font-medium">{t("devices.none")}</p>
-                                        <p className={cn(settingType.hint, "mx-auto mt-1 max-w-sm")}>{t("devices.noneHint")}</p>
+                                        <p className={cn(HINT, "mx-auto mt-1 max-w-sm")}>{t("devices.noneHint")}</p>
                                     </td>
                                 </tr>
                             ) : (
@@ -174,10 +185,10 @@ export function DevicesScreen() {
                                                 <div className="flex min-w-0 items-center gap-3">
                                                     <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                                                     <div className="min-w-0">
-                                                        <button type="button" className="block min-h-11 min-w-11 max-w-full truncate text-start font-medium hover:underline" title={d.name} onClick={() => setRenaming({ id: d.id, name: d.name })}>
+                                                        <button type="button" className={`block max-w-full truncate text-start font-medium hover:underline ${TOUCH}`} title={d.name} onClick={() => setRenaming({ id: d.id, name: d.name })}>
                                                             {d.name}
                                                         </button>
-                                                        <p className={cn(settingType.hint, "truncate md:hidden")}>{t("devices.lastSeen", { when: seen(d.lastSeenAt) })}</p>
+                                                        <p className={cn(HINT, "truncate md:hidden")}>{t("devices.lastSeen", { when: seen(d.lastSeenAt) })}</p>
                                                         {/* On a handheld the role goes under the name, so the name keeps the row's width. */}
                                                         <div className="mt-1 w-40 max-w-full sm:hidden">
                                                             <Select aria-label={t("devices.roleOf", { name: d.name })} value={d.role} onValueChange={(v) => changeRole(d, v as DeviceRole)} options={roleOptions} />

@@ -11,9 +11,14 @@ import { formatTokens } from "@/lib/polar/usage-format";
 import { RelativeTime } from "@/components/relative-time";
 import type { ModelKeyView } from "@/lib/agents/model-keys";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import { formatUsd } from "@/lib/polar/usage-format";
+import type { NamespaceTranslator } from "@/lib/i18n/types";
 import {
+    GATEWAY_LIMIT_FIELDS,
     KEY_LIMIT_FIELDS,
     keyLimitsSchema,
+    type KeyProbeView,
+    type KeyQuota,
     type KeyHealthView,
     type KeyLimits,
     type KeyState
@@ -62,6 +67,56 @@ export function KeyStanding({ status, compact = false }: { status: KeyHealthView
                     {reason ? ` - ${reason}` : null}
                 </span>
             ) : null}
+            {status.probe ? <ProbeLine probe={status.probe} compact={compact} /> : null}
+        </span>
+    );
+}
+
+const PROBE_DOT: Record<KeyProbeView["state"], string> = {
+    ready: "bg-success",
+    refused: "bg-danger",
+    unknown: "bg-muted-foreground/50"
+};
+
+/** What a provider's quota answer says is left, in its own unit. Pure. */
+export function quotaText(
+    quota: KeyQuota,
+    locale: string,
+    t: NamespaceTranslator<"polar">
+): string | null {
+    const money = (value: number) =>
+        quota.unit === "usd"
+            ? formatUsd(value, locale)
+            : quota.unit === "cny"
+              ? new Intl.NumberFormat(locale, { style: "currency", currency: "CNY" }).format(value)
+              : value.toLocaleString(locale);
+    if (quota.remaining === null && quota.limit === null) return t("gatewayKeys.probe.noCap");
+    if (quota.remaining === null) return null;
+    return quota.limit === null
+        ? t("gatewayKeys.probe.left", { left: money(quota.remaining) })
+        : t("gatewayKeys.probe.leftOf", { left: money(quota.remaining), limit: money(quota.limit) });
+}
+
+/** The health probe's dot, when it last asked, and what the provider said is
+ *  left on the key. A key never probed has no line at all. */
+function ProbeLine({ probe, compact }: { probe: KeyProbeView; compact: boolean }) {
+    const tp = useTranslations("polar");
+    const locale = useLocale();
+    const label = tp(`gatewayKeys.probe.${probe.state}`);
+    const quota = probe.quota ? quotaText(probe.quota, locale, tp) : null;
+    return (
+        <span
+            className="flex max-w-full min-w-0 items-center gap-1 text-xs text-muted-foreground"
+            title={quota ? `${label} - ${quota}` : label}
+        >
+            <span className={`size-2 shrink-0 rounded-full ${PROBE_DOT[probe.state]}`} aria-hidden="true" />
+            <span className="sr-only">{label}</span>
+            {!compact && probe.at ? (
+                <span className="truncate">
+                    {tp("gatewayKeys.probe.checked")} <RelativeTime iso={probe.at} />
+                    {quota ? ` - ${quota}` : null}
+                </span>
+            ) : null}
         </span>
     );
 }
@@ -70,7 +125,7 @@ type Draft = Record<(typeof KEY_LIMIT_FIELDS)[number], string>;
 
 function draftOf(limits: KeyLimits): Draft {
     return Object.fromEntries(
-        KEY_LIMIT_FIELDS.map((field) => [field, limits[field] === null ? "" : String(limits[field])])
+        KEY_LIMIT_FIELDS.map((field) => [field, limits[field] == null ? "" : String(limits[field])])
     ) as Draft;
 }
 
@@ -107,6 +162,7 @@ export function KeyLimitsDialog({
     onSave: (limits: KeyLimits) => Promise<string | null>;
 }) {
     const t = useTranslations("components");
+    const tp = useTranslations("polar");
     const tcommon = useTranslations("common");
     const locale = useLocale();
     const [draft, setDraft] = useState<Draft>(() => draftOf(keyRow.limits));
@@ -125,7 +181,14 @@ export function KeyLimitsDialog({
               }),
               tokensPerMonth: t("modelKeys.limits.usedMonth", {
                   used: formatTokens(status.tokensThisMonth, locale)
-              })
+              }),
+              ...(status.requestsThisMonth !== undefined
+                  ? {
+                        requestsPerMonth: t("modelKeys.limits.usedMonth", {
+                            used: status.requestsThisMonth.toLocaleString(locale)
+                        })
+                    }
+                  : {})
           }
         : {};
 
@@ -158,7 +221,9 @@ export function KeyLimitsDialog({
                             <label key={field} className="flex flex-col gap-1 text-sm">
                                 <span className="flex min-w-0 items-baseline justify-between gap-2">
                                     <span className="min-w-0 truncate">
-                                        {t(`modelKeys.limits.${field}`)}
+                                        {GATEWAY_LIMIT_FIELDS.has(field)
+                                            ? tp(`gatewayKeys.limits.${field as "tokensPerMinute" | "requestsPerMonth"}`)
+                                            : t(`modelKeys.limits.${field as Exclude<typeof field, "tokensPerMinute" | "requestsPerMonth">}`)}
                                     </span>
                                     {spent[field] ? (
                                         <span className="shrink-0 text-xs text-muted-foreground">

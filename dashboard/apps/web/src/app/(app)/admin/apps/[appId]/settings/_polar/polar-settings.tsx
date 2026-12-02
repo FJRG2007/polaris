@@ -33,7 +33,7 @@ export async function PolarChatSettings() {
     return (
         <div className="space-y-4">
             <PolarOptionsCard options={data.options} />
-            <RoutingCard routing={data.routing} keys={data.routingKeys} />
+            <RoutingCard routing={data.routing} keys={data.routingKeys} fallbackDetail={data.fallbackDetail} />
         </div>
     );
 }

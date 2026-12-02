@@ -323,7 +323,12 @@ export function ImagesPanel({
                                           </tr>,
                                           expanded && scan ? (
                                               <tr key={`${image.imageId}-findings`}>
-                                                  <td colSpan={4} className="px-2 pb-3">
+                                                  {/* Three columns are drawn at every width and the
+                                                      Who column only from lg, so the span covers three
+                                                      and a cell of its own fills the fourth where it
+                                                      exists. A span of four below lg added a column of
+                                                      its own, empty, that the table handed width to. */}
+                                                  <td colSpan={3} className="px-2 pb-3">
                                                       <FindingsTable
                                                           t={t}
                                                           findings={findings}
@@ -331,6 +336,7 @@ export function ImagesPanel({
                                                           onRetry={() => void readFindings(scan.id)}
                                                       />
                                                   </td>
+                                                  <td className="hidden lg:table-cell" />
                                               </tr>
                                           ) : null
                                       ];

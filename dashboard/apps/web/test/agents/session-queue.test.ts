@@ -26,7 +26,9 @@ vi.mock("next/server", () => ({ after: (fn: () => unknown) => fn() }));
 vi.mock("@polaris/db", () => ({
     prisma: {
         agentRepo: { findFirst: mocks.findFirst },
-        agentSession: { count: mocks.count, findUnique: mocks.findUnique }
+        agentSession: { count: mocks.count, findUnique: mocks.findUnique },
+        // No environments: the start resolves none, as for every account before them.
+        agentEnvironment: { findMany: async () => [] }
     }
 }));
 vi.mock("@/lib/agents/session-capacity", async () => {

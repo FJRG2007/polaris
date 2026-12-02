@@ -31,7 +31,11 @@ vi.mock("@polaris/db", async (original) => {
     return {
         Prisma: actual.Prisma,
         prisma: {
-            hospitalityVenue: { findFirst: vi.fn(async (args: { where: { id?: string } }) => db.venue.find((v) => !args.where.id || v.id === args.where.id) ?? null) },
+            hospitalityVenue: {
+                findFirst: vi.fn(async (args: { where: { id?: string } }) => db.venue.find((v) => !args.where.id || v.id === args.where.id) ?? null),
+                findMany: vi.fn(async (args: { take?: number }) => db.venue.slice(0, args.take ?? db.venue.length)),
+                count: vi.fn(async () => db.venue.length)
+            },
             $queryRaw: (query: { sql: string; values: unknown[] }) => {
                 db.queries.push({ sql: query.sql, values: query.values });
                 return { index: db.queries.length - 1 };
@@ -48,7 +52,8 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (db.cookie ?
 vi.mock("@polaris/app-host", () => ({ host: { session: { requirePermission: db.requirePermission } } }));
 vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string) => key }));
 
-const { readReport, LIST_CAP } = await import("@polaris-app/hospitality/src/lib/reports");
+const { readReport, readReports, readAllVenues, LIST_CAP } = await import("@polaris-app/hospitality/src/lib/reports");
+const { ALL_VENUES_CAP } = await import("@polaris-app/hospitality/src/model/report-venues");
 const { readReportAction } = await import("@polaris-app/hospitality/src/actions/reports");
 const { hospitalityMcpTools } = await import("@polaris-app/hospitality/src/lib/mcp-tools");
 
@@ -193,7 +198,9 @@ describe("the sales report", () => {
 
     it("asks for the venue's checks between the ends of its business days, in one repeatable read, with every value bound", async () => {
         await readReport({ venueId: VENUE, preset: "today" }, new Date("2026-07-17T19:00:00Z"));
-        expect(db.queries).toHaveLength(8);
+        // The eight sums and the tips each Z shared.
+        expect(db.queries).toHaveLength(9);
+        expect(db.queries[8]!.sql).toContain("'shift.close'");
         expect(db.isolation).toBe("RepeatableRead");
         const [orders, products, , voids] = db.queries;
         expect(orders!.sql).toContain("GROUPING SETS");
@@ -243,9 +250,72 @@ describe("the sales report", () => {
     });
 
     it("offers the tab only to a manager, from the same permission the action checks", () => {
-        const page = readFileSync(join(process.cwd(), "..", "hospitality", "src", "routes", "hospitality", "[[...path]]", "page.tsx"), "utf8");
-        expect(page).toMatch(/MANAGER_ONLY[^\n]*"reports"/);
-        expect(page).toContain(`sessionCan(user, "hospitality.manage")`);
+        const app = join(process.cwd(), "..", "hospitality", "src");
+        const sections = readFileSync(join(app, "screens", "sections.ts"), "utf8");
+        expect(sections).toMatch(/path: "reports"[^\n]*manager: true/);
+        const page = readFileSync(join(app, "routes", "hospitality", "[[...path]]", "page.tsx"), "utf8");
+        expect(page).toContain(`sessionCan(user, own("hospitality.manage"))`);
+        expect(page).toMatch(/if \(screen\.manager && !manager\) notFound\(\)/);
+    });
+});
+
+const LONDON = "0196f1d2-0000-7000-8000-0000000000a2";
+
+describe("the sales report across venues", () => {
+    beforeEach(() => {
+        db.venue = [
+            { id: VENUE, name: "Bar Sol", currency: "EUR", country: "ES", timeZone: "", dayEndsAt: 360 },
+            { id: LONDON, name: "The Crown", currency: "GBP", country: "GB", timeZone: "Europe/London", dayEndsAt: 0 }
+        ];
+        db.answers = friday();
+        db.queries = [];
+        db.cookie = null;
+        db.requirePermission.mockClear();
+        db.requirePermission.mockImplementation(async () => ({ id: "owner-1", name: "Rocío" }));
+    });
+
+    it("reads every venue on its own business day, and never adds two currencies", async () => {
+        const answer = await readReportAction({ all: true, preset: "today" });
+        if (!answer.ok) throw new Error(answer.error);
+        const { report, venues } = answer;
+        const all = answer.all!;
+        expect(report).toBeNull();
+        expect(venues).toHaveLength(2);
+        expect(all.mixed).toBe(true);
+        expect(all.currencies.map((g) => [g.currency, g.report.totals.sales])).toEqual([["EUR", 5085], ["GBP", 5085]]);
+        expect(all.venues.map((v) => [v.name, v.currency, v.dayEndsAt])).toEqual([["Bar Sol", "EUR", 360], ["The Crown", "GBP", 0]]);
+        // Nine queries per venue, each bound to its own venue and its own clock.
+        expect(db.queries).toHaveLength(18);
+        const [madrid, london] = [db.queries[0]!, db.queries[9]!];
+        expect(madrid.values).toContain(VENUE);
+        expect(madrid.values).toContain("Europe/Madrid");
+        expect(madrid.values).toContain(360);
+        expect(london.values).toContain(LONDON);
+        expect(london.values).toContain("Europe/London");
+        expect(london.values).toContain(0);
+        expect(db.requirePermission).toHaveBeenCalledWith("hospitality.manage");
+    });
+
+    it("is one venue's report when there is only one", async () => {
+        db.venue = db.venue.slice(0, 1);
+        const result = await readReports({ all: true, venueId: null, preset: "today" }, new Date("2026-07-17T19:00:00Z"));
+        expect(result.all).toBeNull();
+        expect(result.report?.venue.name).toBe("Bar Sol");
+    });
+
+    it("leaves out venues past the cap, and says how many", async () => {
+        db.venue = Array.from({ length: ALL_VENUES_CAP + 3 }, (_, i) => ({
+            id: `0196f1d2-0000-7000-8000-${String(i).padStart(12, "0")}`,
+            name: `Bar ${i}`,
+            currency: "EUR",
+            country: "ES",
+            timeZone: "",
+            dayEndsAt: 360
+        }));
+        const all = (await readAllVenues({ all: true, venueId: null, preset: "today" }, new Date("2026-07-17T19:00:00Z")))!;
+        expect(all.venues).toHaveLength(ALL_VENUES_CAP);
+        expect(all.left).toBe(3);
+        expect(all.mixed).toBe(false);
     });
 });
 

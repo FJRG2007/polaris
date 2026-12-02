@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchParts, searchProducts, searchWords } from "@polaris-app/hospitality/src/model/product-search";
+import { exactCodeMatch, matchParts, searchProducts, searchWords } from "@polaris-app/hospitality/src/model/product-search";
 
 const CATEGORIES: Record<string, string> = { drinks: "Bebidas", tapas: "Tapas" };
 const name = (id: string) => CATEGORIES[id] ?? "";
@@ -68,5 +68,24 @@ describe("matchParts", () => {
     it("returns the text whole when nothing is searched", () => {
         expect(matchParts("Caña", "")).toEqual([{ text: "Caña", match: false }]);
         expect(searchWords("  Caña   Grande ")).toEqual(["cana", "grande"]);
+    });
+});
+
+describe("exactCodeMatch", () => {
+    it("finds the one product whose code is exactly what was scanned", () => {
+        expect(exactCodeMatch(MENU, "8410000000017")?.id).toBe("1");
+        expect(exactCodeMatch(MENU, " tap-01 ")?.id).toBe("3");
+        expect(exactCodeMatch(MENU, "TAP 01")).toBeNull();
+    });
+
+    it("takes nothing for a partial code, a name or an empty field", () => {
+        expect(exactCodeMatch(MENU, "8410")).toBeNull();
+        expect(exactCodeMatch(MENU, "caña")).toBeNull();
+        expect(exactCodeMatch(MENU, "   ")).toBeNull();
+    });
+
+    it("guesses nothing when two products share the code", () => {
+        const twice = [...MENU, { id: "6", name: "Caña doble", sku: "8410000000017", categoryId: "drinks" }];
+        expect(exactCodeMatch(twice, "8410000000017")).toBeNull();
     });
 });
