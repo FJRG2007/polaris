@@ -138,6 +138,8 @@ import { liveWithoutDeparted, useDepartures } from "./call-departures";
 import { usePolarContext } from "@/components/polar/polar-panel";
 import * as polls from "./chat-reads";
 import * as chatCache from "@/lib/chat/offline/chat-cache";
+import * as reads from "./message-reads";
+import * as signals from "./chat-signals";
 import * as outbox from "./outbox";
 import { reactedByMe } from "./sealed-reactions";
 import * as readMarks from "@/lib/chat/read-marks";
@@ -266,7 +268,14 @@ export function ChannelView({
     const { viewerId, viewerName, channels, spaces, loaded, refresh, rulesFor, directThreads, may, callsOff } =
         useChat();
     const [unblocking, setUnblocking] = useState(false);
-    const [messages, setMessages] = useState<readonly ChatMessageView[] | null>(null);
+    // What this page already holds of the conversation, drawn on the first
+    // frame of a switch rather than after a database read or a round trip.
+    // Never one the rail says is behind the chat lock.
+    const [messages, setMessages] = useState<readonly ChatMessageView[] | null>(() =>
+        channels.find((entry) => entry.id === channelId)?.locked === true
+            ? null
+            : chatCache.cachedMessagesNow(channelId)
+    );
     // Who @ offers before any search answers: the members this screen was
     // handed and the authors of what it is showing (`knownPeopleOf`).
     const knownPeople = useMemo(
@@ -493,7 +502,7 @@ export function ChannelView({
     // fetches below do arithmetic on the window - what to keep, what to let go
     // of, which id to ask from next - and a state value read inside an awaited
     // function is the one from before the await.
-    const held = useRef<readonly ChatMessageView[]>([]);
+    const held = useRef<readonly ChatMessageView[]>(messages ?? []);
     /** The conversation whose window came from the server rather than from
      *  what this device kept, so a late read of the copy never covers it. */
     const freshFor = useRef<string | null>(null);
@@ -628,7 +637,10 @@ export function ChannelView({
     // Everything about this screen is about one id; a different one is a
     // different conversation and none of the previous state belongs to it.
     useEffect(() => {
-        setMessages(null);
+        // What this page already holds of it, or the skeleton when nothing.
+        const kept = lockedRef.current === true ? null : chatCache.cachedMessagesNow(channelId);
+        held.current = kept ?? [];
+        setMessages(kept);
         freshFor.current = null;
         setPending([]);
         setThread(null);
@@ -701,6 +713,15 @@ export function ChannelView({
         setMessages(next);
     }, []);
 
+    /** Reads for this conversation, let go of the moment it is left: an answer
+     *  for the previous one is of no use to the next. */
+    const reading = useRef<AbortController | null>(null);
+    useEffect(() => {
+        const controller = new AbortController();
+        reading.current = controller;
+        return () => controller.abort();
+    }, [channelId]);
+
     /** The newest read of the live end, settled or not. A jump waits on it:
      *  until it is in, the window is this device's copy, which predates the
      *  message a notice is about. */
@@ -709,11 +730,8 @@ export function ChannelView({
     /** Back to the live end of the conversation: the newest page and nothing
      *  else. What opening a channel does. */
     const readNewest = useCallback(async () => {
-        const result = await actions.readChannelAction(
-            channelId,
-            undefined,
-            unlockProofFor(channelId)
-        );
+        const result = await reads.readNewestPage(channelId, unlockProofFor(channelId), reading.current?.signal);
+        if (!result) return;
         if (result.channel) setDescribed(result.channel);
         // Behind the reader's chat lock, and this tab holds no good proof for
         // it: the gate asks for the code instead of showing a refusal.
@@ -923,14 +941,12 @@ export function ChannelView({
         fetching.current = true;
         setLoadingOlder(true);
 
-        const result = await actions.readChannelAction(
-            channelId,
-            cursor,
-            unlockProofFor(channelId)
-        );
+        const result = await reads
+            .readOlderPage(channelId, cursor, unlockProofFor(channelId), reading.current?.signal)
+            .catch(() => undefined);
         setLoadingOlder(false);
         release();
-        if (!result.page) return false;
+        if (!result?.page) return false;
 
         olderThanRef.current = result.page.olderThan;
         setOlderThan(result.page.olderThan);
@@ -965,10 +981,12 @@ export function ChannelView({
         if (!cursor || fetching.current) return;
         fetching.current = true;
 
-        const result = await actions.readSinceAction(channelId, cursor, unlockProofFor(channelId));
-        handSealed(channelId, result.sealed);
+        const result = await reads
+            .readSincePage(channelId, cursor, unlockProofFor(channelId), reading.current?.signal)
+            .catch(() => undefined);
+        if (result) handSealed(channelId, result.sealed);
         release();
-        if (!result.page) return;
+        if (!result?.page) return;
 
         newerThanRef.current = result.page.newerThan;
         setNewerThan(result.page.newerThan);
@@ -1013,11 +1031,13 @@ export function ChannelView({
         }
 
         fetching.current = true;
-        const result = await actions.readSinceAction(channelId, newest, unlockProofFor(channelId));
-        handSealed(channelId, result.sealed);
+        const result = await reads
+            .readSincePage(channelId, newest, unlockProofFor(channelId), reading.current?.signal)
+            .catch(() => undefined);
+        if (result) handSealed(channelId, result.sealed);
         release();
         const known = new Set(held.current.map((message) => message.id));
-        const arrived = (result.page?.messages ?? []).filter((message) => !known.has(message.id));
+        const arrived = (result?.page?.messages ?? []).filter((message) => !known.has(message.id));
         if (arrived.length === 0) return;
 
         // Below the fold for somebody reading further up. Counted rather than
@@ -1381,7 +1401,7 @@ export function ChannelView({
             .slice(-core.MAX_CHAT_RECEIPTS);
         if (waiting.length === 0) return;
 
-        const { receipts } = await actions.receiptsAction({ channelId, messageIds: waiting });
+        const { receipts } = await polls.receipts({ channelId, messageIds: waiting });
         if (Object.keys(receipts).length === 0) return;
         setMessages(
             (current) =>
@@ -1449,7 +1469,7 @@ export function ChannelView({
             if (asked.length === 0) return;
             const results = await Promise.all(
                 inBatches(asked, MAX_REREAD).map((messageIds) =>
-                    actions.rereadAction({
+                    polls.reread({
                         channelId,
                         messageIds,
                         proof: unlockProofFor(channelId)
@@ -1494,7 +1514,7 @@ export function ChannelView({
             (frame) => {
                 if (frame.kind === "posted" && frame.channels.includes(channelId)) {
                     const named = frame.changed?.[channelId];
-                    if (named) void freshenChanged(named).finally(() => void catchUp());
+                    if (named) void freshenChanged(named).catch(() => undefined).finally(() => void catchUp());
                     else void catchUp();
                     checkCall();
                 }
@@ -1940,8 +1960,8 @@ export function ChannelView({
             const undo = readMarks.readThrough([
                 { id: channelId, lastMessageAt: lastMessageAt.current }
             ]);
-            void actions
-                .markChannelsReadAction({ channelIds: [channelId] })
+            void signals
+                .markChannelsRead({ channelIds: [channelId] })
                 .then((result) => {
                     if (result.error) undo();
                 })
@@ -3028,7 +3048,7 @@ export function ChannelView({
                         outgoingInConversation
                         // The chat's own announcement, handed in: the box is also
                         // the one under a task, where there is nobody to tell.
-                        onTyping={(kind) => void actions.typingAction(channelId, kind)}
+                        onTyping={(kind) => signals.sendTyping(channelId, kind)}
                         // Kept for next time. A conversation is still here
                         // tomorrow, whether it is a channel, a group or one
                         // person - see `drafts`.

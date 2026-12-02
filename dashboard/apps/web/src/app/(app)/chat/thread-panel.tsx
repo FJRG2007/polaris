@@ -17,6 +17,7 @@ import { useComposerEmoji, type SpaceEmojiScope } from "./space-emoji";
 import { X } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as actions from "./actions";
+import * as signals from "./chat-signals";
 import { sendPoll } from "./send-poll";
 import * as outbox from "./outbox";
 import { withChanges } from "@/lib/chat/offline/outbox";
@@ -290,7 +291,7 @@ export function ThreadPanel({
                     knownPeople={knownPeople}
                     emoji={composerEmoji}
                     outgoingInConversation
-                    onTyping={(kind) => void actions.typingAction(root.channelId, kind)}
+                    onTyping={(kind) => signals.sendTyping(root.channelId, kind)}
                     // Its own, under the message it answers: a half-written reply
                     // to a thread belongs to that thread and not to the channel it
                     // hangs off.

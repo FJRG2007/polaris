@@ -746,7 +746,7 @@ export async function openSealed(channelId: string, refs: readonly SealedRef[]):
 const handed = new Map<string, SealedWire>();
 const MOST_HANDED = 500;
 
-/** Keep the sealed rows a page read brought (`readSinceAction`), so opening them asks nothing more. */
+/** Keep the sealed rows a page read brought (`readSinceAction`, or the history route's `?after=`), so opening them asks nothing more. */
 export function handSealed(channelId: string, rows: readonly SealedWire[] | undefined): void {
     for (const row of rows ?? []) {
         handed.set(`${channelId}/${row.id}`, row);
