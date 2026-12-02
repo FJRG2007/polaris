@@ -512,6 +512,15 @@
                     "summary": "Who this key acts as",
                     "description": "Needs no scope. Use it to check that a key works."
                 },
+                "getMeAvatar": {
+                    "summary": "The photo of the account this key acts as",
+                    "description": "Needs no scope. Answers the image bytes; `Accept: image/png` gets a PNG. Honors `If-None-Match`.",
+                    "responses": {
+                        "200": "The photo, as an image",
+                        "204": "No photo; draw the initials instead",
+                        "304": "Not modified"
+                    }
+                },
                 "deleteCliSession": {
                     "summary": "End a CLI sign-in",
                     "description": "Only a key issued by `plr login` can end itself; any other key is answered 409.",
