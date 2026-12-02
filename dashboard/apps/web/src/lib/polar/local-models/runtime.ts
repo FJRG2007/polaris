@@ -29,6 +29,10 @@ import { meterStream, SAMPLES_KEPT, summarize, type AnswerSample } from "./stats
 import { isHfRef } from "./hf";
 import * as la from "./llama-args";
 import type * as llamaTypes from "./llama";
+import type * as servingTypes from "./serving";
+import type * as snapshotsTypes from "./snapshots";
+import { isSnapshotRef, readSnapshotRef } from "./snapshot-ref";
+import * as sa from "./serving-args";
 
 const READ_TIMEOUT_MS = 8_000;
 /** A load reads gigabytes from disk; Ollama answers once it is in memory. */
@@ -38,10 +42,34 @@ const PS_FRESH_MS = 5_000;
 const SETTINGS_FRESH_MS = 15_000;
 const SWEEP_EVERY_MS = 15_000;
 
-export type RuntimeRefusal = "absent" | "unreachable" | "unknown-model" | "too-large" | "invalid" | "not-gguf" | "unverified" | "draft" | "ports";
+export type RuntimeRefusal =
+    | "absent"
+    | "unreachable"
+    | "unknown-model"
+    | "too-large"
+    | "invalid"
+    | "not-gguf"
+    | "unverified"
+    | "draft"
+    | "ports"
+    | "not-downloaded"
+    | sa.ServingRefusal;
 
 /** The llama.cpp half, loaded only where a step needs it: it reaches the deploy ports. */
 const llama = (): Promise<typeof llamaTypes> => import("./llama");
+/** The vLLM and SGLang half, and their snapshots: loaded the same way. */
+const serving = (): Promise<typeof servingTypes> => import("./serving");
+const snapshots = (): Promise<typeof snapshotsTypes> => import("./snapshots");
+
+/** The engine a model runs on: a snapshot only ever on vLLM or SGLang, vLLM unless set. Pure. */
+export function engineFor(tag: string, setting: Pick<SettingRow, "engine"> | null | undefined): params.Engine {
+    const engine = setting?.engine ?? "ollama";
+    if (isSnapshotRef(tag)) return params.isServingEngine(engine) ? engine : "vllm";
+    return params.isServingEngine(engine) ? "ollama" : engine;
+}
+
+/** Whether an engine answers through a runner of its own rather than the server's Ollama. Pure. */
+const ownRunner = (engine: params.Engine): boolean => engine === "llamacpp" || params.isServingEngine(engine);
 
 // ---- in-memory state, kept across hot reloads --------------------------------
 
@@ -252,7 +280,7 @@ export async function settingsOf(engineId: string, fresh = false): Promise<Setti
         inference: params.readInference(row.inference),
         systemPrompt: row.systemPrompt,
         profileTag: row.profileTag && rows.isProfileTag(row.profileTag) ? row.profileTag : null,
-        engine: params.engineOf(row.engine)
+        engine: engineFor(row.tag, { engine: params.engineOf(row.engine) })
     }));
     state.settings.set(engineId, { at: Date.now(), rows: list });
     return list;
@@ -288,6 +316,9 @@ export async function saveModelSetting(actorId: string, serverId: string, tag: s
     const engine = await engineOn(serverId);
     if (!engine || engine.status !== "running") return "absent";
     if (!rows.isModelTag(tag) || rows.isProfileTag(tag)) return "unknown-model";
+    if (isSnapshotRef(tag)) return saveSnapshotSetting(actorId, engine, serverId, tag, input);
+    // vLLM and SGLang run safetensors snapshots, never Ollama's GGUF files.
+    if (input.engine && params.isServingEngine(input.engine)) return "invalid";
     let installed: InstalledModel[];
     try {
         installed = readInstalled(await engineJson(engine.id, "/api/tags")).models;
@@ -378,6 +409,60 @@ export async function saveModelSetting(actorId: string, serverId: string, tag: s
         }
     }
     return { notes: clamped.notes, ignored: params.ignoredLoad(engineKind, clamped.params) };
+}
+
+/**
+ * One snapshot's settings, saved: the engine is vLLM or SGLang, the context
+ * clamped to what fits beside the weights on the cards, and a runner that is
+ * up started again on the new ones.
+ */
+async function saveSnapshotSetting(actorId: string, engine: EngineRow, serverId: string, tag: string, input: SettingInput): Promise<SaveResult | RuntimeRefusal> {
+    const kind: params.Engine = input.engine ?? "vllm";
+    if (!params.isServingEngine(kind)) return "invalid";
+    const model = (await (await snapshots()).snapshotsOn(engine.id)).find((entry) => entry.ref === tag);
+    if (!model) return "unknown-model";
+    const [hardware, server] = await Promise.all([serverHardwareOf(serverId), engineSettings(engine)]);
+    const kvCacheType = input.load.kvCacheType ?? server.kvCacheType;
+    const clamped = fit.clampLoadParams(input.load, {
+        hardware,
+        trainedContext: null,
+        layers: null,
+        fit: { weightsBytes: model.sizeBytes, paramsB: paramsOfRef(tag), kvCacheType },
+        engine: kind
+    });
+    const data = {
+        offered: input.offered,
+        loadOnDemand: input.loadOnDemand,
+        idleMinutes: input.idleMinutes,
+        load: clamped.params as Prisma.InputJsonValue,
+        inference: input.inference as Prisma.InputJsonValue,
+        systemPrompt: input.systemPrompt,
+        profileTag: null,
+        engine: kind,
+        appliedAt: new Date(),
+        updatedById: actorId
+    };
+    await prisma.polarServerModelSetting.upsert({
+        where: { engineId_tag: { engineId: engine.id, tag } },
+        create: { engineId: engine.id, tag, ...data },
+        update: data
+    });
+    forgetSettings(engine.id);
+    // A running vLLM or SGLang keeps the arguments it started with: it is started again on the new ones.
+    const module = await llama();
+    if ((await module.runnersOn(engine.id).catch(() => [])).some((runner) => runner.tag === tag)) {
+        await module.stopRunner(engine, tag);
+        await (await serving()).startServingRunner({ actorId, engine, ref: tag, kind, load: clamped.params, server, onDemand: false });
+    }
+    return { notes: clamped.notes, ignored: params.ignoredLoad(kind, clamped.params) };
+}
+
+/** Parameters, in billions, from a snapshot's repository name, for the KV estimate. Pure. */
+export function paramsOfRef(tag: string): number | null {
+    const repo = readSnapshotRef(tag)?.repo ?? "";
+    const named = /(?:^|[-_.])(\d+(?:\.\d+)?)([bm])(?=[-_.]|$)/i.exec(repo.split("/")[1] ?? "");
+    if (!named) return null;
+    return named[2]!.toLowerCase() === "m" ? Number(named[1]) / 1000 : Number(named[1]);
 }
 
 /** A model's settings and profile gone with it. Called when a model is removed. */
@@ -474,6 +559,7 @@ export function baseOf(name: string, settings: readonly Pick<SettingRow, "tag" |
 export async function loadModel(serverId: string, tag: string): Promise<RuntimeRefusal | null> {
     const engine = await engineOn(serverId);
     if (!engine || engine.status !== "running") return "absent";
+    if (isSnapshotRef(tag)) return loadSnapshot(engine, serverId, tag, null, false);
     let installed: InstalledModel[];
     try {
         installed = readInstalled(await engineJson(engine.id, "/api/tags")).models;
@@ -527,6 +613,40 @@ export async function loadModel(serverId: string, tag: string): Promise<RuntimeR
     return null;
 }
 
+/**
+ * Start a snapshot's runner on vLLM or SGLang, refused when the estimate says
+ * it cannot fit on the cards at all: neither engine spills to the processor.
+ */
+async function loadSnapshot(engine: EngineRow, serverId: string, tag: string, actorId: string | null, onDemand: boolean): Promise<RuntimeRefusal | null> {
+    const [model, hardware, settings, server] = await Promise.all([
+        snapshots()
+            .then((module) => module.snapshotsOn(engine.id))
+            .then((list) => list.find((entry) => entry.ref === tag) ?? null),
+        serverHardwareOf(serverId),
+        settingsOf(engine.id, true),
+        engineSettings(engine)
+    ]);
+    if (!model) return "not-downloaded";
+    const setting = settings.find((row) => row.tag === tag) ?? null;
+    const kind = engineFor(tag, setting);
+    if (!params.isServingEngine(kind)) return "invalid";
+    const load = setting?.load ?? {};
+    if (hardware) {
+        const estimate = fit.estimateLoad(
+            {
+                weightsBytes: model.sizeBytes,
+                paramsB: paramsOfRef(tag),
+                context: load.contextLength ?? core.PLANNED_CONTEXT_TOKENS,
+                kvCacheType: load.kvCacheType ?? server.kvCacheType
+            },
+            hardware,
+            kind
+        );
+        if (estimate.fit === "no" && estimate.tokensPerSecond === 0) return "too-large";
+    }
+    return (await serving()).startServingRunner({ actorId, engine, ref: tag, kind, load, server, onDemand });
+}
+
 async function setKeepAlive(engineId: string, name: string, keepAlive: number | string): Promise<void> {
     await engineJson(engineId, "/api/generate", {
         method: "POST",
@@ -554,6 +674,7 @@ export async function unloadModel(serverId: string, tag: string): Promise<Runtim
         const refusal = await (await llama()).stopRunner(engine, tag);
         if (refusal) return refusal;
     }
+    if (isSnapshotRef(tag)) return null;
     try {
         await unloadFromOllama(engine.id, tag);
     } catch {
@@ -585,7 +706,7 @@ export async function sweepKeepAlive(engineId: string, now = Date.now()): Promis
     } catch {
         // A server that does not answer is swept the next time.
     }
-    if (settingsHeldOn(engineId).some((row) => row.engine === "llamacpp")) {
+    if (settingsHeldOn(engineId).some((row) => ownRunner(row.engine))) {
         try {
             const engine = (await listEngines()).find((entry) => entry.id === engineId);
             if (engine) {
@@ -625,6 +746,8 @@ export interface RunnerView {
     readonly draftTag: string | null;
     /** The build it runs: on the processor, or on a card through CUDA, ROCm or Vulkan. */
     readonly variant: la.LlamaVariant;
+    /** vLLM or SGLang, for a snapshot's runner; null for llama.cpp's. */
+    readonly serving: sa.ServingEngine | null;
     /** Accepted of drafted tokens, 0-1, once the draft model drafted anything. */
     readonly acceptance: number | null;
     readonly draftedTokens: number | null;
@@ -662,6 +785,8 @@ export interface ModelRow {
     readonly runner: RunnerView | null;
     /** For an administrator: every other model as its draft, with what the rule says. */
     readonly drafts: readonly DraftChoice[];
+    /** A safetensors snapshot, which runs on vLLM or SGLang only. */
+    readonly snapshot: boolean;
 }
 
 export interface ServerRuntimeView {
@@ -675,6 +800,10 @@ export interface ServerRuntimeView {
     readonly llamaCardUnused: boolean;
     /** Why, when it is something a person can act on (`la.cardUnusedReason`). */
     readonly llamaCardReason: la.CardUnusedReason | null;
+    /** Why vLLM and SGLang cannot run on this server, or null when they can. */
+    readonly servingRefusal: sa.ServingRefusal | null;
+    /** They can split a model across several cards here (the host's update brings it). */
+    readonly servingSharedMemory: boolean;
 }
 
 /** The draft choices for one model among the others on its server. Pure. */
@@ -718,7 +847,8 @@ async function runnerViews(engine: EngineRow, admin: boolean): Promise<Map<strin
                 state: status.state,
                 code: status.state === "failed" ? status.code : null,
                 draftTag: runner.draftTag,
-                variant: la.variantOfImage(runner.image),
+                variant: sa.servingEngineOfImage(runner.image) ? "cuda" : la.variantOfImage(runner.image),
+                serving: sa.servingEngineOfImage(runner.image),
                 acceptance: metrics?.acceptance ?? null,
                 draftedTokens: metrics?.draftedTokens ?? null,
                 predictedPerSecond: metrics?.predictedPerSecond ?? null,
@@ -760,7 +890,7 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
     const engine = await engineOn(serverId);
     if (!engine) return null;
     const [hardware, settings, engineConfig] = await Promise.all([serverHardwareOf(serverId), settingsOf(engine.id), engineSettings(engine)]);
-    const base = { engineId: engine.id, hardware, engine: engineConfig, llamaCardUnused: false, llamaCardReason: null };
+    const base = { engineId: engine.id, hardware, engine: engineConfig, llamaCardUnused: false, llamaCardReason: null, servingRefusal: "no-nvidia" as const, servingSharedMemory: false };
     if (engine.status !== "running") return { ...base, running: false, models: [], modelsBytes: 0 };
     let installed: InstalledModel[];
     let loaded: PsEntry[];
@@ -773,10 +903,16 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
     const state = registry();
     const byTag = new Map(settings.map((row) => [row.tag, row]));
     const listed = installed.slice(0, 200);
-    const [shows, runners, unused] = await Promise.all([
+    const [shows, runners, unused, servingMachine, downloaded] = await Promise.all([
         Promise.all(listed.map((model) => showOf(engine.id, model.tag))),
         runnerViews(engine, admin),
-        admin ? cardUnused(engine, hardware) : Promise.resolve({ unused: false, reason: null })
+        admin ? cardUnused(engine, hardware) : Promise.resolve({ unused: false, reason: null }),
+        serving()
+            .then((module) => module.servingMachineOf(engine.id))
+            .catch(() => null),
+        snapshots()
+            .then((module) => module.snapshotsOn(engine.id))
+            .catch(() => [])
     ]);
     const others = listed.map((model, index) => ({ tag: model.tag, sizeBytes: model.sizeBytes, show: shows[index] ?? null }));
     const models = listed.flatMap((model, index): ModelRow[] => {
@@ -784,7 +920,7 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
         if (!admin && setting && !setting.offered) return [];
         const show = shows[index] ?? null;
         if (!admin && show?.capabilities.includes("embedding")) return [];
-        const engineKind = setting?.engine ?? "ollama";
+        const engineKind = engineFor(model.tag, setting);
         const running = loaded.filter((entry) => baseOf(entry.name, settings) === model.tag);
         const runner = runners.get(model.tag) ?? null;
         const estimate = hardware
@@ -825,7 +961,47 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
                 engine: engineKind,
                 llamaReady: show?.gguf ?? false,
                 runner,
-                drafts: admin ? draftChoices(model, show, others) : []
+                drafts: admin ? draftChoices(model, show, others) : [],
+                snapshot: false
+            }
+        ];
+    });
+    // The safetensors snapshots beside them, which vLLM or SGLang run.
+    const served = downloaded.flatMap((model): ModelRow[] => {
+        const setting = byTag.get(model.ref) ?? null;
+        if (!admin && setting && !setting.offered) return [];
+        const engineKind = engineFor(model.ref, setting);
+        const runner = runners.get(model.ref) ?? null;
+        const context = setting?.load.contextLength ?? core.PLANNED_CONTEXT_TOKENS;
+        const estimate = hardware
+            ? fit.estimateLoad(
+                  { weightsBytes: model.sizeBytes, paramsB: paramsOfRef(model.ref), context, kvCacheType: setting?.load.kvCacheType ?? engineConfig.kvCacheType },
+                  hardware,
+                  engineKind
+              )
+            : null;
+        return [
+            {
+                tag: model.ref,
+                sizeBytes: model.sizeBytes,
+                quant: model.format.toUpperCase(),
+                family: null,
+                parameterSize: paramsOfRef(model.ref) ? `${paramsOfRef(model.ref)}B` : null,
+                modifiedAt: null,
+                capabilities: [],
+                trainedContext: null,
+                setting: admin ? setting : null,
+                // A ready runner holds the whole model on the cards, its cache beside it.
+                loaded: runner?.state === "ready" ? { sizeBytes: model.sizeBytes, vramBytes: model.sizeBytes, expiresAt: null, contextLength: sa.servingContext(runner.args) } : null,
+                loading: runner?.state === "starting" || runner?.state === "loading",
+                stats: summarize(state.stats.get(key(engine.id, model.ref)) ?? []),
+                estimate,
+                ignored: setting ? params.ignoredLoad(engineKind, setting.load) : [],
+                engine: engineKind,
+                llamaReady: false,
+                runner,
+                drafts: [],
+                snapshot: true
             }
         ];
     });
@@ -833,9 +1009,11 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
         ...base,
         llamaCardUnused: unused.unused,
         llamaCardReason: unused.reason,
+        servingRefusal: servingMachine ? servingMachine.refusal : "no-nvidia",
+        servingSharedMemory: servingMachine?.sharedMemory ?? false,
         running: true,
-        models,
-        modelsBytes: installed.reduce((sum, model) => sum + model.sizeBytes, 0)
+        models: [...models, ...served],
+        modelsBytes: installed.reduce((sum, model) => sum + model.sizeBytes, 0) + downloaded.reduce((sum, model) => sum + model.sizeBytes, 0)
     };
 }
 
@@ -848,7 +1026,7 @@ export async function pickerInfo(engineId: string, tags: readonly string[]): Pro
     const needsLoaded = settings.some((row) => !row.loadOnDemand);
     const loaded = needsLoaded ? await loadedOn(engineId).catch(() => []) : [];
     // A llama.cpp model is loaded while its llama-server is ready, as the screen last read it.
-    const needsRunners = settings.some((row) => !row.loadOnDemand && row.engine === "llamacpp");
+    const needsRunners = settings.some((row) => !row.loadOnDemand && ownRunner(row.engine));
     const readyRunners = needsRunners
         ? new Set(
               await llama()
@@ -862,14 +1040,16 @@ export async function pickerInfo(engineId: string, tags: readonly string[]): Pro
     for (const tag of tags) {
         const setting = byTag.get(tag);
         // Never waits on `/api/show`: the picker answers from what is known and reads the rest behind.
+        // A snapshot is not Ollama's: there is nothing to ask it about one.
         const show = state.show.get(key(engineId, tag));
-        if (!show) void showOf(engineId, tag);
-        const loadedNow = setting?.engine === "llamacpp" ? readyRunners.has(tag) : loaded.some((entry) => baseOf(entry.name, settings) === tag);
+        if (!show && !isSnapshotRef(tag)) void showOf(engineId, tag);
+        const engine = engineFor(tag, setting);
+        const loadedNow = ownRunner(engine) ? readyRunners.has(tag) : loaded.some((entry) => baseOf(entry.name, settings) === tag);
         out[tag] = {
             ...(setting?.load.contextLength ? { contextTokens: setting.load.contextLength } : show?.trainedContext ? { contextTokens: Math.min(show.trainedContext, 131_072) } : {}),
             ...(show ? { vision: show.capabilities.includes("vision"), thinking: show.capabilities.includes("thinking"), embedding: show.capabilities.includes("embedding") } : {}),
             ...(setting && (!setting.offered || (!setting.loadOnDemand && !loadedNow)) ? { hidden: true } : {}),
-            ...(setting?.engine === "llamacpp" ? { engine: "llamacpp" as const } : {})
+            ...(ownRunner(engine) ? { engine: engine as Exclude<params.Engine, "ollama"> } : {})
         };
     }
     return out;
@@ -909,12 +1089,13 @@ export function answerFetch(
         const startedAt = Date.now();
         let next: Record<string, unknown>;
         let response: Response;
-        if (setting?.engine === "llamacpp") {
-            // No profile holds a llama.cpp model's defaults: they ride the
-            // request under the person's preset, which rides under the request.
-            const inference = { ...setting.inference, ...(preset?.inference ?? {}) };
-            next = params.overlayRequest(body, { inference, systemPrompt: system }, tag, "llamacpp");
-            const runner = await llamaRunnerFor(engineId, setting, init?.signal ?? null);
+        const engine = engineFor(tag, setting);
+        if (ownRunner(engine)) {
+            // No profile holds a llama.cpp, vLLM or SGLang model's defaults: they
+            // ride the request under the person's preset, which rides under the request.
+            const inference = { ...(setting?.inference ?? {}), ...(preset?.inference ?? {}) };
+            next = params.overlayRequest(body, { inference, systemPrompt: system }, tag, engine);
+            const runner = await llamaRunnerFor(engineId, setting, init?.signal ?? null, tag);
             if (!runner) return runnerUnavailable();
             response = await (await llama()).runnerFetch(engineId, runner.port)(input, { ...init, body: JSON.stringify(next) });
         } else {
@@ -953,10 +1134,16 @@ export function answerFetch(
  * started for this answer when the model is loaded on demand, waited for
  * while it reads the model.
  */
-async function llamaRunnerFor(engineId: string, setting: SettingRow, signal: AbortSignal | null): Promise<llamaTypes.RunnerRow | null> {
+async function llamaRunnerFor(engineId: string, setting: SettingRow | undefined, signal: AbortSignal | null, tag: string): Promise<llamaTypes.RunnerRow | null> {
     const engine = (await listEngines()).find((entry) => entry.id === engineId && entry.status === "running");
     if (!engine) return null;
     const module = await llama();
+    if (isSnapshotRef(tag)) {
+        // A snapshot with no settings yet is loaded on demand, as an Ollama model is.
+        const start = setting?.loadOnDemand === false ? null : () => loadSnapshot(engine, engine.serverId, tag, null, true);
+        return module.readyRunner(engine, tag, start, signal);
+    }
+    if (!setting) return null;
     const start = setting.loadOnDemand
         ? async () => {
               const [hardware, server, tags] = await Promise.all([

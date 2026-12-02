@@ -146,6 +146,23 @@ export interface ComposeSpecService {
      *  a process that is not root inside needs to open them. Only beside
      *  `devices`. */
     readonly groupAdd?: readonly number[];
+    /** The container's `/dev/shm`, in MiB: what processes on several cards
+     *  exchange tensors through (vLLM, SGLang). Absent is Docker's 64 MiB. */
+    readonly shmSizeMb?: number;
+}
+
+/** The most shared memory a container may be given, in MiB - the host
+ *  daemon's own ceiling (`crates/polaris-hostd/src/deploy.rs`). */
+export const MAX_SHM_MB = 65_536;
+
+/** A service's `shm_size:` line, or none. Throws, naming the service, on a
+ *  size outside 1-`MAX_SHM_MB` MiB, as the host daemon does. Pure. */
+export function shmLines(service: Pick<ComposeSpecService, "name" | "shmSizeMb">): string[] {
+    if (service.shmSizeMb === undefined) return [];
+    if (!Number.isInteger(service.shmSizeMb) || service.shmSizeMb < 1 || service.shmSizeMb > MAX_SHM_MB) {
+        throw new Error(`shared memory for ${service.name} must be between 1 and ${MAX_SHM_MB} MiB`);
+    }
+    return [`    shm_size: "${service.shmSizeMb}m"`];
 }
 
 /** How many NVIDIA cards a container asks for. */
@@ -907,6 +924,7 @@ export function renderComposeYaml(
             for (const entry of service.extraHosts) lines.push(`      - ${yamlQuote(entry)}`);
         }
         lines.push(...deviceLines(service));
+        lines.push(...shmLines(service));
         if (service.entrypoint && service.entrypoint.length > 0) {
             lines.push(`    entrypoint: [${service.entrypoint.map(yamlQuote).join(", ")}]`);
         }

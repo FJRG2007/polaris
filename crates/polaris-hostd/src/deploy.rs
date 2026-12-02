@@ -133,6 +133,10 @@ pub struct ServiceSpec {
     /// beside `devices`, never group 0.
     #[serde(default)]
     pub group_add: Vec<u32>,
+    /// The container's `/dev/shm`, in MiB: what processes on several cards
+    /// exchange tensors through (vLLM, SGLang). Absent is Docker's 64 MiB.
+    #[serde(default)]
+    pub shm_size_mb: Option<u32>,
 }
 
 /// How many NVIDIA cards a container asks for.
@@ -155,6 +159,8 @@ const MAX_GPU_COUNT: u32 = 64;
 /// The most device nodes, and supplementary groups, one container may be given.
 const MAX_DEVICES: usize = 16;
 const MAX_GROUPS: usize = 8;
+/// The most shared memory a container may be given, in MiB: 64 GiB.
+const MAX_SHM_MB: u32 = 65_536;
 
 /// Whether `path` is a device node a container may be handed: the DRM directory
 /// as a whole, one of its render nodes (`renderD128`-`renderD255`, which carry
@@ -449,6 +455,14 @@ fn validate_devices(service: &ServiceSpec) -> Result<(), String> {
             return Err(format!("duplicate device for {}: {device}", service.name));
         }
     }
+    if let Some(size) = service.shm_size_mb {
+        if size == 0 || size > MAX_SHM_MB {
+            return Err(format!(
+                "shared memory for {} must be between 1 and {MAX_SHM_MB} MiB",
+                service.name
+            ));
+        }
+    }
     if !service.group_add.is_empty() && service.devices.is_empty() {
         return Err(format!(
             "groups for {} are only given beside a device",
@@ -700,6 +714,9 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
             for group in &service.group_add {
                 out.push_str(&format!("      - \"{group}\"\n"));
             }
+        }
+        if let Some(size) = service.shm_size_mb {
+            out.push_str(&format!("    shm_size: \"{size}m\"\n"));
         }
         if !service.depends_on.is_empty() {
             out.push_str("    depends_on:\n");
@@ -1966,6 +1983,24 @@ mod tests {
             " /dev/dri",
         ] {
             assert!(!valid_device(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn shared_memory_is_bounded_and_rendered() {
+        let config = test_config();
+        let ok = spec(
+            r#"{"project":"p","services":[{"name":"vllm","image":"vllm/vllm-openai:v0.34.0","gpus":"all","shmSizeMb":16384}]}"#,
+        );
+        assert!(validate_spec(&ok, &config).is_ok());
+        assert!(render_compose(&ok, &config).contains("    shm_size: \"16384m\"\n"));
+        let none = spec(r#"{"project":"p","services":[{"name":"web","image":"nginx"}]}"#);
+        assert!(!render_compose(&none, &config).contains("shm_size"));
+        for bad in [
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","shmSizeMb":0}]}"#,
+            r#"{"project":"p","services":[{"name":"web","image":"nginx","shmSizeMb":65537}]}"#,
+        ] {
+            assert!(validate_spec(&spec(bad), &config).is_err(), "{bad}");
         }
     }
 

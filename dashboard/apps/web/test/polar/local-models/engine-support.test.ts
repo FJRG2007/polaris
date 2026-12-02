@@ -51,10 +51,12 @@ describe("the params-honored matrix", () => {
 });
 
 describe("the settings", () => {
-    it("take an engine, and read a stored one as Ollama unless it says llama.cpp", () => {
+    it("take an engine, and read a stored one as Ollama unless it names another", () => {
         expect(params.modelSettingSchema.parse({ engine: "llamacpp" }).engine).toBe("llamacpp");
         expect(params.modelSettingSchema.parse({}).engine).toBeUndefined();
-        expect(params.modelSettingSchema.safeParse({ engine: "vllm" }).success).toBe(false);
+        expect(params.modelSettingSchema.parse({ engine: "vllm" }).engine).toBe("vllm");
+        expect(params.modelSettingSchema.safeParse({ engine: "tgi" }).success).toBe(false);
+        expect(params.engineOf("sglang")).toBe("sglang");
         expect(params.engineOf("llamacpp")).toBe("llamacpp");
         expect(params.engineOf("anything")).toBe("ollama");
         expect(params.engineOf(null)).toBe("ollama");

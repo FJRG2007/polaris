@@ -63,7 +63,7 @@ describe("a search", () => {
         expect(url.searchParams.get("sort")).toBe("likes");
         expect(url.searchParams.get("limit")).toBe(String(hf.HF_SEARCH_LIMIT));
         expect(hf.normalizeQuery({ query: "x".repeat(500) }).query).toHaveLength(hf.HF_QUERY_MAX);
-        expect(hf.normalizeQuery({ format: "safetensors", sort: "random" })).toEqual({ query: "", format: "gguf", sort: "downloads" });
+        expect(hf.normalizeQuery({ format: "pytorch", sort: "random" })).toEqual({ query: "", format: "gguf", sort: "downloads" });
     });
 
     it("reads hits field by field and drops what is not a public model", () => {

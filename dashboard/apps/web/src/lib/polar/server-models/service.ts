@@ -387,5 +387,12 @@ const PICKER_WAIT_MS = 2_000;
 /** Every model on a running model server, for the picker. */
 export async function serverModelEntries(): Promise<{ engine: EngineRow; tags: string[] }[]> {
     const engines = (await listEngines()).filter((engine) => engine.status === "running");
-    return Promise.all(engines.map(async (engine) => ({ engine, tags: await engineTags(engine.id, PICKER_WAIT_MS) })));
+    // Ollama's models, and the safetensors snapshots vLLM and SGLang run beside it.
+    const { snapshotsOn } = await import("@/lib/polar/local-models/snapshots");
+    return Promise.all(
+        engines.map(async (engine) => {
+            const [tags, snapshots] = await Promise.all([engineTags(engine.id, PICKER_WAIT_MS), snapshotsOn(engine.id).catch(() => [])]);
+            return { engine, tags: [...tags, ...snapshots.map((entry) => entry.ref)] };
+        })
+    );
 }

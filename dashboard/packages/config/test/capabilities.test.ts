@@ -20,6 +20,12 @@ const fullHealth: HostdHealth = {
 };
 
 describe("deriveCapabilities", () => {
+    it("takes shared memory for a runner only from a daemon that reports it", () => {
+        expect(deriveCapabilities(fullHealth).shmSize).toBe(false);
+        expect(deriveCapabilities({ ...fullHealth, capabilities: { ...fullHealth.capabilities, shmSize: true } }).shmSize).toBe(true);
+        expect(LIMITED_CAPABILITIES.shmSize).toBe(false);
+    });
+
     it("returns the limited edition when the daemon is absent", () => {
         expect(deriveCapabilities(null)).toEqual(LIMITED_CAPABILITIES);
     });

@@ -34,18 +34,38 @@ const RAM_SHARE = 0.7;
 const VRAM_SHARE = 0.9;
 
 /** The engine a load runs on, which decides which of a server's cards it is handed. */
-export type FitEngine = "ollama" | "llamacpp";
+export type FitEngine = "ollama" | "llamacpp" | "vllm" | "sglang";
+
+/** vLLM and SGLang: the whole model on the cards, split across them with tensor parallelism. */
+export function isServingEngine(engine: FitEngine): engine is "vllm" | "sglang" {
+    return engine === "vllm" || engine === "sglang";
+}
+
+/**
+ * How much faster a model split across `cards` reads its weights with tensor
+ * parallelism: each card reads its share at once, so the bandwidth adds up,
+ * less what the cards spend talking to each other. Only the power of two the
+ * engines split across counts (`serving-args.ts`'s `tensorParallel`). Pure.
+ */
+export function tensorSpeedup(cards: number): number {
+    let size = 1;
+    while (size * 2 <= Math.min(cards, 16)) size *= 2;
+    return size === 1 ? 1 : size * 0.85;
+}
 
 /**
  * The cards each engine on a model server is handed. Ollama's container gets
  * NVIDIA's (`gpus: all`) and nothing else - its image has no ROCm or Vulkan
  * build - while llama.cpp's Vulkan and ROCm builds are handed AMD and Intel
  * cards too (`llama-args.ts`). Apple's is the Mac's own, read where the
- * runtime runs on one.
+ * runtime runs on one. vLLM's and SGLang's images are CUDA builds, handed
+ * NVIDIA's cards only.
  */
 const ENGINE_VENDORS: Record<FitEngine, readonly core.GpuVendor[]> = {
     ollama: ["nvidia", "apple"],
-    llamacpp: ["nvidia", "amd", "intel", "apple"]
+    llamacpp: ["nvidia", "amd", "intel", "apple"],
+    vllm: ["nvidia"],
+    sglang: ["nvidia"]
 };
 
 /** The machine as one engine sees it: only the cards it is handed. Pure. */
@@ -66,8 +86,10 @@ export function gpuBudgetFor(hardware: core.LocalHardware, engine: FitEngine = "
     if (cards.some((gpu) => gpu.vendor === "apple")) return core.gpuBudget({ ...hardware, gpus: cards });
     const discrete = cards.filter((gpu) => !gpu.unified && gpu.vramBytes > 0);
     if (discrete.length === 0) return { bytes: 0, bandwidth: 0 };
-    // Layers split across cards: the runtime fills them together.
-    return { bytes: Math.round(discrete.reduce((sum, gpu) => sum + gpu.vramBytes, 0) * VRAM_SHARE), bandwidth: BANDWIDTH.gpu };
+    // Layers split across cards: the runtime fills them together. Split by
+    // tensor parallelism instead, they also read their shares at once.
+    const bandwidth = isServingEngine(engine) ? BANDWIDTH.gpu * tensorSpeedup(discrete.length) : BANDWIDTH.gpu;
+    return { bytes: Math.round(discrete.reduce((sum, gpu) => sum + gpu.vramBytes, 0) * VRAM_SHARE), bandwidth };
 }
 
 /** A model's shape, when it is known. */
@@ -130,6 +152,9 @@ export function estimateLoad(input: FitInput, hardware: core.LocalHardware, engi
     if (gpu.bytes > 0 && memoryBytes <= gpu.bytes) {
         placement = "gpu";
         gpuShare = 1;
+    } else if (isServingEngine(engine)) {
+        // Neither offloads to the processor: what does not fit on the cards does not run.
+        return { fit: "no", speed: "crawl", placement: "gpu", gpuShare: 0, tokensPerSecond: 0, memoryBytes, disk };
     } else if (gpu.bytes > 0 && !unified && memoryBytes - gpu.bytes <= ram) {
         placement = "split";
         gpuShare = gpu.bytes / memoryBytes;
@@ -150,7 +175,7 @@ export function estimateLoad(input: FitInput, hardware: core.LocalHardware, engi
 export function memoryCeiling(hardware: core.LocalHardware, engine: FitEngine = "ollama"): number {
     const gpu = gpuBudgetFor(hardware, engine);
     const unified = hardware.gpus.some((entry) => entry.unified && entry.vendor === "apple");
-    if (unified) return gpu.bytes;
+    if (unified || isServingEngine(engine)) return gpu.bytes;
     return gpu.bytes + hardware.ramBytes * RAM_SHARE;
 }
 

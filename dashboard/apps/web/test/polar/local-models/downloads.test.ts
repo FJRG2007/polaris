@@ -85,6 +85,7 @@ vi.mock("@/lib/polar/server-models/transport", () => ({
 
 vi.mock("@/lib/polar/server-models/service", () => ({
     engineOn: vi.fn(async () => state.engine),
+    listEngines: vi.fn(async () => []),
     serverHardwareOf: vi.fn(async () => ({ cpu: { model: "", cores: 1 }, ramBytes: 64 * 1024 ** 3, gpus: [], ...(state.freeDisk === undefined ? {} : { freeDiskBytes: state.freeDisk }) }))
 }));
 

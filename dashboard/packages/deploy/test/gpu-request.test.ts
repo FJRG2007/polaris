@@ -10,7 +10,9 @@ import {
     appComposeSpec,
     deployBlockLines,
     forCompose,
-    renderComposeYaml
+    MAX_SHM_MB,
+    renderComposeYaml,
+    shmLines
 } from "../src/compose-spec.js";
 
 const NETWORK = "polaris-proxy";
@@ -74,5 +76,14 @@ describe("a GPU request", () => {
         expect(spec.services[0]!.gpus).toBeUndefined();
         expect(renderComposeYaml(forCompose(spec), "/vol", "/mnt")).not.toContain("nvidia");
         expect(deployBlockLines({})).toEqual([]);
+    });
+});
+
+describe("shared memory", () => {
+    it("renders a bounded shm_size line, and none when not asked", () => {
+        expect(shmLines({ name: "runner" })).toEqual([]);
+        expect(shmLines({ name: "runner", shmSizeMb: 16384 })).toEqual(['    shm_size: "16384m"']);
+        expect(() => shmLines({ name: "runner", shmSizeMb: 0 })).toThrow(/runner/);
+        expect(() => shmLines({ name: "runner", shmSizeMb: MAX_SHM_MB + 1 })).toThrow();
     });
 });

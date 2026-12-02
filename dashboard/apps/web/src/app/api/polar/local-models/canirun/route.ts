@@ -37,7 +37,12 @@ export async function GET(request: Request): Promise<Response> {
         const engine = await engineOn(target.id);
         if (!engine || engine.status !== "running") return refuse("forbidden", 403);
     }
-    const { serverHardwareOf } = await import("@/lib/polar/server-models/service");
-    const hardware = await serverHardwareOf(target.id).catch(() => null);
-    return NextResponse.json(machineVerdicts(hardware, INSTALLED_BY_POLARIS.server), { headers: { "cache-control": "no-store" } });
+    const { engineOn, serverHardwareOf } = await import("@/lib/polar/server-models/service");
+    const { servingMachineOf } = await import("@/lib/polar/local-models/serving");
+    const [hardware, engine] = await Promise.all([serverHardwareOf(target.id).catch(() => null), engineOn(target.id).catch(() => null)]);
+    // vLLM and SGLang count only where the server's NVIDIA cards can run them.
+    const machine = engine ? await servingMachineOf(engine.id).catch(() => null) : null;
+    const eligible = machine !== null && machine.refusal === null;
+    const installed = INSTALLED_BY_POLARIS.server.filter((engineName) => eligible || (engineName !== "vllm" && engineName !== "sglang"));
+    return NextResponse.json(machineVerdicts(hardware, installed, eligible), { headers: { "cache-control": "no-store" } });
 }

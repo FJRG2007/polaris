@@ -85,3 +85,23 @@ describe("runtime choice", () => {
         expect(chooseRuntime("image", "nvidia", ["llamacpp", "ollama"])).toMatchObject({ best: "comfyui", here: null });
     });
 });
+
+describe("vLLM and SGLang in the runtime choice", () => {
+    const facts = (over: Partial<{ eligible: boolean; fitsWhole: boolean; agentic: boolean }> = {}) => ({ eligible: true, fitsWhole: true, agentic: false, ...over });
+    const all = ["vllm", "sglang", "llamacpp", "ollama"] as const;
+
+    it("picks vLLM on NVIDIA cards that hold the whole model, and SGLang for agent work", () => {
+        expect(chooseRuntime("text", "nvidia", all, facts())).toEqual({ best: "vllm", bestReason: "batching", here: "vllm", hereReason: "batching" });
+        expect(chooseRuntime("text", "nvidia", all, facts({ agentic: true }))).toMatchObject({ best: "sglang", here: "sglang", hereReason: "prefix-cache" });
+    });
+
+    it("keeps llama.cpp where the cards cannot run them or the model does not fit whole", () => {
+        expect(chooseRuntime("text", "nvidia", all, facts({ eligible: false }))).toMatchObject({ best: "llamacpp", here: "llamacpp" });
+        expect(chooseRuntime("text", "nvidia", all, facts({ fitsWhole: false }))).toMatchObject({ best: "llamacpp", here: "llamacpp" });
+        expect(chooseRuntime("text", "amd", all, facts())).toMatchObject({ best: "llamacpp", here: "llamacpp" });
+    });
+
+    it("is unchanged without the facts", () => {
+        expect(chooseRuntime("text", "nvidia", all)).toEqual(chooseRuntime("text", "nvidia", ["llamacpp", "ollama"]));
+    });
+});

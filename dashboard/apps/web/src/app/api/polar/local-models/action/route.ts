@@ -2,7 +2,8 @@
  * POST /api/polar/local-models/action - one step on a machine's models.
  *
  * On a server, for an administrator: turn its model server on, start it again
- * when it stopped answering, download from Hugging Face, install from the
+ * when it stopped answering, download from Hugging Face (a GGUF file for
+ * Ollama and llama.cpp, or a safetensors snapshot for vLLM and SGLang), install from the
  * model list (`local`), pause, resume, cancel or clear a download, load,
  * unload or remove a model, save a model's settings, or the server's own.
  *
@@ -23,6 +24,7 @@ import * as params from "@/lib/polar/local-models/params";
 import * as rows from "@/lib/polar/server-models/rows";
 import { serverModelAction } from "@/lib/polar/server-models/service";
 import { readTarget, targetIdSchema } from "@/lib/polar/local-models/targets";
+import { isSnapshotRef } from "@/lib/polar/local-models/snapshot-ref";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +36,7 @@ const actionSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("restart") }).strict(),
     z.object({ kind: z.literal("local"), step: core.localInstallActionSchema }).strict(),
     z.object({ kind: z.literal("download"), repo: z.string().max(192), quant: z.string().max(40) }).strict(),
+    z.object({ kind: z.literal("snapshot"), repo: z.string().max(192) }).strict(),
     z.object({ kind: z.enum(["pause", "resume", "cancel", "clear"]), ref }).strict(),
     z.object({ kind: z.enum(["load", "unload", "remove"]), tag }).strict(),
     z.object({ kind: z.literal("settings"), tag, setting: params.modelSettingSchema }).strict(),
@@ -83,6 +86,11 @@ export async function POST(request: Request): Promise<Response> {
                 const refusal = await startDownload(actor, server, action.repo, action.quant);
                 return refusal ? refuse(refusal, refusal === "rate-limited" ? 429 : 409) : NextResponse.json({});
             }
+            case "snapshot": {
+                const { startSnapshot } = await import("@/lib/polar/local-models/snapshots");
+                const refusal = await startSnapshot(actor, server, action.repo);
+                return refusal ? refuse(refusal, refusal === "rate-limited" ? 429 : 409) : NextResponse.json({});
+            }
             case "pause":
             case "resume":
             case "cancel": {
@@ -102,6 +110,11 @@ export async function POST(request: Request): Promise<Response> {
                 return refusal ? refuse(refusal, 409) : NextResponse.json({});
             }
             case "remove": {
+                if (isSnapshotRef(action.tag)) {
+                    const { removeSnapshot } = await import("@/lib/polar/local-models/snapshots");
+                    const refusal = await removeSnapshot(server, action.tag);
+                    return refusal ? refuse(refusal, 409) : NextResponse.json({});
+                }
                 // `serverModelAction` takes a catalog tag by type; a Hub model's
                 // reference is checked above and removed the same way.
                 const refusal = await serverModelAction(actor, server, { kind: "remove", tag: action.tag });
