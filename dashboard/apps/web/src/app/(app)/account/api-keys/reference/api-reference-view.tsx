@@ -111,13 +111,14 @@ export function ApiReferenceView({
                         : t("apiKeys.reference.addressShared")}
                 </p>
                 <div className="flex items-start gap-2">
-                    <CodeView
-                        value={base}
-                        language="http"
-                        copyable={false}
-                        label={t("apiKeys.reference.address")}
-                        className="min-w-0 flex-1"
-                    />
+                    {/* An address, not code: a highlighter has nothing to paint in
+                        a bare URL, so it is a value in the code blocks' frame. */}
+                    <code
+                        title={base}
+                        className="min-w-0 flex-1 truncate rounded-md border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed"
+                    >
+                        {base}
+                    </code>
                     <CopyButton value={base} />
                 </div>
             </section>
