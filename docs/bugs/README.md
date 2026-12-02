@@ -238,3 +238,4 @@ Security findings are not kept here; they live in
 | BUG-0246 | The Updates page did not say when Polaris was last updated | Management | Fixed | dashboard/apps/web/src/lib/update-running.ts, dashboard/apps/web/src/app/(app)/admin/updates/updates-view.tsx | 2026-12-02 |
 | BUG-0251 | The desktop launcher missed many Steam games and Epic games such as Fortnite | Desktop | Fixed, watching | clients/desktop/src/main/launcher-stores.ts | 2026-11-30 |
 | BUG-0252 | A game server's rail appeared after its page, and its screens were listed twice | Game servers | Fixed, watching | dashboard/apps/web/src/components/rail-nav-seed.tsx | 2026-11-30 |
+| BUG-0253 | Amounts were written the way the interface language writes them, not the region | Display preferences | Fixed, watching | dashboard/packages/core/src/i18n/region.ts, dashboard/packages/core/src/schemas/display.ts, dashboard/apps/web/src/lib/display-prefs-service.ts | 2026-11-30 |
