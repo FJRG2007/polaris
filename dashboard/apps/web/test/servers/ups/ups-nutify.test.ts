@@ -343,8 +343,9 @@ describe("command words", () => {
             "ups.commands.names.testQuick"
         );
         expect(words.commandLabelKey("vendor.thing")).toBeNull();
-        expect(words.formatMoney(1.5, "EUR")).toMatch(/1[.,]50/);
-        expect(words.formatMoney(1.5, "zz")).toBe("1.50 zz");
+        expect(words.formatMoney("en-US", 1.5, "EUR")).toMatch(/1[.,]50/);
+        expect(words.formatMoney("es-ES", 1.5, "EUR")).toMatch(/1,50/);
+        expect(words.formatMoney("en-US", 1.5, "zz")).toBe("1.50 zz");
     });
 });
 

@@ -137,7 +137,7 @@ interface SentFrom {
 
 async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Response> {
     if (body.op === "register-device") {
-        await delivery.registerDevice(userId, body.device, bytes(body.signatureKey), body.e2eeVersion);
+        await delivery.registerDevice(userId, body.device, bytes(body.signatureKey), body.e2eeVersion, body.holdsAccountKey);
         return json({ ok: true, heldKeyPackages: await delivery.heldKeyPackages(userId, body.device, body.ciphersuite) });
     }
     if (body.op === "publish-key-packages") {

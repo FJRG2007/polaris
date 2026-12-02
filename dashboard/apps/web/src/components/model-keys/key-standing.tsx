@@ -6,6 +6,7 @@
  * in.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { useState } from "react";
 import { formatTokens } from "@/lib/polar/usage-format";
 import { RelativeTime } from "@/components/relative-time";
@@ -161,6 +162,7 @@ export function KeyLimitsDialog({
     /** Resolves to an error to show, or null once saved. */
     onSave: (limits: KeyLimits) => Promise<string | null>;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("components");
     const tp = useTranslations("polar");
     const tcommon = useTranslations("common");
@@ -174,18 +176,18 @@ export function KeyLimitsDialog({
     const spent: Partial<Record<(typeof KEY_LIMIT_FIELDS)[number], string>> = status
         ? {
               requestsPerDay: t("modelKeys.limits.usedToday", {
-                  used: status.requestsToday.toLocaleString(locale)
+                  used: status.requestsToday.toLocaleString(numberLocale)
               }),
               tokensPerDay: t("modelKeys.limits.usedToday", {
-                  used: formatTokens(status.tokensToday, locale)
+                  used: formatTokens(status.tokensToday, locale, numberLocale)
               }),
               tokensPerMonth: t("modelKeys.limits.usedMonth", {
-                  used: formatTokens(status.tokensThisMonth, locale)
+                  used: formatTokens(status.tokensThisMonth, locale, numberLocale)
               }),
               ...(status.requestsThisMonth !== undefined
                   ? {
                         requestsPerMonth: t("modelKeys.limits.usedMonth", {
-                            used: status.requestsThisMonth.toLocaleString(locale)
+                            used: status.requestsThisMonth.toLocaleString(numberLocale)
                         })
                     }
                   : {})

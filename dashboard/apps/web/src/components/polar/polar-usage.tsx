@@ -8,6 +8,7 @@
  * shows its tokens and says the cost is unknown.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { useEffect, useState } from "react";
 import {
     Dialog,
@@ -22,6 +23,7 @@ import { formatTokens, formatUsd } from "@/lib/polar/usage-format";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 
 export function UsageDialog({ onClose }: { onClose: () => void }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
     const [usage, setUsage] = useState<MonthUsage | null>(null);
@@ -59,8 +61,8 @@ export function UsageDialog({ onClose }: { onClose: () => void }) {
                     <DialogDescription>
                         {usage
                             ? t("usage.summary", {
-                                  tokens: formatTokens(tokens, locale),
-                                  cost: formatUsd(cost, locale)
+                                  tokens: formatTokens(tokens, locale, numberLocale),
+                                  cost: formatUsd(cost, numberLocale)
                               })
                             : t("usage.intro")}
                     </DialogDescription>
@@ -108,14 +110,14 @@ export function UsageDialog({ onClose }: { onClose: () => void }) {
                                         <span className="flex shrink-0 flex-col items-end text-xs tabular-nums">
                                             <span className="text-foreground">
                                                 {t("usage.tokens", {
-                                                    input: formatTokens(row.inputTokens, locale),
-                                                    output: formatTokens(row.outputTokens, locale)
+                                                    input: formatTokens(row.inputTokens, locale, numberLocale),
+                                                    output: formatTokens(row.outputTokens, locale, numberLocale)
                                                 })}
                                             </span>
                                             <span className="text-muted-foreground">
                                                 {row.unpriced === row.answers
                                                     ? t("usage.noPrice")
-                                                    : formatUsd(row.costUsd, locale)}
+                                                    : formatUsd(row.costUsd, numberLocale)}
                                             </span>
                                         </span>
                                     </li>

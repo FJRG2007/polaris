@@ -67,6 +67,8 @@ export function PagedPicker<T extends { id: string; name: string }>({
     value: string | null;
     onValueChange: (id: string, item: T | null) => void;
     selectedLabel?: string;
+    /** The "New ..." entry, last with the shared + (host API 1.7). */
+    create?: ui.NewOption;
 }) {
     const { load, resolve, key } = usePaged<T>(read, scope);
     return (

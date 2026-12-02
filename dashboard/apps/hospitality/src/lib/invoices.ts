@@ -31,7 +31,7 @@ import { hospitalityT, type HospitalityTranslator } from "./i18n";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { readDiscount, readModifiers } from "./orders";
-import { printOnTill, type PrintOutcome } from "./printing";
+import { printOnTill, ticketLocale, type PrintOutcome } from "./printing";
 import { reportVenue } from "./reports";
 import { venueZone } from "../model/availability";
 import { lineTotal, type TaxShare } from "../model/pricing";
@@ -300,7 +300,8 @@ export async function printInvoice(invoiceId: string, actor: Actor, again: boole
     const row = await prisma.hospitalityInvoice.findUnique({ where: { id: invoiceId } });
     if (!row) throw new HospitalityRefusal("invoice.gone");
     ownVenue(actor, row.venueId);
-    const [t, locale, view] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale(), withCorrects(row)]);
+    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: row.venueId }, select: { country: true } });
+    const [t, locale, view] = await Promise.all([hospitalityT(), ticketLocale(venue?.country), withCorrects(row)]);
     const document = invoiceTicket({ invoice: view, locale, words: invoiceWords(t), qr: await invoiceLink(row.token) });
     return printOnTill(row.venueId, document, again ? `invoice:${invoiceId}:${randomUUID()}` : `invoice:${invoiceId}`);
 }

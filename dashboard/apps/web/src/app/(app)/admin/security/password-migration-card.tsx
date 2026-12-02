@@ -5,10 +5,12 @@
  * only: an account moves by itself at its next sign-in.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { Card, CardBody, settingType } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 export function PasswordMigrationCard({ moved, total }: { moved: number; total: number }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("admin");
     return (
         <Card>
@@ -17,8 +19,8 @@ export function PasswordMigrationCard({ moved, total }: { moved: number; total: 
                 <p className={settingType.hint}>
                     {t("security.passwordMigration.summary", {
                         total,
-                        moved: moved.toLocaleString(),
-                        shown: total.toLocaleString()
+                        moved: moved.toLocaleString(numberLocale),
+                        shown: total.toLocaleString(numberLocale)
                     })}
                 </p>
             </CardBody>

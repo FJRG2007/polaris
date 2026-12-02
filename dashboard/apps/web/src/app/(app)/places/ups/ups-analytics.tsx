@@ -6,6 +6,7 @@
  * name opens that UPS. Shown under the list once there are two or more.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useLiveResource } from "@/components/use-live-resource";
@@ -17,6 +18,7 @@ const SPANS = { d7: 7, d30: 30, d90: 90, d365: 365 } as const;
 type Span = keyof typeof SPANS;
 
 export function UpsAnalytics() {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("servers");
     const [span, setSpan] = useState<Span>("d30");
     const tz = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
@@ -112,7 +114,7 @@ export function UpsAnalytics() {
                                     <td className="px-3 py-2 text-end tabular-nums">
                                         {row.costs
                                             .filter((one) => one.cost > 0)
-                                            .map((one) => formatMoney(one.cost, one.currency))
+                                            .map((one) => formatMoney(numberLocale, one.cost, one.currency))
                                             .join(" + ") || "-"}
                                     </td>
                                     <td className="px-3 py-2 text-end tabular-nums">
