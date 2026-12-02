@@ -38,13 +38,24 @@ against `chat-shell.tsx` named two pieces nothing on first paint uses:
   Join the chunk is normally in the cache, and joining also waits on the media
   server's round trip.
 
+- `sign-in-client.ts` fetches the password lock as a password sign-in starts
+  (`preloadPasswordLock()`). Loaded on first use alone, it was fetched only once
+  the session existed, by the background work that opens the account key from
+  the password envelope - on a page already moving to the dashboard. That
+  navigation cut the work off: a new device signed in and never received the
+  key, and every sealed message there waited forever (the "late device" cases
+  of `sealed-chat.e2e.ts` 7a and 7b, run 46842768868). Fetched while the
+  password is stretched, it is in hand before the key needs it, as it was when
+  it was static.
+
 ## Measured
 
 Static estimate of the conversation screen's own graph, gzip: 1409 KiB before,
 1226 KiB after (4382 to 3857 KiB minified). The estimate overcounts against
 Next's route table (it does not model the shared framework chunks), so the CI
-route table of the PR's build is the number to compare: before 1.65 MB first
-load for `/chat/c/[channelId]`.
+route table is the number to compare. First Load JS of `/chat/c/[channelId]`
+in CI's `next build`: 1.66 MB on main at cb74e94f06 (run 46838023058), 1.47 MB
+on this branch at 186149e452 (run 46842768868).
 
 ## Not verified
 

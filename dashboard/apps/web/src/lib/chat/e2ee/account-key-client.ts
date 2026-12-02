@@ -44,6 +44,18 @@ function openPasswordLock(): Promise<typeof import("@polaris/chat-crypto/passwor
     return import("@polaris/chat-crypto/password-lock");
 }
 
+/**
+ * Fetch the password lock now, for a sign-in that is about to open or seal the
+ * key with it. That work runs in the background after the sign-in, on a page
+ * that is about to move on, and leaving the move to fetch it cut the work off:
+ * a new device signed in with the password and never received the key. Fetched
+ * while the password is stretched instead, it is ready by the time the key
+ * needs it. Never throws.
+ */
+export function preloadPasswordLock(): void {
+    void openPasswordLock().catch(() => undefined);
+}
+
 const ROUTE = "/api/e2ee/keys";
 /** The first key version of an account; rotation moves it on (`key-rotation-client.ts`). */
 const FIRST_VERSION = 1;
