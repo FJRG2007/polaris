@@ -37,6 +37,11 @@ describe("notification group marks", () => {
         }
         expect(aliasedAppId("mail")).toBe("mail");
     });
+
+    it("aliases an app to its switcher id from its own manifest's nav.id", () => {
+        expect(aliasedAppId("game-servers")).toBe("games");
+        expect(aliasedAppId("places")).toBe("home");
+    });
 });
 
 describe("which groups an account sees", () => {
