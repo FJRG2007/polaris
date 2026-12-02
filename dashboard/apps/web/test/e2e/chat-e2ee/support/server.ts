@@ -18,6 +18,20 @@ export async function commitsBy(channelId: string, userId: string): Promise<{ se
     });
 }
 
+/**
+ * How many messages `userId` has stored in a conversation. A row on the
+ * sender's screen is not yet a message sent: the send can still be waiting on
+ * the group being made, and closing the page then drops it.
+ */
+export async function messagesBy(channelId: string, userId: string): Promise<number> {
+    return prisma.chatMessage.count({ where: { channelId, authorId: userId } });
+}
+
+/** How many key packages the devices of `userId` have published: none, and no one can add the account to a group yet. */
+export async function keyPackagesOf(userId: string): Promise<number> {
+    return prisma.mlsKeyPackage.count({ where: { userId } });
+}
+
 /** The dashboard's log, or null where this run does not keep one (outside the workflow). */
 export function serverLog(): string | null {
     const dir = process.env.E2E_ARTIFACTS_DIR;

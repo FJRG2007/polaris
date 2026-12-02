@@ -170,6 +170,11 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
             await session.seen(adaDesk, body, 30_000);
         }
         expect(await adaDesk.getByText(STRINGS.notSent).count(), `"${STRINGS.notSent}" on Ada's computer`).toBe(0);
+        // Closed only once they reached the server: her rows show at once, while the sends
+        // still wait on the group her first one makes, and a closed page never sends them.
+        await expect
+            .poll(() => server.messagesBy(channel, seed.users.ada), { timeout: 30_000, message: "Ada's messages stored on the server" })
+            .toBeGreaterThanOrEqual(history.length);
         await adaDesk.close();
         await allowKeys();
 
@@ -251,9 +256,16 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
         const tag = session.tag("lc");
         const eli = await device("eli", "eli");
         await session.openChat(eli, channel);
+        // Fay's account is in the group by a computer she already had: Eli's first message
+        // adds it. A device joins on opening only for an account already there; one that is
+        // not is added by whoever sends next (`MlsDevice.joinOnOpen`).
+        const fayFirst = await device("fay-first", "fay");
+        await session.openChat(fayFirst, channel);
+        await expect.poll(() => server.keyPackagesOf(seed.users.fay), { timeout: 30_000, message: "key packages of Fay's computer" }).toBeGreaterThan(0);
         const first = `${tag} first`;
         await session.send(eli, first);
         await session.seen(eli, first, 30_000);
+        await session.seen(fayFirst, first, LATE_BUDGET_MS);
 
         const fayDesk = await device("fay-desk", "fay");
         const fayPhone = await device("fay-phone", "fay", { phone: true });
