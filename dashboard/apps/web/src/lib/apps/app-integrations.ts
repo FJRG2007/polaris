@@ -3,7 +3,8 @@
  * word on a notice's "Open ..." button, what the id in one of its screens'
  * addresses is (Polar's screen context), which of its links become a chip when
  * pasted, the words that narrow search to its records, and the launcher
- * commands it answers through a parser core already has ("timer 10m").
+ * commands it answers through a parser core already has ("timer 10m"), and
+ * the kinds of notification it sends with the section they are listed under.
  *
  * An app declares them in its package.json under `polaris.integrations`; the
  * bundler copies that block into the bundle's manifest, so an app built into the
@@ -17,6 +18,7 @@
  */
 
 import { z } from "zod";
+import * as core from "@polaris/core";
 
 const localized = (max: number) =>
     z.object({ "en-US": z.string().trim().min(1).max(max) }).catchall(z.string().trim().min(1).max(max));
@@ -40,6 +42,26 @@ export type LauncherParser = (typeof LAUNCHER_PARSERS)[number];
 
 /** One of the app's pages, with at most one fixed query value: `/calendar/time?tab=alarms`. */
 const PAGE = z.string().max(200).regex(/^\/[a-z0-9][a-z0-9/-]*(\?[a-z][a-zA-Z0-9]*=[a-z0-9-]+)?$/);
+
+/** A notification group's id, and the first part of a kind's (`calendar.reminder`). */
+const NOTIFICATION_GROUP = z.string().regex(/^[a-z][a-z0-9-]{1,47}$/);
+
+/** One kind of notification it sends, as Account > Notifications lists it. */
+const notificationKindSchema = z.object({
+    /** `<namespace>.<kind>`: its id, or the top segment of one of its routes (`places.sighting`).
+     *  Stored in every account's rules and mutes, so it never changes. */
+    id: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-zA-Z0-9.-]{0,63}$/),
+    /** The group it is listed and muted under: one of its own, or a core group named
+     *  like one of its routes. Its first `notificationGroups` entry when absent. */
+    group: NOTIFICATION_GROUP.optional(),
+    label: localized(160),
+    description: localized(300),
+    level: z.enum(["info", "success", "warning", "danger"]),
+    /** The page it opens, one of its own. */
+    target: ROUTE,
+    defaults: z.object({ inapp: z.boolean(), email: z.boolean() }).optional(),
+    unreadWhenViewing: z.boolean().optional()
+});
 
 /** `polaris.integrations` in an app's package.json, as its bundle manifest carries it. */
 export const appIntegrationsSchema = z.object({
@@ -89,7 +111,14 @@ export const appIntegrationsSchema = z.object({
             })
         )
         .max(4)
-        .default([])
+        .default([]),
+    /** The sections of its own it lists its notifications under, after the group each names. */
+    notificationGroups: z
+        .array(z.object({ id: NOTIFICATION_GROUP, label: localized(40), after: NOTIFICATION_GROUP.optional() }))
+        .max(4)
+        .default([]),
+    /** The kinds of notification it sends. */
+    notificationKinds: z.array(notificationKindSchema).max(32).default([])
 });
 
 export type AppIntegrations = z.infer<typeof appIntegrationsSchema>;
@@ -105,6 +134,12 @@ export interface AppIntegrationsView {
     readonly searchesRecords: boolean;
     readonly recordWords: readonly string[];
     readonly launcherParsers: readonly AppIntegrations["launcherParsers"][number][];
+    /** The top segments of its own routes: what its notification kinds' ids and groups may start with.
+     *  These three are absent from a view that carries no notifications. */
+    readonly namespaces?: readonly string[];
+    /** Its notification groups and kinds, in every language it wrote (core picks the reader's). */
+    readonly notificationGroups?: readonly AppIntegrations["notificationGroups"][number][];
+    readonly notificationKinds?: readonly (AppIntegrations["notificationKinds"][number] & { readonly group: string })[];
 }
 
 /** A localized text in the reader's language, else its language's nearest, else English. */
@@ -143,6 +178,11 @@ export function integrationsView(
     if (!parsed.success) return null;
     const own = (route: string) => under(route, prefixes) || route === `/x/${app}` || route.startsWith(`/x/${app}/`);
     const block = parsed.data;
+    // `/x/<id>` and the API are every app's; the shared `/apps` area is core's.
+    const namespaces = [...new Set([...prefixes].map((prefix) => prefix.split("/")[1] ?? ""))].filter(
+        (segment) => segment && !["x", "api", "apps"].includes(segment)
+    );
+    const fallbackGroup = block.notificationGroups[0]?.id;
     return {
         app,
         opens: block.opens.filter((entry) => own(entry.route)).map((entry) => ({ route: entry.route, label: textIn(entry.label, locale) })),
@@ -154,7 +194,13 @@ export function integrationsView(
         recordWords: searchesRecords ? block.recordWords : [],
         launcherParsers: block.launcherParsers.filter(
             (entry) => own(entry.post) && Object.values(entry.opens).every((page) => own(page.split("?")[0]!))
-        )
+        ),
+        namespaces,
+        notificationGroups: block.notificationGroups,
+        notificationKinds: block.notificationKinds.flatMap((kind) => {
+            const group = kind.group ?? fallbackGroup;
+            return group && own(kind.target) ? [{ ...kind, group }] : [];
+        })
     };
 }
 
@@ -171,6 +217,55 @@ export function registerAppIntegrations(views: readonly AppIntegrationsView[]): 
     if (key === state.key) return;
     state.key = key;
     state.views = views;
+    registerNotificationKinds(views);
+}
+
+const INTEGRATIONS_SOURCE = "integrations";
+
+/**
+ * The apps' notification kinds into core's catalog, under the groups and names
+ * they gave them, as a registration of their own: the published catalog's
+ * (`runtime-apps`) retains only its own, so neither wipes the other.
+ */
+function registerNotificationKinds(views: readonly AppIntegrationsView[]): void {
+    core.retainAppNotificationKinds(views.map((view) => view.app), INTEGRATIONS_SOURCE);
+    for (const view of views) {
+        const namespaces = new Set(view.namespaces ?? []);
+        core.registerAppNotificationKinds(
+            view.app,
+            view.app,
+            (view.notificationKinds ?? []).map((kind) => ({
+                id: kind.id,
+                group: kind.group,
+                label: kind.label["en-US"],
+                description: kind.description["en-US"],
+                words: Object.fromEntries(
+                    Object.entries(kind.label).flatMap(([locale, label]) => {
+                        const description = kind.description[locale];
+                        return description ? [[locale, { label, description }]] : [];
+                    })
+                ),
+                level: kind.level,
+                target: kind.target,
+                ...(kind.defaults ? { defaults: kind.defaults } : {}),
+                ...(kind.unreadWhenViewing ? { unreadWhenViewing: true } : {})
+            })),
+            {
+                source: INTEGRATIONS_SOURCE,
+                own: {
+                    namespaces: [...namespaces],
+                    // Its routes were already held to the ones its bundle serves (`integrationsView`).
+                    ownsTarget: (target) => namespaces.has(target.split("/")[1] ?? "") || target.startsWith(`/x/${view.app}/`),
+                    groups: (view.notificationGroups ?? []).map((group) => ({
+                        id: group.id,
+                        label: group.label["en-US"],
+                        words: group.label,
+                        ...(group.after ? { after: group.after } : {})
+                    }))
+                }
+            }
+        );
+    }
 }
 
 /** Every app's integrations registered now. */

@@ -45,6 +45,171 @@
                     "kind": "wall panel",
                     "id": "id"
                 }
+            ],
+            "notificationKinds": [
+                {
+                    "id": "places.sighting",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A camera saw something",
+                        "es-ES": "Una cámara ha visto algo"
+                    },
+                    "description": {
+                        "en-US": "Somebody, a vehicle, an animal or a parcel came into view of a camera.",
+                        "es-ES": "Una persona, un vehículo, un animal o un paquete ha entrado en el campo de una cámara."
+                    },
+                    "level": "info",
+                    "target": "/places/events",
+                    "defaults": {
+                        "inapp": false,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.alert",
+                    "group": "places",
+                    "label": {
+                        "en-US": "An alert you wrote went off",
+                        "es-ES": "Ha saltado una alerta tuya"
+                    },
+                    "description": {
+                        "en-US": "Something one of your alerts asked about happened.",
+                        "es-ES": "Ha pasado algo de lo que preguntaba una de tus alertas."
+                    },
+                    "level": "warning",
+                    "target": "/places/events",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.tamper",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A camera was interfered with",
+                        "es-ES": "Han manipulado una cámara"
+                    },
+                    "description": {
+                        "en-US": "A camera reported being covered, moved or unplugged.",
+                        "es-ES": "Una cámara ha informado de que la han tapado, movido o desconectado."
+                    },
+                    "level": "warning",
+                    "target": "/places/events",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.offline",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A camera stopped answering",
+                        "es-ES": "Una cámara ha dejado de responder"
+                    },
+                    "description": {
+                        "en-US": "A camera went quiet, or came back after being quiet.",
+                        "es-ES": "Una cámara se ha quedado en silencio, o ha vuelto después de estarlo."
+                    },
+                    "level": "warning",
+                    "target": "/places/events",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.connection",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A device connection needs attention",
+                        "es-ES": "Una conexión de dispositivos necesita atención"
+                    },
+                    "description": {
+                        "en-US": "A connection's key was refused, or its plan with the maker ran out.",
+                        "es-ES": "Se rechazó la clave de una conexión, o caducó su plan con el fabricante."
+                    },
+                    "level": "warning",
+                    "target": "/places/devices/accounts",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.litter-bin",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A litter box bin is full",
+                        "es-ES": "El cubo de un arenero está lleno"
+                    },
+                    "description": {
+                        "en-US": "A litter box filled its waste bin and needs emptying.",
+                        "es-ES": "Un arenero ha llenado su cubo de residuos y hay que vaciarlo."
+                    },
+                    "level": "warning",
+                    "target": "/places/devices",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.litter-low",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A litter box is low on litter",
+                        "es-ES": "A un arenero le queda poca arena"
+                    },
+                    "description": {
+                        "en-US": "A litter box is running out of litter.",
+                        "es-ES": "Un arenero se está quedando sin arena."
+                    },
+                    "level": "info",
+                    "target": "/places/devices",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.litter-fault",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A litter box stopped on a fault",
+                        "es-ES": "Un arenero se ha parado por un fallo"
+                    },
+                    "description": {
+                        "en-US": "A litter box reported an error and may have stopped working.",
+                        "es-ES": "Un arenero ha informado de un error y puede que haya dejado de funcionar."
+                    },
+                    "level": "warning",
+                    "target": "/places/devices",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.automation",
+                    "group": "places",
+                    "label": {
+                        "en-US": "An automation told you something",
+                        "es-ES": "Aviso de una automatización"
+                    },
+                    "description": {
+                        "en-US": "A step in one of your automations asked to let you know.",
+                        "es-ES": "Un paso de una de tus automatizaciones pidió avisarte."
+                    },
+                    "level": "info",
+                    "target": "/places/devices/automations/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    },
+                    "unreadWhenViewing": true
+                }
             ]
         },
         "catalog": {
