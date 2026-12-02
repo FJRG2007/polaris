@@ -4,7 +4,7 @@
  * What is pinned here is the boundary: a key without the scope is refused
  * before anything is opened, a Drive file is authorized as the key's own
  * account before a byte is read, a chat file is read only by its owner, the
- * size cap holds before the reader is asked, the text comes back labelled as
+ * size cap holds before the reader is asked, the text comes back labeled as
  * content rather than instructions, and a receipt's held-back values are
  * named as needing the person's confirmation.
  */

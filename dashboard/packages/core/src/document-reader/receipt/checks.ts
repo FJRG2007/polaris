@@ -20,7 +20,7 @@ import type { ReceiptFields, ReceiptRead, ReceiptReview, ReceiptTax } from "./sc
 
 // The total against its lines. Ported from the owner's own receipt reader, including why it is loose:
 // a shop ticket's lines add up exactly, an invoice's very often do not, and
-// legitimately (a free add-on, a skipped discount line, a bundle itemised).
+// legitimately (a free add-on, a skipped discount line, a bundle itemized).
 // A cent-level check called three of six real, correctly read invoices bad.
 // What it is for is a read that fell apart, which is an order of magnitude
 // out, so the comparison is relative and the exact match is the fast path.

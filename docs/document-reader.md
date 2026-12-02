@@ -89,12 +89,12 @@ A document is a file somebody else wrote, fed to a model.
 - Size (10 MB) and type (sniffed from the bytes: PNG, JPEG, WebP, GIF, PDF) are
   checked before anything is decoded or sent. A picture declaring more than 60
   megapixels is refused before its pixels are allocated.
-- Document text sent to a model is delimited, labelled as data in the system
+- Document text sent to a model is delimited, labeled as data in the system
   prompt, and the task is restated after it. A copy of the delimiters inside
   the document is defused, so it cannot close the block early.
 - The reader has no tools; its output is validated against a schema field by
   field; every value is a suggestion a person confirms.
-- The MCP tools return text fenced and labelled as the document's content, not
+- The MCP tools return text fenced and labeled as the document's content, not
   instructions.
 - Bytes are held in memory for the read and never stored (pinned by
   `apps/web/test/translate/server/no-image-storage.test.ts`).

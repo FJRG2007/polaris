@@ -23,7 +23,7 @@ export const RECEIPT_CURRENCIES = [
 ] as const;
 export type ReceiptCurrency = (typeof RECEIPT_CURRENCIES)[number];
 
-/** What a quantity counts, so a price can later be compared per kilo, litre or unit. */
+/** What a quantity counts, so a price can later be compared per kilo, liter or unit. */
 export const RECEIPT_UNITS = ["unit", "kg", "g", "l", "ml", "pack"] as const;
 
 export const receiptLineSchema = z.object({
