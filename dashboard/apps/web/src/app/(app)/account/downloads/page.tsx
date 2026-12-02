@@ -16,50 +16,36 @@
  * from a row rather than filling the card. What can be installed right now comes
  * first; what is coming says so, with no button that implies a file.
  *
- * Everything that waits on GitHub waits behind its own boundary: the cards, the
- * headings and the instructions are drawn before the release lookup has answered,
- * because a page about downloading things must not be blank while it finds out
- * what the versions are.
+ * Nothing waits on GitHub or the stores. Every card is drawn whole in the first
+ * paint - its rows, labels, "Planned" rows and buttons - and each lookup is handed
+ * to its list unawaited (`components/app-download.tsx`): the version this browser
+ * saw last shows at once, the buttons stay disabled until their files are known,
+ * and the fresh answer replaces only what changed. A page about downloading things
+ * must not be a skeleton while it finds out what the versions are.
  */
 
-import { Suspense } from "react";
 import { loadEnv } from "@polaris/config";
 import { listApiKeys } from "@polaris/auth";
 import { TvOffer } from "./tv-offer";
 import { ThisDeviceApp } from "@/components/this-app/this-device-app";
-import { Skeleton } from "@polaris/ui";
 import { DownloadsPage as DownloadsView } from "@polaris/ui/account-downloads/downloads-page";
 import { requireUser } from "@/lib/session";
 import { publicAppUrl } from "@/lib/domain-service";
 import { InstallAppOffer, NativeAppOffer } from "@/components/installed-app";
 import {
     AndroidFiles,
+    CompanionRelease,
     DesktopFiles,
     ExtensionFiles,
+    StreamDeckRelease,
     TerminalFiles
 } from "@/components/app-download";
 import { FIREFOX_PACKAGE_ROUTE } from "@/lib/extension-package";
 import { signedFirefoxFile } from "@polaris/ui/account-downloads/extension-install";
-import {
-    companionDownload,
-    streamDeckDownload,
-    tvDownload,
-    extensionDownload,
-    tvInstallable
-} from "@/lib/app-releases";
-import { DeckFile, StreamDeckSection, type ConnectedDeck } from "./streamdeck-section";
+import { tvDownload, extensionDownload, tvInstallable } from "@/lib/app-releases";
+import { StreamDeckSection, type ConnectedDeck } from "./streamdeck-section";
 
 export const dynamic = "force-dynamic";
-
-/** The Stream Deck plugin's installer, once GitHub has answered. */
-async function StreamDeckRelease({ repo }: { repo: string }) {
-    return <DeckFile download={await streamDeckDownload(repo)} suffix=".streamDeckPlugin" />;
-}
-
-/** The Companion module's package, once GitHub has answered. */
-async function CompanionRelease({ repo }: { repo: string }) {
-    return <DeckFile download={await companionDownload(repo)} suffix=".tgz" />;
-}
 
 /** The decks connected to this account: its live keys of kind "streamdeck". */
 async function connectedDecks(userId: string): Promise<ConnectedDeck[]> {
@@ -77,17 +63,6 @@ async function connectedDecks(userId: string): Promise<ConnectedDeck[]> {
             createdAt: key.createdAt,
             lastUsedAt: key.lastUsedAt
         }));
-}
-
-/** The shape of a list of files, while the release is being looked up. */
-function FilesSkeleton() {
-    return (
-        <div className="flex flex-col gap-2">
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
-        </div>
-    );
 }
 
 export default async function DownloadsPage() {
@@ -112,9 +87,7 @@ export default async function DownloadsPage() {
                     // anything to install when GitHub answers.
                     released={tvDownload(repo).then(tvInstallable)}
                     download={
-                        <Suspense fallback={<FilesSkeleton />}>
-                            <DesktopFiles repo={repo} />
-                        </Suspense>
+                        <DesktopFiles repo={repo} />
                     }
                 />
             }
@@ -126,9 +99,7 @@ export default async function DownloadsPage() {
                 )
                 .catch(() => null)}
             extensionFiles={
-                <Suspense fallback={<FilesSkeleton />}>
-                    <ExtensionFiles repo={repo} />
-                </Suspense>
+                <ExtensionFiles repo={repo} />
             }
             deck={
                 <StreamDeckSection
@@ -136,32 +107,22 @@ export default async function DownloadsPage() {
                     repo={repo}
                     address={serverUrl?.replace(/\/+$/, "") ?? null}
                     pluginFile={
-                        <Suspense fallback={<Skeleton className="h-9 w-48" />}>
-                            <StreamDeckRelease repo={repo} />
-                        </Suspense>
+                        <StreamDeckRelease repo={repo} />
                     }
                     moduleFile={
-                        <Suspense fallback={<Skeleton className="h-9 w-48" />}>
-                            <CompanionRelease repo={repo} />
-                        </Suspense>
+                        <CompanionRelease repo={repo} />
                     }
                 />
             }
             mobileFiles={
-                <Suspense fallback={<FilesSkeleton />}>
-                    <AndroidFiles repo={repo} />
-                </Suspense>
+                <AndroidFiles repo={repo} />
             }
             terminalFiles={
-                <Suspense fallback={<FilesSkeleton />}>
-                    <TerminalFiles repo={repo} />
-                </Suspense>
+                <TerminalFiles repo={repo} />
             }
             desktopFiles={
                 <NativeAppOffer>
-                    <Suspense fallback={<FilesSkeleton />}>
-                        <DesktopFiles repo={repo} />
-                    </Suspense>
+                    <DesktopFiles repo={repo} />
                 </NativeAppOffer>
             }
         />

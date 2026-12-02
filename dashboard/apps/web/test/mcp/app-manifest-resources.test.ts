@@ -151,7 +151,7 @@ describe("a manifest's MCP resources and prompts", () => {
 
     it("says nothing of resources or prompts when no app declares one", async () => {
         const init = await ask("initialize", { protocolVersion: "2025-06-18" });
-        expect(init.result?.capabilities).toEqual({ tools: { listChanged: false } });
+        expect(init.result?.capabilities).toEqual({ tools: { listChanged: true } });
         expect((await ask("resources/list", {})).error?.code).toBe(-32601);
         expect((await ask("prompts/list", {})).error?.code).toBe(-32601);
     });

@@ -59,6 +59,8 @@ mod polaris_account;
 #[cfg(feature = "local_fs")]
 mod polaris_cli;
 #[cfg(feature = "local_fs")]
+mod polaris_hosts;
+#[cfg(feature = "local_fs")]
 mod polaris_sign_in;
 mod prefix;
 #[cfg(target_os = "macos")]
