@@ -186,6 +186,8 @@ describe("requestPower", () => {
         expect(await requestPower("s", "start", "failed")).toEqual({ error: "failed" });
         answer(new Response("oops", { status: 500 }));
         expect(await requestPower("s", "start", "failed")).toEqual({ error: "failed" });
+        answer(new Response("<html>sign in</html>", { status: 200 }));
+        expect(await requestPower("s", "start", "failed")).toEqual({ error: "failed" });
         answer(new Error("offline"));
         expect(await requestPower("s", "start", "failed")).toEqual({ error: "failed" });
     });

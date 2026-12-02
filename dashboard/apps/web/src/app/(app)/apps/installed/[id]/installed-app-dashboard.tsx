@@ -109,7 +109,6 @@ export function InstalledAppDashboard({
     const router = useRouter();
     const toast = useToast();
     const [confirmingUninstall, setConfirmingUninstall] = useState(false);
-    const [error, setError] = useState<string | null>(null);
     // What the app's own panel has found out, when it has one that polls. The
     // header knows only what Polaris intends, which is not the same thing and
     // read as a contradiction when the container had gone down underneath it.
@@ -165,7 +164,6 @@ export function InstalledAppDashboard({
           : null;
 
     function redeploy(): void {
-        setError(null);
         setRedeploying(true);
         void redeployInstalledAppAction(app.id)
             .catch(() => ({ error: t("errors.redeploy") }))
@@ -294,8 +292,6 @@ export function InstalledAppDashboard({
             />
 
             {canManage && <RedeployNote installId={app.id} applicationId={applicationId} />}
-
-            {error && <p className="text-sm text-danger">{error}</p>}
 
             {adaptedPanel}
 

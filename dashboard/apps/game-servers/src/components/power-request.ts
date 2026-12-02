@@ -22,10 +22,15 @@ export async function requestPower(
             body: JSON.stringify({ server, action }),
             cache: "no-store"
         });
-        if (response.ok) return {};
+        const data = (await response.json().catch(() => null)) as {
+            ok?: unknown;
+            error?: unknown;
+        } | null;
+        // Only the route's own yes is a yes: a sign-in page answered after a
+        // redirect is a 200 too, and the screen must not settle on it.
+        if (response.ok) return data?.ok === true ? {} : { error: failure };
         // A 403 is the origin check, whose body is a code rather than a sentence.
         if (response.status === 403) return { error: failure };
-        const data = (await response.json().catch(() => null)) as { error?: unknown } | null;
         return { error: typeof data?.error === "string" && data.error ? data.error : failure };
     } catch {
         return { error: failure };
