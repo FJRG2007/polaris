@@ -13,16 +13,18 @@
 //! installer - a newer one without it is kept, with the reason, for the
 //! settings page to show.
 //!
-//! It only reports. Downloading and installing an update is left to the person,
-//! because doing it properly means platform-specific install flows and a way to
-//! verify what was downloaded, and neither exists here yet.
+//! The release found here is downloaded by each platform's updater from
+//! [`release_assets_directory_url`](super::release_assets_directory_url), and
+//! checked against the SHA-256 digest GitHub publishes for the installer.
 
 use std::cmp::Ordering;
 use std::time::Duration;
 
 use ::channel_versions::VersionInfo;
 use anyhow::{Context, Result};
+use parking_lot::Mutex;
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 /// Where releases are published. Also what the user is sent to.
 pub const RELEASES_URL: &str = "https://github.com/FJRG2007/polaris/releases";
@@ -45,6 +47,19 @@ const RELEASE_BY_TAG_API: &str = "https://api.github.com/repos/FJRG2007/polaris/
 /// rate limit, and a check normally stops at the first or second.
 const RELEASES_TRIED: usize = 5;
 
+/// The tag a release was published under, for the version a build of it
+/// reports. The two differ by [`TAG_PREFIX`]: the build never sees it, and every
+/// GitHub address of the release has it - a download built from the version
+/// alone answered 404 for every release ever published, which is why no
+/// install could update itself.
+pub fn release_tag(version: &str) -> String {
+    if version.starts_with(TAG_PREFIX) {
+        version.to_owned()
+    } else {
+        format!("{TAG_PREFIX}{version}")
+    }
+}
+
 /// The page for one release, which is where someone told to get a specific
 /// version needs to land. The index lists every release Polaris Terminal has ever had, and
 /// leaving them to pick the right one out of it is the kind of last step that
@@ -55,13 +70,7 @@ pub fn release_url(tag: &str) -> String {
     if tag.is_empty() || tag.contains(['/', '?', '#', ' ']) {
         return RELEASES_URL.to_owned();
     }
-    // A version is reported without the prefix (it is what the build calls
-    // itself), and the tag it came from has it.
-    if tag.starts_with(TAG_PREFIX) {
-        format!("{RELEASES_URL}/tag/{tag}")
-    } else {
-        format!("{RELEASES_URL}/tag/{TAG_PREFIX}{tag}")
-    }
+    format!("{RELEASES_URL}/tag/{}", release_tag(tag))
 }
 
 /// Kept short: this runs on a poll, and a hung request must not accumulate.
@@ -271,6 +280,41 @@ struct LatestRelease {
 #[derive(Debug, Deserialize)]
 struct ReleaseAsset {
     name: String,
+    /// `sha256:<hex>`, computed by GitHub when the file was uploaded. Absent on
+    /// assets uploaded before GitHub started recording it.
+    #[serde(default)]
+    digest: Option<String>,
+}
+
+/// The lowercase hex SHA-256 out of GitHub's `sha256:<hex>` digest, or `None`
+/// for any other algorithm or a malformed value.
+fn sha256_from_digest(digest: &str) -> Option<String> {
+    let hex = digest.strip_prefix("sha256:")?;
+    (hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit()))
+        .then(|| hex.to_ascii_lowercase())
+}
+
+/// Whether `bytes` are the installer GitHub recorded, by its SHA-256. With no
+/// digest to compare against there is nothing to refuse, so it passes.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+pub fn installer_matches(bytes: &[u8], expected_sha256: Option<&str>) -> bool {
+    expected_sha256.is_none_or(|expected| hex::encode(Sha256::digest(bytes)) == expected)
+}
+
+/// The installer digest of the release the last check offered, by the version
+/// it reports. The update travels to the downloader as a `VersionInfo`, which
+/// has no field for it.
+static INSTALLER_SHA256: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+/// The SHA-256 GitHub recorded for this platform's installer in the release
+/// reporting `version`, if the last check found one.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+pub fn expected_installer_sha256(version: &str) -> Option<String> {
+    INSTALLER_SHA256
+        .lock()
+        .as_ref()
+        .filter(|(offered, _)| offered == version)
+        .map(|(_, sha256)| sha256.clone())
 }
 
 /// One GET against the GitHub API, parsed as `T`.
@@ -323,6 +367,9 @@ pub struct ReleaseCheck {
     /// settings page can say why it is staying on an older version instead of
     /// claiming it is up to date.
     pub held_back: Option<Skipped>,
+    /// The SHA-256 of this platform's installer in the release offered, as
+    /// GitHub recorded it, for the download to be checked against.
+    pub installer_sha256: Option<String>,
 }
 
 /// None of the newest releases can be installed here. Typed so that what the
@@ -381,6 +428,12 @@ where
                     return Ok(ReleaseCheck {
                         version: version_from_tag(&release.tag_name),
                         held_back: skipped.into_iter().next(),
+                        installer_sha256: release
+                            .assets
+                            .iter()
+                            .find(|published| published.name == asset)
+                            .and_then(|published| published.digest.as_deref())
+                            .and_then(sha256_from_digest),
                     });
                 }
                 Some(kind) => kind,
@@ -476,7 +529,12 @@ pub async fn fetch_latest_release_version(client: &http_client::Client) -> Resul
             break;
         }
     }
-    Ok(choose_release(lookups, asset)?)
+    let check = choose_release(lookups, asset)?;
+    *INSTALLER_SHA256.lock() = check
+        .installer_sha256
+        .clone()
+        .map(|sha256| (check.version.version.clone(), sha256));
+    Ok(check)
 }
 
 #[cfg(test)]

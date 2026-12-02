@@ -215,15 +215,16 @@ jobs:
       - name: Generate Next's route types
         working-directory: dashboard/apps/web
         run: npx next typegen
-      # The web app's tsc holds about as much as the build does and sits right at
-      # Node's ~4 GB default heap, so it gets the same room the build step has.
+      # The web app's tsc has outgrown 8 GB: it ran out of heap on main and on
+      # pull requests (2026-12-02), holding back a publish. 12 GB of the
+      # runner's 16 GB leaves the rest for the other processes in this step.
       # It also covers the app bundles under apps/game-servers, apps/places and
       # apps/hospitality
       # (apps/web/tsconfig.typecheck.json), which nothing else type-checks.
       # Every workspace but the standalone apps, which the `apps` job checks.
       - name: Typecheck
         env:
-          NODE_OPTIONS: --max-old-space-size=8192
+          NODE_OPTIONS: --max-old-space-size=12288
         run: |
           workspaces=$(npm query .workspace | node ../.github/scripts/ci-workspaces.mjs typecheck except $STANDALONE_APPS)
           [ -n "$workspaces" ] || { echo "::error::No workspace with a typecheck was found."; exit 1; }
