@@ -19,9 +19,6 @@ export const MYINSTANTS_ORIGIN = "https://www.myinstants.com";
 /** The hosts a link may name. Both serve the same site; the bare one redirects. */
 const HOSTS = new Set(["www.myinstants.com", "myinstants.com"]);
 
-/** What the search panel credits, as the API's terms ask. */
-export const MYINSTANTS_CREDIT = "Powered by Myinstants";
-
 /** The shortest search worth asking, and the longest kept. */
 export const MYINSTANTS_QUERY_MIN = 2;
 export const MYINSTANTS_QUERY_MAX = 64;

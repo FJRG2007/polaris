@@ -283,14 +283,6 @@ export function MyInstantsPanel({
                     )}
                 </div>
             )}
-            <a
-                href="https://www.myinstants.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="self-end text-xs text-muted-foreground underline-offset-2 hover:underline"
-            >
-                {mi.MYINSTANTS_CREDIT}
-            </a>
         </div>
     );
 }
