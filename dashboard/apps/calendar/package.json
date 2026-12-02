@@ -80,6 +80,227 @@
                     }
                 }
             ]
+        },
+        "shareSubjects": [
+            {
+                "subject": "calendar.calendar",
+                "capabilities": [
+                    "view",
+                    "edit"
+                ],
+                "principals": [
+                    "role"
+                ],
+                "table": "Calendar",
+                "label": {
+                    "en-US": "a calendar",
+                    "es-ES": "un calendario"
+                }
+            },
+            {
+                "subject": "calendar.booking",
+                "capabilities": [
+                    "view",
+                    "edit"
+                ],
+                "table": "CalendarBookingPage",
+                "label": {
+                    "en-US": "a page for bookings",
+                    "es-ES": "una página de reservas"
+                }
+            }
+        ],
+        "linkPreview": {
+            "label": {
+                "en-US": "Calendar",
+                "es-ES": "Calendario"
+            },
+            "description": {
+                "en-US": "Pick a time with this link.",
+                "es-ES": "Elige una hora con este enlace."
+            }
+        },
+        "catalog": {
+            "name": {
+                "en-US": "Calendar",
+                "es-ES": "Calendario"
+            },
+            "summary": {
+                "en-US": "Your calendars and the ones you link, with invitations and booking pages.",
+                "es-ES": "Tus calendarios y los que enlaces, con invitaciones y páginas de reserva."
+            },
+            "description": {
+                "en-US": "Keep calendars in Polaris and see Google, Outlook, iCloud and any CalDAV calendar beside them, synced both ways. Day, week, month, year and agenda views, repeating events, reminders, invitations people answer from their inbox, finding a time that suits everybody, sharing with people and teams, public links, and booking pages for anybody outside Polaris.",
+                "es-ES": "Ten calendarios en Polaris y ve a su lado los de Google, Outlook, iCloud y cualquier CalDAV, sincronizados en ambos sentidos. Vistas de día, semana, mes, año y agenda, eventos que se repiten, recordatorios, invitaciones que se responden desde el correo, encontrar una hora que convenga a todos, compartir con personas y equipos, enlaces públicos y páginas de reserva para quien no está en Polaris."
+            },
+            "permissions": [
+                "calendar.use"
+            ],
+            "category": "Productivity",
+            "icon": "CalendarDays",
+            "opensAt": "/calendar",
+            "settingsAt": "/calendar/admin",
+            "store": {
+                "released": "2026-10-01",
+                "rank": 2,
+                "featured": true,
+                "screenshots": [
+                    "calendar",
+                    "calendar-time"
+                ],
+                "replaces": [
+                    {
+                        "name": "Google Calendar",
+                        "logo": "google-calendar"
+                    },
+                    {
+                        "name": "Proton Calendar",
+                        "logo": "proton-calendar"
+                    },
+                    {
+                        "name": "Calendly",
+                        "logo": "calendly"
+                    }
+                ]
+            },
+            "nav": {
+                "category": "work",
+                "permission": "calendar.use",
+                "after": "mail",
+                "notificationGroups": [
+                    "calendar"
+                ],
+                "description": {
+                    "en-US": "Your calendars and the ones you link, in one place",
+                    "es-ES": "Tus calendarios y los que enlaces, en un solo sitio"
+                }
+            },
+            "sections": [
+                {
+                    "label": {
+                        "en-US": "Time",
+                        "es-ES": "Hora"
+                    },
+                    "path": "/calendar/time",
+                    "icon": "Clock",
+                    "keywords": [
+                        {
+                            "en-US": "clock"
+                        },
+                        {
+                            "en-US": "alarm"
+                        },
+                        {
+                            "en-US": "timer"
+                        },
+                        {
+                            "en-US": "stopwatch"
+                        },
+                        {
+                            "en-US": "hora"
+                        },
+                        {
+                            "en-US": "reloj"
+                        }
+                    ],
+                    "hidden": true
+                },
+                {
+                    "label": {
+                        "en-US": "Alarms",
+                        "es-ES": "Alarmas"
+                    },
+                    "path": "/calendar/time?tab=alarms",
+                    "icon": "AlarmClock",
+                    "keywords": [
+                        {
+                            "en-US": "alarm"
+                        },
+                        {
+                            "en-US": "wake up"
+                        },
+                        {
+                            "en-US": "alarma"
+                        },
+                        {
+                            "en-US": "despertador"
+                        }
+                    ],
+                    "hidden": true
+                },
+                {
+                    "label": {
+                        "en-US": "Timers & focus",
+                        "es-ES": "Temporizadores"
+                    },
+                    "path": "/calendar/time?tab=timers",
+                    "icon": "Timer",
+                    "keywords": [
+                        {
+                            "en-US": "timer"
+                        },
+                        {
+                            "en-US": "countdown"
+                        },
+                        {
+                            "en-US": "pomodoro"
+                        },
+                        {
+                            "en-US": "focus"
+                        },
+                        {
+                            "en-US": "temporizador"
+                        }
+                    ],
+                    "hidden": true
+                },
+                {
+                    "label": {
+                        "en-US": "Stopwatch",
+                        "es-ES": "Cronómetro"
+                    },
+                    "path": "/calendar/time?tab=stopwatch",
+                    "icon": "Watch",
+                    "keywords": [
+                        {
+                            "en-US": "laps"
+                        },
+                        {
+                            "en-US": "chronometer"
+                        },
+                        {
+                            "en-US": "cronometro"
+                        },
+                        {
+                            "en-US": "vueltas"
+                        }
+                    ],
+                    "hidden": true
+                },
+                {
+                    "label": {
+                        "en-US": "World clock",
+                        "es-ES": "Reloj mundial"
+                    },
+                    "path": "/calendar/time?tab=world",
+                    "icon": "Earth",
+                    "keywords": [
+                        {
+                            "en-US": "time zones"
+                        },
+                        {
+                            "en-US": "meeting planner"
+                        },
+                        {
+                            "en-US": "reloj mundial"
+                        },
+                        {
+                            "en-US": "zonas horarias"
+                        }
+                    ],
+                    "hidden": true
+                }
+            ]
         }
     },
     "dependencies": {

@@ -419,9 +419,7 @@
             "noMatch": "Ningún permiso coincide.",
             "clear": "Borrar",
             "groups": {
-                "storage": "Almacenamiento",
-                "sharing": "Compartir",
-                "snippets": "Fragmentos",
+                "drive": "Drive",
                 "vault": "Vault",
                 "notes": "Notas",
                 "office": "Office",

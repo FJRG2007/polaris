@@ -252,6 +252,10 @@ before the bundle loads. "Manifest" means a catalog field, parsed by
 | Rail entry | `nav` (`category`, `permission`) | manifest |
 | Nav sections, search and launcher pages | `sections` (label, `/x/<id>/...` path, own `permission`, keywords) -> `APP_SECTIONS` in `runtime-apps.ts` | manifest: the rail, global search and the launcher list them; a page or permission outside the app is left out; an app built into the image keeps its own |
 | Settings page | `settingsAt` | manifest |
+| Catalog entry, icon, home | `name`/`summary`/`description` (every locale), `icon` (a name from `APP_ICONS`), `opensAt`, `capabilities`, `consent` | manifest; an app under `dashboard/apps/` is copied into the image by `node scripts/app-catalog.mjs --bundled` (`bundled-apps.generated.json`, BUG-0228) |
+| Switcher entry for an app the image carries | `nav` plus `id`, `label`, `description`, `after` (the entry it follows), `notificationGroups`, `favorites`; `sections` may use its own route root, with `icon`, `group`, `requiresApp` | manifest, image copy |
+| Rail switch (a venue picker) | `railSwitcher` (`source`, `param`, labels) | manifest, image copy only |
+| Store page | `store` (`released`, `rank`, `featured`, `screenshots`, `replaces`); `uninstallWarning` | manifest; a published app's `released` only |
 | Overview cards | bundle `overviewWidgets` (`permission`: own id), declared in `provides.overviewCards` | bundle, gated; a delivered app's undeclared kinds are dropped (`core/src/app-provides.ts`) |
 | Notification kinds | `notificationKinds` | manifest |
 | Automation trigger events | `events` (+ `permission`) | manifest, offered in the picker |

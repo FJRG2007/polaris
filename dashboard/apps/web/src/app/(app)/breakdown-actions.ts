@@ -10,7 +10,7 @@ import { requirePermission, sessionCan, userHasManage } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { watchText } from "@/lib/watch/words";
-import { appName } from "@/lib/apps/app-words";
+import { appName, appSummary } from "@/lib/apps/app-words";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import type { BreakdownRow } from "@/lib/watch/breakdown-shape";
 import { nothingToShow, type Breakdown } from "@/lib/watch/breakdown-shape";
@@ -87,10 +87,10 @@ function containerWords(
     row: BreakdownRow
 ): { label: string; detail: string | null } | null {
     if (row.app) {
-        const summary = `apps.${row.app.install}.summary`;
+        const detail = appSummary(catalog, row.app.install, "");
         return {
             label: appName(catalog, row.app.owner, row.label),
-            detail: catalog.has(summary) ? catalog(summary) : row.detail
+            detail: detail || row.detail
         };
     }
     if (row.session) {

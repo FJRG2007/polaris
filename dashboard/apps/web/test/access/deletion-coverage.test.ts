@@ -7,7 +7,7 @@
  * after it, or a reason it is never deleted.
  */
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GRANT_SUBJECTS, type GrantSubject } from "@polaris/core";
 
@@ -51,11 +51,6 @@ const DELETERS: Record<GrantSubject, readonly Deleter[] | string> = {
     "place.panel": [{ file: "places/src/lib/panels.ts", call: `dropGrantsFor("place.panel"` }],
     "watch.connectivity": "one fixed record of the deployment, never deleted",
     "watch.alarm": [drop("web/src/lib/watch-service.ts", "watch.alarm")],
-    "status.page": [{ file: "status-pages/src/lib/manage.ts", call: `dropGrantsFor("status.page"` }],
-    "calendar.calendar": [{ file: "calendar/src/lib/trash.ts", call: `dropGrantsFor("calendar.calendar"` }],
-    "calendar.booking": [{ file: "calendar/src/lib/booking.ts", call: `dropGrantsFor("calendar.booking"` }],
-    "crm.record": [{ file: "crm/src/lib/records.ts", call: `dropGrantsFor("crm.record"` }],
-    "crm.dashboard": [{ file: "crm/src/lib/dashboards.ts", call: `dropGrantsFor("crm.dashboard"` }],
     "automation.automation": [drop("web/src/lib/automations/service.ts", "automation.automation")],
     "analytics.site": [forget("web/src/lib/deploy-service.ts", "analytics.site")],
     "telemetry.project": [drop("web/src/app/(app)/telemetry/actions.ts", "telemetry.project")],
@@ -70,6 +65,33 @@ const DELETERS: Record<GrantSubject, readonly Deleter[] | string> = {
         drop("web/src/lib/mailbox/org-mailboxes.ts", "mail.mailbox")
     ]
 };
+
+/**
+ * The subjects an installed app declares in its manifest (`polaris.shareSubjects`,
+ * BUG-0230): each is dropped by the app's own code where it deletes the thing.
+ */
+const APP_DELETERS: Readonly<Record<string, readonly Deleter[]>> = {
+    "status.page": [{ file: "status-pages/src/lib/manage.ts", call: `dropGrantsFor("status.page"` }],
+    "calendar.calendar": [{ file: "calendar/src/lib/trash.ts", call: `dropGrantsFor("calendar.calendar"` }],
+    "calendar.booking": [{ file: "calendar/src/lib/booking.ts", call: `dropGrantsFor("calendar.booking"` }],
+    "crm.record": [{ file: "crm/src/lib/records.ts", call: `dropGrantsFor("crm.record"` }],
+    "crm.dashboard": [{ file: "crm/src/lib/dashboards.ts", call: `dropGrantsFor("crm.dashboard"` }]
+};
+
+/** Every subject an app under `apps/` declares in its manifest. */
+function declaredAppSubjects(): string[] {
+    const apps = new URL("../../../", import.meta.url);
+    return readdirSync(apps).flatMap((name) => {
+        try {
+            const pkg = JSON.parse(readFileSync(new URL(`${name}/package.json`, apps), "utf8")) as {
+                polaris?: { shareSubjects?: { subject: string }[] };
+            };
+            return (pkg.polaris?.shareSubjects ?? []).map((entry) => entry.subject);
+        } catch {
+            return [];
+        }
+    });
+}
 
 /** Deletes that take more with them by cascade than they can name. */
 const SWEEPS = [
@@ -94,6 +116,15 @@ describe("every shareable kind is cleaned up when it is deleted", () => {
             for (const { file, call } of deleters) expect(source(file)).toContain(call);
         });
     }
+
+    it("has a row for every subject an app declares", () => {
+        expect(Object.keys(APP_DELETERS).sort()).toEqual(declaredAppSubjects().sort());
+    });
+
+    for (const [kind, deleters] of Object.entries(APP_DELETERS))
+        it(`${kind} drops its grants where its app deletes it`, () => {
+            for (const { file, call } of deleters) expect(source(file)).toContain(call);
+        });
 
     for (const { file, calls } of SWEEPS)
         it(`${file} sweeps what its cascade leaves`, () => {

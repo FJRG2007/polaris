@@ -9,6 +9,7 @@ import type { Permission } from "@polaris/core";
 import { APP_SECTIONS, POLARIS_APPS, type AppEntry } from "@/lib/apps";
 import { appReplaces, type ReplacedProduct } from "@/lib/apps/replaces";
 import { appProvenance } from "@/lib/apps/provenance";
+import { BUNDLED_APPS, bundledApp } from "@/lib/apps/bundled-apps";
 import { hasScreenshots } from "@/lib/apps/app-screenshots";
 import { searchItems, type SearchField } from "@polaris/core/search-text";
 import { findTemplateApp, templateApps } from "@/lib/apps/template-apps";
@@ -28,6 +29,11 @@ export const STORE_SORTS: readonly StoreSort[] = ["featured", "name", "recent"];
 /** A category, or every one of them. */
 export type StoreCategory = AppCategory | "all";
 
+/** The day `app` entered the catalog, from its manifest or the table below. */
+export function addedOn(app: AppManifest): string | undefined {
+    return app.store?.released ?? ADDED_ON[app.id];
+}
+
 /** Who an app comes from: Polaris itself, or somebody else's software. */
 export type StoreShelf = "polaris" | "community";
 
@@ -36,23 +42,21 @@ export type StoreShelf = "polaris" | "community";
  * `lib/apps/catalog.ts` (the first commit that declares its id). It is what
  * "Recently added" sorts by; an app missing here sorts after every dated one.
  */
-export const ADDED_ON: Readonly<Record<string, string>> = {
+const CORE_ADDED_ON: Readonly<Record<string, string>> = {
     openclaw: "2026-07-23",
     hermes: "2026-07-23",
-    "game-servers": "2026-08-12",
-    home: "2026-08-17",
     tools: "2026-09-09",
     "mail-server": "2026-09-11",
-    calendar: "2026-10-01",
-    crm: "2026-10-09",
-    "status-pages": "2026-10-15",
-    hospitality: "2026-11-28",
     "dns-blocker": "2026-10-18",
-    arcade: "2026-10-24",
     vpn: "2026-10-29",
-    translate: "2026-11-03",
     analytics: "2026-11-09",
     telemetry: "2026-11-09"
+};
+
+/** The same for every app: an app under `dashboard/apps/` says it in its manifest (`store.released`). */
+export const ADDED_ON: Readonly<Record<string, string>> = {
+    ...CORE_ADDED_ON,
+    ...Object.fromEntries(BUNDLED_APPS.flatMap((app) => (app.store?.released ? [[app.id, app.store.released]] : [])))
 };
 
 /**
@@ -98,7 +102,7 @@ export function filterStoreApps(apps: readonly AppManifest[], filter: StoreFilte
         sorted.sort((left, right) => collator.compare(left.name, right.name));
     } else if (filter.sort === "recent") {
         sorted.sort((left, right) => {
-            const byDate = (ADDED_ON[right.id] ?? "").localeCompare(ADDED_ON[left.id] ?? "");
+            const byDate = (addedOn(right) ?? "").localeCompare(addedOn(left) ?? "");
             return byDate !== 0 ? byDate : (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0);
         });
     }
@@ -221,32 +225,33 @@ export function storeScope(app: AppManifest): StoreScope {
  * judgment of it. Anything not named here keeps the catalog's order after
  * these, and `SUNSET` goes last.
  */
-export const STORE_RANK: readonly string[] = [
-    "home",
-    "vpn",
-    "calendar",
-    "game-servers",
-    "crm",
-    "mail-server",
-    "dns-blocker",
-    "status-pages",
-    "hospitality",
-    "analytics",
-    "telemetry",
-    "cloud-servers",
-    "security-scans",
-    "translate",
-    "tools",
-    "camera-hub",
-    "arcade"
-];
+const CORE_RANK: Readonly<Record<string, number>> = {
+    vpn: 1,
+    "mail-server": 5,
+    "dns-blocker": 6,
+    analytics: 9,
+    telemetry: 10,
+    tools: 14,
+    "camera-hub": 15
+};
+
+/** Every ranked app, first to last: an app under `dashboard/apps/` gives its place in its manifest (`store.rank`). */
+export const STORE_RANK: readonly string[] = Object.entries({
+    ...CORE_RANK,
+    ...Object.fromEntries(BUNDLED_APPS.flatMap((app) => (app.store?.rank !== undefined ? [[app.id, app.store.rank]] : [])))
+})
+    .sort((left, right) => left[1] - right[1])
+    .map(([id]) => id);
 
 /** Still installable for the deployments that rely on them, but being retired:
  *  never featured, and last in the store. */
 export const SUNSET: ReadonlySet<string> = new Set<string>();
 
 /** The apps the featured row may show, in this order (those with a capture). */
-export const FEATURED: readonly string[] = ["home", "vpn", "calendar", "game-servers", "crm", "mail-server"];
+const CORE_FEATURED: ReadonlySet<string> = new Set(["vpn", "mail-server"]);
+
+/** The featured row's candidates, in store order: an app under `dashboard/apps/` asks in its manifest (`store.featured`). */
+export const FEATURED: readonly string[] = STORE_RANK.filter((id) => CORE_FEATURED.has(id) || bundledApp(id)?.store?.featured);
 
 function storeRank(app: AppManifest): number {
     if (SUNSET.has(app.id)) return Number.MAX_SAFE_INTEGER;

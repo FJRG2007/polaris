@@ -14,6 +14,75 @@
                     "kind": null
                 }
             ]
+        },
+        "shareSubjects": [
+            {
+                "subject": "status.page",
+                "capabilities": [
+                    "edit"
+                ],
+                "table": "StatusPage",
+                "label": {
+                    "en-US": "a public status page",
+                    "es-ES": "una página de estado"
+                }
+            }
+        ],
+        "linkPreview": {
+            "label": {
+                "en-US": "Status page",
+                "es-ES": "Estado en vivo"
+            },
+            "description": {
+                "en-US": "Current service status.",
+                "es-ES": "Estado actual del servicio."
+            }
+        },
+        "catalog": {
+            "name": {
+                "en-US": "Status pages",
+                "es-ES": "Estado público"
+            },
+            "summary": {
+                "en-US": "Public pages that show whether your services are up.",
+                "es-ES": "Páginas públicas que muestran si tus servicios funcionan."
+            },
+            "description": {
+                "en-US": "Publish a page that shows whether your services are up, with 90 days of uptime from HTTP, TCP, DNS and latency checks Polaris runs itself. Post incidents as they unfold and schedule maintenance ahead. Point checks at your own deployed apps or any address. Uninstalling stops the checks and keeps every page.",
+                "es-ES": "Publica una página que muestra si tus servicios funcionan, con 90 días de disponibilidad a partir de pruebas HTTP, TCP, DNS y de latencia que hace el propio Polaris. Publica incidencias según avanzan y programa mantenimientos con antelación. Apunta las pruebas a tus apps desplegadas o a cualquier dirección. Al desinstalarla se detienen las pruebas y se conservan todas las páginas."
+            },
+            "permissions": [
+                "status.manage"
+            ],
+            "category": "Productivity",
+            "icon": "Activity",
+            "opensAt": "/status-pages",
+            "store": {
+                "released": "2026-10-15",
+                "rank": 7,
+                "screenshots": [
+                    "status-pages"
+                ],
+                "replaces": [
+                    {
+                        "name": "Statuspage",
+                        "logo": "statuspage"
+                    },
+                    {
+                        "name": "Instatus",
+                        "logo": "instatus"
+                    }
+                ]
+            },
+            "nav": {
+                "category": "work",
+                "permission": "status.manage",
+                "after": "hospitality",
+                "description": {
+                    "en-US": "Public pages that show whether your services are up",
+                    "es-ES": "Páginas públicas que muestran si tus servicios funcionan"
+                }
+            }
         }
     },
     "dependencies": {
