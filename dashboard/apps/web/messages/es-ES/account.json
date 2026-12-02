@@ -515,6 +515,15 @@
                     "summary": "Quién es esta clave",
                     "description": "No necesita permisos. Sirve para comprobar que una clave funciona."
                 },
+                "getMeAvatar": {
+                    "summary": "La foto de la cuenta de esta clave",
+                    "description": "No necesita permisos. Responde con la imagen; `Accept: image/png` la da en PNG. Respeta `If-None-Match`.",
+                    "responses": {
+                        "200": "La foto, como imagen",
+                        "204": "Sin foto; dibuja las iniciales",
+                        "304": "Sin cambios"
+                    }
+                },
                 "deleteCliSession": {
                     "summary": "Cerrar sesión CLI",
                     "description": "Solo una clave emitida por `plr login` puede cerrarse a sí misma; cualquier otra recibe un 409.",
@@ -1938,7 +1947,8 @@
             "app": "Instaladores",
             "signIn": "Entrar",
             "signInHint": "En Polaris Terminal, abre Settings > Account, escribe esta dirección y pulsa Sign in. Lo apruebas aquí, o en la app de escritorio si está abierta.",
-            "unsigned": "Windows y macOS avisan la primera vez que la abres, porque aún no tiene firma de código."
+            "unsigned": "Windows y macOS avisan la primera vez que la abres, porque aún no tiene firma de código.",
+            "updateOnce": "¿Polaris Terminal dice que hay versión nueva pero nunca la instala? Descárgala aquí una vez. Las versiones anteriores no se actualizan solas; esta sí."
         },
         "cards": {
             "install": "Instalar",

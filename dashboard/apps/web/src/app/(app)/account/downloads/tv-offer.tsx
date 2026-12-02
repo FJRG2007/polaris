@@ -40,6 +40,7 @@ import { TvChecker } from "@polaris/ui/tv-checker";
 import { debuggingById, debuggingFor, type TvPlatform } from "@polaris/core/tv-compat";
 import { DownloadCard } from "@polaris/ui/download-card";
 import { TvPreview } from "@polaris/ui/account-downloads/download-previews";
+import { useLiveAnswer, type LiveAnswerOptions } from "@polaris/ui/account-downloads/live-answer";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import {
     desktopBridge,
@@ -607,6 +608,11 @@ function OpenInApp({ download, onClose }: { download: ReactNode; onClose: () => 
     );
 }
 
+/** Whether a TV release is out, as kept between visits. */
+const RELEASED: LiveAnswerOptions<boolean> = {
+    valid: (value): value is boolean => typeof value === "boolean"
+};
+
 export function TvOffer({
     download,
     released
@@ -617,8 +623,9 @@ export function TvOffer({
 }) {
     const t = useTranslations("account");
     const compat = useTranslations("tvCompat");
-    // Null while GitHub has not answered: the desktop app checks again anyway.
-    const [available, setAvailable] = useState<boolean | null>(null);
+    // What this browser saw last while GitHub has not answered, null with
+    // nothing seen: the desktop app checks again anyway.
+    const { value: available } = useLiveAnswer("tv-released", released, RELEASED);
     const [reach, setReach] = useState<Reach>("browser");
     const [tv, setTv] = useState<DesktopTv | null>(null);
     const [open, setOpen] = useState(false);
@@ -637,17 +644,6 @@ export function TvOffer({
             setOpen(true);
         }
     }, []);
-
-    useEffect(() => {
-        let live = true;
-        released.then(
-            (out) => live && setAvailable(out),
-            () => live && setAvailable(null)
-        );
-        return () => {
-            live = false;
-        };
-    }, [released]);
 
     // Closing stops a search; an install under way runs to its end in the app.
     const close = () => {

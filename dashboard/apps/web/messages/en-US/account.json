@@ -515,6 +515,15 @@
                     "summary": "Who this key acts as",
                     "description": "Needs no scope. Use it to check that a key works."
                 },
+                "getMeAvatar": {
+                    "summary": "The photo of the account this key acts as",
+                    "description": "Needs no scope. Answers the image bytes; `Accept: image/png` gets a PNG. Honors `If-None-Match`.",
+                    "responses": {
+                        "200": "The photo, as an image",
+                        "204": "No photo; draw the initials instead",
+                        "304": "Not modified"
+                    }
+                },
                 "deleteCliSession": {
                     "summary": "End a CLI sign-in",
                     "description": "Only a key issued by `plr login` can end itself; any other key is answered 409.",
@@ -1938,7 +1947,8 @@
             "app": "Installers",
             "signIn": "Sign in",
             "signInHint": "In Polaris Terminal, open Settings > Account, enter this address and press Sign in. You approve it here, or in the desktop app if it is open.",
-            "unsigned": "Windows and macOS warn the first time you open it, because it is not code-signed yet."
+            "unsigned": "Windows and macOS warn the first time you open it, because it is not code-signed yet.",
+            "updateOnce": "Polaris Terminal says a new version is out but never installs it? Download it here once. Earlier versions cannot install updates; this one updates itself."
         },
         "cards": {
             "install": "Install",
