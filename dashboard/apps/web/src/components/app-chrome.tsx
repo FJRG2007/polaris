@@ -29,6 +29,11 @@ import { appBaseUrl } from "@/lib/domain-service";
 import { getCapabilities } from "@polaris/config";
 import { heldSectionPermissions, installedSectionApps, reachableAppNav } from "@/lib/app-access";
 import { AppSidebar } from "@/components/app-sidebar";
+import { RailNavProvider, type RailNavSeed } from "@/components/rail-nav-seed";
+import { installedAppIdForPath, orgSlugForPath } from "@/lib/apps";
+import { installedNavFor } from "@/lib/apps/installed-nav";
+import { orgNavFor } from "@/lib/orgs/org-nav";
+import { headers } from "next/headers";
 import { AppUrlProvider } from "@/components/app-url";
 import { CallHolder } from "@/components/call-holder";
 import { accessFor, type SessionUser } from "@/lib/session";
@@ -165,6 +170,11 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
         : NO_ADMIN_WAITING;
     // The reader's language, which is not necessarily the account being shown:
     // an administrator viewing as somebody reads the frame in their own.
+    // The rail inside an installed app or an organization, for the path this load
+    // is for, so it is in the first paint with the screen rather than asked for
+    // once the screen is up. Beside everything else, never failing the frame:
+    // without it the rail draws the app's own list, as it always could.
+    const railSeed: Promise<RailNavSeed> = railSeedFor(user).catch(() => ({}));
     const [locale, t, tk] = await Promise.all([
         getLocale(),
         getTranslations("nav"),
@@ -202,7 +212,8 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
         seasonal,
         calendar,
         seasonPreview,
-        polarAccess
+        polarAccess,
+        rail
     ] = await Promise.all([
         // The open shelf's, as the bell shows them - see `lib/shelf`.
         openShelfFor(user.id).then((shelf) => listNotifications(user.id, shelf)),
@@ -241,7 +252,8 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
         // An admin trying a season on, on this session only (see the Settings list).
         user.isAdmin ? seasonPreviewFor(user.sessionId).catch(() => null) : null,
         // The same check every Polar route makes, so the header follows it.
-        polarAccessFor(user.id)
+        polarAccessFor(user.id),
+        railSeed
     ]);
     const build = buildStamp();
     // What the apps this person reaches draw beside the bell - Calendar's
@@ -260,6 +272,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                 component is a crash on the first paint rather than a failed
                 request. */}
             <SnapshotBuild build={build} />
+            <RailNavProvider seed={rail}>
             <AppUrlProvider baseUrl={baseUrl}>
                 {/* Which shelf is open, as a value every screen that fetches its
                     own data can depend on. Without it the switch changed what
@@ -657,6 +670,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                     </DisplayFormatProvider>
                 </ShelfScopeProvider>
             </AppUrlProvider>
+            </RailNavProvider>
         </CapabilityProvider>
     );
 
@@ -667,4 +681,21 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
             <PolarProvider allowed={polarAccess.use}>{frame}</PolarProvider>
         </Messages>
     );
+}
+
+/** The rail's answer for the path this request renders, when it is inside an
+ *  installed app or an organization. The path is the one the middleware stamped
+ *  (`x-polaris-path`), never one the browser sent. */
+async function railSeedFor(user: SessionUser): Promise<RailNavSeed> {
+    const path = (await headers()).get("x-polaris-path") ?? "";
+    const installedId = installedAppIdForPath(path);
+    const orgSlug = orgSlugForPath(path);
+    const [installed, org] = await Promise.all([
+        installedId ? installedNavFor(user, installedId) : null,
+        orgSlug ? orgNavFor(user, orgSlug) : null
+    ]);
+    return {
+        installed: installedId && installed ? { id: installedId, nav: installed } : null,
+        org: orgSlug && org ? { slug: orgSlug, nav: org } : null
+    };
 }

@@ -237,3 +237,4 @@ Security findings are not kept here; they live in
 | BUG-0245 | "New venue" was first and had no +, unlike every other picker's "New ..." entry | Hospitality; UI | Fixed | dashboard/packages/ui/src/components/new-option.tsx, dashboard/packages/ui/src/components/async-select.tsx, dashboard/apps/hospitality/src/screens/venue-picker.tsx | 2026-12-02 |
 | BUG-0246 | The Updates page did not say when Polaris was last updated | Management | Fixed | dashboard/apps/web/src/lib/update-running.ts, dashboard/apps/web/src/app/(app)/admin/updates/updates-view.tsx | 2026-12-02 |
 | BUG-0251 | The desktop launcher missed many Steam games and Epic games such as Fortnite | Desktop | Fixed, watching | clients/desktop/src/main/launcher-stores.ts | 2026-11-30 |
+| BUG-0252 | A game server's rail appeared after its page, and its screens were listed twice | Game servers | Fixed, watching | dashboard/apps/web/src/components/rail-nav-seed.tsx | 2026-11-30 |
