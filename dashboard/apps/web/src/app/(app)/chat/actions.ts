@@ -42,7 +42,7 @@ import { DISCLOSURE_PATTERN } from "@/lib/chat/e2ee/sealed-report";
 import { REPORT_CONTEXT } from "@/lib/chat/report-context";
 import { channelGroupCandidates, grantChannelGroups } from "@/lib/chat/channel-groups";
 import { confirmAge } from "@/lib/chat/age-gate";
-import { MAX_REREAD } from "@/lib/chat/reread-limit";
+import { rereadSchema } from "@/lib/chat/reread-limit";
 import { allChatRules } from "@/lib/chat/rules";
 import { directThreadsAllowed } from "@/lib/chat/dm-threads";
 import { requirePermission } from "@/lib/session";
@@ -214,11 +214,6 @@ export async function readAroundAction(
     return result.error ? { error: result.error } : { page: result.value };
 }
 
-const rereadSchema = z.object({
-    channelId: z.string().min(1).max(64),
-    messageIds: z.array(z.string().min(1).max(64)).max(MAX_REREAD),
-    proof: proofSchema
-});
 
 /** Messages already on screen, read again because the live channel said they
  *  changed in place. An id missing from the answer is a message that is gone. */

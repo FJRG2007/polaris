@@ -5,7 +5,7 @@
  * with its words, and a preset picked hands back its value.
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
@@ -15,6 +15,11 @@ vi.mock("@/app/(app)/automations/actions", () => ({}));
 
 import { MessagesWrapper } from "../setup/i18n";
 import { Palette } from "@/app/(app)/automations/[id]/canvas-editor";
+import { deliverApps, deliverManifests } from "../helpers/app-manifests";
+
+// The nodes Places runs, and its name, come from its manifest, as the dashboard reads them.
+beforeAll(() => deliverManifests(["places"]));
+afterAll(() => deliverApps([]));
 
 afterEach(cleanup);
 

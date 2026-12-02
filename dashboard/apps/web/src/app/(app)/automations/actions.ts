@@ -136,10 +136,25 @@ export async function getAutomationAction(
     }
 }
 
-/** The ready-made automations that fit here: those whose apps are installed and usable. */
+/**
+ * The ready-made automations that fit here: Polaris's own whose parts this
+ * account may use, and each installed app's whose event it may start one on.
+ */
 async function availableTemplates(): Promise<core.AutomationTemplate[]> {
     const user = await requirePermission("automations.use");
-    return core.availableTemplates(await appEvents.eventApps(user).catch(() => []));
+    const [apps, events] = await Promise.all([
+        appEvents.eventApps(user).catch(() => []),
+        appEvents.appEventViews(user).catch(() => [])
+    ]);
+    return core.availableTemplates(apps, events.map((event) => event.name));
+}
+
+/** An app template as the gallery shows it, in the reader's language. */
+export interface AppTemplateCard {
+    readonly key: string;
+    readonly app: string;
+    readonly name: string;
+    readonly description: string;
 }
 
 /**
@@ -151,6 +166,8 @@ export async function creatableShelvesAction(): Promise<
         orgs: { id: string; name: string }[];
         openOrgId: string | null;
         templates: core.AutomationTemplate[];
+        /** The templates installed apps bring, worded here; their keys are in `templates` too. */
+        appTemplates: AppTemplateCard[];
     }>
 > {
     try {
@@ -160,7 +177,12 @@ export async function creatableShelvesAction(): Promise<
             scopeOrgIdFor(who.id),
             availableTemplates()
         ]);
-        return { ok: true, orgs, openOrgId, templates };
+        const locale = await getLocale();
+        const appTemplates = templates.flatMap((key) => {
+            const view = core.appTemplateView(key, locale);
+            return view ? [{ key, app: view.app, name: view.name, description: view.description }] : [];
+        });
+        return { ok: true, orgs, openOrgId, templates, appTemplates };
     } catch (caught) {
         return failure(caught);
     }
@@ -184,18 +206,11 @@ export async function createAutomationAction(
         const template = parsed.data.template;
         // A template whose app is not here would start an automation nothing ever runs.
         if (template && !(await availableTemplates()).includes(template)) return invalid();
-        const t = template ? await getTranslations("automations") : null;
-        const params = template ? core.AUTOMATION_TEMPLATE_SPECS[template].params : {};
         const newId = await service.createAutomation(
             await actor(),
             parsed.data,
             zone.success ? zone.data : "UTC",
-            t && template
-                ? {
-                      title: t(`templates.${template}.noticeTitle`, params),
-                      body: t(`templates.${template}.noticeBody`, params)
-                  }
-                : undefined
+            template ? await templateWords(template) : undefined
         );
         refresh();
         return { ok: true, id: newId };
@@ -1158,4 +1173,17 @@ export async function issueAlertAddressAction(
     } catch (caught) {
         return failure(caught);
     }
+}
+
+/** A template's notice words in the reader's language, placeholders filled with the trigger's data. */
+async function templateWords(template: core.AutomationTemplate): Promise<core.TemplateWords> {
+    const params = core.templateParams(template);
+    const own = core.appTemplateView(template, await getLocale());
+    if (own) {
+        const fill = (text: string) => text.replace(/\{([a-zA-Z][a-zA-Z0-9]*)\}/g, (whole, name: string) => params[name] ?? whole);
+        return { title: fill(own.noticeTitle), body: fill(own.noticeBody) };
+    }
+    const t = await getTranslations("automations");
+    const key = template as core.BuiltInTemplate;
+    return { title: t(`templates.${key}.noticeTitle`, params), body: t(`templates.${key}.noticeBody`, params) };
 }

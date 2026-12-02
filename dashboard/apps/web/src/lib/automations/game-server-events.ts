@@ -1,72 +1,51 @@
 /**
- * What happens to a game server, told to the automations listening for it.
+ * Host API compatibility: `host.automations.announceGameServer` and
+ * `announceGameServerEvent`, which Game servers bundles built against host API
+ * 1.0 call. The events themselves are the app's: its manifest declares them
+ * (`game-server.*`, under the namespace it claims) and `emitInstallEvent` sends
+ * them, so nothing here decides who receives one or what it carries.
  *
- * Said where it happens - the power switch and the automation step that does
- * the same, the minute sweep that stops a crash loop, the roster pass that sees
- * somebody arrive - and only to automations whose runner may see that install,
- * by the check its screen makes.
+ * Core never calls this: the install power switch tells the app through
+ * `AppExtension.afterPowerSwitched`, and the app announces from there.
  */
 
-import type * as core from "@polaris/core";
 import { isUuid } from "@/lib/uuid";
-import type { SessionUser } from "@/lib/session";
-import { isGameServerApp } from "@/lib/apps/catalog";
-import { installRef } from "@/lib/apps/install-access";
-import { resourceAccess } from "@/lib/resource-access";
 import { getInstalledApp } from "@/lib/apps/install-service";
-import { emitAppEvent } from "./app-events";
+import { emitInstallEvent } from "./app-events";
+import * as core from "@polaris/core";
 
-type GameServerEvent =
-    | "game-server.started"
-    | "game-server.stopped"
-    | "game-server.crashed"
-    | "game-server.player-joined";
+/** The name the 1.0 contract fixed for each power state. */
+const POWER_EVENTS = { started: "game-server.started", stopped: "game-server.stopped" } as const;
 
-/** What each event carries beyond the server itself. */
-type Extra<Name extends GameServerEvent> = Omit<
-    core.AppEventPayload<Name>,
-    "installId" | "name" | "game"
->;
-
-export async function announceGameServerEvent<Name extends GameServerEvent>(
+export async function announceGameServerEvent(
     ownerId: string,
     installId: string,
-    name: Name,
-    extra: Extra<Name>,
+    name: string,
+    extra: Record<string, unknown>,
     /** What makes it once-only, beside the server. */
     key: string
 ): Promise<boolean> {
     if (!isUuid(installId)) return false;
+    const app = core.appEventOwner(name);
+    if (!app) return false;
     const install = await getInstalledApp(ownerId, installId).catch(() => null);
-    if (!install || !isGameServerApp(install.catalogId)) return false;
-    return emitAppEvent(
+    if (!install) return false;
+    return emitInstallEvent({
+        app,
         name,
-        {
-            ...extra,
-            installId,
-            name: install.name.slice(0, 200),
-            game: install.catalogId.slice(0, 64)
-        } as core.AppEventPayload<Name>,
-        {
-            key: `${installId}:${key}`,
-            mayReceive: async (runner) => {
-                const user: SessionUser = { ...runner, email: "", name: "", sessionId: "" };
-                return (await resourceAccess(user, installRef(installId), "deploy.read")) !== null;
-            }
-        }
-    );
+        installId,
+        payload: { ...extra, installId, name: install.name.slice(0, 200), game: install.catalogId.slice(0, 64) },
+        key,
+        permission: "deploy.read"
+    });
 }
 
-export async function announceGameServer(
-    ownerId: string,
-    installId: string,
-    running: boolean
-): Promise<void> {
+export async function announceGameServer(ownerId: string, installId: string, running: boolean): Promise<void> {
     // One event per switch: a minute bucket keeps a retried request from doubling it.
     await announceGameServerEvent(
         ownerId,
         installId,
-        running ? "game-server.started" : "game-server.stopped",
+        running ? POWER_EVENTS.started : POWER_EVENTS.stopped,
         {},
         String(Math.floor(Date.now() / 60_000))
     );
