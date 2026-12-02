@@ -244,3 +244,4 @@ Security findings are not kept here; they live in
 | BUG-0252 | A game server's rail appeared after its page, and its screens were listed twice | Game servers | Fixed, watching | dashboard/apps/web/src/components/rail-nav-seed.tsx | 2026-11-30 |
 | BUG-0253 | Amounts were written the way the interface language writes them, not the region | Display preferences | Fixed, watching | dashboard/packages/core/src/i18n/region.ts, dashboard/packages/core/src/schemas/display.ts, dashboard/apps/web/src/lib/display-prefs-service.ts | 2026-11-30 |
 | BUG-0254 | `plr run` reported success with an empty result, before the agent's answer | CLI | Fixed, watching | dashboard/packages/cli/src/commands/run.ts | 2026-12-02 |
+| BUG-0258 | The web typecheck ran out of heap in CI and held back a publish | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-02 |
