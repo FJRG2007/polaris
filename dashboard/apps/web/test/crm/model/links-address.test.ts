@@ -79,7 +79,7 @@ describe("links", () => {
         const cell = csvValue(sites, value);
         expect(cell).toBe("https://example.com/\nhttps://blog.example.com/");
         expect(stored(sites, cellInput(sites, cell))).toBe(value);
-        expect(plainText(sites, value, {} as never, "en-US")).toBe(
+        expect(plainText(sites, value, {} as never)).toBe(
             "https://example.com/ https://blog.example.com/"
         );
     });
@@ -158,7 +158,7 @@ describe("address", () => {
         const value = stored(office, { street: "Main Street 1", country: "Example Land" });
         const cell = csvValue(office, value);
         expect(stored(office, cellInput(office, cell))).toBe(value);
-        expect(plainText(office, value, {} as never, "en-US")).toBe("Main Street 1, Example Land");
+        expect(plainText(office, value, {} as never)).toBe("Main Street 1, Example Land");
         expect(operatorsFor("address")[0]).toBe("contains");
     });
 });

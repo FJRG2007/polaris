@@ -432,3 +432,129 @@ describe("launch links", () => {
         expect(apps.map((app) => app.path)).toEqual(["epic:Fortnite"]);
     });
 });
+/**
+ * The layouts below are the stores' own, as the readers other launchers ship
+ * parse them: Steam's two `libraryfolders.vdf` layouts (steamlocate's
+ * `library.rs`, GameFinder's `LibraryFoldersManifestParser`), Epic's `.item`
+ * manifest with every field Legendary's `EGLManifest` template writes, and
+ * Epic's `LauncherInstalled.dat` (Playnite's `LauncherInstalled`). Paths and
+ * ids are made up.
+ */
+describe("store files as the stores write them", () => {
+    const steam = join(base, "Steam");
+    const vdfPath = (path: string) => path.replace(/\\/g, "\\\\");
+    const steamPath = (path: string) => commands.set("reg.exe query HKCU\\Software\\Valve\\Steam /v SteamPath", `\r\nHKEY_CURRENT_USER\\Software\\Valve\\Steam\r\n    SteamPath    REG_SZ    ${path}\r\n\r\n`);
+    const acf = (id: string, name: string) => `"AppState"\n{\n\t"appid"\t\t"${id}"\n\t"Universe"\t\t"1"\n\t"name"\t\t"${name}"\n\t"StateFlags"\t\t"4"\n\t"installdir"\t\t"${name}"\n\t"buildid"\t\t"1"\n}\n`;
+    /** Steam's current layout: a block per library with its contents and size. */
+    const current = (paths: string[]) =>
+        `"libraryfolders"\n{\n${paths.map((path, at) => `\t"${at}"\n\t{\n\t\t"path"\t\t"${vdfPath(path)}"\n\t\t"label"\t\t""\n\t\t"contentid"\t\t"7719431581413562061"\n\t\t"totalsize"\t\t"0"\n\t\t"update_clean_bytes_tally"\t\t"0"\n\t\t"time_last_update_verified"\t\t"0"\n\t\t"apps"\n\t\t{\n\t\t\t"228980"\t\t"0"\n\t\t}\n\t}\n`).join("")}}\n`;
+
+    it("reads the library paths of both libraryfolders.vdf layouts, with or without a byte order mark", () => {
+        const d = "D:\\SteamLibrary";
+        const e = "E:\\Games\\Steam";
+        expect(stores.steamLibraryPaths(current([steam, d]))).toEqual([steam, d]);
+        expect(stores.steamLibraryPaths(`\uFEFF${current([d])}`)).toEqual([d]);
+        // Before 2021: a numbered key whose value is the path, beside keys that are not libraries.
+        const old = `"LibraryFolders"\n{\n\t"TimeNextStatsReport"\t\t"1634251740"\n\t"ContentStatsID"\t\t"-4377043226049123160"\n\t"1"\t\t"${vdfPath(d)}"\n\t"2"\t\t"${vdfPath(e)}"\n}\n`;
+        expect(stores.steamLibraryPaths(old)).toEqual([d, e]);
+        // A list the parser refuses - cut off mid-write - still gives up the paths it holds.
+        expect(stores.parseVdf(current([d]).slice(0, -3))).toBeNull();
+        expect(stores.steamLibraryPaths(current([d]).slice(0, -3))).toEqual([d]);
+        // A relative path is never a library.
+        expect(stores.steamLibraryPaths(`"libraryfolders"\n{\n\t"1"\t\t"steamapps"\n}\n`)).toEqual([]);
+    });
+
+    it("finds a library only config\\libraryfolders.vdf lists, the copy Steam keeps current", async () => {
+        const d = "D:\\SteamLibrary";
+        steamPath(steam);
+        dir(join(steam, "steamapps"), []);
+        file(join(steam, "steamapps", "libraryfolders.vdf"), current([steam]));
+        file(join(steam, "config", "libraryfolders.vdf"), current([steam, d]));
+        dir(join(d, "steamapps"), ["appmanifest_1145360.acf"]);
+        file(join(d, "steamapps", "appmanifest_1145360.acf"), acf("1145360", "Hades"));
+        expect((await stores.steamGames(undefined, undefined, "")).map((game) => game.path)).toEqual(["steam:1145360"]);
+    });
+
+    it("finds Steam by the machine's InstallPath when this user's SteamPath is not there", async () => {
+        const elsewhere = "D:\\Steam";
+        commands.set("reg.exe query HKLM\\SOFTWARE\\WOW6432Node\\Valve\\Steam /v InstallPath", `\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Valve\\Steam\r\n    InstallPath    REG_SZ    ${elsewhere}\r\n\r\n`);
+        dir(join(elsewhere, "steamapps"), ["appmanifest_570.acf"]);
+        file(join(elsewhere, "steamapps", "appmanifest_570.acf"), acf("570", "Dota 2"));
+        expect((await stores.steamGames(undefined, undefined, "")).map((game) => game.label)).toEqual(["Dota 2"]);
+    });
+
+    it("finds a library on another drive that no list names, and says where it looked and what it left out", async () => {
+        const tally = stores.storeTally("steam");
+        dir(join("E:\\SteamLibrary", "steamapps"), ["appmanifest_730.acf", "appmanifest_228980.acf", "appmanifest_9.acf"]);
+        file(join("E:\\SteamLibrary", "steamapps", "appmanifest_730.acf"), acf("730", "Counter-Strike 2"));
+        file(join("E:\\SteamLibrary", "steamapps", "appmanifest_228980.acf"), acf("228980", "Steamworks Common Redistributables"));
+        file(join("E:\\SteamLibrary", "steamapps", "appmanifest_9.acf"), `"AppState"\n{\n\t"appid"\t\t"9"\n`);
+        const games = await stores.steamGames(join(base, "Program Files (x86)"), tally, "DE");
+        expect(games.map((game) => game.label)).toEqual(["Counter-Strike 2"]);
+        expect(tally.report(games.length)).toEqual({
+            store: "steam",
+            places: [{ path: join(base, "Program Files (x86)", "Steam"), found: false }, { path: "E:\\SteamLibrary", found: true }],
+            found: 1,
+            skipped: [{ reason: "tool", count: 1 }, { reason: "unreadable", count: 1 }]
+        });
+    });
+
+    const manifests = join(base, "Epic", "EpicGamesLauncher", "Data", "Manifests");
+    /** Every field Legendary's template writes, as Epic leaves them on a game it did not fill in. */
+    const legendary = {
+        AppCategories: ["public", "games", "applications"], AppName: "", AppVersionString: "", BaseURLs: [], BuildLabel: "", CatalogItemId: "",
+        CatalogNamespace: "", ChunkDbs: [], CompatibleApps: [], DisplayName: "", FormatVersion: 0, FullAppName: "", HostInstallationGuid: "",
+        InstallComponents: [], InstallLocation: "", InstallSessionId: "", InstallSize: 0, InstallTags: [], InstallationGuid: "", LaunchCommand: "",
+        LaunchExecutable: "", MainGameAppName: "", MainWindowProcessName: "", MandatoryAppFolderName: "", ManifestLocation: "", OwnershipToken: "",
+        PrereqIds: [], ProcessNames: [], StagingLocation: "", TechnicalType: "", VaultThumbnailUrl: "", VaultTitleText: "", bCanRunOffline: true,
+        bIsApplication: true, bIsExecutable: true, bIsIncompleteInstall: false, bIsManaged: false, bNeedsValidation: false, bRequiresAuth: true
+    };
+
+    it("lists an Epic game whose manifest leaves its name empty, carries a byte order mark or a field of another type", async () => {
+        const fortnite = join(base, "Epic Games", "Fortnite");
+        dir(fortnite);
+        dir(manifests, ["A.item", "B.item"]);
+        file(join(manifests, "A.item"), `\uFEFF${JSON.stringify({ ...legendary, AppName: "Fortnite", CatalogNamespace: "fn", CatalogItemId: "4fe75bbc5a674f4f9b356b5c90567da5", InstallLocation: fortnite })}`);
+        const odd = join(base, "Epic Games", "Odd");
+        dir(odd);
+        file(join(manifests, "B.item"), JSON.stringify({ ...legendary, DisplayName: "Odd", AppName: "Odd", CatalogNamespace: "od", CatalogItemId: "i", InstallLocation: odd, TechnicalType: null, AppCategories: ["games", 7], InstallTags: null, MainGameAppName: null }));
+        expect((await stores.epicGames(base)).map((game) => [game.label, game.path])).toEqual([["Fortnite", "epic:Fortnite"], ["Odd", "epic:Odd"]]);
+    });
+
+    it("reads Epic's manifests where its own EOS key says, with a folder written with forward slashes", async () => {
+        const moved = "D:\\EpicData\\Manifests";
+        commands.set("reg.exe query HKCU\\Software\\Epic Games\\EOS /v ModSdkMetadataDir", `\r\nHKEY_CURRENT_USER\\Software\\Epic Games\\EOS\r\n    ModSdkMetadataDir    REG_SZ    D:/EpicData/Manifests\r\n\r\n`);
+        const fortnite = "D:\\Games\\Fortnite";
+        dir(fortnite);
+        dir(moved, ["A.item"]);
+        file(join(moved, "A.item"), JSON.stringify({ ...legendary, DisplayName: "Fortnite", AppName: "Fortnite", CatalogNamespace: "fn", CatalogItemId: "4fe75bbc5a674f4f9b356b5c90567da5", InstallLocation: "D:/Games/Fortnite/", MainGameAppName: "fortnite" }));
+        const tally = stores.storeTally("epic");
+        const [game, ...rest] = await stores.epicGames(base, tally);
+        expect(rest).toEqual([]);
+        expect(game?.folder).toBe(fortnite);
+        expect(tally.report(1).places).toEqual([{ path: moved, found: true }, { path: manifests, found: false }]);
+    });
+
+    it("takes the folder LauncherInstalled.dat has for a game moved since its manifest was written", async () => {
+        const now = "E:\\Epic Games\\Fortnite";
+        dir(now);
+        dir(manifests, ["A.item", "B.item"]);
+        file(join(manifests, "A.item"), JSON.stringify({ ...legendary, DisplayName: "Fortnite", AppName: "Fortnite", CatalogNamespace: "fn", CatalogItemId: "i", InstallLocation: "C:\\Old\\Fortnite" }));
+        file(join(manifests, "B.item"), JSON.stringify({ ...legendary, DisplayName: "Gone", AppName: "Gone", CatalogNamespace: "g", CatalogItemId: "i", InstallLocation: "C:\\Old\\Gone" }));
+        file(join(base, "Epic", "UnrealEngineLauncher", "LauncherInstalled.dat"), JSON.stringify({ InstallationList: [{ InstallLocation: now, NamespaceId: "fn", ItemId: "i", ArtifactId: "Fortnite", AppVersion: "1", AppName: "Fortnite" }] }));
+        const tally = stores.storeTally("epic");
+        const games = await stores.epicGames(base, tally);
+        expect(games.map((game) => [game.label, game.folder])).toEqual([["Fortnite", now]]);
+        expect(tally.report(games.length).skipped).toEqual([{ reason: "missingFolder", count: 1 }]);
+    });
+
+    it("reports what every game store saw beside the apps it lists", async () => {
+        const fortnite = join(base, "Fortnite");
+        dir(fortnite);
+        dir(manifests, ["A.item"]);
+        file(join(manifests, "A.item"), JSON.stringify({ DisplayName: "Fortnite", AppName: "Fortnite", CatalogNamespace: "fn", CatalogItemId: "i", InstallLocation: fortnite }));
+        const { apps, reports } = await stores.storeAppsReport({ ProgramData: base });
+        expect(apps.map((app) => app.path)).toEqual(["epic:Fortnite"]);
+        expect(reports.map((report) => [report.store, report.found])).toEqual([["steam", 0], ["epic", 1], ["gog", 0], ["ubisoft", 0]]);
+    });
+});

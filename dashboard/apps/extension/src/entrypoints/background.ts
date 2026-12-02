@@ -356,8 +356,9 @@ const SECOND_STEP = storage.defineItem<SecondStep | null>("session:vault.secondS
 /**
  * The username typed on the first page of a sign-in that asks for it alone and
  * the password on the next. Without it, the login offered for saving on the
- * second page has no name. A username, never a password; tied to the tab and
- * the site, and gone after the same few minutes as a capture.
+ * second page has no name. A username, never a password; tied to the tab - not
+ * the site, since the password page is often on the account provider's own
+ * domain - and gone after the same few minutes as a capture.
  */
 const FIRST_STEP = storage.defineItem<{
     tabId: number;
@@ -1651,7 +1652,8 @@ function describeOffer(offer: CaptureOffer, host: string | null): messages.Offer
     return {
         kind: offer.kind,
         name: offer.kind === "update" ? offer.name : host,
-        username: offer.username
+        username: offer.username,
+        passwordLength: [...offer.password].length
     };
 }
 
@@ -1672,24 +1674,11 @@ async function capture(
 ): Promise<messages.Reply> {
     const quiet: messages.Reply = { ok: true, offer: { kind: "none", name: null, username: null } };
     if (isBlockedHost(await BLOCKED.getValue(), page.url)) return quiet;
-    if (!(await vault())) {
-        // Not weighed yet - that needs the vault's items - but not dropped either:
-        // the page is told why it cannot be saved and how to fix it, and the login
-        // waits for the vault to open.
-        if (submitted.password === "") return quiet;
-        await LOCKED_CAPTURE.setValue({
-            tabId: page.tabId,
-            url: page.url,
-            username: submitted.username.trim(),
-            password: submitted.password,
-            newAccount: submitted.newAccount === true,
-            until: Date.now() + CAPTURE_FOR_MS
-        });
-        return { ok: true, offer: await waitingOffer(page.url, submitted.username.trim()) };
-    }
 
     // A username with no password is the first page of a two-page sign-in: kept
-    // for the page that asks for the password, and nothing offered yet.
+    // for the page that asks for the password, and nothing offered yet. Kept
+    // while the vault is locked too - it is a name, not a secret, and the
+    // password page is where the vault gets unlocked.
     if (submitted.password === "") {
         const typed = submitted.username.trim();
         if (typed !== "") {
@@ -1702,22 +1691,42 @@ async function capture(
         }
         return quiet;
     }
+    // The name typed on the step before, in this tab. Not held to the same site:
+    // an identifier-first sign-in often takes the email on the brand's own
+    // address and the password on its account provider's, two different
+    // registrable domains. The bar shows the name before anything is saved, and
+    // it can be corrected there.
     const first = await FIRST_STEP.getValue();
     const earlier =
-        first &&
-        first.tabId === page.tabId &&
-        first.until > Date.now() &&
-        sameSite(first.url, page.url)
-            ? first.username
-            : "";
+        first && first.tabId === page.tabId && first.until > Date.now() ? first.username : "";
+    const username = submitted.username.trim() || earlier;
+
+    if (!(await vault())) {
+        // Not weighed yet - that needs the vault's items - but not dropped either:
+        // the page is told why it cannot be saved and how to fix it, and the login
+        // waits for the vault to open.
+        await LOCKED_CAPTURE.setValue({
+            tabId: page.tabId,
+            url: page.url,
+            username,
+            password: submitted.password,
+            newAccount: submitted.newAccount === true,
+            until: Date.now() + CAPTURE_FOR_MS
+        });
+        return { ok: true, offer: await waitingOffer(page.url, username) };
+    }
 
     // Every vault this account can open, and deliberately not only the shelf that
     // happens to be in front of somebody: the question here is whether this login
     // is already saved anywhere, and a shelf-filtered answer would offer to save a
     // second copy of an item that is sitting in an organization's vault.
+    // What this browser holds may be older than an edit made on Polaris a moment
+    // ago - the login somebody just corrected by hand - and weighing against that
+    // is what offered to save a second copy of it.
+    await freshBeforeListing();
     const offer = offerFor(
         {
-            username: submitted.username.trim() || earlier,
+            username,
             password: submitted.password,
             // Strictly a yes: this arrives from a page.
             newAccount: submitted.newAccount === true
@@ -1812,21 +1821,42 @@ async function heldFor(page: PageContext): Promise<HeldCapture | null> {
  * A save goes into the account's own vault for the same reason every other save
  * here does - see `save` - and an update replaces one password and nothing else.
  */
-async function saveCaptured(page: PageContext): Promise<messages.Reply> {
+async function saveCaptured(
+    page: PageContext,
+    edits: Extract<messages.Request, { kind: "saveCaptured" }>
+): Promise<messages.Reply> {
     const held = await heldFor(page);
     if (!held || held.offer.kind === "none") {
         return { ok: false, error: await say("errors.nothingToSave") };
     }
     const { offer } = held;
+    const corrected = correctedCapture(edits);
+    if (!corrected) return { ok: false, error: await say("errors.notSaved") };
+    const username = (corrected.username ?? offer.username ?? "").trim();
+    const password = corrected.password ?? offer.password;
+    // A new login with no name is one that is never offered by name again, and
+    // is exactly what a capture that missed the username used to save. The bar
+    // asks for it; this refuses to go ahead without it.
+    if (offer.kind === "save" && username === "") {
+        return { ok: false, error: await say("errors.typeUsername") };
+    }
     await CAPTURE.setValue(null);
 
+    // An update names the item only when it had no name, or somebody corrected
+    // the one shown - never a quiet rename of a login that already has one.
+    const renamed =
+        offer.kind === "update" &&
+        (offer.setUsername === true || corrected.username !== undefined) &&
+        username !== ""
+            ? username
+            : undefined;
     const done =
         offer.kind === "update"
-            ? await changePassword(offer.id, offer.password)
+            ? await changePassword(offer.id, password, renamed)
             : await save({
                   name: hostOf(held.url) ?? "Login",
-                  username: offer.username ?? "",
-                  password: offer.password,
+                  username,
+                  password,
                   // The origin, never the address the form was submitted to: a
                   // sign-in URL carries a query string often enough, and a token
                   // in one would be saved into the vault and shown on every screen
@@ -1838,6 +1868,35 @@ async function saveCaptured(page: PageContext): Promise<messages.Reply> {
     // those functions answer with the whole vault status - which server, which
     // account, which addresses are signed in here - and none of that is a page's.
     return done.ok ? { ok: true } : done;
+}
+
+/** The longest username or password the bar may hand back. */
+const CORRECTION_MOST = 1024;
+
+/** A character no box on a page can hold, which a correction never carries. */
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f]/;
+
+/**
+ * What somebody corrected on the bar, read as untrusted: it arrives from a page.
+ * Null for something that is not a correction at all - a value that is not text,
+ * is longer than any login, or carries a control character no box can hold.
+ */
+function correctedCapture(
+    edits: Extract<messages.Request, { kind: "saveCaptured" }>
+): { username?: string; password?: string } | null {
+    const read = (value: unknown): string | undefined | null => {
+        if (value === undefined) return undefined;
+        if (typeof value !== "string" || value.length > CORRECTION_MOST) return null;
+        return CONTROL.test(value) ? null : value;
+    };
+    const username = read(edits.username);
+    const password = read(edits.password);
+    if (username === null || password === null) return null;
+    return {
+        ...(username === undefined ? {} : { username: username.trim() }),
+        ...(password === undefined || password === "" ? {} : { password })
+    };
 }
 
 /** The scheme and host of a page, as an address an item can be saved for. */
@@ -3068,7 +3127,12 @@ async function save(item: {
  * the password being written, and the old one is never decrypted at all: it moves
  * into the history as the ciphertext it already was.
  */
-async function changePassword(id: string, password: string): Promise<messages.Reply> {
+async function changePassword(
+    id: string,
+    password: string,
+    /** A username to give the item at the same time, for one saved without. */
+    username?: string
+): Promise<messages.Reply> {
     const opened = await vault();
     if (!opened) return { ok: false, error: await say("errors.vaultLocked") };
     if (password === "") return { ok: false, error: await say("errors.typePassword") };
@@ -3090,7 +3154,12 @@ async function changePassword(id: string, password: string): Promise<messages.Re
     // browser last saw attached. It is a module of its own and under test because
     // the vault takes an item whole, so a field left out of it is a field deleted
     // from somebody's vault by a save that reported success.
-    const rewritten = withNewPassword(item, await encrypt(password, key), new Date().toISOString());
+    const rewritten = withNewPassword(
+        item,
+        await encrypt(password, key),
+        new Date().toISOString(),
+        username === undefined ? undefined : await encrypt(username, key)
+    );
     const outcome = await protocol.updateLogin(base, access, id, rewritten);
 
     if (!outcome.ok) {
@@ -4031,7 +4100,7 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
 
             case "saveCaptured":
                 return page
-                    ? inTurn(() => saveCaptured(page))
+                    ? inTurn(() => saveCaptured(page, request))
                     : { ok: false, error: await say("errors.noPage") };
 
             case "dismissCapture": {

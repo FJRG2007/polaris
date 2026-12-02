@@ -11,6 +11,7 @@
  * somebody does about a slow page: hand its issue to a person, or to Polar.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import Link from "next/link";
 import * as paths from "./paths";
 import * as actions from "./actions";
@@ -194,6 +195,7 @@ function opLabel(t: ReturnType<typeof useTranslations<"telemetry">>, op: string)
 }
 
 function RouteLine({ row, href }: { row: RouteRow; href: string }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("telemetry");
     const over = row.p75 !== null && row.p75 > row.target;
     const trend = trendOf(row);
@@ -209,7 +211,7 @@ function RouteLine({ row, href }: { row: RouteRow; href: string }) {
                     </Badge>
                 </Link>
             </td>
-            <td className="px-2 py-2 text-end tabular-nums">{row.count.toLocaleString()}</td>
+            <td className="px-2 py-2 text-end tabular-nums">{row.count.toLocaleString(numberLocale)}</td>
             <td className="px-2 py-2 text-end tabular-nums">{perf.formatMetric(row.metric, row.p50)}</td>
             <td className={cn("px-2 py-2 text-end tabular-nums", over && "font-medium text-danger")}>
                 {perf.formatMetric(row.metric, row.p75)}
@@ -267,6 +269,7 @@ export function RouteView({
     viewerId: string;
     backHref: string;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("telemetry");
     const [detail, setDetail] = useState<Awaited<ReturnType<typeof actions.routeDetailAction>>["data"] | null>(null);
     const [error, setError] = useState("");
@@ -339,7 +342,7 @@ export function RouteView({
 
             {route ? (
                 <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                    <Fact label={t("performance.columns.count")} value={route.count.toLocaleString()} />
+                    <Fact label={t("performance.columns.count")} value={route.count.toLocaleString(numberLocale)} />
                     <Fact label={t("performance.columns.p50")} value={perf.formatMetric(route.metric, route.p50)} />
                     <Fact label={t("performance.columns.p75")} value={perf.formatMetric(route.metric, route.p75)} />
                     <Fact label={t("performance.columns.p95")} value={perf.formatMetric(route.metric, route.p95)} />

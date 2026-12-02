@@ -56,6 +56,15 @@ vi.mock("@polaris-app/hospitality/src/actions/venues", () => ({
 }));
 
 const { VenuePicker, NEW_VENUE_OPTION } = await import("@polaris-app/hospitality/src/screens/venue-picker");
+const { NewOptionIcon } = await import("@polaris/ui");
+
+/** The + every picker's "New ..." entry carries (Deploy's project and environment, Places'). */
+function sharedPlus(): string {
+    const { container, unmount } = render(<NewOptionIcon />);
+    const svg = container.innerHTML;
+    unmount();
+    return svg;
+}
 
 /** The page as the shell and the hospitality frame draw it: the bar's slot, and the frame's memory key. */
 function page(manager = true) {
@@ -142,13 +151,24 @@ describe("the venue picker in the app bar", () => {
         expect((await within(menu).findAllByText("No venue matches")).length).toBeGreaterThan(0);
     });
 
-    it("offers a manager New venue, which opens the dialog over the open screen", async () => {
+    it("offers a manager New venue, last and with the shared +, which opens the dialog over the open screen", async () => {
         nav.search = "x=1";
         page(true);
         await waitFor(() => expect(trigger().textContent).toContain("Bar Centro"));
         fireEvent.keyDown(trigger(), { key: "ArrowDown" });
         const menu = await screen.findByRole("menu");
-        await act(async () => fireEvent.click(await within(menu).findByText("New venue")));
+        expect(await within(menu).findByText("Bar Playa")).toBeTruthy();
+        // After every venue, as Deploy's New project is after every project (owner, 2026-12-02).
+        const entries = within(menu).getAllByRole("menuitem");
+        const created = entries[entries.length - 1]!;
+        expect(created.textContent).toBe("New venue");
+        expect(entries.map((entry) => entry.textContent)).toEqual(["Bar Centro", "Bar Playa", "New venue"]);
+        // The + every picker's New entry has, drawn by the same component.
+        expect(created.querySelector("svg")?.outerHTML).toBe(sharedPlus());
+        // Searching does not hide it: it is not a venue that has to match.
+        fireEvent.change(within(menu).getByPlaceholderText("Search venues"), { target: { value: "playa" } });
+        await waitFor(() => expect(within(menu).getAllByRole("menuitem").map((entry) => entry.textContent)).toEqual(["Bar Playa", "New venue"]));
+        await act(async () => fireEvent.click(within(menu).getByText("New venue")));
         expect(nav.pushed).toEqual(["/hospitality/kitchen?x=1&new=venue"]);
         expect(NEW_VENUE_OPTION).not.toMatch(/^[0-9a-f-]{36}$/);
     });

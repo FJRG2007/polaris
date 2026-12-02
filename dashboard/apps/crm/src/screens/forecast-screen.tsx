@@ -111,17 +111,17 @@ export function ForecastScreen() {
 
     const money = useMemo(() => {
         try {
-            const formatter = new Intl.NumberFormat(locale, {
+            const formatter = new Intl.NumberFormat(format.numberLocale, {
                 style: "currency",
                 currency,
                 maximumFractionDigits: 0
             });
             return (value: number) => formatter.format(value);
         } catch {
-            const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+            const number = new Intl.NumberFormat(format.numberLocale, { maximumFractionDigits: 0 });
             return (value: number) => `${number.format(value)} ${currency}`;
         }
-    }, [locale, currency]);
+    }, [format.numberLocale, currency]);
 
     const periodName = useMemo(() => {
         const months = new Intl.DateTimeFormat(locale, {

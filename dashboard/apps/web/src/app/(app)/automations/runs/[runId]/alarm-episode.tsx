@@ -6,6 +6,7 @@
  * back and how long it lasted - or that it is still going on.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { Badge } from "@polaris/ui";
 import { took } from "../runs-view";
 import { when } from "@/app/(app)/automations/shared";
@@ -24,10 +25,11 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export function AlarmEpisodeCard({ episode }: { episode: EpisodeView }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("automations");
     const locale = useLocale();
     const label = useSourceLabel();
-    const number = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 2 });
+    const number = (value: number) => value.toLocaleString(numberLocale, { maximumFractionDigits: 2 });
     const ongoing = episode.resolvedAt === null;
     return (
         <section

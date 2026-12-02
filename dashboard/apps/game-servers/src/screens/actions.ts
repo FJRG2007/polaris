@@ -14,8 +14,7 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { clearResourceGrants } from "@polaris/auth";
 import { findMap } from "../lib/minecraft/maps";
-import { flushGameWorld } from "../lib/games-flush";
-import { setServerRunning } from "../lib/games-operations";
+import { runPowerAction } from "../lib/games-power";
 import { gameDomainSuffix } from "../lib/minecraft/address";
 import { clearQueue } from "../lib/minecraft/queue-service";
 import { clearSnapshots } from "../lib/minecraft/inventory-service";
@@ -35,7 +34,6 @@ import { isTemplateName, type ServerTemplateView } from "../lib/game-templates";
 import { adoptGameServersApp, installGameServersApp } from "../lib/game-install";
 import * as duplicatePlan from "../lib/duplicate-plan";
 import * as duplicateService from "../lib/duplicate-service";
-import { refuseWhileCopying } from "../lib/duplicate-busy";
 import { createGameServerSchema, type CreateGameServerInput } from "../lib/games-schema";
 import { GAME_BLUEPRINTS, formatMemory, releaseFor } from "../lib/minecraft/blueprints";
 import {
@@ -50,7 +48,6 @@ const { clientIp } = host.requestContext;
 const { requirePermission, userHasManage } = host.session;
 const { recordAudit } = host.auditService;
 const { uninstallApp } = host.appsInstallService;
-const { deployApplication } = host.deployService;
 const { installRef, requireGameServer, requireGameServerOwner } = host.appsInstallAccess;
 const { measureInstallData } = host.appsInstallDuplicate;
 
@@ -424,8 +421,7 @@ export async function setGameServerRunningAction(
     running: boolean
 ): Promise<{ error?: string }> {
     try {
-        const { user, access } = await requireGameServer("games.manage", installedAppId);
-        await setServerRunning(user, access, running);
+        await runPowerAction(installedAppId, running ? "start" : "stop");
         revalidatePath("/game-servers");
         return {};
     } catch (caught) {
@@ -443,14 +439,7 @@ export async function redeployGameServerAction(
     installedAppId: string
 ): Promise<{ error?: string }> {
     try {
-        const { user, access } = await requireGameServer("games.manage", installedAppId);
-        if (!access.install.applicationId)
-            throw new Error((await gameWords("games"))("errors.thisServerHasNotBeen"));
-        await refuseWhileCopying(installedAppId);
-        // A redeploy tears the container down and builds it again, so it costs the
-        // same unwritten minutes a stop does - and used to take them silently.
-        await flushGameWorld(access.ownerId, installedAppId);
-        await deployApplication(access.install.applicationId, access.ownerId, user.id);
+        await runPowerAction(installedAppId, "redeploy");
         revalidatePath("/game-servers");
         return {};
     } catch (caught) {

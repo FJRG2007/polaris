@@ -59,7 +59,10 @@ export function durationParts(ms: number): { value: number; unit: DurationUnit }
     return { value: 0, unit: "s" };
 }
 
-/** A number as the language writes it: `1.5`, `1,5`. */
+/** A number as the language writes it: `1.5`, `1,5`. These figures go into game
+ *  chat and labels with unit words beside them (`6,4 sem`), so they follow the
+ *  language rather than a reader's region: the players reading them are not
+ *  Polaris accounts with one. */
 export function formatPlain(value: number, language: FigureLanguage = "en", digits = 1): string {
     return new Intl.NumberFormat(TAGS[language], {
         maximumFractionDigits: digits,
