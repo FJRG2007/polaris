@@ -91,6 +91,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     vi.useRealTimers();
 });
 
@@ -132,6 +133,15 @@ describe("the phones card on Downloads", () => {
 });
 
 describe("the download cards before anything has answered", () => {
+    // The desktop card shows the rows of the system it detects, and jsdom names
+    // the system the tests run on: pinned to Windows, so the .exe rows are the
+    // ones on screen on a Linux runner as much as on a Windows machine.
+    beforeEach(() => {
+        vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        );
+    });
+
     it("draw every row, label and button with every upstream hanging", () => {
         vi.stubGlobal("fetch", vi.fn(hanging));
         // Returned synchronously: there is nothing for the page to wait on.
