@@ -270,6 +270,9 @@ export interface OfferedCapture {
     /** The username it would be saved under, so the bar can show whose login it
      *  is about to become. */
     readonly username: string | null;
+    /** How many characters the captured password has - a count, never the value -
+     *  so somebody can see a password that was cut short before saving it. */
+    readonly passwordLength?: number;
 }
 
 export type Request =
@@ -403,7 +406,14 @@ export type Request =
     /** Save what was captured, as the worker decided it: a new login, or the new
      *  password on the one it belongs to. The values are the worker's - nothing
      *  crosses back into a page to do this. */
-    | { readonly kind: "saveCaptured" }
+    | {
+          readonly kind: "saveCaptured";
+          /** The username as corrected on the bar, when somebody changed it. */
+          readonly username?: string;
+          /** A password typed on the bar in place of the captured one. The page
+           *  had it already: somebody typed it there. */
+          readonly password?: string;
+      }
     /** Drop it. `never` also shuts this extension out of the site, which is what
      *  the third button on the bar is for. */
     | { readonly kind: "dismissCapture"; readonly never: boolean }
