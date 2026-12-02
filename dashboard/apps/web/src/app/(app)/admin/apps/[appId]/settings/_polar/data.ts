@@ -7,6 +7,7 @@
 import { prisma } from "@polaris/db";
 import { readPolarPolicy } from "@/lib/polar/access";
 import { instanceRouting } from "@/lib/polar/router/store";
+import { fallbackDetailOn } from "@/lib/polar/router/detail-setting";
 import { instanceRouteKeys } from "@/lib/polar/routing-screen";
 import { ALIVE_STATES, totalCeiling } from "@/lib/agents/session-capacity";
 import { readPool } from "@/lib/agents/session-placement";
@@ -92,10 +93,11 @@ export async function polarCodeAdmin(): Promise<PolarCodeAdmin> {
 /** What Polar's chats may reach and its default routing: the settings above
  *  Polar Code's. */
 export async function polarChatAdmin() {
-    const [policy, routing, routingKeys] = await Promise.all([
+    const [policy, routing, routingKeys, fallbackDetail] = await Promise.all([
         readPolarPolicy(),
         instanceRouting(),
-        instanceRouteKeys()
+        instanceRouteKeys(),
+        fallbackDetailOn()
     ]);
-    return { options: policy, routing, routingKeys };
+    return { options: policy, routing, routingKeys, fallbackDetail };
 }

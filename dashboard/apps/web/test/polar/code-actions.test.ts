@@ -605,7 +605,24 @@ describe("polarCodeStart", () => {
         });
     });
 
-    it("runs Polar's own keys on the session tool, with the key Polar resolves", async () => {
+    it("runs Polar's own keys on Polaris's own agent when it is picked, on the model through Polar's provider", async () => {
+        state.held.add("agents.manage");
+        await polarCodeStart(USER, {
+            prompt: "x",
+            engine: "polaris-native",
+            pick: { source: "polar:openrouter", provider: "openrouter", model: "anthropic/claude-opus" }
+        });
+        // The model is called through Polaris with the session's token, so
+        // nothing signs the agent in.
+        expect(state.startedWith).toMatchObject({
+            cli: "polaris-native",
+            accountId: null,
+            useMachineLogin: false,
+            modelChoice: { provider: "openrouter", model: "anthropic/claude-opus" }
+        });
+    });
+
+    it("runs Polar's own keys on the session tool on Automatic, with the key Polar resolves", async () => {
         state.held.add("agents.manage");
         await polarCodeStart(USER, {
             prompt: "x",

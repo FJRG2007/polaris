@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { internetOrigin, isLanOrigin, lanOrigins, linkAddress } from "@polaris-app/hospitality/src/model/lan-address";
+import { classifyReach, internetOrigin, isLanOrigin, lanOrigins, linkAddress, moveTarget, onVenueCertificate } from "@polaris-app/hospitality/src/model/lan-address";
 
 describe("hospitality LAN address", () => {
     it("keeps private and .local https origins, IPs first", () => {
@@ -28,5 +28,67 @@ describe("hospitality LAN address", () => {
         // An instance that lists nothing: the page's own public origin, never a LAN one.
         expect(internetOrigin([], "https://pos.example.org")).toBe("https://pos.example.org");
         expect(internetOrigin([], "https://192.168.1.5")).toBeNull();
+    });
+});
+
+/**
+ * BUG-0192: the Devices tab said "Not reached here" for the bare IP and
+ * `polaris.local` while both worked. A browser reports a certificate it does not
+ * trust exactly like an address that is not there, so an address on the venue
+ * certificate that does not answer is "not confirmed", never "not reached".
+ */
+describe("what the Devices tab says about each address", () => {
+    const DOMAIN = "https://polaris.example.com";
+    const IP = "https://192.168.1.5";
+    const MDNS = "https://polaris.local";
+    const LAN = "https://lan-192-168-1-5.example.com";
+    const all = [DOMAIN, IP, MDNS, LAN];
+    const silent = { kind: "unreachable", certificate: false } as const;
+
+    it("tells the venue certificate apart from the LAN name on a public one", () => {
+        expect(onVenueCertificate(IP)).toBe(true);
+        expect(onVenueCertificate(MDNS)).toBe(true);
+        expect(onVenueCertificate(LAN)).toBe(false);
+        expect(onVenueCertificate(DOMAIN)).toBe(false);
+    });
+
+    it("never calls a silent venue-certificate address unreached while the browser may not trust it (the reported case)", () => {
+        const reach = classifyReach(all, { [IP]: silent, [MDNS]: silent, [LAN]: { kind: "same" } }, DOMAIN);
+        expect(reach).toEqual({ [DOMAIN]: "ok", [IP]: "certificate", [MDNS]: "certificate", [LAN]: "ok" });
+    });
+
+    it("calls a silent address on a public certificate unreached: a certificate cannot be why", () => {
+        expect(classifyReach(all, { [LAN]: silent }, DOMAIN)[LAN]).toBe("unreachable");
+    });
+
+    it("calls a silent venue-certificate address unreached once another proved this browser trusts that certificate", () => {
+        const reach = classifyReach(all, { [IP]: { kind: "same" }, [MDNS]: silent }, DOMAIN);
+        expect(reach[IP]).toBe("ok");
+        expect(reach[MDNS]).toBe("unreachable");
+    });
+
+    it("counts a page open on a venue-certificate address as that trust", () => {
+        const reach = classifyReach(all, { [MDNS]: silent }, IP);
+        expect(reach[IP]).toBe("ok");
+        expect(reach[MDNS]).toBe("unreachable");
+    });
+
+    it("says a certificate failure is one when the runtime can tell", () => {
+        expect(classifyReach(all, { [LAN]: { kind: "unreachable", certificate: true } }, DOMAIN)[LAN]).toBe("certificate");
+    });
+
+    it("says another server answers, rather than unreached, when the proof fails", () => {
+        expect(classifyReach(all, { [IP]: { kind: "different" } }, DOMAIN)[IP]).toBe("other");
+    });
+
+    it("keeps checking what has no answer yet, and the page's own address needs none", () => {
+        expect(classifyReach(all, {}, DOMAIN)).toEqual({ [DOMAIN]: "ok", [IP]: "checking", [MDNS]: "checking", [LAN]: "checking" });
+    });
+
+    it("moves to the proven address the browser trusts with no setup first", () => {
+        const lan = lanOrigins(all);
+        expect(moveTarget(lan, { [IP]: "ok", [MDNS]: "ok", [LAN]: "ok" })).toBe(LAN);
+        expect(moveTarget(lan, { [IP]: "ok", [MDNS]: "certificate", [LAN]: "unreachable" })).toBe(IP);
+        expect(moveTarget(lan, { [IP]: "certificate", [MDNS]: "certificate", [LAN]: "unreachable" })).toBeNull();
     });
 });

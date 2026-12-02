@@ -79,6 +79,9 @@ export interface KeyScope {
     path: string;
     /** What the audit trail calls these writes: `account` or `instance`. */
     audit: "account" | "instance";
+    /** The signed-in session, for the acts that need a fresh proof from it
+     *  (an export with the keys in it). Absent, those acts are refused. */
+    sessionId?: string;
 }
 
 /**

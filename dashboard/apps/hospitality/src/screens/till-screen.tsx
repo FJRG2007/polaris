@@ -9,7 +9,7 @@
  * Also the payment and discount dialogs the order panel opens.
  */
 
-import { TOUCH } from "./touch";
+import { HINT, TOUCH, TOUCH_ROW } from "./touch";
 import { useMoney } from "./menu-screen";
 import { parsePrice } from "../model/catalog-csv";
 import { useHospitalityLive } from "./live-client";
@@ -21,8 +21,10 @@ import type { OpenCheck } from "../lib/service-load";
 import { AccountPicker, AccountsPanel } from "./accounts-panel";
 import { PaidChecks } from "./paid-checks";
 import { cashSettlement, changeDue, itemsDue, lineTotal, quickTenders, splitEvenly, type OrderTotals } from "../model/pricing";
-import { readCache, unwrap, useHospitalityT } from "./i18n";
+import { unwrap, useHospitalityT } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { offersBizum } from "../model/till-schemas";
+import { splitBasisKey } from "../model/cash";
 import { givesChange, methodLabel, offeredTips, tenderMethod, tipFor, type Tender } from "../model/tenders";
 import { useHospitalityFormat } from "./format";
 import { LoadFailed, NoVenue } from "./states";
@@ -33,6 +35,7 @@ import { voidOrderAction } from "../actions/orders";
 import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, Printer, Smartphone, Wallet, X } from "lucide-react";
 import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, reprintZAction, setDiscountAction } from "../actions/till";
 import { usePrintNotice } from "./print-notice";
+import { DrawerButton, drawerWords } from "./drawer-button";
 import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
 import type { PrintOutcome } from "../lib/printing";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
@@ -63,7 +66,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
     const moveId = useRef(crypto.randomUUID());
 
     const load = useCallback(() => {
-        unwrap(() => readTillScreenAction({ venueId: readCache<string>("venue") }), t("errors.loadFailed"))
+        unwrap(() => readTillScreenAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
             .then((answer) => {
                 setFailed(null);
                 if (answer.venue) setVenue(answer.venue);
@@ -73,7 +76,12 @@ export function TillScreen({ manager }: { manager: boolean }) {
             .catch((caught: Error) => setFailed(caught.message));
     }, [t]);
     useEffect(load, [load]);
-    const queue = useOfflineQueue(load, (error) => toast.show({ title: t("errors.saveFailed"), body: error }));
+    const queue = useOfflineQueue(load, (error) => toast.show({ title: t("errors.saveFailed"), body: error }), (op, answer) => {
+        // A cash move opens the drawer on the till printer; a venue without one has no drawer to mention.
+        if (op.kind !== "cash" || !("drawer" in answer) || answer.drawer === null || answer.drawer === "noPrinter") return;
+        const words = drawerWords(answer.drawer as PrintOutcome);
+        if (words === "drawer.failed" || words === "drawer.noDrawer") toast.show({ title: t(words) });
+    });
     useHospitalityLive(venue?.id ?? null, load);
 
     if (failed && till === undefined) return <LoadFailed message={failed} onRetry={load} />;
@@ -114,8 +122,12 @@ export function TillScreen({ manager }: { manager: boolean }) {
         return (
             <div className="mx-auto flex w-full max-w-md flex-col gap-4 p-4 sm:p-6">
                 <h2 className="text-xl font-semibold">{t("till.openTitle")}</h2>
-                <Input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} placeholder="0,00" aria-label={t("till.float")} />
-                <Button className={TOUCH} size="lg" data-primary-action disabled={cents === null} onClick={() => cents !== null && unwrap(() => openShiftAction({ venueId: venue.id, float: cents }), t("errors.saveFailed")).then(load).catch(fail)}>
+                <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
+                    {t("till.float")}
+                    <Input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} placeholder="0,00" />
+                    <span className={cn(HINT, "font-normal")}>{t("till.floatHint")}</span>
+                </label>
+                <Button className={TOUCH} data-primary-action disabled={cents === null} onClick={() => cents !== null && unwrap(() => openShiftAction({ venueId: venue.id, float: cents }), t("errors.saveFailed")).then(load).catch(fail)}>
                     {t("till.open")}
                 </Button>
             </div>
@@ -169,7 +181,10 @@ export function TillScreen({ manager }: { manager: boolean }) {
             {/* Nothing left to collect: on a phone, closing the day is what this screen is for, so it comes first. */}
             <section className={cn("flex min-w-0 flex-col gap-4", checks.length === 0 && "max-lg:order-first")}>
                 <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
-                    <h3 className="text-base font-semibold">{t("till.moveTitle")}</h3>
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-base font-semibold">{t("till.moveTitle")}</h3>
+                        {manager ? <DrawerButton venueId={venue.id} /> : null}
+                    </div>
                     <div className="flex gap-2">
                         <Select
                             value={move.kind}
@@ -190,7 +205,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                             moveCents &&
                             // Recorded on this till even with the server away: the id it carries is stored once on replay.
                             queue
-                                .submit([{ id: `cash:${moveId.current}`, kind: "cash", payload: { id: moveId.current, venueId: venue.id, kind: move.kind, amount: moveCents, reason: move.reason } }])
+                                .submit([{ id: `cash:${moveId.current}`, kind: "cash", payload: { id: moveId.current, venueId: venue.id, kind: move.kind, amount: moveCents, reason: move.reason, madeAt: Date.now() } }])
                                 .then((result) => {
                                     if (result.refused.length > 0) return fail(new Error(result.refused[0]));
                                     moveId.current = crypto.randomUUID();
@@ -252,7 +267,7 @@ function OpenChecks(props: { checks: OpenCheck[]; money: (c: number) => string; 
             <h3 className="text-base font-semibold">{t("till.checksTitle")}</h3>
             {props.checks.length === 0 ? <p className="text-sm text-muted-foreground">{t("till.checksEmpty")}</p> : null}
             {props.checks.map((c, i) => (
-                <div key={c.order.id} className="flex min-h-11 min-w-0 items-center gap-3 border-t border-border/60 pt-3 first-of-type:border-t-0 first-of-type:pt-0">
+                <div key={c.order.id} className={`flex min-h-8 min-w-0 items-center gap-3 border-t border-border/60 pt-3 first-of-type:border-t-0 first-of-type:pt-0 ${TOUCH_ROW}`}>
                     <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate font-medium" title={c.place}>{c.place || t("till.noPlace")}</span>
                         {c.order.paid > 0 ? <span className={cn(settingType.small, "truncate text-muted-foreground tabular-nums")}>{t("till.checkPaid", { paid: props.money(c.order.paid) })}</span> : null}
@@ -289,6 +304,14 @@ function Report({ report, money, hideExpected, tenders }: { report: NonNullable<
             {report.byMethod.map((m) => (
                 <Row key={m.method} label={method(m.method)} value={money(m.amount)} />
             ))}
+            {/* Sales per channel only once there is more than one: a bar with tables alone sees nothing new. */}
+            {(report.channels?.length ?? 0) > 1 || report.channels?.some((c) => c.channel === "delivery")
+                ? report.channels!.map((c) => <Row key={`channel:${c.channel}`} label={t(`till.channels.${c.channel}`, { count: c.orders })} value={money(c.sales)} />)
+                : null}
+            {report.deliveryFees ? <Row label={t("till.deliveryFees")} value={money(report.deliveryFees)} /> : null}
+            {(report.drivers ?? []).map((d) => (
+                <Row key={`driver:${d.name}`} label={t("till.driverCash", { name: d.name, count: d.deliveries })} value={money(d.cash)} />
+            ))}
             {report.settled.map((s) => (
                 <Row key={`settled-${s.method}`} label={t("till.settled", { method: method(s.method) })} value={money(s.amount)} />
             ))}
@@ -309,10 +332,16 @@ function Report({ report, money, hideExpected, tenders }: { report: NonNullable<
             {(report.tipsByMethod ?? []).map((x) => (
                 <Row key={`tip-method:${x.method}`} label={t("till.tipsByMethod", { method: method(x.method) })} value={money(x.amount)} />
             ))}
+            {report.tips && report.tipsCash !== undefined ? (
+                <>
+                    <Row label={t("till.tipsCash")} value={money(report.tipsCash)} />
+                    <Row label={t("till.tipsCard")} value={money(report.tipsCard ?? 0)} />
+                </>
+            ) : null}
             {report.tipsRefunded ? <Row label={t("till.tipsRefunded")} value={money(-report.tipsRefunded)} /> : null}
             {split && split.shares.length > 0 ? (
                 <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2">
-                    <Row label={`${t("till.tipSplit", { count: split.shares.length })} - ${t(split.mode === "hours" ? "till.tipSplitHours" : "till.tipSplitEqual")}`} value={money(split.amount)} strong />
+                    <Row label={`${t("till.tipSplit", { count: split.shares.length })} - ${t(splitBasisKey(split))}`} value={money(split.amount)} strong />
                     {split.shares.map((x) => (
                         <Row key={`share:${x.name}`} label={`- ${x.name}`} value={money(x.amount)} />
                     ))}
@@ -381,7 +410,8 @@ export function PayDialog(props: {
     const format = useHospitalityFormat();
     const money = useMoney(props.currency);
     const left = Math.max(0, props.order.totals.total - props.order.paid);
-    const live = props.order.lines.filter((l) => l.status !== "void");
+    // A set menu's dishes are paid with its line, never as items of their own.
+    const live = props.order.lines.filter((l) => l.status !== "void" && !l.setOf);
     const open = live.filter((l) => !props.order.paidLineIds.includes(l.id));
     const [mode, setMode] = useState<PayMode>("whole");
     const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
@@ -414,14 +444,31 @@ export function PayDialog(props: {
     const settle = due === left ? cashSettlement(left, props.cashRounding) : { amount: due, rounding: 0 };
     const cashTotal = settle.amount + tip;
     const typed = parsePrice(tendered);
+    // An empty check is voided, not paid: nothing fired, so no reason or approval is asked.
+    const closeEmpty = () => {
+        if (busy.current) return;
+        busy.current = true;
+        setPending(true);
+        unwrap(() => voidOrderAction({ orderId: props.order.id, version: props.order.version }), t("errors.saveFailed"))
+            .then(() => {
+                toast.show({ title: t("void.closed") });
+                props.onClose();
+            })
+            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
+            .finally(() => {
+                busy.current = false;
+                setPending(false);
+            });
+    };
     const pay = (method: string, handed: number, accountId: string | null = null) => {
-        if (busy.current || due <= 0) return;
+        // Nothing due only goes through to close a check with nothing left on it at all.
+        if (busy.current || (due <= 0 && (left > 0 || live.length === 0))) return;
         busy.current = true;
         setPending(true);
         const lineIds = mode === "items" ? [...chosen] : [];
         const amount = method === "cash" ? settle.amount : due;
         // A tab carries no tip: it is added when the account is paid off, if at all.
-        const tipped = method === "account" ? 0 : tip;
+        const tipped = method === "account" || due === 0 ? 0 : tip;
         const id = paymentId(`${method}:${amount}:${tipped}:${lineIds.join(",")}:${accountId ?? ""}`);
         const payload = { orderId: props.order.id, payments: [{ id, method, amount, tip: tipped, tendered: handed, lineIds, accountId }] };
         const paidWith = method === "cash" ? cashTotal : total;
@@ -529,7 +576,8 @@ export function PayDialog(props: {
                                         type="button"
                                         aria-pressed={chosen.has(l.id)}
                                         onClick={() => toggle(l.id)}
-                                        className={cn("flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md border border-border px-3 py-2 text-start text-sm", chosen.has(l.id) && "border-primary bg-primary/10")}
+                                        data-hosp-tap
+                                        className={cn("flex w-full min-w-0 items-center gap-2 rounded-md border border-border px-3 py-2 text-start text-sm", TOUCH_ROW, chosen.has(l.id) && "border-primary bg-primary/10")}
                                     >
                                         <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
                                         <span className="min-w-0 flex-1 truncate" title={l.name}>{l.name}</span>
@@ -551,7 +599,7 @@ export function PayDialog(props: {
                             </Button>
                         </div>
                     ) : null}
-                    {tipsOn ? (
+                    {tipsOn && left > 0 ? (
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                         <span className="me-1 text-sm text-muted-foreground">{t("pay.tip")}</span>
                         <Button className={TOUCH} size="sm" variant={tipPercent === null && !tipTyped ? "primary" : "outline"} onClick={() => { setTipPercent(null); setTipTyped(""); }}>
@@ -576,7 +624,7 @@ export function PayDialog(props: {
                         <>
                             <div className="grid grid-cols-2 gap-2">
                                 {quickTenders(cashTotal).map((amount) => (
-                                    <Button className={TOUCH} key={amount} size="lg" variant="outline" disabled={pending} onClick={() => pay("cash", amount)}>
+                                    <Button className={TOUCH} key={amount} variant="outline" disabled={pending} onClick={() => pay("cash", amount)}>
                                         <Banknote aria-hidden /> {money(amount)}
                                     </Button>
                                 ))}
@@ -592,11 +640,11 @@ export function PayDialog(props: {
                             ) : null}
                             {typed !== null && typed > cashTotal ? <p className="text-lg font-semibold">{t("pay.change", { amount: money(changeDue(cashTotal, typed)) })}</p> : null}
                             {typed !== null && typed < cashTotal && typed > 0 ? <p className="text-sm text-muted-foreground">{t("pay.short", { amount: money(cashTotal - typed) })}</p> : null}
-                            <Button className={TOUCH} size="lg" data-primary-action disabled={pending} onClick={() => pay("card", 0)}>
+                            <Button className={TOUCH} data-primary-action disabled={pending} onClick={() => pay("card", 0)}>
                                 <CreditCard aria-hidden /> {t("pay.card", { amount: money(total) })}
                             </Button>
                             {offersBizum(props.country) ? (
-                                <Button className={TOUCH} size="lg" variant="outline" disabled={pending} onClick={() => pay("bizum", 0)}>
+                                <Button className={TOUCH} variant="outline" disabled={pending} onClick={() => pay("bizum", 0)}>
                                     <Smartphone aria-hidden /> {t("pay.bizum", { amount: money(total) })}
                                 </Button>
                             ) : null}
@@ -609,7 +657,7 @@ export function PayDialog(props: {
                                             // A tender that gives change takes what was typed as handed over, when it is more than the bill.
                                             const handed = givesChange(method, props.tenders ?? []) && typed !== null && typed > total ? typed : 0;
                                             return (
-                                                <Button className={cn(TOUCH, "min-w-0")} key={x.id} size="lg" variant="outline" disabled={pending} onClick={() => pay(method, handed)}>
+                                                <Button className={cn(TOUCH, "min-w-0")} key={x.id} variant="outline" disabled={pending} onClick={() => pay(method, handed)}>
                                                     <Wallet aria-hidden /> <span className="min-w-0 truncate" title={x.name}>{t("pay.tender", { name: x.name, amount: money(handed || total) })}</span>
                                                 </Button>
                                             );
@@ -622,6 +670,17 @@ export function PayDialog(props: {
                             </Button>
                             {due < left ? <p className="text-sm text-muted-foreground">{t("pay.partial", { amount: money(left - due) })}</p> : null}
                         </>
+                    ) : left === 0 && live.length > 0 ? (
+                        // Everything on it was given away (an invitation, a 100% discount): it closes with nothing paid.
+                        <Button className={TOUCH} data-primary-action disabled={pending} onClick={() => pay("cash", 0)}>
+                            {t("pay.closeFree")}
+                        </Button>
+                    ) : live.length === 0 ? (
+                        // Nothing was ever rung up (or all of it was removed): there is nothing to pay,
+                        // so the check is closed as empty instead of waiting for a payment (BUG-0226).
+                        <Button className={TOUCH} data-primary-action disabled={pending} onClick={closeEmpty}>
+                            {t("pay.closeEmpty")}
+                        </Button>
                     ) : (
                         <p className="text-sm text-muted-foreground">{t("pay.pickItems")}</p>
                     )}
@@ -742,14 +801,14 @@ function ClosedTill(props: { venueId: string; manager: boolean; onOpened: () => 
     return (
         <div className="flex min-w-0 flex-col gap-3" role="status">
             <p className="font-medium">{t("pay.tillClosed")}</p>
-            <p className={settingType.hint}>{props.manager ? t("pay.tillClosedManager") : t("pay.tillClosedAsk")}</p>
+            <p className={HINT}>{props.manager ? t("pay.tillClosedManager") : t("pay.tillClosedAsk")}</p>
             {props.manager ? (
                 <>
                     <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
                         {t("till.float")}
                         <Input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} placeholder="0,00" />
                     </label>
-                    <Button className={TOUCH} size="lg" data-primary-action disabled={opening || cents === null} onClick={open}>
+                    <Button className={TOUCH} data-primary-action disabled={opening || cents === null} onClick={open}>
                         <Banknote aria-hidden /> {t("pay.openTill")}
                     </Button>
                 </>

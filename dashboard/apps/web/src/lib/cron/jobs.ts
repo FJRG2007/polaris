@@ -41,6 +41,8 @@ import { sweepOrphanUploads } from "@/lib/mailbox/uploads";
 import { sweepUploads } from "@/lib/chat/uploads";
 import { sweepUnsentPolarAttachments } from "@/lib/polar/attachments";
 import { sweepTemporaryPolarThreads } from "@/lib/polar/threads";
+import { probeDueKeys } from "@/lib/agents/key-probe";
+import { pruneBudgetAlerts, sweepKeyBudgets } from "@/lib/agents/key-budget-alerts";
 import { sweepEmptyGroups } from "@/lib/chat/chat-service";
 import { sweepViewOnce } from "@/lib/chat/view-once";
 import { sweepEndedFriendRequestNotices } from "@/lib/friends-service";
@@ -185,7 +187,16 @@ export interface ScheduledJob {
     /** How long a lease is held if the process running this one dies partway
      *  through. Null for the jobs where two runners are harmless. */
     readonly leaseMs: number | null;
+    /** The pass. Called with no arguments - several are services that take an
+     *  optional one of their own - and run inside its `JobContext`, which the
+     *  code that wants the signal or a step reads with `currentPass()`. */
     readonly run: () => Promise<unknown>;
+    /** How long one pass may run before it is aborted. Defaults to the lease, or
+     *  ten minutes for an unleased job, and is never more than thirty. */
+    readonly timeoutMs?: number;
+    /** Reaches into containers or other machines: runs under the shared ceiling
+     *  on such passes, so a slow fleet cannot have all of them going at once. */
+    readonly heavy?: boolean;
 }
 
 /**
@@ -401,6 +412,8 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "app-storage",
+        // Measures every app's data inside its container.
+        heavy: true,
         // Takes each stopped service with a storage mode to where that mode keeps
         // it: a parked one to the NAS once it has been stopped for a while, and
         // every game server to the instance's choice when owners may not choose.
@@ -429,6 +442,8 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "backups",
+        // Archives inside containers.
+        heavy: true,
         everyMs: Number(process.env.POLARIS_BACKUP_SWEEP_MS) || 5 * MINUTE,
         // Long, because the work is: this is the one that archives worlds and
         // dumps databases. A pass bounds itself, so twice that bound leaves room
@@ -578,6 +593,28 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: HOUR,
         leaseMs: null,
         run: sweepUnsentPolarAttachments
+    },
+    {
+        key: "polar-key-probe",
+        // Every ten minutes, a bounded batch of the keys due: each key is asked
+        // every few hours at most, and backs off while its provider says
+        // nothing useful (`key-probe.ts`). Leased: one runner a deployment.
+        everyMs: 10 * MINUTE,
+        leaseMs: 15 * MINUTE,
+        run: () => probeDueKeys()
+    },
+    {
+        key: "polar-key-budgets",
+        // Every five minutes: an 80% warning an hour late has lost its point.
+        // Leased, and each alert is also claimed by a unique row, so a second
+        // runner could not send one twice anyway.
+        everyMs: 5 * MINUTE,
+        leaseMs: 10 * MINUTE,
+        run: async () => {
+            const run = await sweepKeyBudgets();
+            await pruneBudgetAlerts().catch(() => 0);
+            return run;
+        }
     },
     {
         key: "polar-temporary-chats",

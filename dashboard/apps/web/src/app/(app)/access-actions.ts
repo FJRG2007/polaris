@@ -25,7 +25,7 @@ import {
     owningOrgIds,
     requireMayShare,
     shareCandidates,
-    subjectHref,
+    shareHref,
     subjectOrg,
     subjectPlaceLocated,
     type GrantCandidate
@@ -84,22 +84,28 @@ async function tellGrantee(
     message = ""
 ): Promise<void> {
     if (userId === sharer.id) return;
-    let words = translatorFor(core.DEFAULT_LOCALE, "common");
+    let locale: string = core.DEFAULT_LOCALE;
     try {
         const { getUserLocale } = await import("@/lib/i18n/locale-service");
-        words = translatorFor(await getUserLocale(userId), "common");
+        locale = await getUserLocale(userId);
     } catch {
         // The default language, then.
     }
+    const words = translatorFor(locale as core.Locale, "common");
+    // An installed app's subject is named by the app's manifest (BUG-0230).
+    const declared = core.isCoreGrantSubject(subject) ? null : core.appShareSubject(subject);
+    const what = core.isCoreGrantSubject(subject)
+        ? words(`share.subjects.${subject}`)
+        : (declared?.label[locale] ?? declared?.label["en-US"] ?? "");
     await createNotification({
         userId,
         type: "access.shared",
         title: words("share.notice", {
             name: sharer.name || words("share.somebody"),
-            what: words(`share.subjects.${subject}`)
+            what
         }),
         body: message || null,
-        href: subjectHref(subject, subjectId),
+        href: await shareHref(subject, subjectId),
         level: "info"
     });
 }
@@ -352,7 +358,7 @@ export async function shareSetupAction(
             subjectOrg(kind, String(subjectId)),
             appBaseUrl()
         ]);
-        const href = subjectHref(kind, String(subjectId));
+        const href = await shareHref(kind, String(subjectId));
         return {
             setup: {
                 viewer: { id: user.id, name: user.name, email: user.email },

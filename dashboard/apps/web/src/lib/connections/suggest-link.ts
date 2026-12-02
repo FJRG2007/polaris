@@ -14,6 +14,7 @@
  */
 
 import { notify } from "@/lib/notifications/dispatch";
+import { connectionCardHref } from "@/lib/connections/health";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import { connectionLinkAvailable } from "@/lib/connections/oauth";
 import { findConnectionProvider, providerForMailbox } from "@polaris/core";
@@ -43,7 +44,7 @@ export async function suggestConnectionLink(userId: string, email: string): Prom
             event: "account.link.suggested",
             title: t("connections.suggestTitle", { name: provider.name }),
             body: t("connections.suggestBody", { name: provider.name }),
-            href: "/account/connections"
+            href: connectionCardHref(slug)
         });
     } catch {
         // A suggestion nobody got is not worth failing a sign-up over.

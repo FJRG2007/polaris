@@ -15,10 +15,13 @@
 
 import * as serverCommand from "@/lib/polar/server-command";
 import * as codeSteps from "@/lib/polar/code-steps";
-import { chatStepGroup } from "@/lib/polar/chat-step-group";
+import { chatStepGroup, chatStepKind } from "@/lib/polar/chat-step-group";
+import * as actionDisplay from "@/lib/polar/action-display";
+import { memoryApprovalLine } from "@/lib/polar/memory-notes";
 import Link from "next/link";
 import { PolarAllowedContext } from "./polar-allowed";
 import { PolarFailureNotice } from "./polar-failure";
+import type { RouteAliasEntry } from "@/lib/polar/routing";
 import * as polarFailure from "@/lib/polar/provider-failure";
 import { useChat } from "@ai-sdk/react";
 import { usePathname, useRouter } from "next/navigation";
@@ -157,11 +160,13 @@ import {
     sendableMessages,
     summaryOf
 } from "@/lib/polar/compaction";
-import { Tool, ToolInput, ToolOutput, type ToolState } from "@/components/polar/elements/tool";
+import type { ToolState } from "@/components/polar/elements/tool";
+import { ActionGroupView } from "@/components/polar/actions/action-group";
+import { seenTimes } from "@/components/polar/actions/action-clock";
 import { avatarStateFor } from "@/components/polar/motion/avatar-engine";
 import { PolarAvatar, usePolarOnline } from "@/components/polar/motion/polar-avatar";
 import { ThinkingOrb } from "@/components/polar/motion/thinking-orb";
-import { orbForActivity, orbForTool } from "@/components/polar/motion/orb-activity";
+import { orbForActivity } from "@/components/polar/motion/orb-activity";
 import { Suggestion, Suggestions } from "@/components/polar/elements/suggestion";
 import { usePhraseMoment } from "@/components/polar/use-phrase-moment";
 import * as greeting from "@/lib/polar/greeting";
@@ -886,6 +891,8 @@ export function PolarChat({
     // opened empty until a second click found its id already in place.
     const [opening, setOpening] = useState<UIMessage[]>([]);
     const [providers, setProviders] = useState<ModelSelectorProvider[] | null>(null);
+    // The routing aliases offered under Automatic (`auto:fast`, a profile's own).
+    const [routes, setRoutes] = useState<RouteAliasEntry[]>([]);
     const [tools, setTools] = useState<Record<string, ToolDescription>>({});
     const [isAdmin, setIsAdmin] = useState(false);
     const [spendsDeployment, setSpendsDeployment] = useState(true);
@@ -1285,6 +1292,7 @@ export function PolarChat({
                 (
                     data: {
                         providers: ModelSelectorProvider[];
+                        routes?: RouteAliasEntry[];
                         tools?: Record<string, ToolDescription>;
                         isAdmin: boolean;
                         voice?: VoiceAvailability;
@@ -1295,6 +1303,7 @@ export function PolarChat({
                 ) => {
                     if (!data) return setProviders([]);
                     setProviders(data.providers);
+                    setRoutes(Array.isArray(data.routes) ? data.routes : []);
                     setTools(data.tools ?? {});
                     setIsAdmin(data.isAdmin);
                     setSpendsDeployment(data.spendsDeployment ?? true);
@@ -2911,6 +2920,7 @@ export function PolarChat({
                     <>
                         <ModelSelector
                             providers={providers ?? []}
+                            routes={routes}
                             choice={choice}
                             onChoice={pickModel}
                             open={modelOpen}
@@ -3620,6 +3630,9 @@ function MessageView({
         standInFor?: string;
         /** The providers the turn was routed past, and why (`passedOverProviders`). */
         passedOver?: ReadonlyArray<{ provider?: unknown; kind?: unknown }>;
+        /** Steps refused before the answer, and the model that gave it. */
+        fallbackAttempts?: number;
+        routedVia?: string;
         workedMs?: number;
         model?: string;
         automatic?: boolean;
@@ -3635,7 +3648,11 @@ function MessageView({
             ? t("memory.remember")
             : name === "polar_forget"
               ? t("memory.forget")
-              : name === "polar_show"
+              : name === "polar_recall"
+                ? t("memoryNotes.tools.recall")
+                : name === "polar_update_memory"
+                  ? t("memoryNotes.tools.update")
+                  : name === "polar_show"
                 ? t("visual.tool")
                 : name === "polar_weather"
                   ? t("visual.weather.tool")
@@ -3738,23 +3755,74 @@ function MessageView({
             ? stepTitle(lastTool.name, lastTool.tool.input, lastTool.tool.state)
             : null;
     const workIndex = message.parts.findIndex(folded);
-    const renderTool = (part: UIMessage["parts"][number], index: number, opened = false) => {
+    // A call as one step of the shared action display, in the chat's own
+    // words for it, timed from when this tab first saw it run.
+    const actionOfPart = (part: UIMessage["parts"][number], index: number): actionDisplay.ActionStep | null => {
         const found = toolOf(part);
         if (!found) return null;
         const { tool, name } = found;
+        const id = `${message.id}:${tool.toolCallId || index}`;
+        const state = actionDisplay.actionStateOfTool(tool.state);
+        const kind = chatStepKind(name, tool.input);
+        const times = seenTimes(id, actionDisplay.isLive({ state }));
+        return actionDisplay.actionOf({
+            id,
+            name,
+            input: tool.input,
+            output: tool.output,
+            error: tool.errorText ?? null,
+            state,
+            title: stepTitle(name, tool.input, tool.state),
+            verb: kind.verb,
+            fields: kind.fields,
+            startedAt: times.startedAt,
+            ms: times.ms
+        });
+    };
+    const renderTool = (part: UIMessage["parts"][number], index: number, opened = false) => {
+        const step = actionOfPart(part, index);
+        if (!step) return null;
         return (
-            <Tool
+            <ActionGroupView
                 key={index}
-                title={stepTitle(name, tool.input, tool.state)}
-                state={tool.state}
-                orb={orbForTool(part)}
+                group={{ id: step.id, family: step.family, steps: [step] }}
                 defaultOpen={opened}
-            >
-                <ToolInput input={tool.input} />
-                <ToolOutput output={tool.output} errorText={tool.errorText} />
-            </Tool>
+            />
         );
     };
+    // Subagents started side by side read as one line, "Running 2 subagents",
+    // that opens to their cards.
+    const taskCard = (part: UIMessage["parts"][number], index: number) => {
+        const tool = part as unknown as ToolPart;
+        const output =
+            tool.state === "output-error" ? subagentShared.erroredTask() : subagentShared.readTaskOutput(tool.output);
+        return (
+            <polarSubagents.SubagentCard
+                key={index}
+                output={output}
+                streaming={streaming}
+                live={output?.id ? (subagents?.find((entry) => entry.id === output.id) ?? null) : null}
+                onOpen={(id) => onOpenSubagent?.(id)}
+            />
+        );
+    };
+    const taskRuns = new Map<number, number[]>();
+    const inTaskRun = new Set<number>();
+    {
+        let run: number[] = [];
+        const close = () => {
+            if (run.length > 1) {
+                taskRuns.set(run[0]!, run);
+                for (const at of run) inTaskRun.add(at);
+            }
+            run = [];
+        };
+        message.parts.forEach((part, index) => {
+            if (isTask(part)) run.push(index);
+            else if (part.type !== "step-start") close();
+        });
+        close();
+    }
     // A turn the goal sent itself reads as a line, not as something typed.
     const goalTurn = goals.goalTurnOf(message);
     if (goalTurn === "continue" || goalTurn === "resume") {
@@ -3780,6 +3848,11 @@ function MessageView({
                                   .join(", ")
                           })}`
                         : null}
+                </p>
+            ) : null}
+            {typeof meta.fallbackAttempts === "number" && meta.fallbackAttempts > 0 && meta.routedVia ? (
+                <p className="text-xs text-muted-foreground">
+                    {t("gatewayRouting.answer.after", { model: meta.routedVia, count: meta.fallbackAttempts })}
                 </p>
             ) : null}
             <AttachmentList
@@ -3825,24 +3898,17 @@ function MessageView({
                                 })
                                 .map((run) => {
                                     if (run.kind === "group") {
-                                        const first = toolOf(run.entries[0]!)!;
+                                        const members = run.entries.flatMap((entry) => {
+                                            const step = actionOfPart(entry, message.parts.indexOf(entry));
+                                            return step ? [step] : [];
+                                        });
+                                        if (members.length === 0) return null;
                                         return (
-                                            <Tool
+                                            <ActionGroupView
                                                 key={message.parts.indexOf(run.entries[0]!)}
-                                                title={
-                                                    codeSteps.GROUPED_VERBS.has(run.key as codeSteps.CodeStepVerb)
-                                                        ? t(`code.group.${run.key as "read"}`, { count: run.entries.length })
-                                                        : t("code.group.same", {
-                                                              label: stepTitle(first.name, first.tool.input, first.tool.state),
-                                                              count: run.entries.length
-                                                          })
-                                                }
-                                                state="output-available"
-                                            >
-                                                <div className="flex min-w-0 flex-col gap-1">
-                                                    {run.entries.map((entry) => renderTool(entry, message.parts.indexOf(entry)))}
-                                                </div>
-                                            </Tool>
+                                                group={{ id: members[0]!.id, family: members[0]!.family, steps: members }}
+                                                defaultOpen={false}
+                                            />
                                         );
                                     }
                                     const entry = run.entry;
@@ -3885,24 +3951,25 @@ function MessageView({
                     );
                 }
                 if (isTask(part)) {
-                    const tool = part as unknown as ToolPart;
-                    const output =
-                        tool.state === "output-error"
-                            ? subagentShared.erroredTask()
-                            : subagentShared.readTaskOutput(tool.output);
-                    return (
-                        <polarSubagents.SubagentCard
-                            key={index}
-                            output={output}
-                            streaming={streaming}
-                            live={
-                                output?.id
-                                    ? (subagents?.find((entry) => entry.id === output.id) ?? null)
-                                    : null
-                            }
-                            onOpen={(id) => onOpenSubagent?.(id)}
-                        />
-                    );
+                    const run = taskRuns.get(index);
+                    if (run) {
+                        const members = run.flatMap((at) => {
+                            const step = actionOfPart(message.parts[at]!, at);
+                            return step ? [step] : [];
+                        });
+                        return members.length > 0 ? (
+                            <ActionGroupView
+                                key={`tasks-${index}`}
+                                group={{ id: members[0]!.id, family: "task", steps: members }}
+                                // Open while they run, folded to one line once the answer is in.
+                                defaultOpen={streaming}
+                            >
+                                {run.map((at) => taskCard(message.parts[at]!, at))}
+                            </ActionGroupView>
+                        ) : null;
+                    }
+                    if (inTaskRun.has(index)) return null;
+                    return taskCard(part, index);
                 }
                 if (isAskPart(part)) {
                     const tool = part as unknown as ToolPart;
@@ -3943,16 +4010,18 @@ function MessageView({
                                 approval={tool.approval}
                                 action={stepTitle(name, tool.input)}
                                 affects={
-                                    name === "polar_remember"
+                                    name === "polar_remember" || name === "polar_update_memory"
                                         ? affectedBy({
-                                              name: (tool.input as { text?: unknown } | undefined)
-                                                  ?.text
+                                              // A note's one line says what is saved; a save
+                                              // from before notes had only its sentence.
+                                              name: memoryApprovalLine(tool.input)
                                           })
                                         : affectedBy(tool.input)
                                 }
                                 destructive={
                                     described?.destructive ??
                                     (name !== "polar_remember" &&
+                                        name !== "polar_update_memory" &&
                                         !isWebTool(name) &&
                                         !isBrowserTool(name))
                                 }

@@ -11,6 +11,8 @@ import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.os.Build;
+import android.os.Bundle;
+import android.service.notification.StatusBarNotification;
 
 /**
  * A call ringing on the phone the way a phone call does: the ringtone on repeat, the full-screen answer screen over
@@ -55,7 +57,22 @@ final class IncomingCall {
         return id != null && id.matches("[0-9a-f-]{36}");
     }
 
+    /**
+     * Whether Android will open the answer screen over the lock screen. From Android 14 the full-screen permission is
+     * granted at install only to apps a store accepts as calling apps, and a person can withdraw it; without it a call
+     * on a locked phone is a ringing notification and nothing more (BUG-0214). Remembered when a call rang without it,
+     * so the app asks again the next time it opens ({@link HomeActivity}).
+     */
+    static boolean canShowOverLock(Context context) {
+        if (Build.VERSION.SDK_INT < 34) return true;
+        return context.getSystemService(NotificationManager.class).canUseFullScreenIntent();
+    }
+
     static void ring(Context context, String origin, String tag, String path, String meetingId, String caller) {
+        if (!canShowOverLock(context)) {
+            context.getSharedPreferences(HomeActivity.NOTICES_PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean(HomeActivity.LOCK_SCREEN_MISSED, true).apply();
+        }
         Intent details = new Intent()
                 .putExtra(EXTRA_TAG, tag)
                 .putExtra(EXTRA_ORIGIN, origin)
@@ -94,14 +111,42 @@ final class IncomingCall {
             built.addAction(new Notification.Action.Builder(icon, context.getString(R.string.call_decline), decline).build())
                     .addAction(new Notification.Action.Builder(icon, context.getString(R.string.call_answer), answer).build());
         }
+        // Which call this is, read back by {@link #stopCall} when its end names the call rather than the tag.
+        Bundle extras = new Bundle();
+        extras.putString(EXTRA_MEETING, meetingId);
+        built.addExtras(extras);
         Notification notification = built.build();
         notification.flags |= Notification.FLAG_INSISTENT;
         context.getSystemService(NotificationManager.class).notify(tag, NoticeService.NOTICE_ID, notification);
     }
 
-    /** The ring ends, wherever it was ended: the notification and its sound, and the answer screen if it is up. */
+    /**
+     * The ring ends, wherever it was ended: the notification - and with it the ringtone and the vibration, which are
+     * the notification's own (FLAG_INSISTENT on the ring channel), so nothing else holds the speaker or audio focus -
+     * and the answer screen if it is up.
+     */
     static void stop(Context context, String tag) {
+        if (tag == null || tag.isEmpty()) return;
         context.getSystemService(NotificationManager.class).cancel(tag, NoticeService.NOTICE_ID);
         IncomingCallActivity.closeFor(tag);
+    }
+
+    /**
+     * The same for a call named by its id: the ring this phone shows for it, under whatever tag it rang. A call that
+     * ended while the connection was away is told by its id only once it reconnects.
+     */
+    static void stopCall(Context context, String meetingId) {
+        if (!validMeeting(meetingId)) return;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        StatusBarNotification[] shown;
+        try {
+            shown = manager.getActiveNotifications();
+        } catch (RuntimeException unavailable) {
+            return;
+        }
+        for (StatusBarNotification one : shown) {
+            if (one.getId() != NoticeService.NOTICE_ID || one.getTag() == null) continue;
+            if (meetingId.equals(one.getNotification().extras.getString(EXTRA_MEETING))) stop(context, one.getTag());
+        }
     }
 }

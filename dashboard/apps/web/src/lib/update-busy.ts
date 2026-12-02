@@ -1,6 +1,7 @@
 /**
  * Whether somebody is in the middle of something an update's restart would cut:
- * a venue taking an order or a payment right now, or a call with somebody on it.
+ * an installed app with people working in it (a venue taking an order or a
+ * payment, through the app's `busyNow`), or a call with somebody on it.
  *
  * Read at the moment a scheduled install comes due, so the install steps back
  * and the watcher's next pass looks again - up to `BUSY_POSTPONE_CAP_MS` past
@@ -10,9 +11,8 @@
  */
 
 import { prisma } from "@polaris/db";
+import { appsBusyNow } from "@/lib/app-extensions/registry";
 
-/** An order line or a payment this recent means the venue is in service. */
-export const BUSY_ORDER_WINDOW_MS = 10 * 60_000;
 /** A seat a browser reported within this is somebody still on a call. Twice the
  *  call heartbeat's own presence window (`PARTICIPANT_TTL_MS`), so one late
  *  heartbeat does not read as an empty room. */
@@ -21,10 +21,8 @@ export const BUSY_CALL_WINDOW_MS = 60_000;
 export const BUSY_POSTPONE_CAP_MS = 2 * 60 * 60_000;
 
 export async function liveActivityNow(now = new Date()): Promise<boolean> {
-    const orders = new Date(now.getTime() - BUSY_ORDER_WINDOW_MS);
-    const [line, payment, seat] = await Promise.all([
-        prisma.hospitalityOrderLine.findFirst({ where: { createdAt: { gte: orders } }, select: { id: true } }),
-        prisma.hospitalityPayment.findFirst({ where: { createdAt: { gte: orders } }, select: { id: true } }),
+    const [apps, seat] = await Promise.all([
+        appsBusyNow(now),
         prisma.meetingParticipant.findFirst({
             where: {
                 leftAt: null,
@@ -34,7 +32,7 @@ export async function liveActivityNow(now = new Date()): Promise<boolean> {
             select: { id: true }
         })
     ]);
-    return Boolean(line || payment || seat);
+    return apps || Boolean(seat);
 }
 
 /**

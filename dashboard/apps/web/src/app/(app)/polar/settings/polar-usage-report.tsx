@@ -31,24 +31,41 @@ type Load = { state: "loading" } | { state: "failed" } | { state: "ready"; repor
 
 const CACHE_PREFIX = "polaris.polar-usage-report.";
 
-function cached(range: PolarUsageRange): PolarUsageReport | null {
+function cached(range: PolarUsageRange, scope = ""): PolarUsageReport | null {
     try {
-        const raw = sessionStorage.getItem(`${CACHE_PREFIX}${range}`);
+        const raw = sessionStorage.getItem(`${CACHE_PREFIX}${scope}${range}`);
         return raw ? (JSON.parse(raw) as PolarUsageReport) : null;
     } catch {
         return null;
     }
 }
 
-function remember(range: PolarUsageRange, report: PolarUsageReport) {
+function remember(range: PolarUsageRange, report: PolarUsageReport, scope = "") {
     try {
-        sessionStorage.setItem(`${CACHE_PREFIX}${range}`, JSON.stringify(report));
+        sessionStorage.setItem(`${CACHE_PREFIX}${scope}${range}`, JSON.stringify(report));
     } catch {
         // Storage refused (private window, quota): the next visit loads again.
     }
 }
 
-export function UsageReportCard({ providers }: { providers: ModelSelectorProvider[] | null }) {
+/** Where a report is read from: this person's own (the default), or the
+ *  deployment's for an administrator (`deployment-usage-card.tsx`). */
+export type UsageReportSource = (range: PolarUsageRange) => Promise<{ report?: PolarUsageReport; error?: string }>;
+
+export function UsageReportCard({
+    providers,
+    source = loadUsageReportAction,
+    scope = "",
+    title,
+    intro
+}: {
+    providers: ModelSelectorProvider[] | null;
+    source?: UsageReportSource;
+    /** Kept apart in the tab's cache from the person's own report. */
+    scope?: string;
+    title?: string;
+    intro?: string;
+}) {
     const t = useTranslations("polar");
     const [range, setRange] = useState<PolarUsageRange>("30d");
     const [load, setLoad] = useState<Load>({ state: "loading" });
@@ -57,27 +74,27 @@ export function UsageReportCard({ providers }: { providers: ModelSelectorProvide
 
     useEffect(() => {
         const request = ++latest.current;
-        const known = cached(range);
+        const known = cached(range, scope);
         setLoad(known ? { state: "ready", report: known } : { state: "loading" });
-        void loadUsageReportAction(range)
+        void source(range)
             .then((result) => {
                 if (request !== latest.current) return;
                 if (result.report) {
-                    remember(range, result.report);
+                    remember(range, result.report, scope);
                     setLoad({ state: "ready", report: result.report });
                 } else if (!known) setLoad({ state: "failed" });
             })
             .catch(() => {
                 if (request === latest.current && !known) setLoad({ state: "failed" });
             });
-    }, [range, attempt]);
+    }, [range, attempt, source, scope]);
 
     return (
         <section className="flex min-w-0 flex-col gap-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <h2 className="text-sm font-medium text-foreground">{t("usageReport.title")}</h2>
-                    <p className={settingType.hint}>{t("usageReport.intro")}</p>
+                    <h2 className="text-sm font-medium text-foreground">{title ?? t("usageReport.title")}</h2>
+                    <p className={settingType.hint}>{intro ?? t("usageReport.intro")}</p>
                 </div>
                 <SegmentedControl
                     aria-label={t("usageReport.range")}
@@ -85,7 +102,10 @@ export function UsageReportCard({ providers }: { providers: ModelSelectorProvide
                     onValueChange={setRange}
                     options={POLAR_USAGE_RANGES.map((value) => ({
                         value,
-                        label: t(`usageReport.ranges.${value}` as const)
+                        label:
+                            value === "24h"
+                                ? t("gatewayKeys.analytics.range24h")
+                                : t(`usageReport.ranges.${value}` as const)
                     }))}
                 />
             </div>
@@ -169,28 +189,40 @@ function Report({
     ];
     return (
         <div className="flex min-w-0 flex-col gap-4">
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                {tiles.map((tile) => (
-                    <div key={tile.label} className="min-w-0 rounded-md border border-border p-3">
-                        <dt className={cn(settingType.hint, "truncate")} title={tile.label}>
-                            {tile.label}
-                        </dt>
-                        <dd className="truncate text-base font-semibold tabular-nums" title={tile.value}>
-                            {tile.value}
-                        </dd>
-                    </div>
-                ))}
-            </dl>
+            <Tiles tiles={tiles} className="sm:grid-cols-5" />
             {totals.unpriced > 0 ? (
                 <p className={settingType.hint}>
                     {t("usageReport.unpriced", { count: totals.unpriced })}
                 </p>
             ) : null}
+            {report.insights ? <InsightTiles report={report} /> : null}
             <TokensChart report={report} />
+            {report.insights ? <RequestsChart report={report} /> : null}
+            {report.insights ? <ProvidersTable report={report} providers={providers} /> : null}
+            {report.insights ? <KeysTable report={report} /> : null}
+            {report.insights?.people ? <PeopleTable report={report} /> : null}
             <ModelsTable report={report} providers={providers} />
             <LatencyTable report={report} providers={providers} />
             <ChatsTable report={report} />
         </div>
+    );
+}
+
+/** A row of figures, each a label over its value. */
+function Tiles({ tiles, className }: { tiles: ReadonlyArray<{ label: string; value: string }>; className: string }) {
+    return (
+        <dl className={cn("grid grid-cols-2 gap-3", className)}>
+            {tiles.map((tile) => (
+                <div key={tile.label} className="min-w-0 rounded-md border border-border p-3">
+                    <dt className={cn(settingType.hint, "truncate")} title={tile.label}>
+                        {tile.label}
+                    </dt>
+                    <dd className="truncate text-base font-semibold tabular-nums" title={tile.value}>
+                        {tile.value}
+                    </dd>
+                </div>
+            ))}
+        </dl>
     );
 }
 
@@ -207,8 +239,7 @@ function TokensChart({ report }: { report: PolarUsageReport }) {
     const t = useTranslations("polar");
     const locale = useLocale();
     const peak = Math.max(...report.days.map((day) => day.inputTokens + day.outputTokens), 1);
-    const day = (time: number) =>
-        new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(time);
+    const day = bucketLabel(report, locale);
     const first = report.days[0];
     const last = report.days[report.days.length - 1];
     return (
@@ -285,6 +316,17 @@ function TokensChart({ report }: { report: PolarUsageReport }) {
             </div>
         </div>
     );
+}
+
+/** How a bucket's start is said: its day, or its hour on the 24-hour report. */
+function bucketLabel(report: PolarUsageReport, locale: string): (time: number) => string {
+    const format = new Intl.DateTimeFormat(
+        locale,
+        report.bucket === "hour"
+            ? { dateStyle: "short", timeStyle: "short", timeZone: "UTC" }
+            : { dateStyle: "medium", timeZone: "UTC" }
+    );
+    return (time) => format.format(time);
 }
 
 const TH = "whitespace-nowrap px-3 py-2 text-end font-medium";
@@ -470,6 +512,234 @@ function ChatsTable({ report }: { report: PolarUsageReport }) {
                                             {t("usageReport.deletedChat")}
                                         </span>
                                     )}
+                                </td>
+                                <td className={TD}>{row.answers.toLocaleString(locale)}</td>
+                                <td className={TD}>{formatTokens(row.tokens, locale)}</td>
+                                <td className={TD}>{formatUsd(row.costUsd, locale)}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
+/** A share as a percentage, or "-" with nothing to divide. */
+function percent(share: number | null, locale: string): string {
+    if (share === null) return "-";
+    return share.toLocaleString(locale, { style: "percent", maximumFractionDigits: 1 });
+}
+
+/**
+ * The gateway's figures for the period: how often a call was answered on the
+ * provider first asked, how many fell back, how many the response cache
+ * answered, and how long an answer took on average.
+ */
+function InsightTiles({ report }: { report: PolarUsageReport }) {
+    const t = useTranslations("polar");
+    const locale = useLocale();
+    const insights = report.insights!;
+    const tiles = [
+        { label: t("gatewayKeys.analytics.successRate"), value: percent(insights.successRate, locale) },
+        { label: t("gatewayKeys.analytics.failures"), value: insights.failures.toLocaleString(locale) },
+        { label: t("gatewayKeys.analytics.cacheHits"), value: insights.cacheHits.toLocaleString(locale) },
+        { label: t("gatewayKeys.analytics.avgAnswer"), value: duration(insights.avgAnswerMs, locale, t) }
+    ];
+    return (
+        <div className="flex flex-col gap-1">
+            <Tiles tiles={tiles} className="sm:grid-cols-4" />
+            <p className={settingType.hint}>{t("gatewayKeys.analytics.successNote")}</p>
+        </div>
+    );
+}
+
+/** Answers per bucket, one series in the primary tone, each bar naming its
+ *  own count on hover - the volume the tokens chart above is spread over. */
+function RequestsChart({ report }: { report: PolarUsageReport }) {
+    const t = useTranslations("polar");
+    const locale = useLocale();
+    const peak = Math.max(...report.days.map((bucket) => bucket.answers), 1);
+    const label = bucketLabel(report, locale);
+    return (
+        <div className="flex min-w-0 flex-col gap-2">
+            <h3 className="text-xs font-medium text-foreground">
+                {report.bucket === "hour" ? t("gatewayKeys.analytics.perHour") : t("gatewayKeys.analytics.perDay")}
+            </h3>
+            <div className="rounded-md border border-border p-3">
+                <svg
+                    viewBox={`0 0 ${report.days.length * 10} ${CHART_HEIGHT}`}
+                    preserveAspectRatio="none"
+                    className="block h-24 w-full"
+                    role="img"
+                    aria-label={t("gatewayKeys.analytics.requestsLabel", { count: report.totals.answers })}
+                >
+                    {report.days.map((bucket, index) => {
+                        const height = (bucket.answers / peak) * CHART_HEIGHT;
+                        const x = index * 10;
+                        return (
+                            <g key={bucket.t}>
+                                <title>
+                                    {t("gatewayKeys.analytics.requestsTip", {
+                                        when: label(bucket.t),
+                                        count: bucket.answers
+                                    })}
+                                </title>
+                                <rect x={x} y={0} width={10} height={CHART_HEIGHT} fill="transparent" />
+                                {height > 0 ? (
+                                    <rect x={x + 1} y={CHART_HEIGHT - height} width={8} height={height} className="fill-primary" />
+                                ) : null}
+                            </g>
+                        );
+                    })}
+                </svg>
+            </div>
+        </div>
+    );
+}
+
+/** Per provider: answers, failures and the success rate, tokens, cache and
+ *  mean answer time. */
+function ProvidersTable({
+    report,
+    providers
+}: {
+    report: PolarUsageReport;
+    providers: ModelSelectorProvider[] | null;
+}) {
+    const t = useTranslations("polar");
+    const locale = useLocale();
+    const rows = report.insights?.providers ?? [];
+    if (rows.length === 0) return null;
+    const tokens = (count: number) => formatTokens(count, locale);
+    return (
+        <div className="flex min-w-0 flex-col gap-2">
+            <h3 className="text-xs font-medium text-foreground">{t("gatewayKeys.analytics.byProvider")}</h3>
+            <div className="overflow-x-auto rounded-md border border-border">
+                <table className={cn(settingType.body, "w-full min-w-[40rem]")}>
+                    <thead className="bg-surface/60 text-start">
+                        <tr>
+                            <th className="w-full max-w-0 px-3 py-2 font-medium">{t("gatewayKeys.analytics.provider")}</th>
+                            <th className={TH}>{t("usageReport.answers")}</th>
+                            <th className={TH}>{t("gatewayKeys.analytics.failures")}</th>
+                            <th className={TH}>{t("gatewayKeys.analytics.successRate")}</th>
+                            <th className={TH}>{t("usageReport.input")}</th>
+                            <th className={TH}>{t("usageReport.output")}</th>
+                            <th className={TH}>{t("gatewayKeys.analytics.avgAnswer")}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.map((row) => {
+                            const name = providers?.find((one) => one.provider === row.provider)?.name ?? row.provider;
+                            return (
+                                <tr key={row.provider} className="border-t border-border">
+                                    <td className="w-full max-w-0 px-3 py-2">
+                                        <span className="flex min-w-0 items-center gap-2">
+                                            <IntegrationLogo slug={row.provider} className="size-4 shrink-0" />
+                                            <span className="min-w-0 truncate" title={row.provider}>
+                                                {name}
+                                            </span>
+                                        </span>
+                                    </td>
+                                    <td className={TD}>{row.answers.toLocaleString(locale)}</td>
+                                    <td className={cn(TD, row.failures > 0 ? "text-warning-ink" : "text-muted-foreground")}>
+                                        {row.failures.toLocaleString(locale)}
+                                    </td>
+                                    <td className={TD}>{percent(row.successRate, locale)}</td>
+                                    <td className={TD}>{tokens(row.inputTokens)}</td>
+                                    <td className={TD}>{tokens(row.outputTokens)}</td>
+                                    <td className={cn(TD, "text-muted-foreground")}>{duration(row.avgAnswerMs, locale, t)}</td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
+/** Per key: which of the stored keys answered, and what each spent. */
+function KeysTable({ report }: { report: PolarUsageReport }) {
+    const t = useTranslations("polar");
+    const locale = useLocale();
+    const rows = report.insights?.keys ?? [];
+    if (rows.length === 0) return null;
+    const tokens = (count: number) => formatTokens(count, locale);
+    const nameOf = (row: (typeof rows)[number]) =>
+        row.name ??
+        (row.owner === "other" ? t("gatewayKeys.analytics.someonesKey") : t("gatewayKeys.analytics.removedKey"));
+    return (
+        <div className="flex min-w-0 flex-col gap-2">
+            <h3 className="text-xs font-medium text-foreground">{t("gatewayKeys.analytics.byKey")}</h3>
+            <div className="overflow-x-auto rounded-md border border-border">
+                <table className={cn(settingType.body, "w-full min-w-[36rem]")}>
+                    <thead className="bg-surface/60 text-start">
+                        <tr>
+                            <th className="w-full max-w-0 px-3 py-2 font-medium">{t("gatewayKeys.analytics.key")}</th>
+                            <th className={TH}>{t("usageReport.answers")}</th>
+                            <th className={TH}>{t("usageReport.input")}</th>
+                            <th className={TH}>{t("usageReport.output")}</th>
+                            <th className={TH}>{t("usageReport.cost")}</th>
+                            <th className={TH}>{t("gatewayKeys.analytics.avgAnswer")}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.map((row) => (
+                            <tr key={row.keyId} className="border-t border-border">
+                                <td className="w-full max-w-0 px-3 py-2">
+                                    <span className="flex min-w-0 items-center gap-2">
+                                        <IntegrationLogo slug={row.provider} className="size-4 shrink-0" />
+                                        <span className="min-w-0 truncate" title={nameOf(row)}>
+                                            {nameOf(row)}
+                                        </span>
+                                        {row.owner === "instance" ? (
+                                            <Badge variant="neutral" className="shrink-0">
+                                                {t("routing.usage.unitemized.instance")}
+                                            </Badge>
+                                        ) : null}
+                                    </span>
+                                </td>
+                                <td className={TD}>{row.answers.toLocaleString(locale)}</td>
+                                <td className={TD}>{tokens(row.inputTokens)}</td>
+                                <td className={TD}>{tokens(row.outputTokens)}</td>
+                                <td className={TD}>{formatUsd(row.costUsd, locale)}</td>
+                                <td className={cn(TD, "text-muted-foreground")}>{duration(row.avgAnswerMs, locale, t)}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
+/** The deployment's report only: who spent the most in the period. */
+function PeopleTable({ report }: { report: PolarUsageReport }) {
+    const t = useTranslations("polar");
+    const locale = useLocale();
+    const rows = report.insights?.people ?? [];
+    if (rows.length === 0) return null;
+    return (
+        <div className="flex min-w-0 flex-col gap-2">
+            <h3 className="text-xs font-medium text-foreground">{t("gatewayKeys.analytics.byPerson")}</h3>
+            <div className="overflow-x-auto rounded-md border border-border">
+                <table className={cn(settingType.body, "w-full min-w-[28rem]")}>
+                    <thead className="bg-surface/60 text-start">
+                        <tr>
+                            <th className="w-full max-w-0 px-3 py-2 font-medium">{t("gatewayKeys.analytics.person")}</th>
+                            <th className={TH}>{t("usageReport.answers")}</th>
+                            <th className={TH}>{t("usageReport.tokens")}</th>
+                            <th className={TH}>{t("usageReport.cost")}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.map((row) => (
+                            <tr key={row.userId} className="border-t border-border">
+                                <td className="w-full max-w-0 px-3 py-2">
+                                    <span className="block truncate" title={row.name ?? undefined}>
+                                        {row.name ?? t("gatewayKeys.analytics.removedPerson")}
+                                    </span>
                                 </td>
                                 <td className={TD}>{row.answers.toLocaleString(locale)}</td>
                                 <td className={TD}>{formatTokens(row.tokens, locale)}</td>

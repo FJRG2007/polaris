@@ -22,6 +22,8 @@ export interface ResourceRow {
     sizeBytes: number;
     destinations: string[];
     canRestore: boolean;
+    /** What putting a copy back does, worded by the app whose kind it is. */
+    restoreNote?: string | null;
 }
 
 export interface PlanSummary {

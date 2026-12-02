@@ -416,8 +416,8 @@ describe("backup relay config", () => {
         }
     });
 
-    it("raises the spec so the Update button brings both ends up with the call link", () => {
-        expect(RELAY_SPEC).toBe(7);
+    it("raises the spec so the Update button brings both ends up on the tunnel that survives a bad segment", () => {
+        expect(RELAY_SPEC).toBe(8);
     });
 
     it("carries the call ports on a link of their own, nested like the side link", () => {

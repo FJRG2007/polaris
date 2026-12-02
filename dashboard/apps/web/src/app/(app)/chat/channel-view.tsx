@@ -27,6 +27,7 @@ import { useAppCommands } from "./use-app-commands";
 import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import * as actions from "./actions";
 import { sendPoll } from "./send-poll";
+import { TypingLine } from "./typing-line";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { spokenWait } from "@/lib/chat/durations";
 import * as core from "@polaris/core";
@@ -58,7 +59,8 @@ import { ScheduledBar, type ScheduledShown } from "./scheduled-bar";
 import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar";
 import { RecoveryKitNotice } from "./recovery-kit-notice";
 import { SealedNotice } from "./sealed-notice";
-import { sealedChatActive, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { handSealed, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { readableUpTo, unreadSealed } from "./sealed-receipts";
 import { openedScheduled, resealDue } from "./sealed-scheduled";
 import { ChannelHeader, PanelSearch } from "./channel-header";
 import { useWideScreen } from "./use-wide-screen";
@@ -132,6 +134,7 @@ import type { SharedKind } from "./conversation-info";
 import { useUnlockKeepAlive } from "./lock-keepalive";
 import { placed } from "./ring-back";
 import { fetchLiveCall } from "./chat-polls";
+import { liveWithoutDeparted, useDepartures } from "./call-departures";
 import { usePolarContext } from "@/components/polar/polar-panel";
 import * as polls from "./chat-reads";
 import * as chatCache from "@/lib/chat/offline/chat-cache";
@@ -359,7 +362,15 @@ export function ChannelView({
      *  added - leaves them on it instead of moving the text under their eyes. */
     const readingAt = useRef<ReadingPosition | null>(null);
     const measuring = useRef(false);
-    const [live, setLive] = useState<calls.LiveCall | null>(null);
+    const [heldLive, setLive] = useState<calls.LiveCall | null>(null);
+    // The call as the server last said, without the reader once they hang up
+    // from here: the preview drawn in the call's place must not show them in
+    // it until the leave comes back round - see `call-departures`.
+    const gone = useDepartures();
+    const live = useMemo(
+        () => liveWithoutDeparted(channelId, heldLive, gone),
+        [channelId, heldLive, gone]
+    );
     /**
      * Whether this reader has put the running call away.
      *
@@ -973,6 +984,7 @@ export function ChannelView({
         const result = await reads
             .readSincePage(channelId, cursor, unlockProofFor(channelId), reading.current?.signal)
             .catch(() => undefined);
+        if (result) handSealed(channelId, result.sealed);
         release();
         if (!result?.page) return;
 
@@ -1022,6 +1034,7 @@ export function ChannelView({
         const result = await reads
             .readSincePage(channelId, newest, unlockProofFor(channelId), reading.current?.signal)
             .catch(() => undefined);
+        if (result) handSealed(channelId, result.sealed);
         release();
         const known = new Set(held.current.map((message) => message.id));
         const arrived = (result?.page?.messages ?? []).filter((message) => !known.has(message.id));
@@ -1245,7 +1258,13 @@ export function ChannelView({
     const answering = params.get("answer");
     const answered = useRef<string | null>(null);
     useEffect(() => {
-        if (!answering || answered.current === answering) return;
+        // Cleared once the address is: the next call answered on this same
+        // screen (the phone app opens it in place now) is acted on too.
+        if (!answering) {
+            answered.current = null;
+            return;
+        }
+        if (answered.current === answering) return;
         answered.current = answering;
         router.replace(`/chat/c/${channelId}`, { scroll: false });
         void runAction(() => callRequests.startCall(channelId), setError).then((result) => {
@@ -1851,7 +1870,8 @@ export function ChannelView({
             // A tab opened in the background has not been read either, however
             // it was opened: nobody can be reading a page that is not shown.
             if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-            const newest = held.current[held.current.length - 1];
+            // Never past a sealed message this device has not shown: "seen" means it was read (BUG-0102, BUG-0127).
+            const newest = readableUpTo(held.current, unreadSealed(viewerId, sealedUnreadHere));
             if (!newest || marked.current === newest.id) return;
             marked.current = newest.id;
             heldBack.current = false;
@@ -1869,7 +1889,7 @@ export function ChannelView({
             // tell "nothing to mark yet" apart from "marked".
             return true;
         },
-        [channelId, dismissToast]
+        [channelId, dismissToast, viewerId]
     );
 
     catchUpMarkRef.current = catchUpMark;
@@ -3836,41 +3856,3 @@ function SlowmodeLine({ seconds, lastSentAt }: { seconds: number; lastSentAt: st
     );
 }
 
-/**
- * Who is composing right now, and which way.
- *
- * Names rather than "somebody", because in a channel of twelve that is the only
- * version of this line that helps. And recording said as recording: half a
- * minute of nothing from the other side, with no dots because nobody is typing,
- * is indistinguishable from having been left mid-conversation.
- *
- * When the two are mixed the recording wins the sentence. It is the one with a
- * reason to be waited for.
- */
-function TypingLine({ typists, viewerId }: { typists: readonly Typist[]; viewerId: string }) {
-    const t = useTranslations("chat");
-    const others = typists.filter((entry) => entry.userId !== viewerId);
-    if (others.length === 0) return <div className="h-4" aria-hidden="true" />;
-
-    const recording = others.filter((entry) => entry.activity === "recording");
-    const shown = recording.length > 0 ? recording : others;
-    const doing = recording.length > 0 ? "recording" : "typing";
-
-    const names =
-        shown.length === 1
-            ? t(`typing.${doing}One`, { name: shown[0]!.name })
-            : shown.length === 2
-              ? t(`typing.${doing}Two`, { first: shown[0]!.name, second: shown[1]!.name })
-              : t(`typing.${doing}Many`);
-
-    return (
-        <p aria-live="polite" className="h-4 px-4 text-[0.6875rem] text-muted-foreground">
-            {names}
-            <span aria-hidden="true" className="typing-dots">
-                <span>.</span>
-                <span>.</span>
-                <span>.</span>
-            </span>
-        </p>
-    );
-}

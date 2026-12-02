@@ -63,6 +63,21 @@ export function parseUpdateTiming(raw: string | null): UpdateTiming {
     }
 }
 
+/** How long after it was accepted a run still reads as "updating" to the tabs. */
+export const UNDERWAY_MAX_MS = 30 * 60_000;
+
+/**
+ * Whether an update is under way as the tabs should hear it: a run was accepted,
+ * recently, and the build that accepted it is still the one serving. Once the new
+ * build answers - or the run is old enough to be a failure nobody settled - it is not.
+ */
+export function updateUnderway(timing: UpdateTiming, serving: string | null, now: number): boolean {
+    const run = timing.run;
+    if (!run) return false;
+    if (now - run.startedAt < 0 || now - run.startedAt > UNDERWAY_MAX_MS) return false;
+    return run.from === serving;
+}
+
 /** Whether a measured duration is one an estimate can be drawn from. */
 export function isUpdateSample(ms: number): boolean {
     return Number.isFinite(ms) && ms >= MIN_SAMPLE_MS && ms <= MAX_UPDATE_MS;

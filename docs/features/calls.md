@@ -33,6 +33,14 @@ A voice channel is always open: join it and you are in. The sidebar lists who
 is inside each one, who is muted, deafened or sharing a screen, and how full it
 is against its limit. The channel keeps a text chat next to the call.
 
+Calls sound the way Discord's do: a chime when you or someone else joins, when
+someone leaves, when you leave or get disconnected, on mute, unmute, deafen and
+undeafen, on push to talk, when a screen share starts or ends, and, for the
+person sharing, when someone starts or stops watching. Each sound has its own
+switch under Account > Notifications > Sounds in calls, all on by default. While
+you are deafened you hear none of them, and several people arriving at once
+are one chime.
+
 ## Meetings
 
 <picture>

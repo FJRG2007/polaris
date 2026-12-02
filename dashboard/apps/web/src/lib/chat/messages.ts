@@ -129,6 +129,12 @@ export interface ChatMessageView {
     /** When a sealed row was last edited, so a device that opened the earlier
      *  version opens it again. Absent on a plain row, which carries its text. */
     readonly sealedEditedAt?: string;
+    /** A sealed row this device tried and could not open (not one waiting for
+     *  its key): set on the device only (`withOpened`), never by the server. */
+    readonly sealedUnopened?: boolean;
+    /** A sealed row whose seal says it was passed on from another message (a sealed forward):
+     *  set by the reader's page from the opened content, never by the server. */
+    readonly sealedForwarded?: boolean;
     /** Drawn with a change this device has not sent yet (an edit, a reaction,
      *  a delete): set on the device only (`withChanges`), never by the server. */
     readonly changeWaiting?: boolean;
@@ -356,6 +362,9 @@ export interface ChatQuoteView {
     /** True for a forward, false for a reply. The two read differently and are
      *  placed differently, and this is what decides which. */
     readonly forwarded: boolean;
+    /** The quoted message is sealed: its words are not in `excerpt` (the server
+     *  cannot read them) and the reader's page fills them from what it opened. */
+    readonly sealed?: true;
     /** The quoted message is a line Polaris wrote - a call ended, somebody
      *  joined. It has no author to name, and the excerpt is the sentence as this
      *  reader reads it. Absent on anything a person wrote. */
@@ -1128,6 +1137,11 @@ export async function refusePlainIfSealed(channelId: string): Promise<void> {
  * what it is told (`errors.sealedOnlyReload`). The API and the server's own
  * paths never come through here and keep the plain sentence.
  */
+/** Whether a write was refused because its conversation takes only sealed writes now (`refusalForPage`). */
+export function isSealedOnlyRefusal(caught: unknown): boolean {
+    return caught instanceof ChatRuleError && (caught.text.key === "errors.sealedOnly" || caught.text.key === "errors.sealedOnlyReload");
+}
+
 export async function refusalForPage<T>(pageSeals: boolean, run: () => Promise<T>): Promise<T> {
     try {
         return await run();
@@ -2317,8 +2331,58 @@ export async function forward(
     /** The unlock proof for the conversation the original is in. */
     proof?: string | null
 ): Promise<string> {
+    await requireForwardable(actor, input.messageId, proof);
+
+    // The note as written, empty included: a space was here to get past the
+    // blank-body rule, and it left a message whose text was one space.
+    // A note sent translated carries its record like any other message would.
+    const translation = input.note && input.translation ? { translation: input.translation } : {};
+    return send(
+        actor,
+        { channelId: input.channelId, body: input.note, parentId: null, ...translation },
+        [],
+        {
+            messageId: input.messageId,
+            forwarded: true
+        }
+    );
+}
+
+/**
+ * Whether this message may be passed on into `channelId` as a new sealed
+ * message (docs/chat-e2ee-mls.md, "Sealed forwards"): every rule `forward`
+ * holds a forward to, asked before the forwarder's page seals its content
+ * into a new message of its own. That message goes through the ordinary
+ * sealed send, which proves the forwarder may write where it is going; this
+ * is the half only the source can answer - readable here, not view once, not
+ * an invitation or a live location, the author allows it, and the
+ * conversation it was said in lets nothing out under advanced privacy.
+ *
+ * Binding on honest pages only, as everything about sealed content is: the
+ * server never sees what is carried, so a page that skips this could paste
+ * it anyway. What it does settle is that the app never offers the move.
+ */
+export async function requireSealedForward(
+    actor: ChatActor,
+    input: { readonly messageId: string; readonly channelId: string },
+    /** The unlock proof for the conversation the original is in. */
+    proof?: string | null
+): Promise<void> {
+    const source = await requireForwardable(actor, input.messageId, proof);
+    await requireChannel(actor, input.channelId);
+    // Within the same conversation nothing leaves it, as a plain forward there.
+    if (source !== input.channelId && (await isShielded(source))) {
+        throw new ChatRuleError({ key: "errors.privateChatNoForward" });
+    }
+}
+
+/**
+ * The checks on the original that every forward makes, plain or sealed.
+ * Answers the conversation it was said in.
+ */
+async function requireForwardable(actor: ChatActor, messageId: string, proof?: string | null): Promise<string> {
     const original = await prisma.chatMessage.findUnique({
-        where: { id: input.messageId },
+        where: { id: messageId },
         select: {
             id: true,
             channelId: true,
@@ -2345,7 +2409,7 @@ export async function forward(
     const blocked = forwardBlock({ ...original, components: storedComponents(original.components) });
     if (blocked) throw new ChatAccessError({ key: `errors.${blocked}NotForwarded` });
     await requireAgeCleared(actor, original.channelId);
-    await history.requireReadable(actor, original.channelId, input.messageId);
+    await history.requireReadable(actor, original.channelId, messageId);
     await requireUnlocked(actor, original.channelId, proof);
     if (
         original.authorId &&
@@ -2353,20 +2417,7 @@ export async function forward(
     ) {
         throw new ChatAccessError({ key: "errors.forwardingRefused" });
     }
-
-    // The note as written, empty included: a space was here to get past the
-    // blank-body rule, and it left a message whose text was one space.
-    // A note sent translated carries its record like any other message would.
-    const translation = input.note && input.translation ? { translation: input.translation } : {};
-    return send(
-        actor,
-        { channelId: input.channelId, body: input.note, parentId: null, ...translation },
-        [],
-        {
-            messageId: input.messageId,
-            forwarded: true
-        }
-    );
+    return original.channelId;
 }
 
 /** The buttons or form an app stored on a message, as stored: even ones no longer readable count against a forward. */
@@ -2741,6 +2792,8 @@ export async function decorateMessages(
                       ...AUTHOR_SELECT,
                       kind: true,
                       body: true,
+                      // A sealed one's words are on the reader's device only (`withOpened` fills the quote).
+                      e2eeEpoch: true,
                       deletedAt: true,
                       createdAt: true,
                       expiresAt: true
@@ -3161,6 +3214,7 @@ function quoteViewOf(
             agent?: string | null;
             kind: string;
             body: string;
+            e2eeEpoch?: bigint | number | null;
             deletedAt: Date | null;
         }
     >,
@@ -3208,7 +3262,8 @@ function quoteViewOf(
         excerpt: original.deletedAt ? "" : quotedWords(original, names, viewerId),
         deleted: original.deletedAt !== null,
         forwarded: row.forwarded,
-        ...(original.kind === "system" ? { notice: true as const } : {})
+        ...(original.kind === "system" ? { notice: true as const } : {}),
+        ...(original.e2eeEpoch != null && !original.deletedAt && !hidden.has(original.id) ? { sealed: true as const } : {})
     };
 }
 

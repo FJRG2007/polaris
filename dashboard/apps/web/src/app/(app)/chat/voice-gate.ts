@@ -26,6 +26,7 @@
 
 import { useEffect, useRef } from "react";
 import { keyboardIsBusy } from "@/lib/keyboard";
+import { playCue } from "@/lib/call-cues";
 import { measureVoice, speaking } from "./voice-level";
 import { voiceSettings, type VoiceSettings } from "./voice-settings";
 
@@ -92,10 +93,13 @@ export function useVoiceGate({
                 if (held) return;
                 held = true;
                 send.current(true);
+                // Discord's "PTT activate", heard only here.
+                playCue("pttOn");
             };
             const close = () => {
                 if (!held) return;
                 held = false;
+                playCue("pttOff");
                 // A moment after the key, because zero cuts the last syllable
                 // off and everybody hears it.
                 closing = setTimeout(() => {

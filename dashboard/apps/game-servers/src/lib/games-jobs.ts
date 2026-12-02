@@ -1,6 +1,10 @@
 /**
  * The scheduled work Game servers runs.
  *
+ * Most passes here reach into running servers, so they are marked heavy - the
+ * scheduler runs only a few of those at once - and walk their servers through
+ * `perServer`, so one that answers nothing cannot hold up the rest.
+ *
  * Registered through the app extension registry, so it only runs while Game
  * servers is installed and core's job table never names it.
  */
@@ -8,10 +12,29 @@
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import type { AppHostTypes } from "@polaris/app-host";
+import { withTimeout } from "@polaris/core";
 
 const { isGameServerApp } = host.appsCatalog;
 const { ownersWithApps } = host.cronOwners;
 type AppJob = AppHostTypes["AppJob"];
+
+/** What a pass is told about itself: core's `JobContext`. */
+interface JobContext {
+    readonly signal: AbortSignal;
+    step(label: string): void;
+}
+
+/** For a dashboard older than passes: never aborted, and names nothing. */
+const NO_PASS: JobContext = { signal: new AbortController().signal, step: () => undefined };
+
+/** The pass this job is running as. */
+async function pass(): Promise<JobContext> {
+    try {
+        return (await host.cronPass.passContext()) ?? NO_PASS;
+    } catch {
+        return NO_PASS;
+    }
+}
 
 // The services behind each job are loaded when the job runs, not when the job
 // table is read: the table is read by core's scheduler at startup.
@@ -22,12 +45,41 @@ const consoleSchedules = () => import("./console-run-service");
 
 const MINUTE = 60 * 1000;
 
+/** How long one owner or server may hold a read-only pass before the pass moves
+ *  on to the next. Every command inside is bounded on its own; this is what
+ *  keeps one server that answers none of them from holding up all the others. */
+const PER_SERVER_MS = 2 * MINUTE;
+
+/** The same for a step that walks all of one owner's servers at once. */
+const PER_OWNER_MS = 5 * MINUTE;
+
+/**
+ * One owner's or one server's share of a pass: named, so a pass that overruns
+ * says where it was, refused once the pass is aborted, and given up on - null,
+ * like the failure each caller already treats it as - after `ms`.
+ *
+ * Only for work that is safe to leave running: giving up lets the pass go on,
+ * it does not stop what was started. Work that stops a server or writes a copy
+ * of a world is never given up on halfway, and checks the signal between
+ * servers instead.
+ */
+async function perServer<T>(
+    context: JobContext,
+    label: string,
+    work: () => Promise<T>,
+    ms: number = PER_SERVER_MS
+): Promise<T | null> {
+    context.signal.throwIfAborted();
+    context.step(label);
+    return withTimeout(work(), ms, `${label} took longer than ${ms / 1000}s`).catch(() => null);
+}
+
 /** How long one activity pass may spend starting owners. Half the lease, so the
  *  owner still being walked when it runs out has as long again to finish inside
  *  it. */
 const GAME_ACTIVITY_BUDGET_MS = 10 * MINUTE;
 
-async function runFirewall(): Promise<{
+async function runFirewall(context: JobContext): Promise<{
     servers: number;
     banned: number;
     kicked: number;
@@ -39,7 +91,13 @@ async function runFirewall(): Promise<{
     let allowed = 0;
     for (const ownerId of await ownersWithApps()) {
         const { syncFirewallBans } = await games();
-        const result = await syncFirewallBans(ownerId).catch(() => null);
+        // An owner's whole fleet in one step, so more than one server's share.
+        const result = await perServer(
+            context,
+            `firewall for owner ${ownerId}`,
+            () => syncFirewallBans(ownerId),
+            PER_OWNER_MS
+        );
         if (!result) continue;
         servers += result.servers;
         banned += result.banned;
@@ -51,7 +109,7 @@ async function runFirewall(): Promise<{
     // route behind otherwise, and a route to a port nothing holds is a name that fails
     // for a player with nothing anywhere saying why.
     const { syncMinecraftRoutes } = await import("./minecraft/router-service");
-    await syncMinecraftRoutes().catch(() => undefined);
+    await perServer(context, "routing tables", () => syncMinecraftRoutes());
     return { servers, banned, kicked, allowed };
 }
 
@@ -64,7 +122,7 @@ async function runFirewall(): Promise<{
  * somebody else has paid for. Two jobs on the same minute would ask every server
  * twice for the same number.
  */
-async function runGameActivity(): Promise<{
+async function runGameActivity(context: JobContext): Promise<{
     started: number;
     stopped: number;
     arrived: number;
@@ -97,6 +155,8 @@ async function runGameActivity(): Promise<{
             skipped = owners.length - index;
             break;
         }
+        context.signal.throwIfAborted();
+        context.step(`activity and schedules for owner ${ownerId}`);
         const now = new Date();
         const activity = await sweepGameActivity(ownerId, now).catch(() => null);
         const swept = await sweepGameSchedules(ownerId, now, {
@@ -143,7 +203,7 @@ async function runGameActivity(): Promise<{
  *  was in flight when the budget ran out still has room to finish inside it. */
 const WORLD_BACKUP_BUDGET_MS = 10 * MINUTE;
 
-async function runWorldBackups(): Promise<{
+async function runWorldBackups(context: JobContext): Promise<{
     taken: number;
     pruned: number;
     failed: number;
@@ -170,6 +230,8 @@ async function runWorldBackups(): Promise<{
             left = owners.length - index;
             break;
         }
+        context.signal.throwIfAborted();
+        context.step(`world copies for owner ${ownerId}`);
         const swept = await sweepWorldBackups(ownerId).catch(() => []);
         for (const server of swept) {
             if (server.name) taken += 1;
@@ -180,7 +242,7 @@ async function runWorldBackups(): Promise<{
     return { taken, pruned, failed, left };
 }
 
-async function runGameHealth(): Promise<{
+async function runGameHealth(context: JobContext): Promise<{
     checked: number;
     stopped: number;
     resumed: number;
@@ -201,6 +263,8 @@ async function runGameHealth(): Promise<{
     let memoryRaised = 0;
     let loadersPinned = 0;
     for (const ownerId of await ownersWithApps()) {
+        context.signal.throwIfAborted();
+        context.step(`health for owner ${ownerId}`);
         const swept = await sweepCrashLoops(ownerId).catch(() => null);
         if (swept) {
             checked += swept.checked;
@@ -215,7 +279,9 @@ async function runGameHealth(): Promise<{
     return { checked, stopped, resumed, memoryRaised, loadersPinned };
 }
 
-async function runInventories(): Promise<{ servers: number; snapshots: number; applied: number }> {
+async function runInventories(
+    context: JobContext
+): Promise<{ servers: number; snapshots: number; applied: number }> {
     const installs = await prisma.installedApp.findMany({
         where: { status: { not: "removed" } },
         select: { id: true, ownerId: true, catalogId: true }
@@ -232,10 +298,14 @@ async function runInventories(): Promise<{ servers: number; snapshots: number; a
         // Who is on, asked once and used twice. A server that is not answering has
         // nobody on it as far as this is concerned, and neither pass has anything
         // to do - which is the common case and costs one refused connection.
-        const online = await getServerPlayers(install.ownerId, install.id)
-            .then((status) => (status.answering ? status.players.players : []))
-            .catch(() => [] as string[]);
+        const online =
+            (await perServer(context, `players on ${install.id}`, () =>
+                getServerPlayers(install.ownerId, install.id).then((status) =>
+                    status.answering ? status.players.players : []
+                )
+            )) ?? [];
         if (online.length === 0) continue;
+        context.step(`inventories on ${install.id}`);
         servers += 1;
         const report = await drainQueue(install.ownerId, install.id, online).catch(() => null);
         applied += report?.applied ?? 0;
@@ -255,7 +325,7 @@ async function runInventories(): Promise<{ servers: number; snapshots: number; a
  * is off for its own reasons, and a background job does not get to create that
  * moment by turning somebody off.
  */
-async function runWorldTrims(): Promise<{ done: number; servers: number }> {
+async function runWorldTrims(context: JobContext): Promise<{ done: number; servers: number }> {
     const { sweepWorldTrim } = await import("./minecraft/world-trim-service");
     let done = 0;
     let servers = 0;
@@ -270,6 +340,8 @@ async function runWorldTrims(): Promise<{ done: number; servers: number }> {
             select: { id: true }
         });
         for (const install of installs) {
+            context.signal.throwIfAborted();
+            context.step(`world trim on ${install.id}`);
             servers += 1;
             if (await sweepWorldTrim(ownerId, install.id).catch(() => false)) done += 1;
         }
@@ -301,12 +373,14 @@ export function gameJobTable(): readonly AppJob[] {
         },
         {
             key: "game-firewall",
+            heavy: true,
             everyMs: Number(process.env.POLARIS_GAME_FIREWALL_MS) || 2 * MINUTE,
             leaseMs: null,
-            run: runFirewall
+            run: async () => runFirewall(await pass())
         },
         {
             key: "game-schedules",
+            heavy: true,
             everyMs: Number(process.env.POLARIS_GAME_SCHEDULE_MS) || MINUTE,
             // Leased now that the same pass records who was playing. A duplicate
             // schedule decision was harmless and a duplicate history is not: two
@@ -321,16 +395,18 @@ export function gameJobTable(): readonly AppJob[] {
             // buys is that a slow one is not overtaken by the next. Twice the pass's
             // own budget, and under the scheduler's stuck-after mark.
             leaseMs: 20 * MINUTE,
-            run: runGameActivity
+            run: async () => runGameActivity(await pass())
         },
         {
             key: "game-inventories",
+            heavy: true,
             everyMs: Number(process.env.POLARIS_GAME_INVENTORY_MS) || 5 * MINUTE,
             leaseMs: null,
-            run: runInventories
+            run: async () => runInventories(await pass())
         },
         {
             key: "game-health",
+            heavy: true,
             // Every minute, because what it catches costs a core and a disk for as
             // long as nobody catches it, and because the person waiting on that server
             // is watching it say "starting" the whole time.
@@ -339,10 +415,11 @@ export function gameJobTable(): readonly AppJob[] {
             // writes a notification about it, and two runners doing that is a server
             // stopped twice and somebody told twice.
             leaseMs: 5 * MINUTE,
-            run: runGameHealth
+            run: async () => runGameHealth(await pass())
         },
         {
             key: "game-world-backups",
+            heavy: true,
             // Every ten minutes, and the schedule itself decides whether anything is
             // due - the shortest one on offer is hourly, so this is only ever asking a
             // question it usually answers no to, and it makes a daily copy land within
@@ -355,10 +432,11 @@ export function gameJobTable(): readonly AppJob[] {
             // that mark expires both guards at once, which is the second runner this
             // is here to prevent.
             leaseMs: 20 * MINUTE,
-            run: runWorldBackups
+            run: async () => runWorldBackups(await pass())
         },
         {
             key: "game-world-trim",
+            heavy: true,
             // Hourly, because what it is looking for is a server that happens to be
             // stopped, and that is a state that lasts hours rather than seconds. A
             // pass over a running fleet is one query and no work at all.
@@ -369,7 +447,7 @@ export function gameJobTable(): readonly AppJob[] {
             // cannot defend against, and a lease shorter than the interval is a
             // second runner starting while the first is still going.
             leaseMs: 90 * MINUTE,
-            run: runWorldTrims
+            run: async () => runWorldTrims(await pass())
         },
         {
             key: "game-uploaded-archives",
@@ -384,6 +462,7 @@ export function gameJobTable(): readonly AppJob[] {
         },
         {
             key: "game-reach",
+            heavy: true,
             // Two minutes, because it is only ever answering a question the operator
             // has already been told the answer arrives on its own: a port opened while
             // the server was still starting, or a forward made after the tab was
@@ -407,6 +486,7 @@ export function gameJobTable(): readonly AppJob[] {
         },
         {
             key: "game-events",
+            heavy: true,
             // Every minute: an event that lost its loop to a restart gets it back,
             // prizes owed to somebody who is on now are handed over, and a
             // scheduled or drawn event whose moment has come starts. The event
@@ -419,6 +499,7 @@ export function gameJobTable(): readonly AppJob[] {
         },
         {
             key: "game-lucky-starters",
+            heavy: true,
             // Every minute: a newcomer on a Lucky blocks server is given their
             // first lucky blocks. The game remembers who has had them, so a pass
             // with nobody new changes nothing.
@@ -431,6 +512,7 @@ export function gameJobTable(): readonly AppJob[] {
         },
         {
             key: "game-challenges",
+            heavy: true,
             // Every minute: a server with challenges on gets its loop back after
             // a restart, and a day, week or month that came round gets its new
             // draw even between two of the loop's own looks. The loop reads
@@ -456,6 +538,7 @@ export function gameJobTable(): readonly AppJob[] {
         },
         {
             key: "game-anticheat-default",
+            heavy: true,
             // Polaris's anti-cheat on every server it runs on that nobody decided
             // about - written for the next start, never forced into a running one.
             // Once a server has it written this does nothing more there.
@@ -466,6 +549,7 @@ export function gameJobTable(): readonly AppJob[] {
         },
         {
             key: "game-anticheat-flight",
+            heavy: true,
             // The game's flight check off wherever Polaris's anti-cheat already
             // runs and catches flying itself - written for the next start, and
             // an owner's own value left alone.
@@ -476,6 +560,7 @@ export function gameJobTable(): readonly AppJob[] {
         },
         {
             key: "game-spawn-protection",
+            heavy: true,
             // Spawn protection off on the servers made while Polaris wrote the
             // game's 16 - written for the next start, and an owner's own radius
             // left alone. Once a server has it written this does nothing more there.
@@ -485,6 +570,7 @@ export function gameJobTable(): readonly AppJob[] {
         },
         {
             key: "game-world-owners",
+            heavy: true,
             // Chunk files an earlier world optimizer left owned by root handed
             // back to the world's owner, so the server can save into them again
             // (BUG-0009). Once a server is found right it is never asked again.
@@ -494,6 +580,7 @@ export function gameJobTable(): readonly AppJob[] {
         },
         {
             key: "game-polaris-component",
+            heavy: true,
             // The Polaris mod on every server Polaris has a mod build for,
             // whatever its switches: the events run their heavy work through it.
             // Written for the next start; a server that has it is left alone.
@@ -504,6 +591,7 @@ export function gameJobTable(): readonly AppJob[] {
         },
         {
             key: "game-seasons",
+            heavy: true,
             // Every two minutes while a season is on: a server that restarted
             // has its decorations back within a pass. Out of season each server
             // is told to clear once, and a pass after that asks nothing.
@@ -514,6 +602,7 @@ export function gameJobTable(): readonly AppJob[] {
         },
         {
             key: "game-mod-announcements",
+            heavy: true,
             // The mods that greet every joining player with thanks, tips or
             // another server's address, quietened on every running modded
             // server: one listing of its mods folder, and a config file edited

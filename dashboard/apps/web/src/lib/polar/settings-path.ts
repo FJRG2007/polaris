@@ -17,8 +17,12 @@ export const POLAR_SETTINGS_SECTIONS = [
     "hooks",
     "browser",
     "coding-tools",
+    "environments",
     "providers",
     "routing",
+    "quality",
+    "local-models",
+    "api",
     "usage",
     "permissions",
     "data"

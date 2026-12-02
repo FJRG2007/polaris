@@ -26,6 +26,7 @@ import * as joinRequests from "@/lib/chat/join-requests";
 import * as saved from "@/lib/chat/saved-media";
 import * as chat from "@/lib/chat/chat-service";
 import * as messages from "@/lib/chat/messages";
+import * as sealedMessages from "@/lib/chat/e2ee/sealed-messages";
 import * as polls from "@/lib/chat/polls";
 import * as pollBallots from "@/lib/chat/poll-ballots";
 import * as sealedReactions from "@/lib/chat/sealed-reactions";
@@ -85,7 +86,8 @@ import type {
     MessageDelivery
 } from "@/lib/chat/messages";
 import type { ChatChannelView, ChatElsewhere, ChatMemberView } from "@/lib/chat/chat-service";
-import { requirePostable, searchForConversation, selfMatching } from "@/lib/chat/access";
+import { reachableChannelIds, requirePostable, searchForConversation, selfMatching } from "@/lib/chat/access";
+import { sealedConversations } from "@/lib/chat/e2ee/sealed-conversation";
 import { mayChangeChatPicture } from "@/lib/chat/picture-access";
 import { MAX_AVATAR_BYTES, sniffImageMime, storeAvatar } from "@/lib/avatar-service";
 import { chimingKind, type LiveClientKind } from "@/lib/notifications/live-clients";
@@ -167,13 +169,25 @@ export async function readSinceAction(
     channelId: string,
     afterId: string | null,
     proof?: string | null
-): Promise<{ page?: ChatNewerPage; error?: string }> {
+): Promise<{ page?: ChatNewerPage; sealed?: readonly sealedMessages.SealedWireJson[]; error?: string }> {
     const me = await actor();
     const unlock = proofSchema.safeParse(proof);
     const result = await guard(() =>
         messages.readSince(me, channelId, afterId, unlock.success ? unlock.data : null)
     );
-    return result.error ? { error: result.error } : { page: result.value };
+    const page = result.value;
+    if (result.error || !page) return result.error ? { error: result.error } : {};
+    // The sealed content rides with the page: the device opens a new message
+    // without asking for it again (`read-sealed`), which was a second round
+    // trip on every sealed message that arrived. A failure leaves it to ask.
+    const ids = page.messages.filter((message) => message.sealed).map((message) => message.id);
+    const sealed = ids.length
+        ? await sealedMessages
+              .readSealed(me.id, channelId, ids)
+              .then((rows) => rows.map(sealedMessages.sealedWire))
+              .catch(() => [])
+        : [];
+    return sealed.length ? { page, sealed } : { page };
 }
 
 const aroundSchema = z.object({
@@ -522,7 +536,7 @@ export async function listRosterAction(
 // Talking
 // ---------------------------------------------------------------------------
 
-export async function sendAction(input: unknown): Promise<{ id?: string; error?: string }> {
+export async function sendAction(input: unknown): Promise<{ id?: string; error?: string; sealedOnly?: true }> {
     const me = await actor();
     const parsed = core.chatSendSchema.safeParse(input);
     if (!parsed.success)
@@ -532,17 +546,26 @@ export async function sendAction(input: unknown): Promise<{ id?: string; error?:
         };
 
     // A page that seals never sends text through here: it is one that does not.
+    // Said apart (`sealedOnly`) when the conversation was sealed after the page asked:
+    // a page with sealed chat open seals the same message again instead of failing it.
+    let sealedOnly = false;
     const result = await guard(() =>
-        messages.refusalForPage(false, () =>
-            messages.send(
-                me,
-                parsed.data,
-                [],
-                parsed.data.replyToId ? { messageId: parsed.data.replyToId, forwarded: false } : null
+        messages
+            .refusalForPage(false, () =>
+                messages.send(
+                    me,
+                    parsed.data,
+                    [],
+                    parsed.data.replyToId ? { messageId: parsed.data.replyToId, forwarded: false } : null
+                )
             )
-        )
+            .catch((caught: unknown) => {
+                sealedOnly = messages.isSealedOnlyRefusal(caught);
+                throw caught;
+            })
     );
-    return result.error ? { error: result.error } : { id: result.value };
+    if (result.error) return sealedOnly ? { error: result.error, sealedOnly: true } : { error: result.error };
+    return { id: result.value };
 }
 
 /**
@@ -613,6 +636,40 @@ export async function forwardAction(
     );
     if (!result.error) revalidatePath(CHAT_PATH);
     return result.error ? { error: result.error } : { id: result.value };
+}
+
+const sealedForwardSchema = z.object({ messageId: z.string().trim().min(1).max(64), channelId: z.string().trim().min(1).max(64) });
+
+/**
+ * Whether the page may seal this message's content into a new message in
+ * `channelId` (`messages.requireSealedForward`): asked right before a sealed
+ * forward, since the server never sees what that new message carries.
+ */
+export async function sealedForwardCheckAction(input: unknown, proof?: string | null): Promise<{ error?: string }> {
+    const me = await actor();
+    const unlock = proofSchema.safeParse(proof);
+    const parsed = sealedForwardSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notForwarded") };
+    return guard(() => messages.requireSealedForward(me, parsed.data, unlock.success ? unlock.data : null));
+}
+
+/** The most conversations one ask about sealing covers; the forward dialog asks for what it lists. */
+const MAX_SEALED_TARGETS = 500;
+const sealedTargetsSchema = z.array(z.string().trim().min(1).max(64)).max(MAX_SEALED_TARGETS);
+
+/**
+ * Which of these conversations take only sealed writes, among the ones this
+ * account reaches: the forward dialog's question, so a destination a page
+ * cannot seal into is shown disabled with its reason rather than offered and
+ * then refused. Two queries for the lot (`sealedConversations`).
+ */
+export async function sealedTargetsAction(channelIds: unknown): Promise<{ sealed?: string[]; error?: string }> {
+    const me = await actor();
+    const parsed = sealedTargetsSchema.safeParse(channelIds);
+    if (!parsed.success) return { error: (await getTranslations("chat"))("errors.notForwarded") };
+    const reachable = await reachableChannelIds(me);
+    const asked = parsed.data.filter((id) => reachable.has(id));
+    return { sealed: [...(await sealedConversations(asked))] };
 }
 
 export async function editAction(

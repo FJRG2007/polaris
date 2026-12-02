@@ -46,6 +46,10 @@ export interface PolarHelper {
     source: HelperSource;
 }
 
+/** A small job's calls are the router's "helper" surface, apart from the
+ *  chat's own, so a title or a suggestion never skews a chat's statistics. */
+const HELPER_ROUTE = { ask: { surface: "helper" } } as const;
+
 /**
  * The model a small job runs on for this person: their pick when it can be
  * served, else Automatic's fastest, else the chat's own model.
@@ -61,13 +65,14 @@ export async function polarHelperModel(
             userId,
             { kind: "language", ...chosen, intelligence: "fast" },
             PLAIN_TURN,
-            access
+            access,
+            HELPER_ROUTE
         );
         if (typeof picked !== "string") {
             return { resolved: backedByChat(picked, chat), source: "chosen" };
         }
     }
-    const automatic = await resolvePolarModel(userId, automaticChoice("fast"), PLAIN_TURN, access);
+    const automatic = await resolvePolarModel(userId, automaticChoice("fast"), PLAIN_TURN, access, HELPER_ROUTE);
     if (typeof automatic !== "string") {
         return { resolved: backedByChat(automatic, chat), source: "automatic" };
     }

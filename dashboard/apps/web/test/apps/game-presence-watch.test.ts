@@ -119,12 +119,12 @@ describe("subscribeGamePresence", () => {
         expect(seen).toEqual([[]]);
 
         // Nothing changed between these two readings, so nobody is told twice.
-        await vi.advanceTimersByTimeAsync(3000);
+        await vi.advanceTimersByTimeAsync(5000);
         expect(reads.length).toBeGreaterThan(1);
         expect(seen).toEqual([[]]);
 
         answer = [playing(ONE, ["Pau"])];
-        await vi.advanceTimersByTimeAsync(3000);
+        await vi.advanceTimersByTimeAsync(5000);
         expect(seen).toEqual([[], ["Pau"]]);
         stop();
     });
@@ -178,7 +178,7 @@ describe("subscribeGamePresence", () => {
 
         // He reconnects: the record opens a new visit and the next frame says so.
         visitSince = new Map([["@playerone", new Date("2026-09-29T15:30:10.000Z")]]);
-        await vi.advanceTimersByTimeAsync(3000);
+        await vi.advanceTimersByTimeAsync(5000);
         expect(frames).toEqual(["2026-09-29T15:04:00.000Z", "2026-09-29T15:30:10.000Z"]);
         stop();
     });

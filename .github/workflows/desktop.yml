@@ -94,13 +94,19 @@ jobs:
         include:
           - os: windows-latest
             arch: x64
+          # GitHub's macOS runners are scarce: a build that never gets one
+          # (BUG-0162) must not hold the release back from every other
+          # platform. That Mac keeps its last version until the next release.
           - os: macos-latest
             arch: arm64
+            optional: true
           - os: macos-latest
             arch: x64
+            optional: true
           - os: ubuntu-latest
             arch: x64
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional == true }}
     timeout-minutes: 45
     defaults:
       run:
@@ -253,7 +259,9 @@ jobs:
   # file. Its artifact is uploaded last, so it exists only if every step passed.
   windows-signpath:
     needs: [build, signpath-configured]
-    if: needs.signpath-configured.outputs.configured == 'true'
+    # A Mac that never got a runner ends `cancelled`, which continue-on-error
+    # does not turn into success (BUG-0162): the Windows build is what counts.
+    if: ${{ !cancelled() && needs.signpath-configured.outputs.configured == 'true' && needs.build.result != 'skipped' }}
     continue-on-error: true
     runs-on: windows-latest
     # Above the sum of its steps' timeouts: a step that times out fails, which the
@@ -375,7 +383,10 @@ jobs:
   release:
     # `!cancelled()` so a failed signed build, which is allowed, does not skip this,
     # while cancelling the run still stops the release.
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/desktop-v') && needs.build.result == 'success' }}
+    # Not `needs.build.result == 'success'`: a Mac that got no runner ends
+    # `cancelled` and would hold back every platform (BUG-0162). The step below
+    # requires the Windows and Linux builds instead.
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/desktop-v') && needs.build.result != 'skipped' }}
     needs: [build, windows-signpath]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -389,6 +400,14 @@ jobs:
         with:
           pattern: polaris-desktop-*
           path: installers
+      - name: Require the Windows and Linux builds
+        run: |
+          for platform in Windows-x64 Linux-x64; do
+            if [ ! -d "installers/polaris-desktop-$platform" ]; then
+              echo "The $platform build is missing; nothing is released." >&2
+              exit 1
+            fi
+          done
       - name: Fetch the signed Windows build, if there is one
         id: signed
         if: needs.windows-signpath.result != 'skipped'
@@ -416,8 +435,8 @@ jobs:
           for arch in arm64 x64; do
             zip="$(find installers -path "*/zip/darwin/$arch/*.zip" -print -quit)"
             if [ -z "$zip" ]; then
-              echo "No macOS $arch zip to point the update feed at." >&2
-              exit 1
+              echo "::warning::No macOS $arch build in this release; that Mac stays on its version until the next one."
+              continue
             fi
             node clients/desktop/build/mac-feed.cjs "$arch" "$version" "https://github.com/$REPOSITORY/releases/download/$TAG/$(basename "$zip")" installers
           done

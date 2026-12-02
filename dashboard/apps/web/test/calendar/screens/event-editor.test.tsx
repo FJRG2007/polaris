@@ -9,12 +9,16 @@
 
 import "@/components/app-host/client";
 import { MessagesWrapper } from "../../setup/i18n";
+import { registerPackageIntegrations } from "../../helpers/app-integrations";
 import * as engine from "@polaris-app/calendar/src/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EventEditor } from "@polaris-app/calendar/src/screens/event-editor";
 import { DEFAULT_PREFERENCES } from "@polaris-app/calendar/src/lib/preferences";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { CalendarSummary, EventDetail } from "@polaris-app/calendar/src/lib/wire";
+
+// The calendar's keys come from its manifest, as the frame registers them for an installed app.
+registerPackageIntegrations();
 
 const CALENDAR_ID = "11111111-1111-4111-8111-111111111111";
 const OBJECT_ID = "22222222-2222-4222-8222-222222222222";

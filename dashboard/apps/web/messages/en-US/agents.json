@@ -1121,5 +1121,11 @@
         "guidelineFilesHint": "Files of house rules the agent reads first, as globs.",
         "linkedRepos": "Linked repositories",
         "linkedReposHint": "Other repositories of the same account it may read for context. Never written to."
+    },
+    "environments": {
+        "errors": {
+            "notYours": "That environment is not one you can use. Pick another, or none.",
+            "containerOnly": "Environments apply only to sessions in Polaris's own containers. Pick no environment for a session on a server or a computer."
+        }
     }
 }

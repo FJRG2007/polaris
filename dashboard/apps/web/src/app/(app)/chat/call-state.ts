@@ -62,6 +62,9 @@ export interface PeerState {
     readonly activity?: string;
     /** Who they let draw on the screen they are sharing. */
     readonly annotators?: readonly string[];
+    /** Whether the window they are sharing is minimized or hidden, as their
+     *  browser says - see `call-share-pause`. */
+    readonly sharePaused?: boolean;
 }
 
 /** One microphone or camera, as the picker lists it. */
@@ -108,6 +111,10 @@ export interface CallState {
      *  enforces it; the buttons read it so they do not offer to undo it. */
     readonly moderation: SeatRestriction;
     readonly ended: boolean;
+    /** Whether it ended here because another device of the same account took
+     *  the seat - the reader is still in the room, on that device. Optional so
+     *  a hand-made state need not say. */
+    readonly displaced?: boolean;
     /** When the room's own chat last changed, as a moment in time. What was said
      *  is read from the server by whatever draws it; this is the nudge that
      *  there is something new to read, so nothing has to poll. */

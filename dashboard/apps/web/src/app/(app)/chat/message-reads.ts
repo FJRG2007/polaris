@@ -16,6 +16,7 @@
 
 import type { ChatChannelView } from "@/lib/chat/chat-service";
 import type { ChatNewerPage, ChatPage } from "@/lib/chat/messages";
+import type { SealedWireJson } from "@/lib/chat/e2ee/sealed-messages";
 
 /** The header the unlock proof travels in, never the address: addresses are logged. */
 export const UNLOCK_HEADER = "x-polaris-chat-unlock";
@@ -28,6 +29,8 @@ export interface NewestRead {
 
 export interface SinceRead {
     readonly page?: ChatNewerPage;
+    /** The page's sealed rows, for the device to open without asking again. */
+    readonly sealed?: readonly SealedWireJson[];
     readonly error?: string;
 }
 

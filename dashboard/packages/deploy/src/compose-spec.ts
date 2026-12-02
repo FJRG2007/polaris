@@ -138,10 +138,74 @@ export interface ComposeSpecService {
     /** NVIDIA cards handed to the container, every one or a count. Absent is
      *  none. */
     readonly gpus?: GpuCount;
+    /** AMD and Intel cards handed to the container, as the host's device nodes
+     *  (`/dev/dri`, a render node under it, `/dev/kfd` for ROCm). Nothing else
+     *  is accepted - see `validDevicePath`. Absent is none. */
+    readonly devices?: readonly string[];
+    /** Supplementary groups, by number, that own those nodes on the host: what
+     *  a process that is not root inside needs to open them. Only beside
+     *  `devices`. */
+    readonly groupAdd?: readonly number[];
 }
 
 /** How many NVIDIA cards a container asks for. */
 export type GpuCount = "all" | number;
+
+/** The most device nodes, and groups, one container may be given - the host
+ *  daemon's own ceilings (`crates/polaris-hostd/src/deploy.rs`). */
+export const MAX_DEVICES = 16;
+export const MAX_GROUPS = 8;
+
+/**
+ * Whether `path` is a device node a container may be handed: `/dev/dri` whole,
+ * one of its render nodes (`renderD128`-`renderD255`: compute, nothing that
+ * drives a display), or `/dev/kfd`, ROCm's compute node. Exact shapes only, so
+ * no `..` and no other node under `/dev` - a disk, the host's memory - gets
+ * through. The host daemon holds the same list (`valid_device`). Pure.
+ */
+export function validDevicePath(path: string): boolean {
+    if (path === "/dev/dri" || path === "/dev/kfd") return true;
+    const render = /^\/dev\/dri\/renderD(\d{3})$/.exec(path);
+    if (!render) return false;
+    const number = Number(render[1]);
+    return number >= 128 && number <= 255;
+}
+
+/**
+ * A service's `devices:` and `group_add:` lines, or none. Throws, naming the
+ * service, on a node outside the list, a repeated one, a group without a
+ * device or a group that is not 1-65535 - what the host daemon refuses too,
+ * so a server reached over SSH is held to the same list. Pure.
+ */
+export function deviceLines(service: Pick<ComposeSpecService, "name" | "devices" | "groupAdd">): string[] {
+    const devices = service.devices ?? [];
+    const groups = service.groupAdd ?? [];
+    if (devices.length > MAX_DEVICES) throw new Error(`too many devices for ${service.name}`);
+    if (new Set(devices).size !== devices.length) throw new Error(`duplicate device for ${service.name}`);
+    for (const device of devices) {
+        if (!validDevicePath(device)) {
+            throw new Error(`device for ${service.name} must be /dev/dri, a render node under it, or /dev/kfd`);
+        }
+    }
+    if (groups.length > 0 && devices.length === 0) throw new Error(`groups for ${service.name} are only given beside a device`);
+    if (groups.length > MAX_GROUPS) throw new Error(`too many groups for ${service.name}`);
+    for (const group of groups) {
+        if (!Number.isInteger(group) || group < 1 || group > 65_535) {
+            throw new Error(`group for ${service.name} must be between 1 and 65535`);
+        }
+    }
+    const lines: string[] = [];
+    if (devices.length > 0) {
+        lines.push("    devices:");
+        // The node keeps its own path inside, where the Vulkan and ROCm loaders look.
+        for (const device of devices) lines.push(`      - ${yamlQuote(`${device}:${device}`)}`);
+    }
+    if (groups.length > 0) {
+        lines.push("    group_add:");
+        for (const group of groups) lines.push(`      - "${group}"`);
+    }
+    return lines;
+}
 
 export interface ComposeSpec {
     readonly project: string;
@@ -842,6 +906,7 @@ export function renderComposeYaml(
             lines.push("    extra_hosts:");
             for (const entry of service.extraHosts) lines.push(`      - ${yamlQuote(entry)}`);
         }
+        lines.push(...deviceLines(service));
         if (service.entrypoint && service.entrypoint.length > 0) {
             lines.push(`    entrypoint: [${service.entrypoint.map(yamlQuote).join(", ")}]`);
         }

@@ -8,14 +8,52 @@ name: rust-core
 # and MLS groups mixing napi and wasm members -
 # so a divergence between targets fails here (plan 4.4).
 #
-# No `paths:` filter on the triggers: a filtered workflow never reports, and a
-# required check that never reports stays pending forever. `changes` decides
-# instead, every job after it is skipped when nothing it checks changed, and
-# `rust-core` always reports - green when the work passed or was not needed.
+# The trigger `paths` are the same set `changes` reads (its `pattern`), so a
+# commit that touches none of it starts no run at all (BUG-0152): unfiltered,
+# every push and pull request in the repository - a docs line, a dashboard fix -
+# queued this workflow, and on the free plan's 20 concurrent jobs that runner
+# was taken from work that mattered. Keep the two lists in step.
+#
+# Nothing here is a required check (main has no branch protection and no
+# ruleset), so a filtered run that never starts leaves nothing pending. If one
+# of these checks is ever made required, drop the trigger `paths` again: the
+# `changes` job still skips the work and `rust-core` still always reports.
+#
+# `changes` still decides inside a run, comparing a push with the last green
+# commit rather than with `before`, so a change whose run failed is checked
+# again by the next push that touches the core.
 
 on:
+  # Main only. Not tags: a tag names a commit main already checked, and path
+  # filters are not evaluated for tag pushes, so every desktop-v*, extension-v*
+  # and other tag started a run. Not other branches: a branch is checked by its
+  # pull request, and its push ran the same jobs a second time on the same commit
+  # (BUG-0153). A branch with no pull request yet can be checked by hand.
   push:
+    branches: [main]
+    paths:
+      - "crates/polaris-core*/**"
+      - "dashboard/packages/core-rs/**"
+      - "dashboard/package.json"
+      - "dashboard/package-lock.json"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "docs/rust-core-plan.md"
+      - "docs/rust-core-ledger.md"
+      - ".github/workflows/rust-core.yml"
   pull_request:
+    paths:
+      - "crates/polaris-core*/**"
+      - "dashboard/packages/core-rs/**"
+      - "dashboard/package.json"
+      - "dashboard/package-lock.json"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "docs/rust-core-plan.md"
+      - "docs/rust-core-ledger.md"
+      - ".github/workflows/rust-core.yml"
   workflow_dispatch:
 
 # Only a pull request stops a superseded run. Anything else - a push to main or

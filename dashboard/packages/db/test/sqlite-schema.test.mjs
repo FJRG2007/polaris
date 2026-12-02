@@ -16,6 +16,14 @@ function prismaBin() {
 }
 
 describe("toSqliteSchema", () => {
+    it("drops a GIN index, which SQLite has no form of, and keeps every other", () => {
+        const out = toSqliteSchema(
+            ["model Session {", "    tags  String[]", "", "    @@index([tags], type: Gin)", "    @@index([id])", "}"].join("\n")
+        );
+        expect(out).not.toContain("Gin");
+        expect(out).toContain("    @@index([id])");
+    });
+
     it("stores a list of scalars as Json and leaves relation lists alone", () => {
         const out = toSqliteSchema(
             [

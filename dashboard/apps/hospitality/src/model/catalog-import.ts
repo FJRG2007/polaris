@@ -18,6 +18,7 @@
 import type { Allergen } from "./allergens";
 import { fold, parseAllergens, parsePrice, parseTax } from "./catalog-csv";
 import { findDuplicates, normalizeCode, normalizeName, sameProduct, type Comparable, type Duplicate } from "./duplicates";
+import { mergeTranslations, sameTranslations, translationColumn, translationsOf, type MenuTranslations } from "./menu-translations";
 
 export const IMPORT_FIELDS = [
     "category",
@@ -213,6 +214,8 @@ export interface ImportRow {
     readonly station: string | null;
     readonly imageUrl: string | null;
     readonly options: ImportOption[];
+    /** From `name_fr`/`description_fr` columns: only the languages the file has. */
+    readonly translations?: MenuTranslations;
 }
 
 export type SkipReason = "name" | "category" | "price" | "type" | "repeated" | "review" | "gone";
@@ -264,7 +267,12 @@ export function readImportRows(rows: readonly string[][], mapping: ColumnMapping
     const mapped = new Set(Object.values(mapping).filter((v): v is number => typeof v === "number"));
     // Tax as Y/N columns, one per tax (Square: "Tax - Sales (7%)", Loyverse: "Tax - Name").
     const taxColumns = keys.flatMap((k, i) => (/^tax\s*[-–]/.test(k) && !mapped.has(i) ? [{ i, rate: rateInHeader(headers[i] ?? "") }] : []));
-    const ignored = headers.filter((h, i) => !mapped.has(i) && !taxColumns.some((t) => t.i === i) && h.trim() !== "");
+    // The guest menu's languages, read by their header ("name_fr", "descripcion_de") rather than matched.
+    const languageColumns = keys.flatMap((k, i) => {
+        const column = mapped.has(i) ? null : translationColumn(k);
+        return column ? [{ i, ...column }] : [];
+    });
+    const ignored = headers.filter((h, i) => !mapped.has(i) && !taxColumns.some((t) => t.i === i) && !languageColumns.some((c) => c.i === i) && h.trim() !== "");
     const at = (row: readonly string[], field: ImportField) => {
         const index = mapping[field];
         return typeof index === "number" ? (row[index] ?? "").trim() : "";
@@ -320,7 +328,8 @@ export function readImportRows(rows: readonly string[][], mapping: ColumnMapping
             available: !NO.has(fold(at(row, "available"))),
             station: at(row, "station").slice(0, 40) || null,
             imageUrl: /^https?:\/\//i.test(image) || image.startsWith("/") ? image.slice(0, 500) : null,
-            options: option ? [option] : []
+            options: option ? [option] : [],
+            ...translationsOf(row, languageColumns)
         });
     });
     return { rows: out, skipped, ignored, defaultTax };
@@ -336,6 +345,7 @@ export interface MenuProduct extends Comparable {
     readonly station: string | null;
     readonly imageUrl: string | null;
     readonly modifiers: ReadonlyArray<{ name: string; options: ReadonlyArray<{ name: string; price: number }> }>;
+    readonly translations?: MenuTranslations;
 }
 
 export interface MenuCategory {
@@ -400,8 +410,14 @@ export function differs(row: ImportRow, product: MenuProduct, categoryId: string
         product.available === row.available &&
         (product.station ?? null) === row.station &&
         (product.imageUrl ?? null) === row.imageUrl &&
-        sameModifiers
+        sameModifiers &&
+        sameLanguages(row.translations, product.translations)
     );
+}
+
+/** Whether writing the row's translations would leave the product's as they are (see `mergeTranslations`). */
+function sameLanguages(row: MenuTranslations | undefined, product: MenuTranslations | undefined): boolean {
+    return row === undefined || sameTranslations(mergeTranslations(product, row), product);
 }
 
 /** Each row against the menu: what importing it would do. */

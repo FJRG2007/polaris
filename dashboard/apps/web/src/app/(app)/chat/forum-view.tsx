@@ -654,7 +654,7 @@ function PostRow({
             {tags.length > 0 && (
                 <span className="flex min-w-0 flex-wrap gap-1">
                     {tags.map((tag) => (
-                        <Badge key={tag.id} variant="neutral" className="max-w-[10rem] truncate">
+                        <Badge key={tag.id} variant="neutral" className="max-w-[min(10rem,100%)] truncate">
                             {tag.name}
                         </Badge>
                     ))}

@@ -10,14 +10,14 @@ import { describe, expect, it } from "vitest";
 import { carryHref, readCarry } from "@polaris-app/hospitality/src/model/device-carry";
 import { capabilitiesOf, DEVICE_ROLES, deviceRole, roleAllows, worksOf } from "@polaris-app/hospitality/src/model/device-roles";
 
-const WORK_NEEDS = { service: "service", kitchen: "kitchen", pass: "pass", calling: "board", reservations: "reservations", display: "display" } as const;
+const WORK_NEEDS = { service: "service", kitchen: "kitchen", pass: "pass", calling: "board", delivery: "pickup", reservations: "reservations", display: "display", clock: "clock", kiosk: "kiosk" } as const;
 
 describe("hospitality device roles", () => {
     it("keeps a handheld out of the kitchen, paid checks and bookings (BUG-0107)", () => {
         expect(roleAllows("handheld", "service")).toBe(true);
         expect(roleAllows("handheld", "pay")).toBe(true);
         for (const cap of ["kitchen", "checks", "reservations", "display", "displayPush"] as const) expect(roleAllows("handheld", cap)).toBe(false);
-        expect(worksOf("handheld")).toEqual(["service"]);
+        expect(worksOf("handheld")).toEqual(["service", "clock"]);
     });
 
     it("keeps the kitchen screen to tickets and the customer screen to showing", () => {
@@ -28,13 +28,22 @@ describe("hospitality device roles", () => {
     });
 
     it("puts the pass on the kitchen screen and the bar terminal, never on a handheld or the guest's screen", () => {
-        expect(worksOf("kds")).toEqual(["kitchen", "pass", "calling"]);
+        expect(worksOf("kds")).toEqual(["kitchen", "pass", "calling", "clock"]);
         expect(worksOf("pos")).toContain("pass");
         expect(roleAllows("handheld", "pass")).toBe(false);
         expect(roleAllows("customer", "pass")).toBe(false);
         // Messages go between the floor and the stations; the guest's screen sends none.
         for (const role of ["handheld", "pos", "kds"] as const) expect(roleAllows(role, "messages")).toBe(true);
         expect(roleAllows("customer", "messages")).toBe(false);
+    });
+
+    it("makes every staff device a time clock, and never the guest's screen", () => {
+        for (const role of ["handheld", "pos", "kds"] as const) {
+            expect(roleAllows(role, "clock")).toBe(true);
+            expect(worksOf(role)).toContain("clock");
+        }
+        expect(roleAllows("customer", "clock")).toBe(false);
+        expect(worksOf("customer")).not.toContain("clock");
     });
 
     it("opens only screens the role may read", () => {

@@ -17,13 +17,20 @@ import { SealedSearchIndex } from "./sealed-search-index";
 const BASE = "/core-rs/mls/";
 const DEVICE_NOTE = "polaris-mls/device/";
 
+/**
+ * The name of the error thrown when this build has no MLS binding to load: no
+ * retry brings it, so a sealed send is shown as not sent rather than kept
+ * waiting (`sealedSendFailure`).
+ */
+export const MLS_UNAVAILABLE = "MlsUnavailable";
+
 let loading: Promise<MlsMemberClass> | null = null;
 
 /** The WebAssembly `MlsMember`, loaded once per page. */
 export function loadMlsMember(): Promise<MlsMemberClass> {
     loading ??= (async () => {
         const response = await fetch(`${BASE}manifest.json`, { cache: "no-cache" });
-        if (!response.ok) throw new Error("this build ships without the MLS WebAssembly binding");
+        if (!response.ok) throw Object.assign(new Error("this build ships without the MLS WebAssembly binding"), { name: MLS_UNAVAILABLE });
         const manifest = (await response.json()) as { glue: string; wasm: string };
         const glue = (await import(/* webpackIgnore: true */ /* @vite-ignore */ `${BASE}${manifest.glue}`)) as {
             default(input: { module_or_path: string }): Promise<unknown>;

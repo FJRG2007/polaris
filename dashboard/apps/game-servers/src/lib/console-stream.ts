@@ -31,9 +31,27 @@ export function consoleRow(line: string): string {
 }
 
 /**
- * Output as it arrives. `push` answers the rows ready to write; a line still
- * being printed waits for the rest of it. `log` is the recent raw text, for the
- * checks that read the log the way they always did.
+ * The pair of lines the game writes for every RCON connection Polaris opens -
+ * `Thread RCON Client /0:0:0:0:0:0:0:1 started` and `... shutting down` - from
+ * this machine's own loopback only, so a connection from anywhere else still
+ * shows. Polaris keeps one connection per server open now (`rcon-session`), but
+ * a server reached one command at a time, or a console scrolled back past that
+ * change, would still read as a wall of them.
+ */
+const RCON_NOISE =
+    /Thread RCON Client \/(?:127\.0\.0\.1|0:0:0:0:0:0:0:1|::1)\b.*\b(?:started|shutting down)\s*$/;
+
+/** Whether a console line is only that connection noise. */
+export function isRconNoise(line: string): boolean {
+    // eslint-disable-next-line no-control-regex
+    return RCON_NOISE.test(line.replace(/\u001b\[[0-9;]*m/g, ""));
+}
+
+/**
+ * Output as it arrives. `push` answers the rows ready to write, without the
+ * RCON connection noise; a line still being printed waits for the rest of it.
+ * `log` is the recent raw text, for the checks that read the log the way they
+ * always did.
  */
 export function createConsoleOutput(): { push: (chunk: string) => string; log: () => string } {
     let partial = "";
@@ -44,7 +62,10 @@ export function createConsoleOutput(): { push: (chunk: string) => string; log: (
             partial = lines.pop() ?? "";
             if (lines.length === 0) return "";
             kept = [...kept, ...lines].slice(-KEPT_LOG_LINES);
-            return lines.map(consoleRow).join("");
+            return lines
+                .filter((line) => !isRconNoise(line))
+                .map(consoleRow)
+                .join("");
         },
         log: () => kept.join("\n")
     };

@@ -1121,5 +1121,11 @@
         "guidelineFilesHint": "Normas de la casa que lee primero, como globs.",
         "linkedRepos": "Repos enlazados",
         "linkedReposHint": "Otros repos de la misma cuenta que puede leer como contexto. Nunca los escribe."
+    },
+    "environments": {
+        "errors": {
+            "notYours": "Ese entorno no es uno que puedas usar. Elige otro, o ninguno.",
+            "containerOnly": "Los entornos solo se aplican a sesiones en los contenedores de Polaris. No elijas entorno para una sesión en un servidor o un equipo."
+        }
     }
 }

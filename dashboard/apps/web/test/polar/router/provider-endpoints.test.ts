@@ -48,7 +48,9 @@ describe("the providers Polar can call", () => {
     });
 
     it("still refuses a provider it has no way to reach", () => {
-        expect(polarServesProvider("cohere")).toBe(false);
-        expect(() => languageModel(credential("cohere"), "command")).toThrow();
+        // Cohere was the example until its compatibility endpoint was added.
+        expect(polarServesProvider("venice")).toBe(false);
+        expect(() => languageModel(credential("venice"), "glm")).toThrow();
+        expect(polarServesProvider("cohere")).toBe(true);
     });
 });

@@ -400,9 +400,12 @@ export function TerminalView({
                 </div>
             </div>
             {finding ? <TerminalFindBar search={search} onClose={closeFind} /> : null}
+            {/* The padding is on a box around the mount, never on the mount
+                itself: the fit addon sizes the terminal to the mount's computed
+                width, which counts padding, so a padded mount got a screen wider
+                than its box - drawn over xterm's scrollbar, which then took the
+                wheel but could not be dragged. */}
             <div
-                ref={mountRef}
-                data-terminal-mount
                 className={`${fill ? "min-h-40 flex-1" : height} w-full min-w-0 overflow-hidden rounded-md bg-[#0b0e14] p-2`}
                 onContextMenu={(event) => {
                     // The terminal's own menu: Polaris's global one would see
@@ -414,7 +417,9 @@ export function TerminalView({
                         selection: live.current?.term.getSelection() ?? ""
                     });
                 }}
-            />
+            >
+                <div ref={mountRef} data-terminal-mount className="size-full min-w-0 overflow-hidden" />
+            </div>
             <DropdownMenu open={menu !== null} onOpenChange={(open) => (open ? undefined : setMenu(null))}>
                 <DropdownMenuTrigger asChild>
                     <span

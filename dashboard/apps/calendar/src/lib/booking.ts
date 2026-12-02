@@ -22,6 +22,7 @@
  * Server-only.
  */
 
+import "./share-subjects";
 import * as engine from "../engine";
 import { prisma } from "@polaris/db";
 import { createHash } from "node:crypto";

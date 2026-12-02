@@ -5,6 +5,7 @@
 import { hospitalityCatalogs } from "../../messages";
 import { hostUi } from "@polaris/app-host/client";
 import { reportReach } from "./connection";
+import { chosenVenue } from "./venue-choice";
 import type { HospitalityTranslator } from "../lib/i18n";
 
 export function useHospitalityT(): HospitalityTranslator {
@@ -35,10 +36,22 @@ export async function unwrap<T extends { ok: boolean }>(
     return answer as Extract<T, { ok: true }>;
 }
 
+/**
+ * What a screen kept is kept per venue: switching venues must never draw the
+ * other venue's floor, tickets or till, even for the moment the new answer
+ * takes (BUG-0194). With no venue chosen the keys are the ones they always were.
+ * The reports' keys name their own scope (one venue, or all of them), so they
+ * are kept as they are.
+ */
+function cacheKeyOf(key: string): string {
+    const venue = key.startsWith("reports:") ? null : chosenVenue();
+    return venue ? `hospitality:${venue}:${key}` : `hospitality:${key}`;
+}
+
 /** Reads what the last visit cached, or null. Never throws. */
 export function readCache<T>(key: string): T | null {
     try {
-        const raw = sessionStorage.getItem(`hospitality:${key}`);
+        const raw = window.sessionStorage.getItem(cacheKeyOf(key));
         return raw ? (JSON.parse(raw) as T) : null;
     } catch {
         return null;
@@ -47,7 +60,7 @@ export function readCache<T>(key: string): T | null {
 
 export function writeCache(key: string, value: unknown): void {
     try {
-        sessionStorage.setItem(`hospitality:${key}`, JSON.stringify(value));
+        window.sessionStorage.setItem(cacheKeyOf(key), JSON.stringify(value));
     } catch {
         // Private windows and full storage: the next visit loads from the server.
     }

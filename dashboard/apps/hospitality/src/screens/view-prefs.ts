@@ -93,6 +93,17 @@ export function useTouchActive(): boolean {
 }
 
 /**
+ * Whether this device is used by hand: touch mode or the basic view. For a
+ * design-system control whose size is a prop a class cannot reach (a
+ * segmented control): its large size by hand, its default on a desk.
+ */
+export function useHandSized(): boolean {
+    const [mode] = useHospitalityMode();
+    const touch = useTouchActive();
+    return touch || mode === "basic";
+}
+
+/**
  * Puts the resolved settings on `<html>` (`data-hosp-touch`, `data-hosp-view`)
  * so every hospitality class reaches dialogs and menus drawn in portals too.
  * Removed when the hospitality page goes, so the rest of Polaris is untouched.

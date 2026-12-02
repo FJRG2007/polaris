@@ -24,7 +24,13 @@ import { CustomProvidersCard } from "./custom-providers-card";
 import { catalogRefreshedAt } from "@/lib/agents/model-catalog";
 import { CardSkeleton } from "@/app/(app)/admin/region-skeletons";
 import { AiProvidersPanel } from "@/components/model-keys/ai-providers-panel";
-import { listCustomProviders, providerIndexState } from "@/lib/integrations/provider-catalog";
+import { ensureProviderCatalog, listCustomProviders, providerIndexState } from "@/lib/integrations/provider-catalog";
+import { getSetting } from "@/lib/setting-store";
+import { enabledKeyless, KEYLESS_PROVIDERS } from "@/lib/polar/keyless";
+import { BUDGET_WEBHOOK_SETTING } from "@/lib/agents/key-budget-alerts";
+import { modelProviderName } from "@/lib/agents/model-key-providers";
+import { GatewaySettingsCard } from "./gateway-settings-card";
+import { DeploymentUsageCard } from "./deployment-usage-card";
 
 /** Drawn by the settings screen page, which has already checked for an administrator. */
 export async function PolarProvidersScreen() {
@@ -63,6 +69,10 @@ export async function PolarProvidersScreen() {
                         after={<CustomProviders />}
                     />
                 </Suspense>
+                <Suspense fallback={<CardSkeleton lines={3} />}>
+                    <GatewaySettings />
+                </Suspense>
+                <DeploymentUsageCard />
                 <Suspense fallback={<CardSkeleton lines={1} />}>
                     <Catalog />
                 </Suspense>
@@ -74,6 +84,17 @@ export async function PolarProvidersScreen() {
 /** The providers this deployment added by address, under the table. */
 async function CustomProviders() {
     return <CustomProvidersCard initial={await listCustomProviders()} />;
+}
+
+/** Keyless providers and the budget webhook, the deployment's to decide. */
+async function GatewaySettings() {
+    const [enabled, webhook] = await Promise.all([
+        enabledKeyless().catch(() => new Set<string>()),
+        getSetting(BUDGET_WEBHOOK_SETTING).catch(() => null),
+        ensureProviderCatalog()
+    ]);
+    const keyless = KEYLESS_PROVIDERS.map((provider) => ({ slug: provider.slug, name: modelProviderName(provider.slug) }));
+    return <GatewaySettingsCard keyless={keyless} enabled={[...enabled]} webhook={webhook ?? ""} />;
 }
 
 /** How many models the pickers can offer, and when the list was last read. */

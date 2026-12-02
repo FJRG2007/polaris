@@ -20,9 +20,9 @@ import { TABLE_SHAPES } from "../model/order-schemas";
 import { Button, Input, Select, cn } from "@polaris/ui";
 import type { OrderView, RoomView, TableView } from "../lib/orders";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
-import { chairsOf, lastActivity, minutesSince, planBounds, servedByOthers, snap, tableState, type TableState } from "../model/floor";
-import { FOOTPRINT_GAP, clip, collisions, fitLabel, freeSpot, planLayout, spreadTables, type LabelRow } from "../model/floor-layout";
-import { Armchair, SprayCan, ChefHat, Shrink, ChevronRight, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { chairsOf, lastActivity, minutesSince, servedByOthers, snap, tableState, type TableState } from "../model/floor";
+import { clip, dragTo, editorBox, fitLabel, freeSpot, overlaps, planLayout, pointerUnits, spreadTables, type LabelRow } from "../model/floor-layout";
+import { Armchair, BellRing, SprayCan, ChefHat, Shrink, ChevronRight, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 
 const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: string; readonly icon: LucideIcon }> = {
     // One hue per step of the service, opaque so it stays clean on both themes:
@@ -62,6 +62,8 @@ const TableMark = memo(function TableMark(props: {
     onLongPress: (id: string) => void;
     /** "My tables" is on and someone else serves this one. */
     dimmed?: boolean;
+    /** A guest at it is waiting: a round to accept, a call for the waiter or the bill. */
+    guest?: boolean;
 }) {
     const t = useHospitalityT();
     const format = useHospitalityFormat();
@@ -94,7 +96,8 @@ const TableMark = memo(function TableMark(props: {
         order?.waiterName || null,
         booking ? t("floor.booked", { time: format.time(booking.at), name: booking.name, count: booking.partySize }) : null,
         order ? props.money(order.totals.total) : null,
-        minutes !== null ? t("floor.minutes", { count: minutes }) : null
+        minutes !== null ? t("floor.minutes", { count: minutes }) : null,
+        props.guest ? t("selfOrder.floorBadge") : null
     ].filter(Boolean).join(", ");
     return (
         <g
@@ -162,6 +165,12 @@ const TableMark = memo(function TableMark(props: {
                     </text>
                 </g>
             ))}
+            {props.guest ? (
+                <g data-guest-waiting className="pointer-events-none">
+                    <circle cx={table.x + table.width} cy={table.y} r={0.42} className="fill-amber-500 stroke-background" strokeWidth={0.08} />
+                    <BellRing x={table.x + table.width - 0.26} y={table.y - 0.26} width={0.52} height={0.52} strokeWidth={2.6} className="text-white" aria-hidden />
+                </g>
+            ) : null}
         </g>
     );
 });
@@ -367,6 +376,8 @@ export function FloorPlan(props: {
     onCloseEmpty: (order: OrderView) => void;
     /** "My tables": the signed-in waiter's id; tables others serve step back. */
     mine?: string | null;
+    /** Tables where a guest waits on the staff (self-order). */
+    guest?: ReadonlySet<string>;
 }) {
     const t = useHospitalityT();
     const money = useMoney(props.currency);
@@ -423,7 +434,7 @@ export function FloorPlan(props: {
                         return (
                             <Button
                                 key={q.table.id}
-                                className={`min-h-12 shrink-0 ${TOUCH} ${WIDE}`}
+                                className={`shrink-0 ${TOUCH} ${WIDE}`}
                                 variant="outline"
                                 title={label}
                                 onClick={() => (q.order ? props.onCloseEmpty(q.order) : props.onClean(q.table.id))}
@@ -445,7 +456,7 @@ export function FloorPlan(props: {
                     aria-label={props.room.name}
                 >
                     {layout.tables.map((x) => (
-                        <TableMark key={x.id} table={x} order={props.byTable.get(x.id)} now={now} basic={props.basic} selected={props.selected === x.id} money={money} onPick={props.onPick} onLongPress={longPress} dimmed={servedByOthers(props.byTable.get(x.id), props.mine)} />
+                        <TableMark key={x.id} table={x} order={props.byTable.get(x.id)} now={now} basic={props.basic} selected={props.selected === x.id} money={money} onPick={props.onPick} onLongPress={longPress} dimmed={servedByOthers(props.byTable.get(x.id), props.mine)} guest={props.guest?.has(x.id) ?? false} />
                     ))}
                 </svg>
             </div>
@@ -475,7 +486,11 @@ const SIZES: Record<string, readonly [number, number]> = { square: [2, 2], round
 
 /**
  * Drag tables into place with a finger or a mouse (snapped to half a unit),
- * add, reshape, resize, rename, set the chairs; Save writes the whole room.
+ * add, reshape, resize, rename, set the chairs; Save writes the whole room. A
+ * table goes where it is let go: it only slides when it would stand on another
+ * table. Chairs that meet are allowed (the live plan spaces those tables out
+ * by the same factor, keeping the arrangement). Dragging the empty floor
+ * scrolls it, with a finger as well as a mouse.
  */
 export function FloorEditor(props: { room: RoomView; onSave: (name: string, tables: FloorDraft[]) => void }) {
     const t = useHospitalityT();
@@ -485,9 +500,22 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
     const [picked, setPicked] = useState<string | null>(null);
     const [zoom, setZoom] = useState(1);
     const drag = useRef<{ key: string; dx: number; dy: number } | null>(null);
+    const [dragging, setDragging] = useState(false);
+    const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
     const svg = useRef<SVGSVGElement>(null);
+    const frame = useRef<HTMLDivElement>(null);
+    // The floor drawn: fixed while a table is dragged, so the drawing never
+    // rescales under the finger; it grows once the table is let go near an edge.
+    const [box, setBox] = useState(() => editorBox(props.room.tables));
+    useEffect(() => {
+        if (dragging) return;
+        setBox((current) => {
+            const next = editorBox(tables, current);
+            return next.width === current.width && next.height === current.height ? current : next;
+        });
+    }, [tables, dragging]);
     const update = (key: string, patch: Partial<Draft>) => setTables((all) => all.map((x) => (x.key === key ? { ...x, ...patch } : x)));
-    /** A change that makes a table bigger (or moves it): it slides to the nearest spot where it meets nobody. */
+    /** A change that makes a table bigger (or moves it): only when it would stand on another does it slide to the nearest clear spot. */
     const settle = (key: string, patch: Partial<Draft> = {}) =>
         setTables((all) => {
             const table = all.find((x) => x.key === key);
@@ -496,44 +524,46 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
             const spot = freeSpot(next, all.filter((x) => x.key !== key));
             return all.map((x) => (x.key === key ? { ...next, ...spot } : x));
         });
-    const clashing = useMemo(() => new Set(collisions(tables, FOOTPRINT_GAP).flat().map((i) => tables[i]!.key)), [tables]);
+    const clashing = useMemo(() => new Set(overlaps(tables).flat().map((i) => tables[i]!.key)), [tables]);
     const spaceOut = () =>
         setTables((all) => {
             const spread = spreadTables(all).map((x) => ({ ...x, x: snap(x.x), y: snap(x.y) }));
-            // Snapping can bring two back together: each then slides to a free spot.
+            // Snapping can bring two back together: each then slides to a clear spot.
             const placed: Draft[] = [];
             for (const x of spread) placed.push({ ...x, ...freeSpot(x, placed) });
             return placed;
         });
     const current = tables.find((x) => x.key === picked) ?? null;
-    const bounds = planBounds(tables, 2);
-    // Room to drag into: never smaller than a 24 x 16 floor.
-    const box = { width: Math.max(24, bounds.x + bounds.width), height: Math.max(16, bounds.y + bounds.height) };
+    const trimmed = name.trim();
+    const blocked = clashing.size > 0 ? t("floor.overlap") : trimmed ? null : t("floor.roomNameRequired");
+
+    const addTable = () => {
+        const key = crypto.randomUUID();
+        setTables((all) => {
+            const fresh: Draft = { id: null, key, name: String(all.length + 1), x: 1, y: 1, width: 2, height: 2, shape: "square", seats: 4 };
+            return [...all, { ...fresh, ...freeSpot(fresh, all) }];
+        });
+        setPicked(key);
+    };
 
     /** A pointer position in grid units. */
     const unitsAt = (clientX: number, clientY: number) => {
-        const matrix = svg.current?.getScreenCTM();
-        if (!matrix) return null;
-        const point = new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse());
-        return { x: point.x, y: point.y };
+        const rect = svg.current?.getBoundingClientRect();
+        return rect ? pointerUnits({ x: clientX, y: clientY }, rect, box) : null;
+    };
+    const letGo = () => {
+        // Let go on top of another table: it slides to the nearest clear spot.
+        if (drag.current) settle(drag.current.key);
+        drag.current = null;
+        pan.current = null;
+        setDragging(false);
     };
 
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
             <ZoomBar zoom={zoom} setZoom={setZoom}>
-                <Input className="w-48 min-w-0" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} aria-label={t("floor.roomName")} />
-                <Button
-                    className={TOUCH}
-                    variant="outline"
-                    onClick={() => {
-                        const key = crypto.randomUUID();
-                        setTables((all) => {
-                            const fresh: Draft = { id: null, key, name: String(all.length + 1), x: 1, y: 1, width: 2, height: 2, shape: "square", seats: 4 };
-                            return [...all, { ...fresh, ...freeSpot(fresh, all) }];
-                        });
-                        setPicked(key);
-                    }}
-                >
+                <Input className="w-48 min-w-0" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} aria-label={t("floor.roomName")} aria-invalid={!trimmed || undefined} />
+                <Button className={TOUCH} variant="outline" onClick={addTable}>
                     <Plus aria-hidden /> {t("floor.addTable")}
                 </Button>
                 {clashing.size > 0 ? (
@@ -541,7 +571,7 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
                         <Shrink aria-hidden /> {t("floor.spaceOut")}
                     </Button>
                 ) : null}
-                <Button className={TOUCH} disabled={clashing.size > 0} title={clashing.size > 0 ? t("floor.overlap") : undefined} onClick={() => props.onSave(name, tables.map(({ key: _key, ...x }) => x))}>
+                <Button className={TOUCH} disabled={blocked !== null} title={blocked ?? undefined} onClick={() => props.onSave(trimmed, tables.map(({ key: _key, ...x }) => x))}>
                     <Save aria-hidden /> {t("actions.save")}
                 </Button>
             </ZoomBar>
@@ -567,8 +597,20 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
             ) : (
                 <p className="text-sm text-muted-foreground">{t("floor.editHint")}</p>
             )}
-            {clashing.size > 0 ? <p className="text-sm font-medium text-destructive" role="status">{t("floor.overlap")}</p> : null}
-            <div className="min-h-80 min-w-0 flex-1 overflow-auto rounded-lg border border-dashed">
+            {blocked ? <p className="text-sm font-medium text-destructive" role="status">{blocked}</p> : null}
+            <div ref={frame} className="relative min-h-80 min-w-0 flex-1 overflow-auto rounded-lg border border-dashed">
+                {tables.length === 0 ? (
+                    // A new room starts empty: the first thing to do in it is right in the middle.
+                    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
+                        <div className="pointer-events-auto flex max-w-sm flex-col items-center gap-2 rounded-lg border bg-background p-4 text-center shadow-sm">
+                            <p className="text-sm font-medium text-foreground">{t("floor.emptyRoom")}</p>
+                            <p className="text-sm text-muted-foreground">{t("floor.emptyRoomHint")}</p>
+                            <Button className={TOUCH} onClick={addTable}>
+                                <Plus aria-hidden /> {t("floor.addTable")}
+                            </Button>
+                        </div>
+                    </div>
+                ) : null}
                 <svg
                     ref={svg}
                     viewBox={`0 0 ${box.width} ${box.height}`}
@@ -576,33 +618,48 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
                     className="block h-full w-full touch-none select-none"
                     style={zoom > 1 ? { width: `${zoom * 100}%`, height: `${zoom * 100}%` } : undefined}
                     onPointerMove={(e) => {
+                        const p = pan.current;
+                        if (p && frame.current) {
+                            frame.current.scrollLeft = p.left - (e.clientX - p.x);
+                            frame.current.scrollTop = p.top - (e.clientY - p.y);
+                            return;
+                        }
                         const d = drag.current;
                         const at = d ? unitsAt(e.clientX, e.clientY) : null;
-                        if (!d || !at) return;
-                        update(d.key, { x: snap(at.x - d.dx), y: snap(at.y - d.dy) });
+                        const table = d ? tables.find((x) => x.key === d.key) : undefined;
+                        if (!d || !at || !table) return;
+                        update(d.key, dragTo(table, { x: at.x - d.dx, y: at.y - d.dy }, box));
                     }}
-                    onPointerUp={() => {
-                        // Let go on top of another table: it slides to the nearest free spot.
-                        if (drag.current) settle(drag.current.key);
-                        drag.current = null;
-                    }}
-                    onPointerCancel={() => (drag.current = null)}
+                    onPointerUp={letGo}
+                    onPointerCancel={letGo}
                 >
                     <defs>
                         <pattern id="hospitality-grid" width={1} height={1} patternUnits="userSpaceOnUse">
                             <path d="M 1 0 L 0 0 0 1" className="fill-none stroke-border" strokeWidth={0.03} />
                         </pattern>
                     </defs>
-                    <rect width={box.width} height={box.height} fill="url(#hospitality-grid)" onPointerDown={() => setPicked(null)} />
+                    <rect
+                        width={box.width}
+                        height={box.height}
+                        fill="url(#hospitality-grid)"
+                        onPointerDown={(e) => {
+                            setPicked(null);
+                            if (!frame.current) return;
+                            svg.current?.setPointerCapture?.(e.pointerId);
+                            pan.current = { x: e.clientX, y: e.clientY, left: frame.current.scrollLeft, top: frame.current.scrollTop };
+                        }}
+                    />
                     {tables.map((x) => (
                         <g
                             key={x.key}
+                            data-table={x.name}
                             className="cursor-grab active:cursor-grabbing"
                             onPointerDown={(e) => {
                                 const at = unitsAt(e.clientX, e.clientY);
                                 if (!at) return;
-                                svg.current?.setPointerCapture(e.pointerId);
+                                svg.current?.setPointerCapture?.(e.pointerId);
                                 drag.current = { key: x.key, dx: at.x - x.x, dy: at.y - x.y };
+                                setDragging(true);
                                 setPicked(x.key);
                             }}
                         >

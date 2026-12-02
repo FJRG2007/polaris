@@ -75,7 +75,7 @@ type Tab = "protected" | "plans" | "destinations" | "keys" | "activity";
 /** The tabs, in order; each one's name is `tabs.<id>` in the catalog. */
 const TABS: readonly Tab[] = ["protected", "plans", "destinations", "keys", "activity"];
 
-export function BackupsView() {
+export function BackupsView({ appKinds = [] }: { appKinds?: readonly { value: string; label: string }[] }) {
     const t = useTranslations("backups");
     const tc = useTranslations("components");
     const [tab, setTab] = useState<Tab>("protected");
@@ -134,6 +134,7 @@ export function BackupsView() {
                 <ProtectedTable
                     plans={(overview?.plans ?? []).filter((plan) => !plan.shared)}
                     destinations={overview?.destinations ?? []}
+                    appKinds={appKinds}
                     onChanged={loadOverview}
                 />
             ) : null}
@@ -227,10 +228,13 @@ interface Page {
 function ProtectedTable({
     plans,
     destinations,
+    appKinds,
     onChanged
 }: {
     plans: PlanSummary[];
     destinations: DestinationSummary[];
+    /** The kinds the installed apps bring, already worded by each app. */
+    appKinds: readonly { value: string; label: string }[];
     onChanged: () => Promise<void>;
 }) {
     const t = useTranslations("backups");
@@ -359,7 +363,8 @@ function ProtectedTable({
                         ...RESOURCE_KINDS.map((entry) => ({
                             value: entry,
                             label: kindLabel(t, entry)
-                        }))
+                        })),
+                        ...appKinds
                     ]}
                 />
                 <Button onClick={() => setProtecting(true)}>

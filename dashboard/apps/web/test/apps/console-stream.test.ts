@@ -14,6 +14,7 @@ import {
     consoleRow,
     createConsoleOutput,
     editLine,
+    isRconNoise,
     newSince,
     replyRows
 } from "@polaris-app/game-servers/src/lib/console-stream";
@@ -33,6 +34,25 @@ describe("console output", () => {
             "10:00:00 Steve joined the game\r\n"
         );
         expect(output.log()).toBe("2026-11-25T10:00:00Z Steve joined the game");
+    });
+
+    it("leaves out the lines Polaris's own RCON connections write, and keeps them in the log", () => {
+        const output = createConsoleOutput();
+        const lines = [
+            "2026-11-25T10:00:00Z [10:00:00] [RCON Listener #1/INFO]: Thread RCON Client /0:0:0:0:0:0:0:1 started",
+            "2026-11-25T10:00:00Z [10:00:00] [RCON Client /0:0:0:0:0:0:0:1 #948/INFO]: Thread RCON Client /0:0:0:0:0:0:0:1 shutting down",
+            "2026-11-25T10:00:01Z [10:00:01] [Server thread/INFO]: Thread RCON Client /127.0.0.1 started",
+            "2026-11-25T10:00:02Z [10:00:02] [Server thread/INFO]: Steve joined the game",
+            "2026-11-25T10:00:03Z [10:00:03] [RCON Listener #1/INFO]: Thread RCON Client /203.0.113.7 started"
+        ];
+        const rows = plain(output.push(`${lines.join("\n")}\n`));
+        expect(rows).toBe(
+            "10:00:02 [10:00:02] [Server thread/INFO]: Steve joined the game\r\n" +
+                "10:00:03 [10:00:03] [RCON Listener #1/INFO]: Thread RCON Client /203.0.113.7 started\r\n"
+        );
+        expect(output.log()).toBe(lines.join("\n"));
+        expect(isRconNoise("\x1b[32mThread RCON Client /::1 shutting down\x1b[0m")).toBe(true);
+        expect(isRconNoise("<Steve> Thread RCON Client /127.0.0.1 started? lol")).toBe(false);
     });
 
     it("adds only what a polled read has that the last did not", () => {

@@ -17,6 +17,7 @@ import { z } from "zod";
 import { NextResponse } from "next/server";
 import * as chat from "@/lib/chat/chat-service";
 import * as messages from "@/lib/chat/messages";
+import * as sealedMessages from "@/lib/chat/e2ee/sealed-messages";
 import { guardChat } from "@/lib/chat/chat-guard";
 import { backgroundUser, sessionCan } from "@/lib/session";
 
@@ -61,7 +62,18 @@ export async function GET(
 
     if (after !== undefined) {
         const result = await guardChat(() => messages.readSince(me, channelId, after, proof ?? null));
-        return NextResponse.json(result.error ? { error: result.error } : { page: result.value }, NO_STORE);
+        const page = result.value;
+        if (result.error || !page) return NextResponse.json(result.error ? { error: result.error } : {}, NO_STORE);
+        // The sealed content rides with the page: the device opens a new message
+        // without asking for it again (`read-sealed`). A failure leaves it to ask.
+        const ids = page.messages.filter((message) => message.sealed).map((message) => message.id);
+        const sealed = ids.length
+            ? await sealedMessages
+                  .readSealed(me.id, channelId, ids)
+                  .then((rows) => rows.map(sealedMessages.sealedWire))
+                  .catch(() => [])
+            : [];
+        return NextResponse.json(sealed.length ? { page, sealed } : { page }, NO_STORE);
     }
 
     const [result, described] = await Promise.all([

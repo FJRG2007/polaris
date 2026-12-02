@@ -39,6 +39,10 @@ model User {
     polarProjects     PolarProject[]
     polarCommands     PolarCommand[]
     polarUsage        PolarUsage[]
+    polarRouteOutcomes PolarRouteOutcome[]
+    polarGatewayProfiles PolarGatewayProfile[]
+    polarGatewayKeys     PolarGatewayKey[]
+    polarGatewayTokens   PolarGatewayToken[]
     polarToolUses     PolarToolUse[]
     agentLimitHits    AgentLimitHit[]
     translateHistory  TranslateHistory[]
@@ -51,6 +55,11 @@ model User {
     polarCustomTools  PolarCustomTool[]
     polarPlugins      PolarPlugin[]
     polarHookSets     PolarHookSet[]
+    polarQualitySettings PolarQualitySettings?
+    polarModelPresets PolarModelPreset[]
+    polarModelPresetPicks PolarModelPresetPick[]
+    agentEnvironments AgentEnvironment[]
+    agentEnvironmentDefault AgentEnvironmentDefault?
     polarProjectToolApprovals PolarProjectToolApproval[]
     polarConnectors   PolarConnector[]
     polarSkills       PolarSkill[]
@@ -358,6 +367,7 @@ model User {
     agentSessionSchedules AgentSessionSchedule[]
     agentDefaults       AgentDefaults[]
     modelKeys           UserModelKey[]
+    modelKeyStrategies  ModelKeyStrategy[]
     linkedAccounts      UserConnection[]
     taskSpaces          TaskSpace[]
     taskSpaceMemberships TaskSpaceMember[]
@@ -1806,6 +1816,7 @@ model ApiKey {
     terminalInstance TerminalInstance?
     tvUpdate TvUpdateRequest?
     tvPreference TvPreference?
+    polarGateway PolarGatewayKey?
 
     @@index([userId])
     @@index([userId, kind])
@@ -9308,10 +9319,20 @@ model UserModelKey {
     // requests a minute, calls at once, requests and tokens a day, tokens a
     // month. "{}" is no limit of their own.
     limits          String   @default("{}")
+    // The periodic health probe (`lib/agents/key-probe.ts`): what the provider
+    // last said about the key ("unknown" | "ready" | "refused"), when, how many
+    // probes in a row learned nothing (the backoff), when it is due again, and
+    // the provider's own quota answer where it has one, as stringified JSON.
+    probeState      String   @default("unknown")
+    probedAt        DateTime?
+    probeFailures   Int      @default(0)
+    probeDueAt      DateTime?
+    probeQuota      String?
     createdAt       DateTime @default(now())
     updatedAt       DateTime @updatedAt
 
-    user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+    user         User?                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+    budgetAlerts ModelKeyBudgetAlert[]
 
     @@unique([userId, name])
     @@unique([userId, provider, secretFingerprint])
@@ -9320,6 +9341,41 @@ model UserModelKey {
     @@index([provider])
     // The daily expiry sweep reads by date across every account.
     @@index([expiresAt])
+    // The health probe reads the keys due next, oldest first.
+    @@index([probeDueAt])
+}
+
+// One budget alert sent for one key: its period ("d:2026-11-30", "m:2026-11")
+// and the share of a cap it announced (80 or 100). The unique index is the
+// dedupe: whichever process inserts the row is the one that sends, so two
+// dashboards sweeping at once never announce the same crossing twice.
+model ModelKeyBudgetAlert {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    keyId     String   @db.Uuid
+    period    String
+    level     Int
+    createdAt DateTime @default(now())
+
+    key UserModelKey @relation(fields: [keyId], references: [id], onDelete: Cascade)
+
+    @@unique([keyId, period, level])
+    @@index([createdAt])
+}
+
+// How Polar spreads calls over one owner's keys for one provider: "failover"
+// (the first healthy key in order, the default when no row exists),
+// "round_robin" or "least_used". `userId` null is the deployment's own keys;
+// the migration adds the partial unique index that makes that row single.
+model ModelKeyStrategy {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    userId    String?  @db.Uuid
+    provider  String
+    strategy  String   @default("failover")
+    updatedAt DateTime @updatedAt
+
+    user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, provider])
 }
 
 // One model a provider serves, as its public catalog describes it.
@@ -9622,15 +9678,32 @@ model AgentRun {
 // same one twice, and a firing missed while Polaris was down starts once.
 model AgentSessionSchedule {
     id            String    @id @default(uuid(7)) @db.Uuid
-    repoId        String    @db.Uuid
+    // The repository a fresh session per firing starts in. Null for a task
+    // that fires into an existing session (`targetSessionId`), which may be a
+    // workspace with no repository at all.
+    repoId        String?   @db.Uuid
     // The session starts as this person, through their own admission.
     createdById   String    @db.Uuid
+    // What the person calls it in "My scheduled tasks"; empty reads the prompt.
+    name          String    @default("")
     // The agent the session runs, an AGENT_CLIS id.
     cli           String
+    // A cron expression for a recurring task; empty for a run-once one.
     schedule      String
     timezone      String    @default("UTC")
+    // The one moment a run-once task fires, as an instant. Null for recurring.
+    runOnceAt     DateTime?
     prompt        String
     enabled       Boolean   @default(true)
+    // Each firing goes into this session instead of starting a new one, queued
+    // behind a turn that is running. A soft pointer: the session can be deleted
+    // and the task then says so on its next firing.
+    targetSessionId String? @db.Uuid
+    // Whether the person is told (bell and push) when a firing's turn finishes.
+    notify        Boolean   @default(true)
+    // Why the task is switched off for good: `fired` (a run-once task that ran),
+    // `invalid` (its schedule no longer parses), `target_gone`. Null otherwise.
+    endedReason   String?
     // Null when off, or for a schedule that never fires again.
     nextRunAt     DateTime?
     lastRunAt     DateTime?
@@ -9639,28 +9712,40 @@ model AgentSessionSchedule {
     createdAt     DateTime  @default(now())
     updatedAt     DateTime  @updatedAt
 
-    repo      AgentRepo                 @relation(fields: [repoId], references: [id], onDelete: Cascade)
+    repo      AgentRepo?                @relation(fields: [repoId], references: [id], onDelete: Cascade)
     createdBy User                      @relation(fields: [createdById], references: [id], onDelete: Cascade)
     runs      AgentSessionScheduleRun[]
 
     @@index([enabled, nextRunAt])
     @@index([repoId])
     @@index([createdById])
+    // "My scheduled tasks", newest first, a page at a time.
+    @@index([createdById, createdAt])
+    @@index([targetSessionId])
 }
 
 // One firing of a session schedule: the session it started, or why it did not.
 model AgentSessionScheduleRun {
     id         String   @id @default(uuid(7)) @db.Uuid
     scheduleId String   @db.Uuid
-    // started | queued | skipped | failed
+    // started | queued | delivered | skipped | failed
     status     String
+    // schedule (its own time came) | manual (somebody pressed "Run now")
+    trigger    String   @default("schedule")
     sessionId  String?  @db.Uuid
     error      String?
+    // When the turn this firing asked for finished (idle, ended or failed),
+    // and whether that was a failure; the completion notice is sent once, by
+    // whoever sets this first.
+    finishedAt DateTime?
+    outcome    String?
     createdAt  DateTime @default(now())
 
     schedule AgentSessionSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
 
     @@index([scheduleId, createdAt])
+    // A session's turn ending looks up the firings still waiting on it.
+    @@index([sessionId, finishedAt])
 }
 
 // A coding agent running right now, in a worktree of its own, on a machine
@@ -9789,6 +9874,16 @@ model AgentSession {
     // When the person who started it took it out of Polar's Code history. The
     // session stays, listed in Agents: it is a record of work that happened.
     polarHiddenAt DateTime?
+    // The starter's own labels, lowercased, at most SESSION_TAGS_MAX of them
+    // (lib/agents/session-tags.ts). Only the starter sees or changes them.
+    tags          String[]  @default([])
+    // When the agent's latest turn ended in an error (a `turn.failed`); cleared
+    // when the next turn starts or ends cleanly. What sets "Failed" apart from
+    // "Done" on a session that is still up.
+    turnFailedAt  DateTime?
+    // The session that asked for this one (an agent calling agent_session_start),
+    // by id rather than as a relation, like `parentId`: its child sessions.
+    spawnedById   String?   @db.Uuid
     hostId      String?   @db.Uuid
     // starting | working | waiting | idle | stopped | failed. Derived from the
     // events below and stored so a list does not have to replay every session it
@@ -9911,6 +10006,13 @@ model AgentSession {
     pullFacts SessionPullFacts[]
     reviews   SessionReview[]
     artifacts AgentSessionArtifact[]
+    webhooks  AgentSessionWebhook[]
+    // The Code environment it runs in (`lib/agents/environments`): its network
+    // policy, variables, secrets and setup script, read again on every start,
+    // so a change reaches the session the next time it starts. Null is none,
+    // which is how every session before environments ran.
+    environmentId String?           @db.Uuid
+    environment   AgentEnvironment? @relation(fields: [environmentId], references: [id], onDelete: SetNull)
 
     @@unique([tokenHash])
     @@index([repoId, createdAt])
@@ -9937,6 +10039,54 @@ model AgentSession {
     @@index([repoId, branch])
     // The session board's agent filter, newest first.
     @@index([cli, createdAt])
+    // A tag filter: GIN answers `tags @> ARRAY[...]`, always beside the
+    // starter's own `startedById` scope.
+    @@index([tags], type: Gin)
+    // The Archive view: one person's archived sessions.
+    @@index([startedById, polarHiddenAt])
+    @@index([spawnedById])
+    // Which live sessions run in an environment, asked before one is deleted.
+    @@index([environmentId, state])
+}
+
+// A URL that delivers whatever is posted to it, signed, into one session as a
+// message (lib/agents/session-webhooks.ts). The secret is sealed with the
+// master key, since verifying an HMAC needs the secret itself; it is shown to
+// its owner once, at creation.
+model AgentSessionWebhook {
+    id              String    @id @default(uuid(7)) @db.Uuid
+    sessionId       String    @db.Uuid
+    ownerId         String    @db.Uuid
+    name            String    @default("")
+    // The unguessable part of the URL; never the row id.
+    publicId        String    @unique
+    encryptedSecret Bytes
+    secretNonce     Bytes
+    secretKeyId     String
+    revokedAt       DateTime?
+    lastDeliveredAt DateTime?
+    deliveries      Int       @default(0)
+    createdAt       DateTime  @default(now())
+
+    session  AgentSession                  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+    received AgentSessionWebhookDelivery[]
+
+    @@index([sessionId])
+    @@index([ownerId, createdAt])
+}
+
+// The deliveries a webhook accepted, by the sender's delivery id, kept for the
+// replay window so the same signed request is never delivered twice.
+model AgentSessionWebhookDelivery {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    hookId     String   @db.Uuid
+    deliveryId String
+    createdAt  DateTime @default(now())
+
+    hook AgentSessionWebhook @relation(fields: [hookId], references: [id], onDelete: Cascade)
+
+    @@unique([hookId, deliveryId])
+    @@index([createdAt])
 }
 
 // What GitHub last said about a pull request opened from a session's branch:
@@ -18147,6 +18297,19 @@ model PolarPlugin {
 // `scope` "account" applies everywhere they use Polar, "repository" only in
 // Code sessions on `target` (an owner/name, lowercased), "project" only in the
 // chats of the Polar project `target` names. Validated whole where written.
+// A person's model-quality settings for Polar: prompt compression for chat
+// and the compatible API, and their named Fusion panels (`fusion:<name>`).
+// Every field has a default in code; no row means all of them.
+model PolarQualitySettings {
+    ownerId       String   @id @db.Uuid
+    owner         User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    compressChat  String   @default("off")
+    compressApi   String   @default("off")
+    fusionPresets Json     @default("[]")
+    fusionDefault String?
+    updatedAt     DateTime @updatedAt
+}
+
 model PolarHookSet {
     id        String   @id @default(uuid(7)) @db.Uuid
     ownerId   String   @db.Uuid
@@ -18158,6 +18321,175 @@ model PolarHookSet {
     updatedAt DateTime @updatedAt
 
     @@unique([ownerId, scope, target])
+}
+
+// One model on one of the deployment's model servers (`lib/polar/server-models`),
+// as an administrator set it up: the load settings and default inference
+// settings Polaris bakes into an Ollama profile (`profileTag`, made by Apply),
+// the system prompt laid over every answer, how long it stays loaded unused,
+// whether it is loaded on demand, and whether the picker offers it at all.
+// `engineId` is the model server's InstalledApp, by bare uuid as every install
+// is linked; turning that server off with its models deletes these rows.
+// A model with no row answers with the server's defaults.
+model PolarServerModelSetting {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    engineId     String    @db.Uuid
+    tag          String
+    offered      Boolean   @default(true)
+    loadOnDemand Boolean   @default(true)
+    idleMinutes  Int       @default(0)
+    load         Json      @default("{}")
+    inference    Json      @default("{}")
+    systemPrompt String    @default("")
+    profileTag   String?
+    // Which engine runs it: `ollama` (the server's Ollama, through the
+    // profile above) or `llamacpp` (a `llama-server` of its own, see
+    // `PolarLlamaRunner`). Every row written before llama.cpp is Ollama's.
+    engine       String    @default("ollama")
+    appliedAt    DateTime?
+    updatedById  String?   @db.Uuid
+    createdAt    DateTime  @default(now())
+    updatedAt    DateTime  @updatedAt
+
+    @@unique([engineId, tag])
+}
+
+// One loaded model run by llama.cpp: a `llama-server` container of its own on
+// the model server's machine (`lib/polar/local-models/llama.ts`), started with
+// every setting as a command-line flag (`args`, kept to show and to compare)
+// and reading the GGUF file Ollama downloaded and checked against the Hub.
+// Its port is published on the same private address as the model server's.
+// Removed when the model is unloaded; `status` and `code` are what the screen
+// words (`starting`, `ready`, `failed` with a code), never a log line.
+model PolarLlamaRunner {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    engineId    String   @db.Uuid
+    tag         String
+    draftTag    String?
+    port        Int
+    image       String
+    args        Json     @default("[]")
+    status      String   @default("starting")
+    code        String?
+    // Started by an answer rather than by Load: let go after its idle time.
+    onDemand    Boolean  @default(false)
+    startedById String?  @db.Uuid
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    @@unique([engineId, tag])
+    @@index([engineId])
+}
+
+// A Hugging Face download onto a model server, kept so a restart of the
+// dashboard does not lose it: a row still "downloading" with no pull running in
+// this process is shown paused, and Resume picks it up from the layers Ollama
+// kept. `ref` is Ollama's `hf.co/<repo>:<quant>`; `sha256` and `sizeBytes` are
+// what the Hub published, checked against what arrived.
+model PolarModelDownload {
+    id            String   @id @default(uuid(7)) @db.Uuid
+    engineId      String   @db.Uuid
+    ref           String
+    repo          String
+    quant         String
+    sizeBytes     BigInt
+    sha256        String?
+    phase         String   @default("queued")
+    receivedBytes BigInt   @default(0)
+    code          String?
+    startedById   String?  @db.Uuid
+    createdAt     DateTime @default(now())
+    updatedAt     DateTime @updatedAt
+
+    @@unique([engineId, ref])
+    @@index([engineId, updatedAt])
+}
+
+// One person's inference preset for local models: LM Studio's presets, the
+// sampling settings and a system prompt, validated whole where written
+// (`lib/polar/local-models/params.ts`).
+model PolarModelPreset {
+    id           String                 @id @default(uuid(7)) @db.Uuid
+    ownerId      String                 @db.Uuid
+    owner        User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    name         String
+    inference    Json                   @default("{}")
+    systemPrompt String                 @default("")
+    createdAt    DateTime               @default(now())
+    updatedAt    DateTime               @updatedAt
+    picks        PolarModelPresetPick[]
+
+    @@unique([ownerId, name])
+}
+
+// Which of a person's presets a model answers them with: `modelKey` is the
+// picker's `provider/model`.
+model PolarModelPresetPick {
+    id        String           @id @default(uuid(7)) @db.Uuid
+    ownerId   String           @db.Uuid
+    owner     User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    modelKey  String
+    presetId  String           @db.Uuid
+    preset    PolarModelPreset @relation(fields: [presetId], references: [id], onDelete: Cascade)
+    createdAt DateTime         @default(now())
+
+    @@unique([ownerId, modelKey])
+    @@index([presetId])
+}
+
+// A Code environment: what a session's container may reach, the variables and
+// secrets it is handed and the script that prepares it, as Claude Code on the
+// web keeps them. Personal (ownerId set) or the organization's (ownerId null,
+// kept by whoever holds `agents.environments`). Secrets are one envelope sealed
+// with the master key; only their names are stored in the clear.
+model AgentEnvironment {
+    id                   String    @id @default(uuid(7)) @db.Uuid
+    ownerId              String?   @db.Uuid
+    owner                User?     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    // personal | organization
+    scope                String    @default("personal")
+    name                 String
+    description          String    @default("")
+    // none | limited | unrestricted
+    networkAccess        String    @default("limited")
+    allowedHosts         String[]  @default([])
+    allowPackageManagers Boolean   @default(true)
+    allowMcpServers      Boolean   @default(true)
+    // Plain, non-secret variables: { NAME: value }.
+    variables            Json      @default("{}")
+    secretNames          String[]  @default([])
+    encryptedSecrets     Bytes?
+    secretsNonce         Bytes?
+    secretsKeyId         String?
+    // Network secrets: [{ name, host, header, prefix }], never a value. The
+    // values are sealed apart and only ever reach a session's egress proxy.
+    networkSecrets          Json   @default("[]")
+    encryptedNetworkSecrets Bytes?
+    networkSecretsNonce     Bytes?
+    networkSecretsKeyId     String?
+    setupScript          String    @default("")
+    // Repositories ("owner/name", lowercase) it is meant for: a session on one
+    // of them starts in it unless another is picked.
+    repositories         String[]  @default([])
+    createdAt            DateTime  @default(now())
+    updatedAt            DateTime  @updatedAt
+    sessions             AgentSession[]
+    defaults             AgentEnvironmentDefault[]
+
+    @@index([ownerId, name])
+    @@index([scope, name])
+    @@index([repositories], type: Gin)
+}
+
+// The environment one person's sessions start in when none is picked.
+model AgentEnvironmentDefault {
+    userId        String           @id @db.Uuid
+    user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+    environmentId String           @db.Uuid
+    environment   AgentEnvironment @relation(fields: [environmentId], references: [id], onDelete: Cascade)
+    updatedAt     DateTime         @updatedAt
+
+    @@index([environmentId])
 }
 
 // A person's yes to a repository's own tools (`.polaris/tools`), for the exact
@@ -18362,24 +18694,46 @@ model PolarProject {
     createdAt    DateTime      @default(now())
     updatedAt    DateTime      @updatedAt
     threads      PolarThread[]
+    memories     PolarMemory[]
 
     @@index([ownerId, updatedAt(sort: Desc)])
 }
 
-// One thing Polar remembers about its person across chats: a short sentence the
-// person can read, change and delete in Polar's settings. Written by the
-// `polar_remember` tool or by hand; never carries a secret (refused on write).
+// One note Polar remembers about its person, in Claude Code's memory shape: a
+// kebab `name` unique per owner and scope, a one-line `description` the
+// prompt's index carries, a `kind` (user, feedback, project, reference) and a
+// longer `body` read only when recalled. `projectId` keeps a note to one Polar
+// project's chats; null is every chat. `scopeKey` is "person" or that project's
+// id, so the unique name holds per scope (a null column would not compare).
+// Written by the `polar_remember` tool (approved in the chat), by hand or by an
+// import; never carries a secret (refused on every write). `text` is the
+// one-line sentence rows had before notes, kept equal to `description`.
 // `threadId` is the chat it was learned in, kept only as a pointer.
 model PolarMemory {
-    id        String   @id @default(uuid(7)) @db.Uuid
-    userId    String   @db.Uuid
-    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-    text      String
-    threadId  String?  @db.Uuid
-    createdAt DateTime @default(now())
-    updatedAt DateTime @updatedAt
+    id          String        @id @default(uuid(7)) @db.Uuid
+    userId      String        @db.Uuid
+    user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+    text        String        @default("")
+    name        String        @default("")
+    description String        @default("")
+    kind        String        @default("user")
+    body        String        @default("")
+    projectId   String?       @db.Uuid
+    project     PolarProject? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+    scopeKey    String        @default("person")
+    pinned      Boolean       @default(false)
+    source      String        @default("chat")
+    useCount    Int           @default(0)
+    lastUsedAt  DateTime?
+    threadId    String?       @db.Uuid
+    createdAt   DateTime      @default(now())
+    updatedAt   DateTime      @updatedAt
 
+    @@unique([userId, scopeKey, name])
     @@index([userId, updatedAt(sort: Desc)])
+    @@index([userId, pinned, updatedAt(sort: Desc)])
+    @@index([userId, projectId])
+    @@index([projectId])
 }
 
 // Polar's per-person settings. No row reads as the defaults, so nobody needs
@@ -18611,12 +18965,75 @@ model PolarUsage {
     // kind of refusal that moved the call on.
     fellBackFrom String?
     fellBackKind String?
+    // Who called through the gateway (lib/polar/gateway): the Polaris API key,
+    // or the revocable URL token, and the client profile it was bound to. Null
+    // for every other surface and for rows before the gateway recorded them.
+    // Not relations: usage outlives the key, the token and the profile.
+    apiKeyId     String?  @db.Uuid
+    urlTokenId   String?  @db.Uuid
+    profileId    String?  @db.Uuid
+    // Answered from the gateway's response cache: no provider was called and
+    // the row records no tokens.
+    cached       Boolean  @default(false)
     createdAt    DateTime @default(now())
 
     @@index([userId, createdAt])
     @@index([payer, createdAt])
     @@index([threadId])
     @@index([keyId, createdAt])
+    // The model that last answered a thread, read when a turn sticks to it.
+    @@index([threadId, createdAt])
+    @@index([profileId, createdAt])
+    @@index([apiKeyId, createdAt])
+    @@index([urlTokenId, createdAt])
+    // The deployment-wide usage report reads a window across every account.
+    @@index([createdAt])
+}
+
+// How each model answered on each provider, deployment-wide, rolled up per
+// hour: what Polar's routing ranks models by (lib/polar/router/stats.ts).
+// Written as in-memory increments, flushed every half minute; rows older
+// than eight days are deleted, so the table holds at most a week of hours.
+model PolarRouteStat {
+    provider     String
+    model        String
+    // The start of the hour, UTC.
+    hour         DateTime
+    successes    Int      @default(0)
+    // Failures that are the model's: outage, busy, broken stream. A refused
+    // key or an empty account is the key's and is not counted.
+    failures     Int      @default(0)
+    latencyMsSum Float    @default(0)
+    latencyCount Int      @default(0)
+    ttftMsSum    Float    @default(0)
+    ttftCount    Int      @default(0)
+    updatedAt    DateTime @updatedAt
+
+    @@id([provider, model, hour])
+    @@index([hour])
+}
+
+// Every step a routed call took - the ones refused as well as the one that
+// answered - so a model's success rate can be read per person
+// (lib/polar/router/outcomes.ts). Buffered and written in batches; rows older
+// than thirty days are deleted.
+model PolarRouteOutcome {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    userId    String   @db.Uuid
+    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    provider  String
+    model     String
+    // The stored key the step spent; null for a credential with no row.
+    keyId     String?  @db.Uuid
+    // "ok" for the step that answered, else the failure kind.
+    kind      String
+    latencyMs Int?
+    // "chat", "helper", "api", ...
+    surface   String   @default("chat")
+    createdAt DateTime @default(now())
+
+    @@index([userId, createdAt])
+    @@index([createdAt])
 }
 
 // How often one answer called one tool, for the usage screen's tool counts.
@@ -19982,9 +20399,14 @@ model HospitalityCategory {
     color     String   @default("slate")
     icon      String   @default("utensils")
     imageUrl  String?
+    // The guest menu's other languages: { fr: { name, description } } (model/menu-translations).
+    translations Json?
     // Where its products are made: "kitchen", "bar" or any station name.
     station   String   @default("kitchen")
     position  Float    @default(0)
+    // True once a manager put its products in an order of their own: the order
+    // screen then keeps that order instead of putting the best sellers first.
+    handOrdered Boolean @default(false)
     createdAt DateTime @default(now())
 
     products HospitalityProduct[]
@@ -20018,6 +20440,14 @@ model HospitalityProduct {
     available   Boolean  @default(true)
     // When it is sold: days, hours and channels (model/availability); null is always.
     schedule    Json?
+    // The guest menu's other languages: { fr: { name, description } } (model/menu-translations).
+    translations Json?
+    // A set menu ("menú del día"): its courses and the dishes each one offers, with
+    // any supplement (model/set-menus); null for an ordinary product.
+    setMenu     Json?
+    // "Price set at sale" ("Varios"): the till asks the amount each time it is
+    // added; the stored price is not used.
+    openPrice   Boolean  @default(false)
     position    Float    @default(0)
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
@@ -20059,6 +20489,9 @@ model HospitalityTable {
     // Set when its check is paid and the guests leave; cleared when it is marked
     // clean or the next guests sit down. Null: ready for guests.
     dirtySince DateTime?
+    // The key of the table's own ordering QR (/hospitality-link/t/<token>): random, made
+    // the first time a manager prints the room's codes, replaced when they change it.
+    orderToken String?  @unique
     createdAt DateTime @default(now())
 
     room HospitalityRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
@@ -20087,7 +20520,8 @@ model HospitalityOrder {
     discount   Json?
     note       String    @default("")
     // The simplified invoice number, given when the order is paid ("T2026-000123").
-    ticketNo   String?   @unique
+    // Each venue numbers its own series, so it is unique within the venue (below).
+    ticketNo   String?
     // The total stored when the order closes, so a report never recomputes it.
     total      Int       @default(0)
     shiftId    String?   @db.Uuid
@@ -20117,11 +20551,24 @@ model HospitalityOrder {
     promoCode     String    @default("")
     // Manual promotions staff applied to this check.
     promoIds      String[]  @default([])
+    // "" for a table's or a counter's check (dine-in or takeaway, told apart by tableId),
+    // "delivery" for one taken to the customer (its HospitalityDelivery row has the rest).
+    channel       String    @default("")
+    // The customer the check is for (lib/customers); null for none.
+    customerId    String?   @db.Uuid
+    // A loyalty reward on the check: "" none, "points" (the order's discount) or
+    // "stamps" (the discount of rewardLineId). rewardUnits is what it spends: held
+    // off the customer's balance while the check is open, spent when it is paid.
+    rewardKind    String    @default("")
+    rewardLineId  String?   @db.Uuid
+    rewardUnits   Int       @default(0)
 
     lines    HospitalityOrderLine[]
     payments HospitalityPayment[]
     refunds  HospitalityRefund[]
+    invoices HospitalityInvoice[]
 
+    @@unique([venueId, ticketNo])
     @@index([venueId, status, openedAt])
     @@index([venueId, status, closedAt])
     @@index([tableId, status])
@@ -20129,6 +20576,7 @@ model HospitalityOrder {
     @@index([shiftId])
     @@index([reopenedFrom])
     @@index([venueId, pickupNo])
+    @@index([customerId, status])
 }
 
 model HospitalityOrderLine {
@@ -20168,6 +20616,14 @@ model HospitalityOrderLine {
     promoName String    @default("")
     // The area surcharge on this line, frozen like the price once it is sent.
     surcharge Int       @default(0)
+    // When its stock was taken (sent, or its check closed unsent); null: not yet.
+    // Taken once: a reopened or split line carries it, so nothing is taken twice.
+    stockAt   DateTime?
+    // A dish chosen in a set menu: the set menu's line, which carries the price.
+    // The dish goes to its own station and course at no charge of its own.
+    setOf     String?   @db.Uuid
+    // The set menu's name, copied, so the kitchen reads which menu the dish is part of.
+    setName   String    @default("")
 
     order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -20197,6 +20653,9 @@ model HospitalityPayment {
     lineIds   String[] @default([]) @db.Uuid
     byId      String?  @db.Uuid
     byName    String   @default("")
+    // The staff profile who collected it at the customer's door (a delivery paid on arrival):
+    // the Z counts the cash each driver owes the drawer.
+    driverId  String?  @db.Uuid
     createdAt DateTime @default(now())
 
     order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -20355,6 +20814,54 @@ model HospitalityCounter {
     value Int    @default(0)
 }
 
+// A full invoice (factura completa) of a paid check, issued at the till or asked
+// for by the customer from the receipt's QR; kind "full" replaces the check's
+// simplified ticket (`replacesTicketNo`), kind "rectifying" corrects a full one
+// (`correctsId`) for money given back after it (`refundId`). Numbered from its
+// own unbroken series per venue and year; one full invoice per check (a partial
+// unique index in SQL). Append-only in the database. Amounts in cents.
+model HospitalityInvoice {
+    id               String   @id @db.Uuid
+    venueId          String   @db.Uuid
+    orderId          String   @db.Uuid
+    // full or rectifying.
+    kind             String   @default("full")
+    // "F2026-000001", unique per venue.
+    number           String
+    year             Int
+    replacesTicketNo String   @default("")
+    correctsId       String?  @db.Uuid
+    refundId         String?  @unique @db.Uuid
+    customerName     String
+    customerTaxId    String
+    customerAddress  String   @default("")
+    customerPostcode String   @default("")
+    customerCity     String   @default("")
+    customerCountry  String   @default("ES")
+    customerEmail    String   @default("")
+    // The venue as it was when issued: { name, businessName, taxId, address }.
+    seller           Json
+    // [{ name, quantity, unitPrice, unitNet, total, taxRateBp }] and [{ label, amount }].
+    lines            Json
+    adjustments      Json     @default("[]")
+    // [{ rateBp, base, amount }], highest rate first.
+    taxes            Json
+    total            Int
+    currency         String   @default("EUR")
+    // The address of its printable page (/hospitality-link/f/<token>).
+    token            String   @unique
+    // staff (the till) or guest (the receipt's QR).
+    via              String   @default("staff")
+    byName           String   @default("")
+    issuedAt         DateTime @default(now())
+
+    order HospitalityOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+    @@unique([venueId, number])
+    @@index([venueId, issuedAt])
+    @@index([orderId])
+}
+
 // The printer a paper went to, by its job key: a paper the usual printer could
 // not take goes to its backup, and a retry of it stays there. Swept after a week.
 // A booking or a party on the waitlist at a venue's host stand. kind: booking
@@ -20419,6 +20926,11 @@ model HospitalityVenue {
     footer       String   @default("")
     // Series prefix of its simplified invoices ("T", "B"...).
     ticketPrefix String   @default("T")
+    // Series prefix of its full invoices ("F"); rectifying ones add "R" ("FR").
+    invoicePrefix String  @default("F")
+    // Days after paying a customer may ask for a full invoice from the receipt's QR.
+    // Null: until the end of the month after (model/invoices); 0: never online.
+    invoiceRequestDays Int?
     // How staff are picked on a shared device: none, tap, pin, shift.
     staffMode    String   @default("none")
     // ISO country or region ("ES", "ES-CN") its taxes were preset from; "" = never set.
@@ -20432,6 +20944,15 @@ model HospitalityVenue {
     cashRoundingCents Int     @default(0)
     // A paid table is free at once (true, a bar) or left to clean first (false).
     freeAfterPaying   Boolean @default(false)
+    // Service steps (model/stations): orders go to the preparation stations (false: a pub
+    // with no kitchen, every line served by whoever takes it), and what a station
+    // finishes waits at the pass for a runner (false: the station's bump is served).
+    prepStep          Boolean @default(true)
+    passStep          Boolean @default(true)
+    // How the stations prepare (model/stations): screen (tracked on the kitchen screen),
+    // print (the ticket prints, nothing is tracked) or none (prepStep off). prepStep
+    // stays the switch: off always reads as none.
+    prepMode          String  @default("screen")
     // The venue's reasons to void and to comp; empty shows the built-in ones.
     voidReasons       String[] @default([])
     compReasons       String[] @default([])
@@ -20446,12 +20967,37 @@ model HospitalityVenue {
     // Minutes after midnight the business day ends: a sale at 02:00 counts for
     // the day before until then (reports, "today", the day comparisons).
     dayEndsAt         Int     @default(360)
+    // Weekly hours the time clock counts overtime against, in minutes; null is 40 hours.
+    clockWeeklyMinutes Int?
     // The venue's own ways to pay (meal vouchers, gift cards...): [{ id, name, inDrawer,
     // change, refundSameWay, archived }]. A payment with one is stored as "tender:<id>".
     tenders           Json?
     // Tips offered at payment and suggested on the bill; off until the venue turns them on.
     tipsEnabled       Boolean @default(false)
     tipPercents       Int[]   @default([5, 10, 15])
+    // How the shift's tips are shared at close: { mode: none | equal | hours | points,
+    // points: { waiter, bar, kitchen, cashier, manager } }. Null: not pooled (model/tip-pool).
+    tipPool           Json?
+    // Delivery terms (cents): the fee on each delivery, free from this subtotal on, and the
+    // smallest order sent out. 0 is off for each, so a venue that never set them charges nothing.
+    deliveryFee       Int     @default(0)
+    deliveryFreeOver  Int     @default(0)
+    deliveryMinimum   Int     @default(0)
+    // The guest menu by QR (/hospitality-link/m/<slug>): off until a manager turns it on.
+    // The slug is random, made on the first ask, and replaced when the manager changes the link.
+    menuEnabled       Boolean @default(false)
+    menuSlug          String? @unique
+    // Guests order from their table's QR (lib/self-order): off until a manager turns it
+    // on, and only while the digital menu is on. With approval (the default) a waiter
+    // accepts each guest round before it reaches the kitchen.
+    selfOrderEnabled  Boolean @default(false)
+    selfOrderApproval Boolean @default(true)
+    // Dishes whose recipe the venue's stock can no longer make are sold out by
+    // themselves, and back once it can; off until the venue turns it on.
+    stockAutoSoldOut  Boolean @default(false)
+    // The venue whose customers and loyalty program this one shares (a group of
+    // venues); null: its own. Only a venue with none of its own can be shared.
+    loyaltyGroupId    String? @db.Uuid
     // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
     printers     Json?
     position     Float    @default(0)
@@ -20615,18 +21161,29 @@ model HospitalityAreaOverride {
 }
 
 // Where dishes are made: a kitchen, a bar, any station; optionally one area's.
+// A line routed to "kitchen" or "bar" (its product's or category's route) goes to
+// the first station of that kind serving the line's room (model/stations).
 model HospitalityStation {
     id        String   @id @default(uuid(7)) @db.Uuid
     venueId   String   @db.Uuid
     areaId    String?  @db.Uuid
+    // What lines, screens and printers name it by ("kitchen", "bar", "terrace-bar"):
+    // never changes once made, so a rename keeps its tickets and its printer.
+    key       String   @default("")
+    // Empty: the kind's built-in name ("Kitchen", "Cocina"), in the reader's language.
     name      String
     // kitchen, bar, other.
     kind      String   @default("kitchen")
+    // The rooms it serves; empty serves every room.
+    roomIds   String[] @default([]) @db.Uuid
     // The printer layer's id of its ticket printer, if any.
     printerId String?
     position  Float    @default(0)
+    // Empty: the venue's prepMode; screen or print for this station only.
+    prepMode  String   @default("")
     createdAt DateTime @default(now())
 
+    @@unique([venueId, key])
     @@index([venueId, position])
 }
 
@@ -20647,6 +21204,52 @@ model HospitalityStationMessage {
     ackByName   String    @default("")
 
     @@index([venueId, createdAt])
+}
+
+// A round a guest sent from the table's QR or the counter's kiosk. The id is made by
+// the phone, so a resend stores nothing twice. Lines are kept as checked and priced
+// when it arrived ([{ id, productId, name, quantity, modifierIds, modifiers, note,
+// unitPrice }]); accepting it adds exactly those lines to the check and fires them.
+model HospitalityGuestRound {
+    id            String    @id @db.Uuid
+    venueId       String    @db.Uuid
+    // Null for a kiosk round (a takeaway with a pickup number).
+    tableId       String?   @db.Uuid
+    // The check it goes on: opened when it arrived, so the table shows as taken.
+    orderId       String?   @db.Uuid
+    // Whether this round opened that check (so a rejected first round closes it again).
+    openedOrder   Boolean   @default(false)
+    // A random id the guest's phone (or the kiosk device) keeps: it sees only its own rounds.
+    phoneId       String
+    name          String    @default("")
+    lines         Json
+    total         Int       @default(0)
+    // pending (waiting for a waiter), accepted (on the check and fired), rejected.
+    status        String    @default("pending")
+    reason        String    @default("")
+    decidedAt     DateTime?
+    decidedByName String    @default("")
+    createdAt     DateTime  @default(now())
+
+    @@index([venueId, status, createdAt])
+    @@index([tableId, status])
+    @@index([phoneId, createdAt])
+}
+
+// A guest asking from the table's QR for a waiter or for the bill; done when a waiter
+// dismisses it.
+model HospitalityGuestCall {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    venueId    String    @db.Uuid
+    tableId    String    @db.Uuid
+    // waiter or bill.
+    kind       String
+    createdAt  DateTime  @default(now())
+    doneAt     DateTime?
+    doneByName String    @default("")
+
+    @@index([venueId, doneAt])
+    @@index([tableId, kind, doneAt])
 }
 
 // A guest's phone asking to be told when their takeaway is ready: a Web Push
@@ -20691,10 +21294,123 @@ model HospitalityStaff {
     areaIds   String[] @default([]) @db.Uuid
     active    Boolean  @default(true)
     createdAt DateTime @default(now())
+    // Contracted minutes a week, for the time clock's overtime; null follows the venue.
+    weeklyMinutes Int?
 
     venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
     @@index([venueId, active])
+}
+
+// The time clock: Spain's registro de jornada (RDL 8/2019), the start and end of
+// each person's working day and their breaks, kept four years. Append-only (a
+// trigger refuses updates, and deletes younger than four years): a correction is
+// a HospitalityClockAmendment. No foreign key to the person or the venue, so
+// removing either keeps the record. The id is made by the device, so a clocking
+// replayed from its offline queue is stored once.
+model HospitalityClockEvent {
+    id         String    @id @db.Uuid
+    venueId    String    @db.Uuid
+    staffId    String    @db.Uuid
+    // The name when it was clocked, so the record reads the same after a rename or removal.
+    staffName  String    @default("")
+    // in, out, breakStart, breakEnd.
+    kind       String
+    // When it counts: the server's clock, or the device's when it was clocked offline.
+    at         DateTime
+    // The device's own clock when it was pressed, and when the server received it.
+    deviceAt   DateTime?
+    receivedAt DateTime  @default(now())
+    // pin, nfc, tap (the person has no PIN), offline (a PIN this server never saw).
+    method     String    @default("tap")
+    // False when clocked offline with a PIN the server could not check; shown to managers.
+    verified   Boolean   @default(true)
+    deviceId   String?   @db.Uuid
+    actorName  String    @default("")
+    // device or user.
+    actorKind  String    @default("device")
+
+    @@index([venueId, at])
+    @@index([staffId, at])
+}
+
+// A manager's correction of the time clock, with why and who. Never changes the
+// event it corrects: move (a new time), void (it does not count) or add (one
+// that was never clocked, a forgotten clock-out). `targetId` is a clock event or
+// an earlier "add" amendment. Append-only like the events.
+model HospitalityClockAmendment {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    venueId    String    @db.Uuid
+    staffId    String    @db.Uuid
+    action     String
+    targetId   String?   @db.Uuid
+    // add: the kind it adds.
+    kind       String?
+    // move and add: the time it counts at.
+    at         DateTime?
+    reason     String
+    authorId   String?   @db.Uuid
+    authorName String    @default("")
+    createdAt  DateTime  @default(now())
+
+    @@index([venueId, createdAt])
+    @@index([staffId, at])
+}
+
+// An NFC tag a person holds to the device instead of typing their PIN. Only a
+// hash of the tag's serial number is kept; one tag, one person per venue.
+model HospitalityClockTag {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    venueId   String   @db.Uuid
+    staffId   String   @db.Uuid
+    hash      String
+    createdAt DateTime @default(now())
+
+    @@unique([venueId, hash])
+    @@index([staffId])
+}
+
+// A delivery: the order taken to the customer (own drivers, phone orders). One row per
+// order (its id), venue-scoped like the order. The terms are copied from the venue when
+// it is taken, so a later change of fee never changes an order already taken. status:
+// received, kitchen, ready, out, delivered, canceled; each step's time is kept.
+model HospitalityDelivery {
+    orderId     String    @id @db.Uuid
+    venueId     String    @db.Uuid
+    name        String
+    phone       String    @default("")
+    // The phone's digits alone, what a repeat customer is looked up by.
+    phoneKey    String    @default("")
+    street      String    @default("")
+    number      String    @default("")
+    floor       String    @default("")
+    postcode    String    @default("")
+    city        String    @default("")
+    notes       String    @default("")
+    // The time the customer wants it; null is as soon as possible.
+    wantedAt    DateTime?
+    // cash (with change for `changeFor`), card (on delivery) or paid (already).
+    payment     String    @default("cash")
+    changeFor   Int       @default(0)
+    fee         Int       @default(0)
+    freeOver    Int       @default(0)
+    minimum     Int       @default(0)
+    feeTaxBp    Int       @default(0)
+    // The order line that carries the fee, once there is one.
+    feeLineId   String?   @db.Uuid
+    driverId    String?   @db.Uuid
+    driverName  String    @default("")
+    status      String    @default("received")
+    receivedAt  DateTime  @default(now())
+    kitchenAt   DateTime?
+    readyAt     DateTime?
+    outAt       DateTime?
+    deliveredAt DateTime?
+    canceledAt DateTime?
+    updatedAt   DateTime  @updatedAt
+
+    @@index([venueId, status, receivedAt])
+    @@index([venueId, phoneKey])
 }
 
 // The menu's own trail: every bulk price change and import, who made it and what
@@ -20715,6 +21431,264 @@ model HospitalityCatalogChange {
     @@index([at])
 }
 
+// Stock (inventario): ingredients and goods for resale, counted per venue. The
+// on-hand quantity of an item at a venue is the sum of its movements, which are
+// append-only (a trigger refuses edits and deletes) and kept summed in
+// HospitalityStockLevel in the same transaction. Quantities are in the item's
+// base unit (unit, g or ml; model/stock-units), costs in cents, tax excluded.
+model HospitalityStockItem {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    name       String
+    // How it is counted and bought: unit, g, kg, ml or l.
+    unit       String    @default("unit")
+    sku        String?
+    barcode    String?
+    // Cents per one `unit` (a kg, a liter, a bottle): the weighted average of what was received.
+    cost       Int       @default(0)
+    category   String    @default("")
+    // The product sold as one of these when it has no recipe (a bottle of beer).
+    productId  String?   @unique @db.Uuid
+    // Who it is usually bought from.
+    supplierId String?   @db.Uuid
+    archivedAt DateTime?
+    createdAt  DateTime  @default(now())
+    updatedAt  DateTime  @updatedAt
+
+    @@index([name])
+    @@index([barcode])
+    @@index([sku])
+    @@index([category])
+    @@index([supplierId])
+}
+
+// One item at one venue: what is there now and when to buy more.
+model HospitalityStockLevel {
+    venueId   String    @db.Uuid
+    itemId    String    @db.Uuid
+    onHand    Float     @default(0)
+    // Low-stock threshold and the level an order tops it up to; null: none.
+    low       Float?
+    par       Float?
+    // Set when on-hand fell to the threshold (the managers were told once), cleared when it rose above it.
+    lowSince  DateTime?
+    updatedAt DateTime  @updatedAt
+
+    @@id([venueId, itemId])
+    @@index([itemId])
+}
+
+model HospitalityStockMovement {
+    id              String   @id @default(uuid(7)) @db.Uuid
+    venueId         String   @db.Uuid
+    itemId          String   @db.Uuid
+    // sale, waste, purchase, adjust, count.
+    kind            String
+    // Signed, in the item's base unit.
+    quantity        Float
+    // Signed cents at the item's cost when it moved.
+    value           Int      @default(0)
+    reason          String   @default("")
+    orderId         String?  @db.Uuid
+    lineId          String?  @db.Uuid
+    purchaseOrderId String?  @db.Uuid
+    countId         String?  @db.Uuid
+    byName          String   @default("")
+    at              DateTime @default(now())
+
+    @@index([venueId, at])
+    @@index([venueId, kind, at])
+    @@index([itemId, at])
+}
+
+// What one sold product (optionId "") or one chosen option of it uses.
+model HospitalityRecipe {
+    id        String @id @default(uuid(7)) @db.Uuid
+    productId String @db.Uuid
+    optionId  String @default("")
+    itemId    String @db.Uuid
+    // Base units per one sold.
+    quantity  Float
+    // The unit it was typed in, to show it back the same way.
+    unit      String @default("unit")
+
+    @@unique([productId, optionId, itemId])
+    @@index([itemId])
+}
+
+// A product the venue's stock sold out by itself; lifted (and the product back) when the stock returns.
+model HospitalityStockHold {
+    venueId   String   @db.Uuid
+    productId String   @db.Uuid
+    at        DateTime @default(now())
+
+    @@id([venueId, productId])
+}
+
+model HospitalitySupplier {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    name       String
+    taxId      String    @default("")
+    contact    String    @default("")
+    email      String    @default("")
+    phone      String    @default("")
+    // Days from ordering to delivery.
+    leadDays   Int       @default(0)
+    note       String    @default("")
+    archivedAt DateTime?
+    createdAt  DateTime  @default(now())
+    updatedAt  DateTime  @updatedAt
+
+    @@index([name])
+}
+
+// An order to a supplier: draft, sent, partial (some received), received, canceled.
+// The id is made by the screen, so a retried save makes one.
+model HospitalityPurchaseOrder {
+    id         String    @id @db.Uuid
+    venueId    String    @db.Uuid
+    supplierId String    @db.Uuid
+    // Numbered per venue.
+    number     Int
+    status     String    @default("draft")
+    note       String    @default("")
+    sentAt     DateTime?
+    receivedAt DateTime?
+    byName     String    @default("")
+    version    Int       @default(0)
+    createdAt  DateTime  @default(now())
+    updatedAt  DateTime  @updatedAt
+
+    lines HospitalityPurchaseLine[]
+
+    @@unique([venueId, number])
+    @@index([venueId, status, createdAt])
+    @@index([supplierId])
+}
+
+model HospitalityPurchaseLine {
+    id              String @id @default(uuid(7)) @db.Uuid
+    purchaseOrderId String @db.Uuid
+    itemId          String @db.Uuid
+    // Base units ordered and received so far.
+    quantity        Float
+    received        Float  @default(0)
+    // Cents per one of the item's unit, as agreed.
+    unitCost        Int    @default(0)
+
+    order HospitalityPurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+    @@index([purchaseOrderId])
+    @@index([itemId])
+}
+
+// A stock count (inventario) of one venue, of one category or of everything.
+model HospitalityStockCount {
+    id            String    @id @db.Uuid
+    venueId       String    @db.Uuid
+    // "" counts every category.
+    category      String    @default("")
+    // open, applied, canceled.
+    status        String    @default("open")
+    byName        String    @default("")
+    appliedAt     DateTime?
+    appliedByName String    @default("")
+    createdAt     DateTime  @default(now())
+    updatedAt     DateTime  @updatedAt
+
+    lines HospitalityStockCountLine[]
+
+    @@index([venueId, status, createdAt])
+}
+
+model HospitalityStockCountLine {
+    countId   String    @db.Uuid
+    itemId    String    @db.Uuid
+    // Null until somebody counts it; an uncounted item is left as it was.
+    counted   Float?
+    // What the stock said when the count was applied, and the difference's cost in cents.
+    expected  Float?
+    value     Int       @default(0)
+    countedAt DateTime?
+
+    count HospitalityStockCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+
+    @@id([countId, itemId])
+    @@index([itemId])
+}
+
+// A venue group's customer (lib/customers): who a check is for, at the till.
+// The id is made by the screen, so a retried save makes one. Personal data is
+// only here, never in the audit trail; erasing blanks it and keeps the row, so
+// the checks that named the customer still add up. groupId is the venue whose
+// customers these are (HospitalityVenue.loyaltyGroupId, or the venue itself).
+model HospitalityCustomer {
+    id               String    @id @db.Uuid
+    groupId          String    @db.Uuid
+    // The venue it was first made at.
+    venueId          String    @db.Uuid
+    name             String    @default("")
+    phone            String    @default("")
+    // The phone's digits only, what a search by phone matches.
+    phoneKey         String    @default("")
+    email            String    @default("")
+    note             String    @default("")
+    // What they cannot eat, as they said it; shown when the check is theirs.
+    allergies        String    @default("")
+    // Explicit opt-in to marketing, off until they say yes, and when they did.
+    marketingConsent Boolean   @default(false)
+    consentAt        DateTime?
+    // The code on their card (its QR), typed or scanned at the till.
+    code             String?   @unique
+    // The key of their public card page; null once erased.
+    cardToken        String?   @unique
+    erasedAt         DateTime?
+    createdAt        DateTime  @default(now())
+    updatedAt        DateTime  @updatedAt
+
+    @@index([groupId, erasedAt, name])
+    @@index([groupId, phoneKey])
+}
+
+// A venue group's loyalty program: off (the default), points per euro, or stamps.
+model HospitalityLoyaltyProgram {
+    groupId          String   @id @db.Uuid
+    // off, points or stamps.
+    kind             String   @default("off")
+    // Points earned per euro (or unit of currency) paid.
+    pointsPerEuro    Int      @default(1)
+    // What 100 points take off a check, in cents.
+    centsPer100      Int      @default(500)
+    // The fewest points redeemed at once.
+    minRedeem        Int      @default(100)
+    // Stamps that make a free one.
+    stampsForReward  Int      @default(9)
+    // The categories that stamp; empty: every product.
+    stampCategoryIds String[] @default([]) @db.Uuid
+    updatedAt        DateTime @updatedAt
+}
+
+// A move of a customer's points or stamps: earn and redeem when a check is paid,
+// reverse when it is refunded, restore when it is reopened. The balance is their
+// sum, never stored. `key` makes each one once ("earn:<orderId>", "reverse:<refundId>").
+model HospitalityLoyaltyEntry {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    key        String   @unique
+    customerId String   @db.Uuid
+    venueId    String   @db.Uuid
+    orderId    String?  @db.Uuid
+    // points or stamps.
+    unit       String
+    // earn, redeem, reverse, restore.
+    kind       String
+    // Signed.
+    amount     Int
+    byName     String   @default("")
+    at         DateTime @default(now())
+
+    @@index([customerId, unit])
+    @@index([orderId])
+}
+
 // The column match last used for a spreadsheet with these headers, from this program.
 model HospitalityImportMapping {
     // "<source>:<hash of the folded header row>".
@@ -20729,7 +21703,9 @@ model HospitalityImportMapping {
 model ReceiptPrinter {
     id             String            @id @default(uuid(7)) @db.Uuid
     name           String
-    // "lan" (raw TCP, port 9100). Others are added as their senders ship.
+    // "lan" (raw TCP, port 9100, sent by the server), or one a till device
+    // sends itself: "usb", "serial", "bluetooth", "system" (the print dialog)
+    // or "desktop" (a printer installed on the computer, through the desktop app).
     transport      String            @default("lan")
     address        String            @default("")
     port           Int               @default(9100)
@@ -20739,6 +21715,14 @@ model ReceiptPrinter {
     codepage       String            @default("cp858")
     codepageNumber Int?
     impact         Boolean           @default(false)
+    // "escpos" | "star" | "page" (laid out as a page for the system's driver).
+    commandSet     String            @default("escpos")
+    // False on a printer with a tear bar: a cut becomes a feed.
+    cutter         Boolean           @default(true)
+    // The device that sends this printer's jobs (a random id it keeps), for
+    // every transport but "lan"; what it is plugged into, as that device saw it.
+    holder         String?
+    deviceLabel    String?
     // "receipt" | "kitchen" | "bar".
     role           String            @default("receipt")
     // Last status read from the printer: null when ready, else a PrinterProblem.
@@ -20747,6 +21731,8 @@ model ReceiptPrinter {
     createdAt      DateTime          @default(now())
     updatedAt      DateTime          @updatedAt
     jobs           ReceiptPrintJob[]
+
+    @@index([holder])
 }
 
 // One print job. `jobKey` is the caller's idempotency key: a second request
@@ -20913,4 +21899,63 @@ model DriveE2eeNode {
 
     @@unique([userId, parentId, nameTag])
     @@index([userId, parentId])
+}
+
+// A client profile of Polar's gateway (lib/polar/gateway/profiles.ts): what a
+// key or URL token bound to it is held to whatever the client sends - a system
+// prompt put first on every call, a model it always runs on, and monthly
+// ceilings counted from PolarUsage.profileId.
+model PolarGatewayProfile {
+    id              String   @id @default(uuid(7)) @db.Uuid
+    userId          String   @db.Uuid
+    user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    name            String
+    systemPrompt    String   @default("")
+    // A model id or alias every call runs on; null keeps what the client asks.
+    model           String?
+    // Monthly ceilings; null is no ceiling.
+    monthlyTokens   Int?
+    monthlyRequests Int?
+    createdAt       DateTime @default(now())
+    updatedAt       DateTime @updatedAt
+
+    keys   PolarGatewayKey[]
+    tokens PolarGatewayToken[]
+
+    @@index([userId, createdAt])
+}
+
+// A Polaris API key made from Polar's gateway screen, and the profile it is
+// bound to. Its row goes with the key.
+model PolarGatewayKey {
+    apiKeyId  String               @id @db.Uuid
+    apiKey    ApiKey               @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+    userId    String               @db.Uuid
+    user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+    profileId String?              @db.Uuid
+    profile   PolarGatewayProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+    createdAt DateTime             @default(now())
+
+    @@index([userId, createdAt])
+    @@index([profileId])
+}
+
+// A revocable URL token (/api/v1/t/<token>/...) for a client that cannot send
+// a header. Only the SHA-256 of the secret is kept; the prefix finds the row.
+model PolarGatewayToken {
+    id         String               @id @default(uuid(7)) @db.Uuid
+    userId     String               @db.Uuid
+    user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+    name       String
+    prefix     String               @unique
+    tokenHash  String               @unique
+    tail       String
+    profileId  String?              @db.Uuid
+    profile    PolarGatewayProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+    revokedAt  DateTime?
+    lastUsedAt DateTime?
+    createdAt  DateTime             @default(now())
+
+    @@index([userId, createdAt])
+    @@index([profileId])
 }

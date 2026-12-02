@@ -12,4 +12,6 @@ import { keyedTurns } from "../turns";
  * place an event looked at into one it could not use. So every command Polaris
  * sends to a server waits for the one before it.
  */
-export const inRconTurn = keyedTurns();
+/** Two minutes: far past any one command's own bound (fifteen seconds, thirty for
+ *  a batch), so it only ever ends a turn whose work is not coming back. */
+export const inRconTurn = keyedTurns(2 * 60_000);

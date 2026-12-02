@@ -19,7 +19,6 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: state.recordAudit }));
 vi.mock("@polaris/db", () => ({ prisma: { passkey: { count: vi.fn(async () => 1) } } }));
-vi.mock("@/lib/player-address-policy", () => ({ setPlayerAddressesShared: vi.fn() }));
 vi.mock("@/lib/messaging/code-senders", () => ({ phoneSenderReady: async () => state.senderReady }));
 vi.mock("@/lib/instance-security", () => ({
     getInstanceSecurity: async () => state.stored,

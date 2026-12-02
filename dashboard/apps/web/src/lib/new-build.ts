@@ -17,6 +17,7 @@
  */
 
 import { isStaleBuildError } from "@/lib/stale-build";
+import { noteServerUpdating } from "@/lib/update-in-progress";
 
 /** What the running build was when this document was served. Null on a build that
  *  carries no stamp - a source build, a dev run - and then there is nothing to
@@ -94,7 +95,10 @@ export async function checkForNewBuild(options: { failed?: boolean } = {}): Prom
         try {
             const response = await fetch("/api/version", { cache: "no-store" });
             if (!response.ok) return false;
-            const data = (await response.json()) as { build?: unknown };
+            const data = (await response.json()) as { build?: unknown; updating?: unknown };
+            // Learned while the server still answers, so the silence of the
+            // rollover reads as "updating" on every device, not only the one that pressed it.
+            if ("updating" in data) noteServerUpdating(data.updating === true);
             const current = typeof data.build === "string" ? data.build : null;
             if (current === null || current === served) return false;
             moved = true;

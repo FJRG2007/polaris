@@ -35,6 +35,21 @@ vi.mock("@/lib/chat/live", () => ({
         return () => (listener = null);
     }
 }));
+/** The conversation each call belongs to, as the database answers it. */
+const meetingChannels: Record<string, string> = { m1: "c1", m9: "c9" };
+/** The call this account is sitting in on some device, per test. */
+let seatedIn: { meetingId: string; channelId: string } | null = null;
+vi.mock("@polaris/db", () => ({
+    prisma: {
+        meeting: {
+            findUnique: async ({ where }: { where: { id: string } }) =>
+                meetingChannels[where.id] ? { channelId: meetingChannels[where.id] } : null
+        }
+    }
+}));
+vi.mock("@/lib/chat/meetings", () => ({
+    callElsewhere: async () => (seatedIn ? { ...seatedIn, participantId: "p1", title: "Ana" } : null)
+}));
 vi.mock("@/lib/mobile/sign-in-approval", () => ({
     pendingApprovals: async () => [],
     subscribeSignInApprovals: () => () => undefined
@@ -157,16 +172,19 @@ describe("the phone's notices", () => {
             ["call-ended", ""]
         ]);
         expect(frames[0]).toMatchObject({ meetingId: "x", caller: "Ana" });
-        expect(frames[1]).not.toHaveProperty("meetingId");
+        // The end names the call too, so a phone that rang it under another tag stops it.
+        expect(frames[1]).toMatchObject({ meetingId: "x" });
         await stream.close();
     });
 
     it("stops the ring when this person declines it on another device", async () => {
         const stream = await open();
         listener!({ channelId: "c1", kind: "call", actorId: "u2", actorName: "Ana", audience: ["me"], call: { meetingId: "m1", state: "ringing", count: 1 } });
-        // Somebody else's decline, and one for a call that never rang here, are not this phone's.
+        // Somebody else's decline, one for a call that does not exist, and one for
+        // a conversation this person is not in, are not this phone's.
         listener!({ kind: "call-settled", actorId: "u3", audience: ["u3"], meetingId: "m1" });
         listener!({ kind: "call-settled", actorId: "me", audience: ["me"], meetingId: "other" });
+        listener!({ kind: "call-settled", actorId: "me", audience: ["me"], meetingId: "m9" });
         listener!({ kind: "call-settled", actorId: "me", audience: ["me"], meetingId: "m1" });
         const frames = await stream.frames(200);
         expect(frames.map((frame) => [frame.kind, frame.tag])).toEqual([
@@ -174,5 +192,40 @@ describe("the phone's notices", () => {
             ["call-ended", "call:c1"]
         ]);
         await stream.close();
+    });
+
+    it("stops the ring when this person answers it on any device, the phone's own page included", async () => {
+        const stream = await open();
+        listener!({ channelId: "c1", kind: "call", actorId: "u2", actorName: "Ana", audience: ["me"], call: { meetingId: "m1", state: "ringing", count: 1 } });
+        // Joining is announced as the call moving, by the person who joined.
+        listener!({ channelId: "c1", kind: "call", actorId: "me", actorName: "Me", call: { meetingId: "m1", state: "moved", count: 2 } });
+        const frames = await stream.frames(200);
+        expect(frames.map((frame) => [frame.kind, frame.tag, frame.meetingId])).toEqual([
+            ["call", "call:c1", "m1"],
+            ["call-ended", "call:c1", "m1"]
+        ]);
+        await stream.close();
+    });
+
+    it("never rings off its own call: a call this person starts is not a ring on their phone", async () => {
+        const stream = await open();
+        listener!({ channelId: "c1", kind: "call", actorId: "me", actorName: "Me", audience: ["u2"], call: { meetingId: "m1", state: "ringing", count: 1 } });
+        expect(await stream.frames(200)).toEqual([]);
+        await stream.close();
+    });
+
+    it("ends, on reconnecting, a ring declined or answered elsewhere while it was away", async () => {
+        const { rememberDecline } = await import("@/lib/chat/declined-calls");
+        rememberDecline("me", "m1");
+        seatedIn = { meetingId: "m1", channelId: "c1" };
+        try {
+            const stream = await open();
+            const frames = await stream.frames(200);
+            // One end per call, however many ways it ended.
+            expect(frames.map((frame) => [frame.kind, frame.tag, frame.meetingId])).toEqual([["call-ended", "call:c1", "m1"]]);
+            await stream.close();
+        } finally {
+            seatedIn = null;
+        }
     });
 });

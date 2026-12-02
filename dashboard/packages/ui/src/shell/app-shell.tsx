@@ -75,9 +75,20 @@ export function AppShell({
                         />
                     </div>
                     {/* The field only earns the middle of the bar once it renders as a
-                        field; below that it is an icon and sits with the account controls. */}
+                        field; below that it is an icon and sits with the account controls.
+                        `ms-auto` is what puts it there: the bar spreads its three
+                        children apart (`justify-between`), so an icon left to it
+                        landed halfway between the switcher and the controls -
+                        nowhere near either. The auto margin takes that slack, so
+                        the icon sits with the controls, and the negative end margin
+                        trims the bar's gap between groups down to the controls' own
+                        gap between each other. From `tb-lg` up the field grows into
+                        the slack itself and is centered. */}
                     {search ? (
-                        <div className="flex min-w-0 shrink-0 justify-end px-0 tb-lg:flex-1 tb-lg:shrink tb-lg:justify-center tb-lg:px-2">
+                        <div
+                            data-shell-search=""
+                            className="-me-0.5 ms-auto flex min-w-0 shrink-0 justify-end px-0 tb-sm:-me-2 tb-lg:me-0 tb-lg:ms-0 tb-lg:flex-1 tb-lg:shrink tb-lg:justify-center tb-lg:px-2"
+                        >
                             {search}
                         </div>
                     ) : null}

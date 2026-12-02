@@ -27,12 +27,14 @@
  */
 
 import { z } from "zod";
+import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import * as core from "@polaris/core";
 import { mediaShapeSchema } from "@/lib/chat/media-shape";
-import type { MlsDevice, SealedStored } from "./mls-client";
+import type { MlsDevice, SealedStored, SealedWire } from "./mls-client";
 import type { IndexedSealed, SealedSearchIndex } from "./sealed-search-index";
 import type { SegmentReader } from "./search-segments-client";
 import { bodyMatches } from "./sealed-search-index";
+import { noteOpened } from "./sealed-delivered";
 
 const SEALED_CONTENT_VERSION = 1;
 /** How many opened bodies this page keeps (oldest dropped first). */
@@ -97,17 +99,27 @@ export const sealedLinkSchema = z
 
 export type SealedLink = z.infer<typeof sealedLinkSchema>;
 
-const sealedContent = z.object({
-    v: z.literal(SEALED_CONTENT_VERSION),
-    body: core.chatSendSchema.shape.body,
-    translation: core.chatSendSchema.shape.translation,
-    files: z.array(sealedFileSchema).min(1).max(core.CHAT_ATTACHMENT_COUNT_CEILING).optional(),
-    poll: sealedPollSchema.optional(),
-    /** A forum post's title, on the message that opens it. */
-    title: core.chatForumPostFieldsSchema.shape.title.optional(),
-    /** The card of the body's first link, when one was made. */
-    link: sealedLinkSchema.optional()
-});
+const sealedContent = z
+    .object({
+        v: z.literal(SEALED_CONTENT_VERSION),
+        // Empty only beside files (BUG-0142): a voice note, a picture with no caption. Read with the
+        // plain body's rule, every one of those opened to nothing on every device, the sender's too.
+        body: z.union([core.chatSendSchema.shape.body, z.literal("")]),
+        translation: core.chatSendSchema.shape.translation,
+        files: z.array(sealedFileSchema).min(1).max(core.CHAT_ATTACHMENT_COUNT_CEILING).optional(),
+        poll: sealedPollSchema.optional(),
+        /** A forum post's title, on the message that opens it. */
+        title: core.chatForumPostFieldsSchema.shape.title.optional(),
+        /** The card of the body's first link, when one was made. */
+        link: sealedLinkSchema.optional(),
+        /**
+         * Passed on from another message (a sealed forward): the content is a copy
+         * the forwarder's page made, drawn under "Forwarded" and naming nobody, as
+         * Signal and WhatsApp do. A reader from before this ignores it.
+         */
+        forwarded: z.literal(true).optional()
+    })
+    .refine((content) => content.body !== "" || (content.files?.length ?? 0) > 0, { message: "a sealed message says something or carries a file" });
 
 /** What a sealed message carries inside its seal. */
 export type SealedContent = Omit<z.infer<typeof sealedContent>, "v">;
@@ -174,6 +186,8 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
     sharing = null;
     builtAt.clear();
     opened.clear();
+    waitingRows.clear();
+    askedAt.clear();
 }
 
 export function sealedChatActive(): boolean {
@@ -204,7 +218,7 @@ const sealsBy = (answer: Sealing | undefined): answer is Sealing => (answer ? (h
 function sealingIn(channelId: string): Promise<Sealing> {
     const kept = sealing.get(channelId);
     if (kept && Date.now() - kept.at < SEALING_TTL_MS) return sealsBy(kept.settled) ? Promise.resolve(kept.settled) : kept.answer;
-    const entry: { at: number; answer: Promise<Sealing>; settled?: Sealing } = { at: Date.now(), answer: device().then((mls) => mls.sealingOf(channelId)), ...(kept?.settled ? { settled: kept.settled } : {}) };
+    const entry: { at: number; answer: Promise<Sealing>; settled?: Sealing } = { at: Date.now(), answer: import("./mls-client").then((client) => client.askSealing(channelId)), ...(kept?.settled ? { settled: kept.settled } : {}) };
     sealing.set(channelId, entry);
     entry.answer.then(
         (answer) => void (sealing.get(channelId) === entry && (entry.settled = answer)),
@@ -216,6 +230,15 @@ function sealingIn(channelId: string): Promise<Sealing> {
     // what no longer had to be. An answer that sends in the clear is always
     // asked again first.
     return sealsBy(entry.settled) ? Promise.resolve(entry.settled) : entry.answer;
+}
+
+/**
+ * Forget what this page was told about sealing in `channelId`, so the next send
+ * asks again: the conversation was just sealed (chosen for the pilot here, or a
+ * plain send refused because somebody sealed it meanwhile).
+ */
+export function forgetSealing(channelId: string): void {
+    sealing.delete(channelId);
 }
 
 /**
@@ -240,12 +263,37 @@ export async function callBinding(channelId: string, room: string): Promise<{ ep
     return mls.callSecret(channelId, room);
 }
 
+/**
+ * The account key's HPKE pair from this browser, made first when the account
+ * has none at all (BUG-0102): opening encrypted chat is all it takes, with no
+ * button and no prompt, as WhatsApp and Signal make their keys at install. An
+ * account whose key lives on another browser is not given a new one here - that
+ * key is brought over by sign-in, a QR from that browser, or recovery.
+ */
+export async function accountHpkeFor(keys: Pick<typeof import("./account-key-client"), "deviceAccountHpke" | "setUpAccountKey">) {
+    const held = await keys.deviceAccountHpke().catch(() => null);
+    if (held) return held;
+    if (!(await keys.setUpAccountKey().catch(() => false))) return null;
+    return keys.deviceAccountHpke().catch(() => null);
+}
+
+/**
+ * Open this browser's device as soon as a chat screen is shown, not at the
+ * first sealed send or read: its account key and device are created then, and
+ * its key packages published, so a member's next send adds it and nothing is
+ * sealed past it. Best effort and silent.
+ */
+export function prepareSealedDevice(): void {
+    if (viewer === null) return;
+    void device().catch(() => undefined);
+}
+
 function device(): Promise<MlsDevice> {
     const userId = viewer;
     if (!userId) return Promise.reject(new Error("sealed chat is off"));
     // Imported on first use, so a page with sealed chat off never loads them.
     opening ??= Promise.all([import("./mls-browser"), import("./account-key-client")])
-        .then(async ([browser, keys]) => browser.openBrowserDevice(userId, (await keys.deviceAccountHpke().catch(() => null)) ?? undefined))
+        .then(async ([browser, keys]) => browser.openBrowserDevice(userId, (await accountHpkeFor(keys)) ?? undefined))
         .catch((caught: unknown) => {
             opening = null;
             throw caught;
@@ -377,6 +425,47 @@ function keep(id: string, content: SealedContent | null): void {
     while (opened.size > OPENED_LIMIT) opened.delete(opened.keys().next().value as string);
 }
 
+/**
+ * Sealed rows whose signature checked out but whose epoch's key has not reached
+ * this account yet, by version key: drawn as "Waiting for this message" and
+ * opened again when keys arrive (`keysArrived`), never kept as did-not-open.
+ */
+const waitingRows = new Map<string, { readonly channelId: string; readonly epoch: bigint }>();
+/** When this page last asked for each conversation's waiting keys. */
+const askedAt = new Map<string, number>();
+/** A page asks the holders again for the same conversation's keys no sooner than this. */
+const ASK_AGAIN_MS = 20_000;
+const keyListeners = new Set<(channelId: string) => void>();
+
+/**
+ * Whether this version of a sealed row has not been read on this device: it is
+ * waiting for its key, has not been opened yet, or did not open. Only a row that
+ * opened to its content was shown, so only that one may be read-marked (BUG-0127).
+ */
+export function sealedUnreadHere(id: string, editedAt?: string): boolean {
+    const key = versionKey(id, editedAt);
+    return waitingRows.has(key) || !opened.get(key);
+}
+
+/** Told when keys may have reached this account in a conversation; answers the unsubscribe. */
+export function onKeysArrived(listener: (channelId: string) => void): () => void {
+    keyListeners.add(listener);
+    return () => void keyListeners.delete(listener);
+}
+
+/** Keys were sealed to this account in `channelId` (a live frame): what waited on them is opened again. */
+export function keysArrived(channelId: string): void {
+    for (const listener of keyListeners) listener(channelId);
+}
+
+/** A device of somebody in `channelId` is waiting for keys: this one seals over what it holds. */
+export function answerKeyRequest(channelId: string): void {
+    if (viewer === null) return;
+    void device()
+        .then((mls) => mls.shareEpochKeys(channelId, true))
+        .catch(() => undefined);
+}
+
 /** What this page already opened for `id` as last edited at `editedAt`: content, null (did not open), or undefined (not tried). */
 export function openedContent(id: string, editedAt?: string): SealedContent | null | undefined {
     return opened.get(versionKey(id, editedAt));
@@ -390,7 +479,8 @@ function contentOf(input: SealedContent): SealedContent {
         ...(input.files?.length ? { files: input.files } : {}),
         ...(input.poll ? { poll: input.poll } : {}),
         ...(input.title ? { title: input.title } : {}),
-        ...(input.link ? { link: input.link } : {})
+        ...(input.link ? { link: input.link } : {}),
+        ...(input.forwarded ? { forwarded: true as const } : {})
     };
 }
 
@@ -445,6 +535,8 @@ export interface SealedSendInput extends SealedContent {
     pollRules?: { readonly multiple: boolean; readonly hideResults: boolean; readonly anonymous: boolean; readonly hours: number };
     /** With `title`: the new forum post's tags, which the server keeps beside the post. */
     forumTags?: readonly string[];
+    /** Which of `files` are to be seen once, by position (kept beside the seal; their keys stay inside it). */
+    viewOnce?: readonly ViewOnceChoice[];
 }
 
 /** Seal and send one message; answers the stored message's id. */
@@ -462,6 +554,7 @@ export async function sendSealedMessage(input: SealedSendInput): Promise<string>
         parentId: input.parentId ?? null,
         replyToId: input.replyToId ?? null,
         ...(bare.files ? { uploads: bare.files.map((file) => file.id) } : {}),
+        ...(bare.files && input.viewOnce?.length ? { viewOnce: input.viewOnce } : {}),
         ...(bare.poll ? { poll: { options: bare.poll.options.length, multiple: input.pollRules?.multiple ?? false, hideResults: input.pollRules?.hideResults ?? false, anonymous: input.pollRules?.anonymous ?? true, hours: input.pollRules?.hours ?? core.DEFAULT_POLL_HOURS } } : {}),
         ...(bare.title ? { forum: { tagIds: input.forumTags ?? [] } } : {})
     });
@@ -528,6 +621,8 @@ export function sealedSendFailure(caught: unknown): "refused" | "unreachable" {
     // By name and status rather than class, so this module does not load the MLS client.
     const failure = caught as { name?: unknown; status?: unknown } | null;
     const status = typeof failure?.status === "number" ? failure.status : 0;
+    // A build without the MLS binding (`mls-browser.ts`, MLS_UNAVAILABLE): waiting never brings it.
+    if (failure?.name === "MlsUnavailable") return "refused";
     return failure?.name === "MlsRequestError" && status >= 400 && status < 500 && status !== 429 ? "refused" : "unreachable";
 }
 
@@ -538,6 +633,26 @@ export function sealedSendFailure(caught: unknown): "refused" | "unreachable" {
  */
 export async function openSealed(channelId: string, refs: readonly SealedRef[]): Promise<ReadonlyMap<string, SealedContent | null>> {
     return new Map([...(await openVersioned(channelId, refs))].map(([id, found]) => [id, found.content]));
+}
+
+/** Sealed rows that came with a page of messages, by `channelId/messageId`; taken once each. Bounded. */
+const handed = new Map<string, SealedWire>();
+const MOST_HANDED = 500;
+
+/** Keep the sealed rows a page read brought (`readSinceAction`, or the history route's `?after=`), so opening them asks nothing more. */
+export function handSealed(channelId: string, rows: readonly SealedWire[] | undefined): void {
+    for (const row of rows ?? []) {
+        handed.set(`${channelId}/${row.id}`, row);
+        if (handed.size > MOST_HANDED) handed.delete(handed.keys().next().value!);
+    }
+}
+
+function takeHanded(channelId: string, ids: readonly string[]): SealedWire[] {
+    return ids.flatMap((id) => {
+        const row = handed.get(`${channelId}/${id}`);
+        handed.delete(`${channelId}/${id}`);
+        return row ? [row] : [];
+    });
 }
 
 /** What a sealed message opened to, and the version that is: when it was last edited (absent if never). */
@@ -565,9 +680,11 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
     // Read without joining the group: the history keys sealed to this account open it.
     const mls = await device();
     const ids = [...missing.keys()];
+    // Opened here for the first time: the second tick for each (`sealed-delivered.ts`).
+    const decrypted: string[] = [];
     for (let start = 0; start < ids.length; start += READ_PAGE) {
         const page = ids.slice(start, start + READ_PAGE);
-        const rows = await mls.readSealed(channelId, page);
+        const rows = await mls.readSealed(channelId, page, takeHanded(channelId, page));
         const byId = new Map(rows.map((row) => [row.id, row]));
         buildSoon(channelId, rows.filter((row) => row.opened).map((row) => row.epoch));
         for (const id of page) {
@@ -576,12 +693,32 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
             const ref = missing.get(id)!;
             // A row handed out is the version it is; one not handed out is kept as missing under the ref.
             const editedAt = row ? row.editedAt : typeof ref === "string" ? undefined : ref.editedAt;
+            // Waiting for its key: not kept as did-not-open, so it is opened again once the key arrives.
+            if (row?.waiting && !content) {
+                waitingRows.set(versionKey(id, editedAt), { channelId, epoch: row.epoch });
+                out.set(id, { content: null, ...(editedAt ? { editedAt } : {}) });
+                continue;
+            }
+            waitingRows.delete(versionKey(id, editedAt));
             keep(row ? versionKey(id, editedAt) : refKey(ref), content);
             index(channelId, id, editedAt, content);
             out.set(id, { content, ...(editedAt ? { editedAt } : {}) });
+            if (content) decrypted.push(id);
         }
     }
+    noteOpened(channelId, decrypted);
+    askForWaiting(mls, channelId);
     return out;
+}
+
+/** Tell the conversation's people this page waits for keys (at most every `ASK_AGAIN_MS`), so their devices seal them over. */
+function askForWaiting(mls: MlsDevice, channelId: string, now = Date.now()): void {
+    const epochs = [...waitingRows.values()].filter((row) => row.channelId === channelId).map((row) => row.epoch);
+    if (!epochs.length) return;
+    const last = askedAt.get(channelId);
+    if (last !== undefined && now - last < ASK_AGAIN_MS) return;
+    askedAt.set(channelId, now);
+    void mls.askForEpochKeys(channelId, epochs).catch(() => undefined);
 }
 
 /**

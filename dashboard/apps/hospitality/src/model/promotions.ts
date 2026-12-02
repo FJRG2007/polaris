@@ -41,7 +41,7 @@ export const promotionSchema = z
         toMinute: z.number().int().min(0).max(1439).nullable().default(null),
         startsOn: day.nullable().default(null),
         endsOn: day.nullable().default(null),
-        channels: z.array(z.enum(CHANNELS)).max(2).default([]),
+        channels: z.array(z.enum(CHANNELS)).max(3).default([]),
         code: z.string().trim().toUpperCase().max(30).nullable().default(null).transform((c) => c || null),
         manual: z.boolean().default(false),
         roles: z.array(z.enum(["manager", "cashier", "waiter", "bar"])).max(4).default([]),

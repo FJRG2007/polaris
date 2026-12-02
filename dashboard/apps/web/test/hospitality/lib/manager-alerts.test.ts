@@ -33,6 +33,9 @@ vi.mock("@polaris/app-host", () => ({
 
 const { tellManagers, OFFLINE_STEP_EVENT } = await import("@polaris-app/hospitality/src/lib/manager-alerts");
 const core = await import("@polaris/core");
+// The kind is Hospitality's own, from its manifest, as a server with its bundle loaded has it.
+const { registerPackageIntegrations } = await import("../../helpers/app-integrations");
+registerPackageIntegrations();
 
 const unconfirmed = { venueId: VENUE, orderId: ORDER, step: "refund", outcome: "unconfirmed", amount: 400, by: "Ana", reason: "Cold", stepId: "r1" } as const;
 
