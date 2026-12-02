@@ -14,7 +14,6 @@
  * opens this dialog instead of switching to an environment that does not exist.
  */
 
-import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createEnvironmentAction } from "./actions";
@@ -26,6 +25,7 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    newOption,
     Select,
     Checkbox,
     useResetOnOpen
@@ -39,15 +39,7 @@ const EMPTY = "__empty__";
 /** The trailing "New environment" entry for an environment Select. The label
  *  comes from the caller, in the reader's language. */
 export function newEnvironmentOption(canManage: boolean, label: string) {
-    return canManage
-        ? [
-              {
-                  value: NEW_ENVIRONMENT,
-                  label,
-                  icon: <Plus className="size-3.5 text-muted-foreground" />
-              }
-          ]
-        : [];
+    return canManage ? [newOption(NEW_ENVIRONMENT, label)] : [];
 }
 
 export function NewEnvironmentDialog({

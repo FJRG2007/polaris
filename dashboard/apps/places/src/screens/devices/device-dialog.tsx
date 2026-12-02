@@ -42,6 +42,7 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    newOption,
     Select,
     Switch,
     isDirty
@@ -159,7 +160,7 @@ export function DeviceDialog({
             value: room.id,
             label: room.floor ? `${room.name} - ${room.floor}` : room.name
         })),
-        { value: NEW_ROOM, label: t("deviceDialog.newRoom") }
+        newOption(NEW_ROOM, t("deviceDialog.newRoom"))
     ];
     const floors = floorNames(rooms ?? []);
 
