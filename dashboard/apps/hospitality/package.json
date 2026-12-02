@@ -305,6 +305,15 @@
                     }
                 }
             ],
+            "feeds": {
+                "provides": [
+                    {
+                        "contract": "venue-ledger/1",
+                        "permission": "hospitality.manage"
+                    }
+                ],
+                "consumes": []
+            },
             "mcpTools": [
                 {
                     "name": "hospitality_open_orders",

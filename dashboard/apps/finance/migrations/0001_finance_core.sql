@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS movement (
     category_id uuid REFERENCES category (id) ON DELETE SET NULL,
     category_source text NOT NULL DEFAULT 'auto' CHECK (category_source IN ('auto', 'manual')),
     contact_id uuid REFERENCES contact (id) ON DELETE SET NULL,
-    source text NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'import', 'bank')),
+    source text NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'import', 'bank', 'feed')),
     import_id uuid REFERENCES import_batch (id) ON DELETE SET NULL,
     excluded_from_balance boolean NOT NULL DEFAULT false,
     created_by uuid,

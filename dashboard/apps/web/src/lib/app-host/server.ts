@@ -42,6 +42,7 @@ import type {
     AppJob,
     AppWidgetDefinition,
     AppStepHandler,
+    AppFeedHandler,
     AppMcpToolHandler,
     AppMcpSearchHandler,
     AppMcpResourceHandler,
@@ -140,6 +141,7 @@ const load = {
     calendarHost: once(() => import("@/lib/calendar-host")),
     crmHost: once(() => import("@/lib/crm-host")),
     workspaceHost: once(() => import("@/lib/workspace-host")),
+    appFeedsHost: once(() => import("@/lib/app-feeds-host")),
     cloudServersHost: once(() => import("@/lib/cloud-servers-host")),
     chatGameLinks: once(() => import("@/lib/chat/game-links")),
     chatGameBridge: once(() => import("@/lib/chat/e2ee/sealed-game")),
@@ -249,6 +251,13 @@ export const serverHost = {
     appSecrets: {
         seal: later(load.cloudServersHost, "sealCloudSecret"),
         open: later(load.cloudServersHost, "openCloudSecret")
+    },
+    // Host API 1.8: one app reading another's data feed, a contract declared in
+    // both manifests (`feeds`); core names neither app. The consumer passes its
+    // own id; the provider's permission is checked for the person every read.
+    appFeeds: {
+        providers: later(load.appFeedsHost, "feedProviders"),
+        read: later(load.appFeedsHost, "readFeed")
     },
     apiSession: {
         apiUser: later(load.apiSession, "apiUser")
@@ -730,6 +739,7 @@ declare module "@polaris/app-host" {
         AppJob: AppJob;
         AppWidgetDefinition: AppWidgetDefinition;
         AppStepHandler: AppStepHandler;
+        AppFeedHandler: AppFeedHandler;
         AppMcpToolHandler: AppMcpToolHandler;
         AppMcpSearchHandler: AppMcpSearchHandler;
         AppMcpResourceHandler: AppMcpResourceHandler;

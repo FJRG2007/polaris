@@ -248,3 +248,13 @@ export const priceReviewInput = z.object({ id: uuid, decision: z.enum(["same", "
 
 /** The rise that raises an alert, in basis points: 5 % is 500. */
 export const priceThresholdInput = z.object({ thresholdBps: z.number().int().min(1).max(100_000) });
+
+export const venueLinkInput = z.object({
+    provider: z.string().regex(/^[a-z][a-z0-9-]{1,47}$/),
+    venueId: z.string().trim().min(1).max(64),
+    costCenterId: uuid.nullable().default(null),
+    accountId: uuid.nullable().default(null)
+});
+
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+export const venueMetricsInput = z.object({ linkId: uuid, from: month, to: month }).refine((value) => value.from <= value.to, { path: ["to"] });

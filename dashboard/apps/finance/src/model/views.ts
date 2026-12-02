@@ -5,6 +5,7 @@
 
 import type { FinanceMode } from "./shelf";
 import type { BaseUnit, PriceStatus, ReviewReason } from "./unit-price";
+import type { VenueMetrics } from "./venue-ledger";
 
 export interface AbilitiesView {
     readonly view: boolean;
@@ -298,7 +299,7 @@ export interface PriceView {
     readonly changeBps: number | null;
     readonly status: PriceStatus;
     readonly reviewReason: ReviewReason | null;
-    readonly source: "manual" | "document" | "automation";
+    readonly source: "manual" | "document" | "automation" | "feed";
 }
 
 export interface PricesView {
@@ -306,4 +307,46 @@ export interface PricesView {
     readonly alerts: number;
     readonly reviews: number;
     readonly rows: readonly PriceView[];
+}
+
+/** An app that can link a venue here, and the venues the reader may link from it. */
+export interface VenueProviderView {
+    readonly app: string;
+    readonly appName: string;
+    readonly venues: readonly { readonly id: string; readonly name: string; readonly currency: string }[];
+    /** A message key when the app could not list them. */
+    readonly error: string | null;
+}
+
+export interface VenueLinkView {
+    readonly id: string;
+    readonly provider: string;
+    readonly venueId: string;
+    readonly venueName: string;
+    readonly currency: string;
+    readonly costCenterId: string | null;
+    readonly costCenterName: string | null;
+    readonly accountId: string | null;
+    readonly accountName: string | null;
+    /** The last month read back complete, "YYYY-MM"; "" before the first. */
+    readonly syncedThrough: string;
+    readonly lastSyncAt: string | null;
+    /** A message key for the last sync's failure, "" when it went well. */
+    readonly lastError: string;
+}
+
+export interface VenuesPageView {
+    readonly links: readonly VenueLinkView[];
+    readonly providers: readonly VenueProviderView[];
+    readonly business: boolean;
+    readonly canManage: boolean;
+}
+
+export interface VenueMetricsView {
+    readonly link: VenueLinkView;
+    readonly currency: string;
+    readonly metrics: VenueMetrics;
+    readonly months: readonly { readonly month: string; readonly salesCents: number; readonly purchasesCents: number }[];
+    readonly days: readonly { readonly day: string; readonly salesCents: number }[];
+    readonly alerts: readonly { readonly id: string; readonly description: string; readonly supplierName: string; readonly changeBps: number | null; readonly status: "alert" | "review"; readonly date: string }[];
 }

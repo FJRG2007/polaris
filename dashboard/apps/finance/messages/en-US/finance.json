@@ -10,7 +10,8 @@
         "subscriptions": "Subscriptions",
         "plan": "Plan",
         "insights": "Insights",
-        "prices": "Supplier prices"
+        "prices": "Supplier prices",
+        "venues": "Venues"
     },
     "hint": {
         "overview": "What you hold and what moved this month",
@@ -23,7 +24,8 @@
         "subscriptions": "What repeats, and what it really costs you",
         "plan": "Budgets, savings goals, debts and loans",
         "insights": "Health, net worth and the next 90 days",
-        "prices": "What each supplier charges per kg, litre or unit"
+        "prices": "What each supplier charges per kg, litre or unit",
+        "venues": "A venue's sales, purchases, suppliers and margin"
     },
     "actions": {
         "cancel": "Cancel",
@@ -525,5 +527,62 @@
         "accountGone": "The account the automation books on is gone or archived. Pick another one in the automation.",
         "noAmount": "There is no amount: set one, or name the trigger's field that carries it.",
         "defaultConcept": "Recorded by an automation"
+    },
+    "venues": {
+        "connect": "Connect a {app} venue",
+        "connectTitle": "Connect a venue",
+        "venue": "Venue",
+        "costCenter": "Cost centre",
+        "account": "Account",
+        "newNamed": "New, named after the venue",
+        "connectHint": "Its last 13 months come in now, and it keeps up from then on: daily sales as income, received purchases as expenses to each supplier, and every purchase line as a supplier price.",
+        "connected": "{months, plural, one {Venue connected, # month read} other {Venue connected, # months read}}",
+        "allLinked": "Every venue you can see is already connected",
+        "emptyTitle": "No venues connected",
+        "emptyBody": "Connect a venue to see its sales, purchases, suppliers and margin here, kept up to date.",
+        "noProviderBody": "Install an app that runs venues, such as Hospitality, from Apps, and its venues can be connected here.",
+        "personalTitle": "Venues belong to a business",
+        "personalBody": "Open an organization's workspace to connect its venues; your personal books stay as they are.",
+        "readOnly": "Ask someone who manages these books to connect a venue.",
+        "syncNow": "Sync now",
+        "disconnect": "Disconnect",
+        "disconnectTitle": "Disconnect this venue?",
+        "disconnectBody": "What it booked stays in your movements; its figures here go.",
+        "syncedAt": "Updated {date}",
+        "neverSynced": "Not read yet",
+        "synced": "{months, plural, one {# month read} other {# months read}}",
+        "period": {
+            "thisMonth": "This month",
+            "lastMonth": "Last month",
+            "last3": "Last 3 months",
+            "thisYear": "This year",
+            "last12": "Last 12 months"
+        },
+        "sales": "Sales",
+        "purchases": "Purchases",
+        "foodCost": "Food cost",
+        "foodCostHint": "Purchases over sales",
+        "margin": "Margin",
+        "tips": "Tips",
+        "refunds": "Refunds",
+        "averageTicket": "Average ticket",
+        "orders": "{count, plural, one {# order} other {# orders}}",
+        "byDay": "Sales by day",
+        "byCategory": "Sales by category",
+        "bySupplier": "Purchases by supplier",
+        "priceAlerts": "Price alerts",
+        "noPriceAlerts": "No supplier raised a price in this period",
+        "seeAllPrices": "See supplier prices",
+        "nothingInPeriod": "Nothing recorded in this period",
+        "noCategory": "No category",
+        "salesConcept": "Sales {day}",
+        "refundsConcept": "Refunds {month}",
+        "purchaseConcept": "Purchase order {number}",
+        "providerRefused": "The venue's app did not answer: {reason}",
+        "offContract": "The venue's app answered in a form this version of Finance does not read. Update both apps from Settings.",
+        "businessOnly": "Venues can only be connected to an organization's books.",
+        "venueGone": "That venue is no longer one you can see in its app.",
+        "alreadyLinked": "That venue is already connected to these books.",
+        "syncFailed": "The venue could not be read just now. Try Sync now in a moment."
     }
 }

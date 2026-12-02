@@ -10,7 +10,8 @@
         "subscriptions": "Suscripciones",
         "plan": "Plan",
         "insights": "Análisis",
-        "prices": "Precios de proveedores"
+        "prices": "Precios de proveedores",
+        "venues": "Locales"
     },
     "hint": {
         "overview": "Lo que tienes y lo que se ha movido este mes",
@@ -23,7 +24,8 @@
         "subscriptions": "Lo que se repite, y lo que de verdad te cuesta",
         "plan": "Presupuestos, metas de ahorro, deudas y préstamos",
         "insights": "Salud, patrimonio y los próximos 90 días",
-        "prices": "Lo que cobra cada proveedor por kg, litro o unidad"
+        "prices": "Lo que cobra cada proveedor por kg, litro o unidad",
+        "venues": "Ventas, compras, proveedores y margen de un local"
     },
     "actions": {
         "cancel": "Cancelar",
@@ -525,5 +527,62 @@
         "accountGone": "La cuenta en la que apunta la automatización ya no existe o está archivada. Elige otra en la automatización.",
         "noAmount": "No hay importe: pon uno o indica el campo del disparador que lo lleva.",
         "defaultConcept": "Registrado por una automatización"
+    },
+    "venues": {
+        "connect": "Conectar un local de {app}",
+        "connectTitle": "Conectar un local",
+        "venue": "Local",
+        "costCenter": "Centro de coste",
+        "account": "Cuenta",
+        "newNamed": "Nuevo, con el nombre del local",
+        "connectHint": "Sus últimos 13 meses entran ahora y se mantiene al día desde entonces: las ventas diarias como ingresos, las compras recibidas como gastos de cada proveedor y cada línea de compra como precio de proveedor.",
+        "connected": "{months, plural, one {Local conectado, # mes leído} other {Local conectado, # meses leídos}}",
+        "allLinked": "Todos los locales que puedes ver ya están conectados",
+        "emptyTitle": "No hay locales conectados",
+        "emptyBody": "Conecta un local para ver aquí sus ventas, compras, proveedores y margen, siempre al día.",
+        "noProviderBody": "Instala desde Apps una app que gestione locales, como Hostelería, y sus locales se podrán conectar aquí.",
+        "personalTitle": "Los locales son de un negocio",
+        "personalBody": "Abre el espacio de una organización para conectar sus locales; tus cuentas personales quedan como están.",
+        "readOnly": "Pide a quien gestiona estas cuentas que conecte un local.",
+        "syncNow": "Sincronizar",
+        "disconnect": "Desconectar",
+        "disconnectTitle": "¿Desconectar este local?",
+        "disconnectBody": "Lo que apuntó se queda en tus movimientos; sus cifras de aquí se van.",
+        "syncedAt": "Actualizado {date}",
+        "neverSynced": "Aún sin leer",
+        "synced": "{months, plural, one {# mes leído} other {# meses leídos}}",
+        "period": {
+            "thisMonth": "Este mes",
+            "lastMonth": "Mes pasado",
+            "last3": "Últimos 3 meses",
+            "thisYear": "Este año",
+            "last12": "Últimos 12 meses"
+        },
+        "sales": "Ventas",
+        "purchases": "Compras",
+        "foodCost": "Coste de producto",
+        "foodCostHint": "Compras sobre ventas",
+        "margin": "Margen",
+        "tips": "Propinas",
+        "refunds": "Devoluciones",
+        "averageTicket": "Ticket medio",
+        "orders": "{count, plural, one {# pedido} other {# pedidos}}",
+        "byDay": "Ventas por día",
+        "byCategory": "Ventas por categoría",
+        "bySupplier": "Compras por proveedor",
+        "priceAlerts": "Avisos de precio",
+        "noPriceAlerts": "Ningún proveedor subió un precio en este periodo",
+        "seeAllPrices": "Ver precios de proveedores",
+        "nothingInPeriod": "Nada registrado en este periodo",
+        "noCategory": "Sin categoría",
+        "salesConcept": "Ventas {day}",
+        "refundsConcept": "Devoluciones {month}",
+        "purchaseConcept": "Pedido de compra {number}",
+        "providerRefused": "La app del local no respondió: {reason}",
+        "offContract": "La app del local respondió en un formato que esta versión de Finanzas no lee. Actualiza ambas apps desde Ajustes.",
+        "businessOnly": "Los locales solo se pueden conectar a las cuentas de una organización.",
+        "venueGone": "Ese local ya no es uno que puedas ver en su app.",
+        "alreadyLinked": "Ese local ya está conectado a estas cuentas.",
+        "syncFailed": "No se pudo leer el local ahora. Prueba Sincronizar en un momento."
     }
 }

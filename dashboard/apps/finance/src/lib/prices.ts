@@ -25,7 +25,7 @@ import type { PriceInput, PriceListInput } from "../model/schemas";
 import * as pricing from "../model/unit-price";
 
 type Tx = Parameters<Parameters<Awaited<ReturnType<typeof financeDb>>["transaction"]>[0]>[0];
-type Source = "manual" | "document" | "automation";
+type Source = "manual" | "document" | "automation" | "feed";
 
 export const PRICE_RISE_EVENT = "finance.price-rise";
 
@@ -148,10 +148,18 @@ export interface RecordedPrice {
     readonly status: pricing.PriceStatus;
     readonly changeBps: number | null;
     readonly reason: pricing.ReviewReason | null;
+    /** The supplier it was matched to, or the candidate a review waits on. */
+    readonly contactId?: string | null;
+    /** Seen before under the same external key: nothing was recorded this time. */
+    readonly repeated?: boolean;
 }
 
-/** Records one purchase line's price and decides whether it is fine, an alert, or for review. */
-export async function recordPrice(actor: FinanceActor, input: PriceInput, source: Source = "manual"): Promise<RecordedPrice> {
+/**
+ * Records one purchase line's price and decides whether it is fine, an alert,
+ * or for review. With `externalKey` (a feed's own id for the line) a line seen
+ * before is answered as it was, never recorded twice.
+ */
+export async function recordPrice(actor: FinanceActor, input: PriceInput, source: Source = "manual", externalKey: string | null = null): Promise<RecordedPrice> {
     const db = await financeDb();
     const shelf = actor.shelf.key;
     const measured = pricing.measureLine({ quantity: input.quantity, unit: input.unit, packSize: input.packSize, description: input.description });
@@ -159,6 +167,14 @@ export async function recordPrice(actor: FinanceActor, input: PriceInput, source
     const milli = pricing.baseUnitPriceMilli(net, measured);
     if (milli === null) throw new FinanceRefusal("prices.noQuantity");
     const recorded = await db.transaction(async (tx) => {
+        if (externalKey) {
+            const [seen] = await tx.query<{ id: string; status: pricing.PriceStatus; change_bps: number | null; review_reason: pricing.ReviewReason | null; contact_id: string | null }>(
+                "SELECT id::text AS id, status, change_bps, review_reason, contact_id::text AS contact_id FROM price_observation WHERE shelf_key = $1 AND external_key = $2",
+                shelf,
+                externalKey
+            );
+            if (seen) return { id: seen.id, status: seen.status, changeBps: seen.change_bps, reason: seen.review_reason, contactId: seen.contact_id, repeated: true };
+        }
         const threshold = await thresholdOf(tx, shelf);
         const supplier = pricing.identifySupplier({ taxId: input.supplierTaxId, name: input.supplierName }, await supplierCandidates(tx, shelf, input.supplierTaxId, input.supplierName));
         let supplierLevel: pricing.MatchLevel = supplier.level;
@@ -193,8 +209,8 @@ export async function recordPrice(actor: FinanceActor, input: PriceInput, source
         const [row] = await tx.query<{ id: string }>(
             `INSERT INTO price_observation (shelf_key, contact_id, article_id, supplier_name, supplier_tax_id, description, code, observed_on, currency,
                                             quantity_milli, unit, pack_size, line_cents, discount_cents, vat_bps, includes_vat, deposit_cents, shipping_cents,
-                                            net_cents, base_unit, base_amount_milli, base_price_milli, previous_id, change_bps, status, review_reason, source, created_by)
-             VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::uuid, $24, $25, $26, $27, $28)
+                                            net_cents, base_unit, base_amount_milli, base_price_milli, previous_id, change_bps, status, review_reason, source, created_by, external_key)
+             VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::uuid, $24, $25, $26, $27, $28, $29)
              RETURNING id::text AS id`,
             shelf,
             contactId,
@@ -223,11 +239,12 @@ export async function recordPrice(actor: FinanceActor, input: PriceInput, source
             assessed.status,
             assessed.reason,
             source,
-            actor.user.id
+            actor.user.id,
+            externalKey
         );
-        return { id: row!.id, status: assessed.status, changeBps: assessed.changeBps, reason: assessed.reason };
+        return { id: row!.id, status: assessed.status, changeBps: assessed.changeBps, reason: assessed.reason, contactId, repeated: false };
     });
-    if (recorded.status === "alert") void tellPriceRise(actor, recorded.id);
+    if (recorded.status === "alert" && !recorded.repeated) void tellPriceRise(actor, recorded.id);
     return recorded;
 }
 

@@ -14,7 +14,7 @@
  * newer Polaris"; it never takes the rest of the catalog down with it.
  */
 
-import type { AppChatCommandDefinition, AppMcpPromptDefinition, AppMcpResourceDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppProvides, AppStepDefinition, AppStepField } from "@polaris/core";
+import type { AppChatCommandDefinition, AppMcpPromptDefinition, AppMcpResourceDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppProvides, AppStepDefinition, AppStepField, AppFeeds } from "@polaris/core";
 import { z } from "zod";
 import { APP_MCP_RESOURCE_TYPES } from "@polaris/core";
 import { appIcon } from "./bundled-apps";
@@ -140,6 +140,20 @@ export const runtimeAppEntrySchema = z.object({
         )
         .max(32)
         .default([]),
+    /**
+     * The data feeds it provides to other apps, each a versioned contract behind
+     * one of its own permissions, and the ones it consumes. Core names neither
+     * side; the bundle's `AppExtension.feedHandlers` answers what it provides.
+     */
+    feeds: z
+        .object({
+            provides: z
+                .array(z.object({ contract: z.string().regex(/^[a-z][a-z0-9-]{1,47}\/[1-9][0-9]{0,3}$/), permission: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/) }))
+                .max(8)
+                .default([]),
+            consumes: z.array(z.string().regex(/^[a-z][a-z0-9-]{1,47}\/[1-9][0-9]{0,3}$/)).max(8).default([])
+        })
+        .default({}),
     /** The automation steps it does, each `<id>.action.<name>`, with typed settings and answer. */
     automationSteps: z
         .array(
@@ -462,6 +476,8 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
         fields: Readonly<Record<string, "string" | "number" | "boolean" | "id">>;
         permission?: string;
     }[];
+    /** The data feeds it provides and consumes, as its manifest declares them. */
+    readonly feeds?: AppFeeds;
     /** Its automation steps, labeled in the reader's language. */
     readonly automationSteps?: readonly AppStepDefinition[];
     /** Its screens, worded in the reader's language; only its own pages. */
@@ -621,6 +637,7 @@ export function runtimeViews(
             ...(mcpPrompts.length ? { mcpPrompts } : {}),
             ...(notificationKinds.length ? { notificationKinds } : {}),
             ...(automationSteps.length ? { automationSteps } : {}),
+            ...(entry.feeds.provides.length || entry.feeds.consumes.length ? { feeds: entry.feeds } : {}),
             ...(mcpTools.length ? { mcpTools } : {}),
             ...(sections.length ? { sections } : {}),
             ...(chatCommands.length ? { chatCommands } : {}),

@@ -18,6 +18,7 @@ import * as plan from "../lib/plan";
 import * as banking from "../lib/banking";
 import * as subscriptions from "../lib/subscriptions";
 import * as prices from "../lib/prices";
+import * as venues from "../lib/venues";
 import { financeT } from "../lib/i18n";
 import type { FinanceKey } from "../../messages";
 import { importStatement } from "../lib/import";
@@ -316,4 +317,55 @@ export async function setPriceThresholdAction(raw: unknown): Promise<Outcome<obj
     const input = schema.priceThresholdInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("finance.manage", async (actor) => (await prices.setPriceThreshold(actor, input.data.thresholdBps), {}));
+}
+
+/** What a venue sync books, in the reader's words. */
+async function venueWords() {
+    const t = await financeT();
+    return {
+        sales: (day: string) => t("venues.salesConcept", { day }),
+        refunds: (month: string) => t("venues.refundsConcept", { month }),
+        purchase: (number: number) => t("venues.purchaseConcept", { number })
+    };
+}
+
+export async function readVenuesAction(): Promise<Outcome<{ page: views.VenuesPageView }>> {
+    return outcome("finance.view", async (actor) => {
+        const [links, providers] = await Promise.all([venues.listVenueLinks(actor), venues.venueProviders(actor)]);
+        return { page: { links, providers, business: actor.shelf.orgId !== null, canManage: actor.can.manage } };
+    });
+}
+
+/** Reads again every linked venue not read in the last 15 minutes; the screen calls it after it has drawn. */
+export async function syncStaleVenuesAction(): Promise<Outcome<{ synced: number }>> {
+    return outcome("finance.manage", async (actor) => ({ synced: await venues.syncStaleVenues(actor, await venueWords()) }));
+}
+
+export async function linkVenueAction(raw: unknown): Promise<Outcome<{ id: string; months: number }>> {
+    const input = schema.venueLinkInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => {
+        const id = await venues.linkVenue(actor, input.data);
+        // The history comes in now; a failure here leaves the link, which says why and syncs again later.
+        const synced = await venues.syncVenue(actor, id, await venueWords()).catch(() => ({ months: 0 }));
+        return { id, months: synced.months };
+    });
+}
+
+export async function syncVenueAction(raw: unknown): Promise<Outcome<{ months: number }>> {
+    const input = schema.removeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => venues.syncVenue(actor, input.data.id, await venueWords()));
+}
+
+export async function unlinkVenueAction(raw: unknown): Promise<Outcome<object>> {
+    const input = schema.removeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.manage", async (actor) => (await venues.unlinkVenue(actor, input.data.id), {}));
+}
+
+export async function readVenueMetricsAction(raw: unknown): Promise<Outcome<{ metrics: views.VenueMetricsView }>> {
+    const input = schema.venueMetricsInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("finance.view", async (actor) => ({ metrics: await venues.readVenueMetrics(actor, input.data.linkId, input.data.from, input.data.to) }));
 }

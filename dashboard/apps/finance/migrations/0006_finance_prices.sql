@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS price_observation (
     change_bps integer,
     status text NOT NULL CHECK (status IN ('first', 'ok', 'alert', 'review', 'dismissed')),
     review_reason text CHECK (review_reason IN ('supplier', 'article', 'unit', 'measure')),
-    source text NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'document', 'automation')),
+    source text NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'document', 'automation', 'feed')),
     created_by text,
     created_at timestamptz NOT NULL DEFAULT now()
 );

@@ -26,6 +26,8 @@ import {
     retainAppChatCommands,
     registerAppNotificationKinds,
     registerAppSteps,
+    registerAppFeeds,
+    retainAppFeeds,
     registerAppPermissions,
     registerAppPermissionMinors,
     retainAppPermissionMinors,
@@ -49,7 +51,7 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     const key = JSON.stringify(views);
     if (key === last) return;
     last = key;
-    setRuntimeApps(views.map(({ nav: _nav, permissionDefs: _permissions, events: _events, notificationKinds: _kinds, automationSteps: _steps, mcpTools: _tools, mcpSearch: _search, mcpResources: _resources, mcpPrompts: _prompts, launcherCommands: _launcher, provides: _provides, sections: _sections, chatCommands: _commands, iconName, ...view }) => ({ ...view, icon: appIcon(iconName) })));
+    setRuntimeApps(views.map(({ nav: _nav, permissionDefs: _permissions, events: _events, notificationKinds: _kinds, automationSteps: _steps, feeds: _feeds, mcpTools: _tools, mcpSearch: _search, mcpResources: _resources, mcpPrompts: _prompts, launcherCommands: _launcher, provides: _provides, sections: _sections, chatCommands: _commands, iconName, ...view }) => ({ ...view, icon: appIcon(iconName) })));
     // Its automation triggers: a withdrawn app's go with it, and a trigger naming one is refused with the reason.
     retainAppEvents(views.filter((view) => view.events).map((view) => view.id));
     for (const view of views) if (view.events) registerAppEvents(view.id, view.events, view.name);
@@ -69,6 +71,9 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
         registerAppMcpResources(view.id, view.mcpResources ?? []);
         registerAppMcpPrompts(view.id, view.mcpPrompts ?? []);
     }
+    // The data feeds each provides and consumes: a withdrawn app does neither.
+    retainAppFeeds(views.filter((view) => view.feeds).map((view) => view.id));
+    for (const view of views) if (view.feeds) registerAppFeeds(view.id, view.name, view.feeds);
     retainAppSteps(views.filter((view) => view.automationSteps).map((view) => view.id));
     for (const view of views) if (view.automationSteps) registerAppSteps(view.id, view.name, view.automationSteps);
     // Its kinds of alert, under "apps" in Account > Notifications; a withdrawn app's are refused like any undeclared one.

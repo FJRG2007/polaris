@@ -823,6 +823,38 @@
             },
             {
                 "label": {
+                    "en-US": "Venues",
+                    "es-ES": "Locales"
+                },
+                "path": "/finance/venues",
+                "icon": "UtensilsCrossed",
+                "group": "Money",
+                "keywords": [
+                    {
+                        "en-US": "hospitality"
+                    },
+                    {
+                        "en-US": "restaurant"
+                    },
+                    {
+                        "en-US": "bar"
+                    },
+                    {
+                        "en-US": "food cost"
+                    },
+                    {
+                        "en-US": "margin"
+                    },
+                    {
+                        "en-US": "sales by day"
+                    },
+                    {
+                        "en-US": "z report"
+                    }
+                ]
+            },
+            {
+                "label": {
                     "en-US": "Settings",
                     "es-ES": "Ajustes"
                 },
