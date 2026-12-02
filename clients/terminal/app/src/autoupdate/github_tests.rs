@@ -216,6 +216,7 @@ fn only_a_finished_release_is_offered() {
             .iter()
             .map(|name| ReleaseAsset {
                 name: (*name).to_owned(),
+                digest: None,
             })
             .collect(),
     };
@@ -248,6 +249,7 @@ fn published(tag: &str, assets: &[&str]) -> LatestRelease {
             .iter()
             .map(|name| ReleaseAsset {
                 name: (*name).to_owned(),
+                digest: None,
             })
             .collect(),
     }
@@ -333,6 +335,7 @@ fn a_held_back_release_is_explained_in_a_sentence() {
                 tag: NEWEST.to_owned(),
                 kind: SkipKind::NoInstaller,
             }),
+            installer_sha256: None,
         })
     };
     let note = check_note(&check(), Some("v0.2026.11.29.11.14.oss_00"))
@@ -350,6 +353,7 @@ fn a_held_back_release_is_explained_in_a_sentence() {
     let clean: Result<ReleaseCheck> = Ok(ReleaseCheck {
         version: version_from_tag(NEWEST),
         held_back: None,
+        installer_sha256: None,
     });
     assert_eq!(check_note(&clean, Some("v0.2026.11.29.23.49.oss_00")), None);
 }
@@ -371,4 +375,53 @@ fn a_failed_check_is_explained_in_a_sentence() {
     let unreachable: Result<ReleaseCheck> = Err(anyhow::anyhow!("failed to reach the GitHub API"));
     let note = check_note(&unreachable, Some("v0.2026.11.29.11.14.oss_00")).expect("explained");
     assert!(note.starts_with("Could not check for updates"), "{note}");
+}
+
+/// The installer's digest travels with the release offered, so the download
+/// can be checked against what GitHub recorded at upload.
+#[test]
+fn the_offered_release_carries_its_installers_digest() {
+    let sha256 = "51306aab517e4745c727e3ce37a7b1c425210506fd053a78a0a7b89c0a41667d";
+    let mut release = published(NEWEST, &[DMG, EXE]);
+    release.assets[0].digest =
+        Some("sha256:2cd996cf9a492577ac97be80a954d23aa68af3fc3fee52d6de46f09549c4c90d".to_owned());
+    release.assets[1].digest = Some(format!("sha256:{}", sha256.to_ascii_uppercase()));
+    let check = choose_release([(NEWEST.to_owned(), Some(release))], EXE)
+        .expect("the release carries the installer");
+    assert_eq!(check.installer_sha256.as_deref(), Some(sha256));
+
+    // An asset uploaded before GitHub recorded digests has none to check.
+    let check = choose_release([(NEWEST.to_owned(), Some(published(NEWEST, &[EXE])))], EXE)
+        .expect("the release carries the installer");
+    assert_eq!(check.installer_sha256, None);
+}
+
+#[test]
+fn only_a_sha256_digest_is_read() {
+    assert_eq!(sha256_from_digest("md5:0123"), None);
+    assert_eq!(sha256_from_digest("sha256:not-hex"), None);
+    assert_eq!(sha256_from_digest("sha256:"), None);
+}
+
+/// A truncated or substituted installer is refused; with no digest recorded
+/// there is nothing to compare, and the download is used as before.
+#[test]
+fn an_installer_is_checked_against_its_digest() {
+    let sha256 = hex::encode(Sha256::digest(b"installer"));
+    assert!(installer_matches(b"installer", Some(&sha256)));
+    assert!(!installer_matches(b"install", Some(&sha256)));
+    assert!(installer_matches(b"anything", None));
+}
+
+/// The tag is the version with the product prefix, never twice.
+#[test]
+fn a_version_names_its_release_tag() {
+    assert_eq!(
+        release_tag("v0.2026.11.30.11.53.oss_00"),
+        "terminal-v0.2026.11.30.11.53.oss_00"
+    );
+    assert_eq!(
+        release_tag("terminal-v0.2026.11.30.11.53.oss_00"),
+        "terminal-v0.2026.11.30.11.53.oss_00"
+    );
 }

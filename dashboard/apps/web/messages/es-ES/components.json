@@ -1609,6 +1609,7 @@
         "download": "Descargar",
         "system": "Para qué sistema es",
         "notInRelease": "No está en esta versión",
+        "checking": "Comprobando la última versión",
         "fromVersion": "De la versión {version}, aún no en la última",
         "unreachable": "GitHub no ha respondido ahora mismo, así que no se pueden mostrar los archivos. Prueba en un minuto, o <link>abre la página de versiones</link>.",
         "whatChanged": "Qué ha cambiado",

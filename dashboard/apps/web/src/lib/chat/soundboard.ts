@@ -36,6 +36,10 @@ export const SOUND_MAX_MS = 5_200;
 export const SOUND_NAME_MIN = 2;
 export const SOUND_NAME_MAX = 32;
 
+/** The largest file a clip is cut from at all - a long WAV is big before
+ *  anything is cut - whether it was chosen here or fetched for somebody. */
+export const MAX_SOURCE_BYTES = 50 * 1024 * 1024;
+
 /** How many sounds one space holds: Discord's ceiling at boost level three. */
 export const SOUNDBOARD_SLOTS = 48;
 
