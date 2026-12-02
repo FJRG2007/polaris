@@ -18,6 +18,7 @@ import type { CheckCustomer, CustomerCard } from "../lib/customers";
 import { maxRedeemable, pointsValue, type LoyaltyProgram } from "../model/loyalty";
 import { attachCustomerAction, cancelRewardAction, readCheckCustomerAction, redeemAction, saveCustomerAction, searchCustomersAction } from "../actions/customers";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Skeleton, Switch, cn, useToast } from "@polaris/ui";
+import { randomUuid } from "@polaris/core";
 
 /** A balance in the program's own words: "120 points", "4 of 9 stamps". */
 export function useBalanceText() {
@@ -245,7 +246,7 @@ export function CustomerForm(props: { venueId: string; customer: CustomerCard | 
     const t = useHospitalityT();
     const toast = useToast();
     const c = props.customer;
-    const id = useRef(c?.id ?? crypto.randomUUID());
+    const id = useRef(c?.id ?? randomUuid());
     const [name, setName] = useState(c?.name ?? "");
     const [phone, setPhone] = useState(c?.phone ?? "");
     const [email, setEmail] = useState(c?.email ?? "");

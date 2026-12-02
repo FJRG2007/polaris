@@ -68,6 +68,7 @@ import { DeliveryStrip, detailsOf } from "./delivery-parts";
 import type { DeliveryDetails } from "../model/delivery-schemas";
 import { addressLine, belowMinimum, NO_TERMS, toFreeDelivery, type DeliveryTerms } from "../model/delivery";
 import { editDeliveryAction } from "../actions/delivery";
+import { randomUuid } from "@polaris/core";
 
 const COURSES = COURSE_KEYS;
 const LINE_STATUSES = ["pending", "sent", "ready", "served", "void"] as const;
@@ -218,7 +219,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     </div>
                     {editing && manager ? <RoomTools venueId={venueId} rooms={service.rooms} room={room} byTable={byTable} onRooms={showRooms} onPick={setRoomId} /> : null}
                     {editing ? null : (
-                        <Button className={cn(TOUCH, WIDE)} variant="outline" size={basic ? "lg" : "md"} onClick={() => pick({ takeaway: crypto.randomUUID() })}>
+                        <Button className={cn(TOUCH, WIDE)} variant="outline" size={basic ? "lg" : "md"} onClick={() => pick({ takeaway: randomUuid() })}>
                             <ShoppingBag aria-hidden /> {t("takeaway.new")}
                         </Button>
                     )}
@@ -362,7 +363,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     onClose={() => setAskingTab(false)}
                     onDone={(label) => {
                         setAskingTab(false);
-                        pick({ takeaway: crypto.randomUUID(), tab: label });
+                        pick({ takeaway: randomUuid(), tab: label });
                     }}
                 />
             ) : null}
@@ -372,7 +373,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     onClose={() => setAskingDelivery(false)}
                     onDone={(details) => {
                         setAskingDelivery(false);
-                        pick({ takeaway: crypto.randomUUID(), delivery: details });
+                        pick({ takeaway: randomUuid(), delivery: details });
                     }}
                 />
             ) : null}
@@ -625,7 +626,7 @@ function OrderPanel(props: {
         setDrafts((all) => {
             const same = all.find((d) => d.product.id === product.id && d.course === course && d.seat === seat && d.modifierIds.length === 0 && !d.note);
             if (same) return all.map((d) => (d === same ? { ...d, quantity: d.quantity + 1 } : d));
-            return [...all, { id: crypto.randomUUID(), product, quantity: 1, course, seat, modifierIds: [], note: "", set: [] }];
+            return [...all, { id: randomUuid(), product, quantity: 1, course, seat, modifierIds: [], note: "", set: [] }];
         });
     };
 
@@ -665,7 +666,7 @@ function OrderPanel(props: {
         if (goneDish) return toast.show({ title: t("orders.soldOutNamed", { name: props.menu.products.find((p) => p.id === goneDish.productId)?.name ?? "" }) });
         setSending(true);
         try {
-            const orderId = props.order?.id ?? props.takeaway ?? offline.orderId ?? crypto.randomUUID();
+            const orderId = props.order?.id ?? props.takeaway ?? offline.orderId ?? randomUuid();
             const ops = [
                 ...(props.order || offline.orderId
                     ? []
@@ -678,7 +679,7 @@ function OrderPanel(props: {
                       }]
                     : []),
                 // Later courses wait on the check for "Fire next" (model/courses).
-                { id: `send:${crypto.randomUUID()}`, kind: "send", payload: { orderId, course: null, hold: true } }
+                { id: `send:${randomUuid()}`, kind: "send", payload: { orderId, course: null, hold: true } }
             ];
             const result = await queue.submit(ops);
             // Refused (an item ran out while it was on the screen): the round stays, to take that one off and send again.
@@ -712,7 +713,7 @@ function OrderPanel(props: {
         if (!props.order || held === null || sending) return;
         setSending(true);
         try {
-            const result = await queue.submit([{ id: `send:${crypto.randomUUID()}`, kind: "send", payload: { orderId: props.order.id, course: held } }]);
+            const result = await queue.submit([{ id: `send:${randomUuid()}`, kind: "send", payload: { orderId: props.order.id, course: held } }]);
             if (result.left > 0) toast.show({ title: t("offline.queued") });
             else if (result.refused.length === 0) toast.show({ title: t("courses.fired", { course: t(`order.courses.${courseKey(held)}`) }) });
         } catch (caught) {
@@ -752,7 +753,7 @@ function OrderPanel(props: {
 
     /** A sent line made again at no charge; its station gets the order at once. */
     const remake = (line: LineView, reason: string) =>
-        unwrap(() => remakeLineAction({ id: crypto.randomUUID(), lineId: line.id, reason }), t("errors.saveFailed")).then((answer) => {
+        unwrap(() => remakeLineAction({ id: randomUuid(), lineId: line.id, reason }), t("errors.saveFailed")).then((answer) => {
             toast.show({ title: t("remake.done", { name: line.name }) });
             kitchenNotice(answer.orderId, answer.fired, answer.printed);
             props.onChanged();
@@ -761,7 +762,7 @@ function OrderPanel(props: {
     /** "Otra ronda": the last round fired, back as drafts at today's menu, to be checked and sent. */
     const repeat = () => {
         const round = repeatRound(sent, props.menu.products);
-        setDrafts((all) => [...all, ...round.lines.map((l) => ({ id: crypto.randomUUID(), ...l, set: [] }))]);
+        setDrafts((all) => [...all, ...round.lines.map((l) => ({ id: randomUuid(), ...l, set: [] }))]);
         if (round.missing > 0) toast.show({ title: t("order.repeatMissing", { count: round.missing }) });
     };
 
@@ -1324,7 +1325,7 @@ function OrderPanel(props: {
                     manager={props.manager}
                     onClose={() => setReopening(false)}
                     run={(reason, pin) =>
-                        sendOrQueue(queue, { id: earlier.orderId, kind: "reopen", payload: { orderId: earlier.orderId, newOrderId: crypto.randomUUID(), reason } }, pin, reopenOrderAction).then((how) => {
+                        sendOrQueue(queue, { id: earlier.orderId, kind: "reopen", payload: { orderId: earlier.orderId, newOrderId: randomUuid(), reason } }, pin, reopenOrderAction).then((how) => {
                             toast.show({ title: t(how === "queued" ? "offline.pendingConfirmation" : "refund.reopened") });
                             props.onChanged();
                         })
@@ -1389,7 +1390,7 @@ function OrderPanel(props: {
                         setDrafts((all) =>
                             editing
                                 ? all.map((d) => (d.id === editing.id ? { ...d, modifierIds, note } : d))
-                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: 1, course, seat, modifierIds, note, set: [], ...(typed !== undefined ? { price: typed } : {}) }]
+                                : [...all, { id: randomUuid(), product: picking.product, quantity: 1, course, seat, modifierIds, note, set: [], ...(typed !== undefined ? { price: typed } : {}) }]
                         );
                         setPicking(null);
                     }}
@@ -1407,7 +1408,7 @@ function OrderPanel(props: {
                         if (draft) return setDrafts((all) => all.map((d) => (d.id === draft.id ? { ...d, price } : d)));
                         // Its options next, when it has any; otherwise straight onto the round.
                         if (product.modifiers.length > 0) return setPicking({ product, draft: null, price });
-                        setDrafts((all) => [...all, { id: crypto.randomUUID(), product, quantity: 1, course, seat, modifierIds: [], note: "", set: [], price }]);
+                        setDrafts((all) => [...all, { id: randomUuid(), product, quantity: 1, course, seat, modifierIds: [], note: "", set: [], price }]);
                     }}
                 />
             ) : null}
@@ -1426,7 +1427,7 @@ function OrderPanel(props: {
                         setDrafts((all) =>
                             editing
                                 ? all.map((d) => (d.id === editing.id ? { ...d, set, note } : d))
-                                : [...all, { id: crypto.randomUUID(), product: choosing.product, quantity: 1, course: 0, seat, modifierIds: [], note, set }]
+                                : [...all, { id: randomUuid(), product: choosing.product, quantity: 1, course: 0, seat, modifierIds: [], note, set }]
                         );
                         setChoosing(null);
                     }}

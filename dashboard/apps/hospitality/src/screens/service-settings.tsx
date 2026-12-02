@@ -18,6 +18,7 @@ import { HINT, TOUCH, TOUCH_ROW, TOUCH_TALL } from "./touch";
 import { Button, Checkbox, Input, Select, Skeleton, Switch, cn, useToast } from "@polaris/ui";
 import { PREP_MODES, STATION_KINDS, type PrepMode, type ServiceSteps, type Station, type StationKind, type StationPrepMode } from "../model/stations";
 import { readStationsAction, removeStationAction, saveStationAction, setPrepModeAction, setStepAction } from "../actions/stations";
+import { randomUuid } from "@polaris/core";
 
 /** The steps that are a plain on/off; preparation is a choice of three. */
 const STEPS = ["pass", "cleaning"] as const;
@@ -156,7 +157,7 @@ function StationDialog(props: {
     const t = useHospitalityT();
     const toast = useToast();
     const s = props.station;
-    const [id] = useState(() => s?.id ?? crypto.randomUUID());
+    const [id] = useState(() => s?.id ?? randomUuid());
     const [name, setName] = useState(s?.name ?? "");
     const [kind, setKind] = useState<StationKind>(s?.kind ?? "kitchen");
     const [roomIds, setRoomIds] = useState<string[]>(() => [...(s?.roomIds ?? [])]);

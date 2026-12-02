@@ -30,6 +30,7 @@
 
 import { z } from "zod";
 import * as core from "@polaris/core";
+import { randomUuid } from "@polaris/core";
 
 /** The most models one tool's list keeps. A tool listing more is cut, newest
  *  reads first, so a picker stays bounded whatever a cache holds. */
@@ -128,7 +129,7 @@ export function readsNativeModels(cli: string): boolean {
 /** A nonce for one read: hex only, so it is safe inside the script and cannot
  *  be produced by accident in a tool's output. */
 export function modelsNonce(): string {
-    return crypto.randomUUID().replace(/-/g, "");
+    return randomUuid().replace(/-/g, "");
 }
 
 const NONCE = /^[0-9a-f]{16,64}$/;

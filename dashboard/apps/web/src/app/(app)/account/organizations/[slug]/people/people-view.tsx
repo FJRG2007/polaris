@@ -50,6 +50,7 @@ import {
     setOrgDefaultInviteRoleAction,
     setOrgMemberRoleAction
 } from "@/app/(app)/account/organizations/actions";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 export interface RoleOption {
     readonly slug: string;
@@ -556,9 +557,8 @@ function InvitePerson({
                             aria-label={t("people.invite.copyLink")}
                             title={t("people.invite.copyLink")}
                             onClick={() =>
-                                void navigator.clipboard
-                                    .writeText(lastLink)
-                                    .then(() => toast.show({ title: t("people.invite.copied") }))
+                                void copyTextOrSay(lastLink)
+                                    .then((done) => done && toast.show({ title: t("people.invite.copied") }))
                             }
                         >
                             <Copy className="size-4 shrink-0" />

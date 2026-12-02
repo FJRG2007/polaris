@@ -29,6 +29,7 @@ import {
     streamFile,
     type UploadTarget
 } from "@/lib/storage-target";
+import { randomUuid } from "@polaris/core";
 
 /** Which storage new transfers go to. Unset means the instance's own rule: a
  *  NAS when there is one, this server otherwise. */
@@ -192,7 +193,7 @@ export async function addFile(input: {
         throw new TransferRefused("disposable.errors.tooManyFiles");
     }
     const folder = `${ROOT}/${draft.id}`;
-    const path = `${folder}/${crypto.randomUUID()}`;
+    const path = `${folder}/${randomUuid()}`;
     const contentType = typeOfFile(input.contentType, input.name);
     const placed = await streamFile({
         target: { id: draft.targetId, name: draft.targetId, automatic: false },

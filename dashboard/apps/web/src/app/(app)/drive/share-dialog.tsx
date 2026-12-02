@@ -36,6 +36,7 @@ import {
     Checkbox,
     useResetOnOpen
 } from "@polaris/ui";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 export interface ShareTarget {
     connectionId: string;
@@ -138,7 +139,7 @@ export function ShareDialog({
     }
 
     async function onCopy(key: string, value: string) {
-        await navigator.clipboard.writeText(value);
+        if (!(await copyTextOrSay(value))) return;
         setCopied(key);
     }
 

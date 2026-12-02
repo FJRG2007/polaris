@@ -93,6 +93,7 @@ import {
 import { List, Plus } from "lucide-react";
 import { grouped, percent, duration, notesByPoint } from "./analytics-format";
 import { Annotations } from "./annotations";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 const RANGES: VisitRange[] = ["24h", "7d", "30d", "90d", "12m"];
 
@@ -1121,7 +1122,8 @@ function TrackerPanel({
                                 size="sm"
                                 className="shrink-0"
                                 onClick={() => {
-                                    void navigator.clipboard.writeText(snippet).then(() => {
+                                    void copyTextOrSay(snippet).then((done) => {
+                                        if (!done) return;
                                         setCopied(true);
                                         setTimeout(() => setCopied(false), 1500);
                                     });

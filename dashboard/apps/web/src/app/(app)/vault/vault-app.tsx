@@ -106,6 +106,7 @@ import {
     UserCheck
 } from "lucide-react";
 import * as polls from "./vault-polls";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 /** The icon each kind of item is drawn with. */
 
@@ -309,7 +310,7 @@ export function VaultApp() {
     );
 
     async function copy(label: string, value: string): Promise<void> {
-        await navigator.clipboard.writeText(value);
+        if (!(await copyTextOrSay(value))) return;
         setCopied(label);
         window.setTimeout(() => setCopied(null), 2000);
     }

@@ -43,6 +43,7 @@ import {
     type DoneCall,
     type PendingCall
 } from "./polar-calls";
+import { randomUuid } from "@polaris/core";
 
 export const POLAR_AGENT = "polar";
 export const POLAR_LABEL = "Polar";
@@ -176,7 +177,7 @@ export async function answerPolarMention(
     if (pending) {
         const field = await fieldLabels(pending, mention, here, words);
         const body = offerBody(answer.text, pending, words, rules.maxMessageLength, field);
-        const callId = crypto.randomUUID();
+        const callId = randomUuid();
         const offered = callComponents(callId, mention.authorId, words);
         const messageId = replace
             ? await rewritePolarMessage(mention.channelId, replace, body, offered)

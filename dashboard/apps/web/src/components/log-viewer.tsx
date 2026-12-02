@@ -37,6 +37,7 @@ import {
     Search
 } from "lucide-react";
 import * as logLines from "@/lib/log-lines";
+import { copyTextOrThrow } from "@/lib/context-menu/editing";
 
 const LEVEL_CLASS: Record<logLines.LogLevel, string> = {
     error: "text-danger",
@@ -265,7 +266,7 @@ export function LogViewer({
 
     async function copyAll(): Promise<void> {
         try {
-            await navigator.clipboard.writeText(log);
+            await copyTextOrThrow(log);
             setCopiedAll(true);
             setTimeout(() => setCopiedAll(false), 1500);
         } catch {
@@ -521,7 +522,7 @@ const LogRow = memo(function LogRow({
 
     async function copy(): Promise<void> {
         try {
-            await navigator.clipboard.writeText(time ? `${time} ${text}` : text);
+            await copyTextOrThrow(time ? `${time} ${text}` : text);
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
         } catch {

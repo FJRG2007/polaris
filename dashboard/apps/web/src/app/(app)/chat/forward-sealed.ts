@@ -22,6 +22,7 @@ import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
 import type { ChatMessageView } from "@/lib/chat/messages";
 import * as sealedFiles from "@/lib/chat/e2ee/sealed-files";
 import type { Sent } from "@/components/transfers/move-file";
+import { randomUuid } from "@polaris/core";
 
 /**
  * Why this message's content cannot travel as a new sealed message, or null
@@ -124,7 +125,7 @@ export async function forwardSealed(input: {
     try {
         await sealedChat.sendSealedMessage({
             channelId,
-            clientKey: crypto.randomUUID(),
+            clientKey: randomUuid(),
             body: note,
             ...(input.translation ? { translation: input.translation } : {})
         });

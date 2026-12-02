@@ -17,6 +17,7 @@
 
 import type { LanguageModelMiddleware } from "ai";
 import { CALL_MARKERS, RESCUE_SCAN_MOST, rescueToolCalls, toolIndex, type OfferedTool, type RescuedCall } from "@/lib/polar/quality/tool-rescue";
+import { randomUuid } from "@polaris/core";
 
 type WrapStream = NonNullable<LanguageModelMiddleware["wrapStream"]>;
 type StreamResult = Awaited<ReturnType<Parameters<WrapStream>[0]["doStream"]>>;
@@ -47,7 +48,7 @@ export function offeredTools(params: Pick<CallParams, "tools" | "toolChoice">): 
 }
 
 function callId(): string {
-    return `call_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
+    return `call_${randomUuid().replace(/-/g, "").slice(0, 24)}`;
 }
 
 function toolCallPart(call: RescuedCall): Extract<Content, { type: "tool-call" }> {

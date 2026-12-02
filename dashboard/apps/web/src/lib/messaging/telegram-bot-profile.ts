@@ -21,6 +21,7 @@ import { z } from "zod";
 import * as core from "@polaris/core";
 import { configuredRequest } from "@/lib/safe-fetch";
 import { APP_NAME } from "@/lib/integrations/setup-values";
+import { randomUuid } from "@polaris/core";
 
 const API_BASE = "https://api.telegram.org";
 const CALL_TIMEOUT_MS = 15_000;
@@ -210,7 +211,7 @@ export async function applyPolarisBranding(token: string): Promise<FieldResult[]
         ...texts,
         settle("photo", [
             async () => {
-                const boundary = `polaris${crypto.randomUUID().replace(/-/g, "")}`;
+                const boundary = `polaris${randomUuid().replace(/-/g, "")}`;
                 return call(token, "setMyProfilePhoto", photoBody(await polarisPicture(), boundary));
             }
         ])

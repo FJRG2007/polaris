@@ -20,6 +20,7 @@ import { ackMessageAction, readMessagesAction, sendMessageAction } from "../acti
 import { useHospitalityLive } from "./live-client";
 import { MESSAGE_MAX, MESSAGE_PLACES, normalizeMessage, type MessagePlace } from "../model/kitchen-schemas";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, cn, useToast } from "@polaris/ui";
+import { randomUuid } from "@polaris/core";
 
 /** Ready-made phrases per place it is sent from: what a floor or a kitchen says most. */
 type Preset = "fire" | "hurry" | "allergy" | "cancel" | "pickup" | "outOf" | "waitAMoment" | "needHands";
@@ -144,7 +145,7 @@ function MessageDialog(props: { venueId: string | null; from: MessagePlace; sent
         const clean = normalizeMessage(words);
         if (!clean || clean.length > MESSAGE_MAX || pending) return;
         setPending(true);
-        unwrap(() => sendMessageAction({ id: crypto.randomUUID(), venueId: props.venueId, to, from: props.from, body: clean }), t("errors.saveFailed"))
+        unwrap(() => sendMessageAction({ id: randomUuid(), venueId: props.venueId, to, from: props.from, body: clean }), t("errors.saveFailed"))
             .then(() => {
                 toast.show({ title: t("messages.sent", { place: t(`messages.places.${to}`) }) });
                 props.onSent();

@@ -30,6 +30,7 @@ import {
     Textarea,
     Checkbox
 } from "@polaris/ui";
+import { copyText } from "@/lib/context-menu/editing";
 
 export function SubmitTextForm({
     token,
@@ -56,6 +57,7 @@ export function SubmitTextForm({
     const [sentKey, setSentKey] = useState<string | null>(null);
     const [sent, setSent] = useState(false);
     const [copied, setCopied] = useState(false);
+    const [copyRefused, setCopyRefused] = useState(false);
 
     const over = body.length > maxLength;
 
@@ -106,8 +108,9 @@ export function SubmitTextForm({
                                         title={t("textDrop.copyKey")}
                                         aria-label={t("textDrop.copyKey")}
                                         onClick={async () => {
-                                            await navigator.clipboard.writeText(sentKey);
-                                            setCopied(true);
+                                            const done = await copyText(sentKey);
+                                            setCopyRefused(!done);
+                                            setCopied(done);
                                         }}
                                     >
                                         {copied ? (
@@ -117,6 +120,11 @@ export function SubmitTextForm({
                                         )}
                                     </Button>
                                 </div>
+                                {copyRefused ? (
+                                    <p role="alert" className="text-sm text-danger">
+                                        {t("copyRefused")}
+                                    </p>
+                                ) : null}
                             </>
                         ) : null}
                         <div className="flex justify-end">

@@ -11,6 +11,7 @@
  */
 
 import { cn } from "../lib/cn";
+import { copyText } from "../lib/clipboard";
 import { Check, Copy } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useUiStrings } from "../lib/ui-strings";
@@ -36,14 +37,8 @@ export function useCopied(): { copied: boolean; copy: (value: string) => Promise
     );
 
     const copy = useCallback(async (value: string): Promise<boolean> => {
-        // Absent on an insecure origin, and refused when the document is not
-        // focused or permission is denied. Either way there is nothing to confirm.
-        if (!navigator.clipboard) return false;
-        try {
-            await navigator.clipboard.writeText(value);
-        } catch {
-            return false;
-        }
+        // Refused when every way to copy was: nothing to confirm.
+        if (!(await copyText(value))) return false;
         setCopied(true);
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => setCopied(false), COPIED_MS);

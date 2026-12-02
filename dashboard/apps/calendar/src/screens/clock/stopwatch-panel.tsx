@@ -24,6 +24,7 @@ import {
     shortcutPressed
 } from "@polaris/ui";
 import { Copy, Download, Flag, Pause, Play, RotateCcw } from "lucide-react";
+import { copyTextOrThrow } from "@polaris/ui/clipboard";
 
 type Change = "start" | "pause" | "reset" | "lap";
 
@@ -143,7 +144,7 @@ export function StopwatchPanel({ clock }: { clock: ClockRead }) {
             )
             .join("\n");
         try {
-            await navigator.clipboard.writeText(text);
+            await copyTextOrThrow(text);
             toast.show({ key: "calendar-time", title: t("time.stopwatch.copied") });
         } catch {
             failed(t("time.stopwatch.copyFailed"));

@@ -90,6 +90,7 @@ import {
 } from "./slide-transfer";
 import { moveSlide } from "./sections";
 import { cleanupSupersededSlideResources, removePartWithOwnedResources } from "./resource-cleanup";
+import { randomUuid } from "@polaris/core/random-uuid";
 
 export * from "./types";
 export { cleanupSupersededSlideResources };
@@ -3912,7 +3913,7 @@ export function pasteElements(
         xml = xml.replace(
             /(<a16:creationId[^>]*\bid=")\{?[0-9A-Fa-f-]{36}\}?(")/g,
             (_a, pre: string, post: string) =>
-                `${pre}{${globalThis.crypto.randomUUID().toUpperCase()}}${post}`
+                `${pre}{${randomUuid().toUpperCase()}}${post}`
         );
         // Offset only the outermost xfrm's off (group child coordinate systems stay put)
         xml = xml.replace(/<a:off\b[^>]*\/>/, (tag) =>

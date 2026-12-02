@@ -26,6 +26,7 @@
 import { prisma } from "@polaris/db";
 import { chatTarget, readStored, removeStoredFiles } from "./attachments";
 import { driverForTarget, LOCAL_TARGET, placeFile } from "@/lib/storage-target";
+import { randomUuid } from "@polaris/core";
 
 /** Under POLARIS_DATA_DIR, when the target is this server. Shared with the
  *  chat's, because it is the same disk and the same layout below it. */
@@ -87,7 +88,7 @@ export async function storeMeetingFile(
     if (file.bytes.length > MAX_MEETING_FILE_BYTES) throw new Error("That file is too big");
 
     const folder = `${MEETING_ROOT}/${safe(meetingId)}`;
-    const path = `${folder}/${crypto.randomUUID()}`;
+    const path = `${folder}/${randomUuid()}`;
     const placed = await placeFile({
         target: await chatTarget(),
         localFolder: LOCAL_FOLDER,

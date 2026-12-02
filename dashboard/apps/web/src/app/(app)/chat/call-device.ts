@@ -1,4 +1,5 @@
 "use client";
+import { randomUuid } from "@polaris/core";
 
 /**
  * Which browser this is, for the length of a call.
@@ -31,7 +32,7 @@ export function callDeviceId(): string {
     // outlived the tab would let a browser reopened tomorrow claim to be the
     // one that was on a call today.
     const stored = window.sessionStorage?.getItem(KEY);
-    held = stored ?? crypto.randomUUID();
+    held = stored ?? randomUuid();
     try {
         window.sessionStorage?.setItem(KEY, held);
     } catch {

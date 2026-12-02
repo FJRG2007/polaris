@@ -16,6 +16,7 @@ import { ReasonPicker, useReasons } from "./reason-picker";
 import { openDrawerAction } from "../actions/till";
 import type { PrintOutcome } from "../lib/printing";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, useToast } from "@polaris/ui";
+import { randomUuid } from "@polaris/core";
 
 /** What the screen says after the drawer was asked to open. */
 export function drawerWords(outcome: PrintOutcome | null): "drawer.opened" | "drawer.noPrinter" | "drawer.noDrawer" | "drawer.failed" {
@@ -45,7 +46,7 @@ function NoSaleDialog(props: { venueId: string; onClose: () => void }) {
     const [reason, setReason] = useState("");
     const [pending, setPending] = useState(false);
     // One id for this opening, so a retry after a lost answer records and opens once.
-    const id = useRef(crypto.randomUUID());
+    const id = useRef(randomUuid());
     const why = reason.trim();
     const confirm = () => {
         if (!why || pending) return;

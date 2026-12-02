@@ -27,6 +27,7 @@ import * as automationBlocks from "@polaris/ui/automation-blocks";
 import * as automationHistory from "@polaris/ui/automation-history";
 import * as automationCanvas from "@polaris/ui/automation-canvas";
 import * as automationClipboard from "@polaris/ui/automation-clipboard";
+import * as clipboard from "@polaris/ui/clipboard";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as nextNavigation from "next/navigation";
 import * as hostClient from "@polaris/app-host/client";
@@ -47,6 +48,8 @@ const MODULES: Record<string, object> = {
     "@polaris/ui": ui,
     "@polaris/ui/zoom": zoom,
     "@polaris/ui/use-zoom-pan": useZoomPan,
+    // The one copy that also works on plain http (BUG-0247).
+    "@polaris/ui/clipboard": clipboard,
     // The automation editor Places draws its automations with, and the
     // dashboard draws Mail's filters with: one copy, the page's.
     "@polaris/ui/automation": automation,

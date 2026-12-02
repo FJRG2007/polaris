@@ -18,6 +18,7 @@ import type { OrderView, RoomView } from "../lib/orders";
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { addRoomAction, deleteRoomAction, orderRoomsAction } from "../actions/rooms";
 import { Button, Checkbox, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState, Input, useToast } from "@polaris/ui";
+import { randomUuid } from "@polaris/core";
 
 /** The first table of `room` that still has an open check, if any. */
 export function busyTable(room: RoomView, byTable: ReadonlyMap<string | null, OrderView>): string | null {
@@ -83,8 +84,8 @@ export function RoomTools(props: {
                     from={props.room}
                     onClose={() => setAdding(false)}
                     onAdd={(name, copy) => {
-                        const id = crypto.randomUUID();
-                        const tables = copy ? props.room.tables.map((x) => ({ ...x, id: crypto.randomUUID(), roomId: id, dirtySince: null, lastPaid: null, booking: null })) : [];
+                        const id = randomUuid();
+                        const tables = copy ? props.room.tables.map((x) => ({ ...x, id: randomUuid(), roomId: id, dirtySince: null, lastPaid: null, booking: null })) : [];
                         setAdding(false);
                         props.onRooms([...props.rooms, { ...props.room, id, name, areaId: null, tables }]);
                         props.onPick(id);
@@ -205,7 +206,7 @@ export function NoRooms(props: { venueId: string; manager: boolean; onAdded: (ro
                     onClose={() => setAdding(false)}
                     onAdd={(name) => {
                         setAdding(false);
-                        unwrap(() => addRoomAction({ venueId: props.venueId, id: crypto.randomUUID(), name, copyFrom: null }), t("errors.saveFailed"))
+                        unwrap(() => addRoomAction({ venueId: props.venueId, id: randomUuid(), name, copyFrom: null }), t("errors.saveFailed"))
                             .then((done) => props.onAdded(done.id))
                             .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
                     }}

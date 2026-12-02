@@ -30,6 +30,7 @@ import {
     DropdownMenuTrigger,
     settingType
 } from "@polaris/ui";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 /** Each download format's name on the menu. */
 const FORMAT_LABELS: Readonly<Record<BackupCodeFormat, NamespaceKey<"accountSecurity">>> = {
@@ -95,7 +96,7 @@ export function BackupCodesPanel({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => void navigator.clipboard.writeText(codes.join("\n"))}
+                    onClick={() => void copyTextOrSay(codes.join("\n"))}
                 >
                     <Copy className="size-4" />
                     {t("backupCodes.copy")}

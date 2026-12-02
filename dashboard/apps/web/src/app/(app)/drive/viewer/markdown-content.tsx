@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createPortal } from "react-dom";
 import { CopyButton } from "@/components/copy-button";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 /** Where a "Copied" acknowledgment is showing, in container coordinates. */
 interface Acknowledgement {
@@ -63,15 +64,14 @@ export function MarkdownContent({ html, className }: { html: string; className?:
      */
     function copyInline(event: React.MouseEvent<HTMLDivElement>) {
         const code = (event.target as HTMLElement).closest<HTMLElement>("code.copy-inline");
-        if (!code || !navigator.clipboard) return;
-        void navigator.clipboard
-            .writeText(code.textContent ?? "")
-            .then(() => {
+        if (!code) return;
+        void copyTextOrSay(code.textContent ?? "")
+            .then((done) => {
+                if (!done) return;
                 setCopied({ top: code.offsetTop, left: code.offsetLeft });
                 if (timer.current) clearTimeout(timer.current);
                 timer.current = setTimeout(() => setCopied(null), 1500);
-            })
-            .catch(() => undefined);
+            });
     }
 
     return (

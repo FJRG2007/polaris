@@ -33,6 +33,7 @@ import {
     type TargetOption,
     type UploadTarget
 } from "@/lib/storage-target";
+import { randomUuid } from "@polaris/core";
 
 /** Where the chat's own choice is stored. Absent means "follow avatars". */
 export const CHAT_TARGET_KEY = "chat.attachments.target";
@@ -282,7 +283,7 @@ export async function storeAttachment(
     if (file.bytes.length > MAX_ATTACHMENT_BYTES) throw new Error("That file is too big");
 
     const folder = `${ATTACHMENT_ROOT}/${safe(channelId)}`;
-    const path = `${folder}/${crypto.randomUUID()}`;
+    const path = `${folder}/${randomUuid()}`;
 
     // Written, proved readable, and moved to this server if the storage this
     // instance points at will not keep it - all of which is `placeFile`, and all
@@ -344,7 +345,7 @@ export async function storeStreamedAttachment(
     spoiler = false
 ): Promise<StoredAttachment> {
     const folder = `${ATTACHMENT_ROOT}/${safe(channelId)}`;
-    const path = `${folder}/${crypto.randomUUID()}`;
+    const path = `${folder}/${randomUuid()}`;
     const contentType = typeOfFile(file.type, file.name);
 
     let placed: { targetId: string; size: number };

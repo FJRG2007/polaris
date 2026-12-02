@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Banknote, CreditCard, Pencil, Plus, Search, Smartphone } from "lucide-react";
 import { readAccountsAction, saveAccountAction, settleAccountAction } from "../actions/till";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Skeleton, useToast } from "@polaris/ui";
+import { randomUuid } from "@polaris/core";
 
 
 /** A venue's open accounts, reloaded when the till changes anywhere. */
@@ -124,7 +125,7 @@ function AccountDialog(props: { venueId: string; account: AccountView | null; mo
     const toast = useToast();
     const format = useHospitalityFormat();
     const a = props.account;
-    const id = useRef(a?.id ?? crypto.randomUUID());
+    const id = useRef(a?.id ?? randomUuid());
     const [name, setName] = useState(a?.name ?? "");
     const [phone, setPhone] = useState(a?.phone ?? "");
     const [note, setNote] = useState(a?.note ?? "");
@@ -194,7 +195,7 @@ function SettleDialog(props: { account: AccountView; money: (c: number) => strin
     const settle = (method: "cash" | "card" | "bizum") => {
         if (!ok || pending || cents === null) return;
         const key = `${method}:${cents}`;
-        const id = ids.current.get(key) ?? crypto.randomUUID();
+        const id = ids.current.get(key) ?? randomUuid();
         ids.current.set(key, id);
         setPending(true);
         unwrap(() => settleAccountAction({ id, accountId: props.account.id, method, amount: cents }), t("errors.saveFailed"))

@@ -32,6 +32,7 @@ import { xlsxToCsv } from "../model/catalog-xlsx";
 import { readStockRows, type StockImportRead } from "../model/stock-import";
 import { STOCK_UNITS, compatible, fromBase, type StockUnit } from "../model/stock-units";
 import type { StockItemView, StockItemsView } from "../lib/stock";
+import { randomUuid } from "@polaris/core";
 
 const WASTE_REASONS = ["expired", "broken", "spoiled", "spilled", "staff"] as const;
 
@@ -286,7 +287,7 @@ export function MovementDialog(props: { item: StockItemView | PickedItem; venueI
     const [reason, setReason] = useState<string>("expired");
     const [other, setOther] = useState("");
     const [cost, setCost] = useState(format.typed(props.item.cost));
-    const id = useRef(crypto.randomUUID());
+    const id = useRef(randomUuid());
     const base = typedBase(amount, unit, kind === "adjust");
     const cents = cost.trim() === "" ? null : parsePrice(cost);
     const why = kind === "waste" ? (reason === "other" ? other.trim() : t(`stock.waste.${reason as (typeof WASTE_REASONS)[number]}`)) : other.trim();

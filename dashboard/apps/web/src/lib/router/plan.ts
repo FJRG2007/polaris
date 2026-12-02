@@ -11,6 +11,7 @@
 
 import { z } from "zod";
 import { cidrsOverlap, dhcpRange, isHostOf, isUsableCidr, normalizeCidr } from "@/lib/vpn/networks";
+import { randomUuid } from "@polaris/core";
 
 export const ROUTER_DIR = "/etc/polaris-router";
 export const ROUTER_STATE_DIR = "/var/lib/polaris-router";
@@ -59,12 +60,9 @@ export function isPortName(name: string): boolean {
     return INTERFACE.test(name);
 }
 
-/** A network's id, from a source a plain-http page has too: `crypto.randomUUID` needs
- *  a secure context, and a router's own screen is often reached without one. */
+/** A network's id, on a plain-http page too: a router's own screen is often reached without a secure context. */
 export function newLanId(): string {
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20)}`;
+    return randomUuid();
 }
 
 /** The setting that holds a machine's plan. */

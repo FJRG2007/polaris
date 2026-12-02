@@ -14,6 +14,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { TranslationOutcome } from "@/lib/text-translation/queue";
 import { LanguageSelect } from "./language-select";
 import { useTextTranslator } from "./provider";
+import { copyTextOrThrow } from "@/lib/context-menu/editing";
 
 export interface SelectionToTranslate {
     readonly x: number;
@@ -53,7 +54,7 @@ export function SelectionTranslation({
 
     const copy = async () => {
         try {
-            await navigator.clipboard.writeText(shown);
+            await copyTextOrThrow(shown);
             toast.show({ title: t("selectionMenu.copied") });
         } catch {
             toast.show({ title: t("selectionMenu.copyFailed") });

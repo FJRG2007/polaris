@@ -28,6 +28,7 @@ import type { MessageComponentInput } from "@/lib/chat/message-components";
 import { answerMentionWithReason, questionOf, type MentionProblem } from "@/lib/polar/mention-answer";
 import * as calls from "@/lib/chat/polar-calls";
 import type { DoneCall, PendingCall } from "@/lib/chat/polar-calls";
+import { randomUuid } from "@polaris/core";
 
 export const POLAR_AGENT = "polar";
 
@@ -124,7 +125,7 @@ export async function answerTaskPolarMention(
         const room = Math.max(0, core.COMMENT_BODY_MAX - [...offer].length - 2);
         const said = [...answer.text].slice(0, room).join("");
         const body = [said, offer].filter(Boolean).join("\n\n");
-        const callId = crypto.randomUUID();
+        const callId = randomUuid();
         const offered = calls.callComponents(callId, mention.authorId, words);
         const commentId = await writePolarComment(mention, replace, body, offered);
         try {

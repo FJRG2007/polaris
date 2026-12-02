@@ -27,7 +27,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { AppWidgetSetup, type AppWidgetSetupSubject } from "./app-widget-setup";
 import type { AppWidgetKind, AppWidgetReadout } from "@/lib/overview/app-widgets";
 import { Blocks } from "lucide-react";
-import { MAX_APP_WIDGETS, type AppWidgetPreference, type OverviewWidgetSize } from "@polaris/core";
+import { MAX_APP_WIDGETS, type AppWidgetPreference, type OverviewWidgetSize, randomUuid } from "@polaris/core";
 import { actOnAppWidgetAction, saveAppWidgetsAction } from "./app-widget-actions";
 import { useToast } from "@polaris/ui";
 
@@ -39,7 +39,7 @@ let kept: { at: number; cards: Record<string, AppWidgetReadout> } | null = null;
 
 /** A new card's id: what the layout schema stores, lowercase letters and digits. */
 function newCardId(): string {
-    return crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+    return randomUuid().replace(/-/g, "").slice(0, 16);
 }
 
 /**

@@ -42,6 +42,7 @@ import {
 } from "@polaris/ui";
 import * as bridge from "@/lib/desktop-bridge";
 import { useKeptAnswer, type KeptAnswerStore } from "@/components/this-app/app-settings-values";
+import { copyText } from "@/lib/context-menu/editing";
 
 /** The longest name the app keeps for a host (`SERVER_NAME_MAX` in the desktop app). */
 export const HOST_NAME_MAX = 40;
@@ -201,10 +202,7 @@ export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts; }) {
     };
 
     const copyAddress = async (row: bridge.DesktopHostRow) => {
-        const ok = await navigator.clipboard?.writeText(row.origin).then(
-            () => true,
-            () => false
-        );
+        const ok = await copyText(row.origin);
         toast.show({ title: ok ? t("hosts.addressCopied") : t("hosts.failed") });
     };
 

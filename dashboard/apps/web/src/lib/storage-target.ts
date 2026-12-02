@@ -21,7 +21,7 @@ import { LocalDriver } from "@polaris/storage";
 import { getSetting } from "@/lib/setting-store";
 import type { StorageDriver } from "@polaris/storage";
 import { getDriverForConnection } from "@/lib/storage-service";
-import { isPersonalKind, LOCAL_TARGET, PERSONAL_KIND, withTimeout } from "@polaris/core";
+import { isPersonalKind, LOCAL_TARGET, PERSONAL_KIND, withTimeout, randomUuid } from "@polaris/core";
 
 /** Chosen by nobody, so chosen by the rule below. */
 export const AUTOMATIC_TARGET = "auto";
@@ -746,7 +746,7 @@ export async function checkStorageTarget(
     targetId: string,
     localFolder: string
 ): Promise<{ ok: boolean; detail: string }> {
-    const path = `polaris/health/${crypto.randomUUID()}`;
+    const path = `polaris/health/${randomUuid()}`;
     const written = new TextEncoder().encode("polaris storage check");
 
     let driver;

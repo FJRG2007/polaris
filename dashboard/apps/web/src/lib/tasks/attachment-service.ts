@@ -24,6 +24,7 @@ import {
     type TargetOption,
     type UploadTarget
 } from "@/lib/storage-target";
+import { randomUuid } from "@polaris/core";
 
 /** Where uploads go. Either a storage connection's id, or the local disk. */
 export const UPLOAD_TARGET_KEY = "tasks.uploads.target";
@@ -179,7 +180,7 @@ export async function storeAttachment(input: {
     const folder = taskFolder(input.taskId);
     // A name of its own, so two people uploading "screenshot.png" to the same
     // task do not overwrite each other, and so a name cannot escape the folder.
-    const stored = `${folder}/${crypto.randomUUID()}${extname(safeName(input.name))}`;
+    const stored = `${folder}/${randomUuid()}${extname(safeName(input.name))}`;
 
     // The storage uploads are sent to, or this server when that one cannot be
     // opened. A share that is away must not be the reason somebody cannot attach

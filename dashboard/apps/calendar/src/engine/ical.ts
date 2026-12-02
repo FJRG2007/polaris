@@ -26,6 +26,7 @@ import {
     thisAndFutureReach,
     type ExpandContext
 } from "./expand";
+import { randomUuid } from "@polaris/core";
 
 export { valueToInstant } from "./zones";
 
@@ -1104,7 +1105,7 @@ function missingTimezones(components: readonly string[], timezones: readonly str
 /* ------------------------------------------------------------------ building */
 
 function newUid(): string {
-    return globalThis.crypto.randomUUID();
+    return randomUuid();
 }
 
 /** A new event with every field at its default and a fresh UID. */

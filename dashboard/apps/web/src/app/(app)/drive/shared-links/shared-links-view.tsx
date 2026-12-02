@@ -57,6 +57,7 @@ import {
     type LinkAdvancedValue
 } from "@/components/link-advanced-fields";
 import * as polls from "../drive-reads";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 export interface ShareRow {
     id: string;
@@ -303,7 +304,7 @@ export function SharedView({ shares }: { shares: ShareRow[] }) {
                                             size="icon"
                                             variant="secondary"
                                             onClick={async () => {
-                                                await navigator.clipboard.writeText(revealed.url);
+                                                if (!(await copyTextOrSay(revealed.url))) return;
                                                 setCopied(true);
                                             }}
                                         >

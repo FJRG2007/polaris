@@ -255,6 +255,8 @@ import { sessionViewSubject } from "@/lib/notifications/view-subject";
 import { PickedChips } from "@/components/preview/picked-chips";
 import { PreviewPickContext } from "@/components/preview/use-preview-picker";
 import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/preview-picker";
+import { randomUuid } from "@polaris/core";
+import { copyTextOrThrow } from "@/lib/context-menu/editing";
 
 // ---------------------------------------------------------------------------
 // Page context
@@ -694,7 +696,7 @@ const EFFORT_KEY = "polar.effort.models";
 const TOGGLE_LEVELS: readonly Intelligence[] = ["fast", "deep"];
 
 function newId(): string {
-    return crypto.randomUUID();
+    return randomUuid();
 }
 
 /** A message's words alone, without the views it drew: what is read aloud. */
@@ -2161,8 +2163,7 @@ export function PolarChat({
             const last = [...chat.messages].reverse().find((message) => message.role === "assistant");
             const text = last ? textOf(last) : "";
             if (!text) return void toast.show({ title: t("control.nothingToCopy") });
-            return void navigator.clipboard
-                .writeText(text)
+            return void copyTextOrThrow(text)
                 .then(() => toast.show({ title: t("control.copied") }))
                 .catch(() => toast.show({ title: t("control.copyFailed") }));
         }

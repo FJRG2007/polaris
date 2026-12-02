@@ -27,6 +27,7 @@ import {
 import { openTerminalAction } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { TerminalView, type TerminalSink, type TerminalTransport } from "@/app/(app)/apps/deploy/terminal-view";
+import { randomUuid } from "@polaris/core";
 
 /** The control protocol version the terminal speaks (rook `local_control`). */
 const PROTOCOL_VERSION = 1;
@@ -38,7 +39,7 @@ type State = "connecting" | "ready" | "failed";
 function envelope(kind: string, params: unknown, pane?: string) {
     return {
         protocol_version: PROTOCOL_VERSION,
-        request_id: crypto.randomUUID(),
+        request_id: randomUuid(),
         target: pane ? { pane: { type: "id", id: pane } } : {},
         action: { kind, params: params ?? null }
     };

@@ -41,6 +41,7 @@ import { Copy, Link2, Loader2, Plus, Trash2 } from "lucide-react";
 import { Button, Input, Select, useToast } from "@polaris/ui";
 import { createLinkAction, revealLinkAction, revokeLinkAction } from "./link-actions";
 import * as polls from "./office-polls";
+import { copyTextOrThrow } from "@/lib/context-menu/editing";
 
 /** What each standing means, said as the person who made the link would say it. */
 const STANDING = {
@@ -82,7 +83,7 @@ export function OfficeLinkPanel({ documentId }: { documentId: string }) {
 
     async function copy(url: string): Promise<void> {
         try {
-            await navigator.clipboard.writeText(url);
+            await copyTextOrThrow(url);
             toast.show({ title: t("links.theLinkIsOnYour") });
         } catch {
             // A browser that refuses the clipboard is not a failure worth an

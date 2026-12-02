@@ -46,6 +46,7 @@ import {
     shortcutPressed
 } from "@polaris/ui";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
+import { copyTextOrThrow } from "@/lib/context-menu/editing";
 
 /** The highlight.js grammar each format is painted with: a `.env` reads as
  *  INI's key = value lines, comments included. */
@@ -149,9 +150,8 @@ export function VariablesRawDialog({
     }
 
     async function copyAll(): Promise<void> {
-        if (!navigator.clipboard) return;
         try {
-            await navigator.clipboard.writeText(text);
+            await copyTextOrThrow(text);
         } catch {
             return;
         }

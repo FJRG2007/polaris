@@ -15,6 +15,7 @@
 import { z } from "zod";
 import { stripFormatting } from "./parse";
 import { COMMAND_BYTES_MAX, commandBytes } from "./command-size";
+import { randomUuid } from "@polaris/core";
 
 export const SKIN_MODELS = ["classic", "slim"] as const;
 export type SkinModel = (typeof SKIN_MODELS)[number];
@@ -185,7 +186,7 @@ const STAGE_TOKEN = /^[0-9a-f]{8,32}$/;
 
 /** A fresh token tying a staged value to the line that signs it off. */
 export function stageToken(): string {
-    return crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+    return randomUuid().replace(/-/g, "").slice(0, 16);
 }
 
 /** The mod's lines for a skin: the value staged, then signed off, under one token. */

@@ -13,6 +13,7 @@ import { deviceAcrossTabs } from "./device-across-tabs";
 import * as peerKeys from "./peer-keys";
 import * as keyLog from "./key-log-client";
 import { SealedSearchIndex } from "./sealed-search-index";
+import { randomUuid } from "@polaris/core";
 
 const BASE = "/core-rs/mls/";
 const DEVICE_NOTE = "polaris-mls/device/";
@@ -50,7 +51,7 @@ export function browserDeviceId(userId: string): string {
     const key = DEVICE_NOTE + userId;
     const known = localStorage.getItem(key);
     if (known) return known;
-    const made = crypto.randomUUID().replaceAll("-", "");
+    const made = randomUuid().replaceAll("-", "");
     localStorage.setItem(key, made);
     return made;
 }

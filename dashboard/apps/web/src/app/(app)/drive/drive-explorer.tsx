@@ -49,7 +49,7 @@ import { UnifiConsoleButton } from "./unifi-console-button";
 import { ShareDialog, type ShareTarget } from "./share-dialog";
 import { useLiveResource } from "@/components/use-live-resource";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { driveJobFraction, driveJobSummary } from "@polaris/core";
+import { driveJobFraction, driveJobSummary, randomUuid } from "@polaris/core";
 import { RemoveConnectionDialog } from "./remove-connection-dialog";
 import { RequestDialog, type RequestTarget } from "./request-dialog";
 import { ConnectionDialog, EditConnectionDialog } from "./connection-dialog";
@@ -297,7 +297,7 @@ export function DriveExplorer({
      * keeps the dashboard usable (a transition), and refreshes the listing after.
      * A structured or thrown error surfaces in a banner instead of failing silently. */
     function runOp(label: string, fn: () => Promise<{ error?: string } | void>) {
-        const id = crypto.randomUUID();
+        const id = randomUuid();
         setOpError(null);
         setOps((prev) => [...prev, { id, label }]);
         startTransition(async () => {

@@ -78,6 +78,7 @@ import { checkDrafts, toDrafts, toGroups, type GroupDraft } from "../model/modif
 import { SetMenuEditor } from "./set-menu-editor";
 import { ArrangeDialog } from "./arrange-dialog";
 import { checkSetDrafts, setMenusOffering, toSetDrafts, toSetMenu, type SetCourseDraft } from "../model/set-menus";
+import { randomUuid } from "@polaris/core";
 
 const TAX_RATES = [0, 400, 1000, 2100];
 
@@ -624,9 +625,9 @@ function ProductDialog(props: {
         p?.setMenu
             ? toSetDrafts(p.setMenu, format.typed)
             : [
-                  { id: crypto.randomUUID(), name: t("setMenu.defaults.first"), course: 1, picks: 1, required: true, options: [] },
-                  { id: crypto.randomUUID(), name: t("setMenu.defaults.second"), course: 2, picks: 1, required: true, options: [] },
-                  { id: crypto.randomUUID(), name: t("setMenu.defaults.dessert"), course: 3, picks: 1, required: true, options: [] }
+                  { id: randomUuid(), name: t("setMenu.defaults.first"), course: 1, picks: 1, required: true, options: [] },
+                  { id: randomUuid(), name: t("setMenu.defaults.second"), course: 2, picks: 1, required: true, options: [] },
+                  { id: randomUuid(), name: t("setMenu.defaults.dessert"), course: 3, picks: 1, required: true, options: [] }
               ]
     );
     const setCheck = useMemo(() => checkSetDrafts(courses), [courses]);

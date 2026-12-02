@@ -37,6 +37,7 @@ import {
 import type { GuestRoundView } from "../lib/self-order";
 import { PublicMenu, type PublicMenuWords } from "./public-menu";
 import { fill, type GuestWords } from "./self-order-words";
+import { randomUuid } from "@polaris/core";
 
 export type SendAnswer =
     | { readonly kind: "ok"; readonly round: GuestRoundView }
@@ -61,7 +62,7 @@ function store(key: string, value: unknown): void {
 }
 
 function newId(): string {
-    return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+    return randomUuid();
 }
 
 /** The choices sheet for one dish: each group's options, required ones marked, a note, and Add. */

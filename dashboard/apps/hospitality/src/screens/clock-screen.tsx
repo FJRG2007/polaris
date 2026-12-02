@@ -37,6 +37,7 @@ import { Button, EmptyState, Input, Skeleton, cn, useToast } from "@polaris/ui";
 import { bindTagAction, clockAction, clockTagAction, readClockBoardAction, readMyClockAction } from "../actions/clock";
 import { allowedKinds, nextState, type ClockKind, type WorkerMonth } from "../model/clock";
 import type { ClockBoard, ClockPerson } from "../lib/clock";
+import { randomUuid } from "@polaris/core";
 
 const CACHE = "clock-board";
 /** Above this many people the tiles get a name filter. */
@@ -136,7 +137,7 @@ export function ClockTerminal() {
     }, []);
 
     const clockPerson = async (person: ClockPerson, kind: ClockKind, pin: string | undefined) => {
-        const id = crypto.randomUUID();
+        const id = randomUuid();
         const at = Date.now();
         const result = await sendOrQueue(queue, { id, kind: "clock", payload: { id, venueId: board?.venueId ?? null, staffId: person.id, kind, deviceAt: at } }, pin, (payload) => clockAction(payload));
         applyLocal(person.id, kind, at);
@@ -149,7 +150,7 @@ export function ClockTerminal() {
         setScanning(controller);
         readTagSerial(controller.signal)
             .then(async (serial) => {
-                const id = crypto.randomUUID();
+                const id = randomUuid();
                 const at = Date.now();
                 const payload = { id, venueId: board?.venueId ?? null, serial, deviceAt: at };
                 let answer: Awaited<ReturnType<typeof clockTagAction>>;

@@ -32,6 +32,7 @@ import { chosenVenue } from "./venue-choice";
 import { cancelDeliveryAction, printDeliverySlipAction, readDeliveryBoardAction } from "../actions/delivery";
 import type { DeliveryBoard, DeliveryCard } from "../lib/delivery";
 import { BOARD_COLUMNS, canMove, deliveryDone, nextStatus, type DeliveryStatus } from "../model/delivery";
+import { randomUuid } from "@polaris/core";
 
 const COLUMN_ICON = { received: Clock, kitchen: ChefHat, ready: PackageCheck, out: Bike } as const;
 
@@ -84,7 +85,7 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
     const step = (card: DeliveryCard, to: DeliveryStatus) => {
         patch(card.orderId, { status: to });
         // The payment at the door gets its id here, so a replay of "delivered" pays once.
-        const payload = { orderId: card.orderId, from: card.status, to, ...(to === "delivered" ? { paymentId: crypto.randomUUID() } : {}) };
+        const payload = { orderId: card.orderId, from: card.status, to, ...(to === "delivered" ? { paymentId: randomUuid() } : {}) };
         void queue
             .submit([{ id: `delivery:${card.orderId}:${card.status}:${to}`, kind: "delivery", payload }])
             .then((result) => {

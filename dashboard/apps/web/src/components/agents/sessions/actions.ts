@@ -68,6 +68,7 @@ import {
     installGapMessage,
     type GithubInstallGap
 } from "@/lib/github-app-reach";
+import { randomUuid } from "@polaris/core";
 
 /** Where a session is opened: Polar's Code side. */
 const polarSession = (id: string) => `/polar?session=${id}`;
@@ -987,7 +988,7 @@ export async function retryComputerToolchainAction(sessionId: unknown): Promise<
     const computer = await computerFor(user.id, session.runnerId);
     if (!computer?.online) return { error: t("text.computerOffline", { name: computer?.name ?? "" }) };
     const agents = core.TOOLCHAIN_AGENTS.includes(session.cli as (typeof core.TOOLCHAIN_AGENTS)[number]) ? [session.cli] : [];
-    const sent = await sendToRunner(session.runnerId, { type: "toolchain.prepare", requestId: crypto.randomUUID(), agents });
+    const sent = await sendToRunner(session.runnerId, { type: "toolchain.prepare", requestId: randomUuid(), agents });
     return sent ? {} : { error: t("text.computerOffline", { name: computer.name }) };
 }
 

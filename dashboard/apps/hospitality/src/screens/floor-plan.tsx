@@ -23,6 +23,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEven
 import { chairsOf, lastActivity, minutesSince, servedByOthers, snap, tableState, type TableState } from "../model/floor";
 import { clip, dragTo, editorBox, fitLabel, freeSpot, overlaps, planLayout, pointerUnits, spreadTables, type LabelRow } from "../model/floor-layout";
 import { Armchair, BellRing, SprayCan, ChefHat, Shrink, ChevronRight, CreditCard, Hourglass, Maximize, Minus, Plus, Receipt, Save, Trash2, Users, UtensilsCrossed, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { randomUuid } from "@polaris/core";
 
 const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: string; readonly icon: LucideIcon }> = {
     // One hue per step of the service, opaque so it stays clean on both themes:
@@ -538,7 +539,7 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
     const blocked = clashing.size > 0 ? t("floor.overlap") : trimmed ? null : t("floor.roomNameRequired");
 
     const addTable = () => {
-        const key = crypto.randomUUID();
+        const key = randomUuid();
         setTables((all) => {
             const fresh: Draft = { id: null, key, name: String(all.length + 1), x: 1, y: 1, width: 2, height: 2, shape: "square", seats: 4 };
             return [...all, { ...fresh, ...freeSpot(fresh, all) }];

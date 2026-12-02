@@ -87,6 +87,7 @@ import {
     type VariableChanges,
     type VariableDraft
 } from "@/lib/deploy/variable-changes";
+import { copyTextOrThrow } from "@/lib/context-menu/editing";
 
 type Outcome = { error?: string };
 type Redeployed = Outcome & { redeployed?: boolean; skipped?: number; referrers?: number };
@@ -391,9 +392,9 @@ export function VariablesEditor({
 
     async function copyValue(row: EnvVarView): Promise<void> {
         const value = await valueOf(row);
-        if (value === null || !navigator.clipboard) return;
+        if (value === null) return;
         try {
-            await navigator.clipboard.writeText(value);
+            await copyTextOrThrow(value);
         } catch {
             return;
         }

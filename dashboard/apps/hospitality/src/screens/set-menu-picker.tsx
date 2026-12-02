@@ -21,6 +21,7 @@ import type { ProductView } from "../lib/catalog";
 import { chooseSet, courseDone, openCourse, pickedIn, togglePick, type SetDish, type SetMenu, type SetPick } from "../model/set-menus";
 import { unitWithModifiers } from "../model/pricing";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, cn } from "@polaris/ui";
+import { randomUuid } from "@polaris/core";
 
 /** A dish of the menu as the picker and the server's check read it. */
 export function dishFrom(product: ProductView | undefined): SetDish | undefined {
@@ -58,7 +59,7 @@ export function SetMenuDialog(props: {
     });
     const chosenHere = picks.filter((p) => p.courseId === course.id);
     const tap = (productId: string) => {
-        const next = togglePick(menu, picks, course.id, productId, () => crypto.randomUUID());
+        const next = togglePick(menu, picks, course.id, productId, () => randomUuid());
         setPicks(next);
         // One dish to choose and nothing more to ask about it: on to the next course.
         const dish = byId.get(productId);

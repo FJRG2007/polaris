@@ -20,6 +20,7 @@ import { BarcodeScanner, ScanButton, canScan, typedBase, useQuantity } from "./s
 import { applyCountAction, cancelCountAction, readCountAction, readCountsAction, setCountedAction, startCountAction } from "../actions/stock";
 import { fromBase } from "../model/stock-units";
 import type { CountLineView, CountSummary, CountView, StockVenue } from "../lib/stock";
+import { randomUuid } from "@polaris/core";
 
 export function CountsSection({ venueId }: { venueId: string | null }) {
     const t = useHospitalityT();
@@ -42,7 +43,7 @@ export function CountsSection({ venueId }: { venueId: string | null }) {
     const start = () => {
         if (!view) return;
         setStarting(true);
-        unwrap(() => startCountAction({ id: crypto.randomUUID(), venueId: view.venue.id, category }), t("errors.saveFailed"))
+        unwrap(() => startCountAction({ id: randomUuid(), venueId: view.venue.id, category }), t("errors.saveFailed"))
             .then((answer) => setOpen(answer.id))
             .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
             .finally(() => setStarting(false));

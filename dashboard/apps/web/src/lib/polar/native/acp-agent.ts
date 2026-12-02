@@ -40,6 +40,7 @@ import { MAX_FRAME_BYTES, validatedFrames } from "@/lib/agents/acp/frames";
 import { CONVERSATION_ID, replayTranscript } from "@/lib/polar/native/resume";
 import { PERMISSION_MODES, type PermissionMode } from "@/lib/polar/native/tools";
 import type { HookDecision, HookPayload, HookSink } from "@/lib/polar/native/hooks";
+import { randomUuid } from "@polaris/core";
 
 /** The model a session asks for when the editor names none: an id with no
  *  provider resolves to the person's default model, else automatic
@@ -461,7 +462,7 @@ export function assistantText(line: string): string {
 export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
     const sessions = new Map<string, LiveSession>();
     let capabilities: acp.ClientCapabilities | undefined;
-    const newId = deps.newId ?? (() => crypto.randomUUID());
+    const newId = deps.newId ?? (() => randomUuid());
     const rules = deps.rules ?? ((cwd: string) => discoverRules({ cwd }).map(({ file, text }) => ({ file, text })));
     let fileStore: AcpStore | null = null;
     const store = () => deps.store ?? (fileStore ??= fileAcpStore());

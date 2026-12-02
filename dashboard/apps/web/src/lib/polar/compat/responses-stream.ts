@@ -29,8 +29,9 @@ import { CUSTOM_INPUT } from "@/lib/polar/compat/responses-request";
 import type { SseEvent } from "@/lib/polar/compat/anthropic-stream";
 import { openaiErrorBody, type CompatError } from "@/lib/polar/compat/errors";
 import type { FinishReason, LanguageModelUsage, TextStreamPart, ToolSet } from "ai";
+import { randomUuid } from "@polaris/core";
 
-const hex = () => crypto.randomUUID().replaceAll("-", "");
+const hex = () => randomUuid().replaceAll("-", "");
 
 export function responsesUsage(
     usage: Partial<Pick<LanguageModelUsage, "inputTokens" | "outputTokens">> & {

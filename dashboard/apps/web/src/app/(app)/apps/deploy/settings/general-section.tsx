@@ -24,6 +24,7 @@ import {
     setProjectVisibilityAction,
     updateProjectGeneralAction
 } from "../project-actions";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 const VISIBILITY_LABELS = {
     private: "general.visibility.private",
@@ -90,7 +91,8 @@ export function GeneralSection({
     }
 
     function copyId() {
-        void navigator.clipboard?.writeText(settings.id).then(() => {
+        void copyTextOrSay(settings.id).then((done) => {
+            if (!done) return;
             setCopied(true);
             window.setTimeout(() => setCopied(false), 1500);
         });

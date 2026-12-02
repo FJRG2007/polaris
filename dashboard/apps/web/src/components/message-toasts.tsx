@@ -78,6 +78,7 @@ import {
     seenOnDevice,
     showsConversation
 } from "@/lib/chat/message-alert";
+import { randomUuid } from "@polaris/core";
 
 /** How long the words wait for more of them before being fetched. A burst of
  *  five messages is one request, not five. */
@@ -142,7 +143,7 @@ export async function withOpenedWords(
 /** Answer a sealed conversation sealed, never in the clear, then read it up to the notice. */
 async function answerSealed(t: Translate, channelId: string, messageId: string | undefined, text: string): Promise<string | null> {
     try {
-        await sealedChat.sendSealedMessage({ channelId, clientKey: crypto.randomUUID(), body: text });
+        await sealedChat.sendSealedMessage({ channelId, clientKey: randomUuid(), body: text });
     } catch (caught) {
         console.warn("polaris: a sealed answer from a notice was not sent:", caught);
         return t("messageToasts.notSent");

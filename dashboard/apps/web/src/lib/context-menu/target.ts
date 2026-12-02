@@ -188,6 +188,20 @@ export function contextMenuNotice(title: string): void {
     notice?.(title);
 }
 
+let copyRefused: (() => void) | null = null;
+
+/** How a refused copy is said (the shell's toast, in the reader's language),
+ *  set while the app shell is on screen. */
+export function setCopyRefusedNotice(sink: (() => void) | null): void {
+    copyRefused = sink;
+}
+
+/** Says that a copy was refused; false where there is nowhere to say it. */
+export function copyRefusedNotice(): boolean {
+    copyRefused?.();
+    return !!copyRefused;
+}
+
 /** Where the spelling checker comes from (the desktop app), or null for none. */
 export function setSpellingCheck(check: SpellingCheck | null): void {
     spelling = check;

@@ -21,6 +21,7 @@ import { grantedCapability, linkGrantStands } from "@/lib/access/grants";
 import * as live from "@/lib/live/pg-listener";
 import { authenticateKeyToken } from "@/lib/api-key-auth";
 import { splitBase64 } from "@/lib/computers/computer-commands";
+import { randomUuid } from "@polaris/core";
 
 export const TERMINAL_CHANNEL = "polaris_terminal";
 
@@ -362,7 +363,7 @@ export async function callLocalSidecar(call: RemoteTerminalCall): Promise<boolea
  *  over NOTIFY. False when it is too large to carry. */
 export async function sendRemoteCall(node: string, call: RemoteTerminalCall): Promise<boolean> {
     if (node === terminalNode()) return callLocalSidecar(call);
-    const payloads = encodeRemoteCall(node, crypto.randomUUID(), call);
+    const payloads = encodeRemoteCall(node, randomUuid(), call);
     if (!payloads) return false;
     for (const payload of payloads) await prisma.$executeRaw`SELECT pg_notify(${TERMINAL_CHANNEL}, ${payload})`;
     return true;

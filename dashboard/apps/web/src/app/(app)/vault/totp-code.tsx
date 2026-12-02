@@ -15,6 +15,7 @@ import { Check, Copy, KeyRound } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as core from "@/lib/vault/totp-browser";
 import { otpauthUri, totpCode, totpKey, totpRemaining } from "@/lib/vault/totp-browser";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 /**
  * The seconds left, as a ring that empties.
@@ -172,7 +173,7 @@ export function TotpCode({
                     title={t("totp.copy")}
                     aria-label={t("totp.copyLabel")}
                     onClick={async () => {
-                        await navigator.clipboard.writeText(code);
+                        if (!(await copyTextOrSay(code))) return;
                         setCopied(true);
                         window.setTimeout(() => setCopied(false), 2000);
                     }}

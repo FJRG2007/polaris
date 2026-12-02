@@ -25,6 +25,7 @@ import {
     revealTextRequestLinkAction,
     revokeTextRequestAction
 } from "./text-request-actions";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 export interface TextDropPointRow {
     id: string;
@@ -117,7 +118,7 @@ export function TextDropPointsView({ requests }: { requests: TextDropPointRow[] 
             });
             return;
         }
-        await navigator.clipboard.writeText(result.url);
+        if (!(await copyTextOrSay(result.url))) return;
         setCopied(row.id);
         window.setTimeout(() => setCopied(null), 2000);
     }

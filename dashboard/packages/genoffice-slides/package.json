@@ -32,6 +32,7 @@
         "test": "vitest run --passWithNoTests"
     },
     "dependencies": {
+        "@polaris/core": "*",
         "@polaris/docx": "*",
         "@polaris/genoffice-agent": "*",
         "@polaris/genoffice-ai": "*",
@@ -40,6 +41,7 @@
         "@polaris/pptx": "*",
         "@polaris/pptx-render": "*",
         "@polaris/project-store": "*",
+        "@polaris/ui": "*",
         "acorn": "8.19.0",
         "konva": "9.3.16",
         "react": "19.0.8",

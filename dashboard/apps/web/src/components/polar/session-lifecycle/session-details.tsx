@@ -39,6 +39,7 @@ import {
     WEBHOOK_SIGNATURE_HEADER as SIGNATURE_HEADER,
     WEBHOOK_TIMESTAMP_HEADER as TIMESTAMP_HEADER
 } from "@/lib/agents/session-lifecycle-shared";
+import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 const ROW_BUTTON = "[@media(pointer:coarse)]:size-11";
 
@@ -413,7 +414,7 @@ function ContinueElsewhere({ sessionId }: { sessionId: string }) {
                 await navigator.share({ url });
                 return;
             }
-            await navigator.clipboard.writeText(url);
+            if (!(await copyTextOrSay(url))) return;
             toast.show({ title: t("sessionLifecycle.continue.copied") });
         } catch {
             // The person closed the share sheet: nothing to say.

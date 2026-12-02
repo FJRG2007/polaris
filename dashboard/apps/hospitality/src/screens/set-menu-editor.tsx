@@ -13,6 +13,7 @@ import { Minus, Plus, Trash2 } from "lucide-react";
 import { Button, Checkbox, Input, Select, cn } from "@polaris/ui";
 import { COURSE_KEYS } from "../model/courses";
 import { MAX_SET_COURSES, MAX_SET_DISHES, MAX_SET_PICKS, type SetCourseDraft, type SetDraftCheck } from "../model/set-menus";
+import { randomUuid } from "@polaris/core";
 
 /** A dish the editor can offer: a product of the menu that is not itself a set menu. */
 export interface OfferableDish {
@@ -52,7 +53,7 @@ export function SetMenuEditor(props: {
                 variant="outline"
                 className={cn("self-start", TOUCH)}
                 disabled={courses.length >= MAX_SET_COURSES}
-                onClick={() => props.onChange([...courses, { id: crypto.randomUUID(), name: "", course: Math.min(courses.length + 1, 3), picks: 1, required: true, options: [] }])}
+                onClick={() => props.onChange([...courses, { id: randomUuid(), name: "", course: Math.min(courses.length + 1, 3), picks: 1, required: true, options: [] }])}
             >
                 <Plus aria-hidden /> {t("setMenu.addCourse")}
             </Button>

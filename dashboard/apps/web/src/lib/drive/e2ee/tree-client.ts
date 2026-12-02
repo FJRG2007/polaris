@@ -17,6 +17,7 @@ import { fromText, toText } from "@/lib/chat/e2ee/base64url";
 import * as driveKeys from "@polaris/chat-crypto/drive-keys";
 import * as content from "@polaris/chat-crypto/drive-content";
 import { driveState, openDriveKeys, ROOT_NODE_ID } from "./key-client";
+import { randomUuid } from "@polaris/core";
 
 const ROUTE = "/api/drive/e2ee";
 const BLOB_ROUTE = "/api/drive/e2ee/blob";
@@ -161,7 +162,7 @@ function writeError(error: string | null): WriteError {
 export async function createFolder(session: DriveSession, parentId: string, name: string): Promise<{ id: string } | { error: WriteError }> {
     const parentKey = session.folderKeys.get(parentId);
     if (!parentKey) return { error: "locked" };
-    const id = crypto.randomUUID();
+    const id = randomUuid();
     const folderKey = driveKeys.generateFolderKey();
     const node = { id, parentId, keyVersion: FIRST_KEY_VERSION };
     const wrapped = await driveKeys.wrapFolderKey(parentKey, folderKey, { nodeId: id, parentId, keyVersion: FIRST_KEY_VERSION });
@@ -216,9 +217,9 @@ export async function uploadFile(
     const name = options.name ?? file.name;
     const parentKey = session.folderKeys.get(parentId);
     if (!parentKey) return { error: "locked" };
-    const id = crypto.randomUUID();
-    const versionId = crypto.randomUUID();
-    const blobId = crypto.randomUUID();
+    const id = randomUuid();
+    const versionId = randomUuid();
+    const blobId = randomUuid();
     const contentKey = content.generateContentKey();
     try {
         const sealer = await content.createContentSealer(contentKey, { nodeId: id, versionId }, file.size, session.padding);

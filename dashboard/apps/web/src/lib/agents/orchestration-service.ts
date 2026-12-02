@@ -22,6 +22,7 @@ import * as roles from "@/lib/agents/agent-roles";
 import * as taskItems from "@/lib/agents/task-items";
 import * as itemRules from "@/lib/agents/task-item-status";
 import { startModel } from "@/lib/agents/session-api";
+import { randomUuid } from "@polaris/core";
 
 /** A refusal whose sentence is meant for whoever asked. */
 export class OrchestrationRefusal extends Error {}
@@ -299,7 +300,7 @@ export async function fanOut(
     return addTasks(
         runId,
         distinct.map((cli) => ({ ...input, title: `${input.title} (${cli})`, cli })),
-        crypto.randomUUID()
+        randomUuid()
     );
 }
 

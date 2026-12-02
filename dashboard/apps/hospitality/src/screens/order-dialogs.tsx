@@ -19,6 +19,7 @@ import { moveOrderAction, splitOrderAction } from "../actions/orders";
 import { previewMoveAction } from "../actions/pricing";
 import type { MovePreview } from "../lib/pricing";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, cn, useToast } from "@polaris/ui";
+import { randomUuid } from "@polaris/core";
 
 /** A product's options and the note: Add stays off until every required group is chosen. */
 export function LineDialog(props: {
@@ -173,11 +174,11 @@ export function MoveDialog(props: {
     const [take, setTake] = useState<Record<string, number>>({});
     const [pending, setPending] = useState(false);
     // Ids made once per dialog: a retried split finds its lines stored and moves nothing twice.
-    const ids = useRef({ order: crypto.randomUUID(), lines: new Map<string, string>() });
+    const ids = useRef({ order: randomUuid(), lines: new Map<string, string>() });
     const lineId = (id: string) => {
         const known = ids.current.lines.get(id);
         if (known) return known;
-        const made = crypto.randomUUID();
+        const made = randomUuid();
         ids.current.lines.set(id, made);
         return made;
     };

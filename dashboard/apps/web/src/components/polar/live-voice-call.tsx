@@ -35,6 +35,7 @@ import {
     liveParentId,
     type LiveEvent
 } from "@/lib/polar/live-voice";
+import { randomUuid } from "@polaris/core";
 
 export interface LiveVoiceCallProps {
     threadId: string;
@@ -86,7 +87,7 @@ function waitingApproval(message: UIMessage | undefined): string | null {
     return null;
 }
 
-const newId = () => crypto.randomUUID();
+const newId = () => randomUuid();
 
 /** Longest wait for Polar's answer to an `ask_polar` request. */
 const ASK_TIMEOUT_MS = 180_000;

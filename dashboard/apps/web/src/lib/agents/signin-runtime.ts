@@ -42,6 +42,7 @@ import * as machine from "./machine-login-rows";
 import { machineLoginCheck, machineLoginEnv, type MachineLoginCheck } from "./machine-login-config";
 import * as folders from "./account-folders";
 import { createGate } from "@/lib/concurrency-gate";
+import { randomUuid } from "@polaris/core";
 
 /** Stamped on every container this starts, so the sweep finds them by label
  *  rather than by matching names it does not own. */
@@ -1233,7 +1234,7 @@ export function statusScript(checks: readonly { env: string; command: string }[]
 /** Start a short-lived container on this person's home, run one script in it
  *  as root, and take it away. */
 async function runOnHome(userId: string, prefix: string, script: string): Promise<string> {
-    const name = `${prefix}-${crypto.randomUUID().slice(0, 12)}`;
+    const name = `${prefix}-${randomUuid().slice(0, 12)}`;
     const hostd = new HostdPorts();
     try {
         await upWithFreshImage((pullPolicy) =>

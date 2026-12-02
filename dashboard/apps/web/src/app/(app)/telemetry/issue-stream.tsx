@@ -311,9 +311,9 @@ export function IssueStream({
                                             onAssignOther={() => setAssigning([row])}
                                             onTask={() => setTasking(row)}
                                             onCopy={async () => {
-                                                await copyText(
+                                                if (!(await copyText(
                                                     `${window.location.origin}${issueHref(row.projectId, row.id)}`
-                                                );
+                                                ))) return;
                                                 toast.show({ title: t("menu.copied") });
                                             }}
                                         />

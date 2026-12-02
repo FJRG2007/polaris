@@ -41,6 +41,7 @@ import * as content from "@polaris/chat-crypto/message-content";
 import { SWEEP_EPOCH_FLOOR, SWEEP_EPOCH_TOP } from "./mls-history-keys";
 import { audienceOf, backupReady, sealToMembers } from "./legacy-migration";
 import { REACTION_COPY, VOTE_COPY, sweptEpochs, type AnnotationCopy } from "./annotation-rollback";
+import { randomUuid } from "@polaris/core";
 
 export type SweepOutcome = "sealed" | "kept" | "none" | "pending" | "failed" | "off";
 
@@ -119,7 +120,7 @@ async function sweepReactions(channelId: string, messageId: string, userId: stri
     const replaced = await prisma.chatSealedReaction.findUnique({ where: { messageId_userId: { messageId, userId } }, select: { messageId: true } });
     const emoji = replaced ? [] : sealableEmoji(rows.map((row) => row.emoji));
     if (!emoji) return "kept";
-    const setId = crypto.randomUUID();
+    const setId = randomUuid();
     let sealed: Uint8Array | null = null;
     let epoch = 0n;
     if (emoji.length) {
@@ -160,7 +161,7 @@ async function sweepVote(channelId: string, pollId: string, userId: string, key:
     const replaced = await prisma.chatPollBallot.findUnique({ where: { pollId_userId: { pollId, userId } }, select: { pollId: true } });
     const picks = rows.map((row) => optionIds.indexOf(row.optionId));
     if (picks.some((at) => at < 0 || at >= content.BALLOT_MAX_ANSWERS)) return false;
-    const ballotId = crypto.randomUUID();
+    const ballotId = randomUuid();
     let sealed: Uint8Array | null = null;
     let epoch = 0n;
     if (!replaced) {

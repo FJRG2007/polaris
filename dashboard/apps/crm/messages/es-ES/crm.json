@@ -412,6 +412,7 @@
         "fields": "Campos",
         "copyLink": "Copiar URL",
         "linkCopied": "Enlace copiado",
+        "linkNotCopied": "Se bloqueó la copia. Copia el enlace desde la barra de direcciones.",
         "inTrash": "Este registro está en la papelera y no se puede cambiar.",
         "noRelated": "Ninguno aún",
         "moreRelated": "{count, plural, one {# más} other {# más}}",

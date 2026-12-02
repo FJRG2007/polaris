@@ -125,6 +125,7 @@ import * as tableActions from "./table-actions";
 import * as styleActions from "./style-actions";
 import { handleGlobalKeydown } from "./keyboard-actions";
 import { buildCtxItems } from "./context-menu-items";
+import { randomUuid } from '@polaris/core/random-uuid'
 
 const _IS_MAC = navigator.platform.toLowerCase().includes("mac");
 
@@ -1295,7 +1296,7 @@ export function App() {
                 }
                 if (prev.length >= EDIT_QUEUE_MAX || askTargets.length === 0) return prev;
                 const item: EditQueueItem = {
-                    key: globalThis.crypto.randomUUID(),
+                    key: randomUuid(),
                     slideIndex: current,
                     targets: askTargets.map((tg) => ({
                         id: tg.id,

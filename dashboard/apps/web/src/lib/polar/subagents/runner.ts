@@ -38,6 +38,7 @@ import type { AgentBudget } from "@/lib/polar/subagents/sizing";
 import { findSubagentType, type SubagentType } from "@/lib/polar/subagents/types";
 import { scopedTools, scopedToolNames, type ApprovalRule } from "@/lib/polar/subagents/tools";
 import * as shared from "@/lib/polar/subagents/shared";
+import { randomUuid } from "@polaris/core";
 
 /** What the turn that starts subagents lends them. */
 export interface SubagentHost {
@@ -162,7 +163,7 @@ export async function runSubagent(
     const cap = host.budget?.cap ?? null;
     if (cap !== null && host.started.count >= cap) return "size_cap";
     const limit = host.maxAgents ?? shared.SUBAGENTS_MAX;
-    const runId = crypto.randomUUID();
+    const runId = randomUuid();
     const controller = admitSubagent(
         runId,
         host.userId,

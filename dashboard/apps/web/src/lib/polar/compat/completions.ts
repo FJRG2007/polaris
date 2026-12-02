@@ -20,6 +20,7 @@ import { allFrames, answerFrames, openCall, prepareCall, readJsonBody, type Comp
 import { streamBody } from "@/lib/polar/compat/stream-body";
 import { textTokens } from "@/lib/polar/compat/tokens";
 import { completionRequestSchema } from "@/lib/polar/compat/gateway-schemas";
+import { randomUuid } from "@polaris/core";
 
 /** OpenAI's default when a request names no length. */
 export const COMPLETION_DEFAULT_TOKENS = 16;
@@ -46,7 +47,7 @@ export function completionFrame(frame: CompletionFrame): string {
 
 /** The text completion's chunks for one answer. */
 export class CompletionWriter {
-    readonly id = `cmpl-${crypto.randomUUID().replaceAll("-", "")}`;
+    readonly id = `cmpl-${randomUuid().replaceAll("-", "")}`;
     private readonly created = Math.floor(Date.now() / 1000);
     private done = false;
 
