@@ -4,7 +4,7 @@
  * product cards, order-number tiles, a board's columns, form fields, a bill.
  * Each is drawn at the size of what replaces it - a row the height of a row, a
  * ticket with its header and lines - so the content lands where the sketch
- * showed it rather than over a grey block of a guessed height.
+ * showed it rather than over a gray block of a guessed height.
  *
  * Pure markup with no script: the server's sketch before a screen loads
  * (`screen-skeleton.tsx`) and the screen's own loading state draw the same ones.
@@ -145,7 +145,7 @@ export function BoardSkeleton(props: { columns: number }) {
     );
 }
 
-/** A form's labelled fields, at an input's height. */
+/** A form's labeled fields, at an input's height. */
 export function FieldsSkeleton(props: { count?: number }) {
     return (
         <div aria-busy="true" className="flex min-w-0 flex-col gap-3">

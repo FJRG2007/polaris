@@ -2,7 +2,7 @@
  * Each settings page's shape while its values are on their way: the fields,
  * switches and lists that page really has, at their real sizes, inside the
  * same frame the page draws (`SettingsForm`) - so the values land where the
- * sketch already showed them instead of replacing a stack of grey bars.
+ * sketch already showed them instead of replacing a stack of gray bars.
  *
  * Pure markup with no script, so the server draws it before the screen's
  * module has loaded (`ScreenSkeleton`) and the screen draws the same one while
@@ -12,7 +12,7 @@
 import { Skeleton } from "@polaris/ui";
 import { SETTINGS_PAGES, type SettingsPage } from "../model/settings-sections";
 
-/** One piece of a page: a labelled input, a labelled text box, a row with a switch, a grid of short fields, a list, a segmented choice with its hint, a QR. */
+/** One piece of a page: a labeled input, a labeled text box, a row with a switch, a grid of short fields, a list, a segmented choice with its hint, a QR. */
 type Bone =
     | { readonly kind: "field" }
     | { readonly kind: "text" }

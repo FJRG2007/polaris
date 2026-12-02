@@ -202,7 +202,7 @@ describe("venue settings in pages (BUG-0241, BUG-0255)", () => {
         const { container } = render(<SettingsScreen />);
         const sketch = container.querySelector("[data-settings-skeleton]")!;
         expect(sketch.getAttribute("data-settings-skeleton")).toBe("taxes");
-        // Taxes: its rates as a grid of three labelled inputs, and the prices-include switch.
+        // Taxes: its rates as a grid of three labeled inputs, and the prices-include switch.
         expect(sketch.querySelector("[class~='sm:grid-cols-3']")).not.toBeNull();
         expect(sketch.querySelectorAll(".rounded-full")).toHaveLength(1);
         // Every bone is the size of a label, an input or a switch - none is a guessed block.

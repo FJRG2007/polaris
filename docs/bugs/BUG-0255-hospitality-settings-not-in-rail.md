@@ -10,7 +10,7 @@ Opening Hospitality > Settings showed its pages (Venue and ticket, This device,
 Taxes and rounding, Service, Stations and steps, Payments and tips, Invoices,
 Staff, Printers, Guest menu and ordering) as a list inside the page, beside the
 rail, instead of in the rail the way Runners' pages are inside Apps. While the
-screens loaded they showed grey blocks of guessed heights rather than the
+screens loaded they showed gray blocks of guessed heights rather than the
 shape of what was coming.
 
 ## Cause
@@ -42,7 +42,7 @@ blocks, one per screen and panel.
 ## Verified
 
 - `test/hospitality/screens/sidebar-sections.test.tsx`: every settings address
-  resolves to the settings rail with all pages in order, labelled as the pages
+  resolves to the settings rail with all pages in order, labeled as the pages
   are in both languages, offered to a manager only; the server sketch of
   `/hospitality/settings/printers` is the Printers page's shape.
 - `test/hospitality/screens/venue-settings-page.test.tsx`: no list of pages
