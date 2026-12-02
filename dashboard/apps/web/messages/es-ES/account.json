@@ -486,6 +486,14 @@
                 "201": "Creado",
                 "202": "Aceptado"
             },
+            "needsScope": "Necesita el permiso {scope}.",
+            "commonErrors": {
+                "400": "La petición no cumple el esquema; el mensaje dice qué campo",
+                "401": "Falta la clave, no es válida, se revocó, caducó o no se permite desde aquí",
+                "403": "La clave o su dueño no tienen el permiso que esto necesita",
+                "404": "No existe, o esta clave no lo ve",
+                "429": "Demasiadas llamadas con esta clave; espera los segundos de Retry-After"
+            },
             "params": {
                 "format": "text responde en texto plano en lugar de JSON",
                 "id": "El id de un servicio, o proyecto/servicio, o proyecto/entorno/servicio",

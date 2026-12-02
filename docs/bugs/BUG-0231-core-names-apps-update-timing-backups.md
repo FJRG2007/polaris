@@ -275,3 +275,93 @@ list derived from a manifest without a restart.
 Unit tests and the type-check programs. Not exercised on a real instance: a
 saved Game servers automation firing after the update, the template gallery,
 and an MCP client listing again on `list_changed`.
+
+## Part 4: extension nodes and the API reference
+
+### Seen
+
+Part 3 left two things naming apps in core: the words, icons, run errors,
+picker groups and origin chips of the Places, CRM and Game servers extension
+nodes, and an API reference page that listed only Polaris's own routes. The
+owner's decision: core names no optional app, and every app's automation
+pieces and developer API docs come from its manifest.
+
+### Changed
+
+- **Extension nodes from the manifest.** `polaris.catalog.automationNodes`
+  declares each node an app's extension runs: its type (`<id>.<kind>.<name>`),
+  kind (`trigger`, `condition`, `action`), a lucide icon name from the
+  manifest icon vocabulary (`APP_ICONS`), its label and optional hint in every
+  locale, and `notice` for a node whose output is a notice report (Places'
+  "tell somebody"). `automationRunErrors` words the run error codes those nodes
+  store; `automationOriginRefs` words what an automation the app made acts on
+  (the CRM's companies, people and opportunities). Places, CRM and Game
+  servers declare theirs in en-US and es-ES, with the words that used to live in
+  `automations.json`.
+- All three fields are additive and default to empty, so an older host still
+  reads the entry (and ignores them), and a manifest without them still reads
+  here.
+- They reach the dashboard like templates: `runtime-catalog-schema.ts` reads
+  them, `runtimeViews` words them in the reader's language,
+  `registerRuntimeApps` keeps them with a `retainAppNodes` / `registerAppNodes`
+  pair in the new `packages/core/src/automation-app-nodes.ts`, and
+  `scripts/app-catalog.mjs` carries them into the published catalog and the
+  image's bundle index.
+- **The screens read that registry.** `nodeTitle`, `nodeHint` and `NodeIcon`
+  (`shared.tsx`), `useRunError`, the picker (`node-catalog.ts` lists an
+  installed app's nodes from it, triggers and steps under the app's id), the
+  picker group's name and icon (the app's own, from its manifest),
+  `run-detail.tsx`'s notice report, and the list's origin chips and "CRM:
+  People" prefix (`automations-list.tsx`, any app that made a row, by its
+  manifest's name). `APP_NODE_KEYS`, the app entries of `NODE_ICONS` and
+  `RUN_ERRORS`, `PLACES_*`, `CRM_*`, `APP_STEPS["game-servers"]`,
+  `GROUP_ICONS.places/crm`, `ORIGIN_APPS` and `CRM_OBJECTS` are gone, with their
+  keys in `automations.json`.
+- **Nothing stored changes.** The node types are the ones saved graphs and past
+  runs hold. Words are registered for every app the catalog lists, installed or
+  not, so a saved graph still names an absent app's node, and the editor shows
+  it as unavailable with an install link (`appNodes.missing`), never dropped;
+  only the picker is filtered by the installed apps.
+- **API reference.** `/account/api-keys/reference` adds the installed apps'
+  routes from `appApiRoutes()`, the same source as `/api/openapi.json`: each
+  under the app's name in the reader's language, worded by the route's summary,
+  with "Needs the `<scope>` scope." and the common error statuses in every
+  locale (`apiKeys.reference.needsScope`, `apiKeys.reference.commonErrors`).
+  An uninstalled app's routes are not listed; one over a path Polaris documents
+  itself is left out, as in the OpenAPI document. Both share
+  `appOperationId` and `COMMON_ERRORS` (`lib/api-docs/openapi.ts`).
+
+### Not changed in part 4
+
+- A node's settings panel is still drawn by the app's own client code (the
+  extension slot `node-fields.tsx` hands it), not from declared fields: those
+  are the app's code, loaded only while it is installed, and name no app in core.
+- The app routes' summaries are the English the extension declares; a route
+  has no per-locale summary in `AppApiRoute` yet.
+- `lib/mcp/scope-table.ts`, as part 3 says.
+
+### Tests
+
+- `dashboard/apps/web/test/apps/app-automation-nodes.test.ts`: the real Places,
+  CRM and Game servers manifests declare every stored type, with a known icon
+  and words in en-US and es-ES, and exactly the nodes each extension runs; run
+  errors and origin refs read in both locales, `useRunError` included; the
+  picker offers an app's nodes only while it is installed, its words stay while
+  the manifest is listed; a node outside the app's id or of the wrong kind is
+  refused; a manifest without the new fields still reads.
+- `dashboard/apps/web/test/api-docs/app-reference.test.ts`: app routes appear
+  only while the app is installed, match the OpenAPI document's operation ids
+  and summaries, carry the scope and the statuses in en-US and es-ES, and never
+  shadow a documented route.
+- The picker tests (`node-catalog`, `crm-catalog`, `app-events`,
+  `node-list-picker`, `app-node-ui`) read the nodes from the real manifests
+  (`test/helpers/app-manifests.ts`).
+- `app-ids-automations-hooks.test.ts`: `shared.tsx`, `node-catalog.ts`,
+  `canvas-editor.tsx`, `automations-list.tsx` and `run-detail.tsx` left the
+  allowlist.
+
+### Verified
+
+Unit tests and the web type-check. Not exercised on a real instance: the picker,
+run screens and reference page drawn in a browser against an install with and
+without Places, CRM and Game servers.

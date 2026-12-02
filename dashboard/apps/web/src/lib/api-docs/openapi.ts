@@ -20,7 +20,8 @@ const ERROR_SCHEMA: JsonSchema = {
 };
 
 /** What every keyed route can answer besides its own responses. */
-const COMMON_ERRORS: Record<number, string> = {
+/** The errors every route a key calls may answer with. */
+export const COMMON_ERRORS: Record<number, string> = {
     400: "The request did not match the schema; the message names the field",
     401: "The key is missing, invalid, revoked, expired, or not allowed from here",
     403: "The key or its owner lacks the permission this needs",
@@ -123,6 +124,12 @@ function operation(route: DocumentedRoute): JsonSchema {
     return op;
 }
 
+/** An installed app's route's operationId: the method and the path's words, camel-cased. */
+export function appOperationId(route: { readonly method: string; readonly path: string }): string {
+    const method = route.method.toLowerCase();
+    return `${method}${route.path.split(/[^A-Za-z0-9]+/).filter(Boolean).map((word) => word[0]!.toUpperCase() + word.slice(1)).join("")}`;
+}
+
 /** The whole document. `baseUrl` is the instance's own address, without a trailing slash. */
 export function buildOpenApi(
     baseUrl: string,
@@ -143,7 +150,7 @@ export function buildOpenApi(
                 tags: [app],
                 summary: route.summary,
                 description: `Needs the \`${route.scope}\` scope.`,
-                operationId: `${method}${route.path.split(/[^A-Za-z0-9]+/).filter(Boolean).map((word) => word[0]!.toUpperCase() + word.slice(1)).join("")}`,
+                operationId: appOperationId(route),
                 parameters: pathParams(route.path).map((name) => ({ name, in: "path", required: true, schema: { type: "string" } })),
                 responses: { 200: { description: "OK" }, ...Object.fromEntries(Object.entries(COMMON_ERRORS).map(([code, description]) => [code, { description }])) }
             };
