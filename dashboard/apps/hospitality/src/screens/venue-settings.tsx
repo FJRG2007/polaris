@@ -34,7 +34,6 @@ import { tendersProblem, typedPercents, type Tender } from "../model/tenders";
 import { PRESET_COUNTRIES, TAX_CLASSES, presetFor, type TaxClass, type TaxRates } from "../model/tax-presets";
 import { FOOTER_LINES, FOOTER_MAX, footerFits, normalFooter } from "../model/schemas";
 import { SETTINGS_PAGES, type SettingsPage } from "../model/settings-sections";
-import { SettingsLayout } from "./settings-nav";
 
 const ROUNDING = [0, 5, 10, 50, 100] as const;
 
@@ -328,11 +327,10 @@ function VenueSettings(props: { venue: VenueView; onSaved: () => void; onClose?:
             {fields}
         </FormDialog>
     ) : (
-        <SettingsLayout pages={SETTINGS_PAGES.filter((page) => page !== "payments" || payments)} current={props.page ?? SETTINGS_PAGES[0]}>
-            <SettingsForm ready={ready} body={body} submit={submit} saves={SAVED_PAGES.has(props.page ?? SETTINGS_PAGES[0])}>
-                {parts[props.page ?? SETTINGS_PAGES[0]]}
-            </SettingsForm>
-        </SettingsLayout>
+        // The list of pages is Polaris' rail while Settings is open (the manifest's `subapps`), not a second one here.
+        <SettingsForm ready={ready} body={body} submit={submit} saves={SAVED_PAGES.has(props.page ?? SETTINGS_PAGES[0])}>
+            {parts[props.page ?? SETTINGS_PAGES[0]]}
+        </SettingsForm>
     );
 }
 

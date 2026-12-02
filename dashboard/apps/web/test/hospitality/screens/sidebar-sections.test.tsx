@@ -59,7 +59,8 @@ vi.mock("@polaris-app/hospitality/src/screens/customers-screen", () => ({ Custom
 vi.mock("@polaris-app/hospitality/src/screens/new-venue", () => ({ NewVenueDialog: () => <div data-testid="new-venue" /> }));
 vi.mock("@polaris-app/hospitality/src/screens/settings-screen", () => ({ SettingsScreen: stub("settings") }));
 
-const { APP_SECTIONS, sectionGroups } = await import("@/lib/apps");
+const { APP_SECTIONS, resolveSubapp, sectionGroups, sectionOffered } = await import("@/lib/apps");
+const { SETTINGS_PAGES, settingsHref } = await import("@polaris-app/hospitality/src/model/settings-sections");
 const { HOSPITALITY_SCREENS, hospitalityHref } = await import("@polaris-app/hospitality/src/screens/sections");
 const { default: HospitalityPage } = await import("@polaris-app/hospitality/src/routes/hospitality/[[...path]]/page");
 const navOf = (locale: string) =>
@@ -203,5 +204,52 @@ describe("the venue picked in the rail (BUG-0194)", () => {
         cleanup();
         render(await page(["pass"], { venue: "<script>" }));
         expect(screen.getByTestId("screen").textContent).toBe("pass");
+    });
+});
+
+/**
+ * BUG-0246: with Settings open, its pages are the rail - the way Runners' are
+ * inside Apps - declared in Hospitality's manifest (`subapps`), not a second
+ * list inside the page.
+ */
+describe("Hospitality's settings pages in Polaris' rail (BUG-0246)", () => {
+    const hospitalityEn = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../../hospitality/messages/en-US/hospitality.json"), "utf8")) as { settingsPages: Record<string, string> };
+    const hospitalityEs = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../../hospitality/messages/es-ES/hospitality.json"), "utf8")) as { settingsPages: Record<string, string> };
+
+    it("takes the rail over on every settings page, with every page at its own address, in order", () => {
+        for (const page of SETTINGS_PAGES) {
+            const subapp = resolveSubapp(settingsHref(page));
+            expect(subapp?.id, page).toBe("hospitality-settings");
+            expect(subapp?.sections.map((section) => section.href)).toEqual(SETTINGS_PAGES.map(settingsHref));
+        }
+        // "Back" returns to Hospitality.
+        expect(resolveSubapp("/hospitality/settings")?.parent.href).toBe("/hospitality");
+        expect(resolveSubapp("/hospitality/settings")?.parentAppId).toBe("hospitality");
+        // Anywhere else in Hospitality the rail is its own screens.
+        expect(resolveSubapp("/hospitality")).toBeNull();
+        expect(resolveSubapp("/hospitality/kitchen")).toBeNull();
+        expect(resolveSubapp("/hospitality/settingsx")).toBeNull();
+    });
+
+    it("names each page as the page itself does, in en-US and es-ES", () => {
+        const subapp = resolveSubapp("/hospitality/settings")!;
+        expect(subapp.sections.map((section) => section.label)).toEqual(SETTINGS_PAGES.map((page) => hospitalityEn.settingsPages[page]));
+        expect(subapp.sections.map((section) => esNav.labels[section.label])).toEqual(SETTINGS_PAGES.map((page) => hospitalityEs.settingsPages[page]));
+        expect(enNav.labels[subapp.label]).toBe("Settings");
+        for (const section of subapp.sections) expect(section.icon, section.label).toBeTruthy();
+    });
+
+    it("offers the pages to a manager only, as the settings screen itself is", () => {
+        const sections = resolveSubapp("/hospitality/settings")!.sections;
+        const gate = { isAdmin: false, installed: [], desktop: true, phone: false };
+        expect(sections.filter((section) => sectionOffered(section, { ...gate, held: ["hospitality.use", "hospitality.manage"] }))).toHaveLength(SETTINGS_PAGES.length);
+        expect(sections.filter((section) => sectionOffered(section, { ...gate, held: ["hospitality.use"] }))).toHaveLength(0);
+        expect(sections.filter((section) => sectionOffered(section, { ...gate, held: [] }))).toHaveLength(0);
+    });
+
+    it("sketches the open settings page from the server before the screen loads", async () => {
+        session.manager = true;
+        const { container } = render(await page(["settings", "printers"]));
+        expect(container.querySelector("[data-hospitality-screen-skeleton] [data-settings-skeleton]")?.getAttribute("data-settings-skeleton")).toBe("printers");
     });
 });

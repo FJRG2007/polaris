@@ -255,6 +255,7 @@ before the bundle loads. "Manifest" means a catalog field, parsed by
 | Settings page | `settingsAt` | manifest |
 | Catalog entry, icon, home | `name`/`summary`/`description` (every locale), `icon` (a name from `APP_ICONS`), `opensAt`, `capabilities`, `consent` | manifest; an app under `dashboard/apps/` is copied into the image by `node scripts/app-catalog.mjs --bundled` (`bundled-apps.generated.json`, BUG-0228) |
 | Switcher entry for an app the image carries | `nav` plus `id`, `label`, `description`, `after` (the entry it follows), `notificationGroups`, `favorites`; `sections` may use its own route root, with `icon`, `group`, `requiresApp` | manifest, image copy |
+| A part of an app that takes the rail over while open (its settings pages), with a way back to the app | `subapps`: `id`, `label`, `icon`, `base` (the path it owns), `sections` (the same shape as `sections`, `permission` per page) | manifest, image copy only |
 | Store page | `store` (`released`, `rank`, `featured`, `screenshots`, `replaces`); `uninstallWarning` | manifest; a published app's `released` only |
 | Overview cards | bundle `overviewWidgets` (`permission`: own id), declared in `provides.overviewCards` | bundle, gated; a delivered app's undeclared kinds are dropped (`core/src/app-provides.ts`) |
 | Notification kinds | `notificationKinds` | manifest |

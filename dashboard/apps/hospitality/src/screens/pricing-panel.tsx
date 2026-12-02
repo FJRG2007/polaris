@@ -13,6 +13,7 @@
  */
 
 import Link from "next/link";
+import { ListSkeleton } from "./skeleton-shapes";
 import { TOUCH, TOUCH_ROW, TOUCH_TALL } from "./touch";
 import { useHandSized } from "./view-prefs";
 import { Field, useMoney } from "./menu-screen";
@@ -27,7 +28,7 @@ import { CHANNELS, type Channel, type Schedule } from "../model/availability";
 import { DeliveryTermsForm } from "./delivery-settings";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { PROMOTION_KINDS, promotionSchema, STACKING, type PromotionInput } from "../model/promotions";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Input, SegmentedControl, Select, Skeleton, Switch, cn, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Input, SegmentedControl, Select, Switch, cn, useToast } from "@polaris/ui";
 import {
     deleteAreaAction,
     deletePromotionAction,
@@ -201,9 +202,7 @@ export function PricingDialog(props: { venueId: string; currency: string; produc
                     {failed ? (
                         <EmptyState title={t("pricing.loadFailed")} action={<Button className={TOUCH} variant="outline" onClick={load}>{t("actions.retry")}</Button>} />
                     ) : !view ? (
-                        <div className="flex flex-col gap-2" aria-busy>
-                            {[0, 1, 2].map((i) => <Skeleton key={i} className="h-14 w-full" />)}
-                        </div>
+                        <ListSkeleton count={3} />
                     ) : editingArea ? (
                         <AreaEditor
                             key={editingArea === "new" ? "new" : editingArea.id}

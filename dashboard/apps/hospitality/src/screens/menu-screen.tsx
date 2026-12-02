@@ -11,6 +11,7 @@
  */
 
 import { DIRECT_ROUTE, type StationChoice } from "../model/stations";
+import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowUpDown, BadgePercent, Ban, Check, Copy, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
 import {
@@ -30,7 +31,6 @@ import {
     Input,
     PageHeader,
     Select,
-    Skeleton,
     Textarea,
     cn,
     settingType,
@@ -302,9 +302,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                     action={<Button variant="outline" onClick={load}>{t("actions.retry")}</Button>}
                 />
             ) : menu === null ? (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-busy>
-                    {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <Skeleton key={i} className="h-24 w-full" />)}
-                </div>
+                <ProductCardsSkeleton />
             ) : menu.venues.length === 0 ? (
                 manager ? <SetupStart onReady={load} /> : <EmptyState title={t("setup.title")} description={t("setup.askManager")} />
             ) : (

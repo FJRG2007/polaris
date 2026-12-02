@@ -10,8 +10,9 @@
  */
 
 import { ChefHat, Trash2 } from "lucide-react";
+import { ListSkeleton, TableSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState, Input, Select, cn, settingType, useToast } from "@polaris/ui";
 import { TOUCH } from "./touch";
 import { LoadFailed } from "./states";
 import { Field } from "./menu-screen";
@@ -53,7 +54,7 @@ export function RecipesSection({ venueId }: { venueId: string | null }) {
             </header>
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("stock.recipes.search")} aria-label={t("stock.recipes.search")} />
             {view === undefined ? (
-                <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+                <ListSkeleton count={3} framed />
             ) : view.rows.length === 0 ? (
                 <EmptyState title={t("stock.recipes.none")} />
             ) : (
@@ -166,7 +167,7 @@ export function RecipeDialog(props: { productId: string; venueId: string | null;
                     <DialogTitle className="truncate">{recipe ? t("stock.recipes.titleOf", { name: recipe.product.name }) : t("stock.recipes.title")}</DialogTitle>
                 </DialogHeader>
                 <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-1 pb-1">
-                    {failed ? <p role="alert" className="text-sm text-destructive">{failed}</p> : !recipe ? <Skeleton className="h-32 w-full" /> : (
+                    {failed ? <p role="alert" className="text-sm text-destructive">{failed}</p> : !recipe ? <TableSkeleton rows={3} columns={3} /> : (
                         <>
                             <div className="grid grid-cols-3 gap-2 text-sm">
                                 <Figure label={t("stock.recipes.price")} value={money(price)} />

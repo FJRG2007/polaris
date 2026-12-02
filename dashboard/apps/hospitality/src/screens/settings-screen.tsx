@@ -1,14 +1,13 @@
 "use client";
 
 /**
- * The rail's Settings: the chosen venue's settings as pages with their list
- * beside them (its name and ticket footer, this device, taxes, service,
+ * The rail's Settings: the chosen venue's settings as pages, listed in
+ * Polaris' rail while one is open (its name and ticket footer, this device, taxes, service,
  * payments, invoicing, staff, printers and links), the same ones the menu's
  * "..." opens as a dialog. A manager's only: the page
  * answers a waiter with a 404, as saving them does (`hospitality.manage`).
  */
 
-import { Skeleton } from "@polaris/ui";
 import type { MenuView } from "../lib/catalog";
 import { LoadFailed, SetupStart } from "./states";
 import { useHospitalityLive } from "./live-client";
@@ -19,6 +18,7 @@ import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { chosenVenue } from "./venue-choice";
 import { usePathname } from "next/navigation";
 import { settingsPageAt } from "../model/settings-sections";
+import { SettingsSkeleton } from "./settings-skeleton";
 
 export function SettingsScreen() {
     const t = useHospitalityT();
@@ -44,13 +44,7 @@ export function SettingsScreen() {
     const venue = menu?.venues.find((v) => v.id === menu.venueId) ?? null;
 
     if (failed && !menu) return <LoadFailed message={failed} onRetry={load} />;
-    if (menu === null) {
-        return (
-            <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-4 py-6 sm:px-6" aria-busy>
-                {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16 w-full" />)}
-            </div>
-        );
-    }
+    if (menu === null) return <SettingsSkeleton page={page} />;
     if (menu.venues.length === 0 || !venue) return <SetupStart onReady={load} />;
     return (
         <>

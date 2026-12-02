@@ -9,6 +9,7 @@
  */
 
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
+import { ListSkeleton } from "./skeleton-shapes";
 import { LoadFailed } from "./states";
 import * as rules from "../model/reservations";
 import { useHospitalityFormat } from "./format";
@@ -19,7 +20,7 @@ import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { chosenVenue } from "./venue-choice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, Hourglass, Phone, Plus, UserX, Users, X } from "lucide-react";
-import { Badge, Button, DateInput, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Badge, Button, DateInput, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, cn, settingType, useToast } from "@polaris/ui";
 
 type View = rules.ReservationView;
 
@@ -175,7 +176,7 @@ export function ReservationsScreen() {
                 {data ? <span className={cn(HINT, "shrink-0 tabular-nums")}>{list.length}</span> : null}
             </div>
             {data === null ? (
-                <Skeleton className="h-20" />
+                <ListSkeleton count={3} framed />
             ) : list.length === 0 ? (
                 <p className={cn(settingType.body, "rounded-lg border border-dashed border-border px-4 py-6 text-center text-muted-foreground")}>{empty}</p>
             ) : (

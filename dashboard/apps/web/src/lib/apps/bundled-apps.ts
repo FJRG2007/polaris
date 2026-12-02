@@ -16,7 +16,7 @@
 
 import generated from "./bundled-apps.generated.json";
 import type { NotificationGroup, Permission } from "@polaris/core";
-import type { AppEntry, AppSection } from "@/lib/apps";
+import type { AppEntry, AppSection, AppSubapp } from "@/lib/apps";
 import type { AppCapability, AppCategory, AppManifest } from "./catalog";
 import {
     Activity,
@@ -38,6 +38,7 @@ import {
     Contact,
     CreditCard,
     Earth,
+    FileText,
     Gamepad2,
     HandPlatter,
     Handshake,
@@ -51,11 +52,16 @@ import {
     Link2,
     Megaphone,
     Monitor,
+    MonitorSmartphone,
     Package,
+    Percent,
+    Printer,
+    QrCode,
     ScanFace,
     Server,
     ShieldCheck,
     SlidersHorizontal,
+    Store,
     TabletSmartphone,
     Target,
     Timer,
@@ -117,21 +123,37 @@ export interface BundledApp {
         readonly favorites?: boolean;
     };
     /** Its screens, for its rail and for search. */
-    readonly sections?: readonly {
+    readonly sections?: readonly BundledSection[];
+    /**
+     * A part of it with screens of its own - its settings - that takes the rail
+     * over while one of them is open, with a way back to the app, the way
+     * Runners does inside Apps (`AppSubapp`).
+     */
+    readonly subapps?: readonly {
+        readonly id: string;
         readonly label: Localized;
-        readonly path: string;
         readonly icon?: string;
-        readonly group?: string;
-        readonly permission?: string;
-        readonly requiresApp?: string;
-        readonly keywords: readonly Localized[];
-        readonly hidden?: boolean;
+        /** The path it owns; every screen under it shows this rail. */
+        readonly base: string;
+        readonly sections: readonly BundledSection[];
     }[];
     readonly store?: AppStoreMeta;
     /** What uninstalling it says beyond the usual sentence, with `{name}` for its name. */
     readonly uninstallWarning?: Localized;
     /** Said as well when its data is deleted with it. */
     readonly uninstallWarningWhenDeleting?: boolean;
+}
+
+/** One screen of an app, as its manifest declares it. */
+interface BundledSection {
+    readonly label: Localized;
+    readonly path: string;
+    readonly icon?: string;
+    readonly group?: string;
+    readonly permission?: string;
+    readonly requiresApp?: string;
+    readonly keywords: readonly Localized[];
+    readonly hidden?: boolean;
 }
 
 /** Every app this image carries, sorted by id. */
@@ -162,6 +184,7 @@ export const APP_ICONS: Readonly<Record<string, LucideIcon>> = {
     Contact,
     CreditCard,
     Earth,
+    FileText,
     Gamepad2,
     HandPlatter,
     Handshake,
@@ -175,11 +198,16 @@ export const APP_ICONS: Readonly<Record<string, LucideIcon>> = {
     Link2,
     Megaphone,
     Monitor,
+    MonitorSmartphone,
     Package,
+    Percent,
+    Printer,
+    QrCode,
     ScanFace,
     Server,
     ShieldCheck,
     SlidersHorizontal,
+    Store,
     TabletSmartphone,
     Target,
     Timer,
@@ -302,6 +330,23 @@ export function bundledNavEntries(categories: ReadonlySet<string>): { entry: App
 /** Every bundled app's screens, by the switcher id they hang under. */
 export function bundledSections(): Record<string, AppSection[]> {
     return Object.fromEntries(BUNDLED_APPS.flatMap((app) => (app.sections ? [[app.nav?.id ?? app.id, navSections(app.sections)]] : [])));
+}
+
+/** Every bundled app's parts with a rail of their own, "back" returning to the app. */
+export function bundledSubapps(): AppSubapp[] {
+    return BUNDLED_APPS.flatMap((app) =>
+        (app.subapps ?? []).map(
+            (subapp): AppSubapp => ({
+                id: subapp.id,
+                label: subapp.label["en-US"],
+                icon: appIcon(subapp.icon),
+                base: subapp.base,
+                parent: { label: app.nav?.label?.["en-US"] ?? app.name["en-US"], href: app.opensAt ?? `/x/${app.id}` },
+                parentAppId: app.nav?.id ?? app.id,
+                sections: navSections(subapp.sections)
+            })
+        )
+    );
 }
 
 /** The bundled app with this id. */

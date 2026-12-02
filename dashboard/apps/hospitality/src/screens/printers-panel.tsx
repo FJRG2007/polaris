@@ -9,11 +9,12 @@
  */
 
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
+import { ListSkeleton } from "./skeleton-shapes";
 import { Pencil, Plus, Printer, Trash2 } from "lucide-react";
 import { unwrap, useHospitalityT } from "./i18n";
 import type { PrinterView, VenuePrinting } from "../lib/printing";
 import { useCallback, useEffect, useState } from "react";
-import { Button, Select, Skeleton, useToast } from "@polaris/ui";
+import { Button, Select, useToast } from "@polaris/ui";
 import { draftOf, emptyDraft, PrinterForm, type PrinterSave } from "./printer-form";
 import { browserEnvironment, type Environment } from "../device-print/send";
 import { forgetPairing, holderId, savePairing } from "../device-print/pairings";
@@ -152,7 +153,7 @@ export function PrintersPanel({ venueId }: { venueId: string }) {
         <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
             <legend className="mb-1 text-sm font-semibold">{t("print.printers.title")}</legend>
             <p className={HINT}>{t("print.printers.hint")}</p>
-            {state === null ? <Skeleton className="h-10" /> : null}
+            {state === null ? <ListSkeleton count={2} /> : null}
             {state?.printers.length === 0 && editing !== "new" ? <p className="text-sm text-muted-foreground">{t("print.printers.empty")}</p> : null}
             {state?.printers.map((p) => (
                 <div key={p.id} className="flex min-w-0 flex-col gap-2">
