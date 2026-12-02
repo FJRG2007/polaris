@@ -18,13 +18,14 @@ import { deviceFromToken } from "./devices";
 import { DEVICE_COOKIE } from "../model/device-link";
 import { roleAllows, type DeviceCapability } from "../model/device-roles";
 import type { HospitalityKey } from "../../messages";
+import { own, type HospitalityPermission } from "./own-permission";
 
 export type Outcome<T> =
     | ({ readonly ok: true } & T)
     | { readonly ok: false; readonly error: string; readonly retry?: true };
 
 /** What each kind of work needs. Admin holds all of them. */
-export type HospitalityPermission = "hospitality.use" | "hospitality.manage";
+export type { HospitalityPermission };
 
 export class HospitalityRefusal extends Error {
     constructor(readonly key: HospitalityKey, readonly values?: Record<string, string | number>) {
@@ -75,7 +76,7 @@ export async function actorFor(permission: HospitalityPermission, capability?: D
                 : { id: device.id, name: device.name, device: true, venueId: device.venueId, role: device.role };
         }
     }
-    const user = await host.session.requirePermission(permission);
+    const user = await host.session.requirePermission(own(permission));
     return { id: user.id, name: user.name ?? "" };
 }
 

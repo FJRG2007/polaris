@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({ useHospitalityT: () => (key: string) => key }));
 vi.mock("@polaris-app/hospitality/src/screens/connection", () => ({ DegradedBanner: () => null }));
+vi.mock("@polaris-app/hospitality/src/screens/print-agent", () => ({ PrintAgent: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/offline", () => ({ queuedCount: async () => 0 }));
 vi.mock("@polaris-app/hospitality/src/screens/service-screen", () => ({ ServiceScreen: () => <p>service-screen</p> }));
 vi.mock("@polaris-app/hospitality/src/screens/kitchen-screen", () => ({ KitchenScreen: () => <p>kitchen-screen</p> }));
@@ -18,6 +19,7 @@ vi.mock("@polaris-app/hospitality/src/screens/calling-screen", () => ({ CallingS
 vi.mock("@polaris-app/hospitality/src/screens/expo-screen", () => ({ ExpoScreen: () => <p>expo-screen</p> }));
 vi.mock("@polaris-app/hospitality/src/screens/customer-display", () => ({ CustomerDisplay: () => <p>display-screen</p> }));
 vi.mock("@polaris-app/hospitality/src/screens/reservations-screen", () => ({ ReservationsScreen: () => <p>reservations-screen</p> }));
+vi.mock("@polaris-app/hospitality/src/screens/clock-screen", () => ({ ClockTerminal: () => <p>clock-screen</p> }));
 vi.mock("@polaris-app/hospitality/src/screens/staff-gate", () => ({ StaffGate: ({ children }: { children: unknown }) => children }));
 
 const { DeviceWork } = await import("@polaris-app/hospitality/src/screens/device-screens");
@@ -42,13 +44,15 @@ describe("hospitality device work by role", () => {
         expect(await screen.findByText("service-screen")).toBeTruthy();
         expect(screen.queryByText("kitchen-screen")).toBeNull();
         expect(screen.queryByRole("button", { name: "tabs.kitchen" })).toBeNull();
+        // Its other screen is the time clock.
+        expect(screen.getByRole("button", { name: "tabs.clock" })).toBeTruthy();
     });
 
     it("opens a kitchen screen on the tickets, with the pickup board beside them", async () => {
         render(<DeviceWork name="Grill" role="kds" />);
         expect(await screen.findByText("kitchen-screen")).toBeTruthy();
         const tabs = within(screen.getByRole("navigation", { name: "tabs.label" }));
-        expect(tabs.getAllByRole("button").map((b) => b.textContent)).toEqual(["tabs.kitchen", "tabs.pass", "tabs.calling"]);
+        expect(tabs.getAllByRole("button").map((b) => b.textContent)).toEqual(["tabs.kitchen", "tabs.pass", "tabs.calling", "tabs.clock"]);
         // How this screen looks is set from the strip itself, outside the tabs that scroll.
         expect(screen.getByRole("button", { name: "view.title" }).textContent).toBe("view.button");
     });

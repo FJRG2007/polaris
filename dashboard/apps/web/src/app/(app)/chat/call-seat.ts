@@ -78,7 +78,10 @@ export async function holdSeat(
 }
 
 /** Give the seat back. `keepalive`, so it is still sent from a tab that is
- *  closing. */
-export function leaveSeat(meetingId: string): void {
-    void fetch(seatUrl(meetingId), { method: "DELETE", keepalive: true }).catch(() => undefined);
+ *  closing. Resolves whether the server took it, never rejects. */
+export function leaveSeat(meetingId: string): Promise<boolean> {
+    return fetch(seatUrl(meetingId), { method: "DELETE", keepalive: true }).then(
+        (response) => response.ok,
+        () => false
+    );
 }

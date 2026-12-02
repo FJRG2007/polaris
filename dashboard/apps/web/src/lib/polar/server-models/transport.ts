@@ -112,8 +112,17 @@ function pathOf(input: RequestInfo | URL): string {
  * a chat turn reads its tokens as they arrive.
  */
 export function engineFetch(installedAppId: string): typeof fetch {
+    return endpointFetch(() => engineEndpoint(installedAppId));
+}
+
+/**
+ * The same `fetch` for any port Polaris publishes the same way - a llama.cpp
+ * runner beside the model server (`local-models/llama.ts`) - read from
+ * `resolve` on every request.
+ */
+export function endpointFetch(resolve: () => Promise<EngineEndpoint>): typeof fetch {
     const send = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-        const endpoint = await engineEndpoint(installedAppId);
+        const endpoint = await resolve();
         const path = pathOf(input);
         if (endpoint.kind === "local") {
             try {

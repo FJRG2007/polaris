@@ -1192,7 +1192,10 @@ function ServerStatusCell({ server }: { server: list.ServerView }) {
         <div className="flex flex-col items-start gap-0.5">
             <Badge {...(badge.variant ? { variant: badge.variant } : {})}>{t(badge.label)}</Badge>
             {line && (
-                <span className="text-xs text-muted-foreground" title={format.dateTime(line.at)}>
+                <span
+                    className="whitespace-nowrap text-xs text-muted-foreground"
+                    title={format.dateTime(line.at)}
+                >
                     {t(line.prefix)} {relativeTime(line.at, format)}
                 </span>
             )}

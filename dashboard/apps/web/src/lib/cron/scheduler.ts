@@ -19,6 +19,7 @@
  * owns it; this file owns only when.
  */
 
+import { runInPass, type JobContext } from "./job-context";
 import { runJobBody, scheduledJobs, SCHEDULED_JOBS, type ScheduledJob } from "./jobs";
 
 /** How often the table is looked at. The floor on any job's cadence but the few
@@ -37,29 +38,108 @@ const APP_QUICK_MS = 15_000;
  *  the rest of startup for it helps nobody. */
 const FIRST_PASS_MS = 45_000;
 
+/** How long a pass may run when its job names no time of its own and holds no
+ *  lease to take one from. */
+const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** The longest any pass may run. The slowest real job - a backup sweep - bounds
+ *  itself at twenty minutes, so this only ever fires for work that is not coming
+ *  back. */
+const MAX_TIMEOUT_MS = 30 * 60 * 1000;
+
+/** How long an aborted pass that never ended keeps its job from starting again.
+ *  An abort is a request: work that does not honor it is still running, and a
+ *  second copy beside it is the pile-up this file exists to prevent. Past this
+ *  the job is started anyway, so one wedged promise cannot retire it for good. */
+const ABANDONED_HOLD_MS = 30 * 60 * 1000;
+
+/** The most that a start is spread after its tick. */
+const MAX_JITTER_MS = 20_000;
+
+/** How many heavy passes - the ones that reach into containers and other
+ *  machines - may be in flight at once, across every job. */
+const HEAVY_CONCURRENCY = Math.max(1, Number(process.env.POLARIS_CRON_HEAVY_CONCURRENCY) || 3);
+
 let started = false;
 
-/** When each job last finished, so a long one does not immediately go again. */
+/** When each job last finished, less the spread its start waited, so a long one
+ *  does not immediately go again and a spread one keeps its cadence. */
 const lastRunAt = new Map<string, number>();
 
-/**
- * Jobs in flight in this process, and when each one started. The lease covers the
- * other processes; this covers a pass that takes longer than its own cadence.
- *
- * The time is what makes it recoverable. A pass reaches containers and remote
- * hosts, and those do not always fail - a wedged connection leaves a promise
- * pending for the life of the process. Held as a plain "is it running" flag, one
- * of those retired that job permanently: every later tick saw it in flight and
- * skipped it, so schedules stopped firing until somebody restarted Polaris, with
- * nothing anywhere saying so. Each caller bounds its own work; this is the
- * backstop for the one that does not.
- */
-const startedAt = new Map<string, number>();
+/** A pass in flight in this process. */
+interface Flight {
+    readonly startedAt: number;
+    readonly controller: AbortController;
+    step: string;
+}
 
-/** How long a pass may be in flight before another one is allowed to start. Far
- *  above the slowest real job - a backup sweep bounds itself at twenty minutes -
- *  so this only ever fires for work that is not coming back. */
-const STUCK_AFTER_MS = 30 * 60 * 1000;
+/**
+ * Jobs waiting for their start (the spread, or a heavy slot), and passes running
+ * now. The lease covers the other processes; these cover this one. A job in
+ * either is not started again - never two copies of the same pass, the policy
+ * Kubernetes calls `concurrencyPolicy: Forbid`.
+ */
+const queued = new Set<string>();
+const live = new Map<string, Flight>();
+
+/**
+ * Passes aborted for overrunning that have not ended yet, and when each was.
+ *
+ * A pass reaches containers and remote hosts, and a wedged connection can leave a
+ * promise pending for the life of the process. The abort reaches every exec and
+ * daemon call the pass makes, so the real ones end; this is the backstop for one
+ * that does not. Before it, a pass stuck for thirty minutes simply had another
+ * copy started beside it, which got stuck the same way, every thirty minutes.
+ */
+const abandoned = new Map<string, number>();
+
+/** At most `max` holders at once; the rest wait their turn in order. */
+export function slots(max: number): { acquire(): Promise<() => void>; busy(): number; } {
+    let busy = 0;
+    const waiting: (() => void)[] = [];
+    const handOn = (): void => {
+        const next = waiting.shift();
+        if (next) next();
+        else busy -= 1;
+    };
+    const grant = (resolve: (release: () => void) => void): void => {
+        let done = false;
+        resolve(() => {
+            if (done) return;
+            done = true;
+            handOn();
+        });
+    };
+    return {
+        acquire: () =>
+            new Promise<() => void>((resolve) => {
+                if (busy < max) {
+                    busy += 1;
+                    grant(resolve);
+                } else waiting.push(() => grant(resolve));
+            }),
+        busy: () => busy
+    };
+}
+
+const heavySlots = slots(HEAVY_CONCURRENCY);
+
+/**
+ * How far after its tick a job's start may be spread.
+ *
+ * Every job due on a tick used to start on the same instant - seven passes over
+ * the same game servers at once - so their execs reached the host together. Each
+ * start now waits a random part of this (systemd's `RandomizedDelaySec`), small
+ * beside the cadence, so a job still runs when it asked to.
+ */
+export function jitterSpreadMs(everyMs: number, tickMs: number): number {
+    return Math.max(0, Math.floor(Math.min(MAX_JITTER_MS, tickMs / 2, everyMs / 4)));
+}
+
+/** How long one pass of `job` may run before it is aborted. */
+export function passTimeoutMs(job: Pick<ScheduledJob, "timeoutMs" | "leaseMs">): number {
+    return Math.min(job.timeoutMs ?? job.leaseMs ?? DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS);
+}
 
 /**
  * Whether a job last finished at `last` is due on a tick at `now`.
@@ -91,33 +171,99 @@ export function due(
 export async function runScheduledJob(key: string): Promise<unknown> {
     const job = scheduledJobs().find((entry) => entry.key === key);
     if (!job) throw new Error(`No scheduled job called ${key}`);
-    return run(job);
+    return run(job, 0);
 }
 
-async function run(job: ScheduledJob): Promise<unknown> {
-    const since = startedAt.get(job.key);
-    const now = Date.now();
-    if (since !== undefined && now - since < STUCK_AFTER_MS) return null;
-    if (since !== undefined) {
-        console.error(
-            `polaris: the ${job.key} pass has been running for ${Math.round((now - since) / 60_000)}m; starting another`
-        );
-    }
-    startedAt.set(job.key, now);
+function took(ms: number): string {
+    const total = Math.round(ms / 1000);
+    return total >= 60 ? `${Math.floor(total / 60)}m ${total % 60}s` : `${total}s`;
+}
+
+/** Whether `job` may be started now: not waiting, not running, and not held by
+ *  an aborted pass of it that is still winding down. */
+function free(job: ScheduledJob, now: number): boolean {
+    if (queued.has(job.key) || live.has(job.key)) return false;
+    const since = abandoned.get(job.key);
+    if (since === undefined) return true;
+    if (now - since < ABANDONED_HOLD_MS) return false;
+    console.error(
+        `polaris: the ${job.key} pass aborted ${took(now - since)} ago never ended; starting the job again beside it`
+    );
+    abandoned.delete(job.key);
+    return true;
+}
+
+async function run(job: ScheduledJob, delayMs: number): Promise<unknown> {
+    if (!free(job, Date.now())) return null;
+    queued.add(job.key);
+    let release: (() => void) | null = null;
     try {
-        return await runJobBody(job);
+        if (delayMs > 0) {
+            await new Promise<void>((resolve) => setTimeout(resolve, delayMs).unref?.());
+        }
+        // The heavy slot is waited for before the clock starts: a pass is timed
+        // on what it does, not on how long the others kept it waiting.
+        if (job.heavy) release = await heavySlots.acquire();
     } finally {
+        queued.delete(job.key);
+    }
+    return fly(job, delayMs, release);
+}
+
+async function fly(job: ScheduledJob, delayMs: number, release: (() => void) | null): Promise<unknown> {
+    const flight: Flight = { startedAt: Date.now(), controller: new AbortController(), step: "starting" };
+    live.set(job.key, flight);
+    const { signal } = flight.controller;
+    const context: JobContext = {
+        signal,
+        step: (label) => {
+            flight.step = label;
+        }
+    };
+    const limitMs = passTimeoutMs(job);
+    const body = runInPass(context, () => runJobBody(job));
+    const aborted = new Promise<never>((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+    // The race below is what hands the abort back; it must not also count as an
+    // unhandled rejection when the body wins.
+    aborted.catch(() => undefined);
+    const timer = setTimeout(() => {
+        const reason = new Error(`the ${job.key} pass ran past ${took(limitMs)}`);
+        reason.name = "TimeoutError";
+        // Recorded before the abort, whose listeners run synchronously.
+        abandoned.set(job.key, Date.now());
+        console.error(
+            `polaris: the ${job.key} pass was aborted after ${took(Date.now() - flight.startedAt)}, while ${flight.step}`
+        );
+        flight.controller.abort(reason);
+    }, limitMs);
+    timer.unref?.();
+    try {
+        return await Promise.race([body, aborted]);
+    } finally {
+        clearTimeout(timer);
+        release?.();
         // Stamped on the way out rather than on the way in: a job that takes
         // longer than its own cadence would otherwise be due again the instant it
-        // returned, and would run back to back forever.
-        lastRunAt.set(job.key, Date.now());
-        // Only if this run is still the one being tracked. A pass the watchdog
-        // gave up on may return hours later, and it must not clear the flag for
-        // the run that replaced it.
-        if (startedAt.get(job.key) === now) startedAt.delete(job.key);
+        // returned, and would run back to back forever. Less the spread its start
+        // waited, which is not time the job spent.
+        lastRunAt.set(job.key, Date.now() - delayMs);
+        live.delete(job.key);
+        if (signal.aborted) {
+            // Said when the abandoned pass does end, so the log shows whether the
+            // abort reached it, and the job is free to go again.
+            void body
+                .catch(() => undefined)
+                .finally(() => {
+                    console.error(
+                        `polaris: the aborted ${job.key} pass ended ${took(Date.now() - flight.startedAt)} after it started`
+                    );
+                    abandoned.delete(job.key);
+                });
+        }
     }
 }
-
 /**
  * Start the schedule. Idempotent, and skipped entirely when
  * `POLARIS_CRON=off` - the escape hatch for an instance where the first pass is
@@ -145,9 +291,12 @@ export function startScheduledWork(): void {
         const now = Date.now();
         for (const job of jobs()) {
             if (!due(job.everyMs, lastRunAt.get(job.key), now, tickMs)) continue;
-            void run(job).catch((error: unknown) =>
-                console.error(`polaris: the ${job.key} pass failed:`, error)
-            );
+            const delay = Math.floor(Math.random() * jitterSpreadMs(job.everyMs, tickMs));
+            void run(job, delay).catch((error: unknown) => {
+                // An overrun has already said so, with the step it was on.
+                if (error instanceof Error && error.name === "TimeoutError") return;
+                console.error(`polaris: the ${job.key} pass failed:`, error);
+            });
         }
     };
 

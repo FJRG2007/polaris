@@ -4,13 +4,13 @@
 import "@/lib/app-host/server";
 import { renderAppPage, type AppPageProps } from "@/lib/app-bundles/serve-page";
 import type { Metadata } from "next";
-import { linkPreviewMetadata } from "@/lib/link-preview/metadata";
+import { appLinkPreviewMetadata } from "@/lib/link-preview/metadata";
 
 export const dynamic = "force-dynamic";
 
 /** A public calendar page previews as its kind only. */
 export async function generateMetadata(): Promise<Metadata> {
-    return linkPreviewMetadata("calendar", "");
+    return appLinkPreviewMetadata("calendar");
 }
 
 export default function Page(props: AppPageProps) {

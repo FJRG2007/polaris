@@ -4,16 +4,17 @@
  * The venue's own ways to pay and its tipping, inside the venue settings.
  * A saved tender is never removed, only stopped (archived) and offered again
  * later, so an old receipt or Z still finds its name; one added and stopped
- * before saving simply goes.
+ * before saving simply goes. Also how the shift's tips are shared at close.
  */
 
-import { TOUCH } from "./touch";
+import { TOUCH, TOUCH_TALL } from "./touch";
 import { useState } from "react";
 import { Field } from "./menu-screen";
 import { useHospitalityT } from "./i18n";
 import { Archive, Plus, RotateCcw } from "lucide-react";
-import { Button, Input, Switch, cn } from "@polaris/ui";
+import { Button, Input, Select, Switch, cn } from "@polaris/ui";
 import { MAX_TENDERS, TENDER_PRESETS, nameTaken, type Tender } from "../model/tenders";
+import { TIP_POOL_MODES, TIP_ROLES, pointsText, typedPoints, type TipPool, type TipPoolMode, type TipRole } from "../model/tip-pool";
 import { randomUuid } from "@polaris/core";
 
 type Rule = "inDrawer" | "change" | "refundSameWay";
@@ -137,7 +138,7 @@ export function TendersEditor(props: { value: Tender[]; saved: ReadonlySet<strin
 
 function RuleSwitch(props: { tender: Tender; rule: Rule; label: string; hint: string; onChange: (id: string, patch: Partial<Tender>) => void }) {
     return (
-        <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
+        <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
             <span className="min-w-0">
                 <span className="block font-medium">{props.label}</span>
                 <span className="block text-muted-foreground">{props.hint}</span>
@@ -152,7 +153,7 @@ export function TipsEditor(props: { enabled: boolean; percents: string; valid: b
     return (
         <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className="text-sm font-medium">{t("tips.title")}</legend>
-            <label className="flex min-h-14 items-center justify-between gap-3 text-sm">
+            <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
                 <span className="min-w-0">
                     <span className="block font-medium">{t("tips.enabled")}</span>
                     <span className="block text-muted-foreground">{props.enabled ? t("tips.on") : t("tips.off")}</span>
@@ -164,6 +165,68 @@ export function TipsEditor(props: { enabled: boolean; percents: string; valid: b
                     <Input value={props.percents} onChange={(e) => props.onPercents(e.target.value)} inputMode="numeric" placeholder="5, 10" aria-invalid={!props.valid} aria-describedby="tip-percents" />
                     <span id="tip-percents" className={cn("text-xs", props.valid ? "text-muted-foreground" : "text-destructive")}>{props.valid ? t("tips.percentsHint") : t("tips.badPercents")}</span>
                 </Field>
+            ) : null}
+        </fieldset>
+    );
+}
+
+/**
+ * How the shift's tips are shared at close: not pooled (as before), equally
+ * among who worked, by hours worked, or by points per role. The points are
+ * typed per role and only asked for when they are used; `onChange` hands
+ * over null while one of them cannot be read.
+ */
+export function TipPoolEditor(props: { value: TipPool; onChange: (value: TipPool | null) => void }) {
+    const t = useHospitalityT();
+    const [mode, setMode] = useState<TipPoolMode>(props.value.mode);
+    const [texts, setTexts] = useState<Record<TipRole, string>>(
+        () => Object.fromEntries(TIP_ROLES.map((r) => [r, pointsText(props.value.points[r])])) as Record<TipRole, string>
+    );
+    const emit = (nextMode: TipPoolMode, nextTexts: Record<TipRole, string>) => {
+        const parsed = TIP_ROLES.map((r) => [r, typedPoints(nextTexts[r])] as const);
+        // Points that are not used never block a save: the venue keeps the ones it had.
+        if (nextMode === "points" && parsed.some(([, v]) => v === null)) return props.onChange(null);
+        props.onChange({ mode: nextMode, points: Object.fromEntries(parsed.map(([r, v]) => [r, v ?? props.value.points[r]])) as Record<TipRole, number> });
+    };
+    return (
+        <fieldset className="flex min-w-0 flex-col gap-2">
+            <legend className="text-sm font-medium">{t("tipPool.title")}</legend>
+            <Field label={t("tipPool.mode")}>
+                <Select
+                    value={mode}
+                    onValueChange={(value) => {
+                        const next = value as TipPoolMode;
+                        setMode(next);
+                        emit(next, texts);
+                    }}
+                    options={TIP_POOL_MODES.map((m) => ({ value: m, label: t(`tipPool.modes.${m}`) }))}
+                />
+            </Field>
+            <p className="text-xs text-muted-foreground">{t(`tipPool.hints.${mode}`)}</p>
+            {mode === "points" ? (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {TIP_ROLES.map((r) => {
+                        const bad = typedPoints(texts[r]) === null;
+                        return (
+                            <Field key={r} label={t(`tipPool.roles.${r}`)}>
+                                <Input
+                                    value={texts[r]}
+                                    inputMode="decimal"
+                                    aria-invalid={bad || undefined}
+                                    aria-describedby={`points-${r}`}
+                                    onChange={(e) => {
+                                        const next = { ...texts, [r]: e.target.value };
+                                        setTexts(next);
+                                        emit(mode, next);
+                                    }}
+                                />
+                                <span id={`points-${r}`} className={cn("truncate text-xs", bad ? "text-destructive" : "text-muted-foreground")}>
+                                    {bad ? t("tipPool.badPoints") : t("tipPool.points")}
+                                </span>
+                            </Field>
+                        );
+                    })}
+                </div>
             ) : null}
         </fieldset>
     );

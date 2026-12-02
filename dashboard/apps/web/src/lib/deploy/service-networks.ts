@@ -21,7 +21,7 @@ import { getCapabilities } from "@polaris/config";
 import { HostdClient } from "@polaris/hostd-client";
 import * as deploy from "@polaris/deploy";
 import { ALIVE_STATES } from "@/lib/agents/session-capacity";
-import { sessionNetwork } from "@/lib/agents/session-network";
+import { sealedNetwork, sessionNetwork } from "@/lib/agents/session-network";
 
 /**
  * How an environment made from the Deploy screen keeps its services: closed to
@@ -196,7 +196,11 @@ async function liveSessionNetworks(): Promise<string[]> {
             select: { id: true },
             take: 5000
         });
-        return rows.map((row) => sessionNetwork(row.id));
+        // The sealed one too, for a session whose environment restricts its
+        // network: the dashboard is re-attached to it after an update, as to
+        // the other, or the preview loses it. One that was never made is
+        // nothing to keep.
+        return rows.flatMap((row) => [sessionNetwork(row.id), sealedNetwork(row.id)]);
     } catch {
         return [];
     }

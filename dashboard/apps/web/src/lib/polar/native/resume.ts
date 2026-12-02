@@ -33,6 +33,7 @@ interface Line {
     readonly subtype?: unknown;
     readonly isSidechain?: unknown;
     readonly isCompactSummary?: unknown;
+    readonly isLocalCommand?: unknown;
     readonly message?: { readonly role?: unknown; readonly content?: unknown };
 }
 
@@ -60,7 +61,8 @@ export function replayTranscript(text: string): ModelMessage[] {
         .map((raw) => raw.trim())
         .filter(Boolean)
         .map(parse)
-        .filter((line): line is Line => line !== null && line.isSidechain !== true);
+        // A subagent's own lines, and the agent's answers to its own commands, are not the conversation.
+        .filter((line): line is Line => line !== null && line.isSidechain !== true && line.isLocalCommand !== true);
     let start = 0;
     lines.forEach((line, index) => {
         if (line.type === "system" && line.subtype === "compact_boundary") start = index + 1;

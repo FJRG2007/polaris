@@ -47,6 +47,30 @@ export function displayUserCode(code: string): string {
     return `${code.slice(0, 4)}-${code.slice(4)}`;
 }
 
+/** The example a code field shows, in the shape a device displays it. */
+export const USER_CODE_EXAMPLE = "ABCD-EFGH";
+
+/** The Devices tab, where a manager approves a code. */
+export const APPROVE_PATH = "/hospitality/devices";
+
+/**
+ * What the QR on an unlinked device carries (RFC 8628's
+ * `verification_uri_complete`): the Devices tab of the Polaris the device is
+ * talking to, with its code already in the field. A manager scans it with
+ * their phone, names the device and taps Link; nobody types the code.
+ */
+export function approveLink(origin: string, code: string): string {
+    const url = new URL(APPROVE_PATH, origin);
+    url.searchParams.set("code", code);
+    return url.toString();
+}
+
+/** The code a scanned approve link brought, shown the way the device shows it; empty when it carried none that can be one. */
+export function codeFromLink(value: string | null | undefined): string {
+    const code = value ? normalizeUserCode(value) : null;
+    return code ? displayUserCode(code) : "";
+}
+
 export type PollAnswer = "pending" | "slowDown" | "expired" | "approved" | "used";
 
 /** What a poll of a link gets, given its state and the time now. */

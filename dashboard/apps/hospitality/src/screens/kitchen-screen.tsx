@@ -34,8 +34,11 @@ import { readKitchenScreenAction } from "../actions/till";
 import { useOfflineQueue } from "./offline";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
-import { LoadFailed } from "./states";
+import { chosenVenue } from "./venue-choice";
+import { LoadFailed, StepNote } from "./states";
 import { AllergyBanner, ClashMark } from "./allergy-banner";
+import { DeliveryStrip } from "./delivery-parts";
+import type { StationChoice } from "../model/stations";
 import { byCourse, courseKey } from "../model/courses";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 import { randomUuid } from "@polaris/core";
@@ -44,7 +47,8 @@ function minutesSince(iso: string, now: number): number {
     return Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
 }
 
-export function KitchenScreen() {
+/** `manager` offers the link to change the preparation mode where the screen says why nothing comes. */
+export function KitchenScreen({ manager = false }: { manager?: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
     const [mode] = useHospitalityMode();
@@ -66,11 +70,23 @@ export function KitchenScreen() {
     useWakeLock();
     const soundRef = useRef(sound);
     soundRef.current = sound;
-    const at = station === "kitchen" || station === "bar" ? station : null;
+    // The venue's own stations ("Barra terraza"); until the first read, the kitchen and the bar every venue had.
+    const [stations, setStations] = useState<StationChoice[]>(() => readCache<StationChoice[]>("stations") ?? []);
+    // Off in the venue's service steps: every line is served by whoever takes it, nothing comes here.
+    const [prepOn, setPrepOn] = useState(true);
+    // The stations whose orders only print: nothing new of theirs comes to this screen.
+    const [printOnly, setPrintOnly] = useState<string[]>([]);
+    const [venuePrints, setVenuePrints] = useState(false);
+    const kind = stations.find((s) => s.key === station)?.kind ?? station;
+    // Why nothing new comes here: no kitchen at all, every station only printing, or the one chosen only printing.
+    // A venue never set up has no station rows: its own mode says it.
+    const allPrint = stations.length > 0 ? stations.every((s) => printOnly.includes(s.key)) : venuePrints;
+    const note = !prepOn ? t("steps.prepOffHint") : station === "all" ? (allPrint ? t("steps.printOnlyHint") : null) : printOnly.includes(station) ? t("steps.printOnlyStation") : null;
+    const at = kind === "kitchen" || kind === "bar" ? kind : null;
 
     const load = useCallback(() => {
         unwrap(
-            () => readKitchenScreenAction({ venueId: readCache<string>("venue"), station: station === "all" ? null : station }),
+            () => readKitchenScreenAction({ venueId: chosenVenue(), station: station === "all" ? null : station }),
             t("errors.loadFailed")
         )
             .then((answer) => {
@@ -83,6 +99,13 @@ export function KitchenScreen() {
                 setPace(answer.pace ?? null);
                 setMessages(answer.messages ?? []);
                 writeCache(`kitchen:${station}`, answer.tickets);
+                setPrepOn(answer.prepStep !== false);
+                setPrintOnly(answer.printOnly ?? []);
+                setVenuePrints(answer.prepMode === "print");
+                if (answer.stations) {
+                    setStations(answer.stations);
+                    writeCache("stations", answer.stations);
+                }
             })
             // With nothing on screen yet the failure takes the screen; with tickets showing, they stay and a toast says it.
             .catch((caught: Error) => (shown.current === null ? setFailed(caught.message) : toast.show({ title: t("errors.loadFailed"), body: caught.message })));
@@ -125,7 +148,6 @@ export function KitchenScreen() {
                 </h1>
                 <div className="w-44 shrink-0">
                 <Select
-                    className="h-11"
                     aria-label={t("kitchen.station")}
                     value={station}
                     onValueChange={(s) => {
@@ -136,8 +158,11 @@ export function KitchenScreen() {
                     }}
                     options={[
                         { value: "all", label: t("kitchen.all") },
-                        { value: "kitchen", label: t("stations.kitchen") },
-                        { value: "bar", label: t("stations.bar") }
+                        ...(stations.length > 0
+                            ? stations.map((s) => ({ value: s.key, label: s.label }))
+                            : [{ value: "kitchen", label: t("stations.kitchen") }, { value: "bar", label: t("stations.bar") }]),
+                        // A station picked here before it was removed stays readable until another is picked.
+                        ...(station !== "all" && stations.length > 0 && !stations.some((s) => s.key === station) ? [{ value: station, label: station }] : [])
                     ]}
                 />
                 </div>
@@ -158,6 +183,11 @@ export function KitchenScreen() {
                 ) : null}
             </div>
             <MessageStrip at={at} messages={messages} onChange={load} sound={sound} className="px-4 pb-3 sm:px-6" />
+            {note ? (
+                <div className="px-4 pb-3 sm:px-6">
+                    <StepNote text={note} manager={manager} />
+                </div>
+            ) : null}
             {tickets && tickets.length > 0 ? <PendingTotals tickets={tickets} /> : null}
             {timesOpen && pace ? <PrepTimes pace={pace} onClose={() => setTimesOpen(false)} /> : null}
             <div data-kitchen-tickets className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
@@ -168,7 +198,7 @@ export function KitchenScreen() {
                     {[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}
                 </div>
             ) : tickets.length === 0 ? (
-                <EmptyState title={t("kitchen.empty")} description={t("kitchen.emptyHint")} />
+                <EmptyState title={t("kitchen.empty")} description={note ? undefined : t("kitchen.emptyHint")} />
             ) : (
                 <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {tickets.map((ticket, index) => {
@@ -200,6 +230,7 @@ export function KitchenScreen() {
                                     ) : null}
                                     <span className="flex shrink-0 items-center gap-1 font-semibold tabular-nums 2xl:text-2xl"><Clock className="size-4 2xl:size-6" aria-hidden /> {t("kitchen.minutes", { count: waited })}</span>
                                 </header>
+                                {ticket.delivery ? <DeliveryStrip address={ticket.delivery.address} wantedAt={ticket.delivery.wantedAt} large /> : null}
                                 <AllergyBanner allergies={ticket.allergies ?? []} className={mode === "basic" ? "text-lg 2xl:text-2xl" : "2xl:text-xl"} />
                                 <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
                                     {byCourse(ticket.lines).flatMap((group, _i, groups) => [
@@ -224,6 +255,7 @@ export function KitchenScreen() {
                                                         {line.seat > 0 ? <span className="shrink-0 rounded border px-1 text-xs tabular-nums 2xl:text-base">{t("seats.short", { seat: line.seat })}</span> : null}
                                                         {line.remake ? <span className="shrink-0 rounded bg-amber-100 px-1 text-xs font-bold text-amber-900 2xl:text-base dark:bg-amber-900/40 dark:text-amber-200">{t("remake.badge")}</span> : null}
                                                     </span>
+                                                    {line.set ? <span className="truncate text-xs font-medium text-sky-800 dark:text-sky-300 2xl:text-lg" title={line.set}>{t("setMenu.ticket", { name: line.set })}</span> : null}
                                                     <ClashMark clash={line.clash ?? []} />
                                                     {line.modifiers.length ? <span className="text-sm text-muted-foreground 2xl:text-xl">{line.modifiers.join(", ")}</span> : null}
                                                     {line.note ? <span className="text-sm font-medium text-amber-700 dark:text-amber-400 2xl:text-xl">{line.note}</span> : null}

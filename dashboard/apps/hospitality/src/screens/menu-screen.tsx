@@ -10,11 +10,13 @@
  * and the same actions in both.
  */
 
+import { DIRECT_ROUTE, type StationChoice } from "../model/stations";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { BadgePercent, Ban, Check, Download, Landmark, LayoutGrid, MoreHorizontal, Pencil, Percent, Plus, Upload } from "lucide-react";
+import { ArrowUpDown, BadgePercent, Ban, Check, Copy, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
 import {
     Button,
     Checkbox,
+    ConfirmDeleteDialog,
     Dialog,
     DialogContent,
     DialogFooter,
@@ -31,9 +33,13 @@ import {
     Skeleton,
     Textarea,
     cn,
+    settingType,
     useToast
 } from "@polaris/ui";
 import {
+    deleteCategoryAction,
+    deleteProductAction,
+    duplicateProductAction,
     exportCatalogAction,
     readMenuAction,
     saveCategoryAction,
@@ -41,6 +47,8 @@ import {
     setAvailabilityAction
 } from "../actions/catalog";
 import { PictureField } from "./picture-field";
+import { TranslationsField } from "./translations-field";
+import type { MenuTranslations } from "../model/menu-translations";
 import { VenueSettingsDialog } from "./venue-settings";
 import { SetupStart } from "./states";
 import { TAX_CLASSES, type TaxRates } from "../model/tax-presets";
@@ -51,18 +59,26 @@ import { searchProducts } from "../model/product-search";
 import { Highlight, NoMatch, ProductSearch } from "./product-search";
 import { BulkPriceDialog, DuplicateCompare, ImportDialog, toMenuProducts } from "./catalog-dialogs";
 import { CATEGORY_COLORS } from "../model/schemas";
-import { ALLERGEN_KEYS, type Allergen } from "../model/allergens";
+import type { Allergen } from "../model/allergens";
+import { AllergenIcons, AllergenPicker } from "./allergen-icons";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import type { CategoryView, MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityFormat } from "./format";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
+import { chosenVenue } from "./venue-choice";
 import { PricingDialog, ScheduleField } from "./pricing-panel";
 import { setScheduleAction } from "../actions/pricing";
 import type { Schedule } from "../model/availability";
 import { TOUCH } from "./touch";
+import { ExportSubmenu, type ExportFormat } from "./export-menu";
 import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
 import { ModifierEditor } from "./modifier-editor";
+import { RecipeField } from "./stock-recipes";
 import { checkDrafts, toDrafts, toGroups, type GroupDraft } from "../model/modifier-draft";
+import { SetMenuEditor } from "./set-menu-editor";
+import { ArrangeDialog } from "./arrange-dialog";
+import { checkSetDrafts, setMenusOffering, toSetDrafts, toSetMenu, type SetCourseDraft } from "../model/set-menus";
+import { randomUuid } from "@polaris/core";
 
 const TAX_RATES = [0, 400, 1000, 2100];
 
@@ -70,6 +86,22 @@ const TAX_RATES = [0, 400, 1000, 2100];
 export function useMoney(currency: string) {
     const format = useHospitalityFormat();
     return useMemo(() => (cents: number) => format.money(cents, currency), [format, currency]);
+}
+
+/** What an optimistic delete took out of a list, with where each one was, to put back if the server refuses. */
+type Removed<T> = ReadonlyArray<{ readonly item: T; readonly index: number }>;
+
+function removedFrom<T>(list: readonly T[], gone: (item: T) => boolean): Removed<T> {
+    return list.flatMap((item, index) => (gone(item) ? [{ item, index }] : []));
+}
+
+/** The list with `removed` back where it was; one that came back meanwhile (a reload) is not added twice. */
+function putBack<T extends { readonly id: string }>(list: readonly T[], removed: Removed<T>): T[] {
+    const next = [...list];
+    for (const { item, index } of removed) {
+        if (!next.some((x) => x.id === item.id)) next.splice(Math.min(index, next.length), 0, item);
+    }
+    return next;
 }
 
 function download(name: string, content: string | Uint8Array) {
@@ -86,16 +118,21 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
     const [mode, setMode] = useHospitalityMode();
-    const [venueId, setVenueId] = useState<string | null>(() => readCache<string>("venue"));
+    // The venue is picked in the app bar (BUG-0194); a new pick draws this screen afresh.
+    const [venueId] = useState<string | null>(() => chosenVenue());
     const [menu, setMenu] = useState<MenuView | null>(() => readCache<MenuView>("menu"));
     const [failed, setFailed] = useState<string | null>(null);
     const [category, setCategory] = useState<string | null>(null);
-    const [editing, setEditing] = useState<ProductView | "new" | null>(null);
+    const [editing, setEditing] = useState<ProductView | "new" | "newSet" | null>(null);
     const [editingCategory, setEditingCategory] = useState<CategoryView | "new" | null>(null);
+    /** The delete asked from an editor, waiting on its confirmation (the editor is closed: one dialog at a time). */
+    const [deleting, setDeleting] = useState<{ product: ProductView } | { category: CategoryView } | null>(null);
     const [pricing, setPricing] = useState(false);
     /** Areas, offers and charges: a manager's, and out of the way until opened. */
     const [offers, setOffers] = useState(false);
     const [importing, setImporting] = useState(false);
+    /** The categories and products being put in an order of the manager's own. */
+    const [arranging, setArranging] = useState(false);
     const [query, setQuery] = useState("");
 
     const load = useCallback(() => {
@@ -143,7 +180,53 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             });
     };
 
-    const exportCatalog = (format: "csv" | "xlsx") =>
+    /**
+     * Optimistic: the product (or the category with its products) leaves the
+     * screen now and comes back where it was if the server refuses, with the
+     * reason it gave.
+     */
+    const remove = (what: { product: ProductView } | { category: CategoryView }) => {
+        setDeleting(null);
+        const productId = "product" in what ? what.product.id : null;
+        const categoryId = "category" in what ? what.category.id : null;
+        const gone = (p: ProductView) => (productId ? p.id === productId : p.categoryId === categoryId);
+        const lostProducts = removedFrom(menu?.products ?? [], gone);
+        const lostCategories = removedFrom(menu?.categories ?? [], (c) => c.id === categoryId);
+        setMenu((m) => m && { ...m, products: m.products.filter((p) => !gone(p)), categories: m.categories.filter((c) => c.id !== categoryId) });
+        if (categoryId && category === categoryId) setCategory(null);
+        const call = productId
+            ? () => deleteProductAction({ id: productId })
+            : () => deleteCategoryAction({ id: categoryId, withProducts: lostProducts.length > 0 });
+        unwrap(call, t("product.deleteFailed"))
+            .then(load)
+            .catch((caught: Error) => {
+                setMenu((m) => m && { ...m, products: putBack(m.products, lostProducts), categories: putBack(m.categories, lostCategories) });
+                toast.show({ title: t("product.deleteFailed"), body: caught.message });
+            });
+    };
+
+    /**
+     * A product copied as a new one ("Name (copy)"), right after it; its editor
+     * opens on the copy so what differs is changed at once.
+     */
+    const duplicate = (product: ProductView) => {
+        setEditing(null);
+        // A long name gives up its own end, never the "(copy)" that tells the two apart.
+        const suffix = t("product.copyName", { name: "" }).length;
+        const name = t("product.copyName", { name: product.name.slice(0, Math.max(1, 120 - suffix)).trim() });
+        unwrap(() => duplicateProductAction({ id: product.id, name }), t("errors.saveFailed"))
+            .then(async (made) => {
+                const answer = await unwrap(() => readMenuAction({ venueId }), t("errors.loadFailed"));
+                setMenu(answer.menu);
+                writeCache("menu", answer.menu);
+                toast.show({ title: t("product.duplicated", { name: product.name }) });
+                const copy = answer.menu.products.find((p) => p.id === made.id);
+                if (copy) setEditing(copy);
+            })
+            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
+    };
+
+    const exportCatalog = (format: ExportFormat) =>
         unwrap(() => exportCatalogAction(), t("errors.loadFailed"))
             .then(async (answer) =>
                 format === "csv"
@@ -159,21 +242,15 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                 description={venue?.name}
                 actions={
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        {menu && menu.venues.length > 1 ? (
-                            <Select
-                                aria-label={t("venue.pick")}
-                                value={menu.venueId ?? ""}
-                                onValueChange={(id) => {
-                                    setVenueId(id);
-                                    writeCache("venue", id);
-                                }}
-                                options={menu.venues.map((v) => ({ value: v.id, label: v.name }))}
-                            />
-                        ) : null}
                         {manager && menu && menu.venues.length > 0 ? (
                             // With no category yet a product has nowhere to go: the button opens the category first instead of sitting disabled.
                             <Button className={TOUCH} data-primary-action onClick={() => (menu.categories.length ? setEditing("new") : setEditingCategory("new"))}>
                                 <Plus aria-hidden /> {t("menu.newProduct")}
+                            </Button>
+                        ) : null}
+                        {manager && menu && menu.categories.length > 0 ? (
+                            <Button className={TOUCH} variant="outline" onClick={() => setEditing("newSet")}>
+                                <ListChecks aria-hidden /> {t("setMenu.new")}
                             </Button>
                         ) : null}
                         <DropdownMenu>
@@ -201,15 +278,15 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                 <BadgePercent aria-hidden /> {t("pricing.open")}
                                             </DropdownMenuItem>
                                         ) : null}
+                                        {menu.categories.length > 0 ? (
+                                            <DropdownMenuItem onSelect={() => setArranging(true)}>
+                                                <ArrowUpDown aria-hidden /> {t("arrange.open")}
+                                            </DropdownMenuItem>
+                                        ) : null}
                                         <DropdownMenuItem onSelect={() => setImporting(true)}>
                                             <Upload aria-hidden /> {t("menu.import")}
                                         </DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => exportCatalog("xlsx")}>
-                                            <Download aria-hidden /> {t("menu.exportExcel")}
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => exportCatalog("csv")}>
-                                            <Download aria-hidden /> {t("menu.exportCsv")}
-                                        </DropdownMenuItem>
+                                        <ExportSubmenu onExport={exportCatalog} />
                                     </>
                                 ) : null}
                             </DropdownMenuContent>
@@ -243,6 +320,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                     key={c.id}
                                     label={c.name}
                                     color={c.color}
+                                    imageUrl={c.imageUrl ?? null}
                                     active={category === c.id}
                                     basic={basic}
                                     onClick={() => setCategory(c.id)}
@@ -261,7 +339,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                         <EmptyState
                             title={t("menu.noCategories")}
                             description={manager ? t("menu.noCategoriesHint") : undefined}
-                            action={manager ? <Button size="lg" className={TOUCH} onClick={() => setEditingCategory("new")}><Plus aria-hidden /> {t("menu.newCategory")}</Button> : undefined}
+                            action={manager ? <Button className={TOUCH} onClick={() => setEditingCategory("new")}><Plus aria-hidden /> {t("menu.newCategory")}</Button> : undefined}
                         />
                     ) : shown.length === 0 && searching ? (
                         <NoMatch query={query} onClear={() => { setQuery(""); setCategory(null); }} />
@@ -272,8 +350,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                             action={
                                 manager ? (
                                     <div className="flex min-w-0 flex-wrap justify-center gap-2">
-                                        <Button size="lg" className={TOUCH} onClick={() => setEditing("new")}><Plus aria-hidden /> {t("menu.newProduct")}</Button>
-                                        <Button size="lg" variant="outline" className={TOUCH} onClick={() => setImporting(true)}><Upload aria-hidden /> {t("menu.import")}</Button>
+                                        <Button className={TOUCH} onClick={() => setEditing("new")}><Plus aria-hidden /> {t("menu.newProduct")}</Button>
+                                        <Button variant="outline" className={TOUCH} onClick={() => setImporting(true)}><Upload aria-hidden /> {t("menu.import")}</Button>
                                     </div>
                                 ) : undefined
                             }
@@ -297,23 +375,25 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                 key={p.id}
                                                 className={cn(
                                                     "flex min-w-0 flex-col overflow-hidden rounded-lg border",
-                                                    TILE_TINT[categoryColor(categories, p.categoryId)],
-                                                    !p.available && "opacity-60 saturate-0"
+                                                    // Sold out: the tile goes gray and its words go muted, but
+                                                    // the button that brings it back keeps full contrast.
+                                                    p.available ? TILE_TINT[categoryColor(categories, p.categoryId)] : "border-dashed bg-muted/40"
                                                 )}
                                             >
                                                 {p.imageUrl ? (
                                                     // eslint-disable-next-line @next/next/no-img-element
-                                                    <img src={p.imageUrl} alt="" loading="lazy" className="aspect-[16/9] w-full object-cover" onError={(e) => { e.currentTarget.hidden = true; }} />
+                                                    <img src={p.imageUrl} alt="" loading="lazy" className={cn("aspect-[16/9] w-full object-cover", !p.available && "opacity-60 saturate-0")} onError={(e) => { e.currentTarget.hidden = true; }} />
                                                 ) : null}
                                                 <div className={cn("flex min-w-0 flex-1 flex-col gap-1", basic ? "p-3" : "p-2")}>
-                                                    <span className={cn("line-clamp-2 break-words font-medium leading-snug", basic && "text-lg")} title={p.name}>
+                                                    <span className={cn("line-clamp-2 whitespace-normal break-words font-medium leading-snug", basic && "text-lg", !p.available && "text-muted-foreground")} title={p.name}>
                                                         <Highlight text={p.name} query={query} />
                                                     </span>
-                                                    <span className={cn("font-semibold tabular-nums", basic && "text-lg")}>{money(p.price)}</span>
+                                                    <span className={cn("flex min-w-0 items-center gap-1.5 font-semibold tabular-nums", basic && "text-lg", !p.available && "text-muted-foreground")}>
+                                                        {p.openPrice ? t("product.openPriceShort") : money(p.price)}
+                                                        {p.setMenu ? <span className="truncate rounded bg-muted px-1.5 text-xs font-medium text-muted-foreground">{t("setMenu.badge")}</span> : null}
+                                                    </span>
                                                     {p.allergens.length ? (
-                                                        <span className="truncate text-xs text-muted-foreground" title={p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}>
-                                                            {p.allergens.map((a) => t(`allergens.${a}`)).join(", ")}
-                                                        </span>
+                                                        <AllergenIcons allergens={p.allergens} name={(a) => t(`allergens.${a}`)} />
                                                     ) : null}
                                                     <div className="mt-auto flex gap-1 pt-1">
                                                         <Button
@@ -344,21 +424,39 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
 
             {editing && menu ? (
                 <ProductDialog
-                    key={editing === "new" ? "new" : editing.id}
-                    product={editing === "new" ? null : editing}
+                    key={typeof editing === "string" ? editing : editing.id}
+                    product={typeof editing === "string" ? null : editing}
+                    asSet={editing === "newSet" || (typeof editing !== "string" && Boolean(editing.setMenu))}
                     products={menu.products}
                     money={money}
                     onOpen={setEditing}
                     categories={menu.categories}
+                    stations={menu.stations ?? []}
                     defaultCategory={category ?? menu.categories[0]?.id ?? ""}
                     rates={venue?.taxRates ?? null}
                     onClose={() => setEditing(null)}
                     onSaved={load}
+                    onDelete={(product) => {
+                        setEditing(null);
+                        setDeleting({ product });
+                    }}
+                    onDuplicate={duplicate}
                 />
             ) : null}
+            {arranging && menu ? <ArrangeDialog menu={menu} category={category} onClose={() => setArranging(false)} onSaved={load} /> : null}
             {editingCategory ? (
-                <CategoryDialog category={editingCategory === "new" ? null : editingCategory} onClose={() => setEditingCategory(null)} onSaved={load} />
+                <CategoryDialog
+                    category={editingCategory === "new" ? null : editingCategory}
+                    stations={menu?.stations ?? []}
+                    onClose={() => setEditingCategory(null)}
+                    onSaved={load}
+                    onDelete={(c) => {
+                        setEditingCategory(null);
+                        setDeleting({ category: c });
+                    }}
+                />
             ) : null}
+            {deleting && menu ? <DeleteConfirm what={deleting} products={menu.products} onCancel={() => setDeleting(null)} onConfirm={() => remove(deleting)} /> : null}
             {offers && menu && venue ? (
                 <PricingDialog venueId={venue.id} currency={venue.currency} products={menu.products} categories={menu.categories} onClose={() => setOffers(false)} onSaved={load} />
             ) : null}
@@ -371,6 +469,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
 function CategoryChip(props: {
     label: string;
     color?: string;
+    /** The category's picture, drawn in place of its color dot. */
+    imageUrl?: string | null;
     active: boolean;
     basic: boolean;
     onClick: () => void;
@@ -384,13 +484,19 @@ function CategoryChip(props: {
                 onClick={props.onClick}
                 onDoubleClick={props.onEdit}
                 aria-pressed={props.active}
+                data-hosp-tap
                 className={cn(
                     "flex max-w-56 min-w-0 items-center gap-2 rounded-full border px-3",
-                    props.basic ? "h-12 text-base" : "h-11 text-sm",
+                    props.basic ? "h-12 text-base" : cn("h-8 text-sm", TOUCH),
                     props.active ? "border-primary bg-primary/10" : "bg-background"
                 )}
             >
-                {props.color ? <span className={cn("size-3 shrink-0 rounded-full", SWATCH[props.color])} /> : null}
+                {props.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={props.imageUrl} alt="" className={cn("-ms-2 shrink-0 rounded-full object-cover", props.basic ? "size-9" : "size-8")} />
+                ) : props.color ? (
+                    <span className={cn("size-3 shrink-0 rounded-full", SWATCH[props.color])} />
+                ) : null}
                 <span className="truncate" title={props.label}>{props.label}</span>
             </button>
             {/* Double-click is a mouse shortcut only: the chosen category shows its edit button for a finger. */}
@@ -411,6 +517,8 @@ export function FormDialog(props: {
     onClose: () => void;
     children: ReactNode;
     submitLabel?: string;
+    /** A control on the footer's other end, away from Save (an editor's Delete). */
+    aside?: ReactNode;
 }) {
     const t = useHospitalityT();
     const toast = useToast();
@@ -437,6 +545,7 @@ export function FormDialog(props: {
                 >
                     <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-1 pb-1">{props.children}</div>
                     <DialogFooter className="mt-4 shrink-0">
+                        {props.aside ? <div className="me-auto flex min-w-0">{props.aside}</div> : null}
                         <Button type="button" variant="ghost" onClick={props.onClose}>{t("actions.cancel")}</Button>
                         <Button type="submit" data-primary-action aria-disabled={!props.ready || pending} className={props.ready ? undefined : "opacity-60"}>
                             {props.submitLabel ?? t("actions.save")}
@@ -459,17 +568,25 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 function ProductDialog(props: {
     product: ProductView | null;
+    /** A set menu ("menú del día"): its courses are edited instead of sizes and extras. */
+    asSet?: boolean;
     /** The loaded menu: a likely duplicate is shown as the person types, before anything is sent. */
     products: ProductView[];
     money: (cents: number) => string;
     /** Edit the existing product instead of adding this one. */
     onOpen: (product: ProductView) => void;
     categories: CategoryView[];
+    /** The venue's stations, for where this product is made. */
+    stations: StationChoice[];
     defaultCategory: string;
     /** The venue's tax classes; null on a venue made before them. */
     rates: TaxRates | null;
     onClose: () => void;
     onSaved: () => void;
+    /** Asks to delete the product being edited; the screen confirms it. */
+    onDelete: (product: ProductView) => void;
+    /** Copies the product being edited, as saved, into a new one. */
+    onDuplicate: (product: ProductView) => void;
 }) {
     const t = useHospitalityT();
     const format = useHospitalityFormat();
@@ -491,13 +608,34 @@ function ProductDialog(props: {
     ];
     const [description, setDescription] = useState(p?.description ?? "");
     const [sku, setSku] = useState(p?.sku ?? "");
+    // Null follows the category ("Drinks" go to the bar); set, this product goes elsewhere (a tapa already on the counter: served directly).
+    const [route, setRoute] = useState<string | null>(p?.station ?? null);
+    const categoryRoute = props.categories.find((c) => c.id === categoryId)?.station ?? "kitchen";
     const [imageUrl, setImageUrl] = useState(p?.imageUrl ?? "");
     const [allergens, setAllergens] = useState<Allergen[]>(p?.allergens ?? []);
+    const [translations, setTranslations] = useState<MenuTranslations>(p?.translations ?? {});
+    // A product drawn from a cached menu that predates translations sends none unless some were typed, so it keeps its own.
+    const sendTranslations = !p || p.translations !== undefined || Object.keys(translations).length > 0;
     const [schedule, setSchedule] = useState<Schedule | null>(p?.schedule ?? null);
     const scheduleChanged = JSON.stringify(schedule) !== JSON.stringify(p?.schedule ?? null);
     const [groups, setGroups] = useState<GroupDraft[]>(() => toDrafts(p?.modifiers ?? [], format.typed));
     const groupCheck = useMemo(() => checkDrafts(groups), [groups]);
-    const cents = parsePrice(price);
+    const asSet = props.asSet === true;
+    const [courses, setCourses] = useState<SetCourseDraft[]>(() =>
+        p?.setMenu
+            ? toSetDrafts(p.setMenu, format.typed)
+            : [
+                  { id: randomUuid(), name: t("setMenu.defaults.first"), course: 1, picks: 1, required: true, options: [] },
+                  { id: randomUuid(), name: t("setMenu.defaults.second"), course: 2, picks: 1, required: true, options: [] },
+                  { id: randomUuid(), name: t("setMenu.defaults.dessert"), course: 3, picks: 1, required: true, options: [] }
+              ]
+    );
+    const setCheck = useMemo(() => checkSetDrafts(courses), [courses]);
+    // A set menu offers dishes of the menu: never another set menu, nor itself.
+    const offerable = useMemo(() => props.products.filter((x) => !x.setMenu && x.id !== p?.id).map((x) => ({ id: x.id, name: x.name })), [props.products, p?.id]);
+    // "Varios": no price of its own, the till asks the amount each time. Never a set menu.
+    const [openPrice, setOpenPrice] = useState(p?.openPrice === true);
+    const cents = openPrice ? 0 : parsePrice(price);
     const [keepBoth, setKeepBoth] = useState(false);
     const existing = useMemo(() => toMenuProducts(props.products), [props.products]);
     const duplicates = useMemo(
@@ -505,13 +643,34 @@ function ProductDialog(props: {
         [existing, p?.id, categoryId, name, sku]
     );
     const unresolved = duplicates.length > 0 && !keepBoth;
-    const ready = name.trim() !== "" && cents !== null && categoryId !== "" && !unresolved && groupCheck.ok;
+    const ready = name.trim() !== "" && cents !== null && categoryId !== "" && !unresolved && (asSet ? setCheck.ok : groupCheck.ok);
     const categoryName = (id: string) => props.categories.find((c) => c.id === id)?.name ?? "";
+    // A copy is made of the product as saved: with changes typed here, Duplicate waits for Save.
+    const snapshot = JSON.stringify([name, categoryId, price, tax, description, sku, imageUrl, allergens, translations, schedule, groups, courses, openPrice]);
+    const [saved] = useState(snapshot);
+    const dirty = snapshot !== saved;
     return (
         <FormDialog
-            title={p ? t("product.edit") : t("product.new")}
+            title={asSet ? (p ? t("setMenu.edit") : t("setMenu.new")) : p ? t("product.edit") : t("product.new")}
             ready={ready}
             onClose={props.onClose}
+            aside={
+                p ? (
+                    <div className="flex min-w-0 flex-wrap gap-1">
+                        <DeleteButton label={t("product.delete")} onClick={() => props.onDelete(p)} />
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            className={cn("min-w-0", TOUCH)}
+                            aria-disabled={dirty}
+                            title={dirty ? t("product.duplicateSaveFirst") : undefined}
+                            onClick={() => !dirty && props.onDuplicate(p)}
+                        >
+                            <Copy aria-hidden /> <span className="truncate">{t("product.duplicate")}</span>
+                        </Button>
+                    </div>
+                ) : undefined
+            }
             submit={() =>
                 unwrap(
                     () =>
@@ -523,13 +682,17 @@ function ProductDialog(props: {
                             price: cents ?? 0,
                             taxRateBp,
                             taxClass,
-                            allergens,
+                            // A set menu's allergens are its dishes', read from each dish chosen.
+                            allergens: asSet ? [] : allergens,
                             sku: sku || null,
-                            station: p?.station ?? null,
+                            station: route,
                             imageUrl: imageUrl || null,
-                            modifiers: toGroups(groups),
+                            modifiers: asSet ? [] : toGroups(groups),
+                            setMenu: asSet ? toSetMenu(courses) : null,
                             available: p?.available ?? true,
-                            confirmDuplicate: keepBoth
+                            openPrice: asSet ? false : openPrice,
+                            confirmDuplicate: keepBoth,
+                            ...(sendTranslations ? { translations } : {})
                         }),
                     t("errors.saveFailed")
                 )
@@ -542,13 +705,29 @@ function ProductDialog(props: {
                 <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoFocus />
             </Field>
             <div className="grid grid-cols-2 gap-3">
-                <Field label={`${t("product.price")} *`}>
-                    <Input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="0,00" />
-                </Field>
+                {openPrice ? (
+                    <div className="flex min-w-0 flex-col gap-1 text-sm">
+                        <span className="font-medium">{t("product.price")}</span>
+                        <span className="flex min-h-9 items-center text-muted-foreground">{t("product.openPriceShort")}</span>
+                    </div>
+                ) : (
+                    <Field label={`${t("product.price")} *`}>
+                        <Input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="0,00" />
+                    </Field>
+                )}
                 <Field label={t("product.tax")}>
                     <Select value={tax} onValueChange={setTax} options={taxOptions} />
                 </Field>
             </div>
+            {asSet ? null : (
+                <label className="flex min-w-0 items-start gap-2 text-sm">
+                    <Checkbox checked={openPrice} onChange={(e) => setOpenPrice(e.target.checked)} />
+                    <span className="flex min-w-0 flex-col">
+                        <span>{t("product.openPrice")}</span>
+                        <span className={settingType.hint}>{t("product.openPriceHint")}</span>
+                    </span>
+                </label>
+            )}
             <Field label={`${t("product.category")} *`}>
                 <Select value={categoryId} onValueChange={setCategoryId} options={props.categories.map((c) => ({ value: c.id, label: c.name }))} />
             </Field>
@@ -589,49 +768,79 @@ function ProductDialog(props: {
                 <Field label={t("product.sku")}>
                     <Input value={sku} onChange={(e) => setSku(e.target.value)} maxLength={64} />
                 </Field>
+                <Field label={t("product.route")}>
+                    <Select
+                        value={route ?? FOLLOW}
+                        onValueChange={(value) => setRoute(value === FOLLOW ? null : value)}
+                        options={[
+                            { value: FOLLOW, label: t("product.routeCategory", { route: routeOptions(t, props.stations, categoryRoute).find((o) => o.value === categoryRoute)?.label ?? categoryRoute }) },
+                            ...routeOptions(t, props.stations, route)
+                        ]}
+                    />
+                </Field>
             </div>
             <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium">{t("product.image")}</span>
                 <PictureField value={imageUrl} onChange={setImageUrl} query={name} />
             </div>
+            <TranslationsField value={translations} onChange={setTranslations} description />
             <ScheduleField value={schedule} onChange={setSchedule} />
-            <ModifierEditor value={groups} check={groupCheck} onChange={setGroups} />
-            <fieldset className="flex flex-col gap-2">
-                <legend className="text-sm font-medium">{t("product.allergens")}</legend>
-                <div className="flex flex-wrap gap-1.5">
-                    {ALLERGEN_KEYS.map((a) => {
-                        const on = allergens.includes(a);
-                        return (
-                            <button
-                                key={a}
-                                type="button"
-                                aria-pressed={on}
-                                onClick={() => setAllergens(on ? allergens.filter((x) => x !== a) : [...allergens, a])}
-                                className={cn("min-h-11 rounded-full border px-3 text-sm", on ? "border-primary bg-primary/10" : "bg-background")}
-                            >
-                                {t(`allergens.${a}`)}
-                            </button>
-                        );
-                    })}
-                </div>
+            {asSet ? (
+                <SetMenuEditor value={courses} check={setCheck} dishes={offerable} onChange={setCourses} />
+            ) : (
+                <ModifierEditor value={groups} check={groupCheck} onChange={setGroups} />
+            )}
+            {asSet ? null : <RecipeField productId={p?.id ?? null} price={cents} taxRateBp={taxRateBp} />}
+            <fieldset className={cn("flex min-w-0 flex-col gap-2", asSet && "hidden")}>
+                <legend className="mb-1 text-sm font-medium">{t("product.allergens")}</legend>
+                <p className={settingType.hint}>{t("product.allergensHint", { count: allergens.length })}</p>
+                <AllergenPicker value={allergens} onChange={setAllergens} name={(a) => t(`allergens.${a}`)} />
             </fieldset>
         </FormDialog>
     );
 }
 
-function CategoryDialog(props: { category: CategoryView | null; onClose: () => void; onSaved: () => void }) {
+/** The product picker's "same as its category". */
+const FOLLOW = "follow";
+
+/**
+ * Where a category or product can send its lines: the kitchen and the bar of
+ * the room it is ordered in, served directly by whoever takes the order, or one
+ * of the venue's own stations by name ("Pizza oven"). A route only the menu
+ * uses (typed in an import) stays listed while it is chosen.
+ */
+function routeOptions(t: ReturnType<typeof useHospitalityT>, stations: readonly StationChoice[], current: string | null) {
+    const own = stations.filter((s) => s.kind === "other");
+    const options = [
+        { value: "kitchen", label: t("stations.kitchen") },
+        { value: "bar", label: t("stations.bar") },
+        { value: DIRECT_ROUTE, label: t("stations.direct") },
+        ...own.map((s) => ({ value: s.key, label: s.label }))
+    ];
+    return current && !options.some((o) => o.value === current) ? [...options, { value: current, label: current }] : options;
+}
+
+function CategoryDialog(props: { category: CategoryView | null; stations: StationChoice[]; onClose: () => void; onSaved: () => void; onDelete: (category: CategoryView) => void }) {
     const t = useHospitalityT();
     const c = props.category;
     const [name, setName] = useState(c?.name ?? "");
     const [color, setColor] = useState(c?.color ?? "slate");
     const [station, setStation] = useState(c?.station ?? "kitchen");
+    const [imageUrl, setImageUrl] = useState(c?.imageUrl ?? "");
+    const [translations, setTranslations] = useState<MenuTranslations>(c?.translations ?? {});
+    // A category from a cached menu that predates pictures and translations sends only what was changed here, so it keeps the rest.
+    const extras = {
+        ...(!c || c.imageUrl !== undefined || imageUrl ? { imageUrl: imageUrl || null } : {}),
+        ...(!c || c.translations !== undefined || Object.keys(translations).length > 0 ? { translations } : {})
+    };
     return (
         <FormDialog
             title={c ? t("category.edit") : t("category.new")}
             ready={name.trim() !== ""}
             onClose={props.onClose}
+            aside={c ? <DeleteButton label={t("category.delete")} onClick={() => props.onDelete(c)} /> : undefined}
             submit={() =>
-                unwrap(() => saveCategoryAction({ id: c?.id ?? null, name, color, station }), t("errors.saveFailed")).then(props.onSaved)
+                unwrap(() => saveCategoryAction({ id: c?.id ?? null, name, color, station, ...extras }), t("errors.saveFailed")).then(props.onSaved)
             }
         >
             <Field label={`${t("category.name")} *`}>
@@ -641,11 +850,9 @@ function CategoryDialog(props: { category: CategoryView | null; onClose: () => v
                 <Select
                     value={station}
                     onValueChange={setStation}
-                    options={[
-                        { value: "kitchen", label: t("stations.kitchen") },
-                        { value: "bar", label: t("stations.bar") }
-                    ]}
+                    options={routeOptions(t, props.stations, station)}
                 />
+                <span className="text-xs text-muted-foreground">{t("category.stationHint")}</span>
             </Field>
             <fieldset className="flex flex-wrap gap-2">
                 <legend className="mb-1 text-sm font-medium">{t("category.color")}</legend>
@@ -653,13 +860,65 @@ function CategoryDialog(props: { category: CategoryView | null; onClose: () => v
                     <button
                         key={k}
                         type="button"
-                        aria-label={k}
+                        aria-label={t(`category.colors.${k}`)}
+                        title={t(`category.colors.${k}`)}
                         aria-pressed={color === k}
                         onClick={() => setColor(k)}
-                        className={cn("size-11 rounded-full ring-offset-2", SWATCH[k], color === k && "ring-2 ring-primary")}
+                        className={cn("size-8 rounded-full ring-offset-2", TOUCH, SWATCH[k], color === k && "ring-2 ring-primary")}
                     />
                 ))}
             </fieldset>
+            <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium">{t("category.image")}</span>
+                <PictureField value={imageUrl} onChange={setImageUrl} query={name} />
+            </div>
+            <TranslationsField value={translations} onChange={setTranslations} />
         </FormDialog>
+    );
+}
+
+function DeleteButton(props: { label: string; onClick: () => void }) {
+    return (
+        <Button type="button" variant="ghost" className={cn("min-w-0 text-danger", TOUCH)} onClick={props.onClick}>
+            <Trash2 aria-hidden /> <span className="truncate">{props.label}</span>
+        </Button>
+    );
+}
+
+/**
+ * The confirmation of a delete from the menu. A product asks plainly; a
+ * category with products in it says how many go with it and asks for its name
+ * typed, as anything holding other work does. A dish a set menu still offers
+ * cannot be deleted, and says which set menu to change first.
+ */
+function DeleteConfirm(props: {
+    what: { product: ProductView } | { category: CategoryView };
+    products: readonly ProductView[];
+    onCancel: () => void;
+    onConfirm: () => void;
+}) {
+    const t = useHospitalityT();
+    const what = props.what;
+    const product = "product" in what ? what.product : null;
+    const category = "category" in what ? what.category : null;
+    const name = product?.name ?? category?.name ?? "";
+    const gone = new Set(product ? [product.id] : props.products.filter((p) => p.categoryId === category?.id).map((p) => p.id));
+    const held = product ? 0 : gone.size;
+    const offering = setMenusOffering(gone, props.products);
+    const text = product ? t("product.deleteHint") : held > 0 ? t("category.deleteWith", { count: held }) : t("category.deleteEmpty");
+    return (
+        <ConfirmDeleteDialog
+            open
+            onOpenChange={(open) => !open && props.onCancel()}
+            name={name}
+            kind={product ? t("product.delete") : t("category.delete")}
+            title={product ? t("product.deleteTitle", { name }) : t("category.deleteTitle", { name })}
+            requireTyping={held > 0}
+            description={held > 0 ? text : undefined}
+            question={text}
+            blockedReason={offering.length > 0 ? t("menu.inSetMenu", { name: offering[0] }) : null}
+            confirmLabel={product ? t("product.delete") : held > 0 ? t("category.deleteConfirmWith", { count: held }) : t("category.delete")}
+            onConfirm={props.onConfirm}
+        />
     );
 }

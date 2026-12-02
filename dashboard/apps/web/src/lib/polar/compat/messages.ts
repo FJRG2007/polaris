@@ -31,15 +31,19 @@ import {
     openCall,
     prepareCall,
     readJsonBody,
+    withRouteHeaders,
     type WireWriter
 } from "@/lib/polar/compat/run";
 import { streamBody } from "@/lib/polar/compat/stream-body";
+import { compressCall, fusionFieldOf, withQualityHeaders } from "@/lib/polar/quality/compat-quality";
 
 export async function createMessage(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isError(caller)) return errorResponse(caller, "anthropic");
     const body = await readJsonBody(request, messagesRequestSchema);
     if (isError(body)) return errorResponse(body, "anthropic");
+    const fusion = fusionFieldOf(body);
+    if (isError(fusion)) return errorResponse(fusion, "anthropic");
 
     const messages = [...systemMessages(body.system), ...toModelMessages(body.messages)];
     const reasoning = clientReasoning(body);
@@ -55,10 +59,14 @@ export async function createMessage(request: Request): Promise<Response> {
         topP: body.top_p,
         topK: body.top_k,
         stopSequences: body.stop_sequences,
-        signal: request.signal
+        headers: request.headers,
+        signal: request.signal,
+        fusion
     };
     const prepared = await prepareCall(call);
     if (isError(prepared)) return errorResponse(prepared, "anthropic");
+    // Opt-in: `X-Polar-Compress` (`quality/compress.ts`).
+    const compressed = await compressCall(request, call, prepared);
     const opened = await openCall(call, prepared);
     if (isError(opened)) return errorResponse(opened, "anthropic");
 
@@ -82,14 +90,20 @@ export async function createMessage(request: Request): Promise<Response> {
     };
     const frames = answerFrames(opened, wire);
     if (body.stream) {
-        return new Response(streamBody(frames, sseFrame, sseFrame({ event: "ping", data: { type: "ping" } })), { headers: SSE_HEADERS });
+        return withRouteHeaders(
+            withQualityHeaders(
+                new Response(streamBody(frames, sseFrame, sseFrame({ event: "ping", data: { type: "ping" } })), { headers: SSE_HEADERS }),
+                compressed
+            ),
+            opened
+        );
     }
     const message = aggregateMessage(await allFrames(frames));
     if (message.type === "error") {
         const error = message.error as CompatError;
         return errorResponse(error, "anthropic");
     }
-    return Response.json(message);
+    return withRouteHeaders(withQualityHeaders(Response.json(message), compressed), opened);
 }
 
 export async function countTokens(request: Request): Promise<Response> {

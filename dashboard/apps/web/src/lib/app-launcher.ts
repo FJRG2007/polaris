@@ -50,7 +50,16 @@ export interface LauncherPrefs {
     readonly favorites: readonly string[];
     readonly order: readonly string[];
     readonly home: string | null;
+    /** The apps somebody pinned to the tab bar at the bottom of their phone, in
+     *  the order they sit there. Left out until they pin one; the bar then
+     *  chooses for them (see `phoneTabApps`). */
+    readonly phoneTabs?: readonly string[];
 }
+
+/** How many apps get a tab of their own on a phone, between Home and the
+ *  alerts: five tabs in all, as many as a phone's width holds with a readable
+ *  name under each - and so the most that can be pinned there. */
+export const MAX_PHONE_TABS = 2;
 
 export const NO_LAUNCHER_PREFS: LauncherPrefs = { favorites: [], order: [], home: null };
 
@@ -67,7 +76,8 @@ export const launcherPrefsSchema = z.union([
             .trim()
             .refine((id) => PINNABLE.has(id), "That app does not exist.")
             .nullable()
-            .optional()
+            .optional(),
+        phoneTabs: appListSchema.refine((ids) => ids.length <= MAX_PHONE_TABS, "Too many apps for the tab bar.").optional()
     }),
     appListSchema
 ]);
@@ -93,11 +103,13 @@ export function parseLauncherPrefs(raw: string | null | undefined): LauncherPref
         const parsed: unknown = JSON.parse(raw);
         if (Array.isArray(parsed)) return { favorites: keepApps(parsed), order: [], home: null };
         if (!parsed || typeof parsed !== "object") return NO_LAUNCHER_PREFS;
-        const stored = parsed as { favorites?: unknown; order?: unknown; home?: unknown };
+        const stored = parsed as { favorites?: unknown; order?: unknown; home?: unknown; phoneTabs?: unknown };
+        const phoneTabs = keepApps(stored.phoneTabs).slice(0, MAX_PHONE_TABS);
         return {
             favorites: keepApps(stored.favorites),
             order: keepApps(stored.order),
-            home: keepApps([stored.home])[0] ?? null
+            home: keepApps([stored.home])[0] ?? null,
+            ...(phoneTabs.length > 0 ? { phoneTabs } : {})
         };
     } catch {
         return NO_LAUNCHER_PREFS;
@@ -108,12 +120,14 @@ export function parseLauncherPrefs(raw: string | null | undefined): LauncherPref
  *  account that changed nothing else stores exactly what it always did, and
  *  nothing at all when there is nothing to keep. */
 export function serializeLauncherPrefs(prefs: LauncherPrefs): string | null {
-    if (prefs.order.length === 0 && !prefs.home)
+    const phoneTabs = prefs.phoneTabs ?? [];
+    if (prefs.order.length === 0 && !prefs.home && phoneTabs.length === 0)
         return prefs.favorites.length > 0 ? JSON.stringify(prefs.favorites) : null;
     return JSON.stringify({
         favorites: prefs.favorites,
         order: prefs.order,
-        ...(prefs.home ? { home: prefs.home } : {})
+        ...(prefs.home ? { home: prefs.home } : {}),
+        ...(phoneTabs.length > 0 ? { phoneTabs } : {})
     });
 }
 

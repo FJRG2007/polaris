@@ -7,7 +7,7 @@
  * the product's modifier groups.
  */
 
-import { TOUCH } from "./touch";
+import { TOUCH, TOUCH_ROW } from "./touch";
 import { useHospitalityT } from "./i18n";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { Button, Checkbox, Input, cn } from "@polaris/ui";
@@ -92,7 +92,7 @@ function GroupCard(props: {
             </div>
             {props.check.group === "name" ? <p className="text-sm text-destructive">{t("modifiers.problems.groupName")}</p> : null}
             <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-                <label className="flex min-h-11 items-center gap-2 text-sm">
+                <label className={`flex min-h-8 items-center gap-2 text-sm ${TOUCH_ROW}`}>
                     <Checkbox checked={g.required} onChange={(e) => props.onChange({ ...g, required: e.target.checked })} />
                     {t("modifiers.required")}
                 </label>

@@ -178,12 +178,21 @@ vi.mock("@polaris/db", () => ({
             deleteMany: async ({
                 where
             }: {
-                where: { userId?: string; badge: string | { notIn: string[] } };
+                where: {
+                    userId?: string;
+                    badge: string | { notIn: string[] };
+                    OR?: ({ badge: { not: { startsWith: string } } } | { badge: { in: string[] } })[];
+                };
             }) => {
+                const offered = (badge: string) =>
+                    !where.OR ||
+                    where.OR.some((rule) =>
+                        "in" in rule.badge ? rule.badge.in.includes(badge) : !badge.startsWith(rule.badge.not.startsWith)
+                    );
                 prefs = prefs.filter((p) => {
                     if (where.userId && p.userId !== where.userId) return true;
                     if (typeof where.badge === "string") return p.badge !== where.badge;
-                    return where.badge.notIn.includes(p.badge);
+                    return where.badge.notIn.includes(p.badge) || !offered(p.badge);
                 });
                 return { count: 0 };
             },
@@ -206,6 +215,12 @@ vi.mock("@/lib/privacy-service", () => ({
     assertOwnPrivacyLists: async (_userId: string, ids: string[]) => {
         if (ids.length > 0) throw new Error("That list is not yours");
     }
+}));
+
+/** What the installed apps count for their own ladders; an empty answer is a failed count. */
+let appValues: Record<string, number> = {};
+vi.mock("@/lib/app-extensions/registry", () => ({
+    appBadgeValues: async () => appValues
 }));
 
 vi.mock("@/lib/audit-service", () => ({
@@ -486,5 +501,67 @@ describe("rarity", () => {
             (badge) => badge.key === "ladder:messages"
         )!;
         expect(messages.unlockedAt).toBe(first.toISOString());
+    });
+});
+
+const { registerAppIntegrations } = await import("../../src/lib/apps/app-integrations");
+
+describe("a ladder an installed app brings", () => {
+    // The Games app's manifest entry, as its bundle hands it over.
+    const arcade = {
+        app: "arcade",
+        opens: [],
+        screenKinds: [],
+        references: [],
+        searchesRecords: false,
+        recordWords: [],
+        launcherParsers: [],
+        badges: [
+            {
+                id: "arcade",
+                unit: "games" as const,
+                thresholds: [1, 5, 20, 75, 150, 300, 500, 1000, 2000, 5000],
+                name: { "en-US": "Player", "es-ES": "Jugador" },
+                description: { "en-US": "Games joined in the arcade.", "es-ES": "Partidas jugadas en el arcade." },
+                glyph: "M7 10h2V8h2v2h2v2h-2v2H9v-2H7z"
+            }
+        ]
+    };
+    // What an instance holds from before the move: Alice reached Player level 3.
+    const earned = () =>
+        [1, 2, 3].map((level) => ({ userId: ALICE, badge: "ladder:arcade", level, unlockedAt: new Date("2026-03-01T00:00:00Z") }));
+
+    beforeEach(() => {
+        registerAppIntegrations([arcade]);
+        appValues = {};
+    });
+
+    it("is counted by the app, drawn with its own words and glyph, and recorded", async () => {
+        appValues = { arcade: 6 };
+        const player = (await service.evaluateBadges(ALICE)).find((badge) => badge.key === "ladder:arcade")!;
+        expect(player).toMatchObject({ level: 2, unit: "games", glyph: arcade.badges[0]!.glyph });
+        expect(player.words?.name["es-ES"]).toBe("Jugador");
+        expect(unlocks.filter((row) => row.badge === "ladder:arcade").map((row) => row.level)).toEqual([1, 2]);
+    });
+
+    it("keeps every level already earned when the app's count fails", async () => {
+        unlocks = earned();
+        const player = (await service.evaluateBadges(ALICE)).find((badge) => badge.key === "ladder:arcade")!;
+        expect(player.level).toBe(3);
+        expect(unlocks.filter((row) => row.badge === "ladder:arcade")).toHaveLength(3);
+    });
+
+    it("keeps what was earned and arranged while the app is not installed, and shows it again", async () => {
+        unlocks = earned();
+        prefs = [{ userId: ALICE, badge: "ladder:arcade", position: 0, hidden: true, audience: null, listId: null, people: [] }];
+        registerAppIntegrations([]);
+        expect(keys(await service.evaluateBadges(ALICE))).not.toContain("ladder:arcade");
+        await service.saveArrangement(ALICE, [{ badge: "ladder:messages" }]);
+        expect(prefs.map((row) => row.badge).sort()).toEqual(["ladder:arcade", "ladder:messages"]);
+        expect(unlocks.filter((row) => row.badge === "ladder:arcade")).toHaveLength(3);
+        await expect(service.saveArrangement(ALICE, [{ badge: "ladder:arcade" }])).rejects.toBeInstanceOf(service.BadgeError);
+        registerAppIntegrations([arcade]);
+        const back = (await service.recordedBadges(ALICE)).find((badge) => badge.key === "ladder:arcade")!;
+        expect(back.level).toBe(3);
     });
 });

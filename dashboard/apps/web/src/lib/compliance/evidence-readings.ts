@@ -25,7 +25,8 @@ import { retentionPolicy } from "@/lib/retention-service";
 import { isSealedCopy } from "@/lib/backups/sealed-copies";
 import { getInstanceSecurity } from "@/lib/instance-security";
 import { MIN_PASSWORD_LENGTH, SESSION_MAX_AGE, SESSION_UPDATE_AGE } from "@polaris/auth";
-import type { EvidenceWords } from "@/lib/compliance/evidence-sections";
+import { appResourceKindWords } from "@/lib/backups/sources/registry";
+import { evidenceWordsIn, type EvidenceWords } from "@/lib/compliance/evidence-sections";
 
 /** What a person is called in the report: the name they chose, or their handle. */
 function displayName(user: { name: string; username: string | null; email: string }): string {
@@ -379,6 +380,9 @@ export async function readEvidence(
             edge,
             changes
         },
-        words
+        {
+            ...(words ?? evidenceWordsIn()),
+            appKind: (kind) => appResourceKindWords(kind, words?.locale ?? core.DEFAULT_LOCALE)?.label ?? null
+        }
     );
 }

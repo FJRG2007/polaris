@@ -42,6 +42,7 @@
  */
 
 import { MAX_TREE_PARTS, TREE_PART_BYTES, type MlsBody } from "./schemas";
+import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import { LEGACY_EPOCH, type MlsHistoryKeyStore } from "./mls-history-keys";
 import * as content from "@polaris/chat-crypto/message-content";
 import { randomUuid } from "@polaris/core";
@@ -62,6 +63,10 @@ const ENVELOPES_PER_PUT = 100;
 const MEMBER_PAGES = 100;
 /** How often one run asks whether a conversation's migrated history still has members to be sealed to. */
 const LEGACY_SHARE_MS = 10 * 60 * 1000;
+/** How often a device passes epoch keys on to late members unasked (`shareEpochKeys`). */
+const EPOCH_SHARE_MS = 30 * 1000;
+/** Epochs one `request-history-keys` names at most. */
+const MAX_ASKED_EPOCHS = 20;
 /** Pages of server-sealed epochs `shareLegacyKey` passes on per turn. */
 const GAP_PAGES = 4;
 /** A member missing a server-sealed key, as `legacy-key-gaps` names them. */
@@ -214,6 +219,30 @@ export function fetchTransport(endpoint = "/api/e2ee/mls"): MlsTransport {
     };
 }
 
+/** What the server says of a conversation's sealing (see `MlsDevice.sealingOf`). */
+export interface Sealing {
+    sealed: boolean;
+    seals: boolean;
+    open: boolean;
+}
+
+/** The server's `group` answer as a `Sealing`; `inGroup` when this device already knows the conversation's group. */
+export function sealingFrom(answer: Record<string, unknown>, inGroup: boolean): Sealing {
+    const open = answer.open === true;
+    const sealed = open ? false : Boolean(answer.group) || answer.sealed === true || (inGroup && answer.sealed !== false);
+    return { sealed, seals: typeof answer.seals === "boolean" ? answer.seals : !open, open };
+}
+
+/**
+ * The server's answer on a conversation's sealing, asked without a device: it
+ * is the server's to say, so it never waits on the MLS WebAssembly binding to
+ * load, and a page where that binding cannot load still sends plain messages
+ * into a conversation that is not sealed.
+ */
+export async function askSealing(channelId: string, transport: MlsTransport = fetchTransport()): Promise<Sealing> {
+    return sealingFrom(await transport({ op: "group", channelId }), false);
+}
+
 /** A refused answer as the error a caller reads its reason and its reader's sentence from. */
 export function requestError(status: number, answer: Record<string, unknown>): MlsRequestError {
     return new MlsRequestError(status, typeof answer.error === "string" ? answer.error : "unknown", typeof answer.text === "string" ? answer.text : undefined);
@@ -244,6 +273,13 @@ export interface MlsSealedMessage {
      * key here opens it, or it is older than a version this device has seen.
      */
     opened: Uint8Array | null;
+    /**
+     * True when the signature checks out but no history key for its epoch has
+     * reached this account yet - sealed before this account (or this browser)
+     * had a key. Shown as "Waiting for this message" and opened again once a
+     * member's device seals the key over (`shareEpochKeys`), never as an empty row.
+     */
+    waiting?: boolean;
 }
 
 /** A sealed message's stored columns, as the server hands them back (bytes in base64url). */
@@ -260,7 +296,7 @@ export interface SealedStored {
     signatureKey: string;
 }
 
-interface SealedWire extends SealedStored {
+export interface SealedWire extends SealedStored {
     id: string;
     authorId: string | null;
     /** The account of the signing device when `authorId` is null (a member the server runs); absent from older servers. */
@@ -430,11 +466,8 @@ export class MlsDevice {
      * sealed chat is on (not in a public channel, nor in one too large to seal);
      * `open`, whether it is a public channel, labeled as not end-to-end encrypted.
      */
-    async sealingOf(channelId: string): Promise<{ sealed: boolean; seals: boolean; open: boolean }> {
-        const answer = await this.send({ op: "group", channelId });
-        const open = answer.open === true;
-        const sealed = open ? false : Boolean(answer.group) || answer.sealed === true || (this.groupOf(channelId) !== null && answer.sealed !== false);
-        return { sealed, seals: typeof answer.seals === "boolean" ? answer.seals : !open, open };
+    async sealingOf(channelId: string): Promise<Sealing> {
+        return sealingFrom(await this.send({ op: "group", channelId }), this.groupOf(channelId) !== null);
     }
 
     /** Whether this device is in the conversation's group (as far as it has read). */
@@ -532,7 +565,7 @@ export class MlsDevice {
      */
     async reconcile(channelId: string): Promise<void> {
         // The migrated history is passed on beside the roster, not ahead of it: neither waits on the other.
-        await Promise.all([this.shareLegacyKey(channelId), this.reconcileLeaves(channelId)]);
+        await Promise.all([this.shareLegacyKey(channelId), this.shareEpochKeys(channelId), this.reconcileLeaves(channelId)]);
     }
 
     /**
@@ -728,6 +761,8 @@ export class MlsDevice {
             parentId?: string | null;
             replyToId?: string | null;
             uploads?: readonly string[];
+            /** Which of `uploads` are to be seen once, by position, with their timers (their keys stay in the seal). */
+            viewOnce?: readonly ViewOnceChoice[];
             /** A sealed poll: how many answers it has (their words are in the seal) and its rules. */
             poll?: { options: number; multiple: boolean; hideResults: boolean; anonymous: boolean; hours: number };
             /** A new forum post: its tags (its title is in the seal). */
@@ -743,6 +778,7 @@ export class MlsDevice {
             parentId: options.parentId ?? null,
             replyToId: options.replyToId ?? null,
             ...(options.uploads?.length ? { uploads: [...options.uploads] } : {}),
+            ...(options.viewOnce?.length ? { viewOnce: options.viewOnce.map((one) => ({ ...one })) } : {}),
             ...(options.poll ? { poll: options.poll } : {}),
             ...(options.forum ? { forum: { tagIds: [...options.forum.tagIds] } } : {}),
             epoch: seal.epoch,
@@ -828,6 +864,7 @@ export class MlsDevice {
         await this.reconcileLeaves(channelId, unmoved ? ahead : undefined);
         // Passed on beside the message, never ahead of it: best effort, and it touches no group state.
         void this.shareLegacyKey(channelId);
+        void this.shareEpochKeys(channelId);
         const groupId = this.requireGroup(channelId);
         const epoch = this.member.epoch(groupId);
         const key = await this.historyKey(channelId, epoch);
@@ -904,17 +941,29 @@ export class MlsDevice {
      * with the epoch's history key. A message that fails either comes back
      * without content (`opened: null`), never with what it claimed.
      */
-    async readSealed(channelId: string, messageIds: string[]): Promise<MlsSealedMessage[]> {
-        const answer = await this.send({ op: "read-sealed", channelId, messageIds });
-        const rows = answer.messages as SealedWire[];
+    async readSealed(channelId: string, messageIds: string[], handed: readonly SealedWire[] = []): Promise<MlsSealedMessage[]> {
+        // Rows that came with the page of messages are checked exactly as fetched ones: only the rest are asked for.
+        const have = new Map(handed.map((row) => [row.id, row]));
+        const ask = messageIds.filter((id) => !have.has(id));
+        const asked = ask.length ? ((await this.send({ op: "read-sealed", channelId, messageIds: ask })).messages as SealedWire[]) : [];
+        const rows = [...messageIds.flatMap((id) => have.get(id) ?? []), ...asked];
         const out: MlsSealedMessage[] = [];
-        for (const row of rows) {
+        // Every row checked and opened at once (BUG-0104): one after another, a page of 100 waited on 100
+        // signature checks in a row. The bookkeeping below still runs in the order the server answered.
+        const states = await Promise.all(
+            rows.map((row) => {
+                const revision = row.revision ?? 0;
+                // A version below one this device has seen is the server handing back an earlier one: not shown as the message.
+                const current = revision >= this.revisionFloor(channelId, row.id);
+                return current && this.firstRowFor(channelId, row) ? this.openStoredState(channelId, row) : Promise.resolve({ opened: null, waiting: false });
+            })
+        );
+        for (const [at, row] of rows.entries()) {
             // A member the server runs stores no author; the account its device signs as comes beside it.
             const signer = row.authorId ?? row.signer ?? null;
             const revision = row.revision ?? 0;
-            // A version below one this device has seen is the server handing back an earlier one: not shown as the message.
-            const current = revision >= this.revisionFloor(channelId, row.id);
-            const opened = current && this.firstRowFor(channelId, row) ? await this.openStored(channelId, row) : null;
+            // Two rows of one message id in one page: only the first opens, as one after the other did.
+            const { opened, waiting } = openedOnce(states[at]!, this.firstRowFor(channelId, row));
             if (opened) {
                 this.raiseRevisionFloor(channelId, row.id, revision);
                 this.rowOf.set(`${channelId}/${row.clientKey}`, row.id);
@@ -928,7 +977,8 @@ export class MlsDevice {
                 epoch: BigInt(row.epoch),
                 revision,
                 ...(typeof row.editedAt === "string" ? { editedAt: row.editedAt } : {}),
-                opened
+                opened,
+                ...(waiting ? { waiting: true } : {})
             });
         }
         return out;
@@ -1001,14 +1051,25 @@ export class MlsDevice {
     }
 
     private async openStored(channelId: string, row: SealedStored): Promise<Uint8Array | null> {
+        return (await this.openStoredState(channelId, row)).opened;
+    }
+
+    /** As `openStored`, and whether it failed only for want of its epoch's key (`MlsSealedMessage.waiting`). */
+    private async openStoredState(channelId: string, row: SealedStored): Promise<{ opened: Uint8Array | null; waiting: boolean }> {
+        const none = { opened: null, waiting: false };
         const epoch = BigInt(row.epoch);
         const revision = row.revision ?? 0;
-        if (!Number.isSafeInteger(revision) || revision < 0 || revision > content.MAX_REVISION) return null;
+        if (!Number.isSafeInteger(revision) || revision < 0 || revision > content.MAX_REVISION) return none;
         const binding = { conversationId: channelId, epoch, messageId: row.clientKey, senderLeaf: row.senderLeaf, revision };
         const ciphertext = fromText(row.ciphertext);
-        if (!(await content.verifyMessageSignature(fromText(row.signatureKey), binding, ciphertext, fromText(row.signature)))) return null;
-        const key = await this.historyKey(channelId, epoch).catch(() => null);
-        return key ? await content.openMessage(key, binding, ciphertext).catch(() => null) : null;
+        // The key is fetched while the signature is checked: in a row, a new epoch's first message waited on both.
+        const [signed, key] = await Promise.all([
+            content.verifyMessageSignature(fromText(row.signatureKey), binding, ciphertext, fromText(row.signature)),
+            this.historyKey(channelId, epoch).catch(() => null)
+        ]);
+        if (!signed) return none;
+        if (!key) return { opened: null, waiting: true };
+        return { opened: await content.openMessage(key, binding, ciphertext).catch(() => null), waiting: false };
     }
 
     /**
@@ -1258,6 +1319,19 @@ export class MlsDevice {
     async historyKey(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
         const held = this.historyKeys.get(`${channelId}/${epoch}`);
         if (held) return held;
+        // A page of rows of one epoch asks for its key once, not once per row (BUG-0104).
+        const slot = `${channelId}/${epoch}`;
+        const asking = this.askingKeys.get(slot);
+        if (asking) return asking;
+        const asked = this.findHistoryKey(channelId, epoch).finally(() => this.askingKeys.delete(slot));
+        this.askingKeys.set(slot, asked);
+        return asked;
+    }
+
+    /** In-flight `historyKey` lookups, by `${channel}/${epoch}`. */
+    private readonly askingKeys = new Map<string, Promise<Uint8Array | null>>();
+
+    private async findHistoryKey(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
         const kept = await this.options.historyKeys?.get(channelId, epoch).catch((caught: unknown) => {
             console.warn("polaris: the device's kept history keys could not be read:", caught);
             return null;
@@ -1403,6 +1477,54 @@ export class MlsDevice {
         for (let at = 0; at < envelopes.length; at += ENVELOPES_PER_PUT)
             await this.send({ op: "put-history-keys", channelId, epoch: epoch.toString(), envelopes: envelopes.slice(at, at + ENVELOPES_PER_PUT) });
         return envelopes.length;
+    }
+
+    /**
+     * WhatsApp's retry receipt, for keys (BUG-0103): seal the history key of each
+     * recent epoch this device holds to the members whose account key came after
+     * it was sealed - somebody who had never opened encrypted chat when these
+     * messages were sent, and so saw "Waiting for this message". The server
+     * names only members who were already in the conversation when the epoch's
+     * messages were sent and who have no envelope of it; each is sealed to only
+     * when the key log vouches for their key, as every epoch's envelope is.
+     * Throttled per conversation (`EPOCH_SHARE_MS`) unless `asked` - a member's
+     * device saying it is waiting. Best effort: answers how many were sealed.
+     */
+    async shareEpochKeys(channelId: string, asked = false, now = Date.now()): Promise<number> {
+        const last = this.epochShared.get(channelId);
+        if (!asked && last !== undefined && now - last < EPOCH_SHARE_MS) return 0;
+        this.epochShared.set(channelId, now);
+        let shared = 0;
+        try {
+            const answer = await this.send({ op: "history-key-gaps", channelId });
+            for (const entry of (answer.epochs ?? []) as { epoch: string; accountKeys: KeyGap[] }[]) {
+                const served = entry.accountKeys.map((gap) => ({ userId: gap.userId, hpkePublicKey: fromText(gap.hpkePublicKey) }));
+                const vouched = this.options.vouch ? await this.options.vouch(channelId, served) : null;
+                // No word from the key log: nothing sealed this turn, rather than to a key it may not vouch for.
+                if (this.options.vouch && !vouched) continue;
+                shared += await this.sealKeyGaps(channelId, BigInt(entry.epoch), entry.accountKeys.filter((gap) => !vouched || vouched.has(gap.userId)));
+            }
+            return shared;
+        } catch (caught) {
+            console.warn("polaris: earlier messages could not be passed on to a newer device:", caught);
+            return shared;
+        }
+    }
+
+    /** When each conversation last had its epoch keys passed on (`shareEpochKeys`). */
+    private readonly epochShared = new Map<string, number>();
+
+    /**
+     * Say that this account is waiting for the keys of these epochs: the members
+     * holding them are told at once (a live frame), and their devices seal them
+     * over (`shareEpochKeys`). Best effort.
+     */
+    async askForEpochKeys(channelId: string, epochs: readonly bigint[]): Promise<void> {
+        const distinct = [...new Set(epochs.map((epoch) => epoch.toString()))].slice(0, MAX_ASKED_EPOCHS);
+        if (!distinct.length) return;
+        await this.send({ op: "request-history-keys", channelId, epochs: distinct }).catch((caught: unknown) => {
+            console.warn("polaris: the keys of waiting messages could not be asked for:", caught);
+        });
     }
 
     /** Drop the member's copy of a group, if it holds one. */
@@ -1653,6 +1775,11 @@ export class MlsDevice {
     private send(body: MlsBody): Promise<Record<string, unknown>> {
         return this.options.transport(body);
     }
+}
+
+/** A row's open, kept only while it is still the first row of its message id this device has drawn. */
+function openedOnce(state: { opened: Uint8Array | null; waiting: boolean }, first: boolean): { opened: Uint8Array | null; waiting: boolean } {
+    return first ? state : { opened: null, waiting: false };
 }
 
 function framed(kind: number, body: Uint8Array): Uint8Array {

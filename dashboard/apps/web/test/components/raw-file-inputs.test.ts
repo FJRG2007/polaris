@@ -3,6 +3,10 @@
  * computer, an address), not the browser's own chooser. A raw
  * `<input type="file">` is allowed only where the picker cannot work, and each
  * of those is listed here with the reason.
+ *
+ * Even there the browser's own box ("Choose file / No file chosen") is never
+ * what the reader sees: the input stays hidden behind a Polaris button or the
+ * shared `DropZone` (`components/drop-zone.tsx`), which opens it.
  */
 
 import { describe, expect, it } from "vitest";
@@ -27,8 +31,6 @@ const ALLOWED: Record<string, string> = {
         "a server pack or world .zip sent from this computer straight to the server with progress, the way Deploy's upload is",
     "apps/web/src/app/(app)/apps/deploy/upload-source.tsx":
         "a whole folder, which the picker cannot choose; the .zip button uses the picker",
-    "apps/web/src/components/polar/composer-plus-menu.tsx":
-        "Polar's Add a folder: a whole folder, which the picker cannot choose; Add files uses the picker",
     "apps/web/src/app/(app)/chat/media-editor.tsx":
         "Add more inside the photo editor: more from the phone's gallery, as the picker's own gallery button opens",
     "apps/web/src/app/(app)/chat/attach-sheet.tsx":
@@ -48,6 +50,27 @@ const ALLOWED: Record<string, string> = {
 };
 
 const RAW = /type=["{]\s*["']?file["']?\s*}?/;
+
+/** Each native file input, as the tag that declares it. */
+function fileInputTags(text: string): string[] {
+    const tags: string[] = [];
+    const pattern = new RegExp(RAW.source, "g");
+    for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+        const start = text.lastIndexOf("<", match.index);
+        const end = text.indexOf("/>", match.index);
+        tags.push(text.slice(start, end === -1 ? undefined : end + 2));
+    }
+    return tags;
+}
+
+/** Hidden by the attribute, a `hidden` class, or `display: none`. */
+function isHidden(tag: string): boolean {
+    return (
+        /\shidden(?=[\s/>]|=\{true\})/.test(tag) ||
+        /className=(?:"[^"]*|'[^']*|\{[^}]*)(?<![\w-])hidden(?![\w-])/.test(tag) ||
+        /display:\s*["']none["']/.test(tag)
+    );
+}
 
 function sources(dir: string, out: string[] = []): string[] {
     for (const name of readdirSync(dir)) {
@@ -86,6 +109,15 @@ describe("raw file inputs", () => {
 
     it("opens the shared picker everywhere outside the allowlist", () => {
         expect(raw.filter((path) => !(path in ALLOWED))).toEqual([]);
+    });
+
+    it("never shows the browser's own file box", () => {
+        const visible = files.flatMap((path) =>
+            fileInputTags(readFileSync(path, "utf8"))
+                .filter((tag) => !tag.startsWith("<input") || !isHidden(tag))
+                .map(() => relative(DASHBOARD, path).split("\\").join("/"))
+        );
+        expect(visible).toEqual([]);
     });
 
     it("lists only files that still need the browser's chooser", () => {

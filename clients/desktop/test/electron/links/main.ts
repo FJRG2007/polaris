@@ -25,7 +25,7 @@ import { openPolarisWindow } from "@/main/windows";
 import { isSafeExternalUrl } from "@/main/navigation";
 import { installContextMenu } from "@/main/context-menu";
 import { app, clipboard, dialog, ipcMain, type WebContents } from "electron";
-import { openExternal, outsideSystem } from "@/main/open-external";
+import { REPEAT_MS, openExternal, outsideSystem } from "@/main/open-external";
 
 app.commandLine.appendSwitch("mute-audio");
 app.setPath("userData", mkdtempSync(join(tmpdir(), "polaris-links-")));
@@ -135,6 +135,8 @@ app.whenReady().then(() =>
             ["main-frame target=_blank link", 650, 120, "left", "https://example.org/blank"]
         ];
         for (const [name, x, y, button, url] of cases) {
+            // Two clicks on one link inside `REPEAT_MS` are one hand-over: wait it out.
+            await wait(REPEAT_MS);
             const before = reached.length;
             await click(contents, x, y, button);
             await until(() => reached.length > before, 5_000);
@@ -144,6 +146,16 @@ app.whenReady().then(() =>
             expect(name, got.length === 1 && got[0]!.includes(url), got.join(", ") || "nothing reached a route");
         }
         expect("the page stays on Polaris", contents.getURL() === `${origin}/mail`, contents.getURL());
+
+        // One link reaching `openExternal` twice at once (two paths for one
+        // click, a link delivered twice) is one browser tab.
+        const beforeTwice = reached.length;
+        openExternal("https://example.org/twice");
+        openExternal("https://example.org/twice");
+        await until(() => reached.length > beforeTwice, 5_000);
+        await wait(300);
+        const twice = reached.slice(beforeTwice);
+        expect("the same link handed out twice at once opens once", twice.length === 1, twice.join(", ") || "nothing reached a route");
 
         // Every route failing: the person is told inside the window, and Copy
         // link copies it. The system's alert box is never shown.

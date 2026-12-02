@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { BadgeIcon } from "@/components/badges/badge-icon";
 import { AudienceDialog } from "../privacy/audience-dialog";
 import { Eye, EyeOff, GripVertical, Info } from "lucide-react";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { BadgeDetail, badgeName } from "@/components/badges/badges-dialog";
 import type { BadgeArrangement, BadgeView } from "@/lib/badges/badge-service";
 import { loadMyBadgesAction, saveBadgeArrangementAction, type MyBadges } from "./actions";
@@ -91,6 +91,7 @@ function writeCache(userId: string, data: MyBadges): void {
 
 export function BadgesSettings({ userId }: { userId: string }) {
     const t = useTranslations("badges");
+    const locale = useLocale();
     const tp = useTranslations("accountPrivacy");
     const toast = useToast();
     const [data, setData] = useState<MyBadges | null>(null);
@@ -169,7 +170,7 @@ export function BadgesSettings({ userId }: { userId: string }) {
                 {rows.length > 0 && (
                     <ul className="flex flex-col divide-y divide-border" {...order.listProps}>
                         {rows.map((row, index) => {
-                            const name = badgeName(t, row.badge);
+                            const name = badgeName(t, locale, row.badge);
                             return (
                                 <li
                                     key={row.badge.key}
@@ -197,6 +198,7 @@ export function BadgesSettings({ userId }: { userId: string }) {
                                     </button>
                                     <BadgeIcon
                                         icon={row.badge.icon}
+                                        glyph={row.badge.glyph}
                                         kind={row.badge.kind}
                                         level={row.badge.level}
                                         locked={row.hidden}
@@ -319,7 +321,7 @@ export function BadgesSettings({ userId }: { userId: string }) {
                 <Dialog open onOpenChange={(open) => !open && setDetails(null)}>
                     <DialogContent className="max-w-md">
                         <DialogHeader>
-                            <DialogTitle>{badgeName(t, details)}</DialogTitle>
+                            <DialogTitle>{badgeName(t, locale, details)}</DialogTitle>
                         </DialogHeader>
                         <BadgeDetail
                             badge={details}

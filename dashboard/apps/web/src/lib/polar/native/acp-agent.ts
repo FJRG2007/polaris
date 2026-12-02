@@ -77,7 +77,8 @@ export const ACP_MODES: readonly acp.SessionMode[] = [
     { id: "default", name: "Ask", description: "Asks before changing files or running commands." },
     { id: "acceptEdits", name: "Accept edits", description: "Edits files without asking; still asks for commands." },
     { id: "plan", name: "Plan", description: "Reads and plans; changes nothing until the plan is approved." },
-    { id: "bypassPermissions", name: "Don't ask", description: "Never asks." }
+    { id: "bypassPermissions", name: "Don't ask", description: "Never asks." },
+    { id: "auto", name: "Auto", description: "Works without asking; still asks before anything risky." }
 ];
 
 const promptBlock = z.discriminatedUnion("type", [

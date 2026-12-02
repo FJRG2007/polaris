@@ -11,7 +11,7 @@
 
 import { useEffect, useRef } from "react";
 
-/** Whether a frame names something this screen draws: `only` its topics, or anything but the customer screen and the device list. */
+/** Whether a frame names something this screen draws: `only` its topics, or anything but the customer screen, the device list and the time clock. */
 export function framesFor(data: unknown, only?: readonly string[]): boolean {
     let topics: unknown;
     try {
@@ -20,7 +20,7 @@ export function framesFor(data: unknown, only?: readonly string[]): boolean {
         return true;
     }
     if (!Array.isArray(topics) || topics.length === 0) return true;
-    return topics.some((topic) => (only ? only.includes(String(topic)) : topic !== "display" && topic !== "devices"));
+    return topics.some((topic) => (only ? only.includes(String(topic)) : topic !== "display" && topic !== "devices" && topic !== "clock"));
 }
 
 export function useHospitalityLive(venueId: string | null, reload: () => void, only?: readonly string[]): void {

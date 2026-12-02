@@ -148,8 +148,17 @@ export function postMessage(input: {
     replyToId?: string | null;
     translation?: OutboxEntry["translation"];
     clientKey?: string;
-}): Promise<{ id?: string; error?: string }> {
-    return sendAction<{ id?: string; error?: string }>("/api/chat/send", input);
+}): Promise<{ id?: string; error?: string; sealedOnly?: true }> {
+    return sendAction<{ id?: string; error?: string; sealedOnly?: true }>("/api/chat/send", input);
+}
+
+/**
+ * A plain send the server refused because the conversation was sealed after
+ * this page asked (`sealedOnly`): with sealed chat open here the page forgets
+ * that answer and the message goes again, sealed, instead of "Not sent".
+ */
+function resealable(result: { sealedOnly?: true }): boolean {
+    return result.sealedOnly === true && sealedChat.sealedChatActive();
 }
 
 /**
@@ -158,8 +167,8 @@ export function postMessage(input: {
  * With sealed chat off it is `sendAction` itself.
  */
 export async function sendNow(entry: Sendable): Promise<{ id?: string; error?: string }> {
-    if (!(await sealedChat.sealsSendsIn(entry.channelId)))
-        return postMessage({
+    if (!(await sealedChat.sealsSendsIn(entry.channelId))) {
+        const plain = await postMessage({
             channelId: entry.channelId,
             body: entry.body,
             ...(entry.parentId ? { parentId: entry.parentId } : {}),
@@ -167,6 +176,9 @@ export async function sendNow(entry: Sendable): Promise<{ id?: string; error?: s
             translation: entry.translation,
             ...(entry.key ? { clientKey: entry.key } : {})
         });
+        if (!resealable(plain)) return plain;
+        sealedChat.forgetSealing(entry.channelId);
+    }
     const result = await deliver(entry);
     if (result === "unreachable" || result === "held") throw new Error("the sealed message could not be sent");
     return "sent" in result ? { id: result.sent } : { error: result.refused };
@@ -176,7 +188,7 @@ export async function sendNow(entry: Sendable): Promise<{ id?: string; error?: s
  * Send one kept message: sealed through this browser's MLS device when sealed
  * chat is on (never in the clear instead), else the ordinary send.
  */
-export async function deliver(entry: Sendable): Promise<OutboxSendResult> {
+export async function deliver(entry: Sendable, again = true): Promise<OutboxSendResult> {
     if (entry.sealed && !sealedChat.sealedChatActive()) return "held";
     let seals: boolean;
     try {
@@ -210,7 +222,13 @@ export async function deliver(entry: Sendable): Promise<OutboxSendResult> {
             translation: entry.translation,
             clientKey: entry.key
         });
-        return result.id ? { sent: result.id } : { refused: result.error ?? "" };
+        if (result.id) return { sent: result.id };
+        // Sealed since this page asked: asked again once, and sent sealed (never in the clear).
+        if (again && resealable(result)) {
+            sealedChat.forgetSealing(entry.channelId);
+            return deliver(entry, false);
+        }
+        return { refused: result.error ?? "" };
     } catch {
         return "unreachable";
     }

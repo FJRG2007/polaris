@@ -33,6 +33,7 @@ export default defineConfig({
         // replaces a dashboard module replaces it for the apps too.
         setupFiles: [
             "./test/setup/app-host.ts",
+            "./test/setup/image-apps.ts",
             "./test/setup/chat-polls.ts",
             "./test/setup/app-polls.ts",
             "./test/setup/layout-box.ts",

@@ -10,7 +10,7 @@
  * an empty role.
  */
 
-import { ALL_PERMISSIONS, PERMISSIONS } from "@polaris/core";
+import { ALL_PERMISSIONS, knownPermissions } from "@polaris/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const users = [
@@ -114,7 +114,8 @@ describe("previewing a role", () => {
 
     it("writes the wildcard out in full, so the admin role previews as itself", async () => {
         await viewAsRole(ACTOR, "role-admin");
-        expect((await resolveViewAs(ACTOR, sessions["session-1"]!))?.grants).toEqual([...PERMISSIONS]);
+        // Every permission this Polaris knows, an installed app's own from its manifest included.
+        expect((await resolveViewAs(ACTOR, sessions["session-1"]!))?.grants).toEqual(knownPermissions());
     });
 
     it("replaces an account view rather than stacking on it", async () => {

@@ -10,6 +10,7 @@
  * at once and goes back if it is not kept.
  */
 
+import "../lib/share-subjects";
 import Link from "next/link";
 import { useCrmT } from "./i18n";
 import { useDuplicateWarning } from "./use-duplicate-warning";

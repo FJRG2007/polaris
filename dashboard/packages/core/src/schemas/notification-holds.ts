@@ -14,7 +14,7 @@
 
 import { z } from "zod";
 import { EVERY_DAY, MINUTES_IN_DAY, weeklyWindow } from "./presence-schedule.js";
-import { NOTIFICATION_GROUPS, notificationEvent } from "./notifications.js";
+import { isNotificationGroup, notificationEvent, storedEventIdKept, storedGroupIdKept } from "./notifications.js";
 
 /**
  * Apps whose alerts are not catalog events, so a mute on the whole app is a
@@ -32,7 +32,7 @@ export const holdTargetSchema = z.discriminatedUnion("kind", [
         kind: z.literal("event"),
         id: z.string().refine((id) => notificationEvent(id) !== null, "Unknown event")
     }),
-    z.object({ kind: z.literal("group"), id: z.enum(NOTIFICATION_GROUPS) }),
+    z.object({ kind: z.literal("group"), id: z.string().refine(isNotificationGroup, "Unknown group") }),
     z.object({ kind: z.literal("app"), id: z.enum(APP_HOLD_IDS) })
 ]);
 
@@ -132,17 +132,29 @@ export function parseNotificationHolds(raw: string | null | undefined): Notifica
     };
 }
 
-/** The entries of a stored map whose key and value still parse, so one retired
- *  event or group drops only its own hold. */
+/** The entries of a stored map whose key and value still parse, so a broken
+ *  entry drops only itself, and a hold on an event or group nobody declares
+ *  right now is kept for when one does. */
 function validEntries<T>(raw: unknown, value: z.ZodType<T>): Record<string, T> {
     const entries: Record<string, T> = {};
     const map = z.record(z.string(), z.unknown()).safeParse(raw);
     if (!map.success) return entries;
     for (const [key, entry] of Object.entries(map.data)) {
         const parsed = value.safeParse(entry);
-        if (holdKeySchema.safeParse(key).success && parsed.success) entries[key] = parsed.data;
+        if (parsed.success && (holdKeySchema.safeParse(key).success || storedHoldKeyKept(key))) entries[key] = parsed.data;
     }
     return entries;
+}
+
+/**
+ * A stored hold on an event or group no installed app declares right now - its
+ * bundle still loading, or the app uninstalled and coming back - is kept, and
+ * holds again once the app registers it (see `storedEventIdKept`).
+ */
+function storedHoldKeyKept(key: string): boolean {
+    const [kind, ...rest] = key.split(":");
+    const id = rest.join(":");
+    return kind === "event" ? storedEventIdKept(id) : kind === "group" && storedGroupIdKept(id);
 }
 
 /** Whether a mute still holds at `now`. */

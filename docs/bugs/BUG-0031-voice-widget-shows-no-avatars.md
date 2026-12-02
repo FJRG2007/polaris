@@ -1,7 +1,7 @@
 ---
 id: BUG-0031
 title: The desktop voice widget shows initials instead of people's profile pictures
-status: fixed-watching
+status: reopened
 area: desktop / calls
 location: clients/desktop/src/main/voice-widget.ts
 related:
@@ -62,3 +62,22 @@ each other:
   the pictures, and the initials for the broken and missing ones.
 - Not exercised: a real call in the packaged app, including the authenticated
   fetch of `/api/avatar` with the page's session and the overlay over a game.
+
+## Recurrence (2026-11-30)
+
+Reported again: in a call, the widget showed the owner's own face but initials
+for other people who do have a picture.
+
+Cause found in code (not reproduced in a packaged app): each face was fetched
+with `cache: "force-cache"`, which serves any cached copy without asking the
+server. Somebody whose face was first asked for while they had no picture
+(the blank pixel, `Cache-Control: private, no-cache`) kept getting that blank
+pixel from the cache from then on. Separately, a face that failed or timed out
+once was stored as `null` and never asked for again in that call.
+
+Fix (desktop 0.1.153): faces are fetched with `cache: "no-cache"`, so the
+server's ETag answers an unchanged face with a 304. A face that did not
+arrive is asked for again after a minute.
+
+Not verified: a real call in the packaged app. Status goes back to
+fixed-watching once the owner confirms other people's faces show.

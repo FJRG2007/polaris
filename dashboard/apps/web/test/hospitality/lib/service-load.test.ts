@@ -26,10 +26,11 @@ function query<T>(name: string, value: () => T) {
 vi.mock("@polaris/db", () => ({
     Prisma: { DbNull: null, PrismaClientKnownRequestError: class extends Error {} },
     prisma: {
-        hospitalityVenue: { findMany: query("venues", () => db.venues) },
+        hospitalityVenue: { findMany: query("venues", () => db.venues), findUnique: query("delivery", () => null) },
         hospitalityCategory: { findMany: query("categories", () => []) },
         hospitalityProduct: { findMany: query("products", () => []) },
         hospitalityPriceOverride: { findMany: query("overrides", () => []) },
+        hospitalityStation: { findMany: query("stations", () => []) },
         hospitalityOrderLine: { groupBy: query("sales", () => []) },
         hospitalityRoom: { findMany: query("rooms", () => []) },
         hospitalityOrder: { findMany: query("orders", () => []) },
@@ -44,8 +45,9 @@ vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChan
 const { readServiceScreen } = await import("@polaris-app/hospitality/src/lib/service-load");
 
 // "orders" three times: the open checks, each table's last paid one, and paid takeaways not collected;
-// "bookings": the bookings that hold a table now; "areas" and "offers": area prices and manual offers; "shift": whether the till is open.
-const ALL = ["venues", "categories", "products", "overrides", "sales", "rooms", "orders", "orders", "orders", "bookings", "areas", "offers", "shift"];
+// "bookings": the bookings that hold a table now; "areas" and "offers": area prices and manual offers; "shift": whether the till is open;
+// "delivery": the venue's delivery terms.
+const ALL = ["venues", "categories", "products", "overrides", "sales", "stations", "rooms", "orders", "orders", "orders", "bookings", "areas", "offers", "shift", "delivery"];
 
 describe("hospitality service first load", () => {
     beforeEach(() => {

@@ -18,11 +18,12 @@
 
 import { join } from "node:path";
 import { PERMISSIONS } from "@polaris/core";
-import { bundleRoot } from "@/lib/app-bundles/store";
+import { bundleIndex, bundleRoot } from "@/lib/app-bundles/store";
 import { registerRuntimeApps } from "./runtime-apps";
 import { follow, readCapped } from "@/lib/safe-fetch";
 import { catalogSigned } from "@/lib/device-plugins-catalog";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { HOST_API } from "@polaris/app-host/version";
 import {
     APP_CATALOG_MAX_BYTES,
     APP_CATALOG_URL,
@@ -71,9 +72,44 @@ export function newerOrSame(next: RuntimeAppCatalog, held: RuntimeAppCatalog | n
     return !held || Date.parse(next.issued) >= Date.parse(held.issued);
 }
 
+/** When an image's own entries were "issued": earlier than any published catalog. */
+const IMAGE_ISSUED = "1970-01-01T00:00:00.000Z";
+
+/** The apps this image was built with: their core tables' migrations ship in it. */
+export function carriedApps(): ReadonlySet<string> {
+    return new Set(Object.keys(bundleIndex()?.apps ?? {}));
+}
+
+/** The catalog entries the image's bundle index carries for its own apps. */
+function imageEntries(): readonly RuntimeAppEntry[] {
+    const apps = Object.values(bundleIndex()?.apps ?? {}).flatMap((ref) => (ref.catalog ? [ref.catalog] : []));
+    return apps.length === 0 ? [] : (readAppCatalog({ schema: 1, kind: "apps", issued: IMAGE_ISSUED, apps })?.apps ?? []);
+}
+
+/**
+ * What this dashboard lists: the published catalog, and each app the image
+ * carries that it does not name, from the image's own entry. An app built into
+ * the image brings its permissions, MCP tools and the rest from its manifest
+ * whether or not the published catalog was ever reached.
+ */
+export function listedCatalog(published: RuntimeAppCatalog | null): RuntimeAppCatalog | null {
+    const own = imageEntries();
+    if (own.length === 0) return published;
+    const named = new Set(published?.apps.map((app) => app.id) ?? []);
+    return {
+        issued: published?.issued ?? IMAGE_ISSUED,
+        apps: [...(published?.apps ?? []), ...own.filter((entry) => !named.has(entry.id))]
+    };
+}
+
+/** The views of `published` and the image's own apps, in `locale`. */
+export function catalogViews(published: RuntimeAppCatalog | null, locale: string): RuntimeAppView[] {
+    return runtimeViews(listedCatalog(published), KNOWN_PERMISSIONS, locale, carriedApps());
+}
+
 function hold(catalog: RuntimeAppCatalog): void {
     state.held = { catalog, at: Date.now() };
-    registerRuntimeApps(runtimeViews(catalog, KNOWN_PERMISSIONS, "en-US"));
+    registerRuntimeApps(catalogViews(catalog, "en-US"));
 }
 
 async function restore(): Promise<void> {
@@ -93,6 +129,8 @@ async function restore(): Promise<void> {
     } catch {
         // Nothing kept yet, or a copy that does not check out: the network decides.
     }
+    // Until a published catalog is held, the apps this image carries still register from their own entries.
+    if (!state.held) registerRuntimeApps(catalogViews(null, "en-US"));
 }
 
 async function keep(bytes: Uint8Array, signature: Uint8Array): Promise<void> {
@@ -163,23 +201,26 @@ export async function primeAppCatalog(): Promise<void> {
  */
 export function heldRuntimeAppViews(locale: string): RuntimeAppView[] {
     void appCatalog().catch(() => undefined);
-    return runtimeViews(state.held?.catalog ?? null, KNOWN_PERMISSIONS, locale);
+    return catalogViews(state.held?.catalog ?? null, locale);
 }
 
 /** The entry for an app, from what is held now, when this dashboard can run it. */
 export function runnableEntry(id: string): RuntimeAppEntry | null {
     const entry = state.held?.catalog.apps.find((app) => app.id === id);
-    return entry && appEntryFit(entry, KNOWN_PERMISSIONS).ok ? entry : null;
+    return entry && appEntryFit(entry, KNOWN_PERMISSIONS, HOST_API, carriedApps()).ok ? entry : null;
 }
 
 /** Every app id held that this dashboard can run. */
 export function runnableIds(): string[] {
-    return (state.held?.catalog.apps ?? []).filter((app) => appEntryFit(app, KNOWN_PERMISSIONS).ok).map((app) => app.id);
+    const carried = carriedApps();
+    return (listedCatalog(state.held?.catalog ?? null)?.apps ?? [])
+        .filter((app) => appEntryFit(app, KNOWN_PERMISSIONS, HOST_API, carried).ok)
+        .map((app) => app.id);
 }
 
 /** What the browser registers, in the viewer's locale. Never waits on the network once anything is held. */
 export async function runtimeAppViews(locale: string): Promise<RuntimeAppView[]> {
-    return runtimeViews(await appCatalog(), KNOWN_PERMISSIONS, locale);
+    return catalogViews(await appCatalog(), locale);
 }
 
 /** Forget what is held. For tests. */

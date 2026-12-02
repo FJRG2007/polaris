@@ -61,6 +61,8 @@ import {
     Copy,
     ExternalLink,
     LayoutGrid,
+    ListFilter,
+    CalendarClock,
     Users,
     X
 } from "lucide-react";
@@ -801,14 +803,34 @@ function CodeList({
             id="polar-code"
             label={t("history.codeSessions")}
             action={
-                <Link
-                    href="/polar/board"
-                    prefetch={false}
-                    className="flex shrink-0 items-center gap-1 rounded text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                    <LayoutGrid className="size-3.5" aria-hidden />
-                    {t("history.openBoard")}
-                </Link>
+                <span className="flex shrink-0 items-center gap-2">
+                    <Link
+                        href="/polar/sessions"
+                        prefetch={false}
+                        title={t("sessionLifecycle.sessions.linkHint")}
+                        className="flex shrink-0 items-center gap-1 rounded text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        <ListFilter className="size-3.5" aria-hidden />
+                        {t("sessionLifecycle.sessions.short")}
+                    </Link>
+                    <Link
+                        href="/polar/scheduled"
+                        prefetch={false}
+                        aria-label={t("sessionLifecycle.scheduled.title")}
+                        title={t("sessionLifecycle.scheduled.title")}
+                        className="flex shrink-0 items-center rounded text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        <CalendarClock className="size-3.5" aria-hidden />
+                    </Link>
+                    <Link
+                        href="/polar/board"
+                        prefetch={false}
+                        className="flex shrink-0 items-center gap-1 rounded text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        <LayoutGrid className="size-3.5" aria-hidden />
+                        {t("history.openBoard")}
+                    </Link>
+                </span>
             }
         >
             <div ref={box} onKeyDown={onKey}>

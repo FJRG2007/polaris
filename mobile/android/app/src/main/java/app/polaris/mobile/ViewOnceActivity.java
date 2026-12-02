@@ -36,6 +36,10 @@ import java.util.UUID;
 public final class ViewOnceActivity extends Activity {
     static final String EXTRA_ORIGIN = "origin";
     static final String EXTRA_ATTACHMENT = "attachment";
+    /** A file sealed in an end-to-end encrypted chat: its key, digest and type, from the page that opened its message. */
+    static final String EXTRA_KEY = "key";
+    static final String EXTRA_DIGEST = "digest";
+    static final String EXTRA_TYPE = "type";
     private static final int MAX_BYTES = 100 * 1024 * 1024;
     private static final String SECONDS = "X-Polaris-View-Seconds";
     private static final String WATERMARK = "X-Polaris-Watermark";
@@ -80,14 +84,31 @@ public final class ViewOnceActivity extends Activity {
             finish();
             return;
         }
-        new Thread(() -> fetch(origin, attachment), "view-once").start();
+        String key = getIntent().getStringExtra(EXTRA_KEY);
+        String digest = getIntent().getStringExtra(EXTRA_DIGEST);
+        String type = getIntent().getStringExtra(EXTRA_TYPE);
+        // Taken off the intent at once: nothing that rebuilds this screen finds the key again.
+        getIntent().removeExtra(EXTRA_KEY);
+        boolean sealed = key != null || digest != null || type != null;
+        if (sealed && !SealedFile.wellFormed(key, digest, type)) {
+            finish();
+            return;
+        }
+        new Thread(() -> fetch(origin, attachment, sealed ? new String[] {key, digest, type} : null), "view-once").start();
     }
 
-    private void fetch(String origin, String attachment) {
+    private void fetch(String origin, String attachment, String[] seal) {
         String address = origin + "/api/chat/attachments/" + attachment + "/once";
         try {
             PolarisHttp.Answer file = PolarisHttp.signed(this, origin, address, "view-once", attachment,
                     getString(R.string.view_once_failed), MAX_BYTES, SECONDS, WATERMARK, CAPTURED);
+            if (seal != null) {
+                // The server held only the sealed blob; it opens here, with the key from the message, or not at all.
+                byte[] sealedBytes = file.body;
+                file.body = SealedFile.open(seal[0], sealedBytes, seal[1]);
+                file.type = seal[2];
+                java.util.Arrays.fill(sealedBytes, (byte) 0);
+            }
             main.post(() -> show(file));
         } catch (PolarisHttp.Refused refused) {
             main.post(() -> fail(refused.getMessage()));

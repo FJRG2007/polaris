@@ -664,17 +664,25 @@ export class SshPorts implements RuntimePorts {
         );
     }
 
+    /** `tty: false` is honored: plain pipes, no PTY on either side. */
+    public readonly execPipes = true;
+
     public async exec(spec: ExecSpec): Promise<ExecStream> {
         const client = await this.connect();
         const shellCmd = (spec.cmd ?? ["/bin/sh"]).map(quoteArg).join(" ");
-        const command = `docker exec -it ${quoteArg(spec.container)} ${shellCmd}`;
-        // Run the container exec inside a PTY channel so it behaves like a terminal.
+        // A terminal unless one was explicitly declined: then plain pipes on both
+        // sides (`-i` without `-t`, and no PTY on the channel), so a program that
+        // edits lines on a terminal speaks its non-terminal protocol instead.
+        const tty = spec.tty !== false;
+        const command = `docker exec ${tty ? "-it" : "-i"} ${quoteArg(spec.container)} ${shellCmd}`;
         const channel = await new Promise<import("ssh2").ClientChannel>((resolve, reject) => {
-            client.exec(
-                command,
-                { pty: { cols: spec.cols ?? 80, rows: spec.rows ?? 24 } },
-                (error, ch) => (error ? reject(error) : resolve(ch))
-            );
+            const done = (error: Error | undefined, ch: import("ssh2").ClientChannel): void =>
+                error ? reject(error) : resolve(ch);
+            if (tty) {
+                client.exec(command, { pty: { cols: spec.cols ?? 80, rows: spec.rows ?? 24 } }, done);
+            } else {
+                client.exec(command, done);
+            }
         });
         return {
             stream: channel,

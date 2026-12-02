@@ -18,6 +18,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
+import * as environmentsStore from "@/lib/agents/environments/store";
 import * as capacity from "@/lib/agents/session-capacity";
 import { takeSpare } from "@/lib/agents/session-spares";
 
@@ -346,9 +347,13 @@ export interface Admission {
  * from the sweep once it has a terminal to type into.
  */
 export async function admitSession(
-    input: sessions.SessionCreateInput,
+    requested: sessions.SessionCreateInput,
     prompt: string | null
 ): Promise<Admission> {
+    // A start that named no environment runs in its person's default, or its
+    // parent's (`defaultEnvironmentFor`): every path - a schedule, an
+    // orchestration run, a fork - gets the same one the Code screen would.
+    const input = { ...requested, environmentId: await environmentsStore.defaultEnvironmentFor(requested) };
     // The person's own conversations that sit idle give their slot up first,
     // so a new session starts now instead of queueing behind them.
     await makeRoom(input.startedById).catch((error: unknown) => {
@@ -372,7 +377,10 @@ export async function admitSession(
     // can be it: created under its id and on its server. See `session-spares`.
     // A spare booted before anybody picked an agent, so its tool carries no
     // agent's rules: a session with rules boots fresh.
-    const spare = input.agentPermission?.length ? null : await takeSpare(input.startedById, input);
+    // Nor a session in an environment: its variables, script and network are
+    // the boot's, and a spare booted before anybody picked one.
+    const spare =
+        input.agentPermission?.length || input.environmentId ? null : await takeSpare(input.startedById, input);
     const { session, token } = await sessions.createSession(
         spare ? { ...input, id: spare.id, hostId: spare.hostId } : input
     );

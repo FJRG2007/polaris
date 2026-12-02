@@ -54,6 +54,28 @@ let pick: { readonly id: string; readonly sound: boolean; readonly until: number
 let known = new Map<string, { readonly name: string; readonly displayId: string; readonly icon: string | null; }>();
 let iconsReadAt = 0;
 
+/** Bumped by a pick: a listing still on its way when somebody chooses is not
+ *  turned into pictures, since nobody will see them and the encoding would land
+ *  on the main process right as the share starts. */
+let generation = 0;
+/** Listings on their way, by what was asked, so a tab switch and a refresh
+ *  that overlap share one capture instead of filming every window twice. */
+const inflight = new Map<string, Promise<DesktopCapturerSource[]>>();
+/** How many sources are turned into pictures before the main process is let
+ *  go for a turn: encoding forty at once held it for one long stretch. */
+const SHAPE_CHUNK = 8;
+
+function capture(options: Parameters<typeof desktopCapturer.getSources>[0]): Promise<DesktopCapturerSource[]> {
+    const key = JSON.stringify(options);
+    const pending = inflight.get(key);
+    if (pending) return pending;
+    const started = desktopCapturer.getSources(options).finally(() => inflight.delete(key));
+    inflight.set(key, started);
+    return started;
+}
+
+const yieldTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
 /** This app's own helper windows - the voice widget, the drawing overlay. They
  *  are kept out of captures already, so offering one in the picker offers a
  *  blank tile somebody could only pick by mistake. */
@@ -103,7 +125,8 @@ export async function listShareSources(
     // The picker takes the pictures again every few seconds while it is open;
     // the icons are read only on the first of those and then once a minute.
     const icons = thumbnails && kind !== "screen" && now - iconsReadAt >= ICONS_MS;
-    const sources = await desktopCapturer.getSources(
+    const asked = generation;
+    const sources = await capture(
         thumbnails
             ? { types, thumbnailSize: THUMBNAIL, ...(icons ? { fetchWindowIcons: true } : {}) }
             : { types, thumbnailSize: { width: 0, height: 0 } }
@@ -113,16 +136,22 @@ export async function listShareSources(
     const windows = sources
         .filter((source) => !source.id.startsWith("screen:") && !hidden.has(source.id))
         .slice(0, MAX_WINDOWS);
-    const shape = (source: DesktopCapturerSource): ShareSource => ({
+    // Names always; pictures only while nobody has picked since this was asked.
+    const shape = (source: DesktopCapturerSource, pictures: boolean): ShareSource => ({
         id: source.id,
         name: source.name.trim().slice(0, 200),
         kind: source.id.startsWith("screen:") ? "screen" : "window",
-        thumbnail: source.thumbnail.isEmpty() ? null : `data:image/jpeg;base64,${source.thumbnail.toJPEG(70).toString("base64")}`,
-        icon: source.appIcon && !source.appIcon.isEmpty()
+        thumbnail: !pictures || source.thumbnail.isEmpty() ? null : `data:image/jpeg;base64,${source.thumbnail.toJPEG(70).toString("base64")}`,
+        icon: pictures && source.appIcon && !source.appIcon.isEmpty()
             ? source.appIcon.resize({ width: 32 }).toDataURL()
             : (known.get(source.id)?.icon ?? null)
     });
-    const shaped = [...screens, ...windows].map(shape);
+    // Screens first, then windows, a few at a time.
+    const shaped: ShareSource[] = [];
+    for (const [index, source] of [...screens, ...windows].entries()) {
+        if (thumbnails && index > 0 && index % SHAPE_CHUNK === 0) await yieldTurn();
+        shaped.push(shape(source, thumbnails && asked === generation));
+    }
     const listed = new Map(
         shaped.map((source, index) => [
             source.id,
@@ -141,6 +170,7 @@ type Chosen = Pick<DesktopCapturerSource, "id" | "name" | "display_id">;
 
 /** Remember what the page's picker chose, for the request that follows it. */
 export function chooseShare(id: string, sound: boolean, now = Date.now()): void {
+    generation += 1;
     pick = { id, sound: sound && SOUND, until: now + PICK_MS };
 }
 

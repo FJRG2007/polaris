@@ -318,8 +318,8 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                             <DialogTitle>{t("detail.restoreTitle")}</DialogTitle>
                             <DialogDescription>
                                 {t("detail.restoreBody", { where: restoring.where })}{" "}
-                                {resource?.kind === "minecraft-world"
-                                    ? t("detail.restoreWorld")
+                                {resource?.restoreNote
+                                    ? resource.restoreNote
                                     : resource?.kind === "managed-database"
                                       ? t("detail.restoreDatabase")
                                       : t("detail.restoreReplace")}

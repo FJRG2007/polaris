@@ -184,7 +184,7 @@ function MessageDialog(props: { venueId: string | null; from: MessagePlace; sent
                         }}
                     >
                         <Input
-                            className="h-11 min-w-0 flex-1"
+                            className="min-w-0 flex-1"
                             aria-label={t("messages.own")}
                             placeholder={t("messages.ownHint")}
                             value={text}

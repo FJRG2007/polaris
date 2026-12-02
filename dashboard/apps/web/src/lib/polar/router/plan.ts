@@ -20,9 +20,13 @@ import { wrapLanguageModel, type LanguageModel } from "ai";
 import type { PolarModelOption } from "@/lib/polar/models";
 import type { ChatCredential } from "@/lib/agents/model-keys";
 import type { FailureKind } from "@/lib/polar/provider-failure";
-import { routeMiddleware, type RouteStep } from "@/lib/polar/router/chain";
+import { routeMiddleware, type HandoffFrom, type RouteStep, type StepTiming } from "@/lib/polar/router/chain";
+import { noteStepStats } from "@/lib/polar/router/stats";
+import { noteRouteOutcome } from "@/lib/polar/router/outcomes";
+import { handoffNote, noteSticky } from "@/lib/polar/router/sticky";
 import { isFreeModel, polarOutputTokens, type LanguageModelV4 } from "@/lib/polar/credit";
 import { controlTagsMiddleware } from "@/lib/polar/control-tags";
+import { toolRescueMiddleware } from "@/lib/polar/quality/rescue-middleware";
 
 /** Most steps one call may walk. */
 export const STEPS_MOST = 16;
@@ -89,7 +93,9 @@ export function plannedStep(entry: PlanEntry, credential: ChatCredential): Plann
         model: () =>
             (built ??= wrapLanguageModel({
                 model: entry.build(credential) as LanguageModelV4,
-                middleware: controlTagsMiddleware
+                // Outermost first: calls written as text are read back once the
+                // control markup is out (`quality/rescue-middleware.ts`).
+                middleware: [toolRescueMiddleware, controlTagsMiddleware]
             })) as LanguageModelV4,
         modelId: entry.option.model,
         provider: entry.option.provider,
@@ -143,8 +149,39 @@ export async function planSteps(
     return breadthFirst(steps);
 }
 
+/**
+ * Who a routed call is for and where it came from, read when its steps are
+ * recorded. Set by the caller - after planning, before the call - since the
+ * plan is made before the caller knows all of it.
+ */
+export interface RouteContext {
+    /** The person the call is for; with none, nothing is recorded per person. */
+    userId?: string;
+    /** "chat", "helper", "api", ... */
+    surface?: string;
+    /** The conversation this call continues (`sticky.ts`): whoever answers is
+     *  remembered for its next turn. */
+    conversation?: string | null;
+    /** The model that answered the conversation's last turn; a different step
+     *  answering is told it is taking over. */
+    handoff?: HandoffFrom | null;
+}
+
+/** One step a call asked, with what it did. */
+export interface RouteAttempt {
+    step: PlannedStep;
+    timing: StepTiming;
+}
+
+/** Most attempts a call keeps for its headers. */
+const ATTEMPTS_MOST = STEPS_MOST * 2;
+
 /** The routed model for a plan, and how to ask who answered. */
 export interface RoutedModel {
+    /** Who the call is for; the caller fills it in (`RouteContext`). */
+    context: RouteContext;
+    /** Every step asked so far, refused or answering, in order. */
+    attempts: () => readonly RouteAttempt[];
     model: LanguageModel;
     steps: readonly PlannedStep[];
     /** The step that answered, once one has. */
@@ -162,8 +199,10 @@ export interface RoutedModel {
 export function routedModel(
     steps: readonly PlannedStep[],
     onRefused?: (kind: FailureKind, step: PlannedStep) => void,
-    firstYields = false
+    firstYields = false,
+    context: RouteContext = {}
 ): RoutedModel {
+    const attempts: RouteAttempt[] = [];
     let answeredAt: number | null = null;
     let refusal: FailureKind | null = null;
     const trail: Array<{ step: PlannedStep; kind: FailureKind }> = [];
@@ -175,9 +214,38 @@ export function routedModel(
         model: head.model(),
         middleware: routeMiddleware(steps, {
             firstYields,
+            handoff: () => context.handoff ?? null,
+            handoffNote,
+            onOutcome: (index, timing) => {
+                const step = steps[index]!;
+                if (attempts.length < ATTEMPTS_MOST) attempts.push({ step, timing });
+                // Off the turn's path: both only push onto bounded memory.
+                noteStepStats({
+                    provider: step.provider,
+                    model: step.modelId,
+                    kind: timing.kind,
+                    latencyMs: timing.latencyMs,
+                    ttftMs: timing.ttftMs
+                });
+                if (context.userId) {
+                    noteRouteOutcome({
+                        userId: context.userId,
+                        provider: step.provider,
+                        model: step.modelId,
+                        keyId: step.keyId ?? null,
+                        kind: timing.kind,
+                        latencyMs: timing.latencyMs,
+                        surface: context.surface ?? "chat"
+                    });
+                }
+            },
             onAnswered: (index, first) => {
                 answeredAt = index;
                 refusal = first;
+                if (context.userId && context.conversation) {
+                    const step = steps[index]!;
+                    noteSticky(context.userId, context.conversation, { provider: step.provider, model: step.modelId });
+                }
                 // What was refused before this answer did not stop the turn:
                 // a later failure lists only what refused after it, and the
                 // answer names what it stood in for.
@@ -193,6 +261,8 @@ export function routedModel(
     return {
         model,
         steps,
+        context,
+        attempts: () => attempts,
         answered: () => (answeredAt === null ? null : steps[answeredAt]!),
         firstRefusal: () => refusal,
         refusals: () => trail,

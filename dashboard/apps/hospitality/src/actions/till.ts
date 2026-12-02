@@ -8,6 +8,10 @@
  * senior PIN approves it. Every input is validated first.
  */
 
+import { prisma } from "@polaris/db";
+import { hospitalityT } from "../lib/i18n";
+import { loadStations, prepModeAt } from "../lib/stations";
+import { stationKindOf, stationLabel, stationPrepMode, type PrepMode, type StationChoice } from "../model/stations";
 import * as till from "../lib/till";
 import * as accounts from "../lib/accounts";
 import * as refunds from "../lib/refunds";
@@ -21,9 +25,9 @@ import { resolveVenue } from "../lib/catalog";
 import { readOpenChecks, type OpenCheck } from "../lib/service-load";
 import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
-import { backupPrinterInput, printerInput, printerOnly, printRefundInput, stationPrinterInput, tillPrinterInput } from "../model/print-schemas";
+import { backupPrinterInput, deviceJobsInput, printerInput, printerOnly, printerUpdateInput, printRefundInput, settleJobInput, stationPrinterInput, tillPrinterInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOnly, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
+import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, noSaleInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOnly, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
 
 export async function readKitchenAction(raw: unknown): Promise<Outcome<{ tickets: till.KitchenTicket[] }>> {
     const input = kitchenInput.safeParse(raw);
@@ -34,17 +38,22 @@ export async function readKitchenAction(raw: unknown): Promise<Outcome<{ tickets
 /** The kitchen screen's load in one request: which venue, its tickets, the station's pace and its messages. */
 export async function readKitchenScreenAction(
     raw: unknown
-): Promise<Outcome<{ venueId: string | null; tickets: till.KitchenTicket[]; pace: KitchenPace | null; messages: messages.StationMessage[] }>> {
+): Promise<Outcome<{ venueId: string | null; tickets: till.KitchenTicket[]; pace: KitchenPace | null; messages: messages.StationMessage[]; stations: StationChoice[]; prepStep: boolean; prepMode: PrepMode; printOnly: string[] }>> {
     const input = kitchenScreenInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => {
         const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId);
-        if (!venue) return { venueId: null, tickets: [], pace: null, messages: [] };
+        if (!venue) return { venueId: null, tickets: [], pace: null, messages: [], stations: [], prepStep: true, prepMode: "screen" as const, printOnly: [] };
         ownVenue(user, venue.id);
         const station = input.data.station;
-        const at = station === "kitchen" || station === "bar" ? station : null;
+        const [own, t, prepMode] = await Promise.all([loadStations(prisma, venue.id), hospitalityT(), prepModeAt(prisma, venue.id)]);
+        // A station of the venue's own ("Barra terraza") hears what is said to its kind ("bar").
+        const at = stationKindOf(station, own);
         const [tickets, pace, said] = await Promise.all([till.readKitchen(venue.id, station), pass.readPace(venue.id, station), messages.readMessages(venue.id, at)]);
-        return { venueId: venue.id, tickets, pace, messages: said };
+        const stations = own.map((s) => ({ key: s.key, kind: s.kind, label: stationLabel(s.key, own, (kind) => t(`stations.${kind}`)) }));
+        // The stations whose orders only print, so the screen says why nothing new comes to them.
+        const printOnly = own.flatMap((s) => (stationPrepMode(s.key, own, prepMode) === "print" ? [s.key] : []));
+        return { venueId: venue.id, tickets, pace, messages: said, stations, prepStep: prepMode !== "none", prepMode, printOnly };
     }, "kitchen");
 }
 
@@ -107,10 +116,17 @@ export async function openShiftAction(raw: unknown): Promise<Outcome<{ id: strin
     return outcome("hospitality.manage", async (user) => ({ id: await till.startShift(input.data.venueId, input.data.float, user) }));
 }
 
-export async function moveCashAction(raw: unknown): Promise<Outcome<object>> {
+export async function moveCashAction(raw: unknown): Promise<Outcome<{ drawer: printing.PrintOutcome | null }>> {
     const input = cashMoveInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await till.moveCash(input.data, user), {}));
+    return outcome("hospitality.manage", (user) => till.moveCash(input.data, user));
+}
+
+/** The drawer opened with nothing sold, with its reason in the audit log. */
+export async function openDrawerAction(raw: unknown): Promise<Outcome<{ drawer: printing.PrintOutcome }>> {
+    const input = noSaleInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => till.openDrawerNoSale(input.data, user));
 }
 
 export async function closeShiftAction(
@@ -194,6 +210,39 @@ export async function addPrinterAction(raw: unknown): Promise<Outcome<{ printer:
     const input = printerInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async () => ({ printer: await printing.addPrinter(input.data) }));
+}
+
+/** A saved printer changed: name, connection, paper, language, cutter. */
+export async function updatePrinterAction(raw: unknown): Promise<Outcome<{ printer: printing.PrinterView }>> {
+    const input = printerUpdateInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ printer: await printing.updatePrinter(input.data.printerId, input.data) }));
+}
+
+/** Network printers answering on the local network that are not saved yet. */
+export async function discoverPrintersAction(raw: unknown): Promise<Outcome<{ found: { address: string; model: string | null }[] }>> {
+    const input = venueOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ found: await printing.discoverPrinters() }));
+}
+
+/**
+ * The tickets waiting for the printers plugged into this device, for it to
+ * send. Asked by any till screen on the device that holds them, staff or a
+ * linked device alike, so the kitchen's tickets print at the till whoever
+ * fired them.
+ */
+export async function claimPrintJobsAction(raw: unknown): Promise<Outcome<{ jobs: { id: string; printerId: string; payload: string }[] }>> {
+    const input = deviceJobsInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async () => ({ jobs: await printing.claimDeviceJobs(input.data.holder) }), "print");
+}
+
+/** What became of a ticket this device was handed: printed, not sent and why, or cut off halfway. */
+export async function settlePrintJobAction(raw: unknown): Promise<Outcome<{ settled: boolean }>> {
+    const input = settleJobInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async () => ({ settled: await printing.settleDeviceJob(input.data.holder, input.data.jobId, input.data.outcome) }), "print");
 }
 
 export async function removePrinterAction(raw: unknown): Promise<Outcome<{ removed: true }>> {

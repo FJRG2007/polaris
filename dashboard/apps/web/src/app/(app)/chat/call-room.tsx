@@ -37,6 +37,7 @@
 import type { CallState } from "./use-call";
 import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { StreamPausedCover } from "./stream-paused-cover";
 import * as actions from "./meeting-actions";
 import { useHeldCall } from "./call-session";
 import { Avatar } from "@/components/avatar";
@@ -55,7 +56,7 @@ import { CameraLookMenu } from "./camera-look-menu";
 import type { CameraLook } from "./camera-look";
 import { cameraProblemText, type CameraProblem } from "./camera-problem";
 import { CallNoticeStrip, useCallNotices } from "./call-notice-strip";
-import { playCallSound } from "@/lib/call-sounds";
+import { playCue } from "@/lib/call-cues";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { FACE_MAX, fillsTile, useFaceSize, useTileFit } from "./call-grid";
 import type { FilteredMic, MicFilter } from "./mic-filter";
@@ -80,7 +81,7 @@ import {
 } from "./call-activity-panel";
 import { callSessionId } from "./activity-card-actions";
 import { GameInviteDialog } from "@/components/arcade/game-invite-dialog";
-import { useCallVolume } from "./call-volumes";
+import { MAX_VOLUME, OUTPUT_VOLUME_KEY, useCallVolume } from "./call-volumes";
 import { MicLevelMeter } from "./mic-level-meter";
 import { GAIN_MAX, GAIN_MIN, useMicGain } from "./mic-gain";
 import {
@@ -96,6 +97,7 @@ import { rememberStopped, setWatchedStreams, stoppedStreams } from "./call-strea
 import { useStreamFormat } from "./call-stream-format";
 import { ControlHint, type ControlHintText } from "./control-hint";
 import { useMutedSpeech } from "./muted-speech";
+import type { MuteReason } from "./mute-cause";
 import type { SeatModeration } from "./call-moderation-menu";
 import { callBareFaces, directLayout, type CallPlace } from "./call-band";
 import { CombineRequestDialog, CombineStrip } from "./call-combine-panel";
@@ -112,6 +114,7 @@ import {
     stillShared,
     watched
 } from "./call-media";
+import { useScreenPreview } from "./screen-preview";
 import {
     CAMERA_LADDER,
     LEVELS,
@@ -192,6 +195,7 @@ import { useAttending } from "@/components/use-attention";
 import { sharePress } from "./call-share-menu";
 import { useLayerRequest } from "./call-layer";
 import { MeetingLinkLimits } from "./meeting-link-limits";
+import { ownAudioCanBeLeftOut } from "./share-audio";
 import { copyTextOrSay } from "@/lib/context-menu/editing";
 
 /**
@@ -301,7 +305,11 @@ export function CallRoom({
     /** Whether this browser can share a screen. Asked after mounting, as the
      *  composer asks about clips: the server has no browser to ask. */
     const [shareableDevice, setScreenShareable] = useState(false);
-    useEffect(() => setScreenShareable(canShareScreen()), []);
+    useEffect(() => {
+        setScreenShareable(canShareScreen());
+        // Answered ahead of the press on Share, so the share never waits on it.
+        void ownAudioCanBeLeftOut();
+    }, []);
     // A stage's audience sends nothing until invited to speak, so neither a
     // share nor a camera is offered to them.
     const listening = call.moderation.audience === true;
@@ -414,8 +422,11 @@ export function CallRoom({
     /** The sharer's own preview is held still while Polaris is not in front,
      *  when they asked for that. */
     const ownPaused = streamPrefs.pauseUnfocused && !attending;
+    /** Your own screen as its tile draws it: held to a few frames a second,
+     *  while what goes out keeps them all - see `screen-preview`. */
+    const ownPreview = useScreenPreview(call.localScreen);
     const shared = stagesOf({
-        localScreen: call.localScreen,
+        localScreen: ownPreview,
         ownHidden: !streamPrefs.showOwn,
         participantId: call.participantId,
         screens: call.screens,
@@ -546,6 +557,7 @@ export function CallRoom({
                         guest={person.guest}
                         speaking={call.speaking.has(person.id)}
                         muted={call.states.get(person.id)?.muted}
+                        muteReason={call.states.get(person.id)?.muteReason}
                         deafened={call.states.get(person.id)?.deafened}
                         sharing={call.screens.has(person.id)}
                         hand={call.states.get(person.id)?.hand}
@@ -685,7 +697,7 @@ export function CallRoom({
     // `call-session`), whichever control hung up; the guest page has no
     // provider, so it is sounded here.
     const hangUp = () => {
-        if (!held) playCallSound("hangUp");
+        if (!held) playCue("hangUp");
         onLeave();
     };
     /** Whether this screen may start a recording at all: the host - or, in a
@@ -701,7 +713,7 @@ export function CallRoom({
     const callItems = (canRecord && !call.recording) || mayAdd || Boolean(moreItems);
     const wasEnded = useRef(false);
     useEffect(() => {
-        if (!held && call.ended && !wasEnded.current) playCallSound("hangUp");
+        if (!held && call.ended && !wasEnded.current) playCue("hangUp");
         wasEnded.current = call.ended;
     }, [call.ended, held]);
 
@@ -1111,6 +1123,15 @@ export function CallRoom({
                                         : undefined
                                 }
                                 personId={null}
+                                paused={
+                                    stage.key === LOCAL_SCREEN_KEY
+                                        ? call.shareStill
+                                            ? "own"
+                                            : undefined
+                                        : call.states.get(stage.key.slice("screen:".length))?.sharePaused
+                                          ? "theirs"
+                                          : undefined
+                                }
                                 focused={letGo || live === stage.key}
                                 onFocus={() => focus(stage.key)}
                                 backLabel={letGo ? t("callRoom.backToThePeople") : undefined}
@@ -1180,6 +1201,7 @@ export function CallRoom({
                                         onFocus={() => focus(live)}
                                         {...column}
                                         muted={call.states.get(personId)?.muted}
+                                        muteReason={call.states.get(personId)?.muteReason}
                                         deafened={call.states.get(personId)?.deafened}
                                         speaking={call.speaking.has(personId)}
                                         recording={call.states.get(personId)?.recording}
@@ -1315,6 +1337,7 @@ export function CallRoom({
                                     guest={person.guest}
                                     speaking={call.speaking.has(person.id)}
                                     muted={call.states.get(person.id)?.muted}
+                                    muteReason={call.states.get(person.id)?.muteReason}
                                     deafened={call.states.get(person.id)?.deafened}
                                     sharing={call.screens.has(person.id)}
                                     recording={call.states.get(person.id)?.recording}
@@ -1389,21 +1412,16 @@ export function CallRoom({
                             // `MicLevelMeter`.
                             meter={call.localStream?.getAudioTracks()[0] ?? null}
                             sent={call.outgoing}
-                            // Deafening and the output it silences live in this menu,
-                            // beside the input, the way voice clients lay it out.
-                            outputs={speakers}
-                            deafen={{
-                                on: call.deafened,
-                                toggle: call.toggleDeafen,
-                                title: deafenTitle
-                            }}
+                            // Input settings only, the way Discord splits them:
+                            // the output and its volume are in the headphones'
+                            // menu beside it.
                             voiceSettings={Boolean(viewerId)}
                         />
 
                         {/* Deafening, beside the microphone where voice clients put
-                        it, rather than only in the microphone's menu and on a
-                        key nobody can find - with its own menu of the outputs,
-                        the way the microphone's lists the inputs. A moderator's
+                        it - with its own menu of the output device and the
+                        output volume, the way the microphone's holds the input
+                        ones. A moderator's
                         deafen is drawn locked, with who did it; the title is on
                         a wrapper because a disabled button gets no hover. */}
                         <span title={deafenTitle} className="inline-flex">
@@ -1427,6 +1445,8 @@ export function CallRoom({
                                 chosenId={speakers.chosenId}
                                 devicesLabel={t("callRoom.outputDevice")}
                                 onChoose={speakers.choose}
+                                outputVolume
+                                voiceSettings={Boolean(viewerId)}
                             />
                         </span>
 
@@ -1736,8 +1756,7 @@ function Split({
     backgroundProblem,
     look,
     onLook,
-    outputs,
-    deafen,
+    outputVolume,
     voiceSettings,
     title,
     hint,
@@ -1767,10 +1786,9 @@ function Split({
     /** How the button reads: a red tint for a microphone that is off, a
      *  green one for a camera that is on, primary for a screen being sent. */
     variant: "secondary" | "danger" | "success" | "primary";
-    /** Microphone only: the outputs, and deafening - both in its menu, beside
-     *  the input, rather than a third button of their own. */
-    outputs?: ReturnType<typeof useSpeakers>;
-    deafen?: { on: boolean; toggle: () => void; title: string };
+    /** Headphones only: how loud the call plays here, beside the output device
+     *  it applies to. */
+    outputVolume?: boolean;
     /** Whether the way to the devices screen is offered - only to somebody
      *  signed in, since a guest who follows it leaves the call for a sign-in. */
     voiceSettings?: boolean;
@@ -1854,7 +1872,7 @@ function Split({
     const hasMenu =
         menu !== undefined ||
         worthChoosing(devices) ||
-        (outputs !== undefined && worthChoosing(outputs.devices)) ||
+        outputVolume === true ||
         onCleanMic !== undefined ||
         onQuality !== undefined ||
         onBackground !== undefined ||
@@ -1939,7 +1957,7 @@ function Split({
                             question (`worthChoosing`). */}
                         {worthChoosing(devices) && (
                             <ChoiceSub
-                                label={outputs ? t("callRoom.inputDevice") : devicesLabel}
+                                label={meter !== undefined ? t("callRoom.inputDevice") : devicesLabel}
                                 current={nameOfDevice(devices, chosenId, t)}
                             >
                                 {devices.map((device) => (
@@ -2218,33 +2236,6 @@ function Split({
                                 )}
                             </ChoiceSub>
                         )}
-                        {/* Where the call comes out. Only where the browser lets
-                            a page choose - see `speaker-device`. */}
-                        {outputs && worthChoosing(outputs.devices) && (
-                            <ChoiceSub
-                                label={t("callRoom.outputDevice")}
-                                current={nameOfDevice(outputs.devices, outputs.chosenId, t)}
-                            >
-                                {outputs.devices.map((device) => (
-                                    <DropdownMenuItem
-                                        key={device.id}
-                                        onSelect={() => outputs.choose(device.id)}
-                                    >
-                                        <Check
-                                            className={cn(
-                                                "size-3.5 shrink-0",
-                                                device.id === outputs.chosenId
-                                                    ? "opacity-100"
-                                                    : "opacity-0"
-                                            )}
-                                        />
-                                        <span className="truncate" title={device.label}>
-                                            {device.label}
-                                        </span>
-                                    </DropdownMenuItem>
-                                ))}
-                            </ChoiceSub>
-                        )}
                         {/* How loud you go out, and whether the microphone
                             picked is hearing anything. Only measured while the
                             menu is open - see `MicLevelMeter`. */}
@@ -2268,33 +2259,16 @@ function Split({
                                 )}
                             </>
                         )}
-                        {deafen && (
+                        {outputVolume && (
                             <>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                    role="menuitemcheckbox"
-                                    aria-checked={deafen.on}
-                                    title={deafen.title}
-                                    // Kept open, so the box is seen to take.
-                                    onSelect={(event) => {
-                                        event.preventDefault();
-                                        deafen.toggle();
-                                    }}
-                                >
-                                    <span
-                                        aria-hidden
-                                        className={cn(
-                                            "flex size-4 shrink-0 items-center justify-center rounded border",
-                                            deafen.on
-                                                ? "border-primary bg-primary text-primary-foreground"
-                                                : "border-border-strong"
-                                        )}
-                                    >
-                                        {deafen.on && <Check className="size-3 shrink-0" />}
-                                    </span>
-                                    {t("callRoom.deafen")}
-                                </DropdownMenuItem>
-                                {voiceSettings && <VoiceSettingsItem />}
+                                <OutputVolumeItem />
+                            </>
+                        )}
+                        {voiceSettings && (
+                            <>
+                                <DropdownMenuSeparator />
+                                <VoiceSettingsItem />
                             </>
                         )}
                     </DropdownMenuContent>
@@ -2481,6 +2455,7 @@ function Face({
     guest = false,
     speaking = false,
     muted = false,
+    muteReason = null,
     deafened = false,
     sharing = false,
     sameRoom = false,
@@ -2502,6 +2477,8 @@ function Face({
     guest?: boolean;
     speaking?: boolean;
     muted?: boolean;
+    /** What turned their microphone off, shown on hover - see `mute-cause`. */
+    muteReason?: MuteReason | null;
     deafened?: boolean;
     /** Sharing a screen: the LIVE mark beside the name. */
     sharing?: boolean;
@@ -2530,7 +2507,10 @@ function Face({
 
     const face = (
         <li className="flex w-20 shrink-0 flex-col items-center gap-1">
-            <span className="relative">
+            <span
+                className="relative"
+                title={muted && !deafened ? mutedWhy(t, muteReason) : undefined}
+            >
                 <Avatar
                     size={FACE_MAX}
                     person={{ id: personId, name }}
@@ -2615,6 +2595,16 @@ function Face({
     );
 }
 
+/** The hover line under a mute icon: who or what turned it off, and when. */
+function mutedWhy(
+    t: ReturnType<typeof useTranslations>,
+    reason: MuteReason | null | undefined
+): string | undefined {
+    if (!reason) return undefined;
+    const time = new Date(reason.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return t(`callRoom.mutedBy.${reason.cause}`, { time });
+}
+
 function Tile({
     stream,
     name,
@@ -2629,6 +2619,7 @@ function Tile({
     sharing = false,
     speaking = false,
     muted = false,
+    muteReason = null,
     deafened = false,
     sameRoom = false,
     recording = false,
@@ -2649,7 +2640,8 @@ function Tile({
     moderation,
     hosting,
     volumeKey,
-    annotate
+    annotate,
+    paused
 }: {
     stream: MediaStream | null;
     name: string;
@@ -2684,6 +2676,8 @@ function Tile({
      *  altogether. Neither can be heard, so both are drawn - on your own tile as
      *  much as on anybody else's. */
     muted?: boolean;
+    /** What turned their microphone off, shown on hover - see `mute-cause`. */
+    muteReason?: MuteReason | null;
     deafened?: boolean;
     /** Whether this person is sitting in the same room as the reader, sharing
      *  one microphone between their devices - see `call-combine`. */
@@ -2736,6 +2730,10 @@ function Tile({
     /** On a shared screen: whose it is, so strokes can be drawn on it - see
      *  `call-annotate`. */
     annotate?: string;
+    /** On a shared screen whose window is minimized or hidden: whose it is, so
+     *  the tile says "Stream paused" over the last frame instead of freezing on
+     *  it or staying empty - see `call-share-pause`. */
+    paused?: "own" | "theirs";
 }) {
     const t = useTranslations("chat");
     const video = useRef<HTMLVideoElement>(null);
@@ -3031,7 +3029,8 @@ function Tile({
                     zoomRef={zoomable ? targetRef : undefined}
                 />
             )}
-            {blank && (
+            {paused && <StreamPausedCover whose={paused} name={name} />}
+            {blank && !paused && (
                 // A face rather than a name in the middle of an empty rectangle.
                 // Most of a call is spent with the cameras off, so this is what
                 // a call actually looks like - and a picture is read across a
@@ -3113,8 +3112,10 @@ function Tile({
                 ) : muted ? (
                     <MicOff
                         className="size-3 shrink-0 text-danger"
-                        aria-label={t("callRoom.microphoneOff")}
-                    />
+                        aria-label={mutedWhy(t, muteReason) ?? t("callRoom.microphoneOff")}
+                    >
+                        {muteReason ? <title>{mutedWhy(t, muteReason)}</title> : null}
+                    </MicOff>
                 ) : null}
                 {guest && (
                     <span className="min-w-0 max-w-full shrink-0 truncate text-muted-foreground" title={t("callRoom.guest")}>{t("callRoom.guest")}</span>
@@ -3575,6 +3576,38 @@ function ReactionItems({ onReact }: { onReact: (reaction: Reaction) => void }) {
             {REACTION_GLYPHS[reaction]}
         </DropdownMenuItem>
     ));
+}
+
+/**
+ * How loud the whole call plays in this browser, in the headphones' menu beside
+ * the output device. A multiple on top of each person's own volume - see
+ * `RemoteAudio` - so turning one person up still means turning them up.
+ */
+function OutputVolumeItem() {
+    const t = useTranslations("chat");
+    const [volume, setVolume] = useCallVolume(OUTPUT_VOLUME_KEY);
+    return (
+        <DropdownMenuItem
+            // The menu would otherwise close on the press that moved the slider.
+            onSelect={(event) => event.preventDefault()}
+            className="flex-col items-stretch gap-1.5"
+        >
+            <span className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>{t("callRoom.outputVolume")}</span>
+                <span className="tabular-nums">{Math.round(volume * 100)}%</span>
+            </span>
+            <input
+                type="range"
+                min={0}
+                max={MAX_VOLUME * 100}
+                step={5}
+                value={Math.round(volume * 100)}
+                aria-label={t("callRoom.outputVolume")}
+                onChange={(event) => setVolume(Number(event.target.value) / 100)}
+                className="w-full accent-primary"
+            />
+        </DropdownMenuItem>
+    );
 }
 
 /**

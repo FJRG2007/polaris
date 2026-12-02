@@ -12,7 +12,8 @@
  *
  * A bare list is the favorites alone - what a tab loaded before the menu could
  * be arranged sends - and keeps the arrangement already stored. Whatever a save
- * does not name, an older tab's included, keeps its stored opening app.
+ * does not name, an older tab's included, keeps its stored opening app and
+ * the apps it pinned to the phone's tab bar.
  */
 
 import { requireUser } from "@/lib/session";
@@ -40,9 +41,14 @@ export async function saveFavoriteAppsAction(input: unknown): Promise<{ error?: 
     if (!parsed.success)
         return { error: (await getTranslations("nav"))("errors.favoritesNotSaved") };
     const stored = await getLauncherPrefs(user.id);
+    // The same for the phone's tab bar: a tab that predates it leaves it out.
     const prefs = Array.isArray(parsed.data)
-        ? { favorites: parsed.data, order: stored.order, home: stored.home }
-        : { ...parsed.data, home: parsed.data.home === undefined ? stored.home : parsed.data.home };
+        ? { favorites: parsed.data, order: stored.order, home: stored.home, phoneTabs: stored.phoneTabs }
+        : {
+              ...parsed.data,
+              home: parsed.data.home === undefined ? stored.home : parsed.data.home,
+              phoneTabs: parsed.data.phoneTabs ?? stored.phoneTabs
+          };
     await saveLauncherPrefs(user.id, prefs);
     return {};
 }

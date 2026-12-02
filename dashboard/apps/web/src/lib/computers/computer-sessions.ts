@@ -20,6 +20,8 @@ import { polarPreferences } from "@/lib/polar/preferences";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { sendToRunner, type RunnerCommand } from "./computer-commands";
 import { SessionRefusal, type SessionView } from "@/lib/agents/session-service";
+import { nativeRunnerLaunch } from "@/lib/agents/native-launch";
+import { nativeBundleFacts } from "@/lib/polar/native/bundle";
 
 /** The terminal size a session starts at, before anybody opens it. */
 const START_COLS = 120;
@@ -62,7 +64,11 @@ export function startFrame(
     sizing: { workflowSize: string | null; maxAgents: number | null } = {
         workflowSize: null,
         maxAgents: null
-    }
+    },
+    /** For Polaris's own agent: its bundle and launch variables
+     *  (`nativeRunnerLaunch`). Only ever sent to a runner that announced
+     *  `native-agent`. */
+    native: core.RunnerNativeLaunch | null = null
 ): core.ServerCommand {
     return {
         type: "session.start",
@@ -71,7 +77,7 @@ export function startFrame(
         command: session.command,
         model: session.modelChoice?.model ?? null,
         effort: session.effort,
-        permissionMode: session.permissionMode,
+        permissionMode: session.permissionMode ? core.runnerPermissionMode(session.permissionMode) : null,
         // A folder the person chose on that computer wins: the runner checks
         // it against its own list before it works there.
         repository: session.localFolder
@@ -96,8 +102,39 @@ export function startFrame(
         workflowSize: (core.WORKFLOW_SIZE_GUIDELINES as readonly string[]).includes(sizing.workflowSize ?? "")
             ? (sizing.workflowSize as (typeof core.WORKFLOW_SIZE_GUIDELINES)[number])
             : null,
-        maxAgents: sizing.maxAgents
+        maxAgents: sizing.maxAgents,
+        ...(native ? { native } : {})
     };
+}
+
+/**
+ * Polaris's own agent's launch for a computer session, or the sentence that
+ * says why it cannot start there: a desktop app from before it (no
+ * `native-agent`), or an instance whose bundle was not built. Null for any
+ * other engine.
+ */
+async function nativeLaunchFor(
+    session: SessionView,
+    token: string,
+    base: string,
+    computer: { readonly name: string; readonly nativeAgent: boolean }
+): Promise<core.RunnerNativeLaunch | null> {
+    if (session.cli !== core.NATIVE_AGENT_CLI) return null;
+    const t = await readerWords("polar");
+    if (!computer.nativeAgent) throw new SessionRefusal(t("nativeLaunch.refusedOnComputer", { name: computer.name }));
+    const bundle = await nativeBundleFacts();
+    if (!bundle) throw new SessionRefusal(t("nativeLaunch.notBuilt"));
+    return nativeRunnerLaunch(
+        {
+            baseUrl: base,
+            sessionId: session.id,
+            token,
+            modelChoice: session.modelChoice,
+            effort: session.effort,
+            repoFullName: session.repoFullName
+        },
+        bundle
+    );
 }
 
 /** Start a session on its computer. The runner answers `session.started` with
@@ -108,11 +145,20 @@ export async function startOnComputer(session: SessionView, token: string): Prom
     const computer = await computerFor(where.ownerId, where.runnerId);
     if (!computer) throw new SessionRefusal((await readerWords("agents"))("text.computerGone"));
     if (!computer.online) throw await offline(computer.name);
+    const base = await appBaseUrl();
+    const native = await nativeLaunchFor(session, token, base, computer);
     const settings = session.ownerId ? await polarPreferences(session.ownerId).catch(() => null) : null;
-    const frame = startFrame(session, token, await appBaseUrl(), null, {
-        workflowSize: settings?.workflowSize ?? null,
-        maxAgents: settings?.maxConcurrentAgents ?? null
-    });
+    const frame = startFrame(
+        session,
+        token,
+        base,
+        null,
+        {
+            workflowSize: settings?.workflowSize ?? null,
+            maxAgents: settings?.maxConcurrentAgents ?? null
+        },
+        native
+    );
     if (!(await sendToRunner(where.runnerId, frame))) throw await offline(computer.name);
 }
 
@@ -139,5 +185,11 @@ export function settingsOnComputer(
         effort?: core.AgentEffortLevel;
     }
 ): Promise<void> {
-    return command(sessionId, { type: "session.settings", sessionId, ...settings });
+    const { permissionMode, ...rest } = settings;
+    return command(sessionId, {
+        type: "session.settings",
+        sessionId,
+        ...rest,
+        ...(permissionMode ? { permissionMode: core.runnerPermissionMode(permissionMode) } : {})
+    });
 }

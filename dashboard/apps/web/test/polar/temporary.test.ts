@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const ID = "11111111-1111-4111-8111-111111111111";
 
 const state = {
-    existing: null as null | { userId: string; temporary: boolean },
+    existing: null as null | { userId: string; temporary: boolean; projectId?: string | null },
     created: [] as unknown[],
     stale: [] as { id: string; userId: string }[],
     findManyArgs: null as unknown,
@@ -60,7 +60,8 @@ beforeEach(() => {
 describe("ensurePolarThread", () => {
     it("makes a new temporary chat outside any project", async () => {
         expect(await threads.ensurePolarThread("u1", ID, "hi", choice, ID, true)).toEqual({
-            temporary: true
+            temporary: true,
+            projectId: null
         });
         expect(state.created[0]).toMatchObject({ data: { temporary: true, projectId: null } });
     });
@@ -68,11 +69,26 @@ describe("ensurePolarThread", () => {
     it("keeps the stored kind whatever the request says", async () => {
         state.existing = { userId: "u1", temporary: false };
         expect(await threads.ensurePolarThread("u1", ID, "hi", choice, null, true)).toEqual({
-            temporary: false
+            temporary: false,
+            projectId: null
         });
         state.existing = { userId: "u1", temporary: true };
         expect(await threads.ensurePolarThread("u1", ID, "hi", choice)).toEqual({
-            temporary: true
+            temporary: true,
+            projectId: null
+        });
+    });
+
+    it("returns the project a chat is in, which decides the memory notes it sees", async () => {
+        state.existing = { userId: "u1", temporary: false, projectId: ID };
+        expect(await threads.ensurePolarThread("u1", ID, "hi", choice)).toEqual({
+            temporary: false,
+            projectId: ID
+        });
+        state.existing = null;
+        expect(await threads.ensurePolarThread("u1", ID, "hi", choice, ID)).toEqual({
+            temporary: false,
+            projectId: ID
         });
     });
 

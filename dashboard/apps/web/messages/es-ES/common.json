@@ -26,11 +26,9 @@
             "chat": "Conversación",
             "analytics": "Analíticas",
             "send": "Envío seguro",
-            "places": "Acceso compartido",
+            "access": "Acceso compartido",
             "profile": "Perfil",
-            "org": "Organización",
-            "calendar": "Calendario",
-            "status": "Estado en vivo"
+            "org": "Organización"
         },
         "descriptions": {
             "share": "Abre el enlace para ver lo compartido.",
@@ -46,11 +44,9 @@
             "chat": "Una conversación compartida contigo.",
             "analytics": "Estadísticas del sitio compartidas.",
             "send": "Cifrado - solo el enlace puede abrirlo.",
-            "places": "Acceso compartido contigo.",
+            "access": "Acceso compartido contigo.",
             "profile": "Un perfil en Polaris.",
-            "org": "Una organización en Polaris.",
-            "calendar": "Elige una hora con este enlace.",
-            "status": "Estado actual del servicio."
+            "org": "Una organización en Polaris."
         }
     },
     "pages": {
@@ -113,11 +109,6 @@
             "place.panel": "un panel",
             "watch.connectivity": "el registro de conexión",
             "watch.alarm": "una alarma",
-            "status.page": "una página de estado",
-            "calendar.calendar": "un calendario",
-            "calendar.booking": "una página de reservas",
-            "crm.record": "un registro del CRM",
-            "crm.dashboard": "un panel del CRM",
             "automation.automation": "una automatización",
             "analytics.site": "las visitas de un sitio",
             "telemetry.project": "los fallos de un proyecto",

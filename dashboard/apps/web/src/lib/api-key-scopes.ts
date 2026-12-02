@@ -35,8 +35,6 @@ export const SCOPE_LABELS: Readonly<Record<Permission, string>> = {
     "automations.secrets": "Store automation secrets",
     "alerts.topics": "Manage alert addresses",
     "status.manage": "Run status pages and their checks",
-    "hospitality.use": "Take orders and use the register",
-    "hospitality.manage": "Run the venue's menu and floor",
     "mailserver.manage": "Run mail servers",
     "chat.use": "Use chat",
     "chat.spaces": "Create chat servers",
@@ -58,6 +56,7 @@ export const SCOPE_LABELS: Readonly<Record<Permission, string>> = {
     "games.manage": "Manage game servers",
     "agents.read": "Read agent runs",
     "agents.manage": "Manage agent repositories",
+    "agents.environments": "Keep shared Code environments",
     "home.read": "Watch cameras",
     "home.control": "Move cameras",
     "home.manage": "Manage cameras",
@@ -101,8 +100,6 @@ export const SCOPE_HINTS: Readonly<Record<Permission, string>> = {
     "automations.secrets": "Store secrets for automations. A stored secret is never read back.",
     "alerts.topics": "Create the addresses other systems post alerts to, in Automations.",
     "status.manage": "Create status pages, run their checks, and post incidents and maintenance.",
-    "hospitality.use": "Read the menu, take orders and payments, and use the register.",
-    "hospitality.manage": "Change the menu, prices, venues and floor plans, and read the reports.",
     "mailserver.manage":
         "Set up the mail servers the owner runs, and manage their domains, mailboxes and records.",
     "chat.use": "Read and post in the channels the owner is in.",
@@ -125,6 +122,7 @@ export const SCOPE_HINTS: Readonly<Record<Permission, string>> = {
     "games.manage": "Create servers, run console commands, and change settings.",
     "agents.read": "List enabled repositories and read run history.",
     "agents.manage": "Enable repositories, change how they run, and start runs.",
+    "agents.environments": "Create, change and delete the organization's Code environments.",
     "home.read": "Open a live view, take a snapshot, and read detections and clips.",
     "home.control": "Pan, tilt and zoom a camera, and dismiss what it reported.",
     "home.manage": "Add and remove cameras, and change how they detect and record.",
@@ -153,23 +151,24 @@ export interface ScopeGroup {
 /** Resource sections, in the order the dialog shows them. */
 export const SCOPE_GROUPS: readonly ScopeGroup[] = [
     {
+        // Everything Drive does - files, storage connections, sharing, drop points
+        // and snippets - is one app, so it is one area, as the roles editor files it.
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-        title: "Storage",
-        scopes: ["drive.read", "drive.write", "drive.delete", "connections.manage"],
+        title: "Drive",
+        scopes: [
+            "drive.read",
+            "drive.write",
+            "drive.delete",
+            "connections.manage",
+            "shares.create",
+            "shares.manage",
+            "requests.create",
+            "requests.manage",
+            "snippets.read",
+            "snippets.write"
+        ],
         app: "drive",
         levels: { read: ["drive.read"], write: ["drive.read", "drive.write", "drive.delete"] }
-    },
-    {
-        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-        title: "Sharing",
-        scopes: ["shares.create", "shares.manage", "requests.create", "requests.manage"],
-        app: "drive"
-    },
-    {
-        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-        title: "Snippets",
-        scopes: ["snippets.read", "snippets.write"],
-        levels: { read: ["snippets.read"], write: ["snippets.read", "snippets.write"] }
     },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
     { title: "Vault", scopes: ["vault.use"], app: "vault" },
@@ -215,7 +214,7 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
     {
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Agents",
-        scopes: ["agents.read", "agents.manage"],
+        scopes: ["agents.read", "agents.manage", "agents.environments"],
         levels: { read: ["agents.read"], write: ["agents.read", "agents.manage"] }
     },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
@@ -256,12 +255,6 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
     { title: "Translate", scopes: ["translate.use"], app: "translate" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
     { title: "Status pages", scopes: ["status.manage"], app: "status-pages" },
-    {
-        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-        title: "Hospitality",
-        scopes: ["hospitality.use", "hospitality.manage"],
-        app: "hospitality"
-    },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
     { title: "Games", scopes: ["arcade.open", "arcade.calls"], app: "arcade" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
@@ -311,9 +304,9 @@ export function scopeLabel(scope: Permission): string {
     return (SCOPE_LABELS as Readonly<Record<string, string>>)[scope] ?? permissionMeta(scope).label;
 }
 
-/** The longer sentence under a scope; an app's own permission has its label only. */
+/** The longer sentence under a scope: the table's, or the one an installed app's manifest gives it. */
 export function scopeHint(scope: Permission): string {
-    return (SCOPE_HINTS as Readonly<Record<string, string>>)[scope] ?? "";
+    return (SCOPE_HINTS as Readonly<Record<string, string>>)[scope] ?? permissionMeta(scope).hint ?? "";
 }
 
 /** The area an installed app's own permission is filed under (its name), or null for a built-in one. */

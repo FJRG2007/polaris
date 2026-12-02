@@ -138,3 +138,30 @@ describe.each(["light", "dark"])("hospitality kitchen screen (%s)", (theme) => {
         expect(screen.getByRole("button", { name: "actions.retry" })).toBeTruthy();
     });
 });
+
+describe("hospitality kitchen screen when orders only print", () => {
+    const stations = [{ key: "kitchen", kind: "kitchen", label: "Kitchen" }, { key: "bar", kind: "bar", label: "Bar" }];
+
+    it("says nothing is tracked here and gives a manager the way to change it", async () => {
+        state.answer = { ok: true, venueId: "venue-a", tickets: [], stations, prepStep: true, prepMode: "print", printOnly: ["kitchen", "bar"] } as typeof state.answer;
+        render(<ToastProvider><KitchenScreen manager /></ToastProvider>);
+        expect(await screen.findByText(/steps\.printOnlyHint/)).toBeTruthy();
+        expect(screen.getByRole("link", { name: "steps.change" }).getAttribute("href")).toBe("/hospitality/settings/stations");
+        // The empty state no longer promises orders that will never come.
+        expect(screen.queryByText("kitchen.emptyHint")).toBeNull();
+    });
+
+    it("tells anyone else who can change it, with no link they cannot use", async () => {
+        state.answer = { ok: true, venueId: "venue-a", tickets: [], stations, prepStep: true, prepMode: "print", printOnly: ["kitchen", "bar"] } as typeof state.answer;
+        render(<ToastProvider><KitchenScreen /></ToastProvider>);
+        expect((await screen.findByText(/steps\.printOnlyHint/)).textContent).toContain("steps.askManager");
+        expect(screen.queryByRole("link", { name: "steps.change" })).toBeNull();
+    });
+
+    it("keeps the usual screen while only one station prints and all of them are shown", async () => {
+        state.answer = { ok: true, venueId: "venue-a", tickets: [], stations, prepStep: true, prepMode: "screen", printOnly: ["bar"] } as typeof state.answer;
+        render(<ToastProvider><KitchenScreen manager /></ToastProvider>);
+        expect(await screen.findByText("kitchen.emptyHint")).toBeTruthy();
+        expect(screen.queryByText(/steps\.printOnly/)).toBeNull();
+    });
+});

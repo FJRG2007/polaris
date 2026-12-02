@@ -24,6 +24,14 @@
  * and why each other command is or is not here is in
  * `docs/polar-claude-code-parity.md` (section 8).
  *
+ * Polaris's own agent (`polaris-native`) is a CLI of Polaris's making: it
+ * answers Claude Code's commands itself (`native/commands.ts`), so a native
+ * session is handed every command it runs, words after it included, and
+ * prints and records what it answers, which the history shows. That adds
+ * /btw (a side question the agent answers out of the conversation), /cost,
+ * /effort, /permissions, /agents, /mcp, /rewind, /add-dir, /status, /todos,
+ * /doctor, /output-style and /skills, offered only where the CLI has them.
+ *
  * Client-safe: no server imports.
  */
 
@@ -52,6 +60,18 @@ export const CODE_COMMANDS = [
     "btw",
     "config",
     "hooks",
+    "cost",
+    "effort",
+    "permissions",
+    "agents",
+    "mcp",
+    "rewind",
+    "add-dir",
+    "status",
+    "todos",
+    "doctor",
+    "output-style",
+    "skills",
     "exit"
 ] as const;
 export type CodeCommand = (typeof CODE_COMMANDS)[number];
@@ -60,19 +80,59 @@ export type CodeCommand = (typeof CODE_COMMANDS)[number];
  *  session's reply box. */
 export type CodeCommandPlace = "start" | "thread";
 
-type Forwarded = "clear" | "compact" | "review" | "security-review" | "init" | "plan" | "simplify";
+type Forwarded =
+    | "clear"
+    | "compact"
+    | "review"
+    | "security-review"
+    | "init"
+    | "plan"
+    | "simplify"
+    | "cost"
+    | "effort"
+    | "permissions"
+    | "agents"
+    | "mcp"
+    | "rewind"
+    | "add-dir"
+    | "status"
+    | "todos"
+    | "doctor"
+    | "output-style"
+    | "skills";
+
+/** Polaris's own agent's id (`NATIVE_ENGINE` in native/engine-choice.ts). */
+const NATIVE = "polaris-native";
 
 /** Each CLI's spelling of a command Code hands over, by the CLI's id
  *  (`AGENT_CLIS` in `@polaris/core`). A CLI missing from a row lacks it. */
 const FORWARDED: Record<Forwarded, Readonly<Record<string, string>>> = {
-    clear: { claude: "clear", codex: "new", opencode: "new", gemini: "clear" },
-    compact: { claude: "compact", codex: "compact", opencode: "compact", gemini: "compress" },
-    review: { claude: "review" },
-    "security-review": { claude: "security-review" },
-    init: { claude: "init", codex: "init", opencode: "init" },
-    plan: { claude: "plan" },
-    simplify: { claude: "simplify" }
+    clear: { claude: "clear", codex: "new", opencode: "new", gemini: "clear", [NATIVE]: "clear" },
+    compact: { claude: "compact", codex: "compact", opencode: "compact", gemini: "compress", [NATIVE]: "compact" },
+    review: { claude: "review", [NATIVE]: "review" },
+    "security-review": { claude: "security-review", [NATIVE]: "security-review" },
+    init: { claude: "init", codex: "init", opencode: "init", [NATIVE]: "init" },
+    plan: { claude: "plan", [NATIVE]: "plan" },
+    simplify: { claude: "simplify", [NATIVE]: "simplify" },
+    // Claude Code runs these with no picker of its own when given their words.
+    effort: { claude: "effort", [NATIVE]: "effort" },
+    "add-dir": { claude: "add-dir", [NATIVE]: "add-dir" },
+    agents: { claude: "agents", [NATIVE]: "agents" },
+    doctor: { claude: "doctor", [NATIVE]: "doctor" },
+    // Claude Code opens a dialog for these; Polaris's own agent prints them.
+    cost: { [NATIVE]: "cost" },
+    permissions: { [NATIVE]: "permissions" },
+    mcp: { [NATIVE]: "mcp" },
+    rewind: { [NATIVE]: "rewind" },
+    status: { [NATIVE]: "status" },
+    todos: { [NATIVE]: "todos" },
+    "output-style": { [NATIVE]: "output-style" },
+    skills: { [NATIVE]: "skills" }
 };
+
+/** Commands Polaris runs itself for every other CLI that Polaris's own agent
+ *  answers in the session instead. */
+const NATIVE_RUNS: ReadonlySet<CodeCommand> = new Set(["btw"]);
 
 /** Polaris's own commands, by where each applies. */
 const LOCAL: Record<Exclude<CodeCommand, Forwarded>, readonly CodeCommandPlace[]> = {
@@ -96,7 +156,23 @@ const LOCAL: Record<Exclude<CodeCommand, Forwarded>, readonly CodeCommandPlace[]
 
 /** Commands whose words after them matter, so picking one from the list
  *  puts it in the box instead of running it. */
-const TAKES_TEXT = new Set<CodeCommand>(["compact", "review", "rename", "goal", "plan", "simplify", "config"]);
+const TAKES_TEXT = new Set<CodeCommand>([
+    "compact",
+    "review",
+    "rename",
+    "goal",
+    "plan",
+    "simplify",
+    "config",
+    "btw",
+    "effort",
+    "add-dir",
+    "rewind",
+    "output-style"
+]);
+
+/** The CLIs that read words after a command. */
+const TAKE_WORDS = new Set(["claude", NATIVE]);
 
 export function takesText(command: CodeCommand): boolean {
     return TAKES_TEXT.has(command);
@@ -142,10 +218,11 @@ export function codeCommandIn(
 /** What is sent to the session for a handed-over command, in the CLI's own
  *  spelling; null for a command Polaris runs itself or one the CLI lacks. */
 export function forwardedText(command: CodeCommand, rest: string, cli: string): string | null {
+    if (cli === NATIVE && NATIVE_RUNS.has(command)) return rest ? `/${command} ${rest}` : `/${command}`;
     if (!isForwarded(command)) return null;
     const name = FORWARDED[command][cli];
     if (!name) return null;
-    return rest && cli === "claude" && TAKES_TEXT.has(command) ? `/${name} ${rest}` : `/${name}`;
+    return rest && TAKE_WORDS.has(cli) && TAKES_TEXT.has(command) ? `/${name} ${rest}` : `/${name}`;
 }
 
 /**

@@ -15,6 +15,7 @@
 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Locale } from "@polaris/core";
 import type { ResourceKind } from "../kinds";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 
@@ -55,9 +56,42 @@ export interface InPlaceCopy {
     readonly takenAt: Date;
 }
 
+/** A kind's words in one language, from the catalogs of whoever provides it. */
+export interface ResourceKindWords {
+    /** What it is called in a table cell ("Game world"). */
+    readonly label: string;
+    /** One line for the "protect something" list. */
+    readonly summary: string;
+    /** Named mid-sentence, with the article the language puts before it. */
+    readonly inSentence: string;
+    /** What putting a copy back does to what is there now, said in the
+     *  restore dialog. Absent: the console's own "replaces it" sentence. */
+    readonly restoreNote?: string;
+}
+
+/**
+ * What an app's kind is and may do. Polaris's own kinds are described in
+ * `kinds.ts`; a kind an app brings is described by its source, so the console
+ * lists, names and restores it without core naming the app.
+ */
+export interface AppResourceKindInfo {
+    /** See `ResourceKindInfo.canRestore`. */
+    readonly canRestore: boolean;
+    /** See `ResourceKindInfo.supportsSourceLocal`. */
+    readonly supportsSourceLocal: boolean;
+    /** See `ResourceKindInfo.discoverable`. */
+    readonly discoverable: boolean;
+    /** Its words in the reader's language, from the app's own catalogs. */
+    readonly words: (locale: Locale) => ResourceKindWords;
+}
+
 /** Something that can be backed up. */
 export interface BackupSource {
     readonly kind: ResourceKind;
+
+    /** What the kind is, for a kind an app brings. Required of an app's source:
+     *  one without it is not offered (`sources/registry.ts`). */
+    readonly info?: AppResourceKindInfo;
 
     /**
      * Things of this kind that exist and could be protected.

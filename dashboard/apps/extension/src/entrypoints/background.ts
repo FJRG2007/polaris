@@ -69,6 +69,7 @@ import {
 } from "@polaris/vault-crypto";
 import * as servers from "@/lib/servers";
 import * as seasonIcon from "@/lib/season-icon";
+import * as siteLogos from "@/lib/site-logo";
 import * as selfUpdate from "@/lib/self-update";
 import {
     currentOrigin,
@@ -4212,6 +4213,13 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
 
             case "changePassword":
                 return inTurn(() => changePassword(request.id, request.password));
+
+            case "siteLogo": {
+                if (!ours || typeof request.host !== "string") return { ok: true, logo: null };
+                const [origin, key] = await Promise.all([reachOrigin(), ACCOUNT_KEY.getValue()]);
+                if (!origin || !key) return { ok: true, logo: null };
+                return { ok: true, logo: await siteLogos.siteLogo(origin, key, request.host) };
+            }
 
             case "copy": {
                 const login = (await logins()).find((one) => one.id === request.id);
