@@ -40,7 +40,7 @@ Sourced from the vendors' public documentation (December 2026):
 | Shared groups reused across products | missing | covered: `HospitalityModifierSet`, Settings > Menus and extras, chips in the product dialog | `lib/modifier-sets.ts`, `screens/extras-panel.tsx` |
 | Option made at another station | missing | covered: option `station`; a free line of its own at that station, tied to the dish (fires, seats, voids with it); deterministic id so a replay adds it once | `lib/orders.ts` `optionRows`, `childId` |
 | Nested options (cooking point inside "Beef") | missing | covered: group `when` = option id; opens only after it, loops never open, taking the option off takes the group off | `openGroups` |
-| Option sold out (86) | missing | covered: per venue (`HospitalityVenue.soldOutOptions`), Settings > Menus and extras switch, greyed on the till, refused by name on the server | `setOptionSoldOut` |
+| Option sold out (86) | missing | covered: per venue (`HospitalityVenue.soldOutOptions`), Settings > Menus and extras switch, grayed on the till, refused by name on the server | `setOptionSoldOut` |
 | Option stock / recipe deduction | partial (by name, once) | covered: by option id, times its count; shared-group options listed and saved on the recipe screen | `model/stock.ts` `consumption`, `lib/stock.ts` `allOptionsOf` |
 | Allergens per option | missing | covered: option `allergens`, editor picker | `optionAllergens` |
 | Option price per area / venue | missing | covered: venues and areas in the product dialog (area wins over venue); a check moved to another area reprices its options too, keeping free picks free | `optionPrice`, `repriceChosen`, `previewReprice` |

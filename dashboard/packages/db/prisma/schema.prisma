@@ -21024,7 +21024,7 @@ model HospitalityVenue {
     // Dishes whose recipe the venue's stock can no longer make are sold out by
     // themselves, and back once it can; off until the venue turns it on.
     stockAutoSoldOut  Boolean @default(false)
-    // Option ids sold out ("86") at this venue: the till greys them and the server refuses them.
+    // Option ids sold out ("86") at this venue: the till grays them and the server refuses them.
     soldOutOptions    String[] @default([])
     // The venue whose customers and loyalty program this one shares (a group of
     // venues); null: its own. Only a venue with none of its own can be shared.

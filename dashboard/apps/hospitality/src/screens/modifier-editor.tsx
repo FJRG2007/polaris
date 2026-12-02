@@ -23,7 +23,7 @@ const newId = () => crypto.randomUUID();
 
 /** Where an option can be made, and the places it can have a price of its own. */
 export interface EditorPlaces {
-    /** The product's routes ("kitchen", "bar", the venue's own stations), labelled. */
+    /** The product's routes ("kitchen", "bar", the venue's own stations), labeled. */
     readonly routes?: ReadonlyArray<{ readonly value: string; readonly label: string }>;
     /** Venues and areas, by id, an option may cost something else in. */
     readonly places?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
