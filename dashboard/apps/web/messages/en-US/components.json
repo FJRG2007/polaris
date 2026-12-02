@@ -228,7 +228,7 @@
         "hintClear": "Clear the command",
         "hintCommands": "Commands",
         "hintPeople": "People",
-        "hintCalculation": "Use the result",
+        "hintCalculation": "Copy Answer",
         "keyUp": "Up arrow",
         "keyDown": "Down arrow",
         "keyEnter": "Enter",
@@ -356,9 +356,7 @@
         },
         "calculationCopied": "{value} copied to the clipboard",
         "calculationCopyFailed": "The result could not be copied. Try again.",
-        "calculationLabel": "Copy {value}",
-        "calculationUse": "Use {value}. Ctrl+C or Cmd+C copies it.",
-        "calculationCopy": "Copy the result",
+        "calculationUse": "{question} = {value}. Enter copies it.",
         "calculationRateMissing": "No {from} -> {to} rate right now",
         "clock": {
             "timer": "Start a {length} timer",
@@ -372,9 +370,6 @@
             "failed": "That could not be started. Try again."
         },
         "quickAi": {
-            "row": "Ask Polar \"{query}\"",
-            "rowHint": "Answers here - Tab",
-            "hint": "Ask Polar",
             "label": "Polar's answer",
             "followUp": "Ask a follow-up",
             "thinking": "Thinking...",
@@ -409,7 +404,24 @@
                 "provider_model": "{provider} does not serve this model to your key. Pick another in Polar settings.",
                 "subscription": "Your Claude subscription could not answer. Open Polar to see why.",
                 "local": "The model on your own computer did not answer. Check that it is running."
-            }
+            },
+            "fieldHint": "Quick AI",
+            "fieldHintLabel": "Tab asks Polar"
+        },
+        "card": {
+            "answer": "Answer",
+            "percentage": "Percentage",
+            "fraction": "Fraction",
+            "hexadecimal": "Hexadecimal",
+            "binary": "Binary",
+            "octal": "Octal",
+            "base": "Base {base}",
+            "rates": "{currency}, rates of {date}",
+            "noRate": "No rate",
+            "use": "Put Answer in Search",
+            "copyBoth": "Copy Question and Answer",
+            "actions": "Answer actions",
+            "useWith": "Use \"{query}\" with..."
         }
     },
     "editor": {

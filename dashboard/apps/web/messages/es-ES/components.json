@@ -228,7 +228,7 @@
         "hintClear": "Borrar el comando",
         "hintCommands": "Comandos",
         "hintPeople": "Personas",
-        "hintCalculation": "Usar el resultado",
+        "hintCalculation": "Copiar",
         "keyUp": "Arriba",
         "keyDown": "Abajo",
         "keyEnter": "Intro",
@@ -356,9 +356,7 @@
         },
         "calculationCopied": "{value} copiado al portapapeles",
         "calculationCopyFailed": "No se pudo copiar el resultado. Prueba otra vez.",
-        "calculationLabel": "Copiar {value}",
-        "calculationUse": "Usar {value}. Ctrl+C o Cmd+C lo copia.",
-        "calculationCopy": "Copiar resultado",
+        "calculationUse": "{question} = {value}. Intro lo copia.",
         "calculationRateMissing": "Sin tipo de cambio {from} -> {to} ahora",
         "clock": {
             "timer": "Iniciar un temporizador de {length}",
@@ -372,9 +370,6 @@
             "failed": "No se pudo iniciar. Prueba otra vez."
         },
         "quickAi": {
-            "row": "Preguntar a Polar \"{query}\"",
-            "rowHint": "Responde aquí - Tab",
-            "hint": "Preguntar",
             "label": "Respuesta de Polar",
             "followUp": "Haz otra pregunta",
             "thinking": "Pensando...",
@@ -409,7 +404,24 @@
                 "provider_model": "{provider} no ofrece este modelo a tu clave. Elige otro en los ajustes de Polar.",
                 "subscription": "Tu suscripción de Claude no pudo responder. Abre Polar para ver por qué.",
                 "local": "El modelo de tu ordenador no respondió. Comprueba que está en marcha."
-            }
+            },
+            "fieldHint": "IA rápida",
+            "fieldHintLabel": "Pregunta a Polar"
+        },
+        "card": {
+            "answer": "Resultado",
+            "percentage": "Porcentaje",
+            "fraction": "Fracción",
+            "hexadecimal": "Hexadecimal",
+            "binary": "Binario",
+            "octal": "Octal",
+            "base": "Base {base}",
+            "rates": "{currency}, cambio del {date}",
+            "noRate": "Sin cambio",
+            "use": "Usar en la búsqueda",
+            "copyBoth": "Copiar pregunta y resultado",
+            "actions": "Acciones",
+            "useWith": "Usar \"{query}\" con..."
         }
     },
     "editor": {

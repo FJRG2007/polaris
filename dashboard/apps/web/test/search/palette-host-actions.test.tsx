@@ -84,7 +84,7 @@ async function typed(host: SearchHost, text: string): Promise<HTMLElement> {
 }
 
 describe("the order of a launcher search", () => {
-    it("puts the app the text names first, then Ask Polar, then the web", async () => {
+    it("puts the app the text names first, then the web, with Polar on Tab rather than a row", async () => {
         const host: SearchHost = {
             query: vi.fn(async () => ({
                 rows: [
@@ -104,11 +104,11 @@ describe("the order of a launcher search", () => {
         await screen.findByRole("option", { name: "Fortnite" });
         const names = screen.getAllByRole("option").map((option) => option.getAttribute("aria-label") ?? "");
         const game = names.indexOf("Fortnite");
-        const ask = names.findIndex((name) => name.startsWith("Ask Polar"));
         const web = names.findIndex((name) => name.startsWith("Search the web"));
         expect(game).toBe(0);
-        expect(ask).toBeGreaterThan(game);
-        expect(web).toBeGreaterThan(ask);
+        expect(web).toBeGreaterThan(game);
+        expect(names.some((name) => name.startsWith("Ask Polar"))).toBe(false);
+        expect(screen.getByTestId("search-quick-ai-hint").textContent).toContain("Quick AI");
     });
 });
 

@@ -58,7 +58,6 @@ import {
 import { useNavLabel } from "@/components/i18n/use-nav-label";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import {
-    CalculationRow,
     ClockRow,
     clockCommandText,
     CommandRow,
@@ -69,10 +68,16 @@ import {
     hostActionEntries,
     HostResultRow,
     RecentRow,
-    AskRow,
     type HostActionEntry
 } from "@/components/search-rows";
 import { QuickAiFooter, QuickAiView, useQuickAi } from "@/components/polar/quick-ai";
+import {
+    CALCULATION_ACTIONS,
+    CalculationActionRow,
+    CalculationCard,
+    calculationCardView,
+    type CalculationAction
+} from "@/components/calculation-card";
 import { useToast } from "@polaris/ui";
 import { groupRows, stepActive } from "@polaris/ui/search-match";
 import {
@@ -194,8 +199,7 @@ type Row =
     | { kind: "hit"; id: string; group: string; hit: SearchHit }
     | { kind: "recent"; id: string; group: string; entry: core.RecentSearch }
     | { kind: "host"; id: string; group: string; row: HostRow }
-    | { kind: "link"; id: string; group: string; link: core.TypedUrl }
-    | { kind: "ask"; id: string; group: string; question: string };
+    | { kind: "link"; id: string; group: string; link: core.TypedUrl };
 
 /** The row's id in the document, for `aria-activedescendant` to point at. */
 function rowElementId(row: Row): string {
@@ -205,6 +209,11 @@ function rowElementId(row: Row): string {
 /** An entry of a host row's action panel, for `aria-activedescendant`. */
 function hostEntryId(position: number): string {
     return `polaris-search-action-${position}`;
+}
+
+/** An entry of the calculator answer's action panel, for `aria-activedescendant`. */
+function calcEntryId(position: number): string {
+    return `polaris-search-answer-action-${position}`;
 }
 
 /** A list the palette was handed, back from the joined key its memo is keyed
@@ -256,6 +265,8 @@ export function CommandPalette({
     const [hostVersion, setHostVersion] = useState<number | null>(null);
     /** A host row whose actions are listed instead of the results (Raycast's action panel), and the entry the keys are on. */
     const [hostPanel, setHostPanel] = useState<{ row: HostRow; version: number; active: number } | null>(null);
+    /** The calculator card's action panel (Ctrl+K), and the entry the keys are on. */
+    const [calcPanel, setCalcPanel] = useState<number | null>(null);
     /** Bumped after an action, so the host's rows are asked for again with the change in them. */
     const [hostAsked, setHostAsked] = useState(0);
     /** The host's rows for an empty field, which the next open starts from
@@ -823,31 +834,14 @@ export function CommandPalette({
     useEffect(() => {
         if (calculation !== null && (calculation.currency !== null || calculation.unavailable)) setWantsRates(true);
     }, [calculation]);
-    const answer = useMemo(() => {
-        if (calculation === null) return null;
-        if (calculation.unavailable) {
-            return t("search.calculationRateMissing", {
-                from: calculation.from ?? "",
-                to: calculation.currency ?? ""
-            });
-        }
-        return core.formatCalculation(calculation, locale);
-    }, [calculation, locale, t]);
-
-    // The answer drawn after what is typed, in the field itself. It is hidden,
-    // not removed, when it does not fit, so measuring it never flips it back.
-    const ghostRef = useRef<HTMLDivElement>(null);
-    const [ghostFits, setGhostFits] = useState(true);
-    useLayoutEffect(() => {
-        const box = ghostRef.current;
-        if (!box) return;
-        const measure = () => setGhostFits(box.scrollWidth <= box.clientWidth);
-        measure();
-        if (typeof ResizeObserver === "undefined") return;
-        const observer = new ResizeObserver(measure);
-        observer.observe(box);
-        return () => observer.disconnect();
-    }, [answer, query]);
+    // The card's two sides, worked out once per answer.
+    const calculationView = useMemo(
+        () =>
+            calculation === null
+                ? null
+                : calculationCardView(calculation, trimmed, { locale, now: Date.now(), readerZone, t }),
+        [calculation, trimmed, locale, readerZone, t]
+    );
 
     /** Earlier searches, narrowed to the command in hand and to what is typed. */
     const recentRows = useMemo(() => {
@@ -967,10 +961,6 @@ export function CommandPalette({
               ? [{ kind: "link", id: "link", group: hostGroup(t, "url"), link: typed }]
               : [];
         const others = hosted.filter((row) => !hostLinks.includes(row));
-        const ask: Row[] =
-            polarOn && trimmed && !scope
-                ? [{ kind: "ask", id: "ask", group: hostGroup(t, "polar"), question: trimmed }]
-                : [];
 
         // "table 4": an app's command that takes a value leads, under the app's name.
         const opened: Row[] = scope
@@ -983,12 +973,15 @@ export function CommandPalette({
               }));
 
         // What the text names comes first - an app, a game, a file, a command -
-        // and asking Polar about it is a fallback after them, then the web,
-        // as in Raycast's root search. Typing "fortnite" means open Fortnite;
-        // Tab still asks Polar from anywhere in the list.
-        const web = others.filter((row) => row.kind === "host" && row.row.kind === "web");
-        const named = others.filter((row) => !web.includes(row));
-        return [...links, ...sum, ...clock, ...opened, ...remembered, ...commands, ...found, ...named, ...ask, ...web];
+        // then the web, as in Raycast's root search. Typing "fortnite" means
+        // open Fortnite; Tab asks Polar from anywhere in the list (the hint in
+        // the field). Under a calculator answer the web searches are Raycast's
+        // fallback commands: 'Use "12pm in london" with...'.
+        const web = others
+            .filter((row) => row.kind === "host" && row.row.kind === "web")
+            .map((row) => (calculation !== null ? { ...row, group: t("search.card.useWith", { query: trimmed }) } : row));
+        const named = others.filter((row) => !(row.kind === "host" && row.row.kind === "web"));
+        return [...links, ...sum, ...clock, ...opened, ...remembered, ...commands, ...found, ...named, ...web];
     }, [
         host,
         hostRows,
@@ -1006,6 +999,23 @@ export function CommandPalette({
         clockCommand,
         polarOn
     ]);
+    // A new answer, or none, closes the answer's action panel.
+    useEffect(() => setCalcPanel(null), [calculation]);
+    // Escape closes the answer's actions, not the panel: taken before the
+    // dialog's own Escape (a capture listener on the document) can see it.
+    const calcPanelOpen = calcPanel !== null;
+    useEffect(() => {
+        if (!open || !calcPanelOpen) return;
+        function onKeyDown(event: KeyboardEvent) {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            setCalcPanel(null);
+            fieldRef.current?.focus();
+        }
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => window.removeEventListener("keydown", onKeyDown, true);
+    }, [open, calcPanelOpen]);
 
     const groups = useMemo(() => groupRows(rows, (row) => row.group), [rows]);
     /** Rows that are an answer rather than a memory or a command. */
@@ -1092,11 +1102,7 @@ export function CommandPalette({
      *  with it. The field keeps focus, so a phone keeps its keyboard up. */
     function applyCalculation(result: core.Calculation): void {
         // Nothing to go on working with: a missing rate, or a moment, which is copied instead.
-        if (result.unavailable) return;
-        if (result.time) {
-            copyCalculation(result);
-            return;
-        }
+        if (result.unavailable || result.time) return;
         // Money stays money, so "652.19 EUR - 10%" goes on in euros; "3.1 mi" stays miles.
         const digits = core.calculationCopy(result, locale);
         const text = result.currency === null ? digits : `${digits} ${result.currency}`;
@@ -1109,9 +1115,11 @@ export function CommandPalette({
 
     /** Put the answer on the clipboard, and say so - or that it could not be. The
      *  panel stays open: copying is a side step, not the end of the sum. */
-    function copyCalculation(result: core.Calculation): void {
-        const text = core.calculationCopy(result, locale);
-        if (!text) return;
+    function copyCalculation(result: core.Calculation, withQuestion = false): void {
+        const answerText = core.calculationCopy(result, locale);
+        if (!answerText) return;
+        // Raycast's "Copy Question and Answer": "5 km in mi = 3.11 mi".
+        const text = withQuestion ? `${trimmed} = ${core.formatCalculation(result, locale)}` : answerText;
         // A copied answer joins the recent searches, with its result, so it can
         // be found again and worked out anew (Raycast's calculator history).
         if (trimmed) {
@@ -1139,15 +1147,13 @@ export function CommandPalette({
     function go(row: Row | undefined): void {
         if (!row) return;
         if (row.kind === "calculation") {
-            applyCalculation(row.value);
+            // Enter copies the answer (Raycast's "Copy Answer"); Ctrl+Enter and
+            // the action panel put it in the search to go on working with it.
+            copyCalculation(row.value);
             return;
         }
         if (row.kind === "clock") {
             runClock(row.command);
-            return;
-        }
-        if (row.kind === "ask") {
-            startQuick(row.question);
             return;
         }
         if (row.kind === "host") {
@@ -1212,6 +1218,10 @@ export function CommandPalette({
     const actionable =
         host?.act && hostVersion !== null && activeRow?.kind === "host" && activeRow.row.actions?.length ? activeRow.row : null;
     const mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
+    /** The keys are on the calculator's card. */
+    const onCalculation = activeRow?.kind === "calculation";
+    /** Tab opens Quick AI: something typed, Polar is this person's, and no command is being spelled out. */
+    const quickAiOffered = polarOn && Boolean(trimmed) && !scope && suggestions.length === 0;
 
     /** Ctrl+K, or Cmd+K on a Mac: the key Raycast opens a row's actions with. */
     function isActionsKey(event: ReactKeyboardEvent<HTMLInputElement>): boolean {
@@ -1263,15 +1273,55 @@ export function CommandPalette({
         }
     }
 
+    /** The answer's actions as offered: nothing to copy without a rate, nothing to work on with a moment. */
+    const calcActions = CALCULATION_ACTIONS.filter(
+        (action) => !(calculation?.unavailable || (action === "use" && calculation?.time))
+    );
+
+    /** Run one of the answer's actions, and close its panel. */
+    function runCalculationAction(action: CalculationAction): void {
+        setCalcPanel(null);
+        fieldRef.current?.focus();
+        if (calculation === null) return;
+        if (action === "copy") copyCalculation(calculation);
+        else if (action === "use") applyCalculation(calculation);
+        else copyCalculation(calculation, true);
+    }
+
+    function onCalcPanelKeyDown(event: ReactKeyboardEvent<HTMLInputElement>, at: number) {
+        const next = stepActive(event.key, at, calcActions.length);
+        if (next !== null) {
+            event.preventDefault();
+            setCalcPanel(next);
+        } else if (event.key === "Enter") {
+            event.preventDefault();
+            const action = calcActions[at];
+            if (action) runCalculationAction(action);
+        } else if (event.key === "Escape" || isActionsKey(event)) {
+            // The panel closes, not the palette behind it.
+            event.preventDefault();
+            event.stopPropagation();
+            setCalcPanel(null);
+        }
+    }
+
     function onFieldKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
         if (quick.active) {
             quick.onKey(event, query, () => setQuery(""));
             return;
         }
         if (hostPanel) return onHostPanelKeyDown(event, hostPanel);
+        if (calcPanel !== null) return onCalcPanelKeyDown(event, calcPanel);
         if (actionable && isActionsKey(event)) {
             event.preventDefault();
             openHostPanel();
+            return;
+        }
+        if (onCalculation && calcActions.length > 0 && isActionsKey(event)) {
+            // The answer's actions, not the page's Ctrl+K that would close the panel.
+            event.preventDefault();
+            event.stopPropagation();
+            setCalcPanel(0);
             return;
         }
         const next = stepActive(event.key, active, rows.length);
@@ -1282,11 +1332,9 @@ export function CommandPalette({
             // Enter that confirms an IME candidate is not a command to run.
             if (event.nativeEvent.isComposing) return;
             event.preventDefault();
-            go(rows[active]);
-        } else if (event.key === "Tab" && calculation !== null && !event.shiftKey) {
-            // Enter's twin for the answer, wherever the highlight is.
-            event.preventDefault();
-            applyCalculation(calculation);
+            // Ctrl+Enter (Cmd+Enter) on the answer puts it in the search, to go on with it.
+            if (onCalculation && calculation !== null && (mac ? event.metaKey : event.ctrlKey)) applyCalculation(calculation);
+            else go(rows[active]);
         } else if (
             event.key.toLowerCase() === "c" &&
             (event.ctrlKey || event.metaKey) &&
@@ -1302,8 +1350,9 @@ export function CommandPalette({
             setScope(suggestions[0]!);
             setQuery("");
             setActive(0);
-        } else if (event.key === "Tab" && !event.shiftKey && polarOn && trimmed && !scope) {
-            // Tab asks Polar what was typed, as Raycast's Tab opens Quick AI.
+        } else if (event.key === "Tab" && !event.shiftKey && quickAiOffered) {
+            // Tab asks Polar what was typed, as Raycast's Tab opens Quick AI
+            // (the "Quick AI" hint at the end of the field says so).
             event.preventDefault();
             startQuick(trimmed);
         } else if (event.key === "Backspace" && scope && !query) {
@@ -1360,7 +1409,7 @@ export function CommandPalette({
                 fieldLabel={quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.label")}
                 fieldRef={fieldRef}
                 fieldProps={{ enterKeyHint: "go" }}
-                activeId={quick.active ? undefined : hostPanel ? hostEntryId(hostPanel.active) : rows[active] ? rowElementId(rows[active]!) : undefined}
+                activeId={quick.active ? undefined : hostPanel ? hostEntryId(hostPanel.active) : calcPanel !== null ? calcEntryId(calcPanel) : rows[active] ? rowElementId(rows[active]!) : undefined}
                 listId="polaris-search-results"
                 listLabel={quick.active ? t("search.quickAi.label") : t("search.results")}
                 listRef={listRef}
@@ -1383,30 +1432,32 @@ export function CommandPalette({
                         </span>
                     ) : null
                 }
-                overlay={
-                    answer !== null && !calculation?.unavailable ? (
-                        <div
-                            ref={ghostRef}
-                            aria-hidden="true"
-                            data-testid="search-calculation-ghost"
-                            className="pointer-events-none absolute inset-0 flex select-none items-center overflow-hidden whitespace-pre text-[0.8125rem]"
-                        >
-                            <span className="invisible">{query}</span>
-                            <span
-                                className={cn("text-muted-foreground", !ghostFits && "invisible")}
-                            >
-                                {` = ${answer}`}
-                            </span>
-                        </div>
-                    ) : null
-                }
                 trail={
-                    loading || searching ? (
-                        <Loader2
-                            className="size-4 shrink-0 animate-spin text-muted-foreground"
-                            aria-hidden="true"
-                        />
-                    ) : null
+                    <>
+                        {loading || searching ? (
+                            <Loader2
+                                className="size-4 shrink-0 animate-spin text-muted-foreground"
+                                aria-hidden="true"
+                            />
+                        ) : null}
+                        {/* Raycast's fixed "Quick AI [Tab]" at the end of the field. */}
+                        {quickAiOffered && !quick.active ? (
+                            <button
+                                type="button"
+                                data-testid="search-quick-ai-hint"
+                                title={t("search.quickAi.fieldHintLabel")}
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => startQuick(trimmed)}
+                                className="flex min-w-0 shrink-0 items-center rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground"
+                            >
+                                <KeyHint
+                                    className="flex-row-reverse"
+                                    keys={[{ cap: "Tab", name: t("search.keyTab") }]}
+                                    label={t("search.quickAi.fieldHint")}
+                                />
+                            </button>
+                        ) : null}
+                    </>
                 }
                 toolbar={
                     // Chat's filters, one kind or all of them, keeping what was                         typed - the way a chat app's quick switcher narrows.
@@ -1451,7 +1502,33 @@ export function CommandPalette({
                             />
                         </span>
                         <span className="flex min-w-0 items-center gap-3">
-                            {hostPanel ? (
+                            {calcPanel !== null ? (
+                                <button type="button" onClick={() => setCalcPanel(null)} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
+                                    <KeyHint keys={[{ cap: "Esc", name: t("search.rowActions.keyEscape") }]} label={t("search.rowActions.back")} />
+                                </button>
+                            ) : onCalculation ? (
+                                <>
+                                    {calculation?.unavailable ? null : (
+                                        <KeyHint
+                                            keys={[{ cap: KEY_GLYPHS.enter, name: t("search.keyEnter") }]}
+                                            label={t("search.hintCalculation")}
+                                        />
+                                    )}
+                                    {calcActions.length > 0 ? (
+                                        <button type="button" onClick={() => setCalcPanel(0)} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
+                                            <KeyHint
+                                                keys={[
+                                                    mac
+                                                        ? { cap: "\u2318", name: t("search.rowActions.keyCommand") }
+                                                        : { cap: "Ctrl", name: t("search.rowActions.keyControl") },
+                                                    { cap: "K", name: "K" }
+                                                ]}
+                                                label={t("search.rowActions.label")}
+                                            />
+                                        </button>
+                                    ) : null}
+                                </>
+                            ) : hostPanel ? (
                                 <button type="button" onClick={closeHostPanel} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
                                     <KeyHint keys={[{ cap: "Esc", name: t("search.rowActions.keyEscape") }]} label={t("search.rowActions.back")} />
                                 </button>
@@ -1472,19 +1549,8 @@ export function CommandPalette({
                                     keys={[{ cap: KEY_GLYPHS.backspace, name: t("search.keyBackspace") }]}
                                     label={t("search.hintClear")}
                                 />
-                            ) : calculation !== null ? (
-                                <KeyHint
-                                    keys={[
-                                        { cap: KEY_GLYPHS.enter, name: t("search.keyEnter") },
-                                        { cap: "Tab", name: t("search.keyTab") }
-                                    ]}
-                                    label={t("search.hintCalculation")}
-                                />
                             ) : (
                                 <>
-                                    {polarOn && trimmed ? (
-                                        <KeyHint keys={[{ cap: "Tab", name: t("search.keyTab") }]} label={t("search.quickAi.hint")} />
-                                    ) : null}
                                     <KeyHint keys={[{ cap: "/", name: t("search.keySlash") }]} label={t("search.hintCommands")} />
                                     <KeyHint keys={[{ cap: "@", name: t("search.keyAt") }]} label={t("search.hintPeople")} />
                                 </>
@@ -1502,6 +1568,19 @@ export function CommandPalette({
                 <PlainNames>
                     {quick.active ? (
                         <QuickAiView quick={quick} onSettings={quick.navigateTo} />
+                    ) : calcPanel !== null ? (
+                        <SearchGroup label={t("search.card.actions")}>
+                            {calcActions.map((action, position) => (
+                                <CalculationActionRow
+                                    key={action}
+                                    id={calcEntryId(position)}
+                                    action={action}
+                                    selected={position === calcPanel}
+                                    onSelect={() => runCalculationAction(action)}
+                                    onHover={() => setCalcPanel(position)}
+                                />
+                            ))}
+                        </SearchGroup>
                     ) : hostPanel ? (
                         <SearchGroup label={t("search.rowActions.of", { title: hostPanel.row.title })}>
                             {hostActionEntries(hostPanel.row).map((entry, position) => (
@@ -1554,20 +1633,18 @@ export function CommandPalette({
                                     const select = () => go(row);
                                     const hover = () => setActive(position);
                                     if (row.kind === "calculation") {
+                                        if (!calculationView) return null;
                                         return (
-                                            <CalculationRow
+                                            <CalculationCard
                                                 key={row.id}
                                                 id={rowElementId(row)}
-                                                expression={trimmed}
-                                                answer={answer ?? ""}
+                                                query={trimmed}
+                                                view={calculationView}
+                                                unavailable={Boolean(row.value.unavailable)}
                                                 label={t("search.calculationUse", {
-                                                    value: answer ?? ""
+                                                    question: trimmed,
+                                                    value: calculationView.answer
                                                 })}
-                                                copyLabel={t("search.calculationLabel", {
-                                                    value: answer ?? ""
-                                                })}
-                                                copyTitle={t("search.calculationCopy")}
-                                                onCopy={() => copyCalculation(row.value)}
                                                 selected={selected}
                                                 onSelect={select}
                                                 onHover={hover}
@@ -1618,18 +1695,6 @@ export function CommandPalette({
                                                 id={rowElementId(row)}
                                                 row={{ id: row.id, kind: "url", title: row.link.host, subtitle: row.link.url }}
                                                 query={trimmed}
-                                                selected={selected}
-                                                onSelect={select}
-                                                onHover={hover}
-                                            />
-                                        );
-                                    }
-                                    if (row.kind === "ask") {
-                                        return (
-                                            <AskRow
-                                                key={row.id}
-                                                id={rowElementId(row)}
-                                                question={row.question}
                                                 selected={selected}
                                                 onSelect={select}
                                                 onHover={hover}
