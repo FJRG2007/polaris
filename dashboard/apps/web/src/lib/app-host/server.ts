@@ -139,6 +139,7 @@ const load = {
     backupsManage: once(() => import("@/lib/backups/manage")),
     calendarHost: once(() => import("@/lib/calendar-host")),
     crmHost: once(() => import("@/lib/crm-host")),
+    workspaceHost: once(() => import("@/lib/workspace-host")),
     cloudServersHost: once(() => import("@/lib/cloud-servers-host")),
     chatGameLinks: once(() => import("@/lib/chat/game-links")),
     chatGameBridge: once(() => import("@/lib/chat/e2ee/sealed-game")),
@@ -235,6 +236,12 @@ export const serverHost = {
     // (`app_<id>`), with parameters bound and the search path pinned to it.
     appData: {
         openAppDatabase: later(load.appBundleMigrations, "openAppDatabase")
+    },
+    // Host API 1.7: the shelf the reader works from (theirs or an
+    // organization's) and what their role there holds, for any app that keeps both.
+    workspaceScope: {
+        currentShelf: later(load.workspaceHost, "currentShelf"),
+        orgAccess: later(load.workspaceHost, "orgAccess")
     },
     apiSession: {
         apiUser: later(load.apiSession, "apiUser")

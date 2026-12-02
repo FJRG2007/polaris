@@ -1,0 +1,200 @@
+{
+    "tabs": {
+        "overview": "Overview",
+        "transactions": "Movements",
+        "accounts": "Accounts",
+        "contacts": "Contacts",
+        "categories": "Categories",
+        "settings": "Settings"
+    },
+    "hint": {
+        "overview": "What you hold and what moved this month",
+        "transactions": "Every movement, searched and filtered",
+        "accounts": "Bank accounts, cards and cash",
+        "contacts": "Who you pay and who pays you",
+        "categories": "Categories and the rules that fill them",
+        "settings": "Personal or business, currency, cost centres"
+    },
+    "actions": {
+        "cancel": "Cancel",
+        "save": "Save",
+        "edit": "Edit",
+        "editNamed": "Edit {name}",
+        "remove": "Remove",
+        "retry": "Try again"
+    },
+    "errors": {
+        "generic": "That did not work. Try again in a moment.",
+        "checkInput": "Some of what was sent is not valid. Check the form and try again.",
+        "notFound": "That is no longer here. Reload the page to see the current list.",
+        "notMember": "You are not a member of the organization these books belong to. Switch to your own workspace in the header.",
+        "forbidden": "Your role can read these books but not change them. An administrator can grant Manage finances.",
+        "duplicateName": "There is already one with that name.",
+        "readFailed": "Could not load this. Check the connection and try again.",
+        "saveFailed": "Could not save",
+        "amount": "Write an amount like 12.50"
+    },
+    "overview": {
+        "balance": "Balance",
+        "monthIn": "In this month",
+        "monthOut": "Out this month",
+        "topCategories": "Where it went this month",
+        "recent": "Latest movements",
+        "emptyTitle": "Your finances start with an account",
+        "emptyBusinessTitle": "The business's books start with an account",
+        "emptyBody": "Add a bank account or a card, then import its statement or add movements by hand."
+    },
+    "accounts": {
+        "new": "Add account",
+        "edit": "Edit account",
+        "name": "Name",
+        "kindLabel": "Type",
+        "kind": {
+            "checking": "Current account",
+            "savings": "Savings",
+            "card": "Card",
+            "cash": "Cash",
+            "investment": "Investment",
+            "loan": "Loan",
+            "other": "Other"
+        },
+        "bank": "Bank",
+        "iban": "IBAN",
+        "cardLast4": "Last 4 digits",
+        "currency": "Currency",
+        "opening": "Opening balance",
+        "invalid": {
+            "iban": "That is not an IBAN. It starts with two letters and two digits.",
+            "cardLast4": "Write the last four digits of the card."
+        },
+        "movements": "{count, plural, one {# movement} other {# movements}}",
+        "archive": "Archive",
+        "archiveNamed": "Archive {name}",
+        "archiveTitle": "Archive {name}?",
+        "archiveBody": "It leaves the lists and the balance. Its movements stay.",
+        "emptyTitle": "No accounts yet",
+        "emptyBody": "Add the accounts and cards money moves through."
+    },
+    "movements": {
+        "new": "Add movement",
+        "search": "Search movements",
+        "account": "Account",
+        "allAccounts": "All accounts",
+        "allTypes": "All types",
+        "typeLabel": "Type",
+        "type": {
+            "income": "Income",
+            "expense": "Expense",
+            "transfer": "Transfer"
+        },
+        "amount": "Amount",
+        "date": "Date",
+        "concept": "Concept",
+        "method": "Paid with",
+        "methods": {
+            "none": "Not set",
+            "card": "Card",
+            "bank_transfer": "Bank transfer",
+            "bizum": "Bizum",
+            "paypal": "PayPal",
+            "cash": "Cash",
+            "direct_debit": "Direct debit",
+            "other": "Other"
+        },
+        "category": "Category",
+        "uncategorized": "Uncategorized",
+        "noAccount": "No account",
+        "loadMore": "Show more",
+        "removeTitle": "Remove this movement?",
+        "removeNamed": "Remove {name}",
+        "emptyTitle": "No movements yet",
+        "emptyBody": "Import a bank statement or add a movement by hand.",
+        "noMatch": "Nothing matches"
+    },
+    "import": {
+        "open": "Import statement",
+        "title": "Import a bank statement",
+        "run": "Import",
+        "format": "Format",
+        "formats": {
+            "auto": "Recognize it",
+            "caixabank": "CaixaBank (CSV)",
+            "revolut": "Revolut (CSV)",
+            "csv": "Other CSV"
+        },
+        "file": "File",
+        "hint": "Download the statement from your bank as CSV. Importing the same one again adds only what is new.",
+        "tooBig": "The file is over 5 MB. Download a shorter period.",
+        "done": "{added, plural, =0 {Nothing new to add} one {# movement added} other {# movements added}}",
+        "summary": "{skipped} already there or skipped, {categorized} categorized, {linked} linked to a contact.",
+        "unknownFormat": "This file is not a statement Finance can read. Download it as CSV from CaixaBank or Revolut.",
+        "noLines": "The statement has no movements.",
+        "tooMany": "The statement has more than {max} movements. Download a shorter period."
+    },
+    "categories": {
+        "title": "Categories",
+        "new": "Add category",
+        "edit": "Edit category",
+        "name": "Name",
+        "kindLabel": "Used for",
+        "kind": {
+            "expense": "Expenses",
+            "income": "Income",
+            "both": "Both"
+        },
+        "removeTitle": "Remove {name}?",
+        "removeBody": "{count, plural, =0 {No movement uses it.} one {Its # movement becomes uncategorized.} other {Its # movements become uncategorized.}} Its rules go with it.",
+        "emptyTitle": "No categories yet",
+        "emptyBody": "Add the categories you want to see your spending in."
+    },
+    "rules": {
+        "title": "Rules",
+        "new": "Add rule",
+        "empty": "No rules yet. A rule files every movement that matches it, including the ones you import later.",
+        "matchLabel": "Match",
+        "match": {
+            "merchant": "Who",
+            "concept": "Concept"
+        },
+        "value": "Text"
+    },
+    "contacts": {
+        "new": "Add contact",
+        "edit": "Edit contact",
+        "search": "Search contacts",
+        "name": "Name",
+        "taxId": "Tax ID",
+        "email": "Email",
+        "emailInvalid": "That is not an email address.",
+        "phone": "Phone",
+        "notes": "Notes",
+        "aliases": "Also known as",
+        "aliasesHint": "The names statements use for this contact. Movements with any of them are linked here.",
+        "aliasPlaceholder": "As it appears on a statement",
+        "addAlias": "Add",
+        "removeAlias": "Remove {name}",
+        "aliasCount": "{count, plural, one {# other name} other {# other names}}",
+        "merge": "Merge",
+        "mergeTitle": "Merge into {name}",
+        "mergeBody": "The other contact's movements and names move to {name}, and it is removed.",
+        "mergeWith": "Contact to merge",
+        "mergePick": "Pick a contact",
+        "emptyTitle": "No contacts yet",
+        "emptyBody": "Contacts appear as statements name who you paid, or add one yourself.",
+        "noMatch": "No contact matches"
+    },
+    "settings": {
+        "mode": "These books are",
+        "personal": "Personal",
+        "business": "A business",
+        "personalHint": "Your own money: accounts, spending and savings.",
+        "businessHint": "A business: cost centres, suppliers and purchases.",
+        "orgBusiness": "The books of {name}, a business.",
+        "currency": "Currency for new accounts",
+        "costCenters": "Cost centres",
+        "costCentersHint": "A venue, a department or a project, to see each one's money apart.",
+        "costCenterPlaceholder": "New cost centre",
+        "addCostCenter": "Add",
+        "archive": "Archive"
+    }
+}

@@ -1,0 +1,200 @@
+{
+    "tabs": {
+        "overview": "Resumen",
+        "transactions": "Movimientos",
+        "accounts": "Cuentas",
+        "contacts": "Contactos",
+        "categories": "Categorías",
+        "settings": "Ajustes"
+    },
+    "hint": {
+        "overview": "Lo que tienes y lo que se ha movido este mes",
+        "transactions": "Cada movimiento, para buscar y filtrar",
+        "accounts": "Cuentas, tarjetas y efectivo",
+        "contacts": "A quién pagas y quién te paga",
+        "categories": "Categorías y las reglas que las llenan",
+        "settings": "Personal o negocio, moneda, centros de coste"
+    },
+    "actions": {
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "edit": "Editar",
+        "editNamed": "Editar {name}",
+        "remove": "Quitar",
+        "retry": "Reintentar"
+    },
+    "errors": {
+        "generic": "No ha funcionado. Vuelve a intentarlo en un momento.",
+        "checkInput": "Parte de lo enviado no es válido. Revisa el formulario y vuelve a intentarlo.",
+        "notFound": "Eso ya no está. Recarga la página para ver la lista actual.",
+        "notMember": "No eres miembro de la organización de estas cuentas. Cambia a tu espacio personal en la cabecera.",
+        "forbidden": "Tu rol puede ver estas cuentas pero no cambiarlas. Un administrador puede darte Gestionar las finanzas.",
+        "duplicateName": "Ya hay uno con ese nombre.",
+        "readFailed": "No se ha podido cargar. Revisa la conexión y vuelve a intentarlo.",
+        "saveFailed": "No se ha podido guardar",
+        "amount": "Escribe un importe como 12,50"
+    },
+    "overview": {
+        "balance": "Saldo",
+        "monthIn": "Entradas del mes",
+        "monthOut": "Salidas del mes",
+        "topCategories": "En qué se fue este mes",
+        "recent": "Últimos movimientos",
+        "emptyTitle": "Tus finanzas empiezan con una cuenta",
+        "emptyBusinessTitle": "Las cuentas del negocio empiezan con una cuenta",
+        "emptyBody": "Añade una cuenta o una tarjeta y luego importa su extracto o añade movimientos a mano."
+    },
+    "accounts": {
+        "new": "Añadir cuenta",
+        "edit": "Editar cuenta",
+        "name": "Nombre",
+        "kindLabel": "Tipo",
+        "kind": {
+            "checking": "Cuenta corriente",
+            "savings": "Ahorro",
+            "card": "Tarjeta",
+            "cash": "Efectivo",
+            "investment": "Inversión",
+            "loan": "Préstamo",
+            "other": "Otra"
+        },
+        "bank": "Banco",
+        "iban": "IBAN",
+        "cardLast4": "Últimos 4 dígitos",
+        "currency": "Moneda",
+        "opening": "Saldo inicial",
+        "invalid": {
+            "iban": "Eso no es un IBAN. Empieza por dos letras y dos dígitos.",
+            "cardLast4": "Escribe los cuatro últimos dígitos de la tarjeta."
+        },
+        "movements": "{count, plural, one {# movimiento} other {# movimientos}}",
+        "archive": "Archivar",
+        "archiveNamed": "Archivar {name}",
+        "archiveTitle": "¿Archivar {name}?",
+        "archiveBody": "Sale de las listas y del saldo. Sus movimientos se quedan.",
+        "emptyTitle": "Aún no hay cuentas",
+        "emptyBody": "Añade las cuentas y tarjetas por las que se mueve el dinero."
+    },
+    "movements": {
+        "new": "Añadir movimiento",
+        "search": "Buscar movimientos",
+        "account": "Cuenta",
+        "allAccounts": "Todas las cuentas",
+        "allTypes": "Todos los tipos",
+        "typeLabel": "Tipo",
+        "type": {
+            "income": "Ingreso",
+            "expense": "Gasto",
+            "transfer": "Traspaso"
+        },
+        "amount": "Importe",
+        "date": "Fecha",
+        "concept": "Concepto",
+        "method": "Pagado con",
+        "methods": {
+            "none": "Sin indicar",
+            "card": "Tarjeta",
+            "bank_transfer": "Transferencia",
+            "bizum": "Bizum",
+            "paypal": "PayPal",
+            "cash": "Efectivo",
+            "direct_debit": "Domiciliación",
+            "other": "Otro"
+        },
+        "category": "Categoría",
+        "uncategorized": "Sin categoría",
+        "noAccount": "Sin cuenta",
+        "loadMore": "Mostrar más",
+        "removeTitle": "¿Quitar este movimiento?",
+        "removeNamed": "Quitar {name}",
+        "emptyTitle": "Aún no hay movimientos",
+        "emptyBody": "Importa un extracto del banco o añade un movimiento a mano.",
+        "noMatch": "Nada coincide"
+    },
+    "import": {
+        "open": "Importar extracto",
+        "title": "Importar un extracto del banco",
+        "run": "Importar",
+        "format": "Formato",
+        "formats": {
+            "auto": "Reconocerlo",
+            "caixabank": "CaixaBank (CSV)",
+            "revolut": "Revolut (CSV)",
+            "csv": "Otro CSV"
+        },
+        "file": "Archivo",
+        "hint": "Descarga el extracto de tu banco en CSV. Importar el mismo otra vez añade solo lo nuevo.",
+        "tooBig": "El archivo pasa de 5 MB. Descarga un periodo más corto.",
+        "done": "{added, plural, =0 {Nada nuevo que añadir} one {# movimiento añadido} other {# movimientos añadidos}}",
+        "summary": "{skipped} ya estaban o se omitieron, {categorized} con categoría, {linked} enlazados a un contacto.",
+        "unknownFormat": "Finanzas no sabe leer este archivo. Descárgalo en CSV desde CaixaBank o Revolut.",
+        "noLines": "El extracto no tiene movimientos.",
+        "tooMany": "El extracto tiene más de {max} movimientos. Descarga un periodo más corto."
+    },
+    "categories": {
+        "title": "Categorías",
+        "new": "Añadir categoría",
+        "edit": "Editar categoría",
+        "name": "Nombre",
+        "kindLabel": "Se usa para",
+        "kind": {
+            "expense": "Gastos",
+            "income": "Ingresos",
+            "both": "Ambos"
+        },
+        "removeTitle": "¿Quitar {name}?",
+        "removeBody": "{count, plural, =0 {Ningún movimiento la usa.} one {Su movimiento queda sin categoría.} other {Sus # movimientos quedan sin categoría.}} Sus reglas se van con ella.",
+        "emptyTitle": "Aún no hay categorías",
+        "emptyBody": "Añade las categorías en las que quieres ver tus gastos."
+    },
+    "rules": {
+        "title": "Reglas",
+        "new": "Añadir regla",
+        "empty": "Aún no hay reglas. Una regla clasifica cada movimiento que coincide, también los que importes después.",
+        "matchLabel": "Coincide con",
+        "match": {
+            "merchant": "Quién",
+            "concept": "Concepto"
+        },
+        "value": "Texto"
+    },
+    "contacts": {
+        "new": "Añadir contacto",
+        "edit": "Editar contacto",
+        "search": "Buscar contactos",
+        "name": "Nombre",
+        "taxId": "NIF / CIF",
+        "email": "Correo",
+        "emailInvalid": "Eso no es un correo.",
+        "phone": "Teléfono",
+        "notes": "Notas",
+        "aliases": "También aparece como",
+        "aliasesHint": "Los nombres con los que aparece en los extractos. Los movimientos con cualquiera de ellos se enlazan aquí.",
+        "aliasPlaceholder": "Como aparece en un extracto",
+        "addAlias": "Añadir",
+        "removeAlias": "Quitar {name}",
+        "aliasCount": "{count, plural, one {# nombre más} other {# nombres más}}",
+        "merge": "Fusionar",
+        "mergeTitle": "Fusionar en {name}",
+        "mergeBody": "Los movimientos y nombres del otro contacto pasan a {name}, y se quita.",
+        "mergeWith": "Contacto que se fusiona",
+        "mergePick": "Elige un contacto",
+        "emptyTitle": "Aún no hay contactos",
+        "emptyBody": "Los contactos aparecen cuando los extractos nombran a quién pagaste, o añade uno tú.",
+        "noMatch": "Ningún contacto coincide"
+    },
+    "settings": {
+        "mode": "Estas cuentas son",
+        "personal": "Personales",
+        "business": "De un negocio",
+        "personalHint": "Tu propio dinero: cuentas, gastos y ahorro.",
+        "businessHint": "Un negocio: centros de coste, proveedores y compras.",
+        "orgBusiness": "Las cuentas de {name}, un negocio.",
+        "currency": "Moneda de las cuentas nuevas",
+        "costCenters": "Centros de coste",
+        "costCentersHint": "Un local, un departamento o un proyecto, para ver el dinero de cada uno por separado.",
+        "costCenterPlaceholder": "Nuevo centro de coste",
+        "addCostCenter": "Añadir",
+        "archive": "Archivar"
+    }
+}

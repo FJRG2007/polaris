@@ -1,0 +1,132 @@
+/**
+ * Every input Finance accepts, as one schema each. The screens check a form
+ * against the same schema as it is typed; the server parses it again before
+ * anything is read, so a hand-made request is held to the same rules.
+ * Strings are trimmed before they are checked. Client-safe.
+ */
+
+import { z } from "zod";
+import { MAX_CENTS } from "./money";
+
+const uuid = z.string().uuid();
+const text = (max: number) => z.string().trim().max(max);
+const name = z.string().trim().min(1).max(120);
+const currency = z
+    .string()
+    .trim()
+    .transform((value) => value.toUpperCase())
+    .pipe(z.string().regex(/^[A-Z]{3}$/));
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)));
+
+/** "ES91 2100 0418 4502 0005 1332" -> "ES9121000418450200051332". */
+export function normalizeIban(raw: string): string {
+    return raw.replace(/[\s-]/g, "").toUpperCase();
+}
+
+/** A tax id as it is compared: uppercased, without spaces, dots or dashes, and without a leading "ES" country prefix written twice. */
+export function normalizeTaxId(raw: string): string {
+    return raw.replace(/[\s.\-/]/g, "").toUpperCase();
+}
+
+export const ACCOUNT_KINDS = ["checking", "savings", "card", "cash", "investment", "loan", "other"] as const;
+export const CATEGORY_KINDS = ["expense", "income", "both"] as const;
+export const MOVEMENT_TYPES = ["income", "expense", "transfer"] as const;
+export const PAYMENT_METHODS = ["", "card", "bank_transfer", "bizum", "paypal", "cash", "direct_debit", "other"] as const;
+export const CONTACT_METHOD_KINDS = ["iban", "us_ach", "clabe", "uk_account", "bizum", "zelle", "venmo", "cash_app", "paypal", "other"] as const;
+export const RULE_MATCHES = ["merchant", "concept"] as const;
+
+export const accountInput = z.object({
+    id: uuid.optional(),
+    name,
+    kind: z.enum(ACCOUNT_KINDS),
+    bankName: text(80).default(""),
+    iban: text(42).transform(normalizeIban).pipe(z.string().regex(/^([A-Z]{2}\d{2}[A-Z0-9]{8,30})?$/)).default(""),
+    cardLast4: text(4).pipe(z.string().regex(/^(\d{4})?$/)).default(""),
+    currency,
+    openingBalanceCents: z.number().int().min(-MAX_CENTS).max(MAX_CENTS).default(0)
+});
+export type AccountInput = z.infer<typeof accountInput>;
+
+export const categoryInput = z.object({
+    id: uuid.optional(),
+    name: z.string().trim().min(1).max(60),
+    kind: z.enum(CATEGORY_KINDS),
+    color: text(16).pipe(z.string().regex(/^(#[0-9a-fA-F]{6})?$/)).default("")
+});
+export type CategoryInput = z.infer<typeof categoryInput>;
+
+export const contactInput = z.object({
+    id: uuid.optional(),
+    name,
+    taxId: text(20).transform(normalizeTaxId).default(""),
+    email: text(200).pipe(z.union([z.literal(""), z.string().email()])).transform((value) => value.toLowerCase()).default(""),
+    phone: text(40).default(""),
+    notes: text(2000).default("")
+});
+export type ContactInput = z.infer<typeof contactInput>;
+
+export const contactAliasInput = z.object({ contactId: uuid, alias: z.string().trim().min(2).max(120) });
+
+export const contactMergeInput = z.object({ keepId: uuid, mergeId: uuid }).refine((value) => value.keepId !== value.mergeId);
+
+export const settingsInput = z.object({
+    mode: z.enum(["personal", "business"]),
+    currency
+});
+export type SettingsInput = z.infer<typeof settingsInput>;
+
+export const costCenterInput = z.object({
+    id: uuid.optional(),
+    name: z.string().trim().min(1).max(80),
+    code: text(20).default("")
+});
+
+export const movementInput = z.object({
+    id: uuid.optional(),
+    accountId: uuid.nullable(),
+    costCenterId: uuid.nullable().default(null),
+    type: z.enum(MOVEMENT_TYPES),
+    amountCents: z.number().int().min(1).max(MAX_CENTS),
+    currency,
+    date: isoDay,
+    concept: z.string().trim().min(1).max(300),
+    notes: text(2000).default(""),
+    method: z.enum(PAYMENT_METHODS).default(""),
+    categoryId: uuid.nullable().default(null),
+    contactId: uuid.nullable().default(null)
+});
+export type MovementInput = z.infer<typeof movementInput>;
+
+export const removeInput = z.object({ id: uuid });
+
+export const movementListInput = z.object({
+    search: text(120).default(""),
+    accountId: uuid.nullable().default(null),
+    categoryId: uuid.nullable().default(null),
+    type: z.enum(MOVEMENT_TYPES).nullable().default(null),
+    from: isoDay.nullable().default(null),
+    to: isoDay.nullable().default(null),
+    /** The last row of the previous page, for keyset paging. */
+    cursor: z.object({ date: isoDay, id: uuid }).nullable().default(null),
+    limit: z.number().int().min(1).max(200).default(50)
+});
+export type MovementListInput = z.infer<typeof movementListInput>;
+
+export const ruleInput = z.object({
+    matchType: z.enum(RULE_MATCHES),
+    matchValue: z.string().trim().min(2).max(120),
+    categoryId: uuid
+});
+
+export const recategorizeInput = z.object({ movementId: uuid, categoryId: uuid.nullable(), remember: z.boolean().default(false) });
+
+export const IMPORT_FORMATS = ["auto", "caixabank", "revolut", "csv"] as const;
+
+export const importInput = z.object({
+    accountId: uuid,
+    format: z.enum(IMPORT_FORMATS).default("auto"),
+    fileName: text(200).default(""),
+    /** The statement's text, as the browser read it. Spreadsheets are saved as CSV first. */
+    content: z.string().min(1).max(5_000_000)
+});
+export type ImportInput = z.infer<typeof importInput>;
