@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.30",
+            "notes": "nothing you can see changed: only wording inside its code."
+        },
+        {
             "version": "0.1.29",
             "notes": "with a second page in use, two dots under the bars show which page the buttons are on, and the drawing of the device on Polaris' page shows and edits that page's buttons while the device is on it. Profiles can be exported to a file and imported, and stay the same on every computer signed in to your account, with Polaris for desktop 0.1.148 or later."
         },

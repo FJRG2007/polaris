@@ -61,8 +61,6 @@
         }
     },
     "uninstall": {
-        "games": "{name} leaves the switcher and stops running its checks. Delete your game servers first; worlds are never deleted by uninstalling.",
-        "home": "{name} leaves the switcher, and its camera and recognition containers stop. Your places, cameras and recordings are kept for when you install it again.",
         "other": "{name} leaves the switcher. What you made in it is kept for when you install it again.",
         "title": "Uninstall {name}?",
         "confirm": "Uninstall",
@@ -152,7 +150,8 @@
         "needsSettings": "Settings you fill in: {fields}.",
         "needsOnce": "One install serves everyone on this Polaris.",
         "needsPermission": "Installing it needs permission to manage apps.",
-        "settings": "Settings"
+        "settings": "Settings",
+        "settingsNeedUpdate": "The version of this app running here has no settings on this page yet. Update it under Apps below to see them."
     },
     "templateDeploy": {
         "title": "Deploy {name}",

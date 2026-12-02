@@ -2,4 +2,8 @@
 
 Newest first. The first item is what Settings -> Apps shows beside an update.
 
+- 0.1.2: Start, stop and restart show on the server at once, and the list stays usable while a server goes down.
+- 0.1.1: A server that stops answering no longer holds up schedules, the firewall and events on every other server.
+- The Minecraft console no longer fills with RCON connection lines: Polaris keeps one connection open per server.
+- Who may see players' real addresses is set in the app's settings, under Polaris apps > Game servers > Settings.
 - Updates on its own from Settings -> Apps, without restarting Polaris; running servers keep running.

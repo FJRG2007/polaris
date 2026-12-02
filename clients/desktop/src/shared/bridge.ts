@@ -16,7 +16,7 @@
  */
 
 import type { AppKeyPress, AppSettingChange } from "@polaris/core/app-settings";
-import type { StrokeInput } from "./annotate";
+import type { MarkInput, StrokeInput } from "./annotate";
 import type { ServerRow } from "./servers";
 import type { HostPageOutcome, LocalSettingsState } from "./settings-route";
 import type { InstallRequest, InstallResult } from "./install-tools";
@@ -110,6 +110,9 @@ export interface PolarisDesktop {
     notify(input: NoticeInput): Promise<boolean>;
     /** Take back the notice with this tag. */
     closeNotice(tag: string): Promise<void>;
+    /** Keep this window out of screenshots and recordings while `on`, where the
+     *  system allows it: a view-once file is on screen. */
+    protectFromCapture(on: boolean): Promise<void>;
     /** Hear what is written in a notice's answer field. Answers the way to stop. */
     onNoticeReply(listener: (reply: NoticeReply) => void): () => void;
     /** Hear a press on one of a notice's buttons. Answers the way to stop. */
@@ -336,9 +339,13 @@ export interface PolarisDesktop {
     /** What the page's picker chose, for the `getDisplayMedia` that follows. */
     chooseShare(input: { readonly id: string; readonly sound: boolean; }): Promise<boolean>;
     /** Draw a stroke somebody made on this computer's share over the shared
-     *  display. False when there is nothing to draw on: a window share, or a
-     *  share this app did not pick. */
+     *  display, or over the shared window on Windows. False when there is
+     *  nothing to draw on: a window share elsewhere, or a share this app did
+     *  not pick. */
     drawOnShare(stroke: StrokeInput): Promise<boolean>;
+    /** `drawOnShare` with the name of whoever drew it, shown beside their
+     *  pen on the sharer's screen. */
+    markOnShare(mark: MarkInput): Promise<boolean>;
     /** Whether the share going out now is one `drawOnShare` can draw on. */
     canDrawOnShare(): Promise<boolean>;
     /** Take the drawing off the display: the share ended. */
@@ -368,6 +375,14 @@ export interface PolarisDesktop {
      *  lock: one base64url envelope in, one sealed value out, bound to this
      *  server; null for anything it cannot do. Absent from older apps, whose
      *  page then keeps the lock in IndexedDB as a browser does. */
+    /** Printers installed on this computer, for Polaris Hospitality's tickets:
+     *  raw command bytes (base64) to the print queue, or a page for the
+     *  printer's driver, with no dialog. Absent from older apps. */
+    readonly receiptPrinters?: {
+        list(): Promise<{ name: string; isDefault: boolean }[]>;
+        raw(printer: string, base64: string): Promise<{ ok: boolean; error?: string }>;
+        page(printer: string, html: string): Promise<{ ok: boolean; error?: string }>;
+    };
     readonly keyWrap?: {
         seal(data: string): Promise<string | null>;
         open(sealed: string): Promise<string | null>;
@@ -609,7 +624,7 @@ export interface PolarisLocal {
     };
     readonly tv: TvInstallBridge;
     readonly overlay: {
-        onStroke(listener: (stroke: StrokeInput) => void): () => void;
+        onStroke(listener: (stroke: MarkInput) => void): () => void;
     };
     readonly voiceWidget: {
         onView(listener: (view: WidgetView | null) => void): () => void;
@@ -815,6 +830,7 @@ export const CHANNELS = {
     noticeReply: "desktop:notice-reply",
     noticeAction: "desktop:notice-action",
     closeNotice: "desktop:close-notice",
+    protectFromCapture: "desktop:protect-from-capture",
     pickFolder: "desktop:pick-folder",
     pushLocal: "desktop:push-local",
     openWindow: "desktop:open-window",
@@ -833,6 +849,9 @@ export const CHANNELS = {
     computerEvent: "desktop:computer-event",
     defaultBrowser: "desktop:default-browser",
     systemIdle: "desktop:system-idle",
+    receiptPrintersList: "desktop:receipt-printers-list",
+    receiptPrintersRaw: "desktop:receipt-printers-raw",
+    receiptPrintersPage: "desktop:receipt-printers-page",
     keyWrapSeal: "desktop:key-wrap-seal",
     keyWrapOpen: "desktop:key-wrap-open",
     integrityCheck: "desktop:integrity-check",
@@ -911,6 +930,7 @@ export const CHANNELS = {
     shareSources: "desktop:share-sources",
     chooseShare: "desktop:choose-share",
     drawOnShare: "desktop:draw-on-share",
+    markOnShare: "desktop:mark-on-share",
     canDrawOnShare: "desktop:can-draw-on-share",
     stopDrawing: "desktop:stop-drawing",
     titleBarColors: "desktop:title-bar-colors",

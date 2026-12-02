@@ -13,6 +13,7 @@
 
 import "@/components/app-host/client";
 import { MessagesWrapper } from "../../setup/i18n";
+import { registerPackageIntegrations } from "../../helpers/app-integrations";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridRange } from "@polaris-app/calendar/src/screens/grid-view";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -28,6 +29,9 @@ import {
     type GridMenuProps,
     type MenuTarget
 } from "@polaris-app/calendar/src/screens/grid-menu";
+
+// The calendar's keys come from its manifest, as the frame registers them for an installed app.
+registerPackageIntegrations();
 
 const WORK = "11111111-1111-4111-8111-111111111111";
 const HOME = "22222222-2222-4222-8222-222222222222";

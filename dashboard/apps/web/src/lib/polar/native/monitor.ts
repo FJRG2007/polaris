@@ -18,7 +18,8 @@
  */
 
 import { z } from "zod";
-import type { BackgroundProcess } from "@/lib/polar/native/workspace";
+import { outputSince, type BackgroundProcess } from "@/lib/polar/native/workspace";
+import { refusedAddress } from "@/lib/polar/native/addresses";
 import type { NativeTool, SessionState, ToolOutput } from "@/lib/polar/native/tools";
 
 export const MONITOR_DEFAULT_MS = 300_000;
@@ -86,6 +87,9 @@ export const monitorTool: NativeTool<z.infer<typeof monitorInput>> = {
         const deadline = Date.now() + Math.min(input.timeout_ms ?? MONITOR_DEFAULT_MS, MONITOR_MAX_MS);
         if (input.ws) {
             if (!/^wss?:\/\//i.test(input.ws.url)) return fail("A WebSocket watch needs a ws:// or wss:// address.");
+            // A server of this session on loopback may be watched; a metadata or private address never.
+            const refused = refusedAddress(input.ws.url, { schemes: ["ws", "wss"], allowLoopback: true });
+            if (refused) return fail(refused);
             if (typeof WebSocket !== "function") return fail("WebSockets are not available on this machine; watch with a command instead.");
             const pending: string[] = [];
             const job: MonitorJob = { description: input.description, deadline, readAt: 0, pending, events: 0, ended: null, reported: false };
@@ -140,10 +144,10 @@ export function drainMonitors(state: SessionState, now: number = Date.now()): st
     const blocks: string[] = [];
     for (const [id, job] of state.monitors) {
         if (job.process) {
-            const all = job.process.output();
-            const fresh = all.slice(job.readAt);
+            const since = outputSince(job.process, job.readAt);
+            const fresh = since.text;
             const cut = job.process.running() ? fresh.lastIndexOf("\n") + 1 : fresh.length;
-            job.readAt += cut;
+            job.readAt = since.next - fresh.length + cut;
             job.pending.push(...fresh.slice(0, cut).split(/\r?\n/).filter((line) => line.trim() !== ""));
             if (!job.process.running() && !job.ended) job.ended = `The command exited with code ${job.process.exitCode() ?? "unknown"}.`;
         }

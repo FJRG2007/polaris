@@ -36,6 +36,11 @@ thiserror = "2.0.12"
 # connection for 10 s and a held game connection never caught up), and the
 # retransmission backoff stops growing at 10 s. Upstream dropped the doubling
 # too; drop this patch once the crate moves to a release that has the fix.
+# Also from upstream after 0.12.0: f56ed8b (bytes past the advertised receive
+# window are refused, #1079) and 336a1dd (the remaining window saturates at
+# zero), which end the "attempt to subtract sequence numbers with underflow"
+# abort that took every connection through a relay down at once; and, ours
+# alone, that subtraction answers zero instead of panicking in a release build.
 [patch.crates-io]
 smoltcp = { path = "vendor/smoltcp" }
 

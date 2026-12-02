@@ -162,7 +162,15 @@ const startInput = z.object({
         .trim()
         .max(200)
         .default("")
-        .describe("Branch to start from. Empty takes the repository's default.")
+        .describe("Branch to start from. Empty takes the repository's default."),
+    environment: z
+        .string()
+        .trim()
+        .max(80)
+        .default("")
+        .describe(
+            'A Code environment by id or name, or "none". Empty takes the one kept for the repository, else the default. Started from a session, it always runs in that session\'s environment.'
+        )
 });
 
 const startSessionTool: McpTool<z.infer<typeof startInput>> = {

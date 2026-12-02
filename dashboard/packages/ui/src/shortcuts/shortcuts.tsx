@@ -49,6 +49,15 @@ function publish(): void {
     for (const listener of listeners) listener();
 }
 
+// An installed app's keys arrive with its manifest, after this module loaded -
+// registered while the frame renders, so the screens hear of it a moment later.
+core.onShortcutsChanged(() => {
+    resolved = core.resolveShortcuts(account, device);
+    queueMicrotask(() => {
+        for (const listener of listeners) listener();
+    });
+});
+
 function subscribe(listener: () => void): () => void {
     listeners.add(listener);
     return () => listeners.delete(listener);

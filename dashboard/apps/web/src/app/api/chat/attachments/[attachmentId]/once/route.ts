@@ -1,13 +1,15 @@
 /**
- * A view-once photo or video, opened by the Polaris phone app.
+ * A view-once photo, video, recording or text, opened once.
  *
- * GET hands out a challenge for this reader and this file. POST proves the
- * open - the challenge signed with the phone's own key - records it, and only
- * then streams the bytes, with the timer and the watermark the phone draws.
- * Everything else, a browser included, is turned away by the ordinary route.
+ * GET hands out a challenge for the phone app. POST records the open and only
+ * then streams the bytes, with the timer and the watermark the viewer draws:
+ * from the phone app, against that challenge signed with the phone's own key;
+ * from a browser or the desktop app (`{ "from": "browser" }`), with the
+ * session alone. The ordinary file route turns every view-once file away.
  * See `lib/chat/view-once`.
  */
 
+import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { deviceProofSchema } from "@/lib/mobile/device-proof";
 import { apiPermission } from "@/lib/api-session";
@@ -31,6 +33,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } as const;
+
+/** How an open is asked: the phone app's signed challenge, or a browser's session. */
+const openSchema = z.union([deviceProofSchema, z.object({ from: z.literal("browser") }).strict()]);
 
 type Reader = { readonly id: string; readonly name?: string | null; readonly username?: string | null };
 
@@ -71,13 +76,13 @@ export async function POST(
     const user = await apiPermission("chat.use");
     if (user instanceof Response) return user;
     const { attachmentId } = await params;
-    const proof = deviceProofSchema.safeParse(await request.json().catch(() => null));
-    if (!proof.success) return refusal("signature");
+    const asked = openSchema.safeParse(await request.json().catch(() => null));
+    if (!asked.success) return refusal("signature");
     const file = await reachable(user, attachmentId);
     if (!file) return refusal("notFound");
 
     try {
-        await claimViewOnce(user.id, file, proof.data);
+        await claimViewOnce(user.id, file, "from" in asked.data ? null : asked.data);
     } catch (error) {
         if (error instanceof ViewOnceRefused) return refusal(error.reason);
         throw error;

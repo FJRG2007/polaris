@@ -6,6 +6,10 @@
  * A takeaway's receipt leads with its number and whether it is ready
  * (`pickup-status`), which is how the guest hears it is ready: the QR on the
  * paper they were handed when they paid.
+ *
+ * Under the receipt the customer may ask for a full invoice of the check
+ * (`invoice-request`) while the venue still takes requests, or open the one
+ * already issued.
  */
 
 import { cn } from "@polaris/ui";
@@ -14,7 +18,12 @@ import { hospitalityT } from "../lib/i18n";
 import { PrintPageButton } from "./print-page-button";
 import { readReceiptLayout, type ReceiptBlock } from "../lib/printing";
 import { pickupStatus } from "../lib/pickup-push";
+import { receiptLoyalty } from "../lib/loyalty";
 import { PickupStatus, type PickupWords } from "./pickup-status";
+import { invoiceOffer } from "../lib/invoices";
+import { InvoiceRequest, type InvoiceRequestWords } from "./invoice-request";
+import { customerWords } from "./invoice-words";
+import type { HospitalityTranslator } from "../lib/i18n";
 
 /** Receipt pages one address may open per minute: a phone opens one, maybe twice. */
 const PER_MINUTE = 30;
@@ -29,7 +38,7 @@ export async function ReceiptPage({ token }: { token: string }) {
     if (!(await allowed())) return <Gone title={t("receipt.slowTitle")} body={t("receipt.slow")} />;
     const blocks = await readReceiptLayout(token);
     if (!blocks) return <Gone title={t("receipt.goneTitle")} body={t("receipt.gone")} />;
-    const pickup = await pickupStatus(token);
+    const [pickup, offer, locale, loyalty] = await Promise.all([pickupStatus(token), invoiceOffer(token), host.i18nRequest.getLocale(), receiptLoyalty(token).catch(() => null)]);
     // The key is only needed while there is something left to be told. A dashboard
     // older than host API 1.4 has no webPush: the page then offers keep-open only.
     const vapidKey = pickup && pickup.state !== "collected" ? await (host.webPush?.vapidPublicKey() ?? Promise.resolve(null)).catch(() => null) : null;
@@ -58,12 +67,49 @@ export async function ReceiptPage({ token }: { token: string }) {
                 <article className="min-w-0 rounded-lg border bg-background p-4 font-mono text-sm shadow-sm print:border-0 print:shadow-none">
                     {blocks.map((block, index) => <Block key={index} block={block} />)}
                 </article>
+                {/* The check had a customer: their card's balance, now that this check counted. */}
+                {loyalty ? (
+                    <section className="flex min-w-0 flex-col items-center gap-1 rounded-lg border bg-background p-4 text-center" data-testid="receipt-loyalty">
+                        <p className="text-base font-semibold">
+                            {loyalty.unit === "points" ? t("loyalty.yourPoints", { count: loyalty.balance }) : t("loyalty.yourStamps", { count: loyalty.balance, target: loyalty.target })}
+                        </p>
+                        {loyalty.cardToken ? (
+                            <a className="text-sm underline print:hidden" href={`/hospitality-link/c/${loyalty.cardToken}`}>
+                                {t("card.open")}
+                            </a>
+                        ) : null}
+                    </section>
+                ) : null}
                 <div className="flex justify-center">
                     <PrintPageButton label={t("receipt.print")} />
                 </div>
+                {offer?.token ? (
+                    <a className="inline-flex min-h-11 items-center justify-center rounded-md border bg-background px-4 text-sm font-medium underline-offset-4 hover:underline print:hidden" href={`/hospitality-link/f/${offer.token}`}>
+                        {t("invoice.request.view", { number: offer.number ?? "" })}
+                    </a>
+                ) : offer?.open && offer.until ? (
+                    <InvoiceRequest token={token} locale={locale} words={requestWords(t, format(offer.until, locale))} />
+                ) : null}
             </div>
         </main>
     );
+}
+
+/** "2026-12-31" as the reader writes a date. */
+function format(day: string, locale: string): string {
+    return new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
+}
+
+function requestWords(t: HospitalityTranslator, until: string): InvoiceRequestWords {
+    return {
+        title: t("invoice.request.title"),
+        hint: t("invoice.request.hint", { day: until }),
+        open: t("invoice.request.open"),
+        send: t("invoice.request.send"),
+        sending: t("invoice.request.sending"),
+        failed: t("invoice.request.failed"),
+        fields: customerWords(t)
+    };
 }
 
 function Block({ block }: { block: ReceiptBlock }) {

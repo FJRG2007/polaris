@@ -151,6 +151,14 @@ vi.mock("@polaris/db", () => ({
         notificationDelivery: { findMany: deliveryFindMany }
     }
 }));
+// Hospitality answers through its extension, as it does on a server that
+// installed it: its own reads, against the tables mocked above.
+vi.mock("@/lib/app-extensions/installed", async () => {
+    const { hospitalityExtension } = await import("@polaris-app/hospitality/src/lib/hospitality-extension");
+    return { installedExtensions: () => [hospitalityExtension] };
+});
+vi.mock("@/lib/apps/install-presence", () => ({ isAppInstalled: async () => true }));
+vi.mock("@/lib/app-bundles/code", () => ({ withBundleSlot: (slot: unknown) => slot, bundleClientUrl: () => null }));
 vi.mock("@polaris/auth", () => ({ usersWithPermission: async () => ["user-1", "user-2"] }));
 vi.mock("@/lib/notifications/dispatch", () => ({
     notify: (input: unknown) => notify(input as never)

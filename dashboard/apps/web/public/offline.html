@@ -243,7 +243,11 @@
                 function moveSignedIn(origin, ticket) {
                     var form = document.createElement("form");
                     form.method = "POST";
-                    form.action = origin + "/api/instance/handoff/redeem";
+                    // Where it came from rides in the fragment (never sent to a server),
+                    // so the page there goes back by itself once this address answers
+                    // again: the same marker lib/local-address.ts moveFragment writes.
+                    var from = btoa(location.origin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+                    form.action = origin + "/api/instance/handoff/redeem#polaris-moved=" + from;
                     form.style.display = "none";
                     [["ticket", ticket], ["to", location.pathname + location.search]].forEach(function (pair) {
                         var field = document.createElement("input");

@@ -6,7 +6,8 @@ import {
     handoffTargets,
     landingPath,
     mintTicket,
-    readTicket
+    readTicket,
+    sameBrowser
 } from "@/lib/instance-handoff";
 
 const key = handoffKey(generateKeyPairSync("ed25519").privateKey);
@@ -56,6 +57,52 @@ describe("session handoff tickets", () => {
         const one = readTicket(key, mintTicket(key, grant).ticket, lan);
         const two = readTicket(key, mintTicket(key, grant).ticket, lan);
         expect(one?.nonce).not.toBe(two?.nonce);
+    });
+});
+
+describe("a ticket presented by a browser", () => {
+    const brave = {
+        userAgent:
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+        userAgentBrands: '"Chromium";v="142", "Brave";v="142", "Not_A Brand";v="99"',
+        userAgentPlatform: '"Windows"'
+    };
+
+    it("is the asking session's when it is the same browser on the same system", () => {
+        expect(sameBrowser(brave, brave)).toBe(true);
+    });
+
+    it("still is after the browser updated itself in between", () => {
+        const updated = {
+            userAgent: brave.userAgent.replace("142.0.0.0", "143.0.0.0"),
+            userAgentBrands: brave.userAgentBrands.replace(/142/g, "143"),
+            userAgentPlatform: brave.userAgentPlatform
+        };
+        expect(sameBrowser(brave, updated)).toBe(true);
+    });
+
+    it("is not when another browser presents it", () => {
+        const firefox = {
+            userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
+            userAgentBrands: null,
+            userAgentPlatform: null
+        };
+        expect(sameBrowser(brave, firefox)).toBe(false);
+    });
+
+    it("is not when another system presents it", () => {
+        const phone = {
+            userAgent:
+                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36",
+            userAgentBrands: brave.userAgentBrands,
+            userAgentPlatform: '"Android"'
+        };
+        expect(sameBrowser(brave, phone)).toBe(false);
+    });
+
+    it("is not refused when the asking session never recorded its browser", () => {
+        expect(sameBrowser(null, brave)).toBe(true);
+        expect(sameBrowser({ userAgent: null, userAgentBrands: null, userAgentPlatform: null }, brave)).toBe(true);
     });
 });
 

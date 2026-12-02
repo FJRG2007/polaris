@@ -21,7 +21,8 @@ import type { TextTranslator } from "@/components/text-translation/provider";
 
 const forwardAction = vi.fn(async (_input: unknown) => ({ id: "sent" }));
 vi.mock("@/app/(app)/chat/actions", () => ({
-    forwardAction: (input: unknown) => forwardAction(input)
+    forwardAction: (input: unknown) => forwardAction(input),
+    sealedTargetsAction: async () => ({ sealed: [] })
 }));
 
 const translator: { current: TextTranslator | null } = { current: null };

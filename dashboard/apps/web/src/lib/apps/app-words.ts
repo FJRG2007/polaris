@@ -9,11 +9,17 @@
  * no entry is drawn as written, which is right for the names of products, maps
  * and server software.
  *
+ * An app that brings its own words - every app under `dashboard/apps/`, in its
+ * manifest - is drawn from them in the reader's language, before the `catalog`
+ * namespace is asked (BUG-0228).
+ *
  * Pure, and free of server imports, so the marketplace can use it in the
  * browser and the settings read can use it on the server.
  */
 
 import type { AppManifest } from "./catalog";
+import { bundledApp } from "./bundled-apps";
+import { entryText } from "./runtime-catalog-schema";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 
 type Words = NamespaceTranslator<"catalog">;
@@ -38,9 +44,20 @@ export function categoryLabel(t: Words, category: string, fallback: Fallback = a
     return lookup(t, `categories.${category}`, fallback(category));
 }
 
+/** One of an app's own words, from its manifest, in the reader's language. */
+function ownWord(t: Words, id: string, field: "name" | "summary" | "description"): string | undefined {
+    const words = bundledApp(id)?.[field];
+    return words ? entryText(words, t.locale) : undefined;
+}
+
 /** An app's name, by catalog id, with the manifest's English as the default. */
 export function appName(t: Words, id: string, english: string, fallback: Fallback = asWritten): string {
-    return lookup(t, `apps.${id}.name`, fallback(english));
+    return ownWord(t, id, "name") ?? lookup(t, `apps.${id}.name`, fallback(english));
+}
+
+/** An app's one-line summary, by catalog id, or `english` for an app with none. */
+export function appSummary(t: Words, id: string, english: string): string {
+    return ownWord(t, id, "summary") ?? lookup(t, `apps.${id}.summary`, english);
 }
 
 /** A manifest as the reader reads it: name, summary, description, consent and
@@ -50,9 +67,11 @@ export function localizeApp(t: Words, app: AppManifest, fallback: Fallback = asW
     const template = app.template;
     return {
         ...app,
-        name: appName(t, app.id, app.name, fallback),
-        summary: lookup(t, `apps.${app.id}.summary`, app.summary),
-        description: lookup(t, `apps.${app.id}.description`, app.description),
+        name: app.words ? entryText(app.words.name, t.locale) : appName(t, app.id, app.name, fallback),
+        summary: app.words ? entryText(app.words.summary, t.locale) : appSummary(t, app.id, app.summary),
+        description: app.words
+            ? entryText(app.words.description, t.locale)
+            : (ownWord(t, app.id, "description") ?? lookup(t, `apps.${app.id}.description`, app.description)),
         ...(app.consent ? { consent: { ...app.consent, label: catalogLabel(t, app.consent.label) } } : {}),
         ...(template
             ? {

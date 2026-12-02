@@ -39,7 +39,7 @@ describe("hospitality order screen layout", () => {
     it("gives a phone the menu or the check at full height, one at a time", () => {
         expect(source).toContain('viewLines && "max-sm:hidden"');
         expect(source).toContain('viewLines ? "max-sm:min-h-0 max-sm:flex-1" : "max-sm:hidden"');
-        expect(source).toContain('t("order.showLines", { count: sent.length + drafts.length })');
+        expect(source).toContain('t("order.showLines", { count: shown.length + drafts.length + queuedDrafts.length })');
     });
 
     it("never resizes the menu when an item is added", () => {

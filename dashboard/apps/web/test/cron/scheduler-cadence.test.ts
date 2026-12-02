@@ -13,6 +13,10 @@
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+// No spread on the starts: the timing here is the cadence alone. The spread has
+// its own file (`scheduler-guards.test.ts`).
+vi.spyOn(Math, "random").mockReturnValue(0);
+
 const { runJobBody, gates } = vi.hoisted(() => {
     const gates = new Map<string, Promise<void>>();
     const runJobBody = vi.fn(async (job: { key: string }) => {

@@ -475,8 +475,9 @@ export function Composer({
     useEffect(() => {
         setHandheld(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
     }, []);
-    // Bumped to rebuild the editor, which is how it is cleared: the editor owns
-    // its document, and setting the value prop back to "" does not empty it.
+    // Bumped to have the editor start over from the body, which is how it is
+    // cleared: the editor owns its document, and setting the value prop back to
+    // "" does not empty it while it has the caret.
     const [generation, setGeneration] = useState(0);
     const lastAnnounced = useRef(0);
 
@@ -609,12 +610,11 @@ export function Composer({
     /**
      * Empty the box, and forget what was last put into it.
      *
-     * The editor owns its document, so clearing it is a rebuild - `generation`
-     * is its key. What was handed in has to go in the same breath: the rebuilt
-     * editor is a new instance, its insert effect runs again on mount, and with
-     * a token still sitting there it put the emoji straight back into the box
-     * that had just been emptied. Which is exactly "I pick an emoji, I send it,
-     * and it is still in the input".
+     * The editor owns its document, so clearing it is asking it to start over
+     * from the body - `generation` is its `resetAt`. In place, never a rebuild:
+     * a rebuilt editor dropped what was typed while it mounted (BUG-0166).
+     * What was handed in goes in the same breath, so an emoji picked before
+     * sending is never put back into the box that has just been emptied.
      */
     const emptyTheBox = useCallback(() => {
         setHanded(null);
@@ -1747,7 +1747,7 @@ export function Composer({
             >
                 <AiRewriting active={rewriting} className="px-3 pt-2">
                     <RichTextEditor
-                        key={generation}
+                        resetAt={generation}
                         framed
                         // Grows with what is written, up to a part of the screen, and
                         // scrolls after that: a long message on a phone must not push

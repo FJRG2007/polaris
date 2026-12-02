@@ -9,6 +9,7 @@
  * Server-only.
  */
 
+import "./share-subjects";
 import { calendarT } from "./i18n";
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";

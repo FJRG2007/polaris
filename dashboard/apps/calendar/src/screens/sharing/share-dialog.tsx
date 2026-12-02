@@ -9,6 +9,7 @@
  * code). Every change is drawn at once and taken back if the server refuses.
  */
 
+import "../../lib/share-subjects";
 import { useCalendarT } from "../i18n";
 import { StatusNote } from "../public/kit";
 import type { ShareView } from "../../lib/wire";

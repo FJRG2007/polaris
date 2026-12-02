@@ -8,19 +8,25 @@
  *
  * Pure data and pure functions - no database, no drivers - so the client can
  * import it for labels without pulling the engine in behind it.
+ *
+ * Only Polaris's own kinds are listed here. An installable app brings its own
+ * (a game world) with its backup source, described there (`BackupSource.info`)
+ * and found through `sources/registry.ts`, so core never names one.
  */
 
-/** Every kind of thing that can be backed up. */
+/** Every kind of thing Polaris itself can back up. */
 export const RESOURCE_KINDS = [
     "polaris-database",
     "managed-database",
-    "minecraft-world",
     "deploy-volume",
     "mail-server",
     "nas-path"
 ] as const;
 
-export type ResourceKind = (typeof RESOURCE_KINDS)[number];
+export type CoreResourceKind = (typeof RESOURCE_KINDS)[number];
+
+/** One of Polaris's own kinds, or one an installed app's backup source names. */
+export type ResourceKind = CoreResourceKind | (string & {});
 
 export interface ResourceKindInfo {
     readonly kind: ResourceKind;
@@ -39,15 +45,16 @@ export interface ResourceKindInfo {
     /**
      * Whether the source can hold a copy beside itself.
      *
-     * True only for a game world, whose container can archive its own disk in
-     * seconds. Everything else has to be read out before it is anywhere.
+     * False for every kind of Polaris's own: each has to be read out before it
+     * is anywhere. An app's kind may say otherwise (a game world, whose
+     * container can archive its own disk in seconds).
      */
     readonly supportsSourceLocal: boolean;
     /** Whether Polaris can find these on its own, or somebody has to describe one. */
     readonly discoverable: boolean;
 }
 
-export const RESOURCE_KINDS_INFO: Readonly<Record<ResourceKind, ResourceKindInfo>> = {
+export const RESOURCE_KINDS_INFO: Readonly<Record<CoreResourceKind, ResourceKindInfo>> = {
     "polaris-database": {
         kind: "polaris-database",
         label: "Polaris database", // i18n-ignore said in the reader's words by lib/backups/words
@@ -68,14 +75,6 @@ export const RESOURCE_KINDS_INFO: Readonly<Record<ResourceKind, ResourceKindInfo
         summary: "A database Polaris runs for one of your services.",
         canRestore: true,
         supportsSourceLocal: false,
-        discoverable: true
-    },
-    "minecraft-world": {
-        kind: "minecraft-world",
-        label: "Game world", // i18n-ignore said in the reader's words by lib/backups/words
-        summary: "A Minecraft world, archived with saving paused so it is not caught mid-write.",
-        canRestore: true,
-        supportsSourceLocal: true,
         discoverable: true
     },
     "deploy-volume": {
@@ -104,14 +103,15 @@ export const RESOURCE_KINDS_INFO: Readonly<Record<ResourceKind, ResourceKindInfo
     }
 };
 
-export function isResourceKind(value: unknown): value is ResourceKind {
+/** Whether this is one of Polaris's own kinds. An app's kind is not: ask
+ *  `sources/registry.ts` whether one is provided. */
+export function isCoreResourceKind(value: unknown): value is CoreResourceKind {
     return typeof value === "string" && (RESOURCE_KINDS as readonly string[]).includes(value);
 }
 
-/** What to call a kind on screen, or the raw value when it is one we removed. */
-export function resourceKindLabel(kind: string): string {
-    return isResourceKind(kind) ? RESOURCE_KINDS_INFO[kind].label : kind;
-}
+/** What a kind may be called - Polaris's own and an app's alike: lowercase
+ *  words joined by hyphens, as stored. */
+export const APP_RESOURCE_KIND = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 /** Where copies can be written. */
 export const DESTINATION_KINDS = ["local", "source-local", "connection", "host"] as const;

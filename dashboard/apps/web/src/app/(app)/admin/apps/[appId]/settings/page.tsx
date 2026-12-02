@@ -75,7 +75,13 @@ export default async function PolarisAppSettingsPage({
     );
 }
 
-/** The settings page an installable app draws among its own routes, read after the shell paints. */
+/**
+ * The settings page an installable app draws among its own routes, read after
+ * the shell paints. An app runs a build of its own (an earlier one it was
+ * rolled back to, or one still on its way), and a build from before its
+ * settings moved here has no page to draw: that is said, with the update that
+ * brings them in the Apps card under it, rather than left blank.
+ */
 async function AppOwnSettings({
     appId,
     searchParams
@@ -83,7 +89,10 @@ async function AppOwnSettings({
     appId: string;
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-    return renderAppSettings(appId, searchParams);
+    const drawn = await renderAppSettings(appId, searchParams);
+    if (drawn || !findStoreApp(appId)?.settingsAt) return drawn;
+    const t = await getTranslations("marketplace");
+    return <p className={settingType.hint}>{t("detail.settingsNeedUpdate")}</p>;
 }
 
 async function BuiltInSettings({ appId }: { appId: string }) {

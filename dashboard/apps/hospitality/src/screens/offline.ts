@@ -14,10 +14,12 @@
 
 import { markLinesAction, moveCashAction, payAction, refundAction, reopenOrderAction } from "../actions/till";
 import { serveLinesAction } from "../actions/kitchen";
+import { clockAction, clockTagAction } from "../actions/clock";
 import { reportReach, reportWaiting } from "./connection";
 import { z } from "zod";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addLinesAction, openOrderAction, sendLinesAction } from "../actions/orders";
+import { moveDeliveryAction, setDeliveryDriverAction } from "../actions/delivery";
 import { deliveryOf, enqueue, flush, memoryStore, type ActionAnswer, type Delivery, type QueuedOp, type QueueStore } from "../model/offline-queue";
 
 const DB = "polaris-hospitality";
@@ -132,9 +134,16 @@ const ACTIONS: Record<string, (payload: unknown, op: QueuedOp) => Promise<Answer
     // The pass taking lines out to the table: a status change too, so a replay is a no-op.
     serve: (p) => serveLinesAction(p) as Promise<{ ok: boolean; error?: string }>,
     cash: (p) => moveCashAction(p) as Promise<{ ok: boolean; error?: string }>,
+    // A delivery's step on the board names where it comes from, and the payment taken at the door
+    // carries the device's id: a replay of either changes nothing. The driver is the whole choice each time.
+    delivery: (p) => moveDeliveryAction(p) as Promise<{ ok: boolean; error?: string }>,
+    driver: (p) => setDeliveryDriverAction(p) as Promise<{ ok: boolean; error?: string }>,
     // Taken offline with a manager's PIN: the PIN rides along only if this tab still holds it.
     refund: (p, op) => refundAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>,
-    reopen: (p, op) => reopenOrderAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>
+    reopen: (p, op) => reopenOrderAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>,
+    // A clocking: stored once by the id the device made, at the time it was pressed (`offlineAt`).
+    clock: (p, op) => clockAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>,
+    clockTag: (p) => clockTagAction(p) as Promise<Answer>
 };
 
 async function deliver(op: QueuedOp, answered?: Answered): Promise<Delivery> {
@@ -167,6 +176,11 @@ export function refusedAny(submitted: Pick<Submitted, "refusedIds">, ids: Readon
 export interface OfflineQueue {
     /** Operations waiting for the network on this device. */
     readonly waiting: number;
+    /**
+     * The operations themselves, so a screen can show what it sent with no
+     * network as still on its way. Absent on a stand-in queue that holds none.
+     */
+    readonly ops?: readonly QueuedOp[];
     /** Queues the operations and sends what it can now. */
     /** `refusedIds`: the ids of the operations the server refused, so a screen knows which of its own came back. */
     submit(ops: ReadonlyArray<Omit<QueuedOp, "queuedAt">>): Promise<Submitted>;
@@ -174,6 +188,7 @@ export interface OfflineQueue {
 
 export function useOfflineQueue(onDelivered: () => void, onRefused: (error: string) => void, onAnswered?: Answered): OfflineQueue {
     const [waiting, setWaiting] = useState(0);
+    const [ops, setOps] = useState<readonly QueuedOp[]>([]);
     const callbacks = useRef({ onDelivered, onRefused, onAnswered });
     callbacks.current = { onDelivered, onRefused, onAnswered };
     const busy = useRef<Promise<Submitted> | null>(null);
@@ -184,6 +199,7 @@ export function useOfflineQueue(onDelivered: () => void, onRefused: (error: stri
         busy.current = (async () => {
             const result = await flush(store(), (op) => deliver(op, (...args) => callbacks.current.onAnswered?.(...args)));
             setWaiting(result.left);
+            setOps(result.left > 0 ? await store().all().catch(() => []) : []);
             reportWaiting(result.left);
             if (result.sent) callbacks.current.onDelivered();
             for (const r of result.refused) callbacks.current.onRefused(r.error);
@@ -207,6 +223,7 @@ export function useOfflineQueue(onDelivered: () => void, onRefused: (error: stri
 
     return {
         waiting,
+        ops,
         submit: async (ops) => {
             let at = Date.now();
             for (const op of ops) await enqueue(store(), { ...op, queuedAt: at++ });
@@ -216,7 +233,7 @@ export function useOfflineQueue(onDelivered: () => void, onRefused: (error: stri
 }
 
 /**
- * A step a manager signs (a refund, a reopen) that must not wait for the
+ * A step a manager signs (a refund, a reopen), or a clocking, that must not wait for the
  * network: sent now, and if no answer comes back it is queued with its own id
  * (the refund's, the check's) so a replay applies it once, marked with when it
  * was taken. "queued" means the screen applies it at once as pending a
@@ -224,7 +241,7 @@ export function useOfflineQueue(onDelivered: () => void, onRefused: (error: stri
  */
 export async function sendOrQueue(
     queue: OfflineQueue,
-    op: { id: string; kind: "refund" | "reopen"; payload: Record<string, unknown> },
+    op: { id: string; kind: "refund" | "reopen" | "clock" | "clockTag"; payload: Record<string, unknown> },
     pin: string | undefined,
     send: (payload: Record<string, unknown>) => Promise<Answer>
 ): Promise<"done" | "queued"> {

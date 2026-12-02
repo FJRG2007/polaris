@@ -117,9 +117,16 @@ describe("game servers", () => {
         "keptStepsAction",
         "scheduleKeptCommandAction",
         "repeatKeptCommandAction",
+        // Both hand straight to `runPowerAction` (lib/games-power.ts), whose
+        // first line asks for games.manage on the server named.
+        "setGameServerRunningAction",
+        "redeployGameServerAction",
         // Names no server: lists only the ones `reachableInstallIds` grants the
         // reader the permission asked for, for an automation step's picker.
-        "automationServerOptionsAction"
+        "automationServerOptionsAction",
+        // Names no server: an instance-wide setting, refused unless the reader
+        // is an instance administrator (`user.isAdmin`), and audited.
+        "savePlayerAddressesSharedAction"
     ]);
 
     it("asks about the server named in every action on one", () => {

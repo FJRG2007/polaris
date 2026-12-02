@@ -384,12 +384,24 @@ function toggleLock(): void {
     if (!widget || widget.window.isDestroyed()) return;
     unlocked = !unlocked;
     takingClicks = false;
-    const { window } = widget;
-    // Unlocked it takes clicks and can be dragged; locked, clicks go through.
+    setLock(widget.window, unlocked);
+    draw();
+}
+
+/**
+ * Unlocked, the layer takes clicks and can be dragged; locked, clicks go
+ * through. On Windows Electron's setFocusable also sets skipTaskbar to its
+ * opposite (native_window_views.cc), so without the reset an unlocked widget
+ * shows up in the taskbar as "Voice - Polaris". It never belongs there.
+ */
+export function setLock(
+    window: Pick<BrowserWindow, "setFocusable" | "setSkipTaskbar" | "setIgnoreMouseEvents">,
+    unlocked: boolean
+): void {
     window.setFocusable(unlocked);
+    window.setSkipTaskbar(true);
     if (unlocked) window.setIgnoreMouseEvents(false);
     else window.setIgnoreMouseEvents(true, { forward: true });
-    draw();
 }
 
 /** The account's text size changed: the widget takes its new size at once. */

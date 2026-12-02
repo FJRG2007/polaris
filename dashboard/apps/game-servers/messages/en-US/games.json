@@ -280,6 +280,8 @@
         "down": "Not running",
         "starting": "Starting",
         "online": "Online",
+        "stopping": "Stopping",
+        "redeploying": "Redeploying",
         "stopped": "Stopped",
         "unknown": "Loading",
         "upSince": "up since",
@@ -1173,7 +1175,13 @@
         "archiveJavaOnly": "Server packs and uploaded worlds are for Java servers.",
         "packNeedsPlainBlueprint": "{name} installs a game of its own. Choose Survival to use a server pack.",
         "packNeedsLoader": "Choose the loader this server pack runs on.",
-        "packNoCrossplay": "Bedrock crossplay is a plugin, and a server pack runs mods. Turn crossplay off to use one."
+        "packNoCrossplay": "Bedrock crossplay is a plugin, and a server pack runs mods. Turn crossplay off to use one.",
+        "worldBackup": {
+            "label": "Game world",
+            "summary": "A Minecraft world, archived with saving paused so it is not caught mid-write.",
+            "inSentence": "game world",
+            "restoreNote": "It lands as a new level beside the one being played, so nothing is lost until you switch to it."
+        }
     },
     "notify": {
         "playerAddedTitle": "{actor} added you to {server}",
@@ -1597,6 +1605,17 @@
             "ambiguous": "The zip holds more than one pack side by side. Upload one at a time.",
             "busy": "You already have three uploads going. Wait for one to finish.",
             "failed": "The archive could not be read. Try again."
+        }
+    },
+    "adminSettings": {
+        "playerAddresses": {
+            "title": "Show player addresses to game server managers",
+            "hint": "Off by default. Managers still allow, remove and compare addresses, shown as a code per server. Turned on, they see the real addresses players connect and sign in from."
+        },
+        "errors": {
+            "onOrOff": "Choose on or off.",
+            "saveFailed": "Could not save that. Try again.",
+            "notAllowed": "Only an instance admin can change this."
         }
     }
 }

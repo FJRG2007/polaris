@@ -39,25 +39,38 @@ import {
 } from "@polaris/ui";
 import { aliasedAppId } from "@/lib/app-aliases";
 import { useConfirm } from "@/components/confirm-dialog";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { appShortcutWords, textIn } from "@/lib/apps/app-integrations";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { PolarisAppIcon } from "@/components/polaris-app-icon";
 import { saveShortcutsAction } from "@/app/(app)/shortcut-actions";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 
 type T = NamespaceTranslator<"shortcuts">;
 
-/** What an action is called, from the catalog by its id. */
-export function shortcutLabel(t: T, id: string): string {
+/** An installed app's own words for its shortcuts, in the reader's language. */
+interface ShortcutWords {
+    readonly locale: string;
+    readonly app: ReturnType<typeof appShortcutWords>;
+}
+
+/** What an action is called: an installed app's own words, else the catalog by its id. */
+export function shortcutLabel(t: T, words: ShortcutWords, id: string): string {
+    const own = words.app.action(id);
+    if (own) return textIn(own, words.locale);
     const key = `actions.${id}` as NamespaceKey<"shortcuts">;
     return t.has(key) ? t(key) : id;
 }
 
-function groupTitle(t: T, group: string): string {
+function groupTitle(t: T, words: ShortcutWords, list: string, group: string): string {
+    const own = words.app.group(list, group);
+    if (own) return textIn(own, words.locale);
     const key = `groups.${group}` as NamespaceKey<"shortcuts">;
     return t.has(key) ? t(key) : group;
 }
 
-function appTitle(t: T, app: string): string {
+function appTitle(t: T, words: ShortcutWords, app: string): string {
+    const own = words.app.list(app);
+    if (own) return textIn(own, words.locale);
     const key = `apps.${app}` as NamespaceKey<"shortcuts">;
     return t.has(key) ? t(key) : app;
 }
@@ -97,6 +110,9 @@ export function ShortcutSettings({
     const toast = useToast();
     const [confirm, confirmNode] = useConfirm();
     const resolved = useShortcutBindings();
+    const locale = useLocale();
+    // Read again whenever the keys in force change, which an app's list arriving does too.
+    const words = useMemo<ShortcutWords>(() => ({ locale, app: appShortcutWords() }), [locale, resolved]);
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState<string>(app ?? "all");
     const [deviceOnly, setDeviceOnly] = useState(false);
@@ -138,7 +154,7 @@ export function ShortcutSettings({
     function clashMessage(clash: core.ShortcutConflict, id: string): string {
         return t("errors.clash", {
             keys: text(clash.binding),
-            action: shortcutLabel(t, clash.ids.find((other) => other !== id) ?? id).toLowerCase()
+            action: shortcutLabel(t, words, clash.ids.find((other) => other !== id) ?? id).toLowerCase()
         });
     }
 
@@ -232,7 +248,7 @@ export function ShortcutSettings({
                 id,
                 message: t("errors.clash", {
                     keys: text(binding),
-                    action: shortcutLabel(t, clash).toLowerCase()
+                    action: shortcutLabel(t, words, clash).toLowerCase()
                 })
             });
             return;
@@ -241,19 +257,19 @@ export function ShortcutSettings({
     }
 
     const needle = query.trim().toLowerCase();
-    const shownApps = core.SHORTCUT_APPS.filter((name) =>
+    const shownApps = core.shortcutLists().filter((name) =>
         filter === "all" ? true : name === filter || (app !== undefined && name === "general")
     );
     const groups: (ShortcutSheetGroup & { app: string })[] = [];
     for (const name of shownApps) {
-        const definitions = core.SHORTCUTS.filter((definition) => definition.app === name);
+        const definitions = core.allShortcuts().filter((definition) => definition.app === name);
         const byGroup = new Map<string, core.ShortcutDefinition[]>();
         for (const definition of definitions) {
             const keys = core.keysOf(resolved, definition.id);
             const haystack = [
-                shortcutLabel(t, definition.id),
-                appTitle(t, name),
-                groupTitle(t, definition.group),
+                shortcutLabel(t, words, definition.id),
+                appTitle(t, words, name),
+                groupTitle(t, words, name, definition.group),
                 ...keys.map(text)
             ]
                 .join(" ")
@@ -268,11 +284,11 @@ export function ShortcutSettings({
                 icon: appIcon(name),
                 title:
                     filter === "all" && !app
-                        ? `${appTitle(t, name)} - ${groupTitle(t, group)}`
-                        : groupTitle(t, group),
+                        ? `${appTitle(t, words, name)} - ${groupTitle(t, words, name, group)}`
+                        : groupTitle(t, words, name, group),
                 rows: members.map((definition) => {
                     const id = definition.id;
-                    const label = shortcutLabel(t, id);
+                    const label = shortcutLabel(t, words, id);
                     const movable = resolved.get(id) ?? [];
                     const moved = id in device || id in account;
                     const listening = recording === id;
@@ -380,11 +396,11 @@ export function ShortcutSettings({
                         className="w-40"
                         options={[
                             { value: "all", label: t("allApps") },
-                            ...core.SHORTCUT_APPS.filter((name) =>
-                                core.SHORTCUTS.some((definition) => definition.app === name)
+                            ...core.shortcutLists().filter((name) =>
+                                core.allShortcuts().some((definition) => definition.app === name)
                             ).map((name) => ({
                                 value: name,
-                                label: appTitle(t, name),
+                                label: appTitle(t, words, name),
                                 icon: appIcon(name)
                             }))
                         ]}

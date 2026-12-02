@@ -53,7 +53,10 @@ const state = {
     /** Whether the chosen model refuses, so the router hands the turn on. */
     fallback: false,
     /** Every model the router asked, the refusing one included. */
-    refused: [] as MockLanguageModelV4[]
+    refused: [] as MockLanguageModelV4[],
+    /** While set, the model answers only once it settles: an answer still on
+     *  its way, however long the route takes to reach the next request. */
+    hold: null as null | Promise<void>
 };
 
 vi.mock("@/lib/polar/skills/store", () => ({ enabledSkills: async () => [], agentSkills: async () => [] }));
@@ -140,7 +143,7 @@ vi.mock("@/lib/polar/attachments", () => ({
     }
 }));
 vi.mock("@/lib/polar/memory", () => ({
-    MEMORY_APPROVAL: { polar_remember: "user-approval" },
+    MEMORY_APPROVAL: { polar_remember: "user-approval", polar_update_memory: "user-approval" },
     polarMemoryEnabled: async () => true,
     polarMemoryPrompt: async () => "",
     polarMemoryTools: () => ({})
@@ -148,7 +151,7 @@ vi.mock("@/lib/polar/memory", () => ({
 vi.mock("@/lib/polar/threads", () => ({
     ensurePolarThread: async (...args: unknown[]) => {
         state.ensured.push(args);
-        return state.owned ? { temporary: false } : null;
+        return state.owned ? { temporary: false, projectId: null } : null;
     },
     polarThreadInstructions: async () => null,
     // A question is kept as it is asked (`saved` holds only finished turns).
@@ -183,6 +186,7 @@ function model() {
     const mock = new MockLanguageModelV4({
         doStream: async (options: { prompt: unknown }) => {
             state.prompts.push(options.prompt);
+            if (state.hold) await state.hold;
             if (state.failWith)
                 throw Object.assign(new Error(state.failWith.message), state.failWith);
             return {
@@ -427,6 +431,7 @@ beforeEach(() => {
     state.connectors = [];
     state.fallback = false;
     state.refused = [];
+    state.hold = null;
 });
 
 /** The messages a turn saved, from its savePolarMessages call. */
@@ -1078,9 +1083,12 @@ describe("answers that outlive their screen", () => {
     });
 
     it("refuses a second answer on a thread that is still answering", async () => {
+        let release = () => {};
+        state.hold = new Promise<void>((resolve) => (release = resolve));
         const first = await post(body());
         const second = await post(body());
         expect(second.status).toBe(409);
+        release();
         await first.text();
     });
 

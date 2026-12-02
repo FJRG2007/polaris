@@ -16,6 +16,7 @@ import { NextResponse } from "next/server";
 import { buildStamp } from "@/lib/build-stamp";
 import { dataSaverActive } from "@/lib/backup-access";
 import { internetOffline } from "@/lib/offline/outbound-lookup";
+import { updateUnderwayNow } from "@/lib/update-timing-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,9 +26,14 @@ export const dynamic = "force-dynamic";
  *  what lets a tab learn about the update at all. */
 export async function GET(): Promise<Response> {
     // `dataSaver`: the domain is on backup access, so tabs keep calls light.
-    const dataSaver = await dataSaverActive().catch(() => false);
+    // `updating`: an update was accepted and has not landed yet, so a tab that loses
+    // the server next says "updating" instead of "can't reach Polaris".
+    const [dataSaver, updating] = await Promise.all([
+        dataSaverActive().catch(() => false),
+        updateUnderwayNow()
+    ]);
     return NextResponse.json(
-        { build: buildStamp(), internet: !internetOffline(), dataSaver },
+        { build: buildStamp(), internet: !internetOffline(), dataSaver, updating },
         { headers: { "cache-control": "no-store" } }
     );
 }

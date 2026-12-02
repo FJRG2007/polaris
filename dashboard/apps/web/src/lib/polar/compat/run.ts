@@ -15,6 +15,7 @@
  * 5. what the model that actually answered spent is recorded as an `api` call.
  */
 
+import { quotaError, quotaRetryAfter } from "@/lib/polar/router/quota";
 import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
 import type { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit-service";
@@ -30,7 +31,22 @@ import { encodeToolNames, toolNameCodec, toolNamesOf, type ToolNameCodec } from 
 import { answerUsage, polarLimitReached, recordPolarUsage, routeRecord } from "@/lib/polar/usage";
 import { isStepCount, streamText, type ModelMessage, type TextStreamPart, type ToolSet } from "ai";
 import { compatError, providerError, refusalError, type CompatError } from "@/lib/polar/compat/errors";
-import { answeredBy, polarModelOptions, resolvePolarModel, type ResolvedModel } from "@/lib/polar/models";
+import { answeredBy, polarModelOptions, resolvePolarModel, withServerModels, type ResolvedModel } from "@/lib/polar/models";
+import { fallbackDetailOn } from "@/lib/polar/router/detail-setting";
+import { routingHeaders } from "@/lib/polar/router/headers";
+import { apiConversation } from "@/lib/polar/router/sticky";
+import { taskTypeOf, type TaskType } from "@/lib/polar/router/scoring";
+import { sendsImages, type CallNeeds } from "@/lib/polar/router/capabilities";
+import { gatewayAdmission, profileModel, usageClient, withProfilePrompt } from "@/lib/polar/gateway/call";
+import { gatewaySettings } from "@/lib/polar/gateway/settings";
+import {
+    CACHE_HEADER,
+    cacheEligible,
+    cacheKey,
+    responseCache,
+    storedPart,
+    type CachedAnswer
+} from "@/lib/polar/gateway/cache";
 
 export type Part = TextStreamPart<ToolSet>;
 
@@ -82,6 +98,24 @@ export interface CompatCall {
     seed?: number;
     stopSequences?: string[];
     signal: AbortSignal;
+    /** The request's headers: the task type (`X-Polar-Task-Type`) and the
+     *  conversation id a client names (`X-Polar-Session`). */
+    headers?: Headers;
+    /** The request's own Fusion panel, for a `fusion` model id. */
+    fusion?: import("@/lib/polar/quality/settings-shared").FusionRequest;
+}
+
+/** The task type a request's `X-Polar-Task-Type` header names. Pure. */
+export function taskTypeHeader(headers: Headers | undefined): TaskType {
+    return taskTypeOf(headers?.get("x-polar-task-type"));
+}
+
+/** What a call needs of the model it lands on. Pure. */
+export function needsOf(call: Pick<CompatCall, "tools" | "messages">): CallNeeds {
+    return {
+        tools: call.tools !== undefined && Object.keys(call.tools).length > 0,
+        vision: sendsImages(call.messages)
+    };
 }
 
 /** What Automatic reads of a turn, from the messages sent. Pure. */
@@ -125,9 +159,14 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
             Math.ceil(limited.retryAfterMs / 1000)
         );
     }
-    const [routing, options] = await Promise.all([polarRouting(userId), polarModelOptions(userId, access)]);
-    const route = routeFor(call.model, routing, options);
-    if (route === "unknown_model") return refusalError("unknown_model");
+    // The key's own limit and its client profile's monthly ceilings.
+    const admitted = await gatewayAdmission(call.caller);
+    if (admitted) return admitted;
+    // The deployment's own model servers route like any provider (`withServerModels`).
+    const [routing, options] = await Promise.all([polarRouting(userId), polarModelOptions(userId, access).then((listed) => withServerModels(listed, access))]);
+    // A profile that pins a model runs every call on it, whatever was asked.
+    const route = routeFor(profileModel(call.caller, call.model), routing, options);
+    if (route === "unknown_model" || route === "unknown_profile") return refusalError(route);
     // The effort only picks Automatic's intelligence here; the router applies
     // the route's preference to the first step itself (`ResolveOptions`).
     const resolved = await resolvePolarModel(
@@ -135,9 +174,23 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
         choiceFor(route, routeReasoning(route, call.reasoning)),
         signalsOf(call.messages, call.tools !== undefined),
         access,
-        { keyId: route.keyId, reasoning: route.forceOff ? "off" : route.preference, fallBack: true }
+        {
+            keyId: route.keyId,
+            reasoning: route.forceOff ? "off" : route.preference,
+            fallBack: true,
+            ...(route.choice.provider === "fusion" ? { fusion: { request: call.fusion, surface: "api" as const } } : {}),
+            ask: {
+                conversation: apiConversation(call.headers, call.messages),
+                taskType: taskTypeHeader(call.headers),
+                needs: needsOf(call),
+                surface: "api"
+            }
+        }
     );
     if (typeof resolved === "string") return refusalError(resolved);
+    // Every key past its own cap: 429 quota_exceeded with when one comes back.
+    const quotaWait = await quotaRetryAfter(resolved.routed, resolved.standIns);
+    if (quotaWait !== null) return quotaError(quotaWait);
     if (resolved.credential.source === "instance" && (await polarLimitReached(userId))) {
         return compatError(
             "rate_limit_error",
@@ -180,6 +233,77 @@ export interface OpenedCall {
     parts: AsyncGenerator<Part>;
     /** Records what the answer spent; called once with the `finish` part. */
     record: (finish: Extract<Part, { type: "finish" }>) => void;
+    /** Answered from the gateway's response cache: no provider was called. */
+    cached?: boolean;
+    /** The route the call took (`router/headers.ts`), once the model spoke. */
+    headers?: Record<string, string>;
+}
+
+/** `response` with the routing headers of the call it answers. */
+export function withRouteHeaders(response: Response, opened: Pick<OpenedCall, "headers" | "cached">): Response {
+    const merged = new Headers(response.headers);
+    for (const [name, value] of Object.entries(opened.headers ?? {})) merged.set(name, value);
+    // Whether the gateway's response cache answered, on every wire alike.
+    merged.set(CACHE_HEADER, opened.cached ? "hit" : "miss");
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers: merged });
+}
+
+/** The routing headers for a call that has started answering. */
+export function callHeaders(resolved: ResolvedModel, detail: boolean): Record<string, string> {
+    const routed = resolved.routed;
+    const answered = routed?.answered() ?? null;
+    const passed = routed ? (answered ? routed.passedOver() : routed.refusals()) : [];
+    const timings = routed?.attempts() ?? [];
+    const via = answered ?? (routed ? null : resolved);
+    return routingHeaders(
+        via ? { provider: via.option.provider, model: via.option.model } : null,
+        passed.map(({ step, kind }) => ({
+            provider: step.option.provider,
+            model: step.option.model,
+            kind,
+            keyId: step.credential.keyId ?? null,
+            keyName: step.credential.keyName ?? null,
+            keySource: step.credential.source,
+            latencyMs: timings.find((entry) => entry.step === step && entry.timing.kind === kind)?.timing.latencyMs ?? null
+        })),
+        detail
+    );
+}
+
+/** How the finish reasons that end a complete answer read; anything else
+ *  (an error, a provider's own reason) is never cached. */
+const COMPLETE = new Set(["stop", "length", "tool-calls"]);
+
+/** A cached answer as an opened call: its parts replayed, recorded as a
+ *  cached request with no tokens. */
+function replayed(call: CompatCall, hit: CachedAnswer): OpenedCall {
+    async function* parts(): AsyncGenerator<Part> {
+        yield { type: "start" } as Part;
+        yield* hit.parts;
+    }
+    let recorded = false;
+    return {
+        cached: true,
+        parts: parts(),
+        record: () => {
+            if (recorded) return;
+            recorded = true;
+            void recordPolarUsage({
+                userId: call.caller.userId,
+                threadId: null,
+                messageId: null,
+                provider: hit.provider,
+                model: hit.model,
+                payer: hit.payer,
+                usage: { inputTokens: 0, outputTokens: 0, costUsd: null },
+                surface: "api",
+                gateway: usageClient(call.caller),
+                cached: true
+            }).catch((error: unknown) => {
+                console.error("polar api: usage not recorded", error instanceof Error ? error.message : error);
+            });
+        }
+    };
 }
 
 /**
@@ -189,9 +313,36 @@ export interface OpenedCall {
  */
 export async function openCall(call: CompatCall, prepared: PreparedCall): Promise<OpenedCall | CompatError> {
     const { resolved, reasoning } = prepared;
+    // The client profile's prompt goes first; the client cannot remove it.
+    const messages = withProfilePrompt(call.caller.profile, call.messages);
+    const settings = (await gatewaySettings()).cache;
+    const key = cacheEligible(settings, call.caller.cache ?? null, call.temperature)
+        ? cacheKey({
+              ownerId: call.caller.userId,
+              profileId: call.caller.profile?.id ?? null,
+              profilePrompt: call.caller.profile?.systemPrompt ?? "",
+              model: profileModel(call.caller, call.model),
+              messages: call.messages,
+              tools: call.tools,
+              toolChoice: call.toolChoice,
+              reasoning,
+              maxOutputTokens: call.maxOutputTokens,
+              temperature: call.temperature,
+              topP: call.topP,
+              topK: call.topK,
+              presencePenalty: call.presencePenalty,
+              frequencyPenalty: call.frequencyPenalty,
+              seed: call.seed,
+              stopSequences: call.stopSequences
+          })
+        : null;
+    if (key) {
+        const hit = responseCache(settings).get(key, call.caller.userId);
+        if (hit) return replayed(call, hit);
+    }
     const codec = toolNameCodec(toolNamesOf(call));
     const wire = encodeToolNames(
-        { messages: call.messages, tools: call.tools, toolChoice: call.toolChoice },
+        { messages, tools: call.tools, toolChoice: call.toolChoice },
         codec
     );
     const result = streamText({
@@ -199,6 +350,10 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
         // A client's history with a call and no result is answered as
         // interrupted rather than refused (`tool-pairing.ts`).
         messages: withPairedToolCalls(wire.messages),
+        // Every wire carries system text as messages (Anthropic's `system`,
+        // OpenAI's system and developer turns, a client profile's prompt), and
+        // the AI SDK refuses those in `messages` unless told they belong there.
+        allowSystemInMessages: true,
         tools: wire.tools,
         toolChoice: wire.toolChoice,
         maxOutputTokens: outputTokens(call.maxOutputTokens, resolved.option.outputTokens),
@@ -230,27 +385,57 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
         try {
             next = await iterator.next();
         } catch (error) {
-            return providerError(error);
+            return { ...providerError(error), headers: callHeaders(resolved, await fallbackDetailOn()) };
         }
         if (next.done) break;
         if (next.value.type === "error") {
             await iterator.return?.();
-            return providerError(next.value.error);
+            return { ...providerError(next.value.error), headers: callHeaders(resolved, await fallbackDetailOn()) };
         }
         held.push(next.value);
         if (speaks(next.value)) break;
     }
+    // What the answer is remembered as, while it fits a cache entry.
+    let kept: Part[] | null = key ? [] : null;
+    let keptChars = 0;
+    const keptMost = (settings.maxMegabytes * 1024 * 1024) / 10;
+    const keep = (part: Part) => {
+        if (!kept) return;
+        const stored = storedPart(part);
+        if (!stored) return;
+        keptChars += "text" in stored && typeof stored.text === "string" ? stored.text.length : 64;
+        if (keptChars > keptMost) {
+            kept = null;
+            return;
+        }
+        kept.push(stored);
+        if (stored.type === "finish" && key && COMPLETE.has(String(stored.finishReason))) {
+            const answered = answeredBy(resolved);
+            responseCache(settings).set(key, call.caller.userId, {
+                parts: kept,
+                provider: answered.option.provider,
+                model: answered.option.model,
+                payer: answered.credential.source
+            });
+        }
+    };
     async function* parts(): AsyncGenerator<Part> {
-        yield* held;
+        for (const part of held) {
+            keep(part);
+            yield part;
+        }
         for (;;) {
             let next: IteratorResult<Part>;
             try {
                 next = await iterator.next();
             } catch (error) {
+                kept = null;
                 yield { type: "error", error };
                 return;
             }
             if (next.done) return;
+            if (next.value.type === "error" || next.value.type === "abort") kept = null;
+            else keep(next.value);
             yield next.value;
         }
     }
@@ -268,12 +453,14 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
             payer: answered.credential.source,
             usage: answerUsage(finish.totalUsage, answered.option),
             ...routeRecord(resolved),
-            surface: "api"
+            surface: "api",
+            gateway: usageClient(call.caller)
         }).catch((error: unknown) => {
             console.error("polar api: usage not recorded", error instanceof Error ? error.message : error);
         });
     };
-    return { parts: parts(), record };
+    // The model has spoken: who answered and what was passed over is known.
+    return { parts: parts(), record, headers: callHeaders(resolved, await fallbackDetailOn()) };
 }
 
 /** The frames a wire writes for each moment of the answer. */

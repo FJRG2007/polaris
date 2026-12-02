@@ -24,6 +24,7 @@ import {
     openCall,
     prepareCall,
     readJsonBody,
+    withRouteHeaders,
     type CompatCall,
     type WireWriter
 } from "@/lib/polar/compat/run";
@@ -54,6 +55,7 @@ export async function createResponse(request: Request): Promise<Response> {
         maxOutputTokens: body.max_output_tokens ?? undefined,
         temperature: body.temperature ?? undefined,
         topP: body.top_p ?? undefined,
+        headers: request.headers,
         signal: request.signal
     };
     const prepared = await prepareCall(call);
@@ -84,11 +86,11 @@ export async function createResponse(request: Request): Promise<Response> {
         error: (error) => writer.error(error)
     };
     const frames = answerFrames(opened, wire);
-    if (body.stream) return new Response(streamBody(frames, sseFrame), { headers: SSE_HEADERS });
+    if (body.stream) return withRouteHeaders(new Response(streamBody(frames, sseFrame), { headers: SSE_HEADERS }), opened);
     const response = aggregateResponse(await allFrames(frames));
     if (response.status === "failed") {
         const error = response.error as { type: CompatErrorType; message: string };
         return errorResponse({ type: error.type, message: error.message }, "openai");
     }
-    return Response.json(response);
+    return withRouteHeaders(Response.json(response), opened);
 }

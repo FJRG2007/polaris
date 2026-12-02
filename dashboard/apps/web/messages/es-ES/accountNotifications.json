@@ -290,38 +290,6 @@
             "label": "Aviso de tarea",
             "description": "Un recordatorio que pusiste en una tarea, y el trabajo que vence hoy."
         },
-        "calendarReminder": {
-            "label": "Recordatorio",
-            "description": "Un recordatorio puesto en un evento o una tarea de tus calendarios."
-        },
-        "calendarClock": {
-            "label": "Alarma o temporizador",
-            "description": "Sonó una alarma o un temporizador del área Hora de Calendario."
-        },
-        "calendarInvitation": {
-            "label": "Invitación",
-            "description": "Alguien te invitó a un evento, o cambió o canceló uno en el que estás."
-        },
-        "calendarReply": {
-            "label": "Invitación respondida",
-            "description": "Alguien aceptó, rechazó o respondió quizá a un evento que organizaste."
-        },
-        "calendarShared": {
-            "label": "Calendario compartido",
-            "description": "Alguien compartió uno de sus calendarios contigo o con un equipo tuyo."
-        },
-        "calendarBooking": {
-            "label": "Nueva reserva",
-            "description": "Alguien reservó, movió o canceló tiempo en una de tus páginas de reserva."
-        },
-        "calendarProposal": {
-            "label": "Propuesta votada",
-            "description": "Alguien votó las horas de una reunión que propusiste."
-        },
-        "calendarSyncFailed": {
-            "label": "Un calendario dejó de sincronizar",
-            "description": "Un calendario enlazado de Google, Microsoft o un servidor CalDAV rechazó a Polaris o no respondió."
-        },
         "watchAlarm": {
             "label": "Alarma activa",
             "description": "Un servicio, dominio o recurso vigilado ha incumplido su condición."
@@ -426,10 +394,6 @@
             "label": "No se analizó una subida",
             "description": "El analizador no terminó. El archivo se ha conservado."
         },
-        "placesSighting": {
-            "label": "Una cámara ha visto algo",
-            "description": "Una persona, un vehículo, un animal o un paquete ha entrado en el campo de una cámara."
-        },
         "securityVulnerability": {
             "label": "Vulnerabilidad grave en una imagen activa",
             "description": "Un análisis halló una vulnerabilidad crítica o alta nueva en una imagen de tus servidores."
@@ -445,30 +409,6 @@
         "securitySsh": {
             "label": "Servidor que acepta claves",
             "description": "Un servidor aún deja probar contraseñas por SSH y desactivarlo te espera."
-        },
-        "placesAlert": {
-            "label": "Ha saltado una alerta tuya",
-            "description": "Ha pasado algo de lo que preguntaba una de tus alertas."
-        },
-        "hospitalityOfflineStep": {
-            "label": "Un reembolso o reapertura necesita a un encargado",
-            "description": "Un reembolso o reapertura hecho sin red llegó sin la aprobación de un encargado, o fue rechazado."
-        },
-        "placesTamper": {
-            "label": "Han manipulado una cámara",
-            "description": "Una cámara ha informado de que la han tapado, movido o desconectado."
-        },
-        "placesOffline": {
-            "label": "Una cámara ha dejado de responder",
-            "description": "Una cámara se ha quedado en silencio, o ha vuelto después de estarlo."
-        },
-        "placesConnection": {
-            "label": "Una conexión de dispositivos necesita atención",
-            "description": "Se rechazó la clave de una conexión, o caducó su plan con el fabricante."
-        },
-        "placesAutomation": {
-            "label": "Aviso de una automatización",
-            "description": "Un paso de una de tus automatizaciones pidió avisarte."
         },
         "serverSpace": {
             "label": "Un servidor se queda sin espacio",
@@ -561,6 +501,10 @@
         "polarChatReady": {
             "label": "Polar acabó mientras no estabas",
             "description": "Una respuesta de Polar acabó, se paró o te necesita mientras estabas fuera."
+        },
+        "polarKeyBudget": {
+            "label": "Una clave de IA llega a su límite",
+            "description": "Una clave de proveedor alcanzó el 80 % o la totalidad de un tope diario o mensual que le pusiste."
         },
         "storageUnreachable": {
             "label": "El almacenamiento no responde",
@@ -662,6 +606,10 @@
             "label": "Se fusionó el pull request de una sesión",
             "description": "Se fusionó el pull request que abrió una sesión."
         },
+        "agentSchedule": {
+            "label": "Terminó una tarea programada",
+            "description": "Terminó el turno que pidió una de tus tareas programadas, o la tarea no pudo ejecutarse."
+        },
         "agentWork": {
             "label": "No se subió el trabajo",
             "description": "Una sesión terminó con commits o cambios que Polaris no pudo subir, y los guardó."
@@ -707,11 +655,9 @@
         "deploy": "Deploy",
         "watch": "Watch",
         "tasks": "Tareas",
-        "calendar": "Calendario",
         "security": "Seguridad",
         "drive": "Drive",
         "places": "Lugares",
-        "hospitality": "Hostelería",
         "mail": "Correo",
         "network": "Red",
         "people": "Personas",
@@ -886,5 +832,28 @@
     "appHolds": {
         "chat": "Chat",
         "chatHint": "Mensajes, sonidos y menciones"
+    },
+    "callSounds": {
+        "title": "Sonidos de llamada",
+        "description": "Lo que oyes en una llamada. Se guarda en este dispositivo.",
+        "hear": "Escuchar {name}",
+        "cues": {
+            "userJoin": "Alguien entra",
+            "userLeave": "Alguien sale",
+            "disconnect": "Sales o se corta",
+            "mute": "Silenciarte",
+            "unmute": "Activar tu micro",
+            "deafen": "Ensordecerte",
+            "undeafen": "Dejar de ensordecer",
+            "pttActivate": "Pulsar para hablar",
+            "pttDeactivate": "Soltar para hablar",
+            "streamStart": "Empieza a compartir",
+            "streamEnd": "Deja de compartir",
+            "viewerJoin": "Alguien ve tu pantalla",
+            "viewerLeave": "Alguien deja de verla",
+            "handUp": "Mano levantada",
+            "incomingRing": "Llamada entrante",
+            "outgoingRing": "Llamada saliente"
+        }
     }
 }

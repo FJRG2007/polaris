@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { LspClient } from "@/lib/polar/native/lsp";
 import { editTooling } from "@/lib/polar/native/post-edit";
 import type { NativeTool, ToolOutput } from "@/lib/polar/native/tools";
+import { confineIn } from "@/lib/polar/native/paths";
 
 export const LSP_REQUEST_MS = 20_000;
 const RESULTS_MOST = 200;
@@ -129,7 +130,9 @@ export const lspTool: NativeTool<z.infer<typeof lspInput>> = {
     gate: "none",
     writes: false,
     async run(input, { ws, state, signal }) {
-        const file = path.resolve(state.cwd, input.filePath);
+        const confined = await confineIn(ws, state, input.filePath, "read");
+        if ("error" in confined) return fail(confined.error);
+        const file = confined.path;
         const info = await ws.stat(file);
         if (info?.kind !== "file") return fail(`File does not exist: ${file}`);
         let client: LspClient | null;

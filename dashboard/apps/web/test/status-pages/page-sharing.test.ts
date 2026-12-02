@@ -126,7 +126,9 @@ describe("who edits a status page", () => {
 
 describe("the status page subject", () => {
     it("hands over editing and nothing else, and is not a link", () => {
-        expect(core.GRANT_CAPABILITIES["status.page"]).toEqual(["edit"]);
+        // Declared by the app's manifest, registered when its code loads (BUG-0230).
+        expect(core.grantCapabilities("status.page")).toEqual(["edit"]);
+        expect(core.appShareSubject("status.page")?.app).toBe("status-pages");
         expect(core.isGrantLinkSubject("status.page")).toBe(false);
     });
 });
