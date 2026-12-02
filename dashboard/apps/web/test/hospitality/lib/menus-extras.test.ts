@@ -72,6 +72,7 @@ vi.mock("@polaris/db", () => {
             hospitalityOrder: { findUnique: vi.fn(async () => ({ id: ORDER, venueId: VENUE, status: "open", taxIncluded: true, tableId: null })) },
             hospitalityProduct: productTable,
             hospitalityPriceOverride: { findMany: vi.fn(async () => []) },
+            hospitalityAreaOverride: { findMany: vi.fn(async () => []) },
             hospitalityModifierSet: { findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => db.sets.filter((s) => where.id.in.includes(s.id))) },
             hospitalityOrderLine: lineTable,
             hospitalityVenue: { findUnique: vi.fn(async () => venueRow()) },
@@ -93,6 +94,8 @@ vi.mock("@polaris-app/hospitality/src/lib/pricing", async (load) => ({ ...(await
 vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({ ...(await load<object>()), audit: db.audit, touchOrder: vi.fn(async () => undefined) }));
 
 const orders = await import("@polaris-app/hospitality/src/lib/orders");
+const pricing = await import("@polaris-app/hospitality/src/lib/pricing");
+const { prisma } = await import("@polaris/db");
 const { orderTotals } = await import("@polaris-app/hospitality/src/model/pricing");
 
 const ana = { id: "ana", name: "Ana" };
@@ -130,11 +133,32 @@ describe("extras on a check, priced by the server", () => {
             { id: "rare", name: "Rare", price: 0 },
             { id: "meat", name: "Extra meat", price: 240, count: 2 },
             { id: "onion", name: "onion", price: 0, remove: true },
-            { id: "bbq", name: "BBQ", price: 0 },
+            { id: "bbq", name: "BBQ", price: 0, paid: 0 },
             { id: "mayo", name: "Mayo", price: 50 }
         ]);
         // 5 + 2 x 1,20 + 0,50: nothing the device said about prices counts.
         expect(totalOf([...db.lines.values()])).toBe(790);
+    });
+
+    it("keeps the free pick free and reprices the paid units when the check moves to an area with its own option price", async () => {
+        const TERRACE = uuid(70);
+        db.products[0] = { ...db.products[0]!, modifiers: BURGER_GROUPS.map((g) => (g.id !== "extras" ? g : { ...g, options: g.options.map((o) => (o.id !== "meat" ? o : { ...o, prices: { [VENUE]: 120, [TERRACE]: 150 } })) })) };
+        db.sets = [{ id: SAUCES.id, groups: [{ ...SAUCES.groups[0]!, options: SAUCES.groups[0]!.options.map((o) => ({ ...o, prices: { [TERRACE]: 70 } })) }] }];
+        await orders.addLines({ orderId: ORDER, lines: [line(["beef", "rare", "meat", "meat", "bbq", "mayo"])] }, ana);
+        const stored = db.lines.get(uuid(100))!;
+        expect(stored.modifiers).toContainEqual({ id: "bbq", name: "BBQ", price: 0, paid: 0 });
+        const terrace = { id: TERRACE, menuMode: "shared", surchargeKind: "none", surchargeValue: 0, minimumSpend: 0 };
+        const preview = await pricing.previewReprice(prisma as never, VENUE, [{ ...(stored as object), productId: BURGER, surcharge: 0, remakeOf: null } as never], terrace);
+        expect(preview.changes).toHaveLength(1);
+        expect(preview.changes[0]!.modifiers).toEqual(expect.arrayContaining([
+            { id: "meat", name: "Extra meat", price: 300, count: 2 },
+            { id: "bbq", name: "BBQ", price: 0, paid: 0 },
+            { id: "mayo", name: "Mayo", price: 70 }
+        ]));
+        // 2 x 1,20 + 0,50 at the venue; 2 x 1,50 + 0,70 on the terrace.
+        expect(preview.difference).toBe(300 + 70 - 240 - 50);
+        await prisma.$transaction((tx) => pricing.applyReprice(tx as never, preview));
+        expect(db.lines.get(uuid(100))!.modifiers).toEqual(preview.changes[0]!.modifiers);
     });
 
     it("refuses a missing cooking point, a sold-out extra by its name, and an option of another product", async () => {

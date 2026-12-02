@@ -191,6 +191,11 @@ export async function seedSampleAction(raw?: unknown): Promise<Outcome<object>> 
     });
 }
 
+/** The areas an option can have a price of its own in, for the product dialog. */
+export async function readOptionAreasAction(): Promise<Outcome<{ areas: Array<{ id: string; name: string; venueId: string }> }>> {
+    return outcome("hospitality.manage", async () => ({ areas: await catalog.readOptionAreas() }));
+}
+
 /** Saves a shared option group set ("Burger extras"); every product using it takes the change. */
 export async function saveModifierSetAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = modifierSetInput.safeParse(raw);

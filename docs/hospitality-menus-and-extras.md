@@ -41,9 +41,9 @@ Sourced from the vendors' public documentation (December 2026):
 | Option made at another station | missing | covered: option `station`; a free line of its own at that station, tied to the dish (fires, seats, voids with it); deterministic id so a replay adds it once | `lib/orders.ts` `optionRows`, `childId` |
 | Nested options (cooking point inside "Beef") | missing | covered: group `when` = option id; opens only after it, loops never open, taking the option off takes the group off | `openGroups` |
 | Option sold out (86) | missing | covered: per venue (`HospitalityVenue.soldOutOptions`), Settings > Menus and extras switch, greyed on the till, refused by name on the server | `setOptionSoldOut` |
-| Option stock / recipe deduction | partial (by name, once) | covered: by option id, times its count, shared-group options included | `model/stock.ts` `consumption` |
+| Option stock / recipe deduction | partial (by name, once) | covered: by option id, times its count; shared-group options listed and saved on the recipe screen | `model/stock.ts` `consumption`, `lib/stock.ts` `allOptionsOf` |
 | Allergens per option | missing | covered: option `allergens`, editor picker | `optionAllergens` |
-| Option price per area / venue | missing | covered per venue in the editor; per area in the model and server (area id key wins over venue) | `optionPrice` |
+| Option price per area / venue | missing | covered: venues and areas in the product dialog (area wins over venue); a check moved to another area reprices its options too, keeping free picks free | `optionPrice`, `repriceChosen`, `previewReprice` |
 | Buffet libre per person | missing | covered: product `buffet`, base price + tiers (kids, senior) as a required price choice | `model/buffet.ts` |
 | Buffet time limit | missing | covered: minutes from the first line, countdown on the check, rounds refused after | `minutesLeft` |
 | Drinks included or not | missing | covered: flag shown on the check; drinks in rounds by including their category | buffet `drinksIncluded`, `categoryIds` |
@@ -73,16 +73,20 @@ Sourced from the vendors' public documentation (December 2026):
   unreachable, the dialog keeps what was chosen, and the line ids make a retry
   add it once.
 
+## Guest ordering (QR)
+
+- Buffets and products with shared groups are offered to the guest: the
+  phone gets the till's groups (the buffet's price per person, own and
+  shared groups) with options priced where the table is, sold-out options
+  left out, and only the groups open for what is chosen. The server checks
+  the round with the same groups, prices and sold-out list.
+- The guest menu (QR and the public menu link) shows the price by day and
+  hour the round will be charged; a venue's own price still wins.
+- Buffet rounds stay with the waiter (their limits are checked on the
+  server under the check's lock); a guest cannot repeat an option (x2) from
+  the phone, only toggle it.
+
 ## Not done
 
-- An option's price per **area** has no field in the product dialog yet (the
-  menu screen has no list of areas); per venue does. The server honors both.
-- Moving a check to another area reprices the product, not an option's own
-  area price.
-- The recipe screen lists a product's own options; recipes for options of a
-  shared group cannot be entered there yet (stock deduction already reads
-  them).
-- QR self-order: a buffet or a product using shared groups is not offered for
-  guest ordering (the waiter takes it), so a guest round is never refused
-  after the guest chose. The guest menu shows the menu price, not the price
-  by day; the QR round is charged at the day price, like the till.
+- Buffet rounds need the server; offline the round dialog keeps what was
+  chosen and a retry adds it once.

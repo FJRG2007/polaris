@@ -187,6 +187,7 @@ const modifiersSchema = z.array(
         name: z.string(),
         price: z.number().int(),
         count: z.number().int().optional(),
+        paid: z.number().int().min(0).optional(),
         remove: z.boolean().optional(),
         station: z.string().optional()
     })

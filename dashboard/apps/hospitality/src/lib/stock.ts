@@ -187,6 +187,14 @@ function optionsOf(raw: unknown): Array<{ id: string; name: string }> {
     return groups.success ? groups.data.flatMap((g) => g.options.map((o) => ({ id: o.id, name: o.name }))) : [];
 }
 
+/** A product's own options and those of the shared groups it uses, each once. */
+async function allOptionsOf(product: { modifiers: unknown; modifierSets?: string[] | null }): Promise<Array<{ id: string; name: string }>> {
+    const refs = product.modifierSets ?? [];
+    const library = refs.length > 0 ? await sharedGroups(refs) : [];
+    const all = [...optionsOf(product.modifiers), ...withShared([], refs, library).flatMap((g) => g.options.map((o) => ({ id: o.id, name: o.name })))];
+    return all.filter((o, i) => all.findIndex((x) => x.id === o.id) === i);
+}
+
 async function resaleLinks(db: Tx | typeof prisma, where: Prisma.HospitalityStockItemWhereInput): Promise<ResaleLink[]> {
     const rows = await db.hospitalityStockItem.findMany({ where: { ...where, productId: { not: null }, archivedAt: null }, select: { id: true, productId: true, unit: true } });
     return rows.map((r) => ({ productId: r.productId!, itemId: r.id, unit: readUnit(r.unit) }));
@@ -622,7 +630,7 @@ export interface RecipeView {
 
 export async function readRecipe(productId: string, venueId: string | null): Promise<RecipeView> {
     const [product, venue] = await Promise.all([
-        prisma.hospitalityProduct.findUnique({ where: { id: productId }, select: { id: true, name: true, price: true, taxRateBp: true, modifiers: true } }),
+        prisma.hospitalityProduct.findUnique({ where: { id: productId }, select: { id: true, name: true, price: true, taxRateBp: true, modifiers: true, modifierSets: true } }),
         stockVenue(venueId)
     ]);
     if (!product) throw new HospitalityRefusal("orders.gone");
@@ -648,7 +656,7 @@ export async function readRecipe(productId: string, venueId: string | null): Pro
         product: { id: product.id, name: product.name, price, taxRateBp: product.taxRateBp },
         taxIncluded,
         currency: venue?.currency ?? "EUR",
-        options: optionsOf(product.modifiers),
+        options: await allOptionsOf(product),
         rows,
         resale,
         cost,
@@ -658,9 +666,9 @@ export async function readRecipe(productId: string, venueId: string | null): Pro
 
 /** A product's (or one option's) recipe as a whole: what is sent replaces what was there. */
 export async function saveRecipe(input: RecipeInput, actor: Actor): Promise<void> {
-    const product = await prisma.hospitalityProduct.findUnique({ where: { id: input.productId }, select: { id: true, modifiers: true } });
+    const product = await prisma.hospitalityProduct.findUnique({ where: { id: input.productId }, select: { id: true, modifiers: true, modifierSets: true } });
     if (!product) throw new HospitalityRefusal("orders.gone");
-    if (input.optionId && !optionsOf(product.modifiers).some((o) => o.id === input.optionId)) throw new HospitalityRefusal("orders.gone");
+    if (input.optionId && !(await allOptionsOf(product)).some((o) => o.id === input.optionId)) throw new HospitalityRefusal("orders.gone");
     const items = await prisma.hospitalityStockItem.findMany({ where: { id: { in: input.rows.map((r) => r.itemId) }, archivedAt: null }, select: { id: true, unit: true } });
     const unit = new Map(items.map((i) => [i.id, readUnit(i.unit)]));
     for (const row of input.rows) {

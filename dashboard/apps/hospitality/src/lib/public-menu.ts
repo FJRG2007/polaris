@@ -123,7 +123,7 @@ async function buildMenu(slug: string, now: number): Promise<PublicMenu | null> 
             // The venue's shared menu: an area's own products belong to that area's tills.
             // A product priced at sale ("Varios") has no price to show a guest.
             where: { areaId: null, openPrice: false },
-            select: { id: true, categoryId: true, areaId: true, name: true, description: true, price: true, imageUrl: true, allergens: true, available: true, schedule: true, translations: true },
+            select: { id: true, categoryId: true, areaId: true, name: true, description: true, price: true, imageUrl: true, allergens: true, available: true, schedule: true, translations: true, dayPrices: true },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 5000
         }),

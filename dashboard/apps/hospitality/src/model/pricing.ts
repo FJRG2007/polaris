@@ -30,6 +30,8 @@ export interface PricedModifier {
     readonly id?: string;
     /** Chosen more than once ("2x Bacon"); absent is once. */
     readonly count?: number;
+    /** Units charged when the group's first picks were free; absent is all of them. */
+    readonly paid?: number;
     /** A removal ("No onion"). */
     readonly remove?: boolean;
     /** Made at a station of its own, where a line of its own carries it. */

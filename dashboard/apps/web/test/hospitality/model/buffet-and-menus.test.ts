@@ -6,7 +6,9 @@
 
 import { describe, expect, it } from "vitest";
 import type { Clock } from "@polaris-app/hospitality/src/model/availability";
-import { chooseModifiers } from "@polaris-app/hospitality/src/model/modifiers";
+import { chooseModifiers, guestGroups } from "@polaris-app/hospitality/src/model/modifiers";
+import { projectMenu, type MenuSource } from "@polaris-app/hospitality/src/model/public-menu";
+import { basketUnit, checkRound as guestCheck, selfOrderable } from "@polaris-app/hospitality/src/model/self-order";
 import { priceAt, readDayPrices, upsellFor } from "@polaris-app/hospitality/src/model/menu-days";
 import { chooseSet, readSetMenu, type SetMenu } from "@polaris-app/hospitality/src/model/set-menus";
 import { buffetSchema, checkRound, inRounds, minutesLeft, readBuffet, roundLimit, tierGroup, wasteTotal, type Buffet } from "@polaris-app/hospitality/src/model/buffet";
@@ -15,6 +17,7 @@ const uuid = (n: number) => `0196f1d2-0000-7000-8000-${String(n).padStart(12, "0
 const SUSHI = uuid(1);
 const DRINKS = uuid(2);
 const NIGIRI = uuid(3);
+const AREA_ID = uuid(4);
 
 const buffet: Buffet = buffetSchema.parse({
     baseName: "Adult",
@@ -151,5 +154,45 @@ describe("set menus: dishes by day, group minimum, make it a meal", () => {
         expect(upsellFor({ id: uuid(99), price: 700, upsellId: COMBO }, products)).toBeNull();
         expect(upsellFor({ id: BURGER, price: 700, upsellId: null }, products)).toBeNull();
         expect(upsellFor({ id: BURGER, price: 700, upsellId: COMBO }, [{ ...products[0]!, available: false }])).toBeNull();
+    });
+});
+
+describe("the guest menu and QR rounds", () => {
+    const madrid = { name: "Bar Sol", currency: "EUR", country: "ES", timeZone: "Europe/Madrid" };
+    const dish = (id: string, extra: Record<string, unknown> = {}) => ({ id, categoryId: "c1", areaId: null, name: id, description: "", price: 1250, imageUrl: null, allergens: [], available: true, schedule: null, ...extra });
+    const source = (over: Partial<MenuSource> = {}): MenuSource => ({ venue: madrid, categories: [{ id: "c1", name: "Menus", color: "amber", imageUrl: null }], products: [], overrides: [], picture: () => null, ...over });
+    const weekend = [{ days: [0, 6], from: null, to: null, price: 1500 }];
+
+    it("shows the price by day the guest will be charged, and a venue's own price over it", () => {
+        const saturday = new Date("2026-12-05T12:00:00Z");
+        const wednesday = new Date("2026-12-09T12:00:00Z");
+        const products = [dish("daily", { dayPrices: weekend }), dish("own", { dayPrices: weekend })];
+        const overrides = [{ productId: "own", price: 1400, available: true }];
+        expect(projectMenu(source({ products, overrides }), saturday).products.map((p) => p.price)).toEqual([1500, 1400]);
+        expect(projectMenu(source({ products, overrides }), wednesday).products.map((p) => p.price)).toEqual([1250, 1400]);
+    });
+
+    it("gives a phone the choices the till has, priced where the table is and without a sold-out option", () => {
+        const sauces = { id: "s", name: "Sauces", min: 0, max: 2, free: 1, options: [{ id: "bbq", name: "BBQ", price: 50, prices: { [AREA_ID]: 80 } }, { id: "aioli", name: "Aioli", price: 60 }] };
+        const groups = guestGroups([sauces], { soldOut: new Set(["aioli"]), priceKeys: [AREA_ID] });
+        expect(groups).toEqual([{ ...sauces, options: [{ id: "bbq", name: "BBQ", price: 80 }] }]);
+        const menu = projectMenu(source({ products: [dish("burger")], orderable: true, groupsOf: () => groups }), new Date("2026-12-09T12:00:00Z"));
+        expect(menu.products[0]!.groups).toEqual(groups);
+    });
+
+    it("prices the basket's free picks as the server will, and checks a round with the table's prices and sold-out options", () => {
+        const groups = [{ id: "s", name: "Sauces", min: 0, max: 2, free: 1, options: [{ id: "bbq", name: "BBQ", price: 50, prices: { [AREA_ID]: 80 } }, { id: "mayo", name: "Mayo", price: 50 }] }];
+        expect(basketUnit({ productId: "b", modifierIds: ["bbq", "mayo"] }, new Map([["b", { id: "b", price: 700, soldOut: false, groups }]]))).toBe(750);
+        const item = { id: "b", name: "Burger", price: 700, available: true, onSale: true, groups, context: { soldOut: new Set(["mayo"]), priceKeys: [AREA_ID] } };
+        const line = (ids: string[]) => ({ productId: "b", quantity: 1, modifierIds: ids, note: "" });
+        expect(guestCheck([line(["mayo"])], new Map([["b", item]]))).toMatchObject({ ok: false, invalid: ["b"] });
+        expect(guestCheck([line(["bbq"])], new Map([["b", { ...item, groups: [{ ...groups[0]!, free: 0 }] }]]))).toMatchObject({ ok: true, total: 780 });
+    });
+
+    it("lets a phone order a buffet by the price per person", () => {
+        const tiers = tierGroup(buffet, 1995)!;
+        const item = { id: "buf", name: "Buffet", price: 1995, available: true, onSale: true, groups: [tiers] };
+        expect(guestCheck([{ productId: "buf", quantity: 2, modifierIds: ["kid"], note: "" }], new Map([["buf", item]]))).toMatchObject({ ok: true, total: 2 * 995 });
+        expect(selfOrderable({ buffet: { baseName: "Adult" } })).toBe(true);
     });
 });

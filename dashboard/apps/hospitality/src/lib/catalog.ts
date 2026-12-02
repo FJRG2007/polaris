@@ -946,3 +946,8 @@ export async function setOptionSoldOut(venueId: string, optionId: string, soldOu
     });
     if (changed) publishHospitalityChange({ venueId, actorId, topic: "menu" });
 }
+
+/** Every venue's areas, where an option can have a price of its own over its venue's (the product dialog). */
+export async function readOptionAreas(): Promise<Array<{ id: string; name: string; venueId: string }>> {
+    return prisma.hospitalityArea.findMany({ select: { id: true, name: true, venueId: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 500 });
+}

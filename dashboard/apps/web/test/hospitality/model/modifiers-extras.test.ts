@@ -16,6 +16,7 @@ import {
     optionAllergens,
     stationLabels,
     stepModifier,
+    repriceChosen,
     toggleModifier,
     withShared,
     type ModifierChoiceGroup
@@ -167,5 +168,16 @@ describe("the editor's drafts", () => {
     it("drops an opener that is not another group's option", () => {
         const [group] = toGroups([{ id: "g", name: "Cooking", required: true, max: 1, when: "g-own", options: [{ id: "g-own", name: "Rare", price: "" }] }]);
         expect(group!.when).toBeUndefined();
+    });
+});
+
+describe("an option's price where the check moves", () => {
+    it("charges the same units at the new place's price, keeps the free ones free, and leaves what it cannot find", () => {
+        const choice = chooseModifiers(burger, ["beef", "rare", "aioli", "bbq", "mayo", "onion"], { priceKeys: [VENUE] });
+        expect(choice.ok && choice.modifiers.find((m) => m.id === "aioli")).toEqual({ id: "aioli", name: "Aioli", price: 0, paid: 0 });
+        const moved = repriceChosen(choice.ok ? choice.modifiers : [], burger, [AREA, VENUE]);
+        expect(moved.map((m) => [m.id, m.price])).toEqual([["beef", 0], ["rare", 0], ["aioli", 0], ["bbq", 0], ["mayo", 50], ["onion", 0]]);
+        const twice = repriceChosen([{ id: "aioli", name: "Aioli", price: 200, count: 2 }, { name: "Old line", price: 30 }, { id: "gone", name: "Gone", price: 40 }], burger, [AREA]);
+        expect(twice.map((m) => m.price)).toEqual([240, 30, 40]);
     });
 });

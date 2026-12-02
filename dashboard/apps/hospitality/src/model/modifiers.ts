@@ -68,6 +68,8 @@ export interface ChosenModifier {
     readonly price: number;
     /** More than one of the same option; absent is one. */
     readonly count?: number;
+    /** Units charged when fewer than `count` (the group's first picks are free); absent is all of them. */
+    readonly paid?: number;
     readonly remove?: boolean;
     readonly station?: string;
 }
@@ -126,35 +128,66 @@ export function chooseModifiers(groups: readonly ModifierChoiceGroup[], ids: rea
     }
     // The first `free` picks of a group cost nothing, in the order they were tapped.
     const used = new Map<string, number>();
-    const totals = new Map<string, { option: ModifierOption; price: number; count: number }>();
+    const totals = new Map<string, { option: ModifierOption; price: number; count: number; paid: number }>();
     const order: string[] = [];
     for (const id of ids) {
         const { group, option } = owner.get(id)!;
         const n = used.get(group.id) ?? 0;
         used.set(group.id, n + 1);
         const unit = optionPrice(option, context);
-        const price = n < Math.max(0, group.free ?? 0) && unit > 0 ? 0 : unit;
+        const free = n < Math.max(0, group.free ?? 0) && unit > 0;
+        const price = free ? 0 : unit;
         const row = totals.get(id);
         if (row) {
             row.price += price;
             row.count += 1;
+            row.paid += free ? 0 : 1;
         } else {
-            totals.set(id, { option, price, count: 1 });
+            totals.set(id, { option, price, count: 1, paid: free ? 0 : 1 });
             order.push(id);
         }
     }
     const modifiers = order.map((id): ChosenModifier => {
-        const { option, price, count } = totals.get(id)!;
+        const { option, price, count, paid } = totals.get(id)!;
         return {
             id,
             name: option.name,
             price,
             ...(count > 1 ? { count } : {}),
+            ...(paid < count ? { paid } : {}),
             ...(option.remove ? { remove: true } : {}),
             ...(option.station ? { station: option.station } : {})
         };
     });
     return { ok: true, modifiers };
+}
+
+/**
+ * A stored line's options priced again where the check now is (`priceKeys`: the
+ * new area, then the venue): the same units charged, at the option's price
+ * there. An option the groups no longer have, or one without an id (an older
+ * line, a set menu's dish), keeps its price.
+ */
+export function repriceChosen<T extends { id?: string; price: number; count?: number; paid?: number; remove?: boolean }>(stored: readonly T[], groups: readonly ModifierChoiceGroup[], priceKeys: readonly string[]): T[] {
+    const options = new Map(groups.flatMap((g) => g.options.map((o) => [o.id, o] as const)));
+    return stored.map((m) => {
+        const option = m.id ? options.get(m.id) : undefined;
+        if (!option || m.remove) return m;
+        const units = m.paid ?? m.count ?? 1;
+        return { ...m, price: units * optionPrice(option, { priceKeys: [...priceKeys] }) };
+    });
+}
+
+/**
+ * Groups as a guest's phone gets them: each option at its price where the
+ * guest sits (area, then venue), its per-place prices left out, and an option
+ * sold out at the venue not offered. The server prices the round again.
+ */
+export function guestGroups<G extends ModifierChoiceGroup>(groups: readonly G[], context?: ChoiceContext): G[] {
+    return groups.map((g) => ({
+        ...g,
+        options: g.options.filter((o) => !context?.soldOut?.has(o.id)).map(({ prices, ...o }) => ({ ...o, price: optionPrice({ ...o, prices }, context) }))
+    }));
 }
 
 /** Takes off `ids` every pick in a group that is no longer open (its option was taken off). */

@@ -42,6 +42,7 @@ import {
     duplicateProductAction,
     exportCatalogAction,
     readMenuAction,
+    readOptionAreasAction,
     saveCategoryAction,
     saveProductAction,
     setAvailabilityAction
@@ -639,6 +640,17 @@ function ProductDialog(props: {
     const setCheck = useMemo(() => checkSetDrafts(courses), [courses]);
     // Shared groups, prices by day, "Make it a meal", buffet, and a set menu's kind (screens/product-extras).
     const extras = useProductExtras({ product: p, asSet: props.asSet === true, products: props.products, categories: props.categories, sets: props.sets, typed: format.typed });
+    // Areas an option can be priced in: read once the dialog is open; until then (or unreadable) venues alone.
+    const [areas, setAreas] = useState<Array<{ id: string; name: string; venueId: string }>>([]);
+    useEffect(() => {
+        let live = true;
+        unwrap(() => readOptionAreasAction(), t("errors.loadFailed"))
+            .then((answer) => live && setAreas(answer.areas ?? []))
+            .catch((caught: unknown) => console.error("hospitality: areas for option prices could not be read:", caught));
+        return () => {
+            live = false;
+        };
+    }, [t]);
     // A set menu offers dishes of the menu: never another set menu, nor itself.
     const offerable = useMemo(() => props.products.filter((x) => !x.setMenu && x.id !== p?.id).map((x) => ({ id: x.id, name: x.name })), [props.products, p?.id]);
     // "Varios": no price of its own, the till asks the amount each time. Never a set menu.
@@ -802,7 +814,7 @@ function ProductDialog(props: {
                 check={groupCheck}
                 onChange={setGroups}
                 routes={routeOptions(t, props.stations, null)}
-                places={props.venues.length > 1 ? props.venues : []}
+                places={pricePlaces(props.venues, areas)}
             />
             {asSet ? null : <RecipeField productId={p?.id ?? null} price={cents} taxRateBp={taxRateBp} />}
             <fieldset className={cn("flex min-w-0 flex-col gap-2", asSet && "hidden")}>
@@ -935,4 +947,17 @@ function DeleteConfirm(props: {
             onConfirm={props.onConfirm}
         />
     );
+}
+
+/**
+ * Where an option can have a price of its own: each venue when there is more
+ * than one, and each area, named with its venue when there is more than one.
+ */
+function pricePlaces(venues: ReadonlyArray<{ id: string; name: string }>, areas: ReadonlyArray<{ id: string; name: string; venueId: string }>): Array<{ id: string; name: string }> {
+    const many = venues.length > 1;
+    const venueName = new Map(venues.map((v) => [v.id, v.name]));
+    return [
+        ...(many ? venues.map((v) => ({ id: v.id, name: v.name })) : []),
+        ...areas.filter((a) => venueName.has(a.venueId)).map((a) => ({ id: a.id, name: many ? `${venueName.get(a.venueId)} - ${a.name}` : a.name }))
+    ];
 }
