@@ -12,18 +12,57 @@ import { Badge, Button } from "../../index";
 import { useTranslations } from "../../i18n";
 import { StepsDialog } from "../steps-dialog";
 import { DeckPreview } from "./download-previews";
-import type { AppDownload } from "./app-releases";
+import type { AppDownload, AppLookup } from "./app-releases";
 import { DownloadWithGuide } from "./download-guide";
-import { Download, ExternalLink, Grid3x3 } from "lucide-react";
+import { useLiveAnswer } from "./live-answer";
+import { Download, ExternalLink, Grid3x3, Loader2 } from "lucide-react";
+import { LOOKUP_ANSWER, ReleasesLink, VersionSkeleton } from "./app-download-offers";
 import { DownloadCard, DownloadRow, DownloadRows } from "../download-card";
 import { DECK_HOSTS, DeckHostMark, DeckInstallSteps, HOST_LABELS } from "./deck-install-steps";
 
 /** A release's file ending in `suffix`, or the fact that none has been
  *  published: the plugin's `.streamDeckPlugin` and the Companion module's `.tgz`
  *  share it. */
-export function DeckFile({ download, suffix }: { download: AppDownload | null; suffix: string }) {
+export function DeckFile({
+    download,
+    suffix,
+    pending = false,
+    unreachable
+}: {
+    download: AppDownload | null;
+    suffix: string;
+    /** The release is still being looked up; `download` is the last one seen. */
+    pending?: boolean;
+    /** The repository, when GitHub could not be asked. */
+    unreachable?: string;
+}) {
     const t = useTranslations("account");
+    const tc = useTranslations("components");
     const file = download?.files.find((entry) => entry.name.endsWith(suffix));
+    if (pending) {
+        // Drawn where the button will be, disabled until the file is known.
+        return (
+            <div>
+                <Button variant="secondary" disabled aria-busy="true" title={tc("downloads.checking")}>
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                    {t.rich("downloads.streamdeck.download", {
+                        version: download ? download.version : <VersionSkeleton key="version" />
+                    })}
+                    <span className="sr-only">{tc("downloads.checking")}</span>
+                </Button>
+            </div>
+        );
+    }
+    if (!download && unreachable) {
+        return (
+            <>
+                <div>
+                    <ReleasesLink repo={unreachable} />
+                </div>
+                <p className="text-xs text-muted-foreground">{tc("downloads.android.unreachable")}</p>
+            </>
+        );
+    }
     if (download && file) {
         return (
             <div>
@@ -48,6 +87,31 @@ export function DeckFile({ download, suffix }: { download: AppDownload | null; s
             </div>
             <p className="text-xs text-muted-foreground">{t("downloads.streamdeck.notReleased")}</p>
         </>
+    );
+}
+
+/** The same, drawn at once: the version this browser saw last until `lookup`
+ *  answers. Pass the lookup unawaited from the server. */
+export function LiveDeckFile({
+    repo,
+    app,
+    lookup,
+    suffix
+}: {
+    repo: string;
+    /** Which of the two, for the answer kept between visits. */
+    app: "streamdeck" | "companion";
+    lookup: Promise<AppLookup>;
+    suffix: string;
+}) {
+    const { value, pending } = useLiveAnswer(`${repo}:${app}`, lookup, LOOKUP_ANSWER);
+    return (
+        <DeckFile
+            download={value?.download ?? null}
+            suffix={suffix}
+            pending={pending}
+            unreachable={pending || value?.reached ? undefined : repo}
+        />
     );
 }
 
