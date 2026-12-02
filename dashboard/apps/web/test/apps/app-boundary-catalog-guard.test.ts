@@ -58,6 +58,8 @@ const ALLOWED: Readonly<Record<string, Readonly<Record<string, readonly [number,
         "/servers/security": [1, NATIVE],
         "/servers/cloud": [1, NATIVE]
     },
+    // Scene ids, not the apps: Servers is pictured by the captures of its two native screens.
+    "apps/web/src/lib/apps/app-screenshots.ts": { "cloud-servers": [1, NATIVE], "security-scans": [1, NATIVE] },
     "apps/web/src/lib/setup/setup-wizard.ts": {
         calendar: [2, PRESETS],
         crm: [2, PRESETS],

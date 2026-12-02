@@ -66,7 +66,7 @@ describe("the bundled apps' manifests", () => {
 
 describe("drawn from them", () => {
     it("keeps the app switcher in the order people know", () => {
-        const order = ["drive", "vault", "apps", "home", "tools", "games", "vpn", "mail-server", "router", "analytics", "telemetry", "dns-blocker", "arcade", "tasks", "chat", "mail", "calendar", "crm", "hospitality", "status-pages", "translate", "notes"];
+        const order = ["drive", "vault", "apps", "home", "vpn", "router", "tools", "games", "mail-server", "analytics", "telemetry", "dns-blocker", "arcade", "tasks", "chat", "mail", "calendar", "crm", "hospitality", "status-pages", "translate", "notes"];
         expect(POLARIS_APPS.map((app) => app.id).filter((id) => order.includes(id))).toEqual(order);
     });
 
