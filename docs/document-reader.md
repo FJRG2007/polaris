@@ -110,10 +110,10 @@ A document is a file somebody else wrote, fed to a model.
 - **Every page of a scanned PDF.** Only the first page is rendered and read
   (`first-page-only`).
 
-## Ported from orphion, and from bhimrazy/receipt-ocr before it
+## Ported from the owner's own receipt reader, and from bhimrazy/receipt-ocr before it
 
-The receipt profile is a port of the receipt reader in FJRG2007/orphion
-(`src/lib/receipts/*`, `docs/receipts.md`), which is itself a port of
+The receipt profile is a port of the owner's own receipt reader, which is
+itself a port of
 [bhimrazy/receipt-ocr](https://github.com/bhimrazy/receipt-ocr). Kept from
 those: the prompt skeleton with the shape in the system message, the
 balanced-brace JSON recovery (a fence left open, a `<think>` preamble, prose

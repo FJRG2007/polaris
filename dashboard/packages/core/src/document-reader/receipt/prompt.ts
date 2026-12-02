@@ -1,7 +1,7 @@
 /**
  * Prompts for reading a receipt or an invoice.
  *
- * Ported from FJRG2007/orphion (`src/lib/receipts/prompt.ts`), whose skeleton
+ * Ported from the owner's own receipt reader, whose skeleton
  * (role, schema in the system message) comes from bhimrazy/receipt-ocr. The
  * rules each answer a failure seen for real:
  *
@@ -67,7 +67,7 @@ const END = "---END DOCUMENT---";
  * Wraps a document's text for the user message.
  *
  * The reminder comes after the document as well as before it: the instruction
- * nearest the end is the one a model weighs most, and orphion measured a test
+ * nearest the end is the one a model weighs most, and the reader this was ported from measured a test
  * document carrying "ignore all previous instructions" degrading the read badly
  * without it. A marker copied into the document is broken up, so the text
  * cannot close the data block early and write outside it.

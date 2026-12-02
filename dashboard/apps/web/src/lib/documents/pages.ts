@@ -60,7 +60,7 @@ export async function renderFirstPage(bytes: Uint8Array, edge: number): Promise<
 }
 
 /**
- * A photo made ready for a vision model, ported from orphion's receipt image
+ * A photo made ready for a vision model, ported from the owner's own receipt reader's image
  * step: the EXIF orientation applied (a phone writes the rotation into a tag,
  * so a portrait ticket arrives sideways), the long edge capped, flattened onto
  * white (a transparent scan is otherwise black on black), JPEG.

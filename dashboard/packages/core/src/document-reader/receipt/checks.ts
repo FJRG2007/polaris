@@ -5,7 +5,7 @@
  * it: a check that repairs the value and then approves the repair is not a
  * check. What survives every check is in `fields`; the rest is in `review`.
  *
- * - The total against its own line items (relative, ported from orphion).
+ * - The total against its own line items (relative, ported from the owner's own receipt reader).
  * - Each VAT rate's base times the rate against its tax.
  * - Both parties' tax ids against their check digits.
  * - Who the supplier is: never the recipient itself, the till software's
@@ -18,7 +18,7 @@ import { checkTaxId, normalizeTaxId } from "../tax-ids.js";
 import type { ReadSource, ReadWarning } from "../types.js";
 import type { ReceiptFields, ReceiptRead, ReceiptReview, ReceiptTax } from "./schema.js";
 
-// The total against its lines. Ported from orphion, including why it is loose:
+// The total against its lines. Ported from the owner's own receipt reader, including why it is loose:
 // a shop ticket's lines add up exactly, an invoice's very often do not, and
 // legitimately (a free add-on, a skipped discount line, a bundle itemised).
 // A cent-level check called three of six real, correctly read invoices bad.

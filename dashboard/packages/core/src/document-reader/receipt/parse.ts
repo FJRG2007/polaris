@@ -1,7 +1,7 @@
 /**
  * Turns a model's reply into receipt fields, each validated on its own.
  *
- * Ported from FJRG2007/orphion (`src/lib/receipts/parse.ts`). The reference
+ * Ported from the owner's own receipt reader. The reference
  * project returns whatever the model said; here every field is normalized and
  * then validated alone, so one unreadable total does not throw away a correctly
  * read supplier and date - and a value that fails is held back for a person to

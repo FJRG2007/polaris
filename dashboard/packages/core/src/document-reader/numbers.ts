@@ -2,7 +2,7 @@
  * Amounts and dates as a document prints them.
  *
  * Two rules a Spanish document needs and a generic parser gets wrong, ported
- * from FJRG2007/orphion's invoice parser:
+ * from the owner's own receipt reader:
  *
  * - Separators are read as printed. "1.234,56" is 1234.56 and "1,234.56" is
  *   1234.56; a reader that assumes US notation is off by a factor of a thousand.

@@ -1,7 +1,7 @@
 /**
  * The shape a receipt or an invoice is read into.
  *
- * Ported from FJRG2007/orphion (`src/lib/receipts/schema.ts`), itself shaped
+ * Ported from the owner's own receipt reader, itself shaped
  * after bhimrazy/receipt-ocr, and widened for what a business files: both
  * parties' tax ids, and the tax broken down per rate. Every field is optional
  * because a real photo is often partly unreadable, and a field that could not be

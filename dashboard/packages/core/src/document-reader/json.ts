@@ -1,7 +1,7 @@
 /**
  * Finding the JSON object in a model's reply.
  *
- * Ported from FJRG2007/orphion's receipt parser, itself a port of
+ * Ported from the owner's own receipt reader, itself a port of
  * bhimrazy/receipt-ocr's parsers.py, which strips a code fence by slicing fixed
  * offsets. That breaks on the replies models actually give: a fence opened and
  * never closed, a `<think>` block before the answer, a sentence of prose around
