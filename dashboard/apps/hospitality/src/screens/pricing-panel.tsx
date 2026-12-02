@@ -90,8 +90,9 @@ export function Chip(props: {
  * An editor's save row: pinned to the bottom of the dialog's scrolling body,
  * so Save is on screen however long the price list under the fields is.
  */
-const FOOT =
-    "sticky bottom-0 z-10 -mx-1 mt-auto flex min-w-0 flex-wrap items-center gap-2 border-t bg-elevated px-1 py-3";
+// The primary-action test reads this declaration on one line.
+// prettier-ignore
+const FOOT = "sticky bottom-0 z-10 -mx-1 mt-auto flex min-w-0 flex-wrap items-center gap-2 border-t bg-elevated px-1 py-3";
 
 function toggle<T>(list: readonly T[], item: T): T[] {
     return list.includes(item) ? list.filter((x) => x !== item) : [...list, item];

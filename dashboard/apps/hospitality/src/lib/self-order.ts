@@ -523,11 +523,11 @@ async function submitAt(
     if (!check.ok)
         return {
             ok: false,
-            error: "soldOut",
+            error: "soldOut", // i18n-ignore: a code the phone reads, not copy
             soldOut: check.soldOut,
             unavailable: check.unavailable,
             invalid: check.invalid
-        }; // i18n-ignore: a code the phone reads, not copy
+        };
 
     // The check opens now, so the floor shows the table as taken (a kiosk's gets its pickup number).
     const fresh = randomUUID();
