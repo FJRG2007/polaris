@@ -325,7 +325,12 @@
             "treatAsApp": "Tratar como aplicación",
             "keyControl": "Control",
             "keyCommand": "Comando",
-            "keyEscape": "Escape"
+            "keyEscape": "Escape",
+            "openNewTab": "Abrir en pestaña",
+            "copyLink": "Copiar enlace",
+            "copyName": "Copiar nombre",
+            "copied": "Copiado al portapapeles",
+            "copyFailed": "No se pudo copiar"
         },
         "calculator": "Calculadora",
         "host": {

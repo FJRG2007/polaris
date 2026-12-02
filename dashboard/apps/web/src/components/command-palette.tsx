@@ -65,6 +65,7 @@ import {
     HitRow,
     hostGroup,
     HostActionRow,
+    RowActionRow,
     hostActionEntries,
     HostResultRow,
     RecentRow,
@@ -201,6 +202,16 @@ type Row =
     | { kind: "host"; id: string; group: string; row: HostRow }
     | { kind: "link"; id: string; group: string; link: core.TypedUrl };
 
+/** What Ctrl+K offers on a row (Raycast's action panel): open it, then the rest. */
+export type RowAction = "open" | "openNewTab" | "copyLink" | "copyName";
+
+/** A page, an app or a record has actions; a host's window cannot open a tab, so it is not offered there. */
+function rowActionsOf(row: Row, hosted: boolean): RowAction[] {
+    const named = row.kind === "entry" || row.kind === "hit" || (row.kind === "recent" && Boolean(row.entry.href));
+    if (!named) return [];
+    return hosted ? ["open", "copyLink", "copyName"] : ["open", "openNewTab", "copyLink", "copyName"];
+}
+
 /** The row's id in the document, for `aria-activedescendant` to point at. */
 function rowElementId(row: Row): string {
     return `polaris-search-${row.id.replace(/[^a-z0-9-]+/gi, "-")}`;
@@ -267,6 +278,8 @@ export function CommandPalette({
     const [hostPanel, setHostPanel] = useState<{ row: HostRow; version: number; active: number } | null>(null);
     /** The calculator card's action panel (Ctrl+K), and the entry the keys are on. */
     const [calcPanel, setCalcPanel] = useState<number | null>(null);
+    /** A page's or a record's actions (Ctrl+K), listed instead of the results: the row and the entry the keys are on. */
+    const [rowPanel, setRowPanel] = useState<{ row: Row; active: number } | null>(null);
     /** Bumped after an action, so the host's rows are asked for again with the change in them. */
     const [hostAsked, setHostAsked] = useState(0);
     /** The host's rows for an empty field, which the next open starts from
@@ -347,6 +360,22 @@ export function CommandPalette({
         window.addEventListener("keydown", onKeyDown, true);
         return () => window.removeEventListener("keydown", onKeyDown, true);
     }, [open, quickActive, quickEscape]);
+
+    // Escape in a row's actions closes them, not the panel: taken before the
+    // dialog's own Escape (a capture listener) can see it, as Quick AI's is.
+    const rowPanelOpen = rowPanel !== null;
+    useEffect(() => {
+        if (!open || !rowPanelOpen) return;
+        function onKeyDown(event: KeyboardEvent) {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            setRowPanel(null);
+            fieldRef.current?.focus();
+        }
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => window.removeEventListener("keydown", onKeyDown, true);
+    }, [open, rowPanelOpen]);
 
     /** Ask what was typed, here in the panel. */
     function startQuick(question: string): void {
@@ -555,6 +584,7 @@ export function CommandPalette({
         // Asked again next time: the reader may change the setting in between.
         if (!next) setSecretCode(undefined);
         if (!next) setHostPanel(null);
+        if (!next) setRowPanel(null);
         setOpen(next);
     }
 
@@ -575,6 +605,7 @@ export function CommandPalette({
             }
         }
         setHostPanel(null);
+        setRowPanel(null);
         setQuery(value);
         setActive(0);
     }
@@ -1218,6 +1249,8 @@ export function CommandPalette({
     const actionable =
         host?.act && hostVersion !== null && activeRow?.kind === "host" && activeRow.row.actions?.length ? activeRow.row : null;
     const mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
+    /** What Ctrl+K offers on the row the keys are on, when it is a page, an app or a record. */
+    const activeRowActions = activeRow ? rowActionsOf(activeRow, Boolean(host)) : [];
     /** The keys are on the calculator's card. */
     const onCalculation = activeRow?.kind === "calculation";
     /** Tab opens Quick AI: something typed, Polar is this person's, and no command is being spelled out. */
@@ -1305,6 +1338,66 @@ export function CommandPalette({
         }
     }
 
+    /** The link of a row's destination, whole, for the clipboard. */
+    function rowTarget(row: Row): { label: string; href: string } | null {
+        if (row.kind === "entry") return { label: row.entry.label, href: row.entry.href };
+        if (row.kind === "hit") return { label: row.hit.label, href: row.hit.href };
+        if (row.kind === "recent" && row.entry.href) return { label: row.entry.label, href: row.entry.href };
+        return null;
+    }
+
+    function openRowPanel(): void {
+        if (activeRow && activeRowActions.length > 0) setRowPanel({ row: activeRow, active: 0 });
+        fieldRef.current?.focus();
+    }
+
+    function closeRowPanel(): void {
+        setRowPanel(null);
+        fieldRef.current?.focus();
+    }
+
+    function copyText(text: string): void {
+        void navigator.clipboard.writeText(text).then(
+            () => toast.show({ key: "search-row-action", title: t("search.rowActions.copied") }),
+            () => toast.show({ key: "search-row-action", title: t("search.rowActions.copyFailed") })
+        );
+    }
+
+    /** Run one of a row's actions, and close its panel. */
+    function runRowAction(action: RowAction): void {
+        if (!rowPanel) return;
+        const row = rowPanel.row;
+        setRowPanel(null);
+        fieldRef.current?.focus();
+        const target = rowTarget(row);
+        if (action === "open") return go(row);
+        if (!target) return;
+        if (action === "openNewTab") {
+            openedRef.current = true;
+            window.open(target.href, "_blank", "noopener");
+            setOpen(false);
+        } else if (action === "copyLink") copyText(new URL(target.href, window.location.origin).toString());
+        else copyText(target.label);
+    }
+
+    function onRowPanelKeyDown(event: ReactKeyboardEvent<HTMLInputElement>, panel: { row: Row; active: number }) {
+        const actions = rowActionsOf(panel.row, Boolean(host));
+        const next = stepActive(event.key, panel.active, actions.length);
+        if (next !== null) {
+            event.preventDefault();
+            setRowPanel({ ...panel, active: next });
+        } else if (event.key === "Enter") {
+            event.preventDefault();
+            const action = actions[panel.active];
+            if (action) runRowAction(action);
+        } else if (event.key === "Escape" || isActionsKey(event)) {
+            // The panel closes, not the palette behind it.
+            event.preventDefault();
+            event.stopPropagation();
+            closeRowPanel();
+        }
+    }
+
     function onFieldKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
         if (quick.active) {
             quick.onKey(event, query, () => setQuery(""));
@@ -1312,9 +1405,17 @@ export function CommandPalette({
         }
         if (hostPanel) return onHostPanelKeyDown(event, hostPanel);
         if (calcPanel !== null) return onCalcPanelKeyDown(event, calcPanel);
+        if (rowPanel) return onRowPanelKeyDown(event, rowPanel);
         if (actionable && isActionsKey(event)) {
             event.preventDefault();
             openHostPanel();
+            return;
+        }
+        if (activeRowActions.length > 0 && isActionsKey(event)) {
+            // The row's actions, not the page's Ctrl+K that would close the panel.
+            event.preventDefault();
+            event.stopPropagation();
+            openRowPanel();
             return;
         }
         if (onCalculation && calcActions.length > 0 && isActionsKey(event)) {
@@ -1409,7 +1510,7 @@ export function CommandPalette({
                 fieldLabel={quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.label")}
                 fieldRef={fieldRef}
                 fieldProps={{ enterKeyHint: "go" }}
-                activeId={quick.active ? undefined : hostPanel ? hostEntryId(hostPanel.active) : calcPanel !== null ? calcEntryId(calcPanel) : rows[active] ? rowElementId(rows[active]!) : undefined}
+                activeId={quick.active ? undefined : rowPanel ? hostEntryId(rowPanel.active) : hostPanel ? hostEntryId(hostPanel.active) : calcPanel !== null ? calcEntryId(calcPanel) : rows[active] ? rowElementId(rows[active]!) : undefined}
                 listId="polaris-search-results"
                 listLabel={quick.active ? t("search.quickAi.label") : t("search.results")}
                 listRef={listRef}
@@ -1528,6 +1629,22 @@ export function CommandPalette({
                                         </button>
                                     ) : null}
                                 </>
+                            ) : rowPanel ? (
+                                <button type="button" onClick={closeRowPanel} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
+                                    <KeyHint keys={[{ cap: "Esc", name: t("search.rowActions.keyEscape") }]} label={t("search.rowActions.back")} />
+                                </button>
+                            ) : activeRowActions.length > 0 ? (
+                                <button type="button" onClick={openRowPanel} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
+                                    <KeyHint
+                                        keys={[
+                                            mac
+                                                ? { cap: "\u2318", name: t("search.rowActions.keyCommand") }
+                                                : { cap: "Ctrl", name: t("search.rowActions.keyControl") },
+                                            { cap: "K", name: "K" }
+                                        ]}
+                                        label={t("search.rowActions.label")}
+                                    />
+                                </button>
                             ) : hostPanel ? (
                                 <button type="button" onClick={closeHostPanel} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
                                     <KeyHint keys={[{ cap: "Esc", name: t("search.rowActions.keyEscape") }]} label={t("search.rowActions.back")} />
@@ -1578,6 +1695,19 @@ export function CommandPalette({
                                     selected={position === calcPanel}
                                     onSelect={() => runCalculationAction(action)}
                                     onHover={() => setCalcPanel(position)}
+                                />
+                            ))}
+                        </SearchGroup>
+                    ) : rowPanel ? (
+                        <SearchGroup label={t("search.rowActions.of", { title: rowTarget(rowPanel.row)?.label ?? "" })}>
+                            {rowActionsOf(rowPanel.row, Boolean(host)).map((action, position) => (
+                                <RowActionRow
+                                    key={action}
+                                    id={hostEntryId(position)}
+                                    action={action}
+                                    selected={position === rowPanel.active}
+                                    onSelect={() => runRowAction(action)}
+                                    onHover={() => setRowPanel({ ...rowPanel, active: position })}
                                 />
                             ))}
                         </SearchGroup>
