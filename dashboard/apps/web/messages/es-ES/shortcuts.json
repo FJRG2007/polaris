@@ -91,47 +91,6 @@
                 "previous": "Ir al periodo anterior"
             }
         },
-        "calendar": {
-            "previous": "Periodo anterior",
-            "next": "Periodo siguiente",
-            "today": "Hoy",
-            "goTo": "Ir a una fecha",
-            "view": {
-                "day": "Ver día",
-                "week": "Ver semana",
-                "month": "Ver mes",
-                "year": "Ver año",
-                "list": "Ver lista",
-                "days": "Ver a medida"
-            },
-            "create": "Nuevo evento",
-            "open": "Abrir evento elegido",
-            "delete": "Borrar evento elegido",
-            "undo": "Deshacer cambio",
-            "copy": "Copiar el evento elegido",
-            "paste": "Pegar en el día activo",
-            "search": "Buscar",
-            "refresh": "Actualizar",
-            "settings": "Ajustes",
-            "addCalendar": "Crear calendario",
-            "help": "Atajos de teclado",
-            "close": "Cerrar",
-            "grid": {
-                "menu": "Abrir el menú",
-                "moveFocus": "Moverse entre días",
-                "createHere": "Nuevo evento en el día activo"
-            },
-            "editor": {
-                "save": "Guardar, en el editor",
-                "delete": "Borrar, en el editor",
-                "duplicate": "Duplicar, en el editor"
-            },
-            "stopwatch": {
-                "startStop": "Iniciar o parar",
-                "lap": "Vuelta",
-                "reset": "A cero"
-            }
-        },
         "drive": {
             "newFolder": "Carpeta nueva",
             "newFile": "Crear archivo",
@@ -165,14 +124,6 @@
             "dictate": "Dictar en el mensaje",
             "toggleMic": "Callar o hablar",
             "toggleDeafen": "Ensordecer o no"
-        },
-        "places": {
-            "clips": {
-                "selectAll": "Elegir todos",
-                "delete": "Borrar los elegidos",
-                "open": "Ver el clip",
-                "clearSelection": "Quitar la selección"
-            }
         },
         "databases": {
             "run": "Ejecutar consulta"
@@ -245,13 +196,6 @@
         "tasksList": "Listas",
         "tasksRows": "Filas",
         "tasksCalendar": "Calendario",
-        "calendarMove": "Moverse",
-        "calendarViews": "Vistas",
-        "calendarEvents": "Eventos",
-        "calendarApp": "La app",
-        "calendarGrid": "Cuadrícula",
-        "calendarEditor": "El editor",
-        "calendarClock": "Cronómetro",
         "driveCreate": "Añadir",
         "driveFiles": "Archivos",
         "viewerRead": "Leer",
@@ -260,7 +204,6 @@
         "chatMessages": "Mensajes",
         "chatComposer": "Escribir",
         "chatCalls": "Llamadas",
-        "placesClips": "Clips",
         "databasesQuery": "Consultas",
         "vaultItems": "Entradas",
         "officeSlides": "Presentaciones",
@@ -273,11 +216,9 @@
         "general": "En todas",
         "mail": "Correo",
         "tasks": "Tareas",
-        "calendar": "Calendario",
         "drive": "Drive",
         "viewer": "Visores",
         "chat": "Chat",
-        "places": "Lugares",
         "databases": "Bases",
         "vault": "Vault",
         "office": "Office",

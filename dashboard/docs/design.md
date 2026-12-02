@@ -116,6 +116,19 @@ a class because the tables that most needed it were the ones whose `<thead>`
 carried no class to add to, and its specificity is low enough that any utility
 on the cell still wins - a right-aligned heading keeps its alignment.
 
+A list table has one column that gives - the name, carrying `w-full max-w-0` -
+and from `lg` up that column has a 12rem floor, set once in `tokens.css` for
+every heading with those two classes. Without it the other columns took their
+full width first and the name column was left a few pixels wide, its badges cut
+to "Tem..." and stacked one per line. With it a table that genuinely does not
+fit scrolls, which is the rule for wide tables anyway. Columns arrive at the
+widths where they fit beside that floor (`lg`, `xl`, `2xl`), and what is not
+drawn yet is folded under the name. A row that spans columns (a group heading)
+never uses a `colSpan` counted for the widest layout: below it, the extra span
+adds an empty column of its own that the table hands width to. Give it one cell
+per column instead, hidden at the same widths. A status cell is two lines at
+most, neither of which wraps: the badge and why, then when.
+
 ## Controls
 
 Heights come from one scale: 24px (`xs`), 28px (`sm`), 32px (`md`, the default),

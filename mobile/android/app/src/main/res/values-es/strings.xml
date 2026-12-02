@@ -42,6 +42,9 @@
     <string name="notices_channel_connection_about">Mantiene la llegada de mensajes y llamadas con Polaris cerrado. Desactívalo para ocultar el aviso: los mensajes y las llamadas siguen llegando.</string>
     <string name="notices_channel_messages">Mensajes</string>
     <string name="notices_channel_calls">Llamadas</string>
+    <string name="lock_calls_title">Mostrar llamadas en la pantalla de bloqueo</string>
+    <string name="lock_calls_body">Con el móvil bloqueado, una llamada solo suena. Permite las notificaciones a pantalla completa para que abra la pantalla de respuesta, como una llamada normal.</string>
+    <string name="lock_calls_allow">Permitir</string>
     <string name="call_incoming">Llamada de Polaris</string>
     <string name="call_answer">Contestar</string>
     <string name="call_decline">Rechazar</string>

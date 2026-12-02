@@ -20,6 +20,7 @@ import { EngineItems, engineName } from "@/components/polar/session-engine";
 import {
     CodePlaceItems,
     PermissionModeItems,
+    permissionModeWords,
     SessionSurfaceItems
 } from "@/components/polar/polar-code-context";
 import {
@@ -60,14 +61,14 @@ export function CodeStartOptions({ mode, surface, engine, place, disabled }: Cod
         ? (place.computers?.find((computer) => computer.id === place.value)?.name ?? null)
         : null;
     const chosen = [
-        mode ? `${t("code.mode.label")}: ${t(`code.mode.${mode.value}.name`)}` : null,
+        mode ? `${t("code.mode.label")}: ${permissionModeWords(t, mode.value).name}` : null,
         surface ? `${t("code.surface.label")}: ${t(`code.surface.${surface.value}.name`)}` : null,
         engine
             ? `${t("settings.engine.label")}: ${engine.value ? engineName(engine.value, t) : t("settings.engine.yourSetting")}`
             : null,
         place ? `${t("code.place.label")}: ${machine ?? t("code.place.polaris")}` : null
     ].filter((line): line is string => line !== null);
-    const label = mode ? t(`code.mode.${mode.value}.name`) : t("code.options.label");
+    const label = mode ? permissionModeWords(t, mode.value).name : t("code.options.label");
     const Icon = mode ? ShieldCheck : SlidersHorizontal;
     const sections = [
         mode ? (
@@ -85,7 +86,21 @@ export function CodeStartOptions({ mode, surface, engine, place, disabled }: Cod
         engine ? (
             <div key="engine" role="group" aria-label={t("settings.engine.label")}>
                 <SheetMenuLabel>{t("settings.engine.label")}</SheetMenuLabel>
-                <EngineItems source={engine.source} value={engine.value} onChange={engine.onChange} />
+                <EngineItems
+                    source={engine.source}
+                    value={engine.value}
+                    onChange={engine.onChange}
+                    place={
+                        place?.value
+                            ? (place.computers?.find((computer) => computer.id === place.value)?.kind ?? "computer") === "server"
+                                ? "host"
+                                : "computer"
+                            : null
+                    }
+                    computerNative={
+                        place?.value ? (place.computers?.find((computer) => computer.id === place.value)?.native ?? false) : false
+                    }
+                />
             </div>
         ) : null,
         place ? (

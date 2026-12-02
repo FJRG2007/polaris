@@ -24,6 +24,8 @@ import { getServerMetrics } from "./server-metrics-service";
 import { advanceTraffic, machineTraffic } from "./metrics-traffic";
 import { summarizeGpus, type GpuReport } from "./gpu/nvidia";
 import { machineGpus, readLocalGpus, recordMachineGpus } from "./gpu/gpu-live";
+import { readLocalDrmCached, recordMachineDrm } from "./gpu/drm-live";
+import type { DrmReport } from "./gpu/drm";
 import { recordHostDockerId, recordLocalDockerId } from "./local-machine";
 import { getDriverForConnection, getUnasMetrics } from "./storage-service";
 import { currentReleaseRef, servingContainerNames } from "./deploy/releases";
@@ -182,6 +184,8 @@ async function localDisk(): Promise<{ used: number; total: number } | null> {
 interface MachineReading {
     /** The machine's NVIDIA cards, where it was asked about them. */
     gpu?: GpuReport | null;
+    /** Its AMD and Intel cards, where it was asked about them. */
+    drm?: DrmReport | null;
     cpuPercent: number | null;
     memUsedBytes: number | null;
     memTotalBytes: number | null;
@@ -282,6 +286,7 @@ async function probedMachine(hostId: string, ownerId: string): Promise<MachineRe
                     : null,
             cores: metrics.cpuCount,
             gpu: metrics.gpu ?? null,
+            drm: metrics.drm ?? null,
             net: machineTraffic(metrics)
         };
     } catch {
@@ -438,14 +443,18 @@ async function sampleHost(
     ownerId: string | null,
     ts: Date
 ): Promise<{ row: SampleRow; containers: SampleRow[]; dockerId: string | null } | null> {
-    const [machine, containers, localGpu] = await Promise.all([
+    const [machine, containers, localGpu, localDrm] = await Promise.all([
         ownerId === null ? localMachine() : probedMachine(subjectId, ownerId),
         containersOn(subjectId, ownerId),
         // The box Polaris runs on is asked through its daemon, which remembers a
         // machine without a card and never starts anything for it again.
-        ownerId === null ? readLocalGpus() : Promise.resolve(null)
+        ownerId === null ? readLocalGpus() : Promise.resolve(null),
+        // Its AMD and Intel cards from `/sys`, which is the host's: read once an hour.
+        ownerId === null ? readLocalDrmCached() : Promise.resolve(null)
     ]);
     if (!machine && !containers) return null;
+    // What llama.cpp's Vulkan and ROCm builds can be handed (`lib/gpu/drm.ts`).
+    recordMachineDrm(subjectId, ownerId === null ? localDrm : (machine?.drm ?? null));
 
     // Kept for the panel that shows the cards one by one, with which container
     // is on which; the row below carries them as one machine.

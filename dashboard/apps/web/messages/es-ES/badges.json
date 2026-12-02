@@ -23,8 +23,6 @@
         "messages": { "name": "Voz", "description": "Mensajes escritos en el chat." },
         "calls": { "name": "En antena", "description": "Horas en llamadas y reuniones." },
         "tasks": { "name": "Remate", "description": "Tareas completadas como asignado." },
-        "arcade": { "name": "Jugador", "description": "Partidas jugadas en el arcade." },
-        "servers": { "name": "Explorador", "description": "Horas en servidores de juego tuyos." },
         "gameTime": { "name": "Jugón", "description": "Horas jugando en tu ordenador." },
         "gameVariety": {
             "name": "Variedad",

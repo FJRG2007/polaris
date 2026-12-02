@@ -142,7 +142,20 @@ describe("a login submitted with the vault locked", () => {
         await ask(SUBMITTED);
         await unlock();
         const offer = offerOf(await ask({ kind: "pendingCapture" }));
-        expect(offer).toEqual({ kind: "update", name: "Shop", username: "ada" });
+        expect(offer).toEqual({
+            kind: "update",
+            name: "Shop",
+            username: "ada",
+            passwordLength: 14
+        });
+    });
+
+    it("offers nothing once the vault opens, when that exact login is already saved", async () => {
+        const key = await connected();
+        ciphers = [await loginCipher(key, "Ada ", "new password 2")];
+        await ask(SUBMITTED);
+        await unlock();
+        expect(offerOf(await ask({ kind: "pendingCapture" }))?.kind).toBe("none");
     });
 
     it("is offered as a save once the vault opens, when nothing is saved for the site", async () => {

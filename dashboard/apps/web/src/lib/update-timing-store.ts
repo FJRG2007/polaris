@@ -9,6 +9,7 @@ import {
     estimateUpdateMs,
     parseUpdateTiming,
     settleUpdateTiming,
+    updateUnderway,
     type RunOutcome,
     type UpdateRunTiming,
     type UpdateTiming
@@ -50,4 +51,34 @@ export async function currentUpdateRun(outcome: RunOutcome | null): Promise<Upda
     const timing = await change((stored) => settleUpdateTiming(stored, runningBuild(), outcome, now));
     if (!timing.run) return null;
     return { startedAt: timing.run.startedAt, estimateMs: estimateUpdateMs(timing.history) };
+}
+
+/** Asked on every `/api/version`, so read at most this often per container. */
+const UNDERWAY_MEMO_MS = 5_000;
+/** The probe that reads it must answer even with the database gone: past this, "no". */
+const UNDERWAY_WAIT_MS = 400;
+let underway: { readonly at: number; readonly value: boolean } | null = null;
+
+/**
+ * Whether an update is under way, for the tabs (`/api/version`). Never throws and
+ * never waits on a database that does not answer - the same route tells a tab
+ * whether Polaris answers at all.
+ */
+export async function updateUnderwayNow(now = Date.now()): Promise<boolean> {
+    if (underway && now - underway.at < UNDERWAY_MEMO_MS) return underway.value;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), UNDERWAY_WAIT_MS);
+    });
+    const read = getSetting(TIMING_KEY)
+        .then((raw) => updateUnderway(parseUpdateTiming(raw), runningBuild(), now))
+        .catch(() => false);
+    const value = await Promise.race([read, late]).finally(() => clearTimeout(timer));
+    underway = { at: now, value };
+    return value;
+}
+
+/** Forget the memo, for tests. */
+export function resetUpdateUnderway(): void {
+    underway = null;
 }

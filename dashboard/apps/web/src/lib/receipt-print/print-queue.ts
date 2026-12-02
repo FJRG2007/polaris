@@ -77,7 +77,8 @@ export function drain(printerId: string): Promise<void> {
 
 async function drainOnce(printerId: string): Promise<void> {
     for (;;) {
-        const printer = await prisma.receiptPrinter.findUnique({ where: { id: printerId }, select: { address: true, port: true, transport: true } });
+        const printer = await prisma.receiptPrinter.findUnique({ where: { id: printerId }, select: { address: true, port: true, transport: true, commandSet: true } });
+        // Any other transport is sent by the device it is plugged into (device-jobs.ts).
         if (!printer || printer.transport !== "lan") return;
         const job = await prisma.receiptPrintJob.findFirst({
             where: { printerId, state: "queued", nextAt: { lte: new Date() } },
@@ -90,7 +91,7 @@ async function drainOnce(printerId: string): Promise<void> {
             data: { state: "sending", attempts: { increment: 1 }, nextAt: new Date() }
         });
         if (claimed.count !== 1) continue;
-        const outcome = await socket.sendJob(printer.address, printer.port, new Uint8Array(job.payload));
+        const outcome = await socket.sendJob(printer.address, printer.port, new Uint8Array(job.payload), printer.commandSet !== "star");
         const now = new Date();
         if (outcome.kind === "printed") {
             await prisma.receiptPrintJob.update({ where: { id: job.id }, data: { state: "printed", printedAt: now, problem: null } });
@@ -137,7 +138,7 @@ export function startQueue(): void {
 async function tick(): Promise<void> {
     await settleAbandoned();
     const due = await prisma.receiptPrintJob.findMany({
-        where: { state: "queued", nextAt: { lte: new Date() } },
+        where: { state: "queued", nextAt: { lte: new Date() }, printer: { transport: "lan" } },
         distinct: ["printerId"],
         select: { printerId: true },
         take: 100

@@ -64,7 +64,9 @@ describe("the / list in Code", () => {
         expect(screen.queryByRole("listbox")).toBeNull();
         type("/");
         const list = screen.getByRole("listbox", { name: "Commands" });
-        expect(options()).toHaveLength(22);
+        expect(options()).toHaveLength(26);
+        // The commands Claude Code runs from words alone, worded under nativeParity.
+        expect(options()).toContain("/effortSet how hard the agent thinks");
         expect(options()[0]).toMatch(/^\/help/);
         expect(options().some((option) => option?.startsWith("/btw"))).toBe(true);
         expect(screen.getByText("Summarize the agent's conversation to free room")).toBeTruthy();

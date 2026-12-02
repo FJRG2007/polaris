@@ -18,17 +18,40 @@ import { z } from "zod";
 import type { CodeSource } from "@/lib/polar/agents/code-sources";
 
 /**
- * The rollout switch. Off: Automatic resolves exactly as before. Turn it on
- * only once the parity tests in docs/polar-native-sessions.md pass.
+ * The rollout switch. Every "to build" row of the parity inventory in
+ * docs/polar-native-sessions.md is built and tested, the runner on a person's
+ * computer last, and "Polaris native" can be picked everywhere it runs. It
+ * stays off until the last row of that page's checklist - side-by-side runs
+ * against OpenCode and one real session per placement - is done: until then a
+ * deployment keeps the engine its sessions ran on, and nobody is moved to one
+ * that has not yet run a real session. On, Automatic sends API keys and
+ * Polar's own providers to the native engine wherever it runs (`nativeRunsOn`)
+ * and keeps subscriptions and machine sign-ins on their vendor's CLI; off, it
+ * resolves exactly as `resolveCodeEngine()` does.
  */
 export const NATIVE_SESSIONS_ENABLED = false;
 
 /**
- * Whether the native engine can be started on a placement yet: its bundle,
- * catalog row and launch are wired. While false, "Polaris native" is listed
- * but disabled with that reason.
+ * Whether the native engine can be started yet: its bundle, catalog row and
+ * launch are wired (`lib/agents/native-launch.ts`, the boot's
+ * `INSTALL_NATIVE`). While false, "Polaris native" is listed but disabled
+ * with that reason.
  */
-export const NATIVE_RUNTIME_READY = false;
+export const NATIVE_RUNTIME_READY = true;
+
+/** Where a session runs, as the start names it. */
+export type EnginePlace = "local" | "host" | "computer";
+
+/**
+ * Whether the native engine starts on this placement. Containers and enrolled
+ * servers boot it themselves; a person's computer only when its desktop app
+ * announces the runner feature `native-agent` (`computerNative`), since it is
+ * the desktop app that fetches the bundle, checks its digest and starts it.
+ * An older app keeps the engine disabled there, with the update as the reason.
+ */
+export function nativeRunsOn(place: EnginePlace | null | undefined, computerNative: boolean = false): boolean {
+    return place !== "computer" || computerNative;
+}
 
 /** The native engine's id, beside the catalog's CLI ids. */
 export const NATIVE_ENGINE = "polaris-native";
@@ -43,7 +66,7 @@ export const sessionEngineSchema = z
     .max(40)
     .regex(/^[a-z0-9][a-z0-9-]*$/);
 
-export type EngineDisabledReason = "notReady" | "cannotServe" | "notInstalled";
+export type EngineDisabledReason = "notReady" | "cannotServe" | "notInstalled" | "notOnComputer";
 
 export interface EngineOption {
     readonly id: string;
@@ -76,14 +99,24 @@ export function engineOptions(
     source: SourceFacts,
     known: readonly string[],
     installed: ReadonlySet<string> | null,
-    nativeReady: boolean = NATIVE_RUNTIME_READY
+    nativeReady: boolean = NATIVE_RUNTIME_READY,
+    /** Where the session would run; null when not chosen yet. */
+    place: EnginePlace | null = null,
+    /** On a computer: whether its desktop app starts the native agent. */
+    computerNative: boolean = false
 ): EngineOption[] {
     const serving = new Set(cliEngines(source));
     const native: EngineOption = {
         id: NATIVE_ENGINE,
-        disabled: !nativeCanServe(source) ? "cannotServe" : !nativeReady ? "notReady" : null
+        disabled: !nativeCanServe(source)
+            ? "cannotServe"
+            : !nativeReady
+              ? "notReady"
+              : !nativeRunsOn(place, computerNative)
+                ? "notOnComputer"
+                : null
     };
-    const clis = [...new Set([...cliEngines(source), ...known])].map(
+    const clis = [...new Set([...cliEngines(source), ...known])].filter((id) => id !== NATIVE_ENGINE).map(
         (id): EngineOption => ({
             id,
             disabled: !serving.has(id) ? "cannotServe" : installed && !installed.has(id) ? "notInstalled" : null
@@ -100,9 +133,11 @@ export function automaticEngine(
     source: SourceFacts,
     fallback: string,
     enabled: boolean = NATIVE_SESSIONS_ENABLED,
-    nativeReady: boolean = NATIVE_RUNTIME_READY
+    nativeReady: boolean = NATIVE_RUNTIME_READY,
+    place: EnginePlace | null = null,
+    computerNative: boolean = false
 ): string {
-    return enabled && nativeReady && nativeCanServe(source) ? NATIVE_ENGINE : fallback;
+    return enabled && nativeReady && nativeRunsOn(place, computerNative) && nativeCanServe(source) ? NATIVE_ENGINE : fallback;
 }
 
 /**
@@ -119,14 +154,20 @@ export function engineFor(input: {
     readonly installed: ReadonlySet<string> | null;
     readonly enabled?: boolean;
     readonly nativeReady?: boolean;
+    /** Where the session runs; null when the start names none. */
+    readonly place?: EnginePlace | null;
+    /** On a computer: whether its desktop app starts the native agent. */
+    readonly computerNative?: boolean;
 }): string {
     const nativeReady = input.nativeReady ?? NATIVE_RUNTIME_READY;
-    const options = engineOptions(input.source, input.known, input.installed, nativeReady);
+    const place = input.place ?? null;
+    const computerNative = input.computerNative ?? false;
+    const options = engineOptions(input.source, input.known, input.installed, nativeReady, place, computerNative);
     const usable = (id: string | null) =>
         id && id !== AUTO_ENGINE && options.some((option) => option.id === id && option.disabled === null) ? id : null;
     return (
         usable(input.override) ??
         usable(input.setting) ??
-        automaticEngine(input.source, input.fallback, input.enabled ?? NATIVE_SESSIONS_ENABLED, nativeReady)
+        automaticEngine(input.source, input.fallback, input.enabled ?? NATIVE_SESSIONS_ENABLED, nativeReady, place, computerNative)
     );
 }

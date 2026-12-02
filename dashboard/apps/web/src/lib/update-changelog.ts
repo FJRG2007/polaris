@@ -22,6 +22,7 @@ import { loadEnv } from "@polaris/config";
 import { github } from "@/lib/update-service";
 import { publishedPluginCatalog } from "@/lib/device-plugins-catalog";
 import { getSetting, setSetting } from "@/lib/setting-store";
+import { appActivitySamples } from "@/lib/app-extensions/registry";
 
 /** 100 commits a page; five is a fortnight of a busy main. */
 const PER_PAGE = 100;
@@ -277,8 +278,9 @@ export const DEFAULT_QUIET_HOUR = 4;
 /**
  * The hour of the day (0-23, server time) this deployment is least used, from
  * its own record over the last two weeks: what people did (the audit log), when
- * they signed in, when a venue took an order line or a payment, and when
- * somebody joined a call. A restaurant's handhelds stay signed in all day, so
+ * they signed in, when people worked in an installed app (a venue's order
+ * lines and payments, through its `activitySamples`), and when somebody joined
+ * a call. A restaurant's handhelds stay signed in all day, so
  * sign-ins alone would call its busiest hour quiet. Worked out once a day and
  * kept; a deployment with too little history answers `DEFAULT_QUIET_HOUR`.
  */
@@ -301,7 +303,7 @@ export async function quietHour(now = new Date()): Promise<number> {
     const since = new Date(now.getTime() - QUIET_WINDOW_MS);
     // Each read is bounded and picks only its timestamp, through an index on it.
     // A table this deployment never wrote to (no venue, no calls) reads empty.
-    const [audit, sessions, lines, payments, seats] = await Promise.all([
+    const [audit, sessions, apps, seats] = await Promise.all([
         prisma.auditLog.findMany({
             where: { at: { gte: since } },
             select: { at: true },
@@ -314,18 +316,7 @@ export async function quietHour(now = new Date()): Promise<number> {
             orderBy: { createdAt: "desc" },
             take: QUIET_SAMPLE
         }),
-        prisma.hospitalityOrderLine.findMany({
-            where: { createdAt: { gte: since } },
-            select: { createdAt: true },
-            orderBy: { createdAt: "desc" },
-            take: QUIET_SAMPLE
-        }),
-        prisma.hospitalityPayment.findMany({
-            where: { createdAt: { gte: since } },
-            select: { createdAt: true },
-            orderBy: { createdAt: "desc" },
-            take: QUIET_SAMPLE
-        }),
+        appActivitySamples(since, QUIET_SAMPLE),
         prisma.meetingParticipant.findMany({
             where: { joinedAt: { gte: since } },
             select: { joinedAt: true },
@@ -336,8 +327,7 @@ export async function quietHour(now = new Date()): Promise<number> {
     const hour = quietestHour([
         ...audit.map((row) => row.at),
         ...sessions.map((row) => row.createdAt),
-        ...lines.map((row) => row.createdAt),
-        ...payments.map((row) => row.createdAt),
+        ...apps,
         ...seats.map((row) => row.joinedAt)
     ]);
     await setSetting(QUIET_KEY, JSON.stringify({ hour, at: now.getTime() })).catch(() => undefined);

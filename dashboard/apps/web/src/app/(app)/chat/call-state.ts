@@ -7,6 +7,7 @@
  * thing that carries a call here.
  */
 
+import type { MuteReason } from "./mute-cause";
 import type { CallLock } from "./call-e2ee-session";
 import type { MeetingView } from "@/lib/chat/meetings";
 import type { CallAudioReport } from "./call-diagnosis";
@@ -41,6 +42,9 @@ export interface PeerState {
     /** Kept as the plain question the tiles ask. True only when it is actually
      *  known to be off. */
     readonly muted: boolean;
+    /** What turned it off, and when, as their browser said - see `mute-cause`.
+     *  Null while it is on, or when an older browser says nothing. */
+    readonly muteReason?: MuteReason | null;
     readonly deafened: boolean;
     /** Whether they are writing this call to a file. */
     readonly recording: boolean;
@@ -58,6 +62,9 @@ export interface PeerState {
     readonly activity?: string;
     /** Who they let draw on the screen they are sharing. */
     readonly annotators?: readonly string[];
+    /** Whether the window they are sharing is minimized or hidden, as their
+     *  browser says - see `call-share-pause`. */
+    readonly sharePaused?: boolean;
 }
 
 /** One microphone or camera, as the picker lists it. */
@@ -104,6 +111,10 @@ export interface CallState {
      *  enforces it; the buttons read it so they do not offer to undo it. */
     readonly moderation: SeatRestriction;
     readonly ended: boolean;
+    /** Whether it ended here because another device of the same account took
+     *  the seat - the reader is still in the room, on that device. Optional so
+     *  a hand-made state need not say. */
+    readonly displaced?: boolean;
     /** When the room's own chat last changed, as a moment in time. What was said
      *  is read from the server by whatever draws it; this is the nudge that
      *  there is something new to read, so nothing has to poll. */

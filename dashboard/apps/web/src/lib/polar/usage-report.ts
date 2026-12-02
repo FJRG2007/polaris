@@ -21,8 +21,14 @@ import type {
 
 export * from "@/lib/polar/usage-report-shape";
 
-const RANGE_DAYS: Record<PolarUsageRange, number> = { "7d": 7, "30d": 30, "90d": 90 };
+const RANGE_DAYS: Record<PolarUsageRange, number> = { "24h": 1, "7d": 7, "30d": 30, "90d": 90 };
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+
+/** The width of one bar of a range's chart: hours for the day, days otherwise. Pure. */
+export function bucketMs(range: PolarUsageRange): number {
+    return range === "24h" ? HOUR_MS : DAY_MS;
+}
 /** How many chats the report names; the rest are only in the totals. */
 export const REPORT_CHATS = 20;
 
@@ -49,19 +55,25 @@ interface DayRow {
     cost: number | null;
 }
 
-/** The window's days, oldest first, the last one today (UTC). Pure. */
+/** The window's buckets, oldest first, the last one the current one (UTC):
+ *  whole days, or for "24h" the last twenty-four whole hours. Pure. */
 export function windowDays(range: PolarUsageRange, now: Date): { from: number; to: number } {
+    if (range === "24h") {
+        const to = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
+        return { from: to - 23 * HOUR_MS, to };
+    }
     const to = Math.floor(now.getTime() / DAY_MS) * DAY_MS;
     return { from: to - (RANGE_DAYS[range] - 1) * DAY_MS, to };
 }
 
-/** Per-day sums folded into every day of the window, a quiet day a zero. Pure. */
-export function foldDays(rows: readonly DayRow[], from: number, to: number): PolarUsageDay[] {
+/** Per-bucket sums folded into every bucket of the window, a quiet one a
+ *  zero. `step` is the bucket's width, a day unless said. Pure. */
+export function foldDays(rows: readonly DayRow[], from: number, to: number, step = DAY_MS): PolarUsageDay[] {
     const days: PolarUsageDay[] = [];
-    for (let t = from; t <= to; t += DAY_MS)
+    for (let t = from; t <= to; t += step)
         days.push({ t, answers: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 });
     for (const row of rows) {
-        const day = days[Math.floor((row.day.getTime() - from) / DAY_MS)];
+        const day = days[Math.floor((row.day.getTime() - from) / step)];
         if (!day) continue;
         day.answers += Number(row.answers);
         day.inputTokens += Number(row.input ?? 0);
@@ -82,7 +94,20 @@ export async function polarUsageReport(
     const { from, to } = windowDays(range, now);
     const where = { userId, createdAt: { gte: new Date(from) } };
     const [dayRows, models, unpriced, chats, latencyRows] = await Promise.all([
-        prisma.$queryRaw<DayRow[]>(Prisma.sql`
+        // Two texts rather than one with the unit spliced in: the unit is a
+        // literal of the query, never a value from the request.
+        range === "24h"
+            ? prisma.$queryRaw<DayRow[]>(Prisma.sql`
+            SELECT date_trunc('hour', u."createdAt") AS day,
+                   count(*) AS answers,
+                   sum(u."inputTokens") AS input,
+                   sum(u."outputTokens") AS output,
+                   sum(u."costUsd") AS cost
+            FROM "PolarUsage" u
+            WHERE u."userId" = ${userId}::uuid AND u."createdAt" >= ${new Date(from)}
+            GROUP BY 1
+        `)
+            : prisma.$queryRaw<DayRow[]>(Prisma.sql`
             SELECT date_trunc('day', u."createdAt") AS day,
                    count(*) AS answers,
                    sum(u."inputTokens") AS input,
@@ -179,7 +204,8 @@ export async function polarUsageReport(
         from,
         to,
         totals,
-        days: foldDays(dayRows, from, to),
+        days: foldDays(dayRows, from, to, bucketMs(range)),
+        bucket: range === "24h" ? "hour" : "day",
         models: modelRows,
         latency: latencyRows.map((row) => ({
             provider: row.provider,

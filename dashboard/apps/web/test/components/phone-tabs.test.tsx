@@ -51,11 +51,10 @@ function SheetOpen() {
 }
 
 describe("phoneTabApps", () => {
-    it("takes the menu's first few, favorites first, and leaves out the ones with a tab", () => {
+    it("takes the favorites when nothing is used yet, and leaves out the ones with a tab", () => {
         const ids = phoneTabApps({
             appIds: ["overview", "account", "drive", "tasks", "chat", "mail"],
             favorites: ["mail", "chat"],
-            arranged: [],
             usage: {},
             now: 0
         });
@@ -64,7 +63,7 @@ describe("phoneTabApps", () => {
     });
 
     it("offers nothing this account cannot reach", () => {
-        const ids = phoneTabApps({ appIds: ["overview", "tasks"], favorites: ["mail"], arranged: [], usage: {}, now: 0 });
+        const ids = phoneTabApps({ appIds: ["overview", "tasks"], favorites: ["mail"], usage: {}, now: 0 });
         expect(ids).toEqual(["tasks"]);
     });
 });

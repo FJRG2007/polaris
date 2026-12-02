@@ -304,6 +304,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                             initial={launcherPrefs.favorites}
                                                             initialOrder={launcherPrefs.order}
                                                             initialHome={launcherPrefs.home}
+                                                            initialPhoneTabs={launcherPrefs.phoneTabs}
                                                         >
                                                             <AppLocksProvider initial={appLocks.locked} hasPin={appLocks.hasPin}>
 <AppMutesProvider initial={appMutes}>

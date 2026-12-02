@@ -7,6 +7,7 @@
  */
 
 import type { AppHostTypes } from "@polaris/app-host";
+import { own } from "./own-permission";
 
 type AppExtension = AppHostTypes["AppExtension"];
 
@@ -24,12 +25,16 @@ export const hospitalityExtension: AppExtension = {
     mcpResourceHandlers: async () => (await import("./mcp-resources")).hospitalityMcpResources,
     // The Chat commands its manifest declares, answered once Chat has checked them.
     chatCommandHandlers: async () => (await import("./chat-commands")).hospitalityChatCommands,
+    // A venue in service holds a scheduled update back, and its hours count
+    // towards the quietest one an update waits for.
+    busyNow: async (now) => (await import("./update-activity")).busyNow(now),
+    activitySamples: async (since, limit) => (await import("./update-activity")).activitySamples(since, limit),
     // Its Overview card, read only once somebody has it on screen.
     overviewWidgets: () => [
         {
             kind: "service",
             defaultSize: "md",
-            permission: "hospitality.use",
+            permission: own("hospitality.use"),
             describe: async () => (await cards()).describe(),
             targets: async () => (await cards()).targets(),
             read: async (targets) => (await cards()).read(targets)

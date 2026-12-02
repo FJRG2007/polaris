@@ -36,6 +36,10 @@ const MODEL_MARKS: Record<string, ComponentType<{ className?: string }>> = {
     mistral: models.MistralMark,
     cohere: models.CohereMark,
     zai: models.ZaiMark,
+    // Zhipu's mainland platform is the same company as Z.AI, and Workers AI is
+    // Cloudflare's: each draws its owner's mark.
+    zhipu: models.ZaiMark,
+    "cloudflare-workers-ai": brand.CloudflareMark,
     minimax: models.MiniMaxMark,
     llama: models.MetaMark,
     alibaba: models.AlibabaCloudMark,

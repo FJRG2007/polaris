@@ -2,9 +2,10 @@
 
 /**
  * The "+" at the start of Polar's composer, laid out as Claude's is: add files
- * or photos (Ctrl+U), add a folder, the slash commands, and a submenu for what
- * extends Polar - connectors, skills and tools - that counts the connections
- * waiting on the reader. One menu instead of a row of loose buttons, so Chat
+ * or photos (Ctrl+U), whose picker takes a whole folder too - one entry, as
+ * ChatGPT's "Add photos & files" is - the slash commands, and a submenu for
+ * what extends Polar - connectors, skills and tools - that counts the
+ * connections waiting on the reader. One menu instead of a row of loose buttons, so Chat
  * and Code offer the same things in the same place.
  */
 
@@ -14,8 +15,8 @@ import { POLAR_SETTINGS_PATH } from "@/lib/polar/settings-path";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { needsAttention } from "@/lib/polar/connectors/directory";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { FolderOpen, Paperclip, Plug, Plus, Sparkles, SquareSlash, Wrench } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Paperclip, Plug, Plus, Sparkles, SquareSlash, Wrench } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -120,7 +121,6 @@ export function ComposerPlusMenu({
     const t = useTranslations("polar");
     const [open, setOpen] = useState(false);
     const [choose, chooser] = useChooseFiles();
-    const folder = useRef<HTMLInputElement | null>(null);
     const attention = useAttentionCount(open);
     const takes = "accept" in attach && !attach.disabled;
 
@@ -129,6 +129,7 @@ export function ComposerPlusMenu({
         const files = await choose({
             accept: attach.accept.join(","),
             multiple: true,
+            folders: true,
             title: t("plus.files"),
             onFailed: attach.onFailed
         });
@@ -156,19 +157,6 @@ export function ComposerPlusMenu({
                     onClick={() => void openFiles()}
                 />
             </span>
-            <input
-                ref={folder}
-                type="file"
-                hidden
-                multiple
-                // Not in React's typings; the browsers that matter all read it.
-                {...{ webkitdirectory: "" }}
-                onChange={(event) => {
-                    const picked = Array.from(event.target.files ?? []);
-                    event.target.value = "";
-                    if (picked.length > 0 && "onFiles" in attach) attach.onFiles(picked);
-                }}
-            />
             <DropdownMenu open={open} onOpenChange={setOpen}>
                 <DropdownMenuTrigger asChild disabled={disabled}>
                     <PromptInputButton label={t("plus.open")} className="rounded-full">
@@ -184,14 +172,6 @@ export function ComposerPlusMenu({
                         <Paperclip />
                         <span className="min-w-0 truncate">{t("plus.files")}</span>
                         <Trailing>{refusal ? null : t("plus.filesKey")}</Trailing>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                        disabled={!takes}
-                        onSelect={() => folder.current?.click()}
-                        title={refusal ?? undefined}
-                    >
-                        <FolderOpen />
-                        <span className="min-w-0 truncate">{t("plus.folder")}</span>
                     </DropdownMenuItem>
                     {refusal ? (
                         <p className="px-2 pb-1 text-xs text-muted-foreground">{refusal}</p>

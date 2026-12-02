@@ -39,7 +39,7 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
     return {
         robots: { index: false, follow: false },
-        ...(await linkPreviewMetadata("places", ""))
+        ...(await linkPreviewMetadata("access", ""))
     };
 }
 

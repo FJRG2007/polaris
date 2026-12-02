@@ -25,6 +25,9 @@ import { ConnectionHub, type ConnectionOption } from "./connection-hub";
 import { CloudAccounts, type CloudAccountActions } from "./cloud-accounts";
 import { ensureProviderCatalog } from "@/lib/integrations/provider-catalog";
 import { ProviderLogins, type ProviderLoginActions } from "./provider-logins";
+import { GatewayKeyTools, type GatewayKeyToolActions, type StrategyRow } from "./gateway-key-tools";
+import { keyStrategies } from "@/lib/agents/key-strategy";
+import { DEFAULT_KEY_STRATEGY, type KeyStrategy } from "@/lib/polar/router/distribution";
 import { searchKeyProvidersAction } from "@/app/(app)/model-key-provider-actions";
 import { modelProviderName, providerRowsFor } from "@/lib/agents/model-key-providers";
 import { agentSignins, isSigninRow, signinProviderRows, type AgentSignin } from "@/lib/agents/agent-signins";
@@ -58,7 +61,13 @@ export async function AiProvidersPanel({
     after
 }: {
     owner: ProvidersOwner;
-    actions: { keys: ViewProps["actions"]; logins: ProviderLoginActions; clouds: CloudAccountActions };
+    actions: {
+        keys: ViewProps["actions"];
+        logins: ProviderLoginActions;
+        clouds: CloudAccountActions;
+        /** Import, export and how calls spread over a provider's keys. */
+        tools?: GatewayKeyToolActions;
+    };
     /** The table's words. `emptyShared` is said where an account's runs are
      *  already covered by the deployment's keys. */
     copy: ViewProps["copy"] & { emptyShared?: string };
@@ -77,7 +86,11 @@ export async function AiProvidersPanel({
     if (account) await syncMachineLogins(account.userId);
     const [rows, shared] = await Promise.all([listModelKeys(keyOwner), instanceKeysAreShared(), ensureProviderCatalog()]);
     const keys = rows.filter((row) => !isSigninRow(row.provider));
-    const [spent, fallback] = await Promise.all([keyStatuses(keys), account ? accountFallback(account.userId, shared) : null]);
+    const [spent, fallback, strategies] = await Promise.all([
+        keyStatuses(keys),
+        account ? accountFallback(account.userId, shared) : null,
+        actions.tools ? keyStrategies(keyOwner).catch(() => new Map<string, KeyStrategy>()) : null
+    ]);
     // An agent's account or machine login spends nothing the router counts, but
     // the rotation cools it down on a limit or a refusal: only that is said on
     // its row, never a spend of nothing.
@@ -123,11 +136,29 @@ export async function AiProvidersPanel({
                         }
                         deployment={fallback?.deployment}
                     />
+                    {actions.tools && strategies ? (
+                        <GatewayKeyTools actions={actions.tools} providers={strategyRows(keys, strategies)} />
+                    ) : null}
                     {after}
                 </div>
             </ConnectionHub>
         </Messages>
     );
+}
+
+/** Each provider these keys belong to, with how many and how calls spread
+ *  over them; most keys first. */
+function strategyRows(keys: readonly { provider: string }[], strategies: ReadonlyMap<string, KeyStrategy>): StrategyRow[] {
+    const counts = new Map<string, number>();
+    for (const key of keys) counts.set(key.provider, (counts.get(key.provider) ?? 0) + 1);
+    return [...counts]
+        .map(([slug, count]) => ({
+            slug,
+            name: modelProviderName(slug),
+            keys: count,
+            strategy: strategies.get(slug) ?? DEFAULT_KEY_STRATEGY
+        }))
+        .sort((a, b) => b.keys - a.keys || a.name.localeCompare(b.name));
 }
 
 /** What an account's runs fall back to: the deployment's keys, and which of

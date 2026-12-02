@@ -419,9 +419,7 @@
             "noMatch": "Ningún permiso coincide.",
             "clear": "Borrar",
             "groups": {
-                "storage": "Almacenamiento",
-                "sharing": "Compartir",
-                "snippets": "Fragmentos",
+                "drive": "Drive",
                 "vault": "Vault",
                 "notes": "Notas",
                 "office": "Office",
@@ -492,7 +490,9 @@
                 "format": "text responde en texto plano en lugar de JSON",
                 "id": "El id de un servicio, o proyecto/servicio, o proyecto/entorno/servicio",
                 "x-polaris-commit": "El commit con el que se construyó la imagen",
-                "x-polaris-message": "Mensaje del commit, codificado URI"
+                "x-polaris-message": "Mensaje del commit, codificado URI",
+                "token": "Un token de URL de Polar, creado en Ajustes de Polar > API",
+                "model": "Un id de modelo, con `~` en lugar de `/`; en POST, seguido de :generateContent, :streamGenerateContent o :countTokens"
             },
             "ops": {
                 "getMe": {
@@ -663,6 +663,34 @@
                     "summary": "Iniciar una sesión de agente",
                     "description": "El prompt es su primer turno. Si no hay hueco libre espera en cola y queuedAt es su puesto. Pide agents.manage."
                 },
+                "getEnvironments": {
+                    "summary": "Listar entornos de Code",
+                    "description": "Los del propietario de la clave y los de la organización. Los secretos solo se listan por nombre; sus valores nunca se devuelven. Requiere agents.read."
+                },
+                "postEnvironments": {
+                    "summary": "Crear un entorno de Code",
+                    "description": "networkAccess none, limited o unrestricted; allowedHosts con nombres de host exactos; variables como texto .env; secrets.set por nombre; networkSecrets.set por nombre con host, header, prefix y value, que añade el proxy de la sesión y el agente nunca ve. Uno de la organización requiere agents.environments. Requiere agents.manage."
+                },
+                "getEnvironmentsById": {
+                    "summary": "Leer un entorno de Code",
+                    "params": {
+                        "id": "El id de un entorno"
+                    }
+                },
+                "putEnvironmentsById": {
+                    "summary": "Cambiar un entorno de Code",
+                    "description": "Todos los campos, como al crearlo; los secretos como cambios (secrets.set, secrets.remove). Las sesiones toman el cambio la próxima vez que arrancan.",
+                    "params": {
+                        "id": "El id de un entorno"
+                    }
+                },
+                "deleteEnvironmentsById": {
+                    "summary": "Eliminar un entorno de Code",
+                    "description": "Se rechaza mientras se ejecute en él una sesión que no ha terminado.",
+                    "params": {
+                        "id": "El id de un entorno"
+                    }
+                },
                 "getSessionsById": {
                     "summary": "Leer una sesión de agente",
                     "description": "cursor es dónde va su flujo de eventos: pásalo como after para seguir solo lo que venga.",
@@ -696,6 +724,135 @@
                     "params": {
                         "id": "Id de sesión"
                     }
+                },
+                "postSessionsByIdTags": {
+                    "summary": "Etiquetar una sesión",
+                    "description": "Añade y quita tus propias etiquetas en una sesión que iniciaste; como mucho diez. Necesita agents.manage.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "postSessionsByIdArchive": {
+                    "summary": "Archivar o desarchivar una sesión de agente",
+                    "description": "Solo se puede archivar una sesión terminada. archived: false la recupera. Necesita agents.manage.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "postSessionsByIdMessage": {
+                    "summary": "Enviar un mensaje a una sesión de agente",
+                    "description": "Espera detrás de un turno en curso en vez de escribirse en él, y vuelve a iniciar una sesión terminada. from indica otra de tus sesiones como remitente. Necesita agents.manage.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "postEmbeddings": {
+                    "summary": "Embeddings, de una familia de modelos"
+                },
+                "postImagesGenerations": {
+                    "summary": "Generar imágenes con claves de Polar"
+                },
+                "postAudioSpeech": {
+                    "summary": "Texto a voz con las claves de Polar"
+                },
+                "postAudioTranscriptions": {
+                    "summary": "Transcribir un audio con las claves de Polar"
+                },
+                "postCompletions": {
+                    "summary": "Completions de texto clásicas, respondidas por Polar"
+                },
+                "getUsage": {
+                    "summary": "El uso de la pasarela este mes"
+                },
+                "postTByTokenChatCompletions": {
+                    "summary": "Chat Completions con un token de URL"
+                },
+                "postTByTokenMessages": {
+                    "summary": "Anthropic Messages con un token de URL"
+                },
+                "postTByTokenMessagesCountTokens": {
+                    "summary": "Contar tokens con un token de URL"
+                },
+                "postTByTokenResponses": {
+                    "summary": "Responses API con un token de URL"
+                },
+                "getTByTokenModels": {
+                    "summary": "Los modelos que alcanza un token de URL"
+                },
+                "postTByTokenEmbeddings": {
+                    "summary": "Embeddings con un token de URL"
+                },
+                "postTByTokenImagesGenerations": {
+                    "summary": "Generar imágenes con un token de URL"
+                },
+                "postTByTokenAudioSpeech": {
+                    "summary": "Texto a voz con un token de URL"
+                },
+                "postTByTokenAudioTranscriptions": {
+                    "summary": "Transcribir audio con un token de URL"
+                },
+                "postTByTokenCompletions": {
+                    "summary": "Completions de texto con un token de URL"
+                },
+                "getTByTokenUsage": {
+                    "summary": "El uso de este mes, con un token de URL"
+                },
+                "getOllamaApiTags": {
+                    "summary": "Ollama: los modelos"
+                },
+                "getOllamaTByTokenApiTags": {
+                    "summary": "Ollama: los modelos, con un token de URL"
+                },
+                "postOllamaApiChat": {
+                    "summary": "Ollama: chat"
+                },
+                "postOllamaTByTokenApiChat": {
+                    "summary": "Ollama: chat, con un token de URL"
+                },
+                "postOllamaApiGenerate": {
+                    "summary": "Ollama: generar"
+                },
+                "postOllamaTByTokenApiGenerate": {
+                    "summary": "Ollama: generar, con un token de URL"
+                },
+                "postOllamaApiShow": {
+                    "summary": "Ollama: un modelo"
+                },
+                "postOllamaTByTokenApiShow": {
+                    "summary": "Ollama: un modelo, con un token de URL"
+                },
+                "getOllamaApiVersion": {
+                    "summary": "Ollama: versión"
+                },
+                "getOllamaTByTokenApiVersion": {
+                    "summary": "Ollama: versión, con un token de URL"
+                },
+                "postOllamaApiEmbed": {
+                    "summary": "Ollama: embeddings"
+                },
+                "postOllamaTByTokenApiEmbed": {
+                    "summary": "Ollama: embeddings, con un token de URL"
+                },
+                "postOllamaApiEmbeddings": {
+                    "summary": "Ollama: un embedding (clásico)"
+                },
+                "postOllamaTByTokenApiEmbeddings": {
+                    "summary": "Ollama: un embedding (clásico), con un token de URL"
+                },
+                "getV1betaModels": {
+                    "summary": "API de Gemini: los modelos"
+                },
+                "getV1betaModelsByModel": {
+                    "summary": "API de Gemini: un modelo"
+                },
+                "postV1betaModelsByModel": {
+                    "summary": "API de Gemini: generar o contar tokens"
+                },
+                "getOllama": {
+                    "summary": "Ollama: si está en marcha"
+                },
+                "getOllamaTByToken": {
+                    "summary": "Ollama con un token de URL: si está en marcha"
                 }
             }
         },

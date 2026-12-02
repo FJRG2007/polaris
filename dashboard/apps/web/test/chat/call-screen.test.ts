@@ -70,6 +70,15 @@ describe("asking for a screen", () => {
         expect(asked[0]!.audio).toBeTruthy();
     });
 
+    it("asks for that sound without the call in it, so viewers do not hear themselves (BUG-0174)", async () => {
+        await openScreen({});
+        expect(asked[0]).toMatchObject({
+            audio: { restrictOwnAudio: true, suppressLocalAudioPlayback: false },
+            systemAudio: "include",
+            windowAudio: "window"
+        });
+    });
+
     it("asks again for the picture alone where the sound is refused", async () => {
         answer = pictureOnly;
         await expect(openScreen({})).resolves.toBe(screen);

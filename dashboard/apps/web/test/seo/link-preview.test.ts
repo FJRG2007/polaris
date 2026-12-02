@@ -80,9 +80,18 @@ describe("mayDisclose", () => {
         });
     }
 
-    it("never names an encrypted Send or a Places link, however open", () => {
+    it("never names an encrypted Send or a lent link, however open", () => {
         expect(mayDisclose("send", open, NOW)).toBe(false);
-        expect(mayDisclose("places", open, NOW)).toBe(false);
+        expect(mayDisclose("access", open, NOW)).toBe(false);
+    });
+
+    it("reads a picture address minted under a renamed kind as the kind it is now", async () => {
+        const { previewKindOf } = await import("@/lib/link-preview/policy");
+        expect(previewKindOf("places")).toBe("access");
+        expect(previewKindOf("share")).toBe("share");
+        // An installed app's public pages are no kind of core's (BUG-0230).
+        expect(previewKindOf("calendar")).toBeNull();
+        expect(previewKindOf("status")).toBeNull();
     });
 });
 

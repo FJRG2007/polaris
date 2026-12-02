@@ -138,7 +138,8 @@ describe("turned away recently", () => {
         );
         const [first] = screen.getAllByRole("button", { name: "Clear" });
         await userEvent.click(first!);
-        expect(screen.queryByText("Grumm", { selector: "span" })).toBeNull();
+        // The card's entry, not the player's own row in the table below it.
+        expect(screen.queryByText("Grumm", { selector: "span:not([data-row-name])" })).toBeNull();
         await waitFor(() =>
             expect(actions.dismissRefusalAction).toHaveBeenCalledWith("server-1", [
                 { player: "Grumm", at: REFUSAL.at }

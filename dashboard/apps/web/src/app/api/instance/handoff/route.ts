@@ -20,6 +20,9 @@ const WINDOW_MS = 60 * 60_000;
 export async function POST(request: Request): Promise<Response> {
     const user = await guardedUser();
     if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+    // An administrator viewing as somebody else carries their own session, not
+    // the account on screen: no ticket names the one for the other.
+    if (user.viewingAs) return NextResponse.json({ tickets: {} }, { headers: { "cache-control": "no-store" } });
     const limited = await rateLimit(`handoff-mint:${user.sessionId}`, LIMIT, WINDOW_MS);
     if (!limited.ok) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
     const identity = await ensureInstanceIdentity();

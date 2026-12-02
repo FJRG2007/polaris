@@ -46,14 +46,14 @@ const FALLBACK_ATTEMPTS: u32 = 32;
 
 /// A private network name as the dashboard mints them: the prefix, one letter for
 /// what it scopes (`e` an environment, `s` a service, `n` an environment's
-/// names, `p` a service's names, `x` a link between two projects), and ten hex
-/// characters.
+/// names, `p` a service's names, `x` a link between two projects, `i` a Code
+/// session sealed off the network), and ten hex characters.
 pub fn is_private_network(name: &str) -> bool {
     let Some(rest) = name.strip_prefix(PREFIX) else {
         return false;
     };
     let mut chars = rest.chars();
-    matches!(chars.next(), Some('e' | 's' | 'n' | 'p' | 'x'))
+    matches!(chars.next(), Some('e' | 's' | 'n' | 'p' | 'x' | 'i'))
         && rest.len() == 11
         && chars.all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
 }
@@ -63,6 +63,15 @@ pub fn is_private_network(name: &str) -> bool {
 pub fn is_names_network(name: &str) -> bool {
     is_private_network(name)
         && matches!(name.as_bytes().get(PREFIX.len()), Some(b'n' | b'p' | b'x'))
+}
+
+/// Whether a network is a sealed one: a Code session whose environment limits its
+/// network is on it alone, beside its egress proxy. Always created `--internal`,
+/// so nothing on it has a route off the machine, and only the dashboard is
+/// attached to it (for the session's preview) - never the edge, which would be a
+/// way to every app this machine serves that does not pass the session's proxy.
+pub fn is_sealed_network(name: &str) -> bool {
+    is_private_network(name) && name.as_bytes().get(PREFIX.len()) == Some(&b'i')
 }
 
 /// Whether a network is the one a link between two projects runs over - the only
@@ -154,6 +163,11 @@ pub fn create_args(name: &str, swarm: bool, subnet: Option<&str>, ipv6: bool) ->
         "--label".to_string(),
         LABEL.to_string(),
     ];
+    // Every attempt, fallback ranges included: a sealed network made without it
+    // would be an ordinary one under a name that promises otherwise.
+    if is_sealed_network(name) {
+        args.push("--internal".to_string());
+    }
     if swarm {
         // A stack's services run as swarm tasks, which can only join an overlay;
         // attachable so the dashboard's plain container can join it too.
@@ -186,6 +200,30 @@ fn docker(args: &[String]) -> (bool, String) {
         }
         Err(error) => (false, error.to_string()),
     }
+}
+
+/// Whether an existing network has no route off the machine, as Docker reports it.
+fn is_internal(name: &str) -> bool {
+    let (ok, printed) = docker(&[
+        "network".to_string(),
+        "inspect".to_string(),
+        "--format".to_string(),
+        "{{.Internal}}".to_string(),
+        name.to_string(),
+    ]);
+    ok && printed.trim() == "true"
+}
+
+/// Refuse a sealed network that is not internal - one somebody made by hand under
+/// the name, or left from anything else. Failing here fails the deploy, which is
+/// the safe answer: the session does not start rather than starting with a route.
+pub fn sealed_check(name: &str, internal: bool) -> Result<(), String> {
+    if is_sealed_network(name) && !internal {
+        return Err(format!(
+            "{name} exists without --internal, so a session on it would not be sealed"
+        ));
+    }
+    Ok(())
 }
 
 fn exists(name: &str) -> bool {
@@ -313,6 +351,13 @@ fn stack_container_ids() -> Vec<String> {
     ids
 }
 
+/// The dashboard alone, out of the stack's containers: `stack_container_ids` puts
+/// it first (the container labeled `polaris.role=edge`), before the edge and the
+/// guard. The only one a sealed network is ever joined by.
+fn dashboard_only(stack: &[String]) -> Vec<String> {
+    stack.first().cloned().into_iter().collect()
+}
+
 /// Attach Polaris's own containers to a network. Already attached is fine, and so
 /// is there being none - an install whose dashboard is elsewhere attaches nothing.
 fn attach_stack(name: &str, stack: &[String]) {
@@ -346,7 +391,10 @@ pub fn ensure(networks: &[String], swarm: bool) -> Result<(), String> {
         if !exists(name) {
             create(name, swarm)?;
         }
-        if stack_joins(name) {
+        if is_sealed_network(name) {
+            sealed_check(name, is_internal(name))?;
+            attach_stack(name, &dashboard_only(&stack));
+        } else if stack_joins(name) {
             attach_stack(name, &stack);
         }
     }
@@ -435,7 +483,9 @@ pub fn reconcile(keep: &[String]) -> Reconciled {
                 report.removed += 1;
             }
         } else {
-            if stack_joins(name) {
+            if is_sealed_network(name) {
+                attach_stack(name, &dashboard_only(&stack));
+            } else if stack_joins(name) {
                 attach_stack(name, &stack);
             }
             report.kept += 1;
@@ -504,6 +554,36 @@ mod tests {
         assert!(!pool_exhausted(
             "Error response from daemon: network with name x already exists"
         ));
+    }
+
+    #[test]
+    fn a_sealed_network_is_private_internal_and_never_joined_by_the_edge() {
+        assert!(is_private_network("polaris-net-i0123456789"));
+        assert!(is_sealed_network("polaris-net-iabcdef0123"));
+        assert!(!is_sealed_network("polaris-net-s0123456789"));
+        assert!(!is_sealed_network("polaris-net-i012345678"));
+        assert!(!is_names_network("polaris-net-i0123456789"));
+        for (subnet, ipv6) in [(None, true), (None, false), (Some("10.211.4.0/24"), false)] {
+            let args = create_args("polaris-net-i0123456789", false, subnet, ipv6);
+            assert!(args.contains(&"--internal".to_string()), "{args:?}");
+            assert_eq!(args.last().unwrap(), "polaris-net-i0123456789");
+        }
+        assert!(!create_args("polaris-net-s0123456789", false, None, false)
+            .contains(&"--internal".to_string()));
+        let stack = vec![
+            "dashboard".to_string(),
+            "edge".to_string(),
+            "guard".to_string(),
+        ];
+        assert_eq!(dashboard_only(&stack), vec!["dashboard".to_string()]);
+        assert!(dashboard_only(&[]).is_empty());
+    }
+
+    #[test]
+    fn refuses_a_sealed_name_that_is_not_internal() {
+        assert!(sealed_check("polaris-net-i0123456789", false).is_err());
+        assert!(sealed_check("polaris-net-i0123456789", true).is_ok());
+        assert!(sealed_check("polaris-net-s0123456789", false).is_ok());
     }
 
     #[test]

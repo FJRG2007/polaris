@@ -28,6 +28,42 @@ const { useSessionScope } = hostUi.sessionScope;
 const STREAM_PATH = "/api/apps/games/stream";
 
 /**
+ * How long a hidden tab keeps following before it lets go. Every reading is a
+ * command in each server's container, taken for as long as anybody is connected,
+ * so a dashboard left in a background tab all day kept the servers answering all
+ * day. Long enough that switching tabs for a moment does not reconnect; the
+ * last reading stays on screen meanwhile, and coming back resumes at once.
+ */
+const HIDDEN_GRACE_MS = 30_000;
+
+/** Whether this tab is being looked at, allowing `HIDDEN_GRACE_MS` before no. */
+function useWatching(): boolean {
+    const [watching, setWatching] = useState(true);
+    useEffect(() => {
+        let timer: number | undefined;
+        const update = (): void => {
+            if (document.visibilityState !== "hidden") {
+                window.clearTimeout(timer);
+                timer = undefined;
+                setWatching(true);
+            } else if (timer === undefined) {
+                timer = window.setTimeout(() => {
+                    timer = undefined;
+                    setWatching(false);
+                }, HIDDEN_GRACE_MS);
+            }
+        };
+        update();
+        document.addEventListener("visibilitychange", update);
+        return () => {
+            window.clearTimeout(timer);
+            document.removeEventListener("visibilitychange", update);
+        };
+    }, []);
+    return watching;
+}
+
+/**
  * Frames arrive from our own server, but also over a channel shared with tabs
  * that may still be running a previous build of this app - so they are checked
  * rather than trusted.
@@ -78,6 +114,9 @@ const NOTHING: GamePresence = { servers: new Map(), at: 0 };
 /**
  * Follow who is playing.
  *
+ * Followed only while the tab is on screen (see `HIDDEN_GRACE_MS`); a hidden
+ * one keeps showing the last reading.
+ *
  * Pass the servers this screen is about - one for a server's own page - so the
  * watcher behind it only reads those. Omit it on a screen showing all of them.
  */
@@ -87,8 +126,10 @@ export function useGamePresence(servers?: readonly string[]): GamePresence {
     // render does not reopen the connection each time.
     const only = servers ? [...servers].sort().join(",") : "";
     const [presence, setPresence] = useState<GamePresence>(NOTHING);
+    const watching = useWatching();
 
     useEffect(() => {
+        if (!watching) return;
         const path = only
             ? `${STREAM_PATH}?${new URLSearchParams({ server: only }).toString()}`
             : STREAM_PATH;
@@ -106,7 +147,7 @@ export function useGamePresence(servers?: readonly string[]): GamePresence {
                 servers: new Map(reading.data.servers.map((server) => [server.id, server]))
             });
         });
-    }, [only, scope]);
+    }, [only, scope, watching]);
 
     return presence;
 }

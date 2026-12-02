@@ -11,6 +11,7 @@
 
 import "@/components/app-host/client";
 import { MessagesWrapper } from "../../setup/i18n";
+import { registerPackageIntegrations } from "../../helpers/app-integrations";
 import { addDays } from "@polaris-app/calendar/src/screens/time";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { CalendarSummary } from "@polaris-app/calendar/src/lib/wire";
@@ -20,6 +21,9 @@ import {
     DEFAULT_PREFERENCES,
     type CalendarPreferences
 } from "@polaris-app/calendar/src/lib/preferences";
+
+// The calendar's keys come from its manifest, as the frame registers them for an installed app.
+registerPackageIntegrations();
 
 const CALENDAR_ID = "11111111-1111-4111-8111-111111111111";
 let preferences: CalendarPreferences = DEFAULT_PREFERENCES;

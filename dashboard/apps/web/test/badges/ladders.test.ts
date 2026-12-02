@@ -44,7 +44,9 @@ describe("badge ladders", () => {
         expect(core.levelName(1)).toBe("spark");
         expect(core.parseBadgeKey("staff")).toEqual({ kind: "staff" });
         expect(core.parseBadgeKey("ladder:messages")).toEqual({ kind: "ladder", id: "messages" });
-        expect(core.parseBadgeKey("ladder:nope")).toBeNull();
+        // A well-formed id may be an installed app's ladder, or one whose app is not here now.
+        expect(core.parseBadgeKey("ladder:nope")).toEqual({ kind: "ladder", id: "nope" });
+        expect(core.parseBadgeKey("ladder:not one")).toBeNull();
         expect(core.parseBadgeKey("ladder:gameTime")).toEqual({ kind: "ladder", id: "gameTime" });
         expect(core.parseBadgeKey("custom:not-a-uuid")).toBeNull();
     });

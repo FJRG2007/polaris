@@ -21,13 +21,17 @@ import type { CallState } from "@/app/(app)/chat/call-state";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let volume = 1;
+/** The call's output volume, from the headphones' menu. */
+let output = 1;
 const built: number[] = [];
 const setTo: number[] = [];
 let stopped = 0;
 let running = true;
 
 vi.mock("@/app/(app)/chat/call-volumes", () => ({
-    useCallVolume: () => [volume, () => undefined]
+    MAX_VOLUME: 2,
+    OUTPUT_VOLUME_KEY: "@output",
+    useCallVolume: (key: string) => [key === "@output" ? output : volume, () => undefined]
 }));
 
 vi.mock("@/app/(app)/chat/call-boost", () => ({
@@ -85,6 +89,7 @@ function played(): HTMLAudioElement {
 
 beforeEach(() => {
     volume = 1;
+    output = 1;
     built.length = 0;
     setTo.length = 0;
     stopped = 0;
@@ -101,6 +106,24 @@ describe("playing somebody in a call", () => {
 
         expect(built).toEqual([]);
         expect(played().volume).toBe(0.5);
+    });
+
+    it("plays everybody at the call's output volume, on top of their own", () => {
+        volume = 0.8;
+        output = 0.5;
+        render(<CallAudio call={callWith(false)} />);
+
+        expect(built).toEqual([]);
+        expect(played().volume).toBeCloseTo(0.4);
+    });
+
+    it("turns somebody up past how they were sent when the output volume does", () => {
+        volume = 1;
+        output = 1.5;
+        render(<CallAudio call={callWith(false)} />);
+
+        expect(built).toEqual([1.5]);
+        expect(played().volume).toBe(0);
     });
 
     it("builds the graph past it, and silences the element so it is not doubled", () => {

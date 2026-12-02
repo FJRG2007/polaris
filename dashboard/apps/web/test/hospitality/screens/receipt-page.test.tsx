@@ -3,7 +3,9 @@
  * token, one plain sentence for a token that opens nothing, and a pause for an
  * address that asks too often - checked before the token is even looked at.
  * A takeaway's receipt leads with its number and whether it is ready, and
- * offers the phone alert only while there is something left to tell.
+ * offers the phone alert only while there is something left to tell. Under
+ * the receipt: the full invoice already issued, or the request form while the
+ * venue still takes requests, and nothing once it does not.
  */
 
 import { renderToStaticMarkup } from "react-dom/server";
@@ -16,12 +18,15 @@ const state = vi.hoisted(() => ({
     rateLimit: vi.fn(),
     readReceiptLayout: vi.fn(),
     pickupStatus: vi.fn(async () => null as null | Record<string, unknown>),
-    vapidPublicKey: vi.fn(async () => "BKey")
+    vapidPublicKey: vi.fn(async () => "BKey"),
+    invoiceOffer: vi.fn(async () => null as null | Record<string, unknown>),
+    receiptLoyalty: vi.fn(async () => null as null | Record<string, unknown>)
 }));
 
 vi.mock("@polaris/app-host", () => ({
     host: {
         requestContext: { clientIp: vi.fn(async () => "203.0.113.7") },
+        i18nRequest: { getLocale: vi.fn(async () => "en-US") },
         rateLimitService: { rateLimit: state.rateLimit },
         get webPush() {
             return state.oldHost ? undefined : { vapidPublicKey: state.vapidPublicKey };
@@ -31,6 +36,8 @@ vi.mock("@polaris/app-host", () => ({
 vi.mock("@polaris-app/hospitality/src/lib/pickup-push", () => ({ pickupStatus: state.pickupStatus }));
 vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string) => key }));
 vi.mock("@polaris-app/hospitality/src/lib/printing", () => ({ readReceiptLayout: state.readReceiptLayout }));
+vi.mock("@polaris-app/hospitality/src/lib/invoices", () => ({ invoiceOffer: state.invoiceOffer }));
+vi.mock("@polaris-app/hospitality/src/lib/loyalty", () => ({ receiptLoyalty: state.receiptLoyalty }));
 
 const { ReceiptPage } = await import("@polaris-app/hospitality/src/screens/receipt-page");
 
@@ -49,6 +56,10 @@ beforeEach(() => {
     state.pickupStatus.mockReset();
     state.pickupStatus.mockResolvedValue(null);
     state.vapidPublicKey.mockClear();
+    state.invoiceOffer.mockReset();
+    state.invoiceOffer.mockResolvedValue(null);
+    state.receiptLoyalty.mockReset();
+    state.receiptLoyalty.mockResolvedValue(null);
 });
 
 describe("public receipt page", () => {
@@ -117,10 +128,50 @@ describe("public receipt page", () => {
         expect(state.readReceiptLayout).not.toHaveBeenCalled();
     });
 
+    it("says the customer's points when the check had one, with a link to their card", async () => {
+        state.readReceiptLayout.mockResolvedValue([{ type: "text", text: "Bar SL" }]);
+        state.receiptLoyalty.mockResolvedValue({ unit: "points", balance: 125, target: 9, cardToken: "c".repeat(32) });
+        const html = await page();
+        expect(html).toContain('data-testid="receipt-loyalty"');
+        expect(html).toContain("loyalty.yourPoints");
+        expect(html).toContain(`/hospitality-link/c/${"c".repeat(32)}`);
+        expect(state.receiptLoyalty).toHaveBeenCalledWith(TOKEN);
+    });
+
+    it("says nothing about a card when the check had no customer", async () => {
+        state.readReceiptLayout.mockResolvedValue([{ type: "text", text: "Bar SL" }]);
+        const html = await page();
+        expect(html).not.toContain("receipt-loyalty");
+    });
+
     it("escapes what the receipt says instead of drawing it as markup", async () => {
         state.readReceiptLayout.mockResolvedValue([{ type: "text", text: "<script>alert(1)</script>" }]);
         const html = await page();
         expect(html).not.toContain("<script>");
         expect(html).toContain("&lt;script&gt;");
+    });
+
+    it("offers the invoice request while the venue takes requests, with its last day", async () => {
+        state.readReceiptLayout.mockResolvedValue([{ type: "text", text: "Bar SL" }]);
+        state.invoiceOffer.mockResolvedValue({ token: null, number: null, open: true, until: "2026-12-31" });
+        const html = await page();
+        expect(html).toContain("invoice.request.title");
+        expect(html).toContain("invoice.request.open");
+        expect(state.invoiceOffer).toHaveBeenCalledWith(TOKEN);
+    });
+
+    it("links to the invoice already issued instead of offering a second", async () => {
+        state.readReceiptLayout.mockResolvedValue([{ type: "text", text: "Bar SL" }]);
+        state.invoiceOffer.mockResolvedValue({ token: "T".repeat(32), number: "F2026-000001", open: false, until: null });
+        const html = await page();
+        expect(html).toContain(`/hospitality-link/f/${"T".repeat(32)}`);
+        expect(html).not.toContain("invoice.request.open");
+    });
+
+    it("offers nothing once the window closed", async () => {
+        state.readReceiptLayout.mockResolvedValue([{ type: "text", text: "Bar SL" }]);
+        state.invoiceOffer.mockResolvedValue({ token: null, number: null, open: false, until: null });
+        const html = await page();
+        expect(html).not.toContain("invoice.request");
     });
 });

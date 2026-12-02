@@ -10,6 +10,7 @@
  * every picture (square, resized, WebP, no EXIF).
  */
 
+import { TOUCH } from "./touch";
 import { useState } from "react";
 import { ImageLibraryDialog } from "./image-library-dialog";
 import { useHospitalityT } from "./i18n";
@@ -65,11 +66,11 @@ export function PictureField(props: { value: string; onChange: (url: string) => 
                 {props.value && failed !== props.value ? <img src={props.value} alt="" className="size-full object-cover" onError={() => setFailed(props.value)} /> : <ImageUp aria-hidden className="size-6 text-muted-foreground" />}
             </div>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => setBrowsing(true)}>
+                <Button type="button" size="sm" variant="outline" className={TOUCH} onClick={() => setBrowsing(true)}>
                     <ImageUp aria-hidden /> {t("picture.choose")}
                 </Button>
                 {props.value ? (
-                    <Button type="button" size="sm" variant="ghost" className="min-h-11 sm:min-h-8" onClick={() => props.onChange("")}>
+                    <Button type="button" size="sm" variant="ghost" className={TOUCH} onClick={() => props.onChange("")}>
                         <X aria-hidden /> {t("picture.remove")}
                     </Button>
                 ) : null}

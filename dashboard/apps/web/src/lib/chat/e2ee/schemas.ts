@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import * as core from "@polaris/core";
+import { viewOnceChoicesSchema } from "@/lib/chat/view-once-choice";
 
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 
@@ -238,6 +239,11 @@ export const mlsBody = z.discriminatedUnion("op", [
     // Members whose account key has no envelope of a key the server sealed and forgot (the migrated history's, a
     // sweep's) yet, asked by one who holds it. `upTo`: the `next` of the previous page (older callers sent none).
     z.object({ op: z.literal("legacy-key-gaps"), channelId, upTo: epoch.optional() }),
+    // Members who joined before an epoch's messages were sent but whose account key came after its key was sealed,
+    // asked by one who holds that key, so it seals the key to them (`shareEpochKeys`, BUG-0103).
+    z.object({ op: z.literal("history-key-gaps"), channelId }),
+    // The caller is waiting for the keys of these epochs: the members holding them are told at once.
+    z.object({ op: z.literal("request-history-keys"), channelId, epochs: z.array(epoch).min(1).max(20) }),
     // The accounts holding a leaf in the caller's copy of the group: which have left, and who is in but has no leaf.
     // `devices`: the leaves of those accounts other than the caller's own (older callers sent none): which are retired.
     z.object({
@@ -295,6 +301,9 @@ export const mlsBody = z.discriminatedUnion("op", [
         replyToId: z.string().uuid().nullable().optional(),
         // Files sealed in this browser and staged with `?sealed=1`, named (with their keys) inside the seal.
         uploads: z.array(z.string().uuid()).min(1).max(25).optional(),
+        // Which of those uploads are to be seen once, by position, with the timer each was given
+        // (metadata the server needs to refuse a second opening and purge; the file's key stays in the seal).
+        viewOnce: viewOnceChoicesSchema.optional(),
         // A poll whose question and answers are in the seal: only how many answers, and its rules.
         poll: z
             .object({

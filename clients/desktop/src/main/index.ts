@@ -45,6 +45,7 @@ import { openBeforeChecking } from "./open-first";
 import { UpdateReadyState } from "./update-ready";
 import { CHANNELS, type AddressCheck, type HostStatus, type Outcome } from "@/shared/bridge";
 import { allowPermission } from "./permissions";
+import { installBluetoothChooser, installDeviceChoosers } from "./receipt-printers-electron";
 import * as hostTransfer from "./host-transfer";
 import { handledSquirrelEvent } from "./squirrel";
 import { learnServedIcon, restoreAppIcon } from "./app-icon";
@@ -466,6 +467,7 @@ function openMain(url: string): void {
     startHidden = false;
     const window = openPolarisWindow(url, server, { ...savedPlace(), hidden });
     timeStartup(window);
+    installBluetoothChooser(window.webContents, server);
     main = window;
     rememberPlace(window);
     // A start that shows no window says once that it happened, or it reads as
@@ -1185,6 +1187,8 @@ function start(): void {
         // Which computer this is, to the active server only, so its sessions
         // list can group this app with the other Polaris apps on the machine.
         installDeviceHeaders(session.defaultSession, server);
+        // Hospitality's receipt printers: the USB and serial choosers, for this Polaris only.
+        installDeviceChoosers(session.defaultSession, server);
         // Lets the browser extension on this computer prove it runs here, so the
         // sessions list groups it with this app (native-host/service.ts).
         startNativeHost({ primary: () => current, server });

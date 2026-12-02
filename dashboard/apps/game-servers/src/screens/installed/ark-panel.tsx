@@ -1165,7 +1165,9 @@ function PlayersTab({
                 border inside the first. */}
             <PlayersTable
                 columns={[
-                    { label: t("panel.player") },
+                    // The column that gives: the name truncates, everything else
+                    // keeps its width (and the shared floor keeps it readable).
+                    { label: t("panel.player"), className: "w-full max-w-0" },
                     { label: t("panel.level") },
                     { label: t("panel.steamId"), className: "hidden md:table-cell" },
                     { label: t("panel.status") },
@@ -1862,9 +1864,9 @@ function ArkPlayerRow({
                     entry.standing === "not-allowed" && !entry.online && "opacity-60"
                 )}
             >
-                <td className="px-3 py-2">
+                <td className="w-full max-w-0 px-3 py-2">
                     <p
-                        className="flex items-center gap-1.5 truncate font-medium"
+                        className="flex min-w-0 items-center gap-1.5 font-medium"
                         title={entry.name}
                     >
                         {/* The same mark the Minecraft table puts against an operator,
@@ -1877,7 +1879,7 @@ function ArkPlayerRow({
                                 aria-label={t("panel.admin")}
                             />
                         )}
-                        {entry.name}
+                        <span className="min-w-0 truncate">{entry.name}</span>
                     </p>
                     {/* The name they gave their survivor, when it is not the Steam name
                     the list came back with - a moderator recognizes one of the two
@@ -1925,7 +1927,9 @@ function ArkPlayerRow({
                 seen play falls back to when the row was added, which is a fact
                 about the list rather than about the person. */}
                 <td className="px-3 py-2">
-                    <div className="flex flex-col items-start gap-0.5">
+                    {/* Neither line wraps: "Last on 3h ago" broken over two lines in
+                    a narrow column made a four-line row out of two facts. */}
+                    <div className="flex flex-col items-start gap-0.5 whitespace-nowrap">
                         {!read ? (
                             <Skeleton className="h-5 w-16" />
                         ) : entry.online ? (

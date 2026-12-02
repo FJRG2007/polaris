@@ -24,6 +24,9 @@ export interface SavedLogin {
     readonly id: string;
     readonly name: string;
     readonly username: string | null;
+    /** The email Polaris keeps beside the username. A site that signs in with
+     *  the email is answered by an item that holds it here and nowhere else. */
+    readonly email?: string | null;
     readonly password: string | null;
 }
 
@@ -48,6 +51,9 @@ export type CaptureOffer =
           readonly name: string;
           readonly username: string | null;
           readonly password: string;
+          /** The item has no username yet and this one goes in with the
+           *  password: a login first saved without the name it signs in with. */
+          readonly setUsername?: boolean;
       };
 
 /** Nothing to offer, as the value rather than the shape. */
@@ -76,14 +82,28 @@ export function offerFor(submitted: Submitted, saved: readonly SavedLogin[]): Ca
             ? NOTHING
             : { kind: "save", username: null, password };
     }
-    const candidates =
-        username === "" ? [...saved] : saved.filter((item) => same(item.username, username));
+    const candidates = username === "" ? [...saved] : saved.filter((item) => same(item, username));
 
     // Already exactly what is stored. Nothing has changed, so there is nothing to
     // say - and this is the case that keeps the bar rare enough to be read.
     if (candidates.some((item) => item.password === password)) return NOTHING;
 
     if (candidates.length === 0) {
+        // The one login this site has, saved with no name at all - which is what
+        // a capture that missed the username used to leave behind. That is this
+        // account, not a second one: it gets the name and the password.
+        const nameless = saved.filter((item) => nameOf(item) === "");
+        const adopt = username !== "" && saved.length === 1 ? nameless[0] : undefined;
+        if (adopt) {
+            return {
+                kind: "update",
+                id: adopt.id,
+                name: adopt.name,
+                username,
+                password,
+                setUsername: true
+            };
+        }
         // A password typed on a site with nothing saved for it, or under a
         // username the vault has never seen: a new item either way.
         return { kind: "save", username: username === "" ? null : username, password };
@@ -100,8 +120,17 @@ export function offerFor(submitted: Submitted, saved: readonly SavedLogin[]): Ca
     };
 }
 
-/** Whether two usernames are the same one. Case and surrounding space are how
- *  the same address is typed twice, not two different accounts. */
-function same(saved: string | null, typed: string): boolean {
-    return (saved ?? "").trim().toLowerCase() === typed.toLowerCase();
+/** Whether a saved login is the account this name signs in to: its username,
+ *  or the email Polaris keeps beside it. Case and surrounding space are how the
+ *  same address is typed twice, not two different accounts. */
+function same(saved: SavedLogin, typed: string): boolean {
+    const wanted = typed.toLowerCase();
+    return [saved.username, saved.email].some(
+        (value) => (value ?? "").trim().toLowerCase() === wanted
+    );
+}
+
+/** What a saved login is signed in with, or empty when it holds no name at all. */
+function nameOf(saved: SavedLogin): string {
+    return (saved.username ?? "").trim() || (saved.email ?? "").trim();
 }

@@ -29,10 +29,12 @@ import {
     openCall,
     prepareCall,
     readJsonBody,
+    withRouteHeaders,
     type CompatCall,
     type WireWriter
 } from "@/lib/polar/compat/run";
 import { streamBody } from "@/lib/polar/compat/stream-body";
+import { compressCall, fusionFieldOf, withQualityHeaders } from "@/lib/polar/quality/compat-quality";
 
 type Frame = Chunk | "[DONE]";
 
@@ -41,6 +43,8 @@ export async function createChatCompletion(request: Request): Promise<Response> 
     if (isCompatError(caller)) return errorResponse(caller, "openai");
     const body = await readJsonBody(request, chatRequestSchema);
     if (isCompatError(body)) return errorResponse(body, "openai");
+    const fusion = fusionFieldOf(body);
+    if (isCompatError(fusion)) return errorResponse(fusion, "openai");
 
     const call: CompatCall = {
         caller,
@@ -56,10 +60,14 @@ export async function createChatCompletion(request: Request): Promise<Response> 
         frequencyPenalty: body.frequency_penalty ?? undefined,
         seed: body.seed ?? undefined,
         stopSequences: body.stop == null ? undefined : typeof body.stop === "string" ? [body.stop] : body.stop,
-        signal: request.signal
+        headers: request.headers,
+        signal: request.signal,
+        fusion
     };
     const prepared = await prepareCall(call);
     if (isCompatError(prepared)) return errorResponse(prepared, "openai");
+    // Opt-in: `X-Polar-Compress` (`quality/compress.ts`).
+    const compressed = await compressCall(request, call, prepared);
     const opened = await openCall(call, prepared);
     if (isCompatError(opened)) return errorResponse(opened, "openai");
 
@@ -81,11 +89,11 @@ export async function createChatCompletion(request: Request): Promise<Response> 
         error: (error) => writer.error(error)
     };
     const frames = answerFrames(opened, wire);
-    if (streaming) return new Response(streamBody(frames, chunkFrame), { headers: SSE_HEADERS });
+    if (streaming) return withRouteHeaders(withQualityHeaders(new Response(streamBody(frames, chunkFrame), { headers: SSE_HEADERS }), compressed), opened);
     const completion = aggregateCompletion(await allFrames(frames), usage);
     if ("error" in completion) {
         const error = completion.error as { type: CompatErrorType; message: string };
         return errorResponse({ type: error.type, message: error.message }, "openai");
     }
-    return Response.json(completion);
+    return withRouteHeaders(withQualityHeaders(Response.json(completion), compressed), opened);
 }

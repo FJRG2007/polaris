@@ -2,6 +2,9 @@
 
 import { usePersonPress } from "@/components/person-press";
 import type { ChatMessageView } from "@/lib/chat/messages";
+import { sealingNoticeOf } from "@/lib/chat/notice-text";
+import { useTranslations } from "@/components/i18n/i18n-provider";
+import { Lock, LockOpen } from "lucide-react";
 
 /**
  * A line Polaris wrote, with each person it names pressable - the same card a
@@ -10,6 +13,18 @@ import type { ChatMessageView } from "@/lib/chat/messages";
  */
 export function NoticeText({ message }: { message: ChatMessageView }) {
     const press = usePersonPress();
+    const t = useTranslations("chat");
+    // Encryption starting or stopping here (`e2ee/sealing-notice.ts`): stored in English, drawn in the reader's language.
+    const sealing = message.kind === "system" ? sealingNoticeOf(message.body) : null;
+    if (sealing) {
+        const Icon = sealing === "on" ? Lock : LockOpen;
+        return (
+            <>
+                <Icon aria-hidden className="me-1 inline size-3 shrink-0 align-[-0.125em]" />
+                {t(sealing === "on" ? "messageList.sealingOn" : "messageList.sealingOff")}
+            </>
+        );
+    }
     if (!message.notice) return <>{message.body}</>;
     return (
         <>

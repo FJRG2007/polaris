@@ -17,7 +17,7 @@ export interface TicketLabels {
     tip: string;
     change: string;
     voided: string;
-    /** "{rate} base {base}": the tax line's left side. */
+    /** "{rate} base {base}": the tax line's left side, `rate` being the tax's own label ("IVA 10 %"). */
     taxBase: (rate: string, base: string) => string;
 }
 
@@ -91,8 +91,8 @@ function totals(value: NonNullable<ticket.TicketDocument["totals"]>, payments: t
     for (const discount of value.discounts) out.push({ type: "row", left: discount.label, right: money(-Math.abs(discount.amount)) });
     out.push({ type: "row", left: labels.total, right: money(value.total), bold: true, size: "large" });
     for (const tax of value.taxes) {
-        const rate = `${tax.label} ${(tax.rateBp / 100).toString()}%`;
-        out.push({ type: "row", left: labels.taxBase(rate, money(tax.base)), right: money(tax.amount) });
+        // The label already names the rate ("IVA 10 %"); adding it again printed "IVA 10 % 10%".
+        out.push({ type: "row", left: labels.taxBase(tax.label, money(tax.base)), right: money(tax.amount) });
     }
     if (value.tip !== undefined && value.tip !== 0) out.push({ type: "row", left: labels.tip, right: money(value.tip) });
     for (const payment of payments) out.push({ type: "row", left: payment.label, right: money(payment.amount) });

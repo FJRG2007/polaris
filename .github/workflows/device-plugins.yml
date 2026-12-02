@@ -13,6 +13,16 @@ on:
       - "crates/polaris-stream100-node/**"
       - "clients/device-plugins/scripts/**"
       - ".github/workflows/device-plugins.yml"
+  # Only the version guard and the scripts' tests, so a plugin changed under a
+  # version already out is red on its pull request instead of on main's publish.
+  pull_request:
+    paths:
+      - "clients/device-plugins/**"
+      # The native modules packaged into plugins (version-guard.mjs NATIVE_SOURCES).
+      - "crates/polaris-stream100/**"
+      - "crates/polaris-stream100-node/**"
+      - "clients/device-plugins/scripts/**"
+      - ".github/workflows/device-plugins.yml"
   workflow_dispatch:
 
 permissions:
@@ -25,10 +35,32 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # A pull request's check: the plugins' scripts pass and every plugin whose
+  # package changed carries a version the published catalog does not have yet -
+  # the same refusal `publish` makes on main, found before the merge. Seconds on
+  # one Linux runner; the native builds below stay off pull requests.
+  version-guard:
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: node --test clients/device-plugins/scripts/device-plugins.test.mjs clients/device-plugins/scripts/stream-control.test.mjs
+      - name: Every changed plugin has a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download device-plugins -p catalog.json -D "$RUNNER_TEMP/published" || gh release download device-addons -p catalog.json -D "$RUNNER_TEMP/published" || true
+          node clients/device-plugins/scripts/version-guard.mjs clients/device-plugins "$RUNNER_TEMP/published/catalog.json" "${{ github.event.pull_request.base.sha }}"
+
   # The native modules plugins load, one per platform they ship on. Not
   # committed: built here from the crate, so the package holds exactly what
   # the repository's source compiles to.
   native:
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: true
       matrix:

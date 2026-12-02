@@ -61,6 +61,7 @@ export const CURATED_ART: Readonly<Record<string, string>> = {
     "factorio.exe": "steam:427520",
     factorio: "steam:427520",
     "gta5.exe": "steam:271590",
+    "gta5_enhanced.exe": "steam:3240220",
     "helldivers2.exe": "steam:553850",
     "hollow_knight.exe": "steam:367520",
     "lethal company.exe": "steam:1966720",

@@ -28,6 +28,11 @@
  * Once a step has answered, it answers every later step of the same turn, so
  * one model is billed for the whole turn and its tool calls stay coherent.
  *
+ * Every step asked is reported with how it went and how long it took
+ * (`onOutcome`), which is what the routing's live scores and success rates
+ * are built from (`stats.ts`, `outcomes.ts`); and a step that is not the model
+ * the conversation was on is told it is taking over (`handoff`, `sticky.ts`).
+ *
  * Server-only.
  */
 
@@ -143,8 +148,29 @@ export function backoffMs(attempt: number, retryAfter: number | null, random = M
     return Math.max(doubling + random() * 500, retryAfter ?? 0);
 }
 
+/** What one step did, timed from the moment it was asked: `ok` once its
+ *  answer ended (with the time to its first piece), else the refusal. */
+export interface StepTiming {
+    kind: FailureKind | "ok";
+    latencyMs: number | null;
+    ttftMs: number | null;
+}
+
+/** The model a conversation was on before this turn, for the handoff note. */
+export interface HandoffFrom {
+    provider: string;
+    model: string;
+}
+
 /** What the router tells its caller. */
 export interface RouteHooks {
+    /** Runs once per step asked, with what it did (`StepTiming`). */
+    onOutcome?: (index: number, timing: StepTiming) => void;
+    /** The model that answered this conversation's last turn, when another
+     *  step is to be told it is taking over (`sticky.ts`); null for none. */
+    handoff?: () => HandoffFrom | null;
+    /** The note a step that takes over is given. */
+    handoffNote?: (from: HandoffFrom) => string;
     /** Runs when step `index` answers, with the refusal that moved the call
      *  off the first step, if one did. */
     onAnswered?: (index: number, firstRefusal: FailureKind | null) => void;
@@ -396,7 +422,13 @@ function hasReasoning(content: unknown): boolean {
  *  reasoning another provider accepts, and the turn's earlier reasoning only
  *  when `ownReasoning` - this step wrote it and may need it back (Anthropic's
  *  signed thinking, DeepSeek within a tool loop). */
-function adjust(step: RouteStep, params: CallParams, origin: string, ownReasoning = true): CallParams {
+function adjust(
+    step: RouteStep,
+    params: CallParams,
+    origin: string,
+    ownReasoning = true,
+    handoff: string | null = null
+): CallParams {
     const current = params.reasoning as SdkReasoning | undefined;
     const neutral = step.reasoning
         ? reasoningForRoute(step.routeReasoning, current)
@@ -407,9 +439,10 @@ function adjust(step: RouteStep, params: CallParams, origin: string, ownReasonin
         { provider: step.provider, model: step.modelId, reasoning: step.reasoning },
         neutral
     );
+    const prompt = ownReasoning ? params.prompt : withoutReasoning(params.prompt);
     let next: CallParams = {
         ...params,
-        prompt: ownReasoning ? params.prompt : withoutReasoning(params.prompt),
+        prompt: handoff ? withHandoff(prompt, handoff) : prompt,
         reasoning: effort.reasoning,
         providerOptions: mergeProviderOptions(params.providerOptions, effort.providerOptions as never)
     };
@@ -423,6 +456,18 @@ function adjust(step: RouteStep, params: CallParams, origin: string, ownReasonin
         };
     }
     return next;
+}
+
+/**
+ * The prompt with a handoff note for a model taking over a conversation: a
+ * system message after the leading ones, where every provider accepts one.
+ * Only for a conversation that has an answer to take over from. Pure.
+ */
+export function withHandoff(prompt: CallParams["prompt"], note: string): CallParams["prompt"] {
+    if (!prompt.some((message) => message.role === "assistant")) return prompt;
+    let at = 0;
+    while (at < prompt.length && prompt[at]!.role === "system") at++;
+    return [...prompt.slice(0, at), { role: "system", content: note }, ...prompt.slice(at)];
 }
 
 /**
@@ -506,6 +551,15 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
     const settled = noRuling();
     /** The last of those refusals, for a later call that finds nothing left. */
     let settledError: unknown = null;
+    /** When each step was last asked, for its timing. */
+    const startedAt = new Map<number, number>();
+    /** The note for a step taking over the conversation, or null. */
+    const noteFor = (step: RouteStep): string | null => {
+        const from = hooks.handoff?.() ?? null;
+        if (!from || !hooks.handoffNote) return null;
+        if (from.provider === step.provider && from.model === step.modelId) return null;
+        return hooks.handoffNote(from);
+    };
 
     /** A step refused: remembered, logged with what the provider said, and
      *  reported, before the next step is tried. */
@@ -516,6 +570,12 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
             settledError = error;
         }
         void noteRefusal(subjectOf(step), failure.kind, error, Date.now(), step.free);
+        const started = startedAt.get(index);
+        hooks.onOutcome?.(index, {
+            kind: failure.kind,
+            latencyMs: started === undefined ? null : Date.now() - started,
+            ttftMs: null
+        });
         console.warn(refusalLogLine(step.provider, step.modelId, failure, error));
         hooks.onRefused?.(failure.kind, index);
     };
@@ -552,13 +612,28 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
             if (step.spent) throw new NoRouteError("rate");
             const admission: Admission = admit(step.keyId, step.limits);
             if (!admission.ok) throw new Busy(admission.retryInMs);
+            const started = Date.now();
+            startedAt.set(index, started);
+            // Timed once the answer has begun; reported when it ends. A stream
+            // that fails before saying anything is a refusal, reported there.
+            let firstAt: number | null = null;
+            let reported = false;
+            const release = () => {
+                admission.release();
+                if (reported || firstAt === null) return;
+                reported = true;
+                hooks.onOutcome?.(index, { kind: "ok", latencyMs: Date.now() - started, ttftMs: firstAt - started });
+            };
             try {
-                const result = await run(step.model(), adjust(step, params, origin, index === producedBy));
-                const answered = streams
-                    ? ((await heldStream(result as StreamResult, admission.release, resumeFrom(index))) as T)
-                    : result;
-                if (!streams) admission.release();
-                return answered;
+                const result = await run(step.model(), adjust(step, params, origin, index === producedBy, noteFor(step)));
+                if (streams) {
+                    const answered = (await heldStream(result as StreamResult, release, resumeFrom(index))) as T;
+                    firstAt = Date.now();
+                    return answered;
+                }
+                firstAt = Date.now();
+                release();
+                return result;
             } catch (error) {
                 admission.release();
                 throw error;

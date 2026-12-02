@@ -33,6 +33,7 @@
 import { openChannelWhere } from "./encryption-policy";
 import * as core from "@polaris/core";
 import { chatE2eeAccounts, chatE2eeRollout, sealingAllowed } from "./flag";
+import { announceSealing } from "./sealing-notice";
 import { prisma, Prisma } from "@polaris/db";
 import { conversationAudience } from "@/lib/chat/access";
 import * as content from "@polaris/chat-crypto/message-content";
@@ -309,6 +310,7 @@ export async function migrateConversation(channelId: string): Promise<MigrationO
         }
         // M4: from here plain writes are refused (`conversationSealed`); what slipped in before is sealed below.
         await prisma.chatMigration.update({ where: { channelId }, data: { state: "cut", cutAt: new Date() } });
+        await announceSealing(channelId, "on");
         let reason: string | null = "stragglers";
         for (let round = 0; round <= CATCH_UP_ROUNDS; round++) {
             if (!(await sealPending(channelId, historyKey, signer))) break;
@@ -510,6 +512,8 @@ export async function rollBackConversation(channelId: string, now = new Date()):
     const stillSealed = await prisma.chatMessage.count({ where: { channelId, e2eeDevice: MIGRATION_DEVICE }, take: 1 });
     if (!stillSealed) await prisma.chatHistoryKey.deleteMany({ where: { channelId, epoch: LEGACY_EPOCH } });
     await prisma.chatMigration.update({ where: { channelId }, data: { state: "rolledBack", reason: kept ? "keptEdited" : null, signKey: null } });
+    // Nothing sealed is left and no group seals what comes next: the conversation is in the clear again.
+    if (!kept && !(await prisma.mlsGroup.findUnique({ where: { channelId }, select: { channelId: true } }))) await announceSealing(channelId, "off");
     return { restored, kept };
 }
 

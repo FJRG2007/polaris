@@ -270,6 +270,9 @@ export interface OfferedCapture {
     /** The username it would be saved under, so the bar can show whose login it
      *  is about to become. */
     readonly username: string | null;
+    /** How many characters the captured password has - a count, never the value -
+     *  so somebody can see a password that was cut short before saving it. */
+    readonly passwordLength?: number;
 }
 
 export type Request =
@@ -403,7 +406,14 @@ export type Request =
     /** Save what was captured, as the worker decided it: a new login, or the new
      *  password on the one it belongs to. The values are the worker's - nothing
      *  crosses back into a page to do this. */
-    | { readonly kind: "saveCaptured" }
+    | {
+          readonly kind: "saveCaptured";
+          /** The username as corrected on the bar, when somebody changed it. */
+          readonly username?: string;
+          /** A password typed on the bar in place of the captured one. The page
+           *  had it already: somebody typed it there. */
+          readonly password?: string;
+      }
     /** Drop it. `never` also shuts this extension out of the site, which is what
      *  the third button on the bar is for. */
     | { readonly kind: "dismissCapture"; readonly never: boolean }
@@ -480,6 +490,11 @@ export type Request =
      * holds, so the popup never needs to have seen it to replace it.
      */
     | { readonly kind: "changePassword"; readonly id: string; readonly password: string }
+    /**
+     * A site's logo for the popup's list, asked of Polaris by the worker with the
+     * account key, since the popup has no credential to send with an image.
+     */
+    | { readonly kind: "siteLogo"; readonly host: string }
     /**
      * Put another account in front, out of the ones already signed in here.
      *
@@ -627,6 +642,8 @@ export type Reply =
       }
     | { readonly ok: true; readonly items: readonly ItemSummary[] }
     | { readonly ok: true; readonly value: string }
+    /** A site's logo as a `data:` URL, or null to draw letters. */
+    | { readonly ok: true; readonly logo: string | null }
     /** The site in front of somebody, and whether they have shut this out of it. */
     | { readonly ok: true; readonly host: string | null; readonly blocked: boolean }
     /** Six digits and the seconds before they turn over. */

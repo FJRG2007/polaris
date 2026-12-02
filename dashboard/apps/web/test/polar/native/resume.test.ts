@@ -71,8 +71,14 @@ describe("polaris-agent command line", () => {
             mode: "plan",
             model: null,
             outputFormat: "text",
-            prompt: null
+            prompt: null,
+            effort: null,
+            addDirs: [],
+            appendSystemPrompt: null
         });
+        expect(parseArgs(["--effort", "high", "--add-dir", "/srv/other"])).toMatchObject({ effort: "high", addDirs: ["/srv/other"] });
+        expect(parseArgs(["--effort", "turbo"])).toHaveProperty("error");
+        expect(parseArgs(["--add-dir", "relative"])).toHaveProperty("error");
         expect(parseArgs(["--resume", "a;b"])).toHaveProperty("error");
         expect(parseArgs(["--permission-mode", "yolo"])).toHaveProperty("error");
         expect(parseArgs(["--bogus"])).toHaveProperty("error");
