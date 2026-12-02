@@ -10,6 +10,7 @@
 import { StaffGate } from "./staff-gate";
 import { TOUCH, TOUCH_PAGE } from "./touch";
 import { DegradedBanner } from "./connection";
+import { PrintAgent } from "./print-agent";
 import { PhoneHint, ViewMenu } from "./view-menu";
 import { DEVICE_FRAME, STRIP_ROW, TAB_STRIP, WorkArea } from "./frame";
 import { useHospitalityT } from "./i18n";
@@ -17,14 +18,20 @@ import { ServiceScreen } from "./service-screen";
 import { KitchenScreen } from "./kitchen-screen";
 import { ExpoScreen } from "./expo-screen";
 import { CallingScreen } from "./calling-screen";
+import { DeliveryScreen } from "./delivery-screen";
 import { CustomerDisplay } from "./customer-display";
 import { ReservationsScreen } from "./reservations-screen";
+import { ClockTerminal } from "./clock-screen";
+import { KioskScreen } from "./kiosk-screen";
 import { useEffect, useRef, useState } from "react";
-import { Button, Skeleton, ToastProvider } from "@polaris/ui";
-import { displayUserCode } from "../model/device-link";
+import { CopyValue } from "./copy-value";
+import { Button, Card, CardBody, CardHeader, Skeleton, ToastProvider } from "@polaris/ui";
+import { approveLink, displayUserCode } from "../model/device-link";
+import { hostUi } from "@polaris/app-host/client";
 import { readCarry } from "../model/device-carry";
 import { DeviceGrants } from "./device-grants";
 import { useAddresses, useMoveToLan } from "./lan-address";
+import { useDevicePageKept } from "./device-offline";
 import { worksOf, type DeviceRole, type DeviceWork as Work } from "../model/device-roles";
 
 type Started = { readonly deviceCode: string; readonly userCode: string; readonly interval: number };
@@ -46,6 +53,7 @@ export function LinkScreen() {
     /** Arrived from the internet address with a carry: redeemed instead of asking for a code. */
     const [carrying, setCarrying] = useState<boolean | null>(null);
     useMoveToLan(useAddresses(), false);
+    useDevicePageKept();
 
     useEffect(() => {
         const carry = readCarry(window.location.hash);
@@ -91,29 +99,62 @@ export function LinkScreen() {
     }, [round, carrying]);
 
     return (
-        <main className="flex min-h-dvh min-w-0 flex-col items-center justify-center bg-background p-4">
-            <div className="flex w-full min-w-0 max-w-md flex-col items-center gap-6 rounded-xl border bg-card p-6 text-center shadow-sm sm:p-8">
-                <div className="flex flex-col gap-2">
-                    <h1 className="text-2xl font-semibold tracking-tight">{t(carrying ? "link.moving" : "link.title")}</h1>
+        <main className="flex min-h-dvh min-w-0 flex-col items-center justify-center bg-background safe-p-4">
+            <Card data-link-card className="flex w-full min-w-0 max-w-md flex-col">
+                <CardHeader className="gap-1 px-5 py-4">
+                    <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t(carrying ? "link.moving" : "link.title")}</h1>
                     <p className="text-sm text-muted-foreground">{t(carrying ? "link.movingHint" : "link.hint")}</p>
-                </div>
-                {failed ? (
-                    <div className="flex flex-col items-center gap-3">
-                        <p className="text-sm text-danger" role="alert">{t("link.failed")}</p>
-                        <Button className={TOUCH} size="lg" onClick={() => setRound((n) => n + 1)}>
-                            {t("link.retry")}
-                        </Button>
-                    </div>
-                ) : link && !carrying ? (
-                    <output aria-live="polite" aria-label={t("link.code")} className="w-full rounded-lg bg-muted px-4 py-5 font-mono text-4xl font-semibold tracking-[0.3em] tabular-nums sm:text-5xl">
-                        {displayUserCode(link.userCode)}
-                    </output>
-                ) : (
-                    <Skeleton className="h-20 w-full rounded-lg" aria-label={t("link.code")} />
-                )}
-                <p className="text-xs text-muted-foreground">{t("link.expires")}</p>
-            </div>
+                </CardHeader>
+                <CardBody className="flex min-w-0 flex-col gap-4 px-5">
+                    {failed ? (
+                        <div className="flex flex-col items-start gap-3">
+                            <p className="text-sm text-danger" role="alert">{t("link.failed")}</p>
+                            <Button className={TOUCH} onClick={() => setRound((n) => n + 1)}>
+                                {t("link.retry")}
+                            </Button>
+                        </div>
+                    ) : link && !carrying ? (
+                        <div className="flex min-w-0 flex-col items-center gap-4 sm:flex-row sm:items-center sm:gap-5">
+                            <div className="flex w-full min-w-0 flex-col gap-1.5">
+                                <span className="text-xs font-medium text-muted-foreground">{t("link.code")}</span>
+                                <div className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-muted/40 py-2 ps-3 pe-1.5">
+                                    <output data-link-code aria-live="polite" aria-label={t("link.code")} className="min-w-0 whitespace-nowrap font-mono text-xl font-semibold tracking-[0.12em] tabular-nums">
+                                        {displayUserCode(link.userCode)}
+                                    </output>
+                                    <CopyValue value={displayUserCode(link.userCode)} label={t("link.code")} />
+                                </div>
+                            </div>
+                            <LinkQr code={link.userCode} />
+                        </div>
+                    ) : (
+                        <Skeleton className="h-[148px] w-full rounded-md" aria-label={t("link.code")} />
+                    )}
+                    <p className="text-xs text-muted-foreground">{t("link.expires")}</p>
+                </CardBody>
+            </Card>
         </main>
+    );
+}
+
+/**
+ * The same code as a QR: a manager scans it with their phone and lands on the
+ * Devices tab with the code already typed, so linking is naming the device and
+ * one tap. It points at the address this device reached Polaris on, which the
+ * phone on the same network reaches too. Drawn at the size of Polaris' own
+ * sign-in QR (`oauth/login/qr-panel`).
+ */
+function LinkQr({ code }: { code: string }) {
+    const t = useHospitalityT();
+    const QRCodeSVG = hostUi.qrCode?.QRCodeSVG;
+    if (!QRCodeSVG) return null;
+    const href = approveLink(window.location.origin, code);
+    return (
+        <figure className="flex shrink-0 flex-col items-center gap-2">
+            <div className="rounded-lg bg-white p-3" role="img" aria-label={t("link.qr")}>
+                <QRCodeSVG value={href} size={148} />
+            </div>
+            <figcaption className="max-w-[12rem] text-center text-xs text-muted-foreground">{t("link.qrHint")}</figcaption>
+        </figure>
     );
 }
 
@@ -135,6 +176,7 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
     const [work, setWork] = useState<Work>(works[0]!);
     const read = useRef(false);
     useMoveToLan(useAddresses(), true);
+    useDevicePageKept();
     useEffect(() => {
         if (read.current) return;
         read.current = true;
@@ -148,6 +190,16 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
             // Remembering is a convenience; the switch still works.
         }
     };
+    // The counter's kiosk is the guests' screen: full screen, no switch, nothing of the staff's.
+    if (props.role === "kiosk") {
+        return (
+            <ToastProvider>
+                <div className={`${DEVICE_FRAME} ${TOUCH_PAGE}`}>
+                    <KioskScreen />
+                </div>
+            </ToastProvider>
+        );
+    }
     return (
         <ToastProvider>
             <DeviceGrants role={props.role}>
@@ -167,6 +219,7 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                 </div>
                 <PhoneHint hint={t(`hint.${work}`)} />
                 <DegradedBanner />
+                <PrintAgent />
                 <WorkArea tab={work}>
                     {work === "kitchen" ? (
                         <KitchenScreen />
@@ -174,10 +227,14 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                         <ExpoScreen />
                     ) : work === "calling" ? (
                         <CallingScreen />
+                    ) : work === "delivery" ? (
+                        <DeliveryScreen manager={false} />
                     ) : work === "reservations" ? (
                         <ReservationsScreen />
                     ) : work === "display" ? (
                         <CustomerDisplay />
+                    ) : work === "clock" ? (
+                        <ClockTerminal />
                     ) : (
                         <StaffGate>
                             <ServiceScreen manager={false} />

@@ -1,0 +1,1696 @@
+[
+    {
+        "id": "arcade",
+        "version": "0.1.0",
+        "name": {
+            "en-US": "Games",
+            "es-ES": "Juegos"
+        },
+        "summary": {
+            "en-US": "Games to play on your own, or together from a call.",
+            "es-ES": "Juegos para jugar solo o con otros desde una llamada."
+        },
+        "description": {
+            "en-US": "Open a game from the Games page, or start one in a call and everyone there can join and see each other play. Games run in the browser and nothing runs on your servers. Admins choose who may play and who may play in calls.",
+            "es-ES": "Abre un juego desde la página de Juegos, o empieza uno en una llamada y todos los que estén pueden unirse y verse jugar. Los juegos se ejecutan en el navegador y nada se ejecuta en tus servidores. Los administradores eligen quién puede jugar y quién puede jugar en llamadas."
+        },
+        "category": "Games",
+        "keywords": [
+            "games",
+            "play",
+            "arcade",
+            "activities"
+        ],
+        "nav": {
+            "category": "games",
+            "permission": "arcade.open",
+            "after": "dns-blocker",
+            "description": {
+                "en-US": "Play on your own, or together from a call",
+                "es-ES": "Juega solo o con otros desde una llamada"
+            }
+        },
+        "icon": "Joystick",
+        "opensAt": "/games",
+        "store": {
+            "released": "2026-10-24",
+            "rank": 16
+        }
+    },
+    {
+        "id": "calendar",
+        "version": "0.1.0",
+        "name": {
+            "en-US": "Calendar",
+            "es-ES": "Calendario"
+        },
+        "summary": {
+            "en-US": "Your calendars and the ones you link, with invitations and booking pages.",
+            "es-ES": "Tus calendarios y los que enlaces, con invitaciones y páginas de reserva."
+        },
+        "description": {
+            "en-US": "Keep calendars in Polaris and see Google, Outlook, iCloud and any CalDAV calendar beside them, synced both ways. Day, week, month, year and agenda views, repeating events, reminders, invitations people answer from their inbox, finding a time that suits everybody, sharing with people and teams, public links, and booking pages for anybody outside Polaris.",
+            "es-ES": "Ten calendarios en Polaris y ve a su lado los de Google, Outlook, iCloud y cualquier CalDAV, sincronizados en ambos sentidos. Vistas de día, semana, mes, año y agenda, eventos que se repiten, recordatorios, invitaciones que se responden desde el correo, encontrar una hora que convenga a todos, compartir con personas y equipos, enlaces públicos y páginas de reserva para quien no está en Polaris."
+        },
+        "category": "Productivity",
+        "keywords": [],
+        "settingsAt": "/calendar/admin",
+        "nav": {
+            "category": "work",
+            "permission": "calendar.use",
+            "after": "mail",
+            "notificationGroups": [
+                "calendar"
+            ],
+            "description": {
+                "en-US": "Your calendars and the ones you link, in one place",
+                "es-ES": "Tus calendarios y los que enlaces, en un solo sitio"
+            }
+        },
+        "sections": [
+            {
+                "label": {
+                    "en-US": "Time",
+                    "es-ES": "Hora"
+                },
+                "path": "/calendar/time",
+                "icon": "Clock",
+                "keywords": [
+                    {
+                        "en-US": "clock"
+                    },
+                    {
+                        "en-US": "alarm"
+                    },
+                    {
+                        "en-US": "timer"
+                    },
+                    {
+                        "en-US": "stopwatch"
+                    },
+                    {
+                        "en-US": "hora"
+                    },
+                    {
+                        "en-US": "reloj"
+                    }
+                ],
+                "hidden": true
+            },
+            {
+                "label": {
+                    "en-US": "Alarms",
+                    "es-ES": "Alarmas"
+                },
+                "path": "/calendar/time?tab=alarms",
+                "icon": "AlarmClock",
+                "keywords": [
+                    {
+                        "en-US": "alarm"
+                    },
+                    {
+                        "en-US": "wake up"
+                    },
+                    {
+                        "en-US": "alarma"
+                    },
+                    {
+                        "en-US": "despertador"
+                    }
+                ],
+                "hidden": true
+            },
+            {
+                "label": {
+                    "en-US": "Timers & focus",
+                    "es-ES": "Temporizadores"
+                },
+                "path": "/calendar/time?tab=timers",
+                "icon": "Timer",
+                "keywords": [
+                    {
+                        "en-US": "timer"
+                    },
+                    {
+                        "en-US": "countdown"
+                    },
+                    {
+                        "en-US": "pomodoro"
+                    },
+                    {
+                        "en-US": "focus"
+                    },
+                    {
+                        "en-US": "temporizador"
+                    }
+                ],
+                "hidden": true
+            },
+            {
+                "label": {
+                    "en-US": "Stopwatch",
+                    "es-ES": "Cronómetro"
+                },
+                "path": "/calendar/time?tab=stopwatch",
+                "icon": "Watch",
+                "keywords": [
+                    {
+                        "en-US": "laps"
+                    },
+                    {
+                        "en-US": "chronometer"
+                    },
+                    {
+                        "en-US": "cronometro"
+                    },
+                    {
+                        "en-US": "vueltas"
+                    }
+                ],
+                "hidden": true
+            },
+            {
+                "label": {
+                    "en-US": "World clock",
+                    "es-ES": "Reloj mundial"
+                },
+                "path": "/calendar/time?tab=world",
+                "icon": "Earth",
+                "keywords": [
+                    {
+                        "en-US": "time zones"
+                    },
+                    {
+                        "en-US": "meeting planner"
+                    },
+                    {
+                        "en-US": "reloj mundial"
+                    },
+                    {
+                        "en-US": "zonas horarias"
+                    }
+                ],
+                "hidden": true
+            }
+        ],
+        "icon": "CalendarDays",
+        "opensAt": "/calendar",
+        "store": {
+            "released": "2026-10-01",
+            "rank": 2,
+            "featured": true,
+            "screenshots": [
+                "calendar",
+                "calendar-time"
+            ],
+            "replaces": [
+                {
+                    "name": "Google Calendar",
+                    "logo": "google-calendar"
+                },
+                {
+                    "name": "Proton Calendar",
+                    "logo": "proton-calendar"
+                },
+                {
+                    "name": "Calendly",
+                    "logo": "calendly"
+                }
+            ]
+        }
+    },
+    {
+        "id": "cloud-servers",
+        "version": "0.1.0",
+        "name": {
+            "en-US": "Cloud servers",
+            "es-ES": "Servidores cloud"
+        },
+        "summary": {
+            "en-US": "Create servers at your cloud providers, ready in Polaris as they boot.",
+            "es-ES": "Crea servidores en tus proveedores cloud, listos en Polaris al arrancar."
+        },
+        "description": {
+            "en-US": "Connect DigitalOcean, Hetzner Cloud, Vultr, Linode, AWS, Azure, Google Cloud or IONOS and create servers from here. Each one joins your Polaris servers on its first boot. Switch them on and off, restart, resize and destroy them, and see what each costs where the provider publishes its prices.",
+            "es-ES": "Conecta DigitalOcean, Hetzner Cloud, Vultr, Linode, AWS, Azure, Google Cloud o IONOS y crea servidores desde aquí. Cada uno se une a tus servidores de Polaris en su primer arranque. Enciéndelos y apágalos, reinicia, cambia su tamaño y destrúyelos, y consulta lo que cuesta cada uno cuando el proveedor publica sus precios."
+        },
+        "category": "Tools",
+        "keywords": [],
+        "icon": "Cloud",
+        "opensAt": "/apps/servers/cloud",
+        "store": {
+            "rank": 11,
+            "screenshots": [
+                "cloud-servers"
+            ]
+        }
+    },
+    {
+        "id": "crm",
+        "version": "0.1.0",
+        "name": {
+            "en-US": "CRM",
+            "es-ES": "CRM"
+        },
+        "summary": {
+            "en-US": "Companies, people and the deals you are working, in one pipeline.",
+            "es-ES": "Empresas, personas y los tratos que llevas, en un solo embudo."
+        },
+        "description": {
+            "en-US": "Keep the companies you work with, the people at them and every opportunity from first call to signed deal, in tables you edit in place, with totals under each column. A personal CRM for yourself, or a shared one for an organization with its own roles. Installing it runs nothing; uninstalling keeps every record for when it comes back.",
+            "es-ES": "Guarda las empresas con las que trabajas, las personas que hay en ellas y cada oportunidad desde la primera llamada hasta el trato firmado, en tablas que se editan en el sitio y con totales bajo cada columna. Un CRM personal para ti, o uno compartido para una organización con sus propios roles. Instalarlo no ejecuta nada; desinstalarlo conserva cada registro para cuando vuelva."
+        },
+        "category": "Productivity",
+        "keywords": [],
+        "nav": {
+            "category": "work",
+            "permission": "crm.use",
+            "after": "calendar",
+            "favorites": true,
+            "description": {
+                "en-US": "Companies, people and the deals you are working",
+                "es-ES": "Empresas, personas y los tratos que llevas"
+            }
+        },
+        "sections": [
+            {
+                "label": {
+                    "en-US": "Companies",
+                    "es-ES": "Empresas"
+                },
+                "path": "/crm/companies",
+                "icon": "Building2",
+                "keywords": [
+                    {
+                        "en-US": "accounts"
+                    },
+                    {
+                        "en-US": "organizations"
+                    },
+                    {
+                        "en-US": "customers"
+                    },
+                    {
+                        "en-US": "clients"
+                    },
+                    {
+                        "en-US": "domains"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "People",
+                    "es-ES": "Personas"
+                },
+                "path": "/crm/people",
+                "icon": "Contact",
+                "keywords": [
+                    {
+                        "en-US": "contacts"
+                    },
+                    {
+                        "en-US": "leads"
+                    },
+                    {
+                        "en-US": "email"
+                    },
+                    {
+                        "en-US": "phone"
+                    },
+                    {
+                        "en-US": "job title"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Opportunities",
+                    "es-ES": "Oportunidades"
+                },
+                "path": "/crm/opportunities",
+                "icon": "Target",
+                "keywords": [
+                    {
+                        "en-US": "deals"
+                    },
+                    {
+                        "en-US": "pipeline"
+                    },
+                    {
+                        "en-US": "stages"
+                    },
+                    {
+                        "en-US": "sales"
+                    },
+                    {
+                        "en-US": "amount"
+                    },
+                    {
+                        "en-US": "close date"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Dashboards",
+                    "es-ES": "Paneles"
+                },
+                "path": "/crm/dashboards",
+                "icon": "ChartColumn",
+                "keywords": [
+                    {
+                        "en-US": "charts"
+                    },
+                    {
+                        "en-US": "reports"
+                    },
+                    {
+                        "en-US": "analytics"
+                    },
+                    {
+                        "en-US": "pipeline value"
+                    },
+                    {
+                        "en-US": "kpi"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Forecast",
+                    "es-ES": "Previsión"
+                },
+                "path": "/crm/forecast",
+                "icon": "TrendingUp",
+                "keywords": [
+                    {
+                        "en-US": "sales forecast"
+                    },
+                    {
+                        "en-US": "pipeline"
+                    },
+                    {
+                        "en-US": "weighted"
+                    },
+                    {
+                        "en-US": "quota"
+                    },
+                    {
+                        "en-US": "close date"
+                    },
+                    {
+                        "en-US": "revenue"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Roles",
+                    "es-ES": "Roles"
+                },
+                "path": "/crm/roles",
+                "icon": "ShieldCheck",
+                "keywords": [
+                    {
+                        "en-US": "permissions"
+                    },
+                    {
+                        "en-US": "field access"
+                    },
+                    {
+                        "en-US": "hidden fields"
+                    },
+                    {
+                        "en-US": "read-only"
+                    },
+                    {
+                        "en-US": "own records"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Audit log",
+                    "es-ES": "Auditoría"
+                },
+                "path": "/crm/audit",
+                "icon": "History",
+                "keywords": [
+                    {
+                        "en-US": "activity"
+                    },
+                    {
+                        "en-US": "history"
+                    },
+                    {
+                        "en-US": "who changed"
+                    },
+                    {
+                        "en-US": "changes"
+                    },
+                    {
+                        "en-US": "events"
+                    },
+                    {
+                        "en-US": "export"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "New company",
+                    "es-ES": "Nueva empresa"
+                },
+                "path": "/crm/companies?new=1",
+                "icon": "Building2",
+                "keywords": [
+                    {
+                        "en-US": "create"
+                    },
+                    {
+                        "en-US": "add"
+                    },
+                    {
+                        "en-US": "account"
+                    },
+                    {
+                        "en-US": "customer"
+                    },
+                    {
+                        "en-US": "client"
+                    }
+                ],
+                "hidden": true
+            },
+            {
+                "label": {
+                    "en-US": "New person",
+                    "es-ES": "Nueva persona"
+                },
+                "path": "/crm/people?new=1",
+                "icon": "Contact",
+                "keywords": [
+                    {
+                        "en-US": "create"
+                    },
+                    {
+                        "en-US": "add"
+                    },
+                    {
+                        "en-US": "contact"
+                    },
+                    {
+                        "en-US": "lead"
+                    }
+                ],
+                "hidden": true
+            },
+            {
+                "label": {
+                    "en-US": "New opportunity",
+                    "es-ES": "Nueva oportunidad"
+                },
+                "path": "/crm/opportunities?new=1",
+                "icon": "Target",
+                "keywords": [
+                    {
+                        "en-US": "create"
+                    },
+                    {
+                        "en-US": "add"
+                    },
+                    {
+                        "en-US": "deal"
+                    }
+                ],
+                "hidden": true
+            }
+        ],
+        "icon": "Handshake",
+        "opensAt": "/crm",
+        "store": {
+            "released": "2026-10-09",
+            "rank": 4,
+            "featured": true,
+            "screenshots": [
+                "crm"
+            ],
+            "replaces": [
+                {
+                    "name": "HubSpot",
+                    "logo": "hubspot"
+                }
+            ]
+        }
+    },
+    {
+        "id": "game-servers",
+        "version": "0.1.1",
+        "name": {
+            "en-US": "Game servers",
+            "es-ES": "Hosting juegos"
+        },
+        "summary": {
+            "en-US": "Create and run Minecraft, ARK and FiveM servers on your own machines.",
+            "es-ES": "Crea y ejecuta servidores de Minecraft, ARK y FiveM en tus propios equipos."
+        },
+        "description": {
+            "en-US": "Install it once and create as many servers as you want, of any game Polaris knows: Minecraft for PC, phones and consoles, ARK: Survival Evolved, or FiveM for GTA V. Each server gets an address on your domain, a console, player moderation, its own schedule, and the memory it needs for the players you expect. Nothing is downloaded until you create a server, and only for the game that server plays.",
+            "es-ES": "Instálalo una vez y crea tantos servidores como quieras, de cualquier juego que Polaris conozca: Minecraft para PC, móviles y consolas, ARK: Survival Evolved o FiveM para GTA V. Cada servidor tiene una dirección en tu dominio, una consola, moderación de jugadores, su propio horario y la memoria que necesita para los jugadores que esperas. No se descarga nada hasta que creas un servidor, y solo para el juego de ese servidor."
+        },
+        "category": "Game servers",
+        "keywords": [],
+        "settingsAt": "/apps/games/admin",
+        "capabilities": [
+            "game-manager"
+        ],
+        "instanceWide": false,
+        "consent": {
+            "label": "Minecraft EULA",
+            "url": "https://www.minecraft.net/eula"
+        },
+        "nav": {
+            "id": "games",
+            "label": {
+                "en-US": "Game servers",
+                "es-ES": "Hosting juegos"
+            },
+            "category": "games",
+            "permission": "games.read",
+            "after": "tools",
+            "description": {
+                "en-US": "Minecraft, ARK and FiveM servers on your own machines",
+                "es-ES": "Servidores de Minecraft, ARK y FiveM en tus propias máquinas"
+            }
+        },
+        "sections": [
+            {
+                "label": {
+                    "en-US": "Servers",
+                    "es-ES": "Servidores"
+                },
+                "path": "/game-servers",
+                "icon": "Gamepad2",
+                "permission": "games.read",
+                "requiresApp": "game-servers",
+                "keywords": [
+                    {
+                        "en-US": "minecraft"
+                    },
+                    {
+                        "en-US": "java"
+                    },
+                    {
+                        "en-US": "bedrock"
+                    },
+                    {
+                        "en-US": "ark"
+                    },
+                    {
+                        "en-US": "survival evolved"
+                    },
+                    {
+                        "en-US": "fivem"
+                    },
+                    {
+                        "en-US": "players"
+                    },
+                    {
+                        "en-US": "console"
+                    },
+                    {
+                        "en-US": "rcon"
+                    },
+                    {
+                        "en-US": "mods"
+                    },
+                    {
+                        "en-US": "plugins"
+                    }
+                ],
+                "hidden": true
+            }
+        ],
+        "uninstallWarning": {
+            "en-US": "{name} leaves the switcher and stops running its checks. Delete your game servers first; worlds are never deleted by uninstalling.",
+            "es-ES": "{name} sale del selector y deja de hacer sus comprobaciones. Elimina antes tus servidores de juegos; desinstalar nunca borra mundos."
+        },
+        "uninstallWarningWhenDeleting": true,
+        "icon": "Gamepad2",
+        "opensAt": "/game-servers",
+        "store": {
+            "released": "2026-08-12",
+            "rank": 3,
+            "featured": true,
+            "screenshots": [
+                "games",
+                "game-players",
+                "game-console",
+                "game-inventory",
+                "game-events"
+            ],
+            "replaces": [
+                {
+                    "name": "Pterodactyl",
+                    "logo": "pterodactyl"
+                }
+            ]
+        }
+    },
+    {
+        "id": "home",
+        "version": "0.1.0",
+        "name": {
+            "en-US": "Places",
+            "es-ES": "Lugares"
+        },
+        "summary": {
+            "en-US": "Your places, and the cameras watching them, on your own machines.",
+            "es-ES": "Tus lugares y las cámaras que los vigilan, en tus propios equipos."
+        },
+        "description": {
+            "en-US": "A house, an office, a workshop - each with its own cameras. Watch them live, keep what matters, and get told when something happens. Polaris pulls each camera once and shows it to everybody watching, so the camera never runs out of connections. Detection is yours to choose per camera - the camera's own alerts, movement, people, or faces - along with where it runs and how often, so a house full of cameras does not have to cost a machine.",
+            "es-ES": "Una casa, una oficina, un taller: cada uno con sus cámaras. Míralas en directo, guarda lo importante y recibe un aviso cuando pase algo. Polaris abre cada cámara una sola vez y se la muestra a todos los que miran, así que la cámara nunca se queda sin conexiones. La detección la eliges tú por cámara (las alertas de la propia cámara, movimiento, personas o caras), junto con dónde se ejecuta y cada cuánto, para que una casa llena de cámaras no cueste un equipo."
+        },
+        "category": "Home",
+        "keywords": [],
+        "capabilities": [
+            "home-hub"
+        ],
+        "nav": {
+            "category": "home",
+            "permission": "home.read",
+            "after": "apps",
+            "notificationGroups": [
+                "places"
+            ],
+            "description": {
+                "en-US": "Your places, the cameras in them and the doors of them - what they saw, and what to do about it",
+                "es-ES": "Tus lugares, sus cámaras y sus puertas: lo que han visto y qué hacer al respecto"
+            }
+        },
+        "sections": [
+            {
+                "label": {
+                    "en-US": "Overview",
+                    "es-ES": "Resumen"
+                },
+                "path": "/places",
+                "icon": "LayoutDashboard",
+                "keywords": [
+                    {
+                        "en-US": "home"
+                    },
+                    {
+                        "en-US": "summary"
+                    },
+                    {
+                        "en-US": "rooms"
+                    },
+                    {
+                        "en-US": "areas"
+                    },
+                    {
+                        "en-US": "dashboard"
+                    },
+                    {
+                        "en-US": "lights on"
+                    },
+                    {
+                        "en-US": "climate"
+                    },
+                    {
+                        "en-US": "what needs attention"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Cameras",
+                    "es-ES": "Cámaras"
+                },
+                "path": "/places/cameras",
+                "icon": "Cctv",
+                "group": "Cameras",
+                "keywords": [
+                    {
+                        "en-US": "live"
+                    },
+                    {
+                        "en-US": "wall"
+                    },
+                    {
+                        "en-US": "watch"
+                    },
+                    {
+                        "en-US": "stream"
+                    },
+                    {
+                        "en-US": "view"
+                    },
+                    {
+                        "en-US": "rtsp"
+                    },
+                    {
+                        "en-US": "add camera"
+                    },
+                    {
+                        "en-US": "tapo"
+                    },
+                    {
+                        "en-US": "tp-link"
+                    },
+                    {
+                        "en-US": "onvif"
+                    },
+                    {
+                        "en-US": "discover"
+                    },
+                    {
+                        "en-US": "credentials"
+                    },
+                    {
+                        "en-US": "detection"
+                    },
+                    {
+                        "en-US": "recording"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Events",
+                    "es-ES": "Eventos"
+                },
+                "path": "/places/events",
+                "icon": "Bell",
+                "group": "Cameras",
+                "keywords": [
+                    {
+                        "en-US": "detections"
+                    },
+                    {
+                        "en-US": "motion"
+                    },
+                    {
+                        "en-US": "person"
+                    },
+                    {
+                        "en-US": "faces"
+                    },
+                    {
+                        "en-US": "alerts"
+                    },
+                    {
+                        "en-US": "what happened"
+                    },
+                    {
+                        "en-US": "history"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Alerts",
+                    "es-ES": "Alertas"
+                },
+                "path": "/places/alerts",
+                "icon": "Bell",
+                "group": "Cameras",
+                "keywords": [
+                    {
+                        "en-US": "notify"
+                    },
+                    {
+                        "en-US": "tell me"
+                    },
+                    {
+                        "en-US": "warn"
+                    },
+                    {
+                        "en-US": "rules"
+                    },
+                    {
+                        "en-US": "who gets told"
+                    },
+                    {
+                        "en-US": "message"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Clips",
+                    "es-ES": "Clips"
+                },
+                "path": "/places/clips",
+                "icon": "Video",
+                "group": "Cameras",
+                "keywords": [
+                    {
+                        "en-US": "recordings"
+                    },
+                    {
+                        "en-US": "footage"
+                    },
+                    {
+                        "en-US": "playback"
+                    },
+                    {
+                        "en-US": "saved"
+                    },
+                    {
+                        "en-US": "download"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "People",
+                    "es-ES": "Personas"
+                },
+                "path": "/places/people",
+                "icon": "ScanFace",
+                "group": "Cameras",
+                "keywords": [
+                    {
+                        "en-US": "faces"
+                    },
+                    {
+                        "en-US": "known"
+                    },
+                    {
+                        "en-US": "recognition"
+                    },
+                    {
+                        "en-US": "family"
+                    },
+                    {
+                        "en-US": "strangers"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Devices",
+                    "es-ES": "Dispositivos"
+                },
+                "path": "/places/devices",
+                "icon": "ToggleRight",
+                "group": "Devices",
+                "keywords": [
+                    {
+                        "en-US": "locks"
+                    },
+                    {
+                        "en-US": "lock"
+                    },
+                    {
+                        "en-US": "unlock"
+                    },
+                    {
+                        "en-US": "nuki"
+                    },
+                    {
+                        "en-US": "smart lock"
+                    },
+                    {
+                        "en-US": "door"
+                    },
+                    {
+                        "en-US": "open the door"
+                    },
+                    {
+                        "en-US": "who opened"
+                    },
+                    {
+                        "en-US": "access"
+                    },
+                    {
+                        "en-US": "switch"
+                    },
+                    {
+                        "en-US": "socket"
+                    },
+                    {
+                        "en-US": "plug"
+                    },
+                    {
+                        "en-US": "light"
+                    },
+                    {
+                        "en-US": "tuya"
+                    },
+                    {
+                        "en-US": "smart home"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Accounts",
+                    "es-ES": "Cuentas"
+                },
+                "path": "/places/devices/accounts",
+                "icon": "Link2",
+                "group": "Devices",
+                "keywords": [
+                    {
+                        "en-US": "connected accounts"
+                    },
+                    {
+                        "en-US": "integrations"
+                    },
+                    {
+                        "en-US": "tuya"
+                    },
+                    {
+                        "en-US": "smart life"
+                    },
+                    {
+                        "en-US": "nuki"
+                    },
+                    {
+                        "en-US": "bridge"
+                    },
+                    {
+                        "en-US": "hub"
+                    },
+                    {
+                        "en-US": "reconnect"
+                    },
+                    {
+                        "en-US": "sign in again"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Wall panels",
+                    "es-ES": "Paneles"
+                },
+                "path": "/places/panels",
+                "icon": "LayoutGrid",
+                "group": "Devices",
+                "keywords": [
+                    {
+                        "en-US": "wallpanel"
+                    },
+                    {
+                        "en-US": "kiosk"
+                    },
+                    {
+                        "en-US": "tablet"
+                    },
+                    {
+                        "en-US": "dashboard"
+                    },
+                    {
+                        "en-US": "wall"
+                    },
+                    {
+                        "en-US": "board"
+                    },
+                    {
+                        "en-US": "fullscreen"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "UPS",
+                    "es-ES": "SAI"
+                },
+                "path": "/places/ups",
+                "icon": "BatteryCharging",
+                "group": "Devices",
+                "permission": "system.manage",
+                "keywords": [
+                    {
+                        "en-US": "ups"
+                    },
+                    {
+                        "en-US": "sai"
+                    },
+                    {
+                        "en-US": "battery"
+                    },
+                    {
+                        "en-US": "power"
+                    },
+                    {
+                        "en-US": "outage"
+                    },
+                    {
+                        "en-US": "nut"
+                    },
+                    {
+                        "en-US": "snmp"
+                    },
+                    {
+                        "en-US": "shutdown"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "NAS",
+                    "es-ES": "NAS"
+                },
+                "path": "/places/nas",
+                "icon": "HardDrive",
+                "group": "Devices",
+                "keywords": [
+                    {
+                        "en-US": "nas"
+                    },
+                    {
+                        "en-US": "unas"
+                    },
+                    {
+                        "en-US": "unifi"
+                    },
+                    {
+                        "en-US": "disks"
+                    },
+                    {
+                        "en-US": "drives"
+                    },
+                    {
+                        "en-US": "raid"
+                    },
+                    {
+                        "en-US": "backup"
+                    },
+                    {
+                        "en-US": "fan"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Machines",
+                    "es-ES": "Máquinas"
+                },
+                "path": "/places/machines",
+                "icon": "Server",
+                "group": "Devices",
+                "keywords": [
+                    {
+                        "en-US": "server"
+                    },
+                    {
+                        "en-US": "container"
+                    },
+                    {
+                        "en-US": "domain"
+                    },
+                    {
+                        "en-US": "cpu"
+                    },
+                    {
+                        "en-US": "memory"
+                    },
+                    {
+                        "en-US": "uptime"
+                    },
+                    {
+                        "en-US": "outage"
+                    },
+                    {
+                        "en-US": "watch"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Automations",
+                    "es-ES": "Automatizaciones"
+                },
+                "path": "/places/devices/automations",
+                "icon": "Workflow",
+                "group": "Devices",
+                "keywords": [
+                    {
+                        "en-US": "routines"
+                    },
+                    {
+                        "en-US": "schedule"
+                    },
+                    {
+                        "en-US": "timer"
+                    },
+                    {
+                        "en-US": "turn off after"
+                    },
+                    {
+                        "en-US": "switch off automatically"
+                    },
+                    {
+                        "en-US": "if this then that"
+                    },
+                    {
+                        "en-US": "rules"
+                    },
+                    {
+                        "en-US": "triggers"
+                    },
+                    {
+                        "en-US": "scenes"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Settings",
+                    "es-ES": "Ajustes"
+                },
+                "path": "/places/settings",
+                "icon": "SlidersHorizontal",
+                "keywords": [
+                    {
+                        "en-US": "relay"
+                    },
+                    {
+                        "en-US": "storage"
+                    },
+                    {
+                        "en-US": "retention"
+                    },
+                    {
+                        "en-US": "where it runs"
+                    },
+                    {
+                        "en-US": "uninstall"
+                    }
+                ]
+            }
+        ],
+        "uninstallWarning": {
+            "en-US": "{name} leaves the switcher, and its camera and recognition containers stop. Your places, cameras and recordings are kept for when you install it again.",
+            "es-ES": "{name} sale del selector, y sus contenedores de cámaras y reconocimiento se detienen. Tus lugares, cámaras y grabaciones se conservan para cuando vuelvas a instalarla."
+        },
+        "icon": "House",
+        "opensAt": "/places",
+        "store": {
+            "released": "2026-08-17",
+            "rank": 0,
+            "featured": true,
+            "screenshots": [
+                "places"
+            ],
+            "replaces": [
+                {
+                    "name": "Home Assistant",
+                    "logo": "home-assistant"
+                },
+                {
+                    "name": "Homeway",
+                    "logo": "homeway"
+                }
+            ]
+        }
+    },
+    {
+        "id": "hospitality",
+        "version": "0.1.0",
+        "name": {
+            "en-US": "Hospitality",
+            "es-ES": "Hostelería"
+        },
+        "summary": {
+            "en-US": "Run a bar or restaurant on your own network.",
+            "es-ES": "Lleva un bar o restaurante en tu propia red."
+        },
+        "description": {
+            "en-US": "Keep the menu with prices, taxes and allergens, import it from a spreadsheet and change prices in bulk. Waiters take orders from a phone or tablet and the bar sees them at once, all on the venue's own network, with no internet needed. Uninstalling keeps the menu and every order.",
+            "es-ES": "Ten la carta con precios, IVA y alérgenos, impórtala de una hoja y cambia precios de golpe. Los camareros toman comandas desde el móvil o la tablet y la barra las ve al momento, todo en la red del local, sin necesitar internet. Al desinstalar se conservan la carta y los pedidos."
+        },
+        "category": "Productivity",
+        "keywords": [],
+        "nav": {
+            "category": "work",
+            "permission": "hospitality.use",
+            "after": "crm",
+            "notificationGroups": [
+                "hospitality"
+            ],
+            "description": {
+                "en-US": "Menu, orders and register for a bar or restaurant",
+                "es-ES": "Carta, comandas y caja de bar o restaurante"
+            }
+        },
+        "sections": [
+            {
+                "label": {
+                    "en-US": "Service",
+                    "es-ES": "Servicio"
+                },
+                "path": "/hospitality",
+                "icon": "ConciergeBell",
+                "group": "Floor",
+                "keywords": [
+                    {
+                        "en-US": "tables",
+                        "es-ES": "mesas"
+                    },
+                    {
+                        "en-US": "orders",
+                        "es-ES": "comandas"
+                    },
+                    {
+                        "en-US": "floor"
+                    },
+                    {
+                        "en-US": "waiter"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Pickup",
+                    "es-ES": "Recogida"
+                },
+                "path": "/hospitality/calling",
+                "icon": "Megaphone",
+                "group": "Floor",
+                "keywords": [
+                    {
+                        "en-US": "takeaway"
+                    },
+                    {
+                        "en-US": "calling"
+                    },
+                    {
+                        "en-US": "order numbers"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Delivery",
+                    "es-ES": "Reparto"
+                },
+                "path": "/hospitality/delivery",
+                "icon": "Bike",
+                "group": "Floor",
+                "keywords": [
+                    {
+                        "en-US": "riders"
+                    },
+                    {
+                        "en-US": "dispatch"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Bookings",
+                    "es-ES": "Reservas"
+                },
+                "path": "/hospitality/reservations",
+                "icon": "CalendarClock",
+                "group": "Floor",
+                "keywords": [
+                    {
+                        "en-US": "reservations"
+                    },
+                    {
+                        "en-US": "waitlist"
+                    },
+                    {
+                        "en-US": "host stand"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Customer screen",
+                    "es-ES": "Pantalla cliente"
+                },
+                "path": "/hospitality/display",
+                "icon": "Monitor",
+                "group": "Floor",
+                "keywords": [
+                    {
+                        "en-US": "customer display"
+                    },
+                    {
+                        "en-US": "bill"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Kitchen",
+                    "es-ES": "Cocina"
+                },
+                "path": "/hospitality/kitchen",
+                "icon": "ChefHat",
+                "group": "Kitchen",
+                "keywords": [
+                    {
+                        "en-US": "tickets",
+                        "es-ES": "tickets"
+                    },
+                    {
+                        "en-US": "kds",
+                        "es-ES": "kds"
+                    },
+                    {
+                        "en-US": "kitchen display"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Pass",
+                    "es-ES": "Pase"
+                },
+                "path": "/hospitality/pass",
+                "icon": "HandPlatter",
+                "group": "Kitchen",
+                "keywords": [
+                    {
+                        "en-US": "expo"
+                    },
+                    {
+                        "en-US": "ready dishes"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Register",
+                    "es-ES": "Caja"
+                },
+                "path": "/hospitality/till",
+                "icon": "CreditCard",
+                "group": "Sales",
+                "permission": "hospitality.manage",
+                "keywords": [
+                    {
+                        "en-US": "till"
+                    },
+                    {
+                        "en-US": "payments",
+                        "es-ES": "cobros"
+                    },
+                    {
+                        "en-US": "z report",
+                        "es-ES": "cierre z"
+                    },
+                    {
+                        "en-US": "close the day"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Reports",
+                    "es-ES": "Informes"
+                },
+                "path": "/hospitality/reports",
+                "icon": "ChartColumn",
+                "group": "Sales",
+                "permission": "hospitality.manage",
+                "keywords": [
+                    {
+                        "en-US": "sales"
+                    },
+                    {
+                        "en-US": "revenue"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Customers",
+                    "es-ES": "Clientes"
+                },
+                "path": "/hospitality/customers",
+                "icon": "Users",
+                "group": "Sales",
+                "permission": "hospitality.manage",
+                "keywords": [
+                    {
+                        "en-US": "regulars"
+                    },
+                    {
+                        "en-US": "loyalty"
+                    },
+                    {
+                        "en-US": "points"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Menu",
+                    "es-ES": "Carta"
+                },
+                "path": "/hospitality/menu",
+                "icon": "BookOpen",
+                "group": "Management",
+                "keywords": [
+                    {
+                        "en-US": "products",
+                        "es-ES": "productos"
+                    },
+                    {
+                        "en-US": "prices",
+                        "es-ES": "precios"
+                    },
+                    {
+                        "en-US": "allergens"
+                    },
+                    {
+                        "en-US": "rooms"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Stock",
+                    "es-ES": "Stock"
+                },
+                "path": "/hospitality/stock",
+                "icon": "Boxes",
+                "group": "Management",
+                "permission": "hospitality.manage",
+                "keywords": [
+                    {
+                        "en-US": "inventory"
+                    },
+                    {
+                        "en-US": "recipes"
+                    },
+                    {
+                        "en-US": "counts"
+                    },
+                    {
+                        "en-US": "purchasing"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Clock",
+                    "es-ES": "Fichar"
+                },
+                "path": "/hospitality/clock",
+                "icon": "Clock",
+                "group": "Management",
+                "keywords": [
+                    {
+                        "en-US": "time clock"
+                    },
+                    {
+                        "en-US": "clock in"
+                    },
+                    {
+                        "en-US": "shifts"
+                    },
+                    {
+                        "en-US": "breaks"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Devices",
+                    "es-ES": "Dispositivos"
+                },
+                "path": "/hospitality/devices",
+                "icon": "TabletSmartphone",
+                "group": "Administration",
+                "permission": "hospitality.manage",
+                "keywords": [
+                    {
+                        "en-US": "link a device"
+                    },
+                    {
+                        "en-US": "tablets"
+                    },
+                    {
+                        "en-US": "screens"
+                    }
+                ]
+            },
+            {
+                "label": {
+                    "en-US": "Settings",
+                    "es-ES": "Ajustes"
+                },
+                "path": "/hospitality/settings",
+                "icon": "SlidersHorizontal",
+                "group": "Administration",
+                "permission": "hospitality.manage",
+                "keywords": [
+                    {
+                        "en-US": "venue"
+                    },
+                    {
+                        "en-US": "name"
+                    },
+                    {
+                        "en-US": "taxes"
+                    },
+                    {
+                        "en-US": "ticket"
+                    },
+                    {
+                        "en-US": "footer"
+                    },
+                    {
+                        "en-US": "payments",
+                        "es-ES": "cobros"
+                    }
+                ]
+            }
+        ],
+        "icon": "UtensilsCrossed",
+        "opensAt": "/hospitality",
+        "store": {
+            "released": "2026-11-28",
+            "rank": 8
+        }
+    },
+    {
+        "id": "security-scans",
+        "version": "0.1.0",
+        "name": {
+            "en-US": "Security scans",
+            "es-ES": "Vulnerabilidades"
+        },
+        "summary": {
+            "en-US": "Malware, file changes, host hardening and image vulnerabilities on your servers.",
+            "es-ES": "Malware, cambios en archivos, endurecimiento del sistema y vulnerabilidades de imágenes en tus servidores."
+        },
+        "description": {
+            "en-US": "Scan app data for malware and quarantine what is found, record file fingerprints and see what changed since, audit each server's own settings and switch on its automatic security updates, and check every app's image for known vulnerabilities with a downloadable software inventory. Scans run one at a time per server, on demand or on a schedule, and nothing keeps running between them.",
+            "es-ES": "Analiza los datos de las apps en busca de malware y aísla lo que encuentre, registra la huella de los archivos y mira qué cambió desde entonces, audita los ajustes de cada servidor y activa sus actualizaciones de seguridad automáticas, y comprueba la imagen de cada app en busca de vulnerabilidades conocidas con un inventario de software descargable. Los análisis se ejecutan de uno en uno por servidor, a demanda o con un horario, y nada sigue en marcha entre ellos."
+        },
+        "category": "Tools",
+        "keywords": [],
+        "icon": "ShieldCheck",
+        "opensAt": "/apps/servers/security",
+        "store": {
+            "rank": 12,
+            "screenshots": [
+                "security-scans"
+            ]
+        }
+    },
+    {
+        "id": "status-pages",
+        "version": "0.1.0",
+        "name": {
+            "en-US": "Status pages",
+            "es-ES": "Estado público"
+        },
+        "summary": {
+            "en-US": "Public pages that show whether your services are up.",
+            "es-ES": "Páginas públicas que muestran si tus servicios funcionan."
+        },
+        "description": {
+            "en-US": "Publish a page that shows whether your services are up, with 90 days of uptime from HTTP, TCP, DNS and latency checks Polaris runs itself. Post incidents as they unfold and schedule maintenance ahead. Point checks at your own deployed apps or any address. Uninstalling stops the checks and keeps every page.",
+            "es-ES": "Publica una página que muestra si tus servicios funcionan, con 90 días de disponibilidad a partir de pruebas HTTP, TCP, DNS y de latencia que hace el propio Polaris. Publica incidencias según avanzan y programa mantenimientos con antelación. Apunta las pruebas a tus apps desplegadas o a cualquier dirección. Al desinstalarla se detienen las pruebas y se conservan todas las páginas."
+        },
+        "category": "Productivity",
+        "keywords": [],
+        "nav": {
+            "category": "work",
+            "permission": "status.manage",
+            "after": "hospitality",
+            "description": {
+                "en-US": "Public pages that show whether your services are up",
+                "es-ES": "Páginas públicas que muestran si tus servicios funcionan"
+            }
+        },
+        "icon": "Activity",
+        "opensAt": "/status-pages",
+        "store": {
+            "released": "2026-10-15",
+            "rank": 7,
+            "screenshots": [
+                "status-pages"
+            ],
+            "replaces": [
+                {
+                    "name": "Statuspage",
+                    "logo": "statuspage"
+                },
+                {
+                    "name": "Instatus",
+                    "logo": "instatus"
+                }
+            ]
+        }
+    },
+    {
+        "id": "translate",
+        "version": "0.1.0",
+        "name": {
+            "en-US": "Translate",
+            "es-ES": "Traductor"
+        },
+        "summary": {
+            "en-US": "Translate text between languages, in the browser or with your own keys.",
+            "es-ES": "Traduce texto entre idiomas, en el navegador o con tus propias claves."
+        },
+        "description": {
+            "en-US": "Type or paste text and read it in another language as you write, with the language detected for you. Translation runs in the browser where it can, on Polar's model, or on DeepL and Google Cloud with your own keys, and the screen always says which one answered. Your recent translations are kept for you alone. Uninstalling keeps nothing running.",
+            "es-ES": "Escribe o pega texto y léelo en otro idioma mientras escribes, con el idioma detectado por ti. La traducción se hace en el navegador cuando se puede, con el modelo de Polar, o con DeepL y Google Cloud usando tus claves, y la pantalla siempre dice cuál respondió. Tus traducciones recientes se guardan solo para ti. Al desinstalarla no queda nada en marcha."
+        },
+        "category": "Productivity",
+        "keywords": [],
+        "settingsAt": "/translate/settings",
+        "nav": {
+            "category": "work",
+            "permission": "translate.use",
+            "after": "status-pages",
+            "description": {
+                "en-US": "Translate text between languages",
+                "es-ES": "Traduce texto entre idiomas"
+            }
+        },
+        "icon": "Languages",
+        "opensAt": "/translate",
+        "store": {
+            "released": "2026-11-03",
+            "rank": 13,
+            "replaces": [
+                {
+                    "name": "DeepL Translator",
+                    "logo": "deepl"
+                },
+                {
+                    "name": "Google Translate",
+                    "logo": "google-translate"
+                }
+            ]
+        }
+    }
+]

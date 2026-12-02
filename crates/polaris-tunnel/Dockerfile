@@ -14,13 +14,18 @@ RUN apk add --no-cache musl-dev
 WORKDIR /build
 COPY . .
 
-RUN cargo build --release --locked -p polaris-tunnel \
+# Symbols stay (debug info does not), so a panic's backtrace names its callers.
+RUN CARGO_PROFILE_RELEASE_STRIP=debuginfo cargo build --release --locked -p polaris-tunnel \
     && cp target/release/polaris-tunnel /polaris-tunnel
 
 # No base image at all: the binary needs no libc, shell or certificates.
 FROM scratch
 
 COPY --from=builder /polaris-tunnel /polaris-tunnel
+
+# A panic aborts the process and every connection with it; it should at least
+# say where it came from.
+ENV RUST_BACKTRACE=1
 
 USER 65532:65532
 

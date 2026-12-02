@@ -320,7 +320,7 @@ fn test_download_failure_allows_retry() {
                 "downloaded_update should not be set after a failed download"
             );
             // The version is out, whether or not this download worked: Settings
-            // offers the release page instead of "Up to date" (BUG-0139).
+            // offers the release page instead of "Up to date" (BUG-0248).
             assert_eq!(
                 autoupdate.stage,
                 AutoupdateStage::UnableToUpdateToNewVersion {
@@ -647,7 +647,7 @@ fn a_stage_with_no_new_version_announces_nothing() {
     }
 }
 
-/// BUG-0139: every terminal release is tagged `terminal-v...`, and the build
+/// BUG-0248: every terminal release is tagged `terminal-v...`, and the build
 /// reports the version after that prefix. The download was built from the
 /// version alone, so every install asked for
 /// `.../releases/download/v0.../PolarisTerminalSetup.exe` and got a 404.

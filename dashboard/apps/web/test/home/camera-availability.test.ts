@@ -20,6 +20,11 @@ import { notificationEvent, resolveRule } from "@polaris/core";
 import { ALERT_KINDS, alertRuleInputSchema } from "@polaris-app/places/src/lib/schemas";
 import { OFFLINE_GRACE_MS, quietSince } from "@polaris-app/places/src/lib/availability";
 import { outageHeadline, outageLength } from "@polaris-app/places/src/lib/reachability";
+import { registerPackageIntegrations } from "../helpers/app-integrations";
+
+// The Places, Calendar and Hospitality kinds are the apps' own (`polaris.integrations`),
+// registered the way a server with their bundles loaded has them.
+registerPackageIntegrations();
 
 describe("how an outage is worded", () => {
     it("names the building when everything there went at once", () => {

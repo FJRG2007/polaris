@@ -46,7 +46,10 @@ export const createSessionBody = z
         baseRef: z.string().trim().max(200).default(""),
         /** The model, as "provider/model", from the ones this person can start
          *  the agent on. Empty takes the agent's own default. */
-        model: z.string().trim().max(265).default("")
+        model: z.string().trim().max(265).default(""),
+        /** The Code environment, by id or name. Empty takes the one kept for the
+         *  repository, else the key owner's default; "none" runs in none. */
+        environment: z.string().trim().max(80).default("")
     })
     .strict();
 export type CreateSessionBody = z.input<typeof createSessionBody>;

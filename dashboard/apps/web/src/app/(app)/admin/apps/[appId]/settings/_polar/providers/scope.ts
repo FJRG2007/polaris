@@ -9,5 +9,11 @@ import type { KeyScope } from "@/lib/agents/model-key-actions";
 
 export async function instanceScope(): Promise<KeyScope> {
     const admin = await requireAdmin();
-    return { owner: INSTANCE, actorId: admin.id, path: "/admin/apps/polar/settings/providers", audit: "instance" };
+    return {
+        owner: INSTANCE,
+        actorId: admin.id,
+        path: "/admin/apps/polar/settings/providers",
+        audit: "instance",
+        sessionId: admin.sessionId
+    };
 }

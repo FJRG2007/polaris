@@ -78,11 +78,15 @@ export interface ChatChange {
         | "game-invite"
         | "call-settled"
         | "badge"
-        | "draft";
+        | "draft"
+        | "keys";
     /** Only on `read`: the mark moved BACKWARDS - somebody put a conversation
      *  back to unread. The same fact changing, so it is the same frame, but the
      *  opposite instruction for anything that withdraws a notice about it. */
     readonly unread?: true;
+    /** Only on `keys` (sealed chat): somebody is waiting for history keys (`wanted`), or was just given
+     *  some (absent). Sent to the conversation's people named in `audience`, never what the keys are. */
+    readonly wanted?: true;
     /**
      * Only on `posted`: the messages that changed in place - edited, reacted to,
      * deleted, voted on - rather than arrived.

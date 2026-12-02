@@ -12,6 +12,8 @@ import { setStreamMuted, setWatchedStreams } from "@/app/(app)/chat/call-stream-
 
 const volumes = new Map<string, number>();
 vi.mock("@/app/(app)/chat/call-volumes", () => ({
+    MAX_VOLUME: 2,
+    OUTPUT_VOLUME_KEY: "@output",
     useCallVolume: (key: string) => [volumes.get(key) ?? 1, () => undefined]
 }));
 vi.mock("@/app/(app)/chat/call-boost", () => ({

@@ -3,6 +3,10 @@
  * Write and sign the published app catalogue (docs/addons-delivery.md).
  *
  *   node scripts/app-catalog.mjs <bundles-index.json> <out-dir> [<app-dir>...]
+ *   node scripts/app-catalog.mjs --bundled
+ *
+ * The second form writes the module the dashboard image carries every bundled
+ * app's shell metadata in (`apps/web/src/lib/apps/bundled-apps.generated.json`).
  *
  * Lists every app under dashboard/apps/ whose package.json has a
  * `polaris.catalog` section, with the bundle the image build just published
@@ -95,11 +99,76 @@ export function catalogEntry(pkg, bundle, hostApi, published) {
         launcherCommands: about.launcherCommands ?? [],
         ...(about.provides ? { provides: about.provides } : {}),
         ...(about.settingsAt ? { settingsAt: about.settingsAt } : {}),
+        // Shell metadata (BUG-0228): how the dashboard draws the app, read from here
+        // rather than written into the dashboard for each app.
+        ...shellFields(about),
         bundle: { file: bundle.file, digest: bundle.digest, size: bundle.size },
         coreTables: Boolean(about.coreTables),
         published
     };
 }
+
+// --- Shell metadata (BUG-0228) -------------------------------------------------
+// What the dashboard draws for an app - its icon, its home, its rail, its store
+// page - comes from the app's own manifest. The image carries every bundled app's
+// copy (`bundledModule`), so a Polaris that never reads the published catalogue
+// still draws them; the published entry carries the same fields.
+
+/** The shell fields an app declares, as both the catalogue and the image carry them. */
+function shellFields(about) {
+    const fields = ["icon", "opensAt", "store"];
+    return Object.fromEntries(fields.filter((field) => about[field] !== undefined).map((field) => [field, about[field]]));
+}
+
+/**
+ * What the image carries for one bundled app: the words, the nav, the screens
+ * and the store metadata, never its tools or prompts (those reach the dashboard
+ * with its bundle). Null for a package with no catalogue section.
+ */
+export function bundledEntry(pkg) {
+    const app = pkg.polaris ?? {};
+    const about = app.catalog;
+    if (!about) return null;
+    for (const field of ["name", "summary", "description"]) {
+        if (typeof about[field]?.["en-US"] !== "string") throw new Error(`${pkg.name}: polaris.catalog needs ${field}["en-US"]`);
+    }
+    const optional = ["settingsAt", "capabilities", "instanceWide", "consent", "nav", "sections", "uninstallWarning", "uninstallWarningWhenDeleting"];
+    return {
+        id: app.id,
+        version: pkg.version,
+        name: about.name,
+        summary: about.summary,
+        description: about.description,
+        category: about.category ?? "Tools",
+        keywords: about.keywords ?? [],
+        ...Object.fromEntries(optional.filter((field) => about[field] !== undefined).map((field) => [field, about[field]])),
+        ...shellFields(about)
+    };
+}
+
+/**
+ * The file the dashboard imports: every bundled app's shell metadata, sorted by
+ * id. Generated, never edited: test/apps/bundled-apps.test.ts fails while it
+ * differs from the manifests.
+ */
+export function bundledModule(packages) {
+    const entries = packages
+        .map(bundledEntry)
+        .filter(Boolean)
+        .sort((left, right) => left.id.localeCompare(right.id));
+    return `${JSON.stringify(entries, null, 4)}\n`;
+}
+
+/** Where the dashboard keeps the generated module. */
+export function bundledModulePath(dashboard) {
+    return join(dashboard, "apps", "web", "src", "lib", "apps", "bundled-apps.generated.json");
+}
+
+/** Every app package's manifest under dashboard/apps/. */
+export function appManifests(dashboard) {
+    return appPackages(dashboard).map((dir) => JSON.parse(readFileSync(join(dir, "package.json"), "utf8")));
+}
+// --- end shell metadata ---------------------------------------------------------
 
 /** The catalogue's bytes for the packages and bundle index given. */
 export function buildCatalog(packages, index, hostApi, issued) {
@@ -116,11 +185,16 @@ export function signatureFile(bytes, pem, keyId = KEY_ID) {
 }
 
 async function main() {
+    const dashboard = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+    if (process.argv[2] === "--bundled") {
+        writeFileSync(bundledModulePath(dashboard), bundledModule(appManifests(dashboard)));
+        process.stdout.write(`[app-catalog] wrote ${bundledModulePath(dashboard)}\n`);
+        return;
+    }
     const [indexPath, out, ...dirs] = process.argv.slice(2);
     if (!indexPath || !out) throw new Error("usage: app-catalog.mjs <bundles-index.json> <out-dir> [<app-dir>...]");
     const pem = process.env.DEVICE_ADDONS_SIGNING_KEY;
     if (!pem) throw new Error("DEVICE_ADDONS_SIGNING_KEY is not set");
-    const dashboard = resolve(dirname(fileURLToPath(import.meta.url)), "..");
     const index = JSON.parse(readFileSync(indexPath, "utf8"));
     const packages = (dirs.length > 0 ? dirs.map((dir) => resolve(dir)) : appPackages(dashboard)).map((dir) =>
         JSON.parse(readFileSync(join(dir, "package.json"), "utf8"))

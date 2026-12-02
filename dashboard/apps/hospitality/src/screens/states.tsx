@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { unwrap, useHospitalityT } from "./i18n";
 import { TOUCH } from "./touch";
+import { settingsHref } from "../model/settings-sections";
 import { seedSampleAction } from "../actions/catalog";
 import { useDetectedCountry } from "./format";
 import { Button, EmptyState, useToast } from "@polaris/ui";
@@ -50,10 +51,10 @@ export function SetupStart({ onReady }: { onReady: () => void }) {
             description={t("setup.description")}
             action={
                 <div className="flex min-w-0 flex-wrap justify-center gap-2">
-                    <Button size="lg" className={TOUCH} onClick={() => seed(false)} disabled={seeding} data-primary-action>
+                    <Button className={TOUCH} onClick={() => seed(false)} disabled={seeding} data-primary-action>
                         {t("setup.start")}
                     </Button>
-                    <Button size="lg" variant="outline" className={TOUCH} onClick={() => seed(true)} disabled={seeding}>
+                    <Button variant="outline" className={TOUCH} onClick={() => seed(true)} disabled={seeding}>
                         {t("setup.empty")}
                     </Button>
                 </div>
@@ -71,5 +72,26 @@ export function LoadFailed({ message, onRetry }: { message: string; onRetry: () 
             description={message}
             action={<Button variant="outline" className={TOUCH} onClick={onRetry}>{t("actions.retry")}</Button>}
         />
+    );
+}
+
+/**
+ * Why a kitchen or pass screen gets nothing new (a step that is off, orders
+ * that only print), with the way to change it: a manager's link to the service
+ * settings, or who to ask for anyone else.
+ */
+export function StepNote({ text, manager }: { text: string; manager: boolean }) {
+    const t = useHospitalityT();
+    return (
+        <div data-step-note className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border px-3 py-2 text-sm">
+            <span className="min-w-0 flex-1 text-muted-foreground">
+                {text} {manager ? null : t("steps.askManager")}
+            </span>
+            {manager ? (
+                <Button asChild variant="outline" className={TOUCH}>
+                    <Link href={settingsHref("stations")}>{t("steps.change")}</Link>
+                </Button>
+            ) : null}
+        </div>
     );
 }

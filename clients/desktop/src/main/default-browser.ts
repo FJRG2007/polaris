@@ -250,11 +250,24 @@ export function browserEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  * which shows the program can be started; never when it could not be started.
  */
 export function handToShell(url: string, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+    // `new URL().href` encodes a quote, so the address cannot close its own
+    // quotes; a comma is left as it is, and Explorer would split there.
+    if (/[",\s]/.test(url)) return Promise.reject(new ShellUnavailable("Explorer would split this address at its comma"));
+    return shellStart(url, env);
+}
+
+/**
+ * Hand `target` - an address, a file, `shell:AppsFolder\<AUMID>` - to the
+ * desktop's Explorer, which opens it outside Polaris's process tree (see
+ * `handToShell`). Spaces are fine, it is passed quoted; a quote or a comma,
+ * which Explorer would read as the end of it, is refused with
+ * `ShellUnavailable`. Resolves once Explorer started, which says nothing of
+ * whether the target opened.
+ */
+export function shellStart(target: string, env: NodeJS.ProcessEnv = process.env): Promise<void> {
     return new Promise((resolve, reject) => {
-        // `new URL().href` encodes a quote, so the address cannot close its own
-        // quotes; a comma is left as it is, and Explorer would split there.
-        if (/[",\s]/.test(url)) {
-            reject(new ShellUnavailable("Explorer would split this address at its comma"));
+        if (/[",\r\n]/.test(target)) {
+            reject(new ShellUnavailable("Explorer would split this at its comma"));
             return;
         }
         const explorer = win32.join(env.SystemRoot ?? env.SYSTEMROOT ?? String.raw`C:\Windows`, "explorer.exe");
@@ -262,7 +275,7 @@ export function handToShell(url: string, env: NodeJS.ProcessEnv = process.env): 
             reject(new ShellUnavailable(`${explorer} is not there`));
             return;
         }
-        const child = spawn(explorer, [`"${url}"`], { detached: true, stdio: "ignore", windowsHide: false, windowsVerbatimArguments: true, env: browserEnvironment(env) });
+        const child = spawn(explorer, [`"${target}"`], { detached: true, stdio: "ignore", windowsHide: false, windowsVerbatimArguments: true, env: browserEnvironment(env) });
         child.once("error", (error) => reject(error));
         child.once("spawn", () => {
             child.unref();

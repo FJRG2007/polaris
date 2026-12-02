@@ -178,7 +178,7 @@ export type PilotOverview = {
     readonly waitingOnBackup: boolean;
 };
 
-/** What Admin > Security shows of the rollout. */
+/** What Chat's settings (Polaris apps > Chat > Settings) show of the rollout. */
 export async function pilotOverview(): Promise<PilotOverview> {
     const env = process.env.POLARIS_INTERNAL_CHAT_E2EE?.trim();
     const [rollout, chats, ready] = await Promise.all([chatE2eeRollout(), pilotChats(), backupReady()]);

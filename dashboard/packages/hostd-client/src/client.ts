@@ -36,6 +36,25 @@ export interface MountResult {
     readonly created: boolean;
 }
 
+/**
+ * The longest a call may sit with no byte moving either way before it is given
+ * up. A backstop, not a deadline: the daemon answers a call when the work behind
+ * it is done, and the slowest of those - an archive written inside a container -
+ * is minutes. Without it a daemon that accepted a request and never answered left
+ * the caller waiting for the life of the process.
+ */
+const CALL_IDLE_MS = 30 * 60 * 1000;
+
+/** How long an interactive exec may take to be created or attached. Both are
+ *  answered at once by a daemon that is working. */
+const EXEC_OPEN_MS = 30_000;
+
+/** Per-call options: `signal` ends the call, and the connection with it. */
+export interface CallOptions {
+    readonly signal?: AbortSignal;
+    readonly idleMs?: number;
+}
+
 interface RawResponse {
     readonly status: number;
     readonly body: string;
@@ -772,12 +791,14 @@ export class HostdClient {
      *  unlike the interactive exec below, which only streams. */
     public async execRun(
         container: string,
-        argv: string[]
+        argv: string[],
+        options?: CallOptions
     ): Promise<{ code: number; output: string }> {
         const response = await this.call(
             "POST",
             "/v1/deploy/exec/run",
-            JSON.stringify({ container, argv })
+            JSON.stringify({ container, argv }),
+            options
         );
         if (response.status !== 200) throw new Error(daemonMessage("exec", response));
         const parsed = JSON.parse(response.body) as { code?: unknown; output?: unknown };
@@ -794,8 +815,11 @@ export class HostdClient {
         container: string;
         cmd: string[];
         tty?: boolean;
-    }): Promise<string> {
-        const response = await this.call("POST", "/v1/deploy/exec/create", JSON.stringify(spec));
+    }, options?: CallOptions): Promise<string> {
+        const response = await this.call("POST", "/v1/deploy/exec/create", JSON.stringify(spec), {
+            idleMs: EXEC_OPEN_MS,
+            ...options
+        });
         if (response.status !== 200) {
             throw new Error(`hostd exec create failed (${response.status}): ${response.body}`);
         }
@@ -822,14 +846,34 @@ export class HostdClient {
      * daemon as plain bytes, never chunk-framed; the daemon's short HTTP response
      * head is consumed here, so the returned stream is purely terminal I/O.
      */
-    public async execStart(execId: string): Promise<Socket> {
+    public async execStart(execId: string, options?: CallOptions): Promise<Socket> {
         const token = await this.token();
+        options?.signal?.throwIfAborted();
         const socket = this.tcpUrl
             ? netConnect(splitTcp(this.tcpUrl))
             : netConnect({ path: this.socketPath ?? "" });
         return new Promise<Socket>((resolve, reject) => {
-            const onError = (error: Error): void => reject(error);
+            // Until the daemon's answer is in, a closed socket, a silent one, or
+            // an abort ends the attach. Without these a daemon that hung up
+            // before answering left this pending forever - and whoever was
+            // waiting on it, which was every command to that game server.
+            const fail = (error: Error): void => {
+                socket.off("close", onClose);
+                socket.off("timeout", onTimeout);
+                options?.signal?.removeEventListener("abort", onAbort);
+                socket.destroy();
+                reject(error);
+            };
+            const onError = (error: Error): void => fail(error);
+            const onClose = (): void => fail(new Error("hostd closed the exec before it started"));
+            const onTimeout = (): void => fail(new Error("hostd did not start the exec in time"));
+            const onAbort = (): void =>
+                fail(options?.signal?.reason instanceof Error ? options.signal.reason : new Error("aborted"));
             socket.once("error", onError);
+            socket.once("close", onClose);
+            socket.setTimeout(options?.idleMs ?? EXEC_OPEN_MS);
+            socket.once("timeout", onTimeout);
+            options?.signal?.addEventListener("abort", onAbort, { once: true });
             socket.on("connect", () => {
                 const head = [
                     `POST /v1/deploy/exec/start/${encodeURIComponent(execId)} HTTP/1.1`,
@@ -848,14 +892,15 @@ export class HostdClient {
                 buffer = Buffer.concat([buffer, chunk]);
                 const end = buffer.indexOf("\r\n\r\n");
                 if (end === -1) {
-                    if (buffer.length > 16 * 1024) {
-                        socket.destroy();
-                        reject(new Error("hostd exec start header too large"));
-                    }
+                    if (buffer.length > 16 * 1024) fail(new Error("hostd exec start header too large"));
                     return;
                 }
                 socket.off("data", onData);
                 socket.off("error", onError);
+                socket.off("close", onClose);
+                socket.off("timeout", onTimeout);
+                socket.setTimeout(0);
+                options?.signal?.removeEventListener("abort", onAbort);
                 const rest = buffer.subarray(end + 4);
                 if (rest.length > 0) socket.unshift(rest);
                 resolve(socket);
@@ -899,18 +944,23 @@ export class HostdClient {
         });
     }
 
-    private async call(method: string, path: string, body?: string): Promise<RawResponse> {
+    private async call(
+        method: string,
+        path: string,
+        body?: string,
+        options?: CallOptions
+    ): Promise<RawResponse> {
         const token = await this.token();
         const headers: Record<string, string> = { authorization: `Bearer ${token}` };
         if (body !== undefined) {
             headers["content-type"] = "application/json";
             headers["content-length"] = String(Buffer.byteLength(body));
         }
-        const options: RequestOptions = this.tcpUrl
-            ? { ...splitTcp(this.tcpUrl), path, method, headers }
-            : { socketPath: this.socketPath, path, method, headers };
+        const request: RequestOptions = this.tcpUrl
+            ? { ...splitTcp(this.tcpUrl), path, method, headers, signal: options?.signal }
+            : { socketPath: this.socketPath, path, method, headers, signal: options?.signal };
         return new Promise<RawResponse>((resolve, reject) => {
-            const req = httpRequest(options, (res) => {
+            const req = httpRequest(request, (res) => {
                 const chunks: Buffer[] = [];
                 res.on("data", (chunk: Buffer) => chunks.push(chunk));
                 res.on("end", () =>
@@ -919,7 +969,16 @@ export class HostdClient {
                         body: Buffer.concat(chunks).toString("utf8")
                     })
                 );
+                // A response cut off before its end settles the call too, rather
+                // than leaving it pending with nothing left to resolve it.
+                res.on("error", reject);
+                res.on("close", () => {
+                    if (!res.complete) reject(new Error(`hostd ${path} ended before its answer did`));
+                });
             });
+            req.setTimeout(options?.idleMs ?? CALL_IDLE_MS, () =>
+                req.destroy(new Error(`hostd ${path} did not answer in time`))
+            );
             req.on("error", reject);
             if (body !== undefined) req.write(body);
             req.end();

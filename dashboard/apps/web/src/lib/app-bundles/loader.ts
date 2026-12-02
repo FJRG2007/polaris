@@ -17,13 +17,15 @@ import { readFile } from "node:fs/promises";
 import { sharedPiece, sharedServerModules } from "./shared-server";
 import { isBuiltin } from "node:module";
 import type { AppExtension } from "@/lib/app-extensions/types";
+import { syncIntegrations } from "./integrations";
 import { HOST_API, hostApiVerdict } from "@polaris/app-host/version";
 import {
     BUNDLE_FORMAT,
     BundleIncompatible,
     ensureBundle,
     readManifest,
-    type BundleManifest
+    type BundleManifest,
+    type BundleClientEntry
 } from "./store";
 
 /** What a bundle's server entry exports (see the bundler's generated entry). */
@@ -128,6 +130,7 @@ export function loadBundle(id: string): Promise<LoadedBundle> {
     const work = (async () => {
         const bundle = await evaluate(id, await ensureBundle(id));
         registry.loaded.set(id, bundle);
+        syncIntegrations(loadedBundles());
         return bundle;
     })().finally(() => registry.loading.delete(id));
     registry.loading.set(id, work);
@@ -157,15 +160,38 @@ export function swapBundle(bundle: LoadedBundle): void {
             ? { ...bundle, previous: { dir: before.dir, version: before.version } }
             : bundle
     );
+    syncIntegrations(loadedBundles());
 }
 
 /** Stop serving an app's bundle. What it already started keeps its own lifetime. */
 export function unloadBundle(id: string): void {
     registry.loaded.delete(id);
+    syncIntegrations(loadedBundles());
 }
 
 type Jsx = { jsx: (type: unknown, props: Record<string, unknown>) => unknown };
 type Mount = { AppBundleMount: unknown };
+type Preload = { preloadModule: (href: string) => void };
+
+/**
+ * Name a browser module and every chunk it imports to the browser with the page
+ * itself, so they download together while the page is still arriving instead
+ * of one import level at a time once it has hydrated (BUG-0203: Hospitality's
+ * service screen is 91 files ten levels deep). React turns each into a
+ * `<link rel="modulepreload">` in the head, once per page, and on a client
+ * navigation into the same link added as the answer arrives. A layer that has
+ * not provided the hint (or a bundle that predates `imports`) draws as before.
+ */
+function preloadClient(base: string, entry: BundleClientEntry): void {
+    let preload: Preload;
+    try {
+        preload = sharedPiece<Preload>("polaris:preload");
+    } catch {
+        return;
+    }
+    for (const file of [entry.file, ...(entry.imports ?? [])])
+        preload.preloadModule(`${base}/${file}`);
+}
 
 /**
  * What a bundle's server half has where it imported a client component: a
@@ -181,8 +207,10 @@ function clientReference(app: string, module: string, name: string) {
             throw new Error(`${app} is not loaded, so ${module} cannot be drawn`);
         const { jsx } = sharedPiece<Jsx>("react/jsx-runtime");
         const { AppBundleMount } = sharedPiece<Mount>("polaris:mount");
+        const base = `/api/app-bundles/${app}/${bundle.version}`;
+        preloadClient(base, entry);
         return jsx(AppBundleMount, {
-            src: `/api/app-bundles/${app}/${bundle.version}/${entry.file}`,
+            src: `${base}/${entry.file}`,
             name,
             props
         });

@@ -31,22 +31,35 @@ export const PREVIEW_KINDS = [
     "chat",
     "analytics",
     "send",
-    "places",
+    // A lent link (`/k`): a door, a camera, a terminal, a session's file.
+    "access",
     "profile",
-    "org",
-    "calendar",
-    "status"
+    "org"
 ] as const;
 
 export type PreviewKind = (typeof PREVIEW_KINDS)[number];
+
+/**
+ * Kinds a picture address was minted under before they were renamed, read as
+ * the kind they are now: a crawler keeps the address it fetched. `places` was
+ * the `/k` link's kind while only Places handed those out.
+ */
+const RENAMED_KINDS: Readonly<Record<string, PreviewKind>> = { places: "access" };
+
+/** The kind a picture address names, renamed ones included, or null. */
+export function previewKindOf(value: string): PreviewKind | null {
+    if ((PREVIEW_KINDS as readonly string[]).includes(value)) return value as PreviewKind;
+    return RENAMED_KINDS[value] ?? null;
+}
 
 export function isPreviewKind(value: string): value is PreviewKind {
     return (PREVIEW_KINDS as readonly string[]).includes(value);
 }
 
 /** Kinds whose content never leaves the browser that holds the key, or whose
- *  address opens something physical: their preview is the kind, always. */
-const NEVER_DISCLOSED: ReadonlySet<PreviewKind> = new Set(["send", "places", "calendar", "status"]);
+ *  address opens something physical: their preview is the kind, always. An
+ *  installed app's public pages are never named either (`appLinkPreviewMetadata`). */
+const NEVER_DISCLOSED: ReadonlySet<PreviewKind> = new Set(["send", "access"]);
 
 /** A link row, reduced to what decides whether its preview may name it. Every
  *  field but `limits` is optional so a table without a rule reads as "none". */

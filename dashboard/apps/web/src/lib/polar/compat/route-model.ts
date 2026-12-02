@@ -10,6 +10,10 @@
  *    sonnet, by substring) lands on that tier's override, then on the default
  *    model, then on Automatic.
  *
+ * Before both, a routing alias (`auto`, `auto:<strategy>`, `auto:<profile>`,
+ * any case) is Automatic routed by that profile and strategy (`routing.ts`);
+ * an alias naming no profile this person has is "unknown_profile".
+ *
  * The reasoning preference is the route's own (`inherit` meaning the
  * routing's `defaultReasoning`), and `client` is what the request asked for.
  * A direct `provider/model` runs at `defaultReasoning`, as free-claude-code's
@@ -20,8 +24,11 @@
 
 import type { ModelChoice, Intelligence } from "@/lib/polar/shared";
 import { automaticChoice } from "@/lib/polar/shared";
+import { FUSION_PROVIDER, fusionPresetOf } from "@/lib/polar/quality/settings-shared";
 import {
+    parseRouteAlias,
     reasoningForRoute,
+    resolveRouteAlias,
     tierOf,
     type PolarRouting,
     type RouteReasoning,
@@ -58,7 +65,7 @@ export interface CompatRoute {
     /** The id asked for a model that does not think. */
     forceOff: boolean;
     /** How the route was found, for the logs and the tests. */
-    via: "direct" | "tier" | "default" | "automatic";
+    via: "direct" | "tier" | "default" | "automatic" | "alias";
 }
 
 function serves(options: readonly RoutableProvider[], provider: string, model: string): boolean {
@@ -93,10 +100,34 @@ export function routeFor(
     requested: string,
     routing: PolarRouting,
     options: readonly RoutableProvider[]
-): CompatRoute | "unknown_model" {
+): CompatRoute | "unknown_model" | "unknown_profile" {
     const id = requested.trim();
     const forceOff = id.startsWith(NO_THINKING_PREFIX);
     const bare = forceOff ? id.slice(NO_THINKING_PREFIX.length) : id;
+    // `fusion` and `fusion:<name>`: a panel and a judge (`quality/fusion.ts`).
+    const fusion = fusionPresetOf(bare);
+    if (fusion !== null) {
+        return {
+            choice: { kind: "language", provider: FUSION_PROVIDER, model: fusion ? `fusion:${fusion}` : "fusion", intelligence: "balanced", payer: null },
+            preference: routing.defaultReasoning,
+            keyId: null,
+            forceOff,
+            via: "direct"
+        };
+    }
+    const alias = parseRouteAlias(bare);
+    if (alias) {
+        if (!resolveRouteAlias(routing, alias)) return "unknown_profile";
+        return {
+            // The alias itself is the Automatic choice's model: the resolver
+            // reads the profile and strategy back from it.
+            choice: { ...automaticChoice(), model: bare.trim().toLowerCase() },
+            preference: routing.defaultReasoning,
+            keyId: null,
+            forceOff,
+            via: "alias"
+        };
+    }
     const named =
         direct(bare, options) ??
         (bare.startsWith(GATEWAY_PREFIX) ? direct(bare.slice(GATEWAY_PREFIX.length), options) : null);

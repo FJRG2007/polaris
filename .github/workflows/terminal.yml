@@ -5,20 +5,36 @@ name: terminal
 # Rook's CI jobs (formatting, clippy, nextest, the release profile), run from
 # clients/terminal/.
 #
-# No `paths:` filter on the triggers: a filtered workflow never reports, and a
-# required check that never reports stays pending forever. `changes` decides
-# instead, every job after it is skipped when nothing under clients/terminal/ that can
-# affect the build changed, and `terminal` always reports.
+# The trigger `paths` cover what `changes` reads (its `code` pattern), so a
+# commit that touches none of it starts no run at all (BUG-0152): unfiltered,
+# every push to every branch and every pull request queued this workflow. The
+# documentation under clients/terminal/ still starts a run, because `changes`
+# also checks it for rook.dev; `changes` then skips the build for it. Keep the
+# two lists in step. The nightly schedule is not filtered.
+#
+# Nothing here is a required check (main has no branch protection and no
+# ruleset), so a filtered run that never starts leaves nothing pending. If one
+# of these checks is ever made required, drop the trigger `paths` again: the
+# `changes` job still skips the work and `terminal` still always reports.
 
 on:
-  # Branches only. A tag names a commit its branch push already tested, and
-  # with no `before` to compare against every tag push (desktop-v*, extension-v*
-  # and the rest, several a day) rebuilt the whole workspace from cold. A
-  # Dependabot branch always has its pull request, which runs the full matrix,
-  # so its push would only repeat the Linux leg of it.
+  # Main only. A tag names a commit main already tested, and with no `before` to
+  # compare against every tag push (desktop-v*, extension-v* and the rest,
+  # several a day) rebuilt the whole workspace from cold. Any other branch is
+  # tested by its pull request, which runs the full matrix; its push only
+  # repeated the Linux leg of it on the same commit (BUG-0153). A branch with no
+  # pull request yet can be tested by hand.
   push:
-    branches: ["**", "!dependabot/**"]
+    branches: [main]
+    paths:
+      - "clients/terminal/**"
+      - ".github/workflows/terminal.yml"
+      - ".github/actions/terminal-*/**"
   pull_request:
+    paths:
+      - "clients/terminal/**"
+      - ".github/workflows/terminal.yml"
+      - ".github/actions/terminal-*/**"
   workflow_dispatch:
   # A push builds and tests on Linux only; the macOS and Windows legs run on
   # this schedule, on demand and on a pull request, so a platform-only break
@@ -26,9 +42,16 @@ on:
   schedule:
     - cron: "0 3 * * *"
 
+# Only a pull request stops a superseded run. Anything else - a push to main or
+# to a branch, a schedule, a dispatch - gets a queue of its own per commit, so it
+# is never cancelled and never left pending behind another run. GitHub hangs
+# every run's checks on the commit, not the branch: the same commit pushed to a
+# branch and to main, or two quick pushes to main (a third run in a group replaces
+# the pending one even with cancel-in-progress off), each used to put a cancelled
+# check, a red X, on main's commit with nothing broken.
 concurrency:
-  group: terminal-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: terminal-${{ github.ref }}${{ github.event_name != 'pull_request' && format('-{0}-{1}', github.event_name, github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -101,7 +124,17 @@ jobs:
                 done) || from=""
             echo "Compared with main's last green ${from:-nothing} (push base was ${BEFORE:-none})"
           fi
-          # A first push, a dispatch, the schedule, or a base missing from the
+          # The nightly run is there for the macOS and Windows legs a push to main
+          # does not run. It is compared with the last nightly that passed: with
+          # nothing under clients/terminal/ changed since, those legs would test the
+          # same code again, so it skips them as a push would (BUG-0153).
+          if [ "$EVENT" = "schedule" ]; then
+            from=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/terminal.yml/runs"               -f branch=main -f event=schedule -f status=success -f per_page=20               --jq '.workflow_runs[] | .head_sha' 2>/dev/null               | while read -r sha; do
+                  if git cat-file -e "$sha^{commit}" 2>/dev/null && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then echo "$sha"; break; fi
+                done) || from=""
+            echo "Compared with the last green nightly ${from:-nothing}"
+          fi
+          # A first push, a dispatch, a first nightly, or a base missing from the
           # history has nothing safe to compare against, so it builds.
           if [ -z "$from" ] || [ "$from" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$from^{commit}" 2>/dev/null; then
             terminal=true

@@ -60,11 +60,6 @@
             "summary": "A database Polaris runs for one of your services.",
             "inSentence": "database"
         },
-        "minecraftWorld": {
-            "label": "Game world",
-            "summary": "A Minecraft world, archived with saving paused so it is not caught mid-write.",
-            "inSentence": "game world"
-        },
         "deployVolume": {
             "label": "Service data",
             "summary": "A volume one of your services keeps its data in.",
@@ -279,7 +274,6 @@
         "noRestore": "This kind cannot be put back automatically - download the copy and restore it yourself.",
         "restoreTitle": "Put this copy back?",
         "restoreBody": "The copy in {where} will be written over what is there now.",
-        "restoreWorld": "It lands as a new level beside the one being played, so nothing is lost until you switch to it.",
         "restoreDatabase": "A copy of the database as it is now is taken first and kept in this history; if that copy fails, nothing is restored.",
         "restoreReplace": "The current data is replaced.",
         "restore": "Restore",

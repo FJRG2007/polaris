@@ -12,6 +12,8 @@
  * the app from `public/logos/brands` (a byte-for-byte copy a test keeps equal).
  */
 
+import { BUNDLED_APPS } from "@/lib/apps/bundled-apps";
+
 export interface ReplacedProduct {
     /** The product as its maker names it; a name, never translated. */
     readonly name: string;
@@ -26,7 +28,7 @@ export interface ReplacedProduct {
 const product = (name: string, logo: string, section?: string): ReplacedProduct =>
     section ? { name, logo, section } : { name, logo };
 
-export const APP_REPLACES: Readonly<Record<string, readonly ReplacedProduct[]>> = {
+const CORE_REPLACES: Readonly<Record<string, readonly ReplacedProduct[]>> = {
     // Built in: Deploy, Analytics and the rest of Apps.
     apps: [
         product("Railway", "railway"),
@@ -83,21 +85,8 @@ export const APP_REPLACES: Readonly<Record<string, readonly ReplacedProduct[]>> 
     ],
     watch: [product("Uptime Kuma", "uptime-kuma"), product("Better Stack", "better-stack")],
     // Marketplace apps.
-    calendar: [
-        product("Google Calendar", "google-calendar"),
-        product("Proton Calendar", "proton-calendar"),
-        product("Calendly", "calendly")
-    ],
-    home: [product("Home Assistant", "home-assistant"), product("Homeway", "homeway")],
-    "game-servers": [product("Pterodactyl", "pterodactyl")],
-    "status-pages": [product("Statuspage", "statuspage"), product("Instatus", "instatus")],
     "dns-blocker": [product("Pi-hole", "pi-hole"), product("AdGuard Home", "adguard")],
     "mail-server": [product("Microsoft 365", "microsoft")],
-    crm: [product("HubSpot", "hubspot")],
-    translate: [
-        product("DeepL Translator", "deepl"),
-        product("Google Translate", "google-translate")
-    ],
     // Deploy templates in the user marketplace, by their store id.
     "template-n8n": [product("Zapier", "zapier"), product("Make", "make")],
     "template-nextcloud": [product("Google Drive", "google-drive"), product("Dropbox", "dropbox")],
@@ -105,6 +94,12 @@ export const APP_REPLACES: Readonly<Record<string, readonly ReplacedProduct[]>> 
     "template-open-webui": [product("ChatGPT", "openai")],
     "template-mattermost": [product("Slack", "slack")],
     "template-gitea": [product("GitHub", "github")]
+};
+
+/** The same for every app: an app under `dashboard/apps/` names them in its manifest (`store.replaces`). */
+export const APP_REPLACES: Readonly<Record<string, readonly ReplacedProduct[]>> = {
+    ...CORE_REPLACES,
+    ...Object.fromEntries(BUNDLED_APPS.flatMap((app) => (app.store?.replaces ? [[app.id, app.store.replaces]] : [])))
 };
 
 /** What `appId` replaces, in the order it is listed; empty for nothing. */

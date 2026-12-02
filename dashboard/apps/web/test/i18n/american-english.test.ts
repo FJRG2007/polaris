@@ -36,7 +36,7 @@ const SKIP_FILES = new Set([
     "dashboard/apps/web/test/i18n/british-words.ts",
     "dashboard/apps/web/test/i18n/locale.test.ts",
     "dashboard/apps/web/test/chat/group-friends.test.ts",
-    "dashboard/apps/web/test/mail/sender-domain.test.ts",
+    "dashboard/apps/web/test/site-logo/site.test.ts",
     "dashboard/packages/core/test/i18n.test.ts"
 ]);
 

@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import { TABLE_MIN_PX, type TableBox } from "@polaris-app/hospitality/src/model/floor";
-import { collisions, fitLabel, footprint, freeSpot, intersects, planLayout, spreadTables, textWidth } from "@polaris-app/hospitality/src/model/floor-layout";
+import { collisions, dragTo, editorBox, fitLabel, footprint, freeSpot, intersects, overlaps, planLayout, pointerUnits, spreadTables, tableTop, textWidth } from "@polaris-app/hospitality/src/model/floor-layout";
 
 /** The harness fixture's grid that showed the bug: 2x2 tables three units apart. */
 function grid(count: number, opts: { pitch?: number; seats?: (i: number) => number; shape?: (i: number) => string } = {}): TableBox[] {
@@ -105,13 +105,82 @@ describe("floor layout (BUG-0119)", () => {
         expect(round.find((r) => r.key === "minutes")?.text ?? "125 min").toBe("125 min");
     });
 
-    it("the editor puts a table dropped on another on the nearest free spot", () => {
+    it("the editor slides a table dropped on another table to the nearest clear spot", () => {
         const others: TableBox[] = [{ x: 4, y: 4, width: 2, height: 2, shape: "square", seats: 4 }];
         const dropped: TableBox = { x: 4.5, y: 4, width: 2, height: 2, shape: "round", seats: 6 };
         const spot = freeSpot(dropped, others);
-        expect(intersects(footprint({ ...dropped, ...spot }), footprint(others[0]!), 0.25)).toBe(false);
+        expect(intersects(tableTop({ ...dropped, ...spot }), tableTop(others[0]!))).toBe(false);
         expect(Math.hypot(spot.x - dropped.x, spot.y - dropped.y)).toBeLessThan(5);
         // Already free: stays where it was put.
         expect(freeSpot({ ...dropped, x: 12, y: 12 }, others)).toEqual({ x: 12, y: 12 });
+    });
+});
+
+/**
+ * BUG-0240 / BUG-0233: the editor refused the owner's own arrangement. A table
+ * let go with its chairs near another's slid away by itself, the starter room
+ * counted as "overlapping" (so its name could not be saved), and the drawing
+ * rescaled under the finger while a table was dragged.
+ */
+describe("floor editor placement (BUG-0240, BUG-0233)", () => {
+    /** The room every new venue starts with (lib/catalog.ts seedFloor). */
+    const starter: TableBox[] = Array.from({ length: 8 }, (_, i) => ({ x: (i % 4) * 3 + 1, y: Math.floor(i / 4) * 3 + 1, width: 2, height: 2, shape: i % 3 === 2 ? "round" : "square", seats: i % 4 === 3 ? 6 : 4 }));
+
+    it("the starter room has no table standing on another, so it can be saved", () => {
+        expect(overlaps(starter)).toEqual([]);
+    });
+
+    it("a table let go with its chairs near another's stays exactly where it was put", () => {
+        const others = starter.slice(1);
+        // One unit of floor under the second row: chairs meet, tops do not.
+        const dropped = { ...starter[0]!, x: 4, y: 6.5 };
+        expect(freeSpot(dropped, others)).toEqual({ x: 4, y: 6.5 });
+        // Pushed together, touching: two tables made one, still allowed.
+        expect(freeSpot({ ...starter[0]!, x: 3, y: 1 }, others.filter((t) => t.x !== 4 || t.y !== 1))).toEqual({ x: 3, y: 1 });
+    });
+
+    it("tables standing on each other are reported, touching ones are not", () => {
+        const a: TableBox = { x: 0, y: 0, width: 2, height: 2, shape: "square", seats: 4 };
+        expect(overlaps([a, { ...a, x: 1 }])).toEqual([[0, 1]]);
+        expect(overlaps([a, { ...a, x: 2 }])).toEqual([]);
+    });
+
+    it("the editor floor only grows, and keeps room past the furthest table", () => {
+        const box = editorBox(starter);
+        expect(box).toEqual({ width: 24, height: 16 });
+        const far = editorBox([{ ...starter[0]!, x: 30, y: 20 }], box);
+        expect(far.width).toBeGreaterThanOrEqual(32 + 2);
+        expect(far.height).toBeGreaterThanOrEqual(22 + 2);
+        // Moving the table back never shrinks the drawing under the finger.
+        expect(editorBox(starter, far)).toEqual(far);
+    });
+
+    it("maps a pointer to grid units with the drawing's one scale, and keeps a dragged table on the floor", () => {
+        const box = { width: 24, height: 16 };
+        // 480 x 400 px: the width decides (20 px a unit), the floor sits at the top-left.
+        expect(pointerUnits({ x: 110, y: 70 }, { left: 10, top: 10, width: 480, height: 400 }, box)).toEqual({ x: 5, y: 3 });
+        expect(pointerUnits({ x: 0, y: 0 }, { left: 0, top: 0, width: 0, height: 0 }, box)).toBeNull();
+        const table = starter[0]!;
+        expect(dragTo(table, { x: 5.2, y: 3.8 }, box)).toEqual({ x: 5, y: 4 });
+        expect(dragTo(table, { x: -3, y: 40 }, box)).toEqual({ x: 0, y: 14 });
+    });
+
+    it("the live plan keeps the editor's arrangement: a plan apart as saved draws as saved on any screen", () => {
+        const roomy = grid(6, { pitch: 5 });
+        for (const space of Object.values(SCREENS)) {
+            const { tables } = planLayout(roomy, space);
+            expect(tables.map((t) => [t.x, t.y])).toEqual(roomy.map((t) => [t.x, t.y]));
+        }
+    });
+
+    it("a plan whose chairs meet is spaced out by one factor, so the arrangement keeps its shape", () => {
+        const { tables } = planLayout(starter, SCREENS.tv);
+        expect(collisions(tables)).toEqual([]);
+        const center = (t: TableBox) => [t.x + t.width / 2, t.y + t.height / 2] as const;
+        const k = center(tables[1]!)[0] / center(starter[1]!)[0];
+        tables.forEach((t, i) => {
+            expect(center(t)[0]).toBeCloseTo(center(starter[i]!)[0] * k);
+            expect(center(t)[1]).toBeCloseTo(center(starter[i]!)[1] * k);
+        });
     });
 });

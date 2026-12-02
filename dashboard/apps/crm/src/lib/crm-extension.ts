@@ -4,6 +4,7 @@
  * has come round.
  */
 
+import "./share-subjects";
 import type { AppHostTypes } from "@polaris/app-host";
 
 type AppExtension = AppHostTypes["AppExtension"];
@@ -39,5 +40,7 @@ export const crmExtension: AppExtension = {
     automationsFilter: async (ref) => (await import("./automation-filter")).automationsFilter(ref),
     favorites: async (userId) => (await import("./favorites")).railFavorites(userId),
     searchRecords: async (userId, query, limit) =>
-        (await import("./records")).searchAllRecords(userId, query, limit)
+        (await import("./records")).searchAllRecords(userId, query, limit),
+    // Who may hand out a record or a dashboard, who owns it and where it opens.
+    shareResolvers: async () => (await import("./share-resolvers")).crmShareResolvers
 };

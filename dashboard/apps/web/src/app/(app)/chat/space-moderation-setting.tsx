@@ -217,7 +217,7 @@ function RulesEditor({
                     <DialogTitle>{t("spaceModeration.title")}</DialogTitle>
                     <DialogDescription>{t("spaceModeration.hintAdmin")}</DialogDescription>
                 </DialogHeader>
-                <div className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto">
+                <div className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto overscroll-contain">
                     <label className="flex items-center justify-between gap-3">
                         <span className="text-sm font-medium">{t("spaceModeration.enabled")}</span>
                         <Switch checked={enabled} onChange={setEnabled} aria-label={t("spaceModeration.enabled")} />

@@ -35,7 +35,7 @@ export interface BadgeProps
 
 export function Badge({ className, variant, children, ...props }: BadgeProps) {
     return (
-        <span className={cn(badgeVariants({ variant }), className)} {...props}>
+        <span data-badge="" className={cn(badgeVariants({ variant }), className)} {...props}>
             {fitText(children)}
         </span>
     );

@@ -99,7 +99,8 @@ export async function handleRunnerMessage(
                 message.reason === "failed"
                     ? progress.toolchainEndDetail(message.detail, {
                           failure: (code) => t(`toolchain.failures.${code}`),
-                          other: t("toolchain.startFailed")
+                          other: t("toolchain.startFailed"),
+                          native: (reason) => t(`nativeLaunch.ended.${reason}`)
                       })
                     : null;
             await finishSession(session.id, message.reason === "failed" ? "failed" : "stopped", detail);

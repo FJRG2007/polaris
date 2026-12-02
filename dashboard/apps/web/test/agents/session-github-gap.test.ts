@@ -21,7 +21,9 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         agentRepo: {
             findFirst: async () => ({ id: REPO, repoFullName: "bytehide/Backend" })
-        }
+        },
+        // No environments: the start resolves none, as for every account before them.
+        agentEnvironment: { findMany: async () => [] }
     }
 }));
 vi.mock("@/lib/i18n/request", () => ({

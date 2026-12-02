@@ -8,6 +8,7 @@ import { ChevronRight } from "lucide-react";
 import { useSettledHover } from "../lib/menu-hover";
 import * as fit from "../lib/submenu-fit";
 import { ignoreOpeningPress } from "../lib/menu-press";
+import { ignorePointerWhileClosing } from "../lib/menu-focus";
 import { keepSearchFocus, redirectMenuFocus, tabThroughMenu } from "../lib/menu-search-focus";
 import * as RadixMenu from "@radix-ui/react-dropdown-menu";
 import { forwardRef, useState, type ComponentPropsWithoutRef, type ElementRef } from "react";
@@ -68,8 +69,13 @@ export const DropdownMenuContent = forwardRef<
                 // release of the press that opened it.
                 onPointerUpCapture={ignoreOpeningPress}
                 // And once it has it, the pointer does not take it back off it -
-                // see `keepSearchFocus`.
-                onPointerMoveCapture={keepSearchFocus}
+                // see `keepSearchFocus`. Nor does a menu that is fading out take
+                // it from wherever its option sent it - see
+                // `ignorePointerWhileClosing`.
+                onPointerMoveCapture={(event) => {
+                    ignorePointerWhileClosing(event);
+                    keepSearchFocus(event);
+                }}
             />
         </RadixMenu.Portal>
     )
@@ -92,7 +98,7 @@ export const DropdownMenuItem = forwardRef<
         disabled?: boolean;
         variant?: "default" | "danger";
     }
->(({ className, variant = "default", ...props }, ref) => (
+>(({ className, variant = "default", onPointerLeave, ...props }, ref) => (
     <RadixMenu.Item
         ref={ref}
         className={cn(
@@ -101,6 +107,13 @@ export const DropdownMenuItem = forwardRef<
             className
         )}
         {...props}
+        // A pointer leaving an option focuses the menu itself, which in a menu
+        // that is fading out takes the focus back from where the option sent
+        // it - see `ignorePointerWhileClosing`.
+        onPointerLeave={(event) => {
+            onPointerLeave?.(event);
+            ignorePointerWhileClosing(event);
+        }}
     />
 ));
 DropdownMenuItem.displayName = "DropdownMenuItem";
@@ -164,6 +177,7 @@ export const DropdownMenuSubTrigger = forwardRef<
             }}
             onPointerLeave={(event) => {
                 onPointerLeave?.(event);
+                ignorePointerWhileClosing(event);
                 settled.onPointerLeave();
             }}
         >

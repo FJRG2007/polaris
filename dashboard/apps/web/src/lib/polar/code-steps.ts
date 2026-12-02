@@ -52,10 +52,12 @@ export const CODE_STEP_VERBS = [
     "list",
     "grep",
     "glob",
+    "lookup",
     "webSearch",
     "webFetch",
     "task",
     "todo",
+    "readPlan",
     "ask",
     "plan",
     "skill",
@@ -125,6 +127,8 @@ export const STEP_TOOLS: Readonly<Record<string, CodeStepVerb>> = {
     glob: "glob",
     find: "glob",
     file_search: "glob",
+    // Code intelligence from a language server: definitions, references, symbols.
+    lsp: "lookup",
     websearch: "webSearch",
     web_search: "webSearch",
     google_web_search: "webSearch",
@@ -133,9 +137,16 @@ export const STEP_TOOLS: Readonly<Record<string, CodeStepVerb>> = {
     fetch: "webFetch",
     task: "task",
     agent: "task",
+    // Claude Code's and Polaris' own word to an agent already started.
+    sendmessage: "task",
     todowrite: "todo",
     todoread: "todo",
     update_plan: "todo",
+    // Claude Code's task list, which Polaris' own agent registers too (`native/task-tools.ts`).
+    taskcreate: "todo",
+    taskupdate: "todo",
+    taskget: "readPlan",
+    tasklist: "readPlan",
     askuserquestion: "ask",
     exitplanmode: "plan",
     enterplanmode: "plan",
@@ -145,7 +156,16 @@ export const STEP_TOOLS: Readonly<Record<string, CodeStepVerb>> = {
     toolsearch: "meta",
     // Polar's own way of finding a tool to load (`tool-relevance.ts`).
     find_tools: "meta",
-    listmcpresourcestool: "meta"
+    listmcpresourcestool: "meta",
+    readmcpresourcetool: "read",
+    // Polaris' own agent (`native/tools.ts`): the session's scheduled prompts
+    // are its plan, and a worktree move runs git. Its code intelligence and
+    // task list are worded above, as Claude Code's are.
+    croncreate: "todo",
+    crondelete: "todo",
+    cronlist: "todo",
+    enterworktree: "command",
+    exitworktree: "command"
 };
 
 const VERB_KINDS: Readonly<Record<CodeStepVerb, CodeStepKind>> = {
@@ -159,10 +179,12 @@ const VERB_KINDS: Readonly<Record<CodeStepVerb, CodeStepKind>> = {
     list: "read",
     grep: "search",
     glob: "search",
+    lookup: "search",
     webSearch: "web",
     webFetch: "web",
     task: "task",
     todo: "other",
+    readPlan: "other",
     ask: "other",
     plan: "other",
     skill: "other",

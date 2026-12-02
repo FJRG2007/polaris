@@ -47,11 +47,12 @@ afterAll(async () => {
 const roots = () => transcriptRoots({}, home);
 
 describe("transcriptRoots", () => {
-    it("is the home's Claude projects folder, plus the one under CLAUDE_CONFIG_DIR", () => {
-        expect(transcriptRoots({}, home)).toEqual([join(home, ".claude", "projects")]);
+    it("is the home's Claude projects folder, the one under CLAUDE_CONFIG_DIR, and Polaris's own agent's sessions", () => {
+        const native = join(home, ".polaris-agent", "sessions");
+        expect(transcriptRoots({}, home)).toEqual([join(home, ".claude", "projects"), native]);
         const config = join(home, "alt-config");
-        expect(transcriptRoots({ CLAUDE_CONFIG_DIR: config }, home)).toEqual([join(home, ".claude", "projects"), join(config, "projects")]);
-        expect(transcriptRoots({ CLAUDE_CONFIG_DIR: "relative/dir" }, home)).toHaveLength(1);
+        expect(transcriptRoots({ CLAUDE_CONFIG_DIR: config }, home)).toEqual([join(home, ".claude", "projects"), join(config, "projects"), native]);
+        expect(transcriptRoots({ CLAUDE_CONFIG_DIR: "relative/dir" }, home)).toHaveLength(2);
     });
 });
 

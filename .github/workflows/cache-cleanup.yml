@@ -24,6 +24,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # A merged or closed pull request's runs check nothing anybody will read, but
+      # they kept their place in the queue - every runner of the free plan's 20 -
+      # for hours after the merge, while main's publish waited behind them
+      # (BUG-0153). Superseded runs of an open pull request are already canceled
+      # by each workflow's own concurrency group; this is for the last ones.
+      #
+      # Only runs of this pull request's own branch, in the repository it came
+      # from, and never main. The two-browser chat E2EE run is left alone: it is
+      # push-only on purpose and its result is read after the merge.
+      - name: Cancel the pull request's remaining runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ -z "$BRANCH" ] || [ "$BRANCH" = main ]; then exit 0; fi
+          for status in queued in_progress waiting pending requested; do
+            gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs" -f branch="$BRANCH" -f status="$status" -f per_page=100 \
+              --jq ".workflow_runs[] | select(.head_repository.full_name == \"$HEAD_REPO\" and .name != \"Chat E2EE in two browsers\") | .id" \
+              || echo "::warning::Could not list the $status runs of $BRANCH." >&2
+          done | sort -u | while read -r id; do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" >/dev/null \
+              && echo "Canceled run $id" \
+              || echo "::warning::Could not cancel run $id." >&2
+          done
       - name: Delete the pull request's caches
         env:
           GH_TOKEN: ${{ github.token }}

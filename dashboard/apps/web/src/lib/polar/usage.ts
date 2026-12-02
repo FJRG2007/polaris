@@ -21,6 +21,7 @@
  * Server-only.
  */
 
+import { noteKeyTokens } from "@/lib/polar/router/limits";
 import { prisma } from "@polaris/db";
 import type { LanguageModelUsage } from "ai";
 import type { Payer } from "@/lib/polar/shared";
@@ -114,6 +115,10 @@ export async function recordPolarUsage(input: {
     fellBack?: { from: string; kind: string } | null;
     /** How long a streamed answer took, in ms; absent when it was not timed. */
     timing?: AnswerTiming | null;
+    /** Who called through the gateway (`lib/polar/gateway`), when it was. */
+    gateway?: GatewayUsageClient | null;
+    /** Answered from the gateway's response cache: no provider was called. */
+    cached?: boolean;
 }): Promise<void> {
     await prisma.polarUsage.create({
         data: {
@@ -133,9 +138,25 @@ export async function recordPolarUsage(input: {
             fellBackFrom: input.fellBack?.from ?? null,
             fellBackKind: input.fellBack?.kind ?? null,
             firstTokenMs: input.timing?.firstTokenMs ?? null,
-            answerMs: input.timing?.answerMs ?? null
+            answerMs: input.timing?.answerMs ?? null,
+            apiKeyId: input.gateway?.apiKeyId ?? null,
+            urlTokenId: input.gateway?.urlTokenId ?? null,
+            profileId: input.gateway?.profileId ?? null,
+            cached: input.cached === true
         }
     });
+    // The key's tokens-a-minute limit counts what it just spent.
+    if (input.keyId && input.cached !== true) {
+        noteKeyTokens(input.keyId, input.usage.inputTokens + input.usage.outputTokens);
+    }
+}
+
+/** The gateway caller a usage row names: the Polaris API key or URL token,
+ *  and the client profile it was bound to. */
+export interface GatewayUsageClient {
+    apiKeyId: string | null;
+    urlTokenId: string | null;
+    profileId: string | null;
 }
 
 /** How long one answer took: to its first token (null when it wrote none) and to its end. */

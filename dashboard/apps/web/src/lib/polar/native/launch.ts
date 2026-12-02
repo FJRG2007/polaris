@@ -16,7 +16,9 @@ import { z } from "zod";
 import * as os from "node:os";
 import * as path from "node:path";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { httpHookSink, type HookSink } from "@/lib/polar/native/hooks";
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { COMPAT_PROVIDER, EFFORT_LEVELS, contextWindowFor, wireFor } from "@/lib/polar/native/model-wire";
+import { httpHookSink, withTurnEndSync, type HookSink } from "@/lib/polar/native/hooks";
 import { httpWebClient, type WebClient } from "@/lib/polar/native/web";
 import { nodeWorkspace, type Workspace } from "@/lib/polar/native/workspace";
 import { NativeSession, type NativeSessionOptions } from "@/lib/polar/native/engine";
@@ -50,7 +52,10 @@ export const launchEnvSchema = z.object({
      * read is the default rather than a failed start.
      */
     POLARIS_WORKFLOW_SIZE: z.enum(WORKFLOW_SIZES).optional().catch(undefined),
-    POLARIS_MAX_AGENTS: z.coerce.number().int().min(AGENTS_AT_ONCE_MIN).max(AGENTS_AT_ONCE_MAX).optional().catch(undefined)
+    POLARIS_MAX_AGENTS: z.coerce.number().int().min(AGENTS_AT_ONCE_MIN).max(AGENTS_AT_ONCE_MAX).optional().catch(undefined),
+    /** The session's reasoning effort (`/effort`); absent is the model's own
+     *  default, and a value that does not read is too. */
+    POLARIS_EFFORT: z.enum(EFFORT_LEVELS).optional().catch(undefined)
 });
 
 export type LaunchConfig = z.infer<typeof launchEnvSchema>;
@@ -86,11 +91,23 @@ export function transcriptDir(): string {
     return path.join(os.homedir(), ".polaris-agent", "sessions");
 }
 
-/** The model, called through Polaris's compatible API with the session token. */
-export function launchModel(config: LaunchConfig, fetchImpl?: typeof fetch) {
+/**
+ * The model, called through Polaris's compatible API with the session token:
+ * on its Anthropic Messages wire for a Claude model, so the cache breakpoints
+ * and signed thinking reach Anthropic, and on its OpenAI-compatible one for
+ * every other (`model-wire.ts`).
+ */
+export function launchModel(config: Pick<LaunchConfig, "POLARIS_URL" | "POLARIS_SESSION_TOKEN" | "POLARIS_MODEL">, fetchImpl?: typeof fetch) {
+    if (wireFor(config.POLARIS_MODEL) === "anthropic") {
+        return createAnthropic({
+            baseURL: sessionRoutes({ ...config, POLARIS_SESSION_ID: "-" }).models,
+            apiKey: config.POLARIS_SESSION_TOKEN,
+            ...(fetchImpl ? { fetch: fetchImpl } : {})
+        })(config.POLARIS_MODEL);
+    }
     return createOpenAICompatible({
-        name: "polaris",
-        baseURL: sessionRoutes(config).models,
+        name: COMPAT_PROVIDER,
+        baseURL: sessionRoutes({ ...config, POLARIS_SESSION_ID: "-" }).models,
         apiKey: config.POLARIS_SESSION_TOKEN,
         ...(fetchImpl ? { fetch: fetchImpl } : {})
     })(config.POLARIS_MODEL);
@@ -113,25 +130,45 @@ export interface LaunchParts {
     readonly userHooks?: NativeSessionOptions["userHooks"];
     readonly onHookNotice?: NativeSessionOptions["onHookNotice"];
     readonly web?: WebClient;
+    readonly subagentTypes?: NativeSessionOptions["subagentTypes"];
+    readonly pathRules?: NativeSessionOptions["pathRules"];
+    readonly readRoots?: NativeSessionOptions["readRoots"];
+    /** A one-turn run (`-p`). */
+    readonly unattended?: boolean;
+    readonly outputStyle?: NativeSessionOptions["outputStyle"];
+    /** Run after each turn's `Stop` is posted: the repository memory's upload
+     *  (`memory-sync.ts`), where the boot wrote one. */
+    readonly afterTurn?: () => void;
 }
 
 /** A session ready to `start()`, from a validated config. */
 export function launchSession(config: LaunchConfig, parts: LaunchParts): NativeSession {
     const routes = sessionRoutes(config);
     const conversationId = parts.conversationId ?? config.POLARIS_SESSION_ID;
+    const sink =
+        parts.hooks ??
+        httpHookSink({
+            eventsUrl: routes.events,
+            permissionUrl: routes.permission,
+            token: config.POLARIS_SESSION_TOKEN,
+            ...(parts.fetchImpl ? { fetchImpl: parts.fetchImpl } : {})
+        });
     return new NativeSession({
         sessionId: conversationId,
         ws: parts.ws ?? nodeWorkspace(config.POLARIS_WORKDIR),
         model: launchModel(config, parts.fetchImpl),
         modelName: config.POLARIS_MODEL,
-        hooks:
-            parts.hooks ??
-            httpHookSink({
-                eventsUrl: routes.events,
-                permissionUrl: routes.permission,
-                token: config.POLARIS_SESSION_TOKEN,
-                ...(parts.fetchImpl ? { fetchImpl: parts.fetchImpl } : {})
-            }),
+        wire: wireFor(config.POLARIS_MODEL),
+        effort: config.POLARIS_EFFORT ?? null,
+        contextWindow: contextWindowFor(config.POLARIS_MODEL),
+        modelFor: (name) => launchModel({ ...config, POLARIS_MODEL: name }, parts.fetchImpl),
+        gitSnapshot: true,
+        ...(parts.subagentTypes ? { subagentTypes: parts.subagentTypes } : {}),
+        ...(parts.pathRules ? { pathRules: parts.pathRules } : {}),
+        ...(parts.readRoots ? { readRoots: parts.readRoots } : {}),
+        ...(parts.unattended ? { unattended: true } : {}),
+        ...(parts.outputStyle ? { outputStyle: parts.outputStyle } : {}),
+        hooks: parts.afterTurn ? withTurnEndSync(sink, parts.afterTurn) : sink,
         writeTranscript: parts.writeTranscript,
         ...(parts.customTools ? { customTools: parts.customTools } : {}),
         ...(parts.userHooks ? { userHooks: parts.userHooks } : {}),
@@ -148,6 +185,7 @@ export function launchSession(config: LaunchConfig, parts: LaunchParts): NativeS
             repository: config.POLARIS_REPOSITORY || null,
             place: config.POLARIS_PLACE,
             date: new Date().toISOString().slice(0, 10),
+            osVersion: `${os.type()} ${os.release()}`,
             memory: parts.memory ?? [],
             task: parts.task ?? null
         }

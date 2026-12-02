@@ -35,6 +35,7 @@ import { runAction } from "@/lib/run-action";
 import { soundGain } from "@/lib/notification-sound";
 import { anotherClientSounds, thisClientRings } from "@/lib/notifications/sounding-client";
 import { GameLogo } from "@/components/game-logo";
+import { HeaderPortal } from "@/components/header-portal";
 import { relativeTime } from "@/lib/relative-time";
 import { IntegrationLogo } from "@/components/logos";
 import { TpLinkMark } from "@/components/brand-icons";
@@ -297,6 +298,7 @@ export const clientHost = {
     displayFormat: { useDisplayFormat },
     filePicker: { ChooseFilesDialog, FilePickerDialog, useChooseFiles },
     gameLogo: { GameLogo },
+    headerPortal: { HeaderPortal },
     i18nProvider: { useClient, useLocale },
     imageCropper: { ImageCropDialog },
     jsonView: { CodeLine, CodeEditor },

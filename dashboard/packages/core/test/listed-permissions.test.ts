@@ -7,6 +7,12 @@ import { describe, expect, it } from "vitest";
 import {
     ORG_PERMISSION_APPS,
     ORG_PERMISSIONS,
+    appOrgPermissions,
+    hasOrgPermission,
+    knownOrgPermissions,
+    orgRoleSchema,
+    registerAppOrgPermissions,
+    retainAppOrgPermissions,
     PERMISSION_APPS,
     PERMISSION_META,
     PERMISSIONS,
@@ -49,12 +55,25 @@ describe("listedPermissions", () => {
         expect(none).not.toContain("mailserver.manage");
     });
 
-    it("lists an organization's CRM permissions only with the CRM installed", () => {
-        expect(ORG_PERMISSION_APPS).toEqual(["crm"]);
-        expect(listedOrgPermissions(["crm"])).toEqual([...ORG_PERMISSIONS]);
-        expect(listedOrgPermissions([]).some((permission) => permission.startsWith("crm."))).toBe(
-            false
-        );
+    it("lists an app's organization permissions only with the app installed", () => {
+        // Polaris names none of its own after an app: the CRM's come from its manifest (BUG-0230).
+        expect(ORG_PERMISSION_APPS).toEqual([]);
+        registerAppOrgPermissions("crm", [
+            { key: "crm.companies.edit", label: { "en-US": "Add and change companies" }, area: { "en-US": "CRM" } },
+            { key: "people.manage", label: { "en-US": "Taking over a core one" } },
+            { key: "crm.bad key", label: { "en-US": "Malformed" } }
+        ]);
+        registerAppOrgPermissions("other", [{ key: "crm.companies.edit", label: { "en-US": "Somebody else's" } }]);
+        expect(listedOrgPermissions(["crm"])).toEqual([...ORG_PERMISSIONS, "crm.companies.edit"]);
+        expect(listedOrgPermissions([]).some((permission) => permission.startsWith("crm."))).toBe(false);
+        expect(knownOrgPermissions()).toContain("crm.companies.edit");
+        expect(appOrgPermissions().map((one) => one.app)).toEqual(["crm"]);
+        // A role keeps an absent app's grant, and the wildcard still reaches it.
+        expect(orgRoleSchema.safeParse({ name: "Sales", slug: "sales", permissions: ["crm.people.edit"] }).success).toBe(true);
+        expect(orgRoleSchema.safeParse({ name: "Sales", slug: "sales", permissions: ["nonsense"] }).success).toBe(false);
+        expect(hasOrgPermission(["*"], "crm.companies.edit")).toBe(true);
+        retainAppOrgPermissions([]);
+        expect(knownOrgPermissions()).toEqual([...ORG_PERMISSIONS]);
     });
 });
 

@@ -21,6 +21,8 @@
  * without a browser.
  */
 
+import type { SetPick } from "./set-menus";
+
 export interface QueuedOp {
     /** Unique per operation; enqueueing the same id twice keeps one. */
     readonly id: string;
@@ -101,4 +103,34 @@ export function memoryStore(): QueueStore {
         put: async (op) => void ops.set(op.id, op),
         remove: async (id) => void ops.delete(id)
     };
+}
+
+/** A round as the offline queue holds it (the "add" op's payload). */
+export interface QueuedLine {
+    readonly id: string;
+    readonly productId: string;
+    readonly quantity: number;
+    readonly course: number;
+    readonly seat: number;
+    readonly modifierIds: string[];
+    readonly note: string;
+    readonly set: SetPick[];
+    /** The amount typed for a product priced at sale; missing for any other. */
+    readonly price?: number;
+}
+
+/**
+ * The check's share of what waits in the offline queue: the order a table was
+ * opened as with no network (when the screen has none for it yet), and the
+ * lines added to that check and not delivered.
+ */
+export function queuedForCheck(ops: readonly QueuedOp[], tableId: string | null, orderId: string | null): { orderId: string | null; lines: QueuedLine[] } {
+    const opened = tableId === null ? undefined : ops.find((op) => op.kind === "open" && (op.payload as { tableId?: unknown }).tableId === tableId);
+    const id = orderId ?? ((opened?.payload as { id?: unknown } | undefined)?.id as string | undefined) ?? null;
+    if (id === null) return { orderId: null, lines: [] };
+    const lines = ops.flatMap((op) => {
+        const payload = op.payload as { orderId?: unknown; lines?: unknown };
+        return op.kind === "add" && payload.orderId === id && Array.isArray(payload.lines) ? (payload.lines as QueuedLine[]) : [];
+    });
+    return { orderId: orderId === null ? id : null, lines };
 }

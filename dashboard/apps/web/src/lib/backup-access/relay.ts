@@ -46,7 +46,7 @@ export const RELAY_LISTEN_PORT = wg.LAST_LISTEN_PORT + 1;
  *  never meets a tunnel's. */
 export const RELAY_SLOT = 16383;
 /** Raised when both ends must be brought up again with what this build renders. */
-export const RELAY_SPEC = 7;
+export const RELAY_SPEC = 8;
 /** The web ports every relay carries. */
 export const WEB_PORTS = [80, 443] as const;
 /**

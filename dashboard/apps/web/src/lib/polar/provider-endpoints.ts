@@ -10,6 +10,10 @@
  * `model-providers.ts`, less its `/models`): Together, whose API is
  * OpenAI-compatible, and Mistral, served by its own AI SDK provider.
  *
+ * The tail after Mistral is free-tier providers, each at the base URL it
+ * documents (read 2026-11-30), every one an OpenAI chat API. Cohere's is its documented compatibility endpoint. Cloudflare
+ * Workers AI is the one whose address depends on the key (`endpointForKey`).
+ *
  * A provider absent from here, and from the nine Polar has always called, is
  * one Polar cannot reach yet; its keys still serve agent runs.
  */
@@ -71,5 +75,60 @@ export const PROVIDER_ENDPOINTS: Readonly<Record<string, ProviderEndpoint>> = {
     edenai: { api: "openai", baseUrl: "https://api.edenai.run/v3" },
     "cline-pass": { api: "openai", baseUrl: "https://api.cline.bot/api/v1" },
     togetherai: { api: "openai", baseUrl: "https://api.together.xyz/v1" },
-    mistral: { api: "mistral", baseUrl: "https://api.mistral.ai/v1" }
+    mistral: { api: "mistral", baseUrl: "https://api.mistral.ai/v1" },
+    cohere: { api: "openai", baseUrl: "https://api.cohere.ai/compatibility/v1" },
+    llm7: { api: "openai", baseUrl: "https://api.llm7.io/v1" },
+    aihorde: { api: "openai", baseUrl: "https://oai.aihorde.net/v1" },
+    pollinations: { api: "openai", baseUrl: "https://gen.pollinations.ai/v1" },
+    routeway: { api: "openai", baseUrl: "https://api.routeway.ai/v1" },
+    navy: { api: "openai", baseUrl: "https://api.navy/v1" },
+    sealion: { api: "openai", baseUrl: "https://api.sea-lion.ai/v1" },
+    agnes: { api: "openai", baseUrl: "https://apihub.agnes-ai.com/v1" },
+    aion: { api: "openai", baseUrl: "https://api.aionlabs.ai/v1" },
+    reka: { api: "openai", baseUrl: "https://api.reka.ai/v1" },
+    zhipu: { api: "openai", baseUrl: "https://open.bigmodel.cn/api/paas/v4" },
+    qianfan: { api: "openai", baseUrl: "https://qianfan.baidubce.com/v2" },
+    xfyun: { api: "openai", baseUrl: "https://spark-api-open.xf-yun.com/v1" },
+    // The account is filled in from the key (`endpointForKey`); the template
+    // is kept here so the table names every provider Polar can call.
+    "cloudflare-workers-ai": {
+        api: "openai",
+        baseUrl: "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1"
+    }
 };
+
+/** A Cloudflare account id: 32 hex characters. */
+const CLOUDFLARE_ACCOUNT = /^[0-9a-f]{32}$/i;
+
+/**
+ * The endpoint one key reaches and the credential sent there. The same as the
+ * table for every provider but Cloudflare Workers AI, whose key is stored as
+ * "account_id:token": the account goes in the
+ * address and only the token is sent. A Cloudflare key that does not read as
+ * that is no endpoint at all, rather than a request to an address with the
+ * account missing. Pure.
+ */
+export function endpointForKey(
+    provider: string,
+    secret: string
+): { endpoint: ProviderEndpoint; apiKey: string } | null {
+    const endpoint = PROVIDER_ENDPOINTS[provider];
+    if (!endpoint) return null;
+    if (provider !== "cloudflare-workers-ai") return { endpoint, apiKey: secret };
+    const split = cloudflareKey(secret);
+    if (!split) return null;
+    return {
+        endpoint: { ...endpoint, baseUrl: endpoint.baseUrl.replace("{account}", split.account) },
+        apiKey: split.token
+    };
+}
+
+/** A Cloudflare Workers AI key as its two parts, or null. Pure. */
+export function cloudflareKey(secret: string): { account: string; token: string } | null {
+    const at = secret.indexOf(":");
+    if (at <= 0) return null;
+    const account = secret.slice(0, at).trim();
+    const token = secret.slice(at + 1).trim();
+    if (!CLOUDFLARE_ACCOUNT.test(account) || !token) return null;
+    return { account, token };
+}

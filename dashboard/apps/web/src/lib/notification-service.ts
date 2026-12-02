@@ -10,6 +10,7 @@
 
 import { prisma } from "@polaris/db";
 import { shelfFilter } from "@/lib/shelf";
+import { noticeDetails, type NoticeDetail } from "@/lib/notifications/notice-details";
 import { eventFallbackHref, notificationEvent } from "@polaris/core";
 import type { NotificationLevel } from "@polaris/core";
 
@@ -114,6 +115,12 @@ export interface NotificationView {
      * of somebody's name.
      */
     about: { id: string; name: string } | null;
+    /**
+     * The readable facts its producer recorded (player, address, reason...),
+     * drawn when the notice is opened. Empty for a row that recorded none, and
+     * left out of rows a client cached before this existed.
+     */
+    details?: NoticeDetail[];
 }
 
 const LEVELS: ReadonlySet<string> = new Set(["info", "success", "warning", "danger"]);
@@ -179,7 +186,8 @@ function toView(row: NotificationRow, names: ReadonlyMap<string, string>): Notif
         repeatCount: Math.max(1, row.repeatCount ?? 1),
         // Only when the account is still there: a face for somebody who has
         // since been deleted would be a request for a picture that cannot exist.
-        about: personId && name !== undefined ? { id: personId, name } : null
+        about: personId && name !== undefined ? { id: personId, name } : null,
+        details: noticeDetails(row.metadata)
     };
 }
 

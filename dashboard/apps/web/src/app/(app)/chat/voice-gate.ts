@@ -26,6 +26,7 @@
 
 import { useEffect, useRef } from "react";
 import { keyboardIsBusy } from "@/lib/keyboard";
+import { playCue } from "@/lib/call-cues";
 import { measureVoice, speaking } from "./voice-level";
 import { voiceSettings, type VoiceSettings } from "./voice-settings";
 
@@ -92,10 +93,13 @@ export function useVoiceGate({
                 if (held) return;
                 held = true;
                 send.current(true);
+                // Discord's "PTT activate", heard only here.
+                playCue("pttOn");
             };
             const close = () => {
                 if (!held) return;
                 held = false;
+                playCue("pttOff");
                 // A moment after the key, because zero cuts the last syllable
                 // off and everybody hears it.
                 closing = setTimeout(() => {
@@ -133,8 +137,15 @@ export function useVoiceGate({
         }
 
         if (!track) return;
-        const meter = measureVoice(track);
+        // Measured on a copy with its own enabled flag. Closing the gate
+        // disables the call's track, and a disabled track reads as perfect
+        // silence - so a meter on the track itself heard nothing once the gate
+        // first closed, and the microphone stayed shut for the rest of the
+        // call with the mute button still showing it on.
+        const copy = listenable(track);
+        const meter = copy ? measureVoice(copy) : null;
         if (!meter) {
+            copy?.stop();
             // No Web Audio: the honest answer is to leave the microphone open
             // rather than to gate it on a measurement that does not exist.
             send.current(true);
@@ -173,7 +184,20 @@ export function useVoiceGate({
             clearInterval(timer);
             if (closing) clearTimeout(closing);
             meter.stop();
+            copy?.stop();
             if (on.current) send.current(true);
         };
     }, [micOn, track]);
+}
+
+/** A live copy of `track` that the gate's own opening and closing never
+ *  silences, or null when the browser will not copy it. */
+function listenable(track: MediaStreamTrack): MediaStreamTrack | null {
+    try {
+        const copy = track.clone();
+        copy.enabled = true;
+        return copy;
+    } catch {
+        return null;
+    }
 }
