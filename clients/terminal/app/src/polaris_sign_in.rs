@@ -12,7 +12,11 @@
 
 mod desktop;
 mod device_identity;
+mod profile;
 
+pub use profile::HostStatus;
+
+use std::collections::HashMap;
 use std::time::Duration;
 
 use ::settings::Setting as _;
@@ -21,7 +25,10 @@ use ptermui::r#async::Timer;
 use ptermui::{AppContext, Entity, ModelContext, SingletonEntity};
 use serde::{Deserialize, Serialize};
 
+use ptermui_extras::secure_storage::AppContextExt as _;
+
 use crate::polaris_account::{self, PolarisAccount};
+use crate::polaris_hosts::{self, Hosts};
 use crate::settings::PolarisControlSettings;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
@@ -58,6 +65,10 @@ pub struct PolarisSignIn {
     /// Bumped by every start, cancel and sign-out, so a late answer from an
     /// abandoned attempt is ignored.
     attempt: u64,
+    /// What each host last said about itself, by host id.
+    statuses: HashMap<String, HostStatus>,
+    /// Bumped by every refresh, so a late answer from an older one is ignored.
+    refresh: u64,
 }
 
 impl Entity for PolarisSignIn {
@@ -82,10 +93,130 @@ impl PolarisSignIn {
         // An account kept from an earlier run is a signed-in terminal from the
         // first frame, before anything else asks whether to offer sign-up.
         polaris_account::mark_signed_in(polaris_account::stored(ctx).is_some(), ctx);
-        Self {
+        let mut me = Self {
             state: SignInState::Idle,
             attempt: 0,
+            statuses: HashMap::new(),
+            refresh: 0,
+        };
+        me.refresh_hosts(ctx);
+        me
+    }
+
+    /// Every host this terminal is signed in to, and which one is active.
+    pub fn hosts(ctx: &AppContext) -> Hosts {
+        polaris_hosts::load(ctx.secure_storage())
+    }
+
+    /// What a host last said about itself.
+    pub fn status(&self, id: &str) -> HostStatus {
+        self.statuses
+            .get(id)
+            .cloned()
+            .unwrap_or(HostStatus::Checking)
+    }
+
+    /// Asks every host whether it answers and who its key belongs to, and the
+    /// active one for its photo too. Cheap enough to run whenever the account
+    /// menu opens.
+    pub fn refresh_hosts(&mut self, ctx: &mut ModelContext<Self>) {
+        self.refresh += 1;
+        let refresh = self.refresh;
+        let hosts = Self::hosts(ctx);
+        self.statuses
+            .retain(|id, _| hosts.hosts.iter().any(|host| &host.id == id));
+        for host in &hosts.hosts {
+            let Some(key) = polaris_hosts::key_for(ctx.secure_storage(), &host.id) else {
+                self.statuses.insert(host.id.clone(), HostStatus::SignedOut);
+                continue;
+            };
+            let with_avatar = hosts.active.as_deref() == Some(host.id.as_str());
+            let id = host.id.clone();
+            ctx.spawn(
+                profile::fetch(host.origin.clone(), key, with_avatar),
+                move |me, status, ctx| {
+                    if me.refresh != refresh {
+                        return;
+                    }
+                    let kept = match me.statuses.get(&id) {
+                        Some(HostStatus::SignedIn { avatar, .. }) => avatar.clone(),
+                        _ => None,
+                    };
+                    me.statuses
+                        .insert(id.clone(), keep_avatar(status, kept, with_avatar));
+                    ctx.emit(PolarisSignInEvent::Changed);
+                    ctx.notify();
+                },
+            );
         }
+        ctx.emit(PolarisSignInEvent::Changed);
+        ctx.notify();
+    }
+
+    /// Makes another host the active one: the relay, Polar and the avatar
+    /// follow it. The others stay signed in.
+    pub fn switch_host(&mut self, id: &str, ctx: &mut ModelContext<Self>) {
+        match polaris_hosts::switch(ctx.secure_storage(), id) {
+            Ok(true) => {
+                self.attempt += 1;
+                reset_control_grant(ctx);
+                restart_relay(ctx);
+                self.state = SignInState::Idle;
+                self.refresh_hosts(ctx);
+            }
+            Ok(false) => self.set_state(
+                SignInState::Failed(
+                    "That Polaris is no longer signed in here. Sign in to it again.".to_owned(),
+                ),
+                ctx,
+            ),
+            Err(error) => {
+                log::warn!("Could not switch Polaris host: {error:#}");
+                self.set_state(
+                    SignInState::Failed(
+                        "This computer's keychain refused the change. Unlock it and try again."
+                            .to_owned(),
+                    ),
+                    ctx,
+                );
+            }
+        }
+    }
+
+    /// Names a host; an empty name shows its address again.
+    pub fn rename_host(&mut self, id: &str, label: &str, ctx: &mut ModelContext<Self>) {
+        if let Err(error) = polaris_hosts::rename(ctx.secure_storage(), id, label) {
+            log::warn!("Could not rename Polaris host: {error:#}");
+        }
+        ctx.emit(PolarisSignInEvent::Changed);
+        ctx.notify();
+    }
+
+    /// Signs out of one host: its key is deleted on that Polaris and forgotten
+    /// here. When it was the active one, the next host takes over.
+    pub fn remove_host(&mut self, id: &str, ctx: &mut ModelContext<Self>) {
+        let was_active = Self::hosts(ctx).active.as_deref() == Some(id);
+        match polaris_hosts::remove(ctx.secure_storage(), id) {
+            Ok(Some((host, key))) => {
+                let account = PolarisAccount {
+                    origin: host.origin,
+                    key,
+                    instance: None,
+                };
+                ctx.spawn(end_session(account), |_, _, _| {});
+            }
+            Ok(None) => {}
+            Err(error) => log::warn!("Could not remove Polaris host: {error:#}"),
+        }
+        self.statuses.remove(id);
+        polaris_account::mark_signed_in(polaris_account::stored(ctx).is_some(), ctx);
+        if was_active {
+            self.attempt += 1;
+            reset_control_grant(ctx);
+            restart_relay(ctx);
+            self.state = SignInState::Idle;
+        }
+        self.refresh_hosts(ctx);
     }
 
     pub fn state(&self) -> &SignInState {
@@ -237,11 +368,13 @@ impl PolarisSignIn {
                     ),
                     Claimed::Approved(key) => {
                         me.attempt += 1;
+                        let pending_origin = pending.origin.clone();
                         let account = PolarisAccount {
                             origin: pending.origin,
                             key,
                             instance: pending.instance,
                         };
+                        let before = polaris_account::stored(ctx).map(|account| account.origin);
                         if let Err(error) = polaris_account::store(&account, ctx) {
                             log::warn!("Could not save the Polaris account: {error:#}");
                             me.set_state(
@@ -253,8 +386,14 @@ impl PolarisSignIn {
                             );
                             return;
                         }
+                        // Another Polaris became the active one: the grant to
+                        // change this terminal was for the one before.
+                        if before.is_some_and(|before| before != pending_origin) {
+                            reset_control_grant(ctx);
+                        }
                         restart_relay(ctx);
-                        me.set_state(SignInState::Idle, ctx);
+                        me.state = SignInState::Idle;
+                        me.refresh_hosts(ctx);
                     }
                 }
             },
@@ -273,21 +412,40 @@ impl PolarisSignIn {
     /// it can be revoked.
     pub fn sign_out(&mut self, ctx: &mut ModelContext<Self>) {
         self.attempt += 1;
-        if let Some(account) = polaris_account::stored(ctx) {
+        if let Some(account) = polaris_account::clear(ctx) {
             ctx.spawn(end_session(account), |_, _, _| {});
         }
-        polaris_account::clear(ctx);
-        // The grant was for the account just signed out of; the next sign-in,
-        // perhaps to another Polaris, starts read-only again.
-        if ctx.has_singleton_model::<PolarisControlSettings>() {
-            PolarisControlSettings::handle(ctx).update(ctx, |settings, ctx| {
-                pterm_errors::report_if_error!(
-                    settings.allow_polaris_control.set_value(false, ctx)
-                );
-            });
-        }
+        reset_control_grant(ctx);
         restart_relay(ctx);
-        self.set_state(SignInState::Idle, ctx);
+        self.state = SignInState::Idle;
+        self.refresh_hosts(ctx);
+    }
+}
+
+/// A photo kept from an earlier answer is better than initials while the
+/// active host briefly cannot send it again.
+fn keep_avatar(status: HostStatus, kept: Option<String>, with_avatar: bool) -> HostStatus {
+    match status {
+        HostStatus::SignedIn {
+            profile,
+            version,
+            avatar: None,
+        } if with_avatar => HostStatus::SignedIn {
+            profile,
+            version,
+            avatar: kept,
+        },
+        status => status,
+    }
+}
+
+/// The grant to let Polaris change this terminal was for the account just left;
+/// the next one, perhaps another Polaris, starts read-only again.
+fn reset_control_grant(ctx: &mut ModelContext<PolarisSignIn>) {
+    if ctx.has_singleton_model::<PolarisControlSettings>() {
+        PolarisControlSettings::handle(ctx).update(ctx, |settings, ctx| {
+            pterm_errors::report_if_error!(settings.allow_polaris_control.set_value(false, ctx));
+        });
     }
 }
 
@@ -399,7 +557,7 @@ enum Claimed {
     Failed,
 }
 
-fn user_agent() -> String {
+pub(crate) fn user_agent() -> String {
     crate::local_control::user_agent()
 }
 
@@ -559,6 +717,98 @@ async fn end_session(account: PolarisAccount) {
     }
 }
 
+/// What the tab bar's avatar and its menu show for the active host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountChrome {
+    /// The person's name, or the host's when the host does not say.
+    pub name: String,
+    pub email: Option<String>,
+    /// The host's label, or its address.
+    pub host_name: String,
+    pub origin: String,
+    /// The photo as a `data:` URI; `None` draws initials.
+    pub avatar: Option<String>,
+    /// A line saying why the account is not usable right now, if it is not.
+    pub problem: Option<&'static str>,
+    /// The other hosts, as (id, name), to switch to.
+    pub other_hosts: Vec<(String, String)>,
+}
+
+impl AccountChrome {
+    /// The page on the active host where the account is managed.
+    pub fn manage_url(&self) -> String {
+        format!("{}/account", self.origin)
+    }
+}
+
+/// The chrome for the active host, or `None` when signed in nowhere.
+pub fn account_chrome(hosts: &Hosts, status: impl Fn(&str) -> HostStatus) -> Option<AccountChrome> {
+    let host = hosts.active_host()?;
+    let (profile, avatar, problem) = match status(&host.id) {
+        HostStatus::SignedIn {
+            profile, avatar, ..
+        } => (profile, avatar, None),
+        HostStatus::Checking => (None, None, None),
+        HostStatus::Unreachable => (None, None, Some("This Polaris is not answering right now.")),
+        HostStatus::SignedOut => (
+            None,
+            None,
+            Some("This Polaris signed the terminal out. Sign in to it again."),
+        ),
+    };
+    let profile = profile.unwrap_or_default();
+    Some(AccountChrome {
+        name: profile
+            .display_name()
+            .map(str::to_owned)
+            .unwrap_or_else(|| host.display_name()),
+        email: profile.email.clone(),
+        host_name: host.display_name(),
+        origin: host.origin.clone(),
+        avatar,
+        problem,
+        other_hosts: hosts
+            .hosts
+            .iter()
+            .filter(|other| other.id != host.id)
+            .map(|other| (other.id.clone(), other.display_name()))
+            .collect(),
+    })
+}
+
+/// A line for one host in the hosts list: who it is signed in as, its build,
+/// or what is wrong with it.
+pub fn host_summary(status: &HostStatus) -> String {
+    match status {
+        HostStatus::Checking => "Checking...".to_owned(),
+        HostStatus::Unreachable => "Not answering".to_owned(),
+        HostStatus::SignedOut => "Signed out - sign in to it again".to_owned(),
+        HostStatus::SignedIn {
+            profile, version, ..
+        } => {
+            let who = profile
+                .as_ref()
+                .and_then(|profile| profile.display_name().map(str::to_owned));
+            match (who, version) {
+                (Some(who), Some(version)) => format!("Signed in as {who} - version {version}"),
+                (Some(who), None) => format!("Signed in as {who}"),
+                (None, Some(version)) => format!("Signed in - version {version}"),
+                (None, None) => "Signed in".to_owned(),
+            }
+        }
+    }
+}
+
+impl PolarisSignIn {
+    /// [`account_chrome`] for this terminal as it stands.
+    pub fn chrome(ctx: &AppContext) -> Option<AccountChrome> {
+        if !ctx.has_singleton_model::<Self>() {
+            return None;
+        }
+        let me = Self::as_ref(ctx);
+        account_chrome(&Self::hosts(ctx), |id| me.status(id))
+    }
+}
 #[cfg(test)]
 #[path = "polaris_sign_in_tests.rs"]
 mod tests;
