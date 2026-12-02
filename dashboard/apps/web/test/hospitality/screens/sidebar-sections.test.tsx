@@ -208,11 +208,11 @@ describe("the venue picked in the rail (BUG-0194)", () => {
 });
 
 /**
- * BUG-0246: with Settings open, its pages are the rail - the way Runners' are
+ * BUG-0255: with Settings open, its pages are the rail - the way Runners' are
  * inside Apps - declared in Hospitality's manifest (`subapps`), not a second
  * list inside the page.
  */
-describe("Hospitality's settings pages in Polaris' rail (BUG-0246)", () => {
+describe("Hospitality's settings pages in Polaris' rail (BUG-0255)", () => {
     const hospitalityEn = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../../hospitality/messages/en-US/hospitality.json"), "utf8")) as { settingsPages: Record<string, string> };
     const hospitalityEs = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../../hospitality/messages/es-ES/hospitality.json"), "utf8")) as { settingsPages: Record<string, string> };
 

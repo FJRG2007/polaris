@@ -174,10 +174,10 @@ describe("venue settings as the rail's page (BUG-0200, BUG-0201, BUG-0202)", () 
 
 /**
  * BUG-0241: every setting was on one long page. Each part is a page of its own
- * at its own address. BUG-0246: their list is Polaris' rail while Settings is
+ * at its own address. BUG-0255: their list is Polaris' rail while Settings is
  * open (sidebar-sections.test.tsx), so the page draws no second one.
  */
-describe("venue settings in pages (BUG-0241, BUG-0246)", () => {
+describe("venue settings in pages (BUG-0241, BUG-0255)", () => {
     it("draws only the page at its address, with no list of pages of its own", async () => {
         render(<SettingsScreen />);
         await screen.findByDisplayValue("Mi local");

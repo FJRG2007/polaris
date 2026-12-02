@@ -1,4 +1,4 @@
-# BUG-0246: Hospitality's settings pages were listed inside the page, not in the rail
+# BUG-0255: Hospitality's settings pages were listed inside the page, not in the rail
 
 - Area: Hospitality; navigation; loading states
 - Status: Fixed
