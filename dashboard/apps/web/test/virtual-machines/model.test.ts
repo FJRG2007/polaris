@@ -1,0 +1,126 @@
+/**
+ * Virtual machines' pure parts: its own client certificate, the catalogue and
+ * input schemas, trust tokens, what setting Incus up runs on a server, and its
+ * data migration under the host's rules.
+ */
+
+import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { X509Certificate } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { installCommand, loopbackTarget } from "../../../virtual-machines/src/lib/install-plan";
+import { certificateFingerprint, createClientIdentity } from "../../../virtual-machines/src/lib/engine/x509";
+import { CATALOGUE, createSchema, decodeTrustToken, productKey, splitAddress } from "../../../virtual-machines/src/model/catalogue";
+
+const CONNECTION = "0190a7d2-6f3e-7c11-9a0b-3c4d5e6f7a8b";
+
+describe("client certificate", () => {
+    it("is a self-signed X.509 certificate node:crypto reads and verifies", () => {
+        const identity = createClientIdentity("polaris", 20, new Date("2026-12-02T00:00:00Z"));
+        const certificate = new X509Certificate(identity.certificatePem);
+        expect(certificate.subject).toBe("CN=polaris");
+        expect(certificate.issuer).toBe("CN=polaris");
+        expect(certificate.verify(certificate.publicKey)).toBe(true);
+        expect(certificate.keyUsage).toEqual(["1.3.6.1.5.5.7.3.2"]);
+        expect(new Date(certificate.validTo).getUTCFullYear()).toBe(2046);
+        expect(certificateFingerprint(identity.certificatePem)).toBe(identity.fingerprint);
+        expect(identity.keyPem).toContain("PRIVATE KEY");
+    });
+
+    it("is a new key every time", () => {
+        expect(createClientIdentity().fingerprint).not.toBe(createClientIdentity().fingerprint);
+    });
+
+    it("dates past 2049 as GeneralizedTime", () => {
+        const certificate = new X509Certificate(createClientIdentity("polaris", 30, new Date("2030-01-01T00:00:00Z")).certificatePem);
+        expect(new Date(certificate.validTo).getUTCFullYear()).toBe(2060);
+    });
+});
+
+describe("catalogue", () => {
+    it("lists Linux images by alias, Windows from an ISO, and Apple as needing a Mac", () => {
+        expect(CATALOGUE.filter((one) => one.family === "linux").every((one) => one.alias && !one.unavailable)).toBe(true);
+        expect(CATALOGUE.find((one) => one.id === "windows")).toMatchObject({ family: "windows", container: false });
+        expect(CATALOGUE.filter((one) => one.family === "apple").map((one) => one.unavailable)).toEqual(["needsMac", "needsMac"]);
+    });
+
+    const base = { connectionId: CONNECTION, name: "Web-1 ", image: "ubuntu-24.04", kind: "virtual-machine", cpus: 2, memoryMiB: 2048, diskGiB: 20 };
+
+    it("normalizes the name and accepts a Linux machine", () => {
+        const parsed = createSchema.parse(base);
+        expect(parsed.name).toBe("web-1");
+        expect(parsed.start).toBe(true);
+    });
+
+    it("refuses Apple systems, a Windows container and Windows without an ISO", () => {
+        expect(createSchema.safeParse({ ...base, image: "macos" }).success).toBe(false);
+        expect(createSchema.safeParse({ ...base, image: "windows", kind: "container", isoVolume: "win11" }).success).toBe(false);
+        expect(createSchema.safeParse({ ...base, image: "windows" }).success).toBe(false);
+        expect(createSchema.safeParse({ ...base, image: "windows", isoVolume: "win11" }).success).toBe(true);
+    });
+
+    it("refuses names Incus would, and sizes out of range", () => {
+        for (const name of ["1web", "web_1", "-web", "web-", "a".repeat(64), "web;reboot"]) expect(createSchema.safeParse({ ...base, name }).success).toBe(false);
+        expect(createSchema.safeParse({ ...base, cpus: 0 }).success).toBe(false);
+        expect(createSchema.safeParse({ ...base, memoryMiB: 128 }).success).toBe(false);
+    });
+
+    it("reads a product key in any case and nothing else", () => {
+        expect(productKey.parse(" abcde-12345-fghij-67890-klmno ")).toBe("ABCDE-12345-FGHIJ-67890-KLMNO");
+        expect(productKey.safeParse("ABCDE-12345").success).toBe(false);
+    });
+});
+
+describe("trust tokens", () => {
+    const token = (body: object) => Buffer.from(JSON.stringify(body)).toString("base64");
+    const good = { client_name: "polaris", fingerprint: "a".repeat(64), addresses: ["192.0.2.10:8443", "[2001:db8::1]:8443"], secret: "s3cret", expires_at: "0001-01-01T00:00:00Z" };
+
+    it("decodes the token Incus makes", () => {
+        expect(decodeTrustToken(token(good))).toMatchObject({ fingerprint: "a".repeat(64), addresses: good.addresses });
+    });
+
+    it("refuses anything else", () => {
+        expect(decodeTrustToken("not a token")).toBeNull();
+        expect(decodeTrustToken(token({ ...good, fingerprint: "xyz" }))).toBeNull();
+        expect(decodeTrustToken(token({ ...good, addresses: [] }))).toBeNull();
+    });
+
+    it("splits the addresses it names", () => {
+        expect(splitAddress("192.0.2.10:8443")).toEqual({ host: "192.0.2.10", port: 8443 });
+        expect(splitAddress("[2001:db8::1]:9443")).toEqual({ host: "2001:db8::1", port: 9443 });
+        expect(splitAddress("incus.example.test")).toEqual({ host: "incus.example.test", port: 8443 });
+        expect(splitAddress("a b:1")).toBeNull();
+        expect(splitAddress("host:99999")).toBeNull();
+    });
+});
+
+describe("setting Incus up on a server", () => {
+    it("installs from the distribution's own packages where they carry Incus", () => {
+        expect(installCommand('ID=ubuntu\nVERSION_ID="24.04"\n')?.at(-1)).toEqual(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "incus"]);
+        expect(installCommand('ID=debian\nVERSION_ID="13"\n')).not.toBeNull();
+        expect(installCommand("ID=fedora\nVERSION_ID=43\n")).toEqual([["dnf", "install", "-y", "incus"]]);
+        expect(installCommand("ID=arch\n")).toEqual([["pacman", "-S", "--noconfirm", "--needed", "incus"]]);
+    });
+
+    it("says it cannot where they do not", () => {
+        expect(installCommand('ID=debian\nVERSION_ID="12"\n')).toBeNull();
+        expect(installCommand('ID=ubuntu\nVERSION_ID="22.04"\n')).toBeNull();
+        expect(installCommand("ID=alpine\n")).toBeNull();
+    });
+
+    it("reaches Incus on the server's loopback whatever it listens on", () => {
+        expect(loopbackTarget("")).toEqual({ address: "127.0.0.1", port: 8443 });
+        expect(loopbackTarget("[::]:8443")).toEqual({ address: "127.0.0.1", port: 8443 });
+        expect(loopbackTarget("0.0.0.0:9443")).toEqual({ address: "127.0.0.1", port: 9443 });
+        expect(loopbackTarget("192.0.2.4:8443")).toEqual({ address: "192.0.2.4", port: 8443 });
+    });
+});
+
+describe("its data migration", () => {
+    it("passes the host's rules for an app's own schema", async () => {
+        const { migrationRefusal, splitStatements } = await import("@/lib/app-bundles/migrations");
+        const sql = readFileSync(join(__dirname, "../../../virtual-machines/migrations/0001_virtual_machines.sql"), "utf8");
+        expect(migrationRefusal("virtual-machines", sql)).toBeNull();
+        expect(splitStatements(sql)).toHaveLength(5);
+    });
+});

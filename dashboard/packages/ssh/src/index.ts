@@ -17,6 +17,8 @@ export {
     execCommand,
     openShell,
     openRootShell,
+    openCommandPty,
+    quoteWord,
     openSftp,
     openRootSftp,
     ROOT_SFTP_COMMAND,

@@ -1,0 +1,202 @@
+{
+    "name": "@polaris-app/virtual-machines",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Virtual machines: create and run virtual machines and containers on Incus, from distribution images or your own installer ISO, with snapshots, a console and what each one uses. A section of Servers, installed from the store.",
+    "polaris": {
+        "id": "virtual-machines",
+        "hostApi": "1.12",
+        "extension": "src/lib/extension.ts#virtualMachinesExtension",
+        "assets": {
+            "migrations": "migrations"
+        },
+        "integrations": {
+            "screenKinds": [
+                {
+                    "route": "/x/virtual-machines/[[...path]]",
+                    "kind": null
+                }
+            ]
+        },
+        "catalog": {
+            "minPolaris": "0.4.5",
+            "name": {
+                "en-US": "Virtual machines",
+                "es-ES": "Máquinas virtuales"
+            },
+            "summary": {
+                "en-US": "Run virtual machines and containers on your own servers.",
+                "es-ES": "Ejecuta máquinas virtuales y contenedores en tus servidores."
+            },
+            "description": {
+                "en-US": "Create virtual machines and containers on Incus from the main Linux distributions, or Windows from your own installer ISO. Choose CPU, memory and disk, start, stop, restart and delete them, take snapshots and restore them, watch the screen and console, and see what each one uses. Polaris installs Incus on one of your servers with a button, or connects one you already run. Windows is never activated for you: keep your own product key or KMS host beside the machine.",
+                "es-ES": "Crea máquinas virtuales y contenedores en Incus a partir de las principales distribuciones Linux, o Windows desde tu propia ISO de instalación. Elige CPU, memoria y disco, enciéndelas, apágalas, reinícialas y bórralas, haz instantáneas y restáuralas, mira la pantalla y la consola, y consulta lo que usa cada una. Polaris instala Incus en uno de tus servidores con un botón, o conecta uno que ya tengas. Windows nunca se activa por ti: guarda tu propia clave de producto o servidor KMS junto a la máquina."
+            },
+            "category": "Tools",
+            "keywords": ["incus", "lxd", "kvm", "qemu", "vm", "windows", "snapshots"],
+            "icon": "Boxes",
+            "opensAt": "/x/virtual-machines",
+            "coreTables": false,
+            "permissions": ["virtual-machines.use", "virtual-machines.manage"],
+            "permissionDefs": [
+                {
+                    "key": "virtual-machines.use",
+                    "label": {
+                        "en-US": "See and run virtual machines",
+                        "es-ES": "Ver y usar máquinas virtuales"
+                    },
+                    "hint": {
+                        "en-US": "See the machines, start, stop and restart them, and open their screen and console.",
+                        "es-ES": "Ver las máquinas, encenderlas, apagarlas y reiniciarlas, y abrir su pantalla y consola."
+                    }
+                },
+                {
+                    "key": "virtual-machines.manage",
+                    "label": {
+                        "en-US": "Create machines and connect hypervisors",
+                        "es-ES": "Crear máquinas y conectar hipervisores"
+                    },
+                    "hint": {
+                        "en-US": "Install or connect Incus, create and delete machines, restore snapshots and keep Windows licences.",
+                        "es-ES": "Instalar o conectar Incus, crear y borrar máquinas, restaurar instantáneas y guardar licencias de Windows."
+                    },
+                    "implies": ["virtual-machines.use"],
+                    "writes": true
+                }
+            ],
+            "sections": [
+                {
+                    "label": {
+                        "en-US": "Virtual machines",
+                        "es-ES": "Máquinas virtuales"
+                    },
+                    "path": "/x/virtual-machines",
+                    "icon": "Boxes",
+                    "group": "Machines",
+                    "permission": "virtual-machines.use",
+                    "rail": "servers",
+                    "keywords": [
+                        { "en-US": "incus", "es-ES": "incus" },
+                        { "en-US": "vm", "es-ES": "vm" },
+                        { "en-US": "kvm", "es-ES": "kvm" },
+                        { "en-US": "windows", "es-ES": "windows" },
+                        { "en-US": "snapshots", "es-ES": "instantáneas" }
+                    ]
+                }
+            ],
+            "events": [
+                {
+                    "name": "virtual-machines.instance-created",
+                    "permission": "virtual-machines.use",
+                    "label": { "en-US": "Machine created", "es-ES": "Máquina creada" },
+                    "fields": { "connectionId": "id", "instance": "string", "kind": "string" }
+                },
+                {
+                    "name": "virtual-machines.instance-started",
+                    "permission": "virtual-machines.use",
+                    "label": { "en-US": "Machine started", "es-ES": "Máquina encendida" },
+                    "fields": { "connectionId": "id", "instance": "string", "kind": "string" }
+                },
+                {
+                    "name": "virtual-machines.instance-stopped",
+                    "permission": "virtual-machines.use",
+                    "label": { "en-US": "Machine stopped", "es-ES": "Máquina apagada" },
+                    "fields": { "connectionId": "id", "instance": "string", "kind": "string" }
+                },
+                {
+                    "name": "virtual-machines.instance-deleted",
+                    "permission": "virtual-machines.use",
+                    "label": { "en-US": "Machine deleted", "es-ES": "Máquina borrada" },
+                    "fields": { "connectionId": "id", "instance": "string", "kind": "string" }
+                }
+            ],
+            "mcpTools": [
+                {
+                    "name": "virtual_machines_list",
+                    "title": { "en-US": "List virtual machines", "es-ES": "Ver máquinas virtuales" },
+                    "description": {
+                        "en-US": "Lists the virtual machines and containers on every connected hypervisor, or on one: name, kind, state, CPUs and memory. Read only.",
+                        "es-ES": "Lista las máquinas virtuales y contenedores de cada hipervisor conectado, o de uno: nombre, tipo, estado, CPU y memoria. Solo lectura."
+                    },
+                    "permission": "virtual-machines.use",
+                    "readOnly": true,
+                    "fields": [
+                        {
+                            "key": "connectionId",
+                            "kind": "id",
+                            "label": { "en-US": "Hypervisor", "es-ES": "Hipervisor" },
+                            "hint": { "en-US": "Leave empty for every one.", "es-ES": "Vacío para todos." }
+                        }
+                    ],
+                    "output": { "count": "number" },
+                    "items": {
+                        "connectionId": "id",
+                        "connection": "string",
+                        "name": "string",
+                        "kind": "string",
+                        "status": "string",
+                        "cpus": "number",
+                        "memoryMiB": "number"
+                    }
+                },
+                {
+                    "name": "virtual_machines_power",
+                    "title": { "en-US": "Start, stop or restart a machine", "es-ES": "Encender, apagar o reiniciar" },
+                    "description": {
+                        "en-US": "Starts, stops or restarts one virtual machine or container by its hypervisor and name. A stop asks the machine to shut down cleanly.",
+                        "es-ES": "Enciende, apaga o reinicia una máquina virtual o contenedor por su hipervisor y nombre. Apagar pide a la máquina que se cierre de forma ordenada."
+                    },
+                    "permission": "virtual-machines.use",
+                    "readOnly": false,
+                    "fields": [
+                        {
+                            "key": "connectionId",
+                            "kind": "id",
+                            "required": true,
+                            "label": { "en-US": "Hypervisor", "es-ES": "Hipervisor" }
+                        },
+                        {
+                            "key": "name",
+                            "kind": "string",
+                            "required": true,
+                            "label": { "en-US": "Machine", "es-ES": "Máquina" }
+                        },
+                        {
+                            "key": "action",
+                            "kind": "choice",
+                            "required": true,
+                            "label": { "en-US": "Action", "es-ES": "Acción" },
+                            "options": [
+                                { "value": "start", "label": { "en-US": "Start", "es-ES": "Encender" } },
+                                { "value": "stop", "label": { "en-US": "Stop", "es-ES": "Apagar" } },
+                                { "value": "restart", "label": { "en-US": "Restart", "es-ES": "Reiniciar" } }
+                            ]
+                        }
+                    ],
+                    "output": { "name": "string", "action": "string" }
+                }
+            ],
+            "provides": {
+                "overviewCards": ["machines"]
+            },
+            "store": {
+                "released": "2026-12-02",
+                "rank": 15
+            }
+        }
+    },
+    "dependencies": {
+        "@polaris/app-host": "0.1.0",
+        "@polaris/core": "0.1.0",
+        "@polaris/ssh": "0.1.0",
+        "@polaris/ui": "0.1.0",
+        "lucide-react": "0.469.0",
+        "zod": "3.25.76"
+    },
+    "peerDependencies": {
+        "next": "*",
+        "react": "^19",
+        "react-dom": "^19"
+    }
+}

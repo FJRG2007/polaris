@@ -13,6 +13,8 @@ export function navLabels(): Set<string> {
     const labels = new Set<string>();
     const sections = (list: readonly nav.AppSection[]) => {
         for (const section of list) {
+            // A screen another app files into this rail is labelled in that app's own words.
+            if (section.words) continue;
             labels.add(section.label);
             if (section.group) labels.add(section.group);
         }

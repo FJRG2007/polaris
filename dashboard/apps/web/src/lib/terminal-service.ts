@@ -44,7 +44,8 @@ export type TerminalMode =
     | "docker"
     | "agent"
     | "agent-shell"
-    | "console";
+    | "console"
+    | "host-command";
 
 export interface MintTicketInput {
     targetId: string;
@@ -90,6 +91,8 @@ export interface RedeemedTicket {
     mode: TerminalMode;
     /** Present only for `ssh`, and only when the host still resolves. */
     ssh?: SshTarget;
+    /** For `host-command`: the words run in the terminal, as root. */
+    argv?: string[];
     /** For `ssh`/`ssh-root`: how many long-lived shells this user may hold. */
     sessionCap?: number;
     /** Present only for `docker`, and only when the connection still resolves. */
@@ -159,7 +162,12 @@ export async function redeemTerminalTicket(token: string): Promise<RedeemedTicke
             docker: await agentContainerTransport(ticket.targetId)
         };
     }
-    if (mode !== "ssh" && mode !== "ssh-root") {
+    let argv: string[] | undefined;
+    if (mode === "host-command") {
+        argv = parseHostCommand(ticket.containerRef) ?? undefined;
+        if (!argv) return null;
+    }
+    if (mode !== "ssh" && mode !== "ssh-root" && mode !== "host-command") {
         return {
             userId: ticket.userId,
             targetId: ticket.targetId,
@@ -175,6 +183,7 @@ export async function redeemTerminalTicket(token: string): Promise<RedeemedTicke
             targetId: ticket.targetId,
             containerRef: ticket.containerRef,
             mode,
+            ...(argv ? { argv } : {}),
             sessionCap: await terminalSessionCap(),
             ssh: {
                 host: connection.address,
@@ -231,6 +240,7 @@ function resolveMode(value: string): TerminalMode {
     if (value === "agent") return "agent";
     if (value === "agent-shell") return "agent-shell";
     if (value === "console") return "console";
+    if (value === "host-command") return "host-command";
     return "terminal";
 }
 
@@ -252,6 +262,48 @@ export async function mintConsoleTicket(
     const container = await localRuntimeContainer(applicationId, ownerId);
     if (!container) return null;
     return mintTerminalTicket(userId, { targetId: applicationId, containerRef: container, mode: "console" });
+}
+
+/** The most words, and the longest word, a `host-command` ticket carries. */
+const HOST_COMMAND_WORDS = 16;
+const HOST_COMMAND_WORD = 256;
+/** The program: a bare name, never a path or anything a shell reads as syntax. */
+const HOST_COMMAND_PROGRAM = /^[a-z][a-z0-9._-]{0,63}$/;
+
+/** The words of a `host-command` ticket, or null when they are not a plain argument list. */
+export function parseHostCommand(stored: string): string[] | null {
+    let words: unknown;
+    try {
+        words = JSON.parse(stored);
+    } catch {
+        return null;
+    }
+    if (!Array.isArray(words) || words.length === 0 || words.length > HOST_COMMAND_WORDS) return null;
+    for (const word of words) {
+        if (typeof word !== "string" || word.length === 0 || word.length > HOST_COMMAND_WORD) return null;
+        // eslint-disable-next-line no-control-regex
+        if (/[\u0000-\u001f\u007f]/.test(word)) return null;
+    }
+    return HOST_COMMAND_PROGRAM.test(words[0]) ? (words as string[]) : null;
+}
+
+/**
+ * A ticket for a terminal that runs one program as root on a registered server
+ * (an app's console for something running there - a virtual machine's serial
+ * console, say) instead of a login shell. The words are the calling app's
+ * server code's, never the browser's: they travel in the ticket and the sidecar
+ * quotes each one. Null when the user may not open a root shell there, or the
+ * words are not a plain argument list.
+ */
+export async function mintHostCommandTicket(
+    userId: string,
+    hostId: string,
+    argv: readonly string[]
+): Promise<string | null> {
+    const stored = JSON.stringify(argv);
+    if (!parseHostCommand(stored)) return null;
+    if (!(await canOpenHostShell(userId, hostId, true))) return null;
+    return mintTerminalTicket(userId, { targetId: hostId, containerRef: stored, mode: "host-command" });
 }
 
 /**

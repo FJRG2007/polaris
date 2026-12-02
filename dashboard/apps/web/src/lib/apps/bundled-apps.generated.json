@@ -1692,5 +1692,72 @@
                 }
             ]
         }
+    },
+    {
+        "id": "virtual-machines",
+        "version": "0.1.0",
+        "name": {
+            "en-US": "Virtual machines",
+            "es-ES": "Máquinas virtuales"
+        },
+        "summary": {
+            "en-US": "Run virtual machines and containers on your own servers.",
+            "es-ES": "Ejecuta máquinas virtuales y contenedores en tus servidores."
+        },
+        "description": {
+            "en-US": "Create virtual machines and containers on Incus from the main Linux distributions, or Windows from your own installer ISO. Choose CPU, memory and disk, start, stop, restart and delete them, take snapshots and restore them, watch the screen and console, and see what each one uses. Polaris installs Incus on one of your servers with a button, or connects one you already run. Windows is never activated for you: keep your own product key or KMS host beside the machine.",
+            "es-ES": "Crea máquinas virtuales y contenedores en Incus a partir de las principales distribuciones Linux, o Windows desde tu propia ISO de instalación. Elige CPU, memoria y disco, enciéndelas, apágalas, reinícialas y bórralas, haz instantáneas y restáuralas, mira la pantalla y la consola, y consulta lo que usa cada una. Polaris instala Incus en uno de tus servidores con un botón, o conecta uno que ya tengas. Windows nunca se activa por ti: guarda tu propia clave de producto o servidor KMS junto a la máquina."
+        },
+        "category": "Tools",
+        "keywords": [
+            "incus",
+            "lxd",
+            "kvm",
+            "qemu",
+            "vm",
+            "windows",
+            "snapshots"
+        ],
+        "sections": [
+            {
+                "label": {
+                    "en-US": "Virtual machines",
+                    "es-ES": "Máquinas virtuales"
+                },
+                "path": "/x/virtual-machines",
+                "icon": "Boxes",
+                "group": "Machines",
+                "permission": "virtual-machines.use",
+                "rail": "servers",
+                "keywords": [
+                    {
+                        "en-US": "incus",
+                        "es-ES": "incus"
+                    },
+                    {
+                        "en-US": "vm",
+                        "es-ES": "vm"
+                    },
+                    {
+                        "en-US": "kvm",
+                        "es-ES": "kvm"
+                    },
+                    {
+                        "en-US": "windows",
+                        "es-ES": "windows"
+                    },
+                    {
+                        "en-US": "snapshots",
+                        "es-ES": "instantáneas"
+                    }
+                ]
+            }
+        ],
+        "icon": "Boxes",
+        "opensAt": "/x/virtual-machines",
+        "store": {
+            "released": "2026-12-02",
+            "rank": 15
+        }
     }
 ]

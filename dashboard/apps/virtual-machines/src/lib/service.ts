@@ -1,0 +1,476 @@
+/**
+ * Virtual machines on the server: who may do what, how a hypervisor is
+ * reached, and every change made to one. Each exported function checks the
+ * caller's permission itself, so no screen, action or tool can skip it.
+ *
+ * Two ways in, neither needing a terminal:
+ * - an enrolled Polaris server: Polaris signs in over its SSH session,
+ *   installs Incus when asked (a button, behind `virtual-machines.manage`),
+ *   has it listen on the server's loopback only, and trusts its own client
+ *   certificate there. The API is then reached through that SSH session, so
+ *   it never faces a network.
+ * - an Incus somebody already runs: a trust token made on it, pasted once. The
+ *   token names the server's certificate, which is pinned from then on.
+ *
+ * Server-only.
+ */
+
+import { vmT } from "./i18n";
+import * as store from "./store";
+import { own } from "./own-permission";
+import { randomUUID } from "node:crypto";
+import { host } from "@polaris/app-host";
+import { IncusEngine } from "./engine/incus";
+import { connect as tcpConnect } from "node:net";
+import { createClientIdentity } from "./engine/x509";
+import type { AppHostTypes } from "@polaris/app-host";
+import { openTls, type Connect, type TransportIdentity } from "./engine/incus-transport";
+import { execCommand, forwardOut, openSshClient, quoteWord, type Client } from "@polaris/ssh";
+import { installCommand, loopbackTarget } from "./install-plan";
+import { catalogueEntry, decodeTrustToken, splitAddress, type CreateInput } from "../model/catalogue";
+import { EngineError, type CreateInstance, type InstanceSummary, type InstanceUsage, type PowerAction } from "./engine/types";
+
+type SessionUser = AppHostTypes["SessionUser"];
+
+/** A refusal whose message is already a sentence for the reader. */
+export class VmRefusal extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "VmRefusal";
+    }
+}
+
+async function refuse(key: Parameters<Awaited<ReturnType<typeof vmT>>>[0]): Promise<never> {
+    throw new VmRefusal((await vmT())(key));
+}
+
+export const USE = own("virtual-machines.use");
+export const MANAGE = own("virtual-machines.manage");
+
+export async function requireUse(): Promise<SessionUser> {
+    return host.session.requirePermission(USE);
+}
+
+export async function requireManage(): Promise<SessionUser> {
+    return host.session.requirePermission(MANAGE);
+}
+
+export async function canManage(user: SessionUser): Promise<boolean> {
+    return host.session.sessionCan(user, MANAGE);
+}
+
+// --- Reaching a hypervisor ----------------------------------------------------
+
+type SshConnection = Awaited<ReturnType<typeof host.hostService.getHostConnection>>;
+
+async function openSsh(connection: SshConnection): Promise<Client> {
+    return openSshClient({
+        host: connection.address,
+        port: connection.port,
+        username: connection.username,
+        auth: connection.auth,
+        pinnedHostKey: connection.hostKey
+    });
+}
+
+function tcp(address: string, port: number): Connect {
+    return () =>
+        new Promise((resolve, reject) => {
+            const socket = tcpConnect({ host: address, port });
+            socket.once("connect", () => resolve(socket));
+            socket.once("error", reject);
+        });
+}
+
+/** The way to a connection's API: its server's SSH session, opened on first use, or TCP. */
+async function routeFor(row: Pick<store.ConnectionRow, "address" | "port" | "host_id" | "host_owner_id">): Promise<{ connect: Connect; close: () => void }> {
+    if (!row.host_id || !row.host_owner_id) return { connect: tcp(row.address, row.port), close: () => {} };
+    const connection = await host.hostService.getHostConnection(row.host_id, row.host_owner_id).catch(() => null);
+    if (!connection) return refuse("errors.serverGone");
+    let client: Promise<Client> | null = null;
+    return {
+        connect: async () => forwardOut(await (client ??= openSsh(connection!)), row.address, row.port),
+        close: () => void client?.then((open) => open.end()).catch(() => {})
+    };
+}
+
+/** A connection's engine. No permission check: every caller has made its own. */
+export async function engineFor(row: store.ConnectionRow): Promise<IncusEngine> {
+    const keyPem = await host.secretBox.openAppSecret(row.client_key_sealed);
+    if (!keyPem) return refuse("errors.keyLost");
+    const route = await routeFor(row);
+    return new IncusEngine({
+        connect: route.connect,
+        identity: { certificatePem: row.client_certificate, keyPem, serverFingerprint: row.server_fingerprint },
+        project: row.project,
+        pool: row.storage_pool,
+        onClose: route.close
+    });
+}
+
+async function withEngine<T>(connectionId: string, work: (engine: IncusEngine, row: store.ConnectionRow) => Promise<T>): Promise<T> {
+    const row = await store.findConnection(connectionId);
+    if (!row) return refuse("errors.connectionGone");
+    const engine = await engineFor(row);
+    try {
+        return await work(engine, row);
+    } finally {
+        engine.close();
+    }
+}
+
+// --- Connections --------------------------------------------------------------
+
+export interface ConnectionView {
+    readonly id: string;
+    readonly name: string;
+    readonly engine: string;
+    /** Reached through this enrolled server, or null for one reached directly. */
+    readonly hostId: string | null;
+    readonly address: string;
+    readonly project: string;
+    readonly pool: string;
+    /** Whether this reader may open a console here (the server is theirs). */
+    readonly console: boolean;
+}
+
+function view(row: store.ConnectionRow, user: SessionUser): ConnectionView {
+    return {
+        id: row.id,
+        name: row.name,
+        engine: row.engine,
+        hostId: row.host_id,
+        address: row.host_id ? "" : `${row.address}:${row.port}`,
+        project: row.project,
+        pool: row.storage_pool,
+        console: Boolean(row.host_id && row.host_owner_id === user.id)
+    };
+}
+
+export async function listConnections(): Promise<{ connections: ConnectionView[]; manage: boolean }> {
+    const user = await requireUse();
+    const rows = await store.listConnections();
+    return { connections: rows.map((row) => view(row, user)), manage: await canManage(user) };
+}
+
+/** The reader's own enrolled servers, for "Use one of my servers". */
+export async function listOwnServers(): Promise<{ id: string; name: string; sudo: boolean }[]> {
+    const user = await requireManage();
+    const hosts = await host.hostService.listHosts(user.id);
+    return hosts.slice(0, 500).map((one) => ({ id: one.id, name: one.name, sudo: Boolean(one.sudo) || one.username === "root" }));
+}
+
+/** Connect an Incus that already runs, with a trust token made on it. */
+export async function connectWithToken(name: string, token: string): Promise<ConnectionView> {
+    const user = await requireManage();
+    const parsed = decodeTrustToken(token);
+    if (!parsed) return refuse("errors.badToken");
+    const identity = createClientIdentity("polaris");
+    let lastFailure: unknown = null;
+    for (const address of parsed.addresses.slice(0, 4)) {
+        const target = splitAddress(address);
+        if (!target) continue;
+        const engine = new IncusEngine({
+            connect: tcp(target.host, target.port),
+            identity: { certificatePem: identity.certificatePem, keyPem: identity.keyPem, serverFingerprint: parsed.fingerprint },
+            project: "default",
+            pool: "default"
+        });
+        try {
+            await engine.trustWithToken(token.trim(), `polaris-${randomUUID().slice(0, 8)}`);
+            if (!(await engine.probe()).trusted) throw new EngineError("untrusted");
+            const pool = await defaultPool(engine);
+            const id = await store.insertConnection(
+                {
+                    name,
+                    engine: "incus",
+                    address: target.host,
+                    port: target.port,
+                    host_id: null,
+                    host_owner_id: null,
+                    project: "default",
+                    storage_pool: pool,
+                    client_certificate: identity.certificatePem,
+                    client_key_sealed: await host.secretBox.sealAppSecret(identity.keyPem),
+                    server_fingerprint: parsed.fingerprint
+                },
+                user.id
+            );
+            return view((await store.findConnection(id))!, user);
+        } catch (caught) {
+            lastFailure = caught;
+        }
+    }
+    if (lastFailure instanceof EngineError) throw lastFailure;
+    return refuse("errors.unreachable");
+}
+
+async function defaultPool(engine: IncusEngine): Promise<string> {
+    // `default` is what `incus admin init --auto` makes; an existing server may name its own.
+    const pools = await engine.storagePools().catch(() => [] as string[]);
+    return pools.includes("default") ? "default" : (pools[0] ?? "default");
+}
+
+/** What a server says when asked about Incus over SSH. */
+interface Run {
+    (argv: readonly string[], input?: string): Promise<{ code: number; out: string }>;
+}
+
+function runner(client: Client, root: boolean): Run {
+    return async (argv, input) => {
+        const parts: Buffer[] = [];
+        const line = [...(root ? ["sudo", "-n", "--"] : []), ...argv].map(quoteWord).join(" ");
+        const result = await execCommand(client, line, { onStdout: (chunk) => void parts.push(chunk), ...(input !== undefined ? { input } : {}) });
+        return { code: result.code, out: Buffer.concat(parts).toString("utf8").slice(0, 64 * 1024) };
+    };
+}
+
+/**
+ * Use Incus on one of the reader's enrolled servers: install it first when
+ * asked and missing, have it listen on the loopback when it listens nowhere,
+ * and trust Polaris's own certificate there. Every command is a fixed word
+ * list, quoted word by word; the certificate travels on stdin.
+ */
+export async function connectServer(name: string, hostId: string, install: boolean): Promise<ConnectionView> {
+    const user = await requireManage();
+    const connection = await host.hostService.getHostConnection(hostId, user.id).catch(() => null);
+    if (!connection) return refuse("errors.serverGone");
+    const root = connection.username !== "root";
+    if (root && !connection.sudo) return refuse("errors.needsSudo");
+    const client = await openSsh(connection).catch(() => null);
+    if (!client) return refuse("errors.sshFailed");
+    try {
+        const run = runner(client, root);
+        if ((await run(["incus", "--version"])).code !== 0) {
+            if (!install) return refuse("errors.notInstalled");
+            const steps = installCommand((await run(["cat", "/etc/os-release"])).out);
+            if (!steps) return refuse("errors.unsupportedOs");
+            for (const step of steps) if ((await run(step)).code !== 0) return refuse("errors.installFailed");
+            await run(["systemctl", "enable", "--now", "incus.socket", "incus.service"]);
+            if ((await run(["incus", "--version"])).code !== 0) return refuse("errors.installFailed");
+        }
+        const pools = await run(["incus", "storage", "list", "--format", "csv"]);
+        if (pools.code !== 0) return refuse("errors.incusDown");
+        if (!pools.out.trim() && (await run(["incus", "admin", "init", "--auto"])).code !== 0) return refuse("errors.initFailed");
+        const listening = (await run(["incus", "config", "get", "core.https_address"])).out.trim();
+        if (!listening && (await run(["incus", "config", "set", "core.https_address", "127.0.0.1:8443"])).code !== 0) return refuse("errors.initFailed");
+        const target = loopbackTarget(listening || "127.0.0.1:8443");
+        const identity = createClientIdentity("polaris");
+        const label = `polaris-${randomUUID().slice(0, 8)}`;
+        if ((await run(["incus", "config", "trust", "add-certificate", "-", "--name", label], identity.certificatePem)).code !== 0)
+            return refuse("errors.trustFailed");
+        // The tunnel is the SSH session, whose host key is pinned: the certificate
+        // it leads to is the server's own, and is pinned from here on.
+        const first: TransportIdentity = { certificatePem: identity.certificatePem, keyPem: identity.keyPem, serverFingerprint: null };
+        const { socket, fingerprint } = await openTls(() => forwardOut(client, target.address, target.port), first);
+        socket.destroy();
+        const engine = new IncusEngine({
+            connect: () => forwardOut(client, target.address, target.port),
+            identity: { ...first, serverFingerprint: fingerprint },
+            project: "default",
+            pool: "default"
+        });
+        if (!(await engine.probe()).trusted) return refuse("errors.trustFailed");
+        const id = await store.insertConnection(
+            {
+                name,
+                engine: "incus",
+                address: target.address,
+                port: target.port,
+                host_id: hostId,
+                host_owner_id: user.id,
+                project: "default",
+                storage_pool: await defaultPool(engine),
+                client_certificate: identity.certificatePem,
+                client_key_sealed: await host.secretBox.sealAppSecret(identity.keyPem),
+                server_fingerprint: fingerprint
+            },
+            user.id
+        );
+        return view((await store.findConnection(id))!, user);
+    } finally {
+        client.end();
+    }
+}
+
+/** Forget a connection. The machines keep running where they are. */
+export async function removeConnection(connectionId: string): Promise<void> {
+    await requireManage();
+    await store.removeConnection(connectionId);
+}
+
+// --- Machines -----------------------------------------------------------------
+
+export async function listInstances(connectionId: string): Promise<InstanceSummary[]> {
+    await requireUse();
+    return withEngine(connectionId, (engine) => engine.listInstances());
+}
+
+async function announce(connectionId: string, name: string, event: string, kind: string): Promise<void> {
+    await host.automations
+        .emitOwnAppEvent({
+            app: store.APP_ID,
+            name: `virtual-machines.${event}`,
+            payload: { connectionId, instance: name, kind },
+            key: `${connectionId}:${name}:${event}:${Date.now()}`,
+            permission: USE
+        })
+        .catch((caught: unknown) => console.error("polaris: a virtual-machines event was not sent:", caught instanceof Error ? caught.name : "error"));
+}
+
+export async function createInstance(input: CreateInput): Promise<void> {
+    const user = await requireManage();
+    const entry = catalogueEntry(input.image);
+    if (!entry || entry.unavailable) return refuse("errors.imageUnavailable");
+    const request: CreateInstance = {
+        name: input.name,
+        kind: entry.family === "windows" ? "virtual-machine" : input.kind,
+        source:
+            entry.family === "windows"
+                ? { kind: "iso", volume: input.isoVolume!, tpm: input.tpm }
+                : { kind: "image", alias: entry.alias! },
+        cpus: input.cpus,
+        memoryMiB: input.memoryMiB,
+        diskGiB: input.diskGiB,
+        start: input.start
+    };
+    await withEngine(input.connectionId, (engine) => engine.createInstance(request));
+    if (entry.family === "windows" && (input.productKey || input.kmsHost)) {
+        await saveLicenceFor(user, input.connectionId, input.name, input.productKey ?? null, input.kmsHost ?? null);
+    }
+    await announce(input.connectionId, input.name, "instance-created", request.kind);
+}
+
+export async function power(connectionId: string, name: string, action: PowerAction, force: boolean): Promise<void> {
+    await requireUse();
+    await withEngine(connectionId, (engine) => engine.power(name, action, force));
+    if (action !== "restart") await announce(connectionId, name, action === "start" ? "instance-started" : "instance-stopped", "");
+}
+
+export async function deleteInstance(connectionId: string, name: string): Promise<void> {
+    await requireManage();
+    await withEngine(connectionId, (engine) => engine.deleteInstance(name));
+    await store.forgetLicence(connectionId, name);
+    await announce(connectionId, name, "instance-deleted", "");
+}
+
+export async function usage(connectionId: string, name: string): Promise<InstanceUsage> {
+    await requireUse();
+    return withEngine(connectionId, (engine) => engine.usage(name));
+}
+
+export async function snapshots(connectionId: string, name: string) {
+    await requireUse();
+    return withEngine(connectionId, (engine) => engine.listSnapshots(name));
+}
+
+export async function snapshotAction(connectionId: string, name: string, snapshot: string, action: "create" | "restore" | "delete"): Promise<void> {
+    await requireManage();
+    await withEngine(connectionId, (engine) =>
+        action === "create"
+            ? engine.createSnapshot(name, snapshot)
+            : action === "restore"
+              ? engine.restoreSnapshot(name, snapshot)
+              : engine.deleteSnapshot(name, snapshot)
+    );
+}
+
+export async function consoleLog(connectionId: string, name: string): Promise<string> {
+    await requireUse();
+    return withEngine(connectionId, (engine) => engine.consoleLog(name));
+}
+
+/** The machine's screen as a data URL, or null where it has none (a container). */
+export async function screen(connectionId: string, name: string): Promise<string | null> {
+    await requireUse();
+    const png = await withEngine(connectionId, (engine) => engine.screen(name));
+    return png ? `data:image/png;base64,${Buffer.from(png).toString("base64")}` : null;
+}
+
+/**
+ * A one-shot ticket for the machine's console in Polaris's terminal: `incus
+ * console` run as root on the server it lives on, over that server's SSH
+ * session. Only for a connection through an enrolled server, and only for the
+ * account whose server it is - the same rule a root shell there follows.
+ */
+export async function consoleTicket(connectionId: string, name: string): Promise<string> {
+    const user = await requireUse();
+    const row = await store.findConnection(connectionId);
+    if (!row) return refuse("errors.connectionGone");
+    if (!row.host_id) return refuse("errors.consoleNeedsServer");
+    const ticket = await host.terminalService.mintHostCommandTicket(user.id, row.host_id, ["incus", "console", "--project", row.project, name]);
+    if (!ticket) return refuse("errors.consoleNotYours");
+    return ticket;
+}
+
+export async function isoVolumes(connectionId: string) {
+    await requireUse();
+    const [volumes, imports] = await Promise.all([withEngine(connectionId, (engine) => engine.listIsoVolumes()), store.recentImports(connectionId)]);
+    return {
+        volumes,
+        imports: imports.map((row) => ({ id: row.id, name: row.name, status: row.status, failed: row.failure !== null, startedAt: row.started_at.toISOString() }))
+    };
+}
+
+/** The most an installer ISO may be. */
+const MAX_ISO = 16 * 1024 * 1024 * 1024;
+
+/**
+ * Bring an installer ISO in from a link, in the background: read through the
+ * host's guarded fetch (public addresses only, every redirect checked) and
+ * streamed into the hypervisor, never held in memory or on Polaris's disk.
+ */
+export async function importIso(connectionId: string, name: string, url: string): Promise<void> {
+    const user = await requireManage();
+    if (!(await store.findConnection(connectionId))) return refuse("errors.connectionGone");
+    if (!host.safeFetch.safeUrl(url)) return refuse("errors.badLink");
+    const id = await store.startImport(connectionId, name, user.id);
+    void (async () => {
+        let failure: string | null = null;
+        try {
+            const response = await host.safeFetch.configuredRequest(url, { method: "GET", timeoutMs: 6 * 60 * 60_000 }, { allowPrivate: false });
+            const size = Number(response.headers.get("content-length") ?? "") || null;
+            if (!response.ok || !response.body) failure = "download";
+            else if (size !== null && size > MAX_ISO) failure = "tooLarge";
+            else {
+                const body = response.body as unknown as AsyncIterable<Uint8Array>;
+                await withEngine(connectionId, (engine) => engine.importIso(name, capped(body, MAX_ISO), size));
+            }
+        } catch (caught) {
+            failure = caught instanceof EngineError ? caught.code : "download";
+            console.error("polaris: an ISO import failed:", caught instanceof Error ? caught.name : "error");
+        }
+        await store.finishImport(id, failure).catch(() => {});
+    })();
+}
+
+async function* capped(body: AsyncIterable<Uint8Array>, max: number): AsyncIterable<Uint8Array> {
+    let total = 0;
+    for await (const chunk of body) {
+        total += chunk.length;
+        if (total > max) throw new Error("too large");
+        yield chunk;
+    }
+}
+
+// --- Windows licences ---------------------------------------------------------
+
+async function saveLicenceFor(user: SessionUser, connectionId: string, instance: string, productKey: string | null, kmsHost: string | null): Promise<void> {
+    void user;
+    const sealed = productKey ? await host.secretBox.sealAppSecret(productKey) : null;
+    await store.saveLicence(connectionId, instance, sealed, kmsHost);
+}
+
+/** The licence kept beside a Windows machine: the key shown only to who may manage. */
+export async function licence(connectionId: string, instance: string): Promise<{ productKey: string | null; kmsHost: string | null }> {
+    await requireManage();
+    const row = await store.findLicence(connectionId, instance);
+    if (!row) return { productKey: null, kmsHost: null };
+    return { productKey: row.product_key_sealed ? await host.secretBox.openAppSecret(row.product_key_sealed) : null, kmsHost: row.kms_host };
+}
+
+export async function saveLicence(connectionId: string, instance: string, productKey: string | null, kmsHost: string | null): Promise<void> {
+    const user = await requireManage();
+    if (!(await store.findConnection(connectionId))) return refuse("errors.connectionGone");
+    await saveLicenceFor(user, connectionId, instance, productKey, kmsHost);
+}

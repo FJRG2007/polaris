@@ -1,0 +1,153 @@
+"use server";
+
+/** Everything the Virtual machines screen asks of the server. Each input is
+ *  validated here before anything reads it; each service call checks the
+ *  caller's permission itself. */
+
+import { z } from "zod";
+import * as service from "../lib/service";
+import { invalid, outcome, type Outcome } from "../lib/outcome";
+import {
+    connectServerSchema,
+    connectTokenSchema,
+    createSchema,
+    instanceRef,
+    isoImportSchema,
+    licenceSchema,
+    powerSchema,
+    snapshotSchema
+} from "../model/catalogue";
+
+const id = z.string().uuid();
+
+export async function overviewAction(): Promise<Outcome<Awaited<ReturnType<typeof service.listConnections>>>> {
+    return outcome(() => service.listConnections());
+}
+
+export async function serversAction(): Promise<Outcome<{ servers: Awaited<ReturnType<typeof service.listOwnServers>> }>> {
+    return outcome(async () => ({ servers: await service.listOwnServers() }));
+}
+
+export async function connectTokenAction(input: unknown): Promise<Outcome<{ connection: service.ConnectionView }>> {
+    const parsed = connectTokenSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => ({ connection: await service.connectWithToken(parsed.data.name, parsed.data.token) }));
+}
+
+export async function connectServerAction(input: unknown): Promise<Outcome<{ connection: service.ConnectionView }>> {
+    const parsed = connectServerSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => ({ connection: await service.connectServer(parsed.data.name, parsed.data.hostId, parsed.data.install) }));
+}
+
+export async function removeConnectionAction(connectionId: unknown): Promise<Outcome<object>> {
+    const parsed = id.safeParse(connectionId);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.removeConnection(parsed.data);
+        return {};
+    });
+}
+
+export async function instancesAction(connectionId: unknown): Promise<Outcome<{ instances: Awaited<ReturnType<typeof service.listInstances>> }>> {
+    const parsed = id.safeParse(connectionId);
+    if (!parsed.success) return invalid();
+    return outcome(async () => ({ instances: await service.listInstances(parsed.data) }));
+}
+
+export async function createAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = createSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.createInstance(parsed.data);
+        return {};
+    });
+}
+
+export async function powerAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = powerSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.power(parsed.data.connectionId, parsed.data.name, parsed.data.action, parsed.data.force);
+        return {};
+    });
+}
+
+export async function deleteAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = instanceRef.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.deleteInstance(parsed.data.connectionId, parsed.data.name);
+        return {};
+    });
+}
+
+export async function detailAction(input: unknown) {
+    const parsed = instanceRef.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        const [usage, snapshots] = await Promise.all([
+            service.usage(parsed.data.connectionId, parsed.data.name),
+            service.snapshots(parsed.data.connectionId, parsed.data.name)
+        ]);
+        return { usage, snapshots };
+    });
+}
+
+export async function snapshotAction(input: unknown, action: unknown): Promise<Outcome<object>> {
+    const parsed = snapshotSchema.safeParse(input);
+    const verb = z.enum(["create", "restore", "delete"]).safeParse(action);
+    if (!parsed.success || !verb.success) return invalid();
+    return outcome(async () => {
+        await service.snapshotAction(parsed.data.connectionId, parsed.data.name, parsed.data.snapshot, verb.data);
+        return {};
+    });
+}
+
+export async function consoleLogAction(input: unknown): Promise<Outcome<{ log: string }>> {
+    const parsed = instanceRef.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => ({ log: await service.consoleLog(parsed.data.connectionId, parsed.data.name) }));
+}
+
+export async function screenAction(input: unknown): Promise<Outcome<{ image: string | null }>> {
+    const parsed = instanceRef.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => ({ image: await service.screen(parsed.data.connectionId, parsed.data.name) }));
+}
+
+export async function consoleTicketAction(input: unknown): Promise<Outcome<{ token: string }>> {
+    const parsed = instanceRef.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => ({ token: await service.consoleTicket(parsed.data.connectionId, parsed.data.name) }));
+}
+
+export async function isoAction(connectionId: unknown) {
+    const parsed = id.safeParse(connectionId);
+    if (!parsed.success) return invalid();
+    return outcome(() => service.isoVolumes(parsed.data));
+}
+
+export async function importIsoAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = isoImportSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.importIso(parsed.data.connectionId, parsed.data.name, parsed.data.url);
+        return {};
+    });
+}
+
+export async function licenceAction(input: unknown) {
+    const parsed = instanceRef.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(() => service.licence(parsed.data.connectionId, parsed.data.name));
+}
+
+export async function saveLicenceAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = licenceSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.saveLicence(parsed.data.connectionId, parsed.data.name, parsed.data.productKey, parsed.data.kmsHost);
+        return {};
+    });
+}

@@ -1,0 +1,192 @@
+{
+    "title": "Virtual machines",
+    "subtitle": "Machines and containers on your hypervisors",
+    "refresh": "Refresh",
+    "close": "Close",
+    "cancel": "Cancel",
+    "save": "Save",
+    "connections": {
+        "pick": "Hypervisor",
+        "menu": "Hypervisor options",
+        "add": "Connect a hypervisor",
+        "forget": "Disconnect",
+        "forgetTitle": "Disconnect {name}?",
+        "forgetDescription": "Its machines keep running. Polaris stops showing them until you connect it again.",
+        "empty": "No hypervisor connected",
+        "emptyHint": "Install Incus on one of your servers, or connect one you already run.",
+        "emptyAskAdmin": "An administrator has not connected a hypervisor yet."
+    },
+    "machines": {
+        "empty": "No machines yet",
+        "emptyHint": "Create one from a Linux image or your own Windows ISO.",
+        "emptyReadOnly": "Nobody has created a machine here yet.",
+        "name": "Name",
+        "kind": "Type",
+        "status": "State",
+        "size": "Size",
+        "sizeValue": "{cpus} CPU, {memory} GiB",
+        "vm": "Virtual machine",
+        "container": "Container",
+        "actions": "Actions for {name}",
+        "open": "Open"
+    },
+    "power": {
+        "start": "Start",
+        "stop": "Stop",
+        "restart": "Restart",
+        "busy": {
+            "start": "Starting",
+            "stop": "Stopping",
+            "restart": "Restarting"
+        }
+    },
+    "delete": {
+        "open": "Delete",
+        "title": "Delete {name}?",
+        "description": "The machine, its disk and its snapshots are deleted. This cannot be undone.",
+        "confirm": "Delete"
+    },
+    "status": {
+        "running": "Running",
+        "stopped": "Stopped",
+        "frozen": "Paused",
+        "error": "Error",
+        "starting": "Starting",
+        "stopping": "Stopping"
+    },
+    "connect": {
+        "title": "Connect a hypervisor",
+        "description": "Polaris talks to Incus with a certificate of its own, kept encrypted.",
+        "way": "How to connect",
+        "server": "One of my servers",
+        "token": "An Incus I run",
+        "name": "Name",
+        "namePlaceholder": "Office rack",
+        "noServers": "You have no servers in Polaris yet. Add one under Servers first.",
+        "needsSudo": "Polaris signs in to this server without administrator rights, so it cannot set up Incus there. Enroll it again with administrator access.",
+        "install": "Install Incus if it is missing",
+        "installHint": "Ubuntu 24.04 or later, Debian 13, Fedora and Arch. Incus listens only on the server itself.",
+        "tokenHint": "Make a trust token on that server and paste it here:",
+        "installing": "Installing",
+        "working": "Connecting",
+        "submit": "Connect"
+    },
+    "create": {
+        "open": "New machine",
+        "title": "New machine",
+        "on": "On {name}",
+        "image": "System",
+        "needsMac": "{name} (needs an enrolled Mac)",
+        "name": "Name",
+        "nameRule": "Lowercase letters, digits and dashes, starting with a letter.",
+        "kind": "Type",
+        "cpus": "CPUs",
+        "memory": "Memory (MiB)",
+        "disk": "Disk (GiB)",
+        "sizeRule": "1 to 64 CPUs, at least 256 MiB of memory and 2 GiB of disk.",
+        "productKeyRule": "Five groups of five letters or digits, with dashes.",
+        "kmsRule": "A host name or address, with an optional port.",
+        "working": "Creating",
+        "submit": "Create"
+    },
+    "windows": {
+        "title": "Windows",
+        "hint": "Windows installs from your own ISO. Polaris starts the machine from it; you install Windows on its screen.",
+        "iso": "Installer ISO",
+        "noIso": "No ISO on this hypervisor yet. Bring one in from a link below.",
+        "importName": "ISO name",
+        "importUrl": "ISO link",
+        "import": "Bring in",
+        "importing": "Bringing in {name}",
+        "importFailed": "{name} could not be brought in",
+        "imported": "{name} is ready",
+        "tpm": "Add a TPM (Windows 11 needs it)",
+        "productKey": "Your product key",
+        "kmsHost": "Your KMS host",
+        "activation": "Windows stays unactivated unless you activate it with your own licence. The key is stored encrypted.",
+        "licenceHint": "Your own licence for this machine, kept here so you have it at hand."
+    },
+    "panel": {
+        "usage": "Usage",
+        "snapshots": "Snapshots",
+        "screen": "Screen",
+        "log": "Console log",
+        "terminal": "Console",
+        "licence": "Licence",
+        "consoleOwnerOnly": "The interactive console opens for the person who added this server to Polaris.",
+        "consoleNeedsServer": "The interactive console needs Incus on one of your Polaris servers."
+    },
+    "usage": {
+        "cpu": "CPU",
+        "cpuValue": "{percent}% of one CPU",
+        "memory": "Memory",
+        "disk": "Disk",
+        "processes": "Processes",
+        "addresses": "Addresses"
+    },
+    "snapshots": {
+        "name": "Snapshot name",
+        "namePlaceholder": "before-upgrade",
+        "create": "Take snapshot",
+        "restore": "Restore",
+        "delete": "Delete",
+        "restoreTitle": "Restore {name}?",
+        "restoreDescription": "The machine goes back to this snapshot. Anything changed since is lost.",
+        "deleteTitle": "Delete {name}?",
+        "deleteDescription": "The snapshot is deleted. The machine is not changed.",
+        "empty": "No snapshots yet."
+    },
+    "console": {
+        "notRunning": "Start the machine to see its screen.",
+        "noScreen": "This machine has no screen to show.",
+        "screenAlt": "Screen of {name}",
+        "screenHint": "Refreshed every two seconds while open.",
+        "emptyLog": "Nothing printed on the console yet.",
+        "connecting": "Connecting",
+        "connected": "Connected",
+        "closed": "Closed",
+        "terminalHint": "The machine's serial console. Press Ctrl+A then Q to leave."
+    },
+    "errors": {
+        "generic": "Something went wrong. Try again.",
+        "checkInput": "Check the fields and try again.",
+        "serverGone": "That server is no longer in Polaris.",
+        "keyLost": "Polaris can no longer read this hypervisor's certificate. Disconnect it and connect it again.",
+        "connectionGone": "That hypervisor is no longer connected.",
+        "badToken": "That is not an Incus trust token.",
+        "unreachable": "None of the addresses in the token answered.",
+        "needsSudo": "Polaris signs in to this server without administrator rights. Enroll it again with administrator access.",
+        "sshFailed": "Polaris could not sign in to that server.",
+        "notInstalled": "Incus is not installed on that server. Turn on the install option to have Polaris install it.",
+        "unsupportedOs": "Polaris installs Incus on Ubuntu 24.04 or later, Debian 13, Fedora and Arch. Install it on this server another way, then connect it.",
+        "installFailed": "Installing Incus did not finish on that server.",
+        "incusDown": "Incus is installed but not running on that server.",
+        "initFailed": "Incus could not be set up on that server.",
+        "trustFailed": "Incus did not accept Polaris's certificate.",
+        "imageUnavailable": "That system cannot be created here.",
+        "consoleNeedsServer": "The interactive console needs Incus on one of your Polaris servers.",
+        "consoleNotYours": "Only the person who added this server to Polaris can open its console.",
+        "badLink": "That link cannot be used."
+    },
+    "engine": {
+        "unreachable": "The hypervisor did not answer.",
+        "untrusted": "The hypervisor no longer trusts Polaris. Disconnect it and connect it again.",
+        "notFound": "That machine is no longer there.",
+        "conflict": "That name is already taken, or the machine is busy.",
+        "refused": "The hypervisor refused.",
+        "timeout": "The hypervisor is still working on it. Refresh in a moment.",
+        "pinMismatch": "The hypervisor answered with a different certificate. Polaris stopped before sending anything."
+    },
+    "tools": {
+        "noConnections": "No hypervisor is connected."
+    },
+    "widget": {
+        "label": "Virtual machines",
+        "hint": "How many machines run on each hypervisor.",
+        "engine": "Incus",
+        "running": "{count} running",
+        "total": "Machines",
+        "stopped": "Stopped",
+        "unreachable": "Not answering"
+    }
+}

@@ -162,6 +162,7 @@
         "@polaris-app/hospitality": "0.1.0",
         "@polaris-app/status-pages": "0.1.0",
         "@polaris-app/translate": "0.1.0",
+        "@polaris-app/virtual-machines": "0.1.0",
         "@testing-library/react": "16.3.3",
         "@testing-library/user-event": "14.6.8",
         "@types/archiver": "8.0.0",

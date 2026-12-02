@@ -137,6 +137,11 @@ export interface BundledApp {
         readonly requiresApp?: string;
         readonly keywords: readonly Localized[];
         readonly hidden?: boolean;
+        /**
+         * Another app's rail it joins instead of its own (`servers`): filed
+         * there, shown only while this app is installed, labelled in its own words.
+         */
+        readonly rail?: string;
     }[];
     readonly store?: AppStoreMeta;
     /** What uninstalling it says beyond the usual sentence, with `{name}` for its name. */
@@ -321,9 +326,40 @@ export function bundledNavEntries(categories: ReadonlySet<string>): { entry: App
     );
 }
 
-/** Every bundled app's screens, by the switcher id they hang under. */
+/** Every bundled app's screens, by the switcher id they hang under; a screen that joins another rail is left out. */
 export function bundledSections(): Record<string, AppSection[]> {
-    return Object.fromEntries(BUNDLED_APPS.flatMap((app) => (app.sections ? [[app.nav?.id ?? app.id, navSections(app.sections)]] : [])));
+    return Object.fromEntries(
+        BUNDLED_APPS.flatMap((app) => {
+            const own = app.sections?.filter((section) => !section.rail) ?? [];
+            return own.length ? [[app.nav?.id ?? app.id, navSections(own)]] : [];
+        })
+    );
+}
+
+/**
+ * The screens bundled apps file into another app's rail (`rail` in the
+ * manifest), by that rail. Each is shown only while its own app is installed,
+ * whatever the manifest says, and carries its own words for its label.
+ */
+export function bundledRailSections(): Record<string, AppSection[]> {
+    const joined: Record<string, AppSection[]> = {};
+    for (const app of BUNDLED_APPS) {
+        for (const section of app.sections ?? []) {
+            if (!section.rail || section.rail === app.id) continue;
+            const [entry] = navSections([{ ...section, requiresApp: app.id }]);
+            if (entry) (joined[section.rail] ??= []).push({ ...entry, words: section.label });
+        }
+    }
+    return joined;
+}
+
+/** A rail-joined screen's label in the reader's language, or undefined for one no bundled app declares. */
+export function railSectionWord(english: string, locale: string): string | undefined {
+    for (const app of BUNDLED_APPS) {
+        const section = app.sections?.find((one) => one.rail && one.label["en-US"] === english);
+        if (section) return section.label[locale] ?? english;
+    }
+    return undefined;
 }
 
 /** The bundled app with this id. */

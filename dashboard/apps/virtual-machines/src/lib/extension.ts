@@ -1,0 +1,37 @@
+/**
+ * Virtual machines as the dashboard sees it: its screens live at
+ * `/x/virtual-machines` and its manifest files them into the Servers rail; it
+ * answers the MCP tools its manifest declares, draws one Overview card, and
+ * runs one job that closes ISO imports a restart cut short. Nothing runs until
+ * a hypervisor is connected, and every part loads its code only when used.
+ */
+
+import { own } from "./own-permission";
+import type { AppHostTypes } from "@polaris/app-host";
+
+type AppExtension = AppHostTypes["AppExtension"];
+
+const HOUR = 60 * 60_000;
+
+export const virtualMachinesExtension: AppExtension = {
+    id: "virtual-machines",
+    mcpToolHandlers: async () => (await import("./mcp-tools")).vmMcpTools,
+    overviewWidgets: () => [
+        {
+            kind: "machines",
+            defaultSize: "md",
+            permission: own("virtual-machines.use"),
+            describe: async () => (await import("./widget")).describe(),
+            targets: async () => (await import("./widget")).targets(),
+            read: async (targets) => (await import("./widget")).read(targets)
+        }
+    ],
+    jobs: () => [
+        {
+            key: "virtual-machines-stale-imports",
+            everyMs: HOUR,
+            leaseMs: 10 * 60_000,
+            run: async () => (await import("./store")).failStaleImports()
+        }
+    ]
+};
