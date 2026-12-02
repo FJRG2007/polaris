@@ -1,8 +1,9 @@
 -- Quicklinks the launcher opens, kept by an account or shared with an
--- organization. Additive: a new table, nothing existing changes.
+-- organization. Additive: a new table, nothing existing changes. Written to
+-- be rerunnable.
 
 -- CreateTable
-CREATE TABLE "Quicklink" (
+CREATE TABLE IF NOT EXISTS "Quicklink" (
     "id" UUID NOT NULL,
     "userId" UUID NOT NULL,
     "orgId" UUID,
@@ -18,13 +19,15 @@ CREATE TABLE "Quicklink" (
 );
 
 -- CreateIndex
-CREATE INDEX "Quicklink_userId_orgId_idx" ON "Quicklink"("userId", "orgId");
+CREATE INDEX IF NOT EXISTS "Quicklink_userId_orgId_idx" ON "Quicklink"("userId", "orgId");
 
 -- CreateIndex
-CREATE INDEX "Quicklink_orgId_idx" ON "Quicklink"("orgId");
+CREATE INDEX IF NOT EXISTS "Quicklink_orgId_idx" ON "Quicklink"("orgId");
 
 -- AddForeignKey
+ALTER TABLE "Quicklink" DROP CONSTRAINT IF EXISTS "Quicklink_userId_fkey";
 ALTER TABLE "Quicklink" ADD CONSTRAINT "Quicklink_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "Quicklink" DROP CONSTRAINT IF EXISTS "Quicklink_orgId_fkey";
 ALTER TABLE "Quicklink" ADD CONSTRAINT "Quicklink_orgId_fkey" FOREIGN KEY ("orgId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;

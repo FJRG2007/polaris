@@ -58,9 +58,11 @@ export async function* readSse(
         return null;
     };
 
+    let ended = false;
     try {
         for (;;) {
             const { done, value } = await reader.read();
+            ended = done;
             buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
             // A lone CR at the very end may be the first half of a CRLF.
             for (;;) {
@@ -74,6 +76,10 @@ export async function* readSse(
             if (done) return;
         }
     } finally {
+        // Left before the server closed it (the reader has what it wanted, or
+        // gave up): cancel the body, or its open connection keeps the process
+        // alive - a `plr run` that printed its result and then never exited.
+        if (!ended) await reader.cancel().catch(() => undefined);
         reader.releaseLock();
     }
 }

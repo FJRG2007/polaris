@@ -346,10 +346,10 @@ export async function handleMcpMessage(
             return ok(id, {
                 protocolVersion: version,
                 capabilities: {
-                    tools: { listChanged: false },
+                    tools: { listChanged: true },
                     // Resources and prompts are offered once anything installed declares one.
-                    ...(features.resources.length ? { resources: { listChanged: false } } : {}),
-                    ...(features.prompts.length ? { prompts: { listChanged: false } } : {})
+                    ...(features.resources.length ? { resources: { listChanged: true } } : {}),
+                    ...(features.prompts.length ? { prompts: { listChanged: true } } : {})
                 },
                 serverInfo: serverInfoFor(server, version),
                 instructions: server.instructions

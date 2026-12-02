@@ -59,16 +59,10 @@ describe("automation templates", () => {
         expect(deploy.edges).toEqual([
             { from: { node: deploy.nodes[0]!.id, port: "next" }, to: { node: deploy.nodes[1]!.id } }
         ]);
-        const crash = core.templateGraph("gameServerCrashed", "UTC", WORDS);
-        expect(crash.nodes[1]).toMatchObject({
-            type: "core.message",
-            config: { webhookId: "", body: "Title\nBody" }
-        });
     });
 
     it("are offered only where their apps are here", () => {
         expect(core.availableTemplates([])).toEqual(["internetBack", "forwardAlerts"]);
-        expect(core.availableTemplates(["game-servers"])).toEqual(["internetBack", "playerJoined", "forwardAlerts"]);
         expect(core.availableTemplates([...core.APP_EVENT_APPS])).toEqual([
             ...core.AUTOMATION_TEMPLATES
         ]);
@@ -80,7 +74,7 @@ describe("automation templates", () => {
                 core.automationCreateSchema.safeParse({ name: "From a template", template }).success
             ).toBe(true);
         expect(
-            core.automationCreateSchema.safeParse({ name: "x", template: "nothing" }).success
+            core.automationCreateSchema.safeParse({ name: "x", template: "not a template!" }).success
         ).toBe(false);
     });
 

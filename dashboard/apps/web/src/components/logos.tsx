@@ -7,7 +7,7 @@
 import { MESSAGING_MARKS } from "@/components/messaging-logos";
 import { cn } from "@polaris/ui";
 import { initialsInk, tintFor } from "@polaris/core";
-import { Blocks, Mails, Satellite, Server } from "lucide-react";
+import { AudioLines, Blocks, Mails, Satellite, Server } from "lucide-react";
 import { DymoMark } from "./dymo-mark";
 import * as brand from "./brand-icons";
 import { AppleMark } from "@polaris/ui/account-downloads/client-marks";
@@ -160,6 +160,8 @@ const SERVICE_MARKS: Record<string, ComponentType<{ className?: string }>> = {
     mqtt: brand.MqttMark,
     // Not a brand: the imagery may come from several providers, so a plain satellite.
     "satellite-imagery": Satellite,
+    // MyInstants publishes no brand kit, so a plain sound mark rather than a made-up logo.
+    myinstants: AudioLines,
     petkit: PetkitMark,
     vercel: brand.VercelMark,
     railway: brand.RailwayMark,

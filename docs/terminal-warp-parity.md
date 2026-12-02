@@ -32,12 +32,12 @@ partly working; **P3** nice to have.
 
 | Feature | Warp behavior | Polaris Terminal | Priority |
 | --- | --- | --- | --- |
-| Avatar in the tab bar | Signed-in user's photo (or initials) at the right of the tab bar; opens the account menu | missing - shows a gear icon: the avatar reads the vendor's user, not the Polaris account (`app/src/workspace/view.rs:21795`) | P0 |
-| Account menu | Name, email, plan, Settings, keyboard shortcuts, docs, feedback, Log out | partial - menu exists but has no name, email or host, and "Log out" acts on the vendor account (`app/src/workspace/view.rs:9947`) | P0 |
-| Several accounts / servers | Warp: one account per app. Termius: hosts list with groups. Tailscale: account switcher with several tailnets, each with its own login | missing - one host only, three fixed keychain entries (`app/src/polaris_account.rs:11`) | P0 |
+| Avatar in the tab bar | Signed-in user's photo (or initials) at the right of the tab bar; opens the account menu | have - the active Polaris account's photo from `GET /api/v1/me/avatar`, or its initial when there is none or it cannot be drawn (`app/src/workspace/view.rs:21854`, `app/src/ui_components/avatar.rs:29`); unverified on screen | P0 |
+| Account menu | Name, email, plan, Settings, keyboard shortcuts, docs, feedback, Log out | have - name, email and host, a line when the host is unreachable or signed the terminal out, switch host, and "Sign out of <host>" acting on the Polaris key (`app/src/workspace/view.rs:9966`, `app/src/workspace/view.rs:10091`); unverified on screen | P0 |
+| Several accounts / servers | Warp: one account per app. Termius: hosts list with groups. Tailscale: account switcher with several tailnets, each with its own login | have - hosts list in the OS keychain, one key entry per host, one active; add, switch, rename and sign out from Settings > Account; older single-host entries move into the list on first read (`app/src/polaris_hosts.rs:107`, `app/src/settings_view/main_page.rs:1243`); unverified on screen | P0 |
 | Sign in | Browser sign-in, then back to the app | have - device grant against the Polaris host (`app/src/polaris_sign_in.rs:1`), Desktop approves when running | P0 |
 | No sign-up while signed in | - | have - `should_offer_sign_up` (`crates/pterm_server_auth/src/auth_state.rs:386`), regression 8ae325e45f | P0 |
-| Manage account (web) | Opens the account page on warp.dev | missing | P0 |
+| Manage account (web) | Opens the account page on warp.dev | have - opens `<host>/account` on the active Polaris (`app/src/polaris_sign_in.rs:739`, `app/src/workspace/view.rs:24664`) | P0 |
 | Plans, billing, referrals | Upgrade, credits, refer a friend | dropped - `app/Cargo.toml:513` | - |
 | Teams | Create a team, invite by email or link, shared Drive | missing - vendor team code present (`app/src/app_menus.rs:609`) but talks to the vendor server; Polaris has organizations and teams to map it to | P1 |
 | Admin panel, roles and permissions | Team admins, roles, SSO | missing - (`app/src/settings_view/admin_actions.rs:11`) vendor-only | P2 |

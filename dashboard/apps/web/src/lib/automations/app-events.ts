@@ -108,30 +108,20 @@ export async function emitAppEvent<Name extends core.AppEventName>(
     }
 }
 
-/** The permission each built-in app's events need; an installable app also has to be here. */
+/** The permission each of Polaris's own event sources needs. An installable app's events are its manifest's. */
 const APP_PERMISSION: Readonly<Record<core.AppEventApp, core.Permission>> = {
-    "game-servers": "deploy.read",
     deploy: "deploy.read",
     chat: "chat.use",
     tasks: "tasks.read",
     mail: "mail.use",
     drive: "drive.read",
-    calendar: "calendar.use",
     code: "agents.read"
 };
-const INSTALLABLE: Partial<Record<core.AppEventApp, string>> = {
-    "game-servers": core.GAME_SERVERS_APP_ID,
-    calendar: "calendar"
-};
 
-/** The apps whose events this account may build automations on. */
+/** The parts of Polaris whose events this account may build automations on. */
 export async function eventApps(user: SessionUser): Promise<core.AppEventApp[]> {
     const answers = await Promise.all(
-        core.APP_EVENT_APPS.map(async (app) => {
-            const install = INSTALLABLE[app];
-            if (install && !(await isAppInstalled(install).catch(() => false))) return null;
-            return (await sessionCan(user, APP_PERMISSION[app]).catch(() => false)) ? app : null;
-        })
+        core.APP_EVENT_APPS.map(async (app) => ((await sessionCan(user, APP_PERMISSION[app]).catch(() => false)) ? app : null))
     );
     return answers.filter((app): app is core.AppEventApp => app !== null);
 }
@@ -190,7 +180,7 @@ export interface OwnAppEvent {
  */
 export async function emitOwnAppEvent(event: OwnAppEvent): Promise<boolean> {
     const { app, name, permission } = event;
-    if (core.appEventOwner(name) !== app || !name.startsWith(`${app}.`) || Object.hasOwn(core.APP_EVENTS, name)) {
+    if (core.appEventOwner(name) !== app || Object.hasOwn(core.APP_EVENTS, name)) {
         console.error(`polaris: ${app} emitted ${name}, which is not one of its declared events`);
         return false;
     }
@@ -204,6 +194,42 @@ export async function emitOwnAppEvent(event: OwnAppEvent): Promise<boolean> {
         mayReceive: async (runner) => {
             const user: SessionUser = { ...runner, email: "", name: "", sessionId: "" };
             return sessionCan(user, permission as core.Permission);
+        }
+    });
+}
+
+/** An event an app sends about one of its installs (a server it runs), as its bundle says it. */
+export interface InstallAppEvent {
+    /** The app's id: the event must be one its manifest declared. */
+    readonly app: string;
+    readonly name: string;
+    readonly installId: string;
+    readonly payload: Record<string, unknown>;
+    /** Once-only key, as for `emitAppEvent`; the install is added to it. */
+    readonly key: string;
+    /** What a runner needs on that install to receive it, by the check its screen makes. */
+    readonly permission: core.Permission;
+}
+
+/**
+ * Send an event an installed app declared about one of its installs: only to
+ * automations whose runner may see that install. Refused - logged, never
+ * thrown - when the event is not the app's.
+ */
+export async function emitInstallEvent(event: InstallAppEvent): Promise<boolean> {
+    const { app, name, installId, permission } = event;
+    if (core.appEventOwner(name) !== app || Object.hasOwn(core.APP_EVENTS, name)) {
+        console.error(`polaris: ${app} emitted ${name}, which is not one of its declared events`);
+        return false;
+    }
+    if (!(await isAppInstalled(app).catch(() => false))) return false;
+    return emitAppEvent(name as core.AppEventName, event.payload as core.AppEventPayload<core.AppEventName>, {
+        key: `${installId}:${event.key}`,
+        mayReceive: async (runner) => {
+            // Loaded here: the access checks reach the session and its environment, which a plain emit never needs.
+            const [{ installRef }, { resourceAccess }] = await Promise.all([import("@/lib/apps/install-access"), import("@/lib/resource-access")]);
+            const user: SessionUser = { ...runner, email: "", name: "", sessionId: "" };
+            return (await resourceAccess(user, installRef(installId), permission)) !== null;
         }
     });
 }

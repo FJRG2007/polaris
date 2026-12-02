@@ -7,12 +7,15 @@
  */
 
 import { setRuntimeApps } from "./catalog";
+import { appSetChanged } from "./app-set-changes";
 import { appIcon, bundledApp, navEntry, navSections } from "./bundled-apps";
 import { APP_CATEGORIES, APP_SECTIONS, POLARIS_APPS } from "@/lib/apps";
 import type { RuntimeAppView } from "./runtime-catalog-schema";
 import { APP_LAUNCHER_COMMANDS } from "@/lib/search/launcher-commands";
 import {
     registerAppEvents,
+    registerAppTemplates,
+    retainAppTemplates,
     registerAppMcpTools,
     retainAppMcpTools,
     registerAppMcpSearch,
@@ -26,6 +29,8 @@ import {
     retainAppChatCommands,
     registerAppNotificationKinds,
     registerAppSteps,
+    registerAppNodes,
+    retainAppNodes,
     registerAppPermissions,
     registerAppPermissionMinors,
     retainAppPermissionMinors,
@@ -48,11 +53,17 @@ let last = "";
 export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     const key = JSON.stringify(views);
     if (key === last) return;
+    const first = last === "";
     last = key;
-    setRuntimeApps(views.map(({ nav: _nav, permissionDefs: _permissions, events: _events, notificationKinds: _kinds, automationSteps: _steps, mcpTools: _tools, mcpSearch: _search, mcpResources: _resources, mcpPrompts: _prompts, launcherCommands: _launcher, provides: _provides, sections: _sections, chatCommands: _commands, iconName, ...view }) => ({ ...view, icon: appIcon(iconName) })));
+    setRuntimeApps(views.map(({ nav: _nav, permissionDefs: _permissions, events: _events, eventNamespaces: _namespaces, eventPermissions: _asked, automationTemplates: _templates, notificationKinds: _kinds, automationSteps: _steps, automationNodes: _nodes, mcpTools: _tools, mcpSearch: _search, mcpResources: _resources, mcpPrompts: _prompts, launcherCommands: _launcher, provides: _provides, sections: _sections, chatCommands: _commands, iconName, ...view }) => ({ ...view, icon: appIcon(iconName) })));
     // Its automation triggers: a withdrawn app's go with it, and a trigger naming one is refused with the reason.
     retainAppEvents(views.filter((view) => view.events).map((view) => view.id));
-    for (const view of views) if (view.events) registerAppEvents(view.id, view.events, view.name);
+    for (const view of views) {
+        if (view.events) registerAppEvents(view.id, view.events, view.name, { namespaces: view.eventNamespaces ?? [], permissions: view.eventPermissions ?? [] });
+    }
+    // Its ready-made automations, in the gallery while it is installed and its event offered.
+    retainAppTemplates(views.filter((view) => view.automationTemplates).map((view) => view.id));
+    for (const view of views) if (view.automationTemplates) registerAppTemplates(view.id, view.automationTemplates);
     // Its automation steps, offered in the editor under the app and run through its bundle.
     // Its Chat slash commands: listed and checked before its bundle loads.
     retainAppChatCommands(views.filter((view) => view.chatCommands).map((view) => view.id));
@@ -71,6 +82,9 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     }
     retainAppSteps(views.filter((view) => view.automationSteps).map((view) => view.id));
     for (const view of views) if (view.automationSteps) registerAppSteps(view.id, view.name, view.automationSteps);
+    // How its extension's nodes read and look, on every screen while its manifest is listed.
+    retainAppNodes(views.filter((view) => view.automationNodes).map((view) => view.id));
+    for (const view of views) if (view.automationNodes) registerAppNodes(view.id, view.name, view.automationNodes);
     // Its kinds of alert, under "apps" in Account > Notifications; a withdrawn app's are refused like any undeclared one.
     retainAppNotificationKinds(views.filter((view) => view.notificationKinds).map((view) => view.id));
     for (const view of views) if (view.notificationKinds) registerAppNotificationKinds(view.id, view.name, view.notificationKinds);
@@ -124,4 +138,6 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
         POLARIS_APPS.push({ ...entry, description: view.summary });
         railed.add(view.id);
     }
+    // A manifest that changed (an app updated, added or withdrawn): whoever keeps a copy re-reads it.
+    if (!first) appSetChanged();
 }

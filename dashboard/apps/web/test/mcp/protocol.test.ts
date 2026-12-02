@@ -107,7 +107,7 @@ describe("initialize", () => {
     it("advertises tools and says what the server is", async () => {
         const result = (await send({ jsonrpc: "2.0", id: 1, method: "initialize" }))
             ?.result as Record<string, unknown>;
-        expect(result.capabilities).toEqual({ tools: { listChanged: false } });
+        expect(result.capabilities).toEqual({ tools: { listChanged: true } });
         expect(result.serverInfo).toEqual({ name: "polaris", version: "1" });
         expect(result.instructions).toBe("Do the thing.");
     });

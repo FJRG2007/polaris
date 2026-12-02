@@ -7,8 +7,9 @@
  */
 
 import * as core from "@polaris/core";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { DropZone } from "@/components/drop-zone";
+import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { QuicklinkIcon } from "@/components/quicklink-icon";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useQuicklinks, type Quicklinks } from "@/lib/search/use-quicklinks";
@@ -319,7 +320,7 @@ export function ImportDialog({ store, words, onClose }: { store: ImportTarget; w
     const t = useTranslations("components");
     const toast = useToast();
     const share = useShareOptions(store);
-    const picker = useRef<HTMLInputElement>(null);
+    const [chooseFiles, chooser] = useChooseFiles();
     const [orgId, setOrgId] = useState(PERSONAL);
     const [busy, setBusy] = useState(false);
     const [refused, setRefused] = useState<string | null>(null);
@@ -364,7 +365,14 @@ export function ImportDialog({ store, words, onClose }: { store: ImportTarget; w
                     <DropZone
                         disabled={busy}
                         label={t(`${words}.importFile`)}
-                        onChoose={() => picker.current?.click()}
+                        onChoose={async () => {
+                            const [file] = await chooseFiles({
+                                accept: "application/json,.json",
+                                title: t(`${words}.importFile`),
+                                onFailed: setRefused
+                            });
+                            if (file) void read(file);
+                        }}
                         onFiles={(files) => {
                             const file = files[0];
                             if (file) void read(file);
@@ -374,17 +382,7 @@ export function ImportDialog({ store, words, onClose }: { store: ImportTarget; w
                         <FileUp className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                         <span className="text-sm text-muted-foreground">{t(`${words}.importDrop`)}</span>
                     </DropZone>
-                    <input
-                        ref={picker}
-                        type="file"
-                        accept="application/json,.json"
-                        className="hidden"
-                        onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            event.target.value = "";
-                            if (file) void read(file);
-                        }}
-                    />
+                    {chooser}
                     {refused ? (
                         <p role="alert" className="text-xs text-destructive">
                             {refused}
