@@ -37,6 +37,36 @@
                 "screenshots": [
                     "cloud-servers"
                 ]
+            },
+            "keywords": [],
+            "sections": [],
+            "permissions": [],
+            "permissionDefs": [],
+            "events": [],
+            "automationSteps": [],
+            "automationNodes": [],
+            "notificationKinds": [],
+            "mcpTools": [],
+            "mcpSearch": [],
+            "mcpResources": [],
+            "mcpPrompts": [],
+            "polarTools": [],
+            "launcherCommands": [],
+            "chatCommands": [],
+            "chatComponents": [],
+            "deepLinks": [],
+            "auditTypes": [],
+            "nav": null,
+            "settingsAt": null,
+            "userSettingsAt": null,
+            "apiRoutes": [],
+            "provides": {
+                "overviewCards": [],
+                "deckActions": [],
+                "automationNodes": [],
+                "backupSources": [],
+                "favorites": false,
+                "searchRecords": false
             }
         }
     },

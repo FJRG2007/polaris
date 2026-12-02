@@ -172,8 +172,26 @@ describe("what CI publishes is what an install reads", () => {
             buildCatalog: (packages: unknown[], index: unknown, hostApi: string, issued: string) => Buffer;
             signatureFile: (bytes: Uint8Array, pem: string, keyId?: string) => string;
         };
-        const about = { minPolaris: "0.1.140", name: { "en-US": "Bakery" }, summary: { "en-US": "Run a bakery." }, description: { "en-US": "Orders." }, category: "Productivity", nav: { category: "work", permission: "deploy.read" }, permissions: ["deploy.read"] };
-        const packages = [{ name: "@polaris-app/bakery", version: "1.0.0", polaris: { id: "bakery", catalog: about } }];
+        // Every surface declared, empty where the app adds nothing (docs/building-apps.md).
+        const rules = pathToFileURL(join(__dirname, "../../../../scripts/app-manifest-rules.mjs")).href;
+        const { SURFACES } = (await import(rules)) as { SURFACES: readonly { key: string }[] };
+        const about = {
+            ...Object.fromEntries(SURFACES.map((surface) => [surface.key, []])),
+            minPolaris: "0.1.140",
+            name: { "en-US": "Bakery", "es-ES": "Panaderia" },
+            summary: { "en-US": "Run a bakery.", "es-ES": "Lleva una panaderia." },
+            description: { "en-US": "Orders.", "es-ES": "Pedidos." },
+            category: "Productivity",
+            icon: "Package",
+            opensAt: "/x/bakery",
+            store: {},
+            settingsAt: null,
+            userSettingsAt: null,
+            provides: { overviewCards: [], deckActions: [], automationNodes: [], backupSources: [], favorites: false, searchRecords: false },
+            nav: { category: "work", permission: "deploy.read" },
+            permissions: ["deploy.read"]
+        };
+        const packages = [{ name: "@polaris-app/bakery", version: "1.0.0", polaris: { id: "bakery", integrations: {}, catalog: about } }];
         const index = { apps: { bakery: { file: "bakery.zip", digest: `sha256:${"d".repeat(64)}`, size: 4096 } } };
         const bytes = buildCatalog(packages, index, HOST_API, "2026-11-28T00:00:00.000Z");
         const pem = privateKey.export({ format: "pem", type: "pkcs8" }).toString();
