@@ -285,8 +285,10 @@ function rowsFor(text: string, answer: QuickAnswer | null, hostOnly = false): La
     // never listed twice, and a palette from an older Polaris that cannot work
     // out "539€ + 21%" or a conversion still shows the answer from here.
     // An answer waiting on a rate says so, and has nothing to copy.
-    if (answer?.unavailable) add({ kind: "answer", title: answer.value, subtitle: answer.label }, () => undefined);
-    else if (answer) add({ kind: "answer", title: answer.value, subtitle: `${answer.label} - Enter copies it` }, () => void clipboard.writeText(answer.copy ?? answer.value));
+    // The card is the launcher's own panel's (Raycast's calculator card); a palette ignores it.
+    const card = answer?.card ? { card: answer.card } : {};
+    if (answer?.unavailable) add({ kind: "answer", title: answer.value, subtitle: answer.label, ...card }, () => undefined);
+    else if (answer) add({ kind: "answer", title: answer.value, subtitle: `${answer.label} - Enter copies it`, ...card, use: answer.copy ?? answer.value }, () => void clipboard.writeText(answer.copy ?? answer.value));
 
     if (/^clip(\s|$)/i.test(query) && settings.toggle("launcherClipboard")) {
         const rest = query.slice(4).trim();
