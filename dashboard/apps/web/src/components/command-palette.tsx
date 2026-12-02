@@ -20,7 +20,8 @@
  */
 
 import * as core from "@polaris/core";
-import { Compass, CornerDownRight, Loader2, Search, X } from "lucide-react";
+import { Compass, CornerDownRight, Loader2, Search, Star, Tag, X } from "lucide-react";
+import { useLauncherItems } from "@/lib/search/use-launcher-items";
 import { launcherCommandEntries } from "@/lib/search/launcher-commands";
 import { launcherParsersOf } from "@/lib/apps/app-integrations";
 import { useTourEntries } from "@/components/tours/guided-tours";
@@ -203,13 +204,40 @@ type Row =
     | { kind: "link"; id: string; group: string; link: core.TypedUrl };
 
 /** What Ctrl+K offers on a row (Raycast's action panel): open it, then the rest. */
-export type RowAction = "open" | "openNewTab" | "copyLink" | "copyName";
+export type RowAction =
+    | "open"
+    | "openNewTab"
+    | "copyLink"
+    | "copyName"
+    | "favorite"
+    | "unfavorite"
+    | "moveUp"
+    | "moveDown"
+    | "alias"
+    | "hotkey"
+    | "copyDeeplink"
+    | "resetRanking";
 
 /** A page, an app or a record has actions; a host's window cannot open a tab, so it is not offered there. */
-function rowActionsOf(row: Row, hosted: boolean): RowAction[] {
+function rowActionsOf(row: Row, hosted: boolean, items: readonly core.LauncherItem[] = []): RowAction[] {
     const named = row.kind === "entry" || row.kind === "hit" || (row.kind === "recent" && Boolean(row.entry.href));
     if (!named) return [];
-    return hosted ? ["open", "copyLink", "copyName"] : ["open", "openNewTab", "copyLink", "copyName"];
+    const href = row.kind === "entry" ? row.entry.href : row.kind === "hit" ? row.hit.href : row.entry.href!;
+    const item = items.find((one) => one.href === href);
+    const favorites = core.launcherFavorites(items);
+    const at = item?.favorite ? favorites.findIndex((one) => one.href === href) : -1;
+    const pin: RowAction[] = item?.favorite
+        ? ["unfavorite", ...(at > 0 ? (["moveUp"] as const) : []), ...(at >= 0 && at < favorites.length - 1 ? (["moveDown"] as const) : [])]
+        : ["favorite"];
+    return [
+        ...(hosted ? (["open", "copyLink", "copyName"] as const) : (["open", "openNewTab", "copyLink", "copyName"] as const)),
+        ...pin,
+        "alias",
+        // A key held system-wide is the desktop's to hold.
+        ...(hosted ? (["hotkey"] as const) : []),
+        "copyDeeplink",
+        "resetRanking"
+    ];
 }
 
 /** The row's id in the document, for `aria-activedescendant` to point at. */
@@ -280,6 +308,8 @@ export function CommandPalette({
     const [calcPanel, setCalcPanel] = useState<number | null>(null);
     /** A page's or a record's actions (Ctrl+K), listed instead of the results: the row and the entry the keys are on. */
     const [rowPanel, setRowPanel] = useState<{ row: Row; active: number } | null>(null);
+    /** The row whose alias or hotkey the field is taking, with what the field held before. */
+    const [editing, setEditing] = useState<{ kind: "alias" | "hotkey"; href: string; label: string; query: string } | null>(null);
     /** Bumped after an action, so the host's rows are asked for again with the change in them. */
     const [hostAsked, setHostAsked] = useState(0);
     /** The host's rows for an empty field, which the next open starts from
@@ -322,6 +352,18 @@ export function CommandPalette({
 
     /** Polar is one of this person's apps: Quick AI is offered (the route asks again). */
     const polarOn = appIds.includes("polar");
+    const launcherItems = useLauncherItems(open);
+    const items = launcherItems.items;
+    // The desktop holds the per-row keys system-wide; a desktop that predates it has no `hotkeys`.
+    const hotkeyList = useMemo(
+        () => items.filter((item) => item.hotkey).map((item) => ({ binding: item.hotkey!, href: item.href })),
+        [items]
+    );
+    const hotkeyKey = JSON.stringify(hotkeyList);
+    useEffect(() => {
+        if (host?.hotkeys) void host.hotkeys(hotkeyList);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the list's contents
+    }, [host, hotkeyKey]);
     const quick = useQuickAi(
         useMemo(
             () => ({
@@ -1012,7 +1054,27 @@ export function CommandPalette({
             .filter((row) => row.kind === "host" && row.row.kind === "web")
             .map((row) => (calculation !== null ? { ...row, group: t("search.card.useWith", { query: trimmed }) } : row));
         const named = others.filter((row) => !(row.kind === "host" && row.row.kind === "web"));
-        return [...links, ...sum, ...clock, ...opened, ...remembered, ...commands, ...found, ...named, ...web];
+        // Raycast's favorites on top of an empty search, and an alias typed
+        // whole (or begun) above any ranking.
+        const pinnedItems = !scope && !trimmed ? core.launcherFavorites(items) : !scope && trimmed ? core.launcherAliasMatches(items, trimmed) : [];
+        const pinned: Row[] = pinnedItems.map((item) => ({
+            kind: "entry",
+            id: `pinned:${item.href}`,
+            group: trimmed ? t("search.items.aliasGroup") : t("search.items.favorites"),
+            entry: {
+                id: `pinned:${item.href}`,
+                label: item.label,
+                group: "",
+                href: item.href,
+                icon: trimmed ? Tag : Star,
+                context: item.alias ?? undefined
+            }
+        }));
+        const pinnedHrefs = new Set(pinnedItems.map((item) => item.href));
+        const unpinned = (row: Row) =>
+            !(row.kind === "recent" && row.entry.href && pinnedHrefs.has(row.entry.href)) &&
+            !(row.kind === "entry" && !trimmed && pinnedHrefs.has(row.entry.href));
+        return [...pinned, ...links, ...sum, ...clock, ...opened, ...remembered.filter(unpinned), ...commands, ...found.filter(unpinned), ...named, ...web];
     }, [
         host,
         hostRows,
@@ -1028,7 +1090,8 @@ export function CommandPalette({
         t,
         navLabel,
         clockCommand,
-        polarOn
+        polarOn,
+        items
     ]);
     // A new answer, or none, closes the answer's action panel.
     useEffect(() => setCalcPanel(null), [calculation]);
@@ -1250,7 +1313,7 @@ export function CommandPalette({
         host?.act && hostVersion !== null && activeRow?.kind === "host" && activeRow.row.actions?.length ? activeRow.row : null;
     const mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
     /** What Ctrl+K offers on the row the keys are on, when it is a page, an app or a record. */
-    const activeRowActions = activeRow ? rowActionsOf(activeRow, Boolean(host)) : [];
+    const activeRowActions = activeRow ? rowActionsOf(activeRow, Boolean(host), items) : [];
     /** The keys are on the calculator's card. */
     const onCalculation = activeRow?.kind === "calculation";
     /** Tab opens Quick AI: something typed, Polar is this person's, and no command is being spelled out. */
@@ -1372,6 +1435,40 @@ export function CommandPalette({
         const target = rowTarget(row);
         if (action === "open") return go(row);
         if (!target) return;
+        const report = (error: string | null, done: string) =>
+            toast.show({ key: "search-row-action", title: error ?? t(done as never) });
+        if (action === "favorite" || action === "unfavorite") {
+            void launcherItems
+                .save({ href: target.href, label: target.label, favorite: action === "favorite" })
+                .then((error) => report(error, action === "favorite" ? "search.items.favorited" : "search.items.unfavorited"));
+            return;
+        }
+        if (action === "moveUp" || action === "moveDown") {
+            const order = core.launcherFavorites(items).map((item) => item.href);
+            const at = order.indexOf(target.href);
+            const to = action === "moveUp" ? at - 1 : at + 1;
+            if (at < 0 || to < 0 || to >= order.length) return;
+            [order[at], order[to]] = [order[to]!, order[at]!];
+            void launcherItems.order(order).then((error) => error && report(error, ""));
+            return;
+        }
+        if (action === "alias" || action === "hotkey") {
+            const item = items.find((one) => one.href === target.href);
+            setEditing({ kind: action, href: target.href, label: target.label, query });
+            setQuery(action === "alias" ? (item?.alias ?? "") : "");
+            return;
+        }
+        if (action === "copyDeeplink") {
+            copyText(`polaris://open?server=${encodeURIComponent(window.location.origin)}&path=${encodeURIComponent(target.href)}`);
+            return;
+        }
+        if (action === "resetRanking") {
+            void launcherItems.resetRanking(target.href).then((ok) => {
+                if (ok) setRecent((current) => current.filter((entry) => entry.href !== target.href));
+                toast.show({ key: "search-row-action", title: t(ok ? "search.items.rankingReset" : "search.items.errors.failed") });
+            });
+            return;
+        }
         if (action === "openNewTab") {
             openedRef.current = true;
             window.open(target.href, "_blank", "noopener");
@@ -1381,7 +1478,7 @@ export function CommandPalette({
     }
 
     function onRowPanelKeyDown(event: ReactKeyboardEvent<HTMLInputElement>, panel: { row: Row; active: number }) {
-        const actions = rowActionsOf(panel.row, Boolean(host));
+        const actions = rowActionsOf(panel.row, Boolean(host), items);
         const next = stepActive(event.key, panel.active, actions.length);
         if (next !== null) {
             event.preventDefault();
@@ -1398,7 +1495,50 @@ export function CommandPalette({
         }
     }
 
+    /** Leave the alias or hotkey field, putting back what the search held. */
+    function stopEditing(): void {
+        if (editing) setQuery(editing.query);
+        setEditing(null);
+        fieldRef.current?.focus();
+    }
+
+    function saveEdit(patch: { alias?: string | null; hotkey?: string | null }): void {
+        if (!editing) return;
+        const target = editing;
+        void launcherItems.save({ href: target.href, label: target.label, ...patch }).then((error) => {
+            toast.show({ key: "search-row-action", title: error ?? t("search.items.saved") });
+            if (!error) stopEditing();
+        });
+    }
+
+    function onEditKeyDown(event: ReactKeyboardEvent<HTMLInputElement>): void {
+        if (!editing) return;
+        if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            stopEditing();
+            return;
+        }
+        if (editing.kind === "alias") {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            const typed = query.trim();
+            saveEdit({ alias: typed ? typed : null });
+            return;
+        }
+        // The hotkey is the next combination pressed; Backspace alone clears it.
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Backspace" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            saveEdit({ hotkey: null });
+            return;
+        }
+        const binding = core.bindingOfEvent(event);
+        if (binding && (event.ctrlKey || event.metaKey || event.altKey)) saveEdit({ hotkey: binding });
+    }
+
     function onFieldKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+        if (editing) return onEditKeyDown(event);
         if (quick.active) {
             quick.onKey(event, query, () => setQuery(""));
             return;
@@ -1506,7 +1646,15 @@ export function CommandPalette({
                 query={query}
                 onQueryChange={onFieldChange}
                 onFieldKeyDown={onFieldKeyDown}
-                placeholder={quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.placeholder")}
+                placeholder={
+                    editing
+                        ? t(editing.kind === "alias" ? "search.items.aliasFor" : "search.items.hotkeyFor", { title: editing.label })
+                        : quick.active
+                          ? t("search.quickAi.followUp")
+                          : scope
+                            ? scopeWords(t, scope.id).placeholder
+                            : t("search.placeholder")
+                }
                 fieldLabel={quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.label")}
                 fieldRef={fieldRef}
                 fieldProps={{ enterKeyHint: "go" }}
@@ -1683,7 +1831,11 @@ export function CommandPalette({
                     their own names - somebody searching for a person
                     types the name that account is under. */}
                 <PlainNames>
-                    {quick.active ? (
+                    {editing ? (
+                        <SearchMessage>
+                            {t(editing.kind === "alias" ? "search.items.aliasHint" : "search.items.hotkeyHint")}
+                        </SearchMessage>
+                    ) : quick.active ? (
                         <QuickAiView quick={quick} onSettings={quick.navigateTo} />
                     ) : calcPanel !== null ? (
                         <SearchGroup label={t("search.card.actions")}>
@@ -1700,7 +1852,7 @@ export function CommandPalette({
                         </SearchGroup>
                     ) : rowPanel ? (
                         <SearchGroup label={t("search.rowActions.of", { title: rowTarget(rowPanel.row)?.label ?? "" })}>
-                            {rowActionsOf(rowPanel.row, Boolean(host)).map((action, position) => (
+                            {rowActionsOf(rowPanel.row, Boolean(host), items).map((action, position) => (
                                 <RowActionRow
                                     key={action}
                                     id={hostEntryId(position)}

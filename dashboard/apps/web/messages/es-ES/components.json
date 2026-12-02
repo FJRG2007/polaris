@@ -330,7 +330,15 @@
             "copyLink": "Copiar enlace",
             "copyName": "Copiar nombre",
             "copied": "Copiado al portapapeles",
-            "copyFailed": "No se pudo copiar"
+            "copyFailed": "No se pudo copiar",
+            "favorite": "Añadir a favoritos",
+            "unfavorite": "Quitar de favoritos",
+            "moveUp": "Subir",
+            "moveDown": "Bajar",
+            "alias": "Poner alias",
+            "hotkey": "Poner atajo",
+            "copyDeeplink": "Copiar enlace app",
+            "resetRanking": "Reiniciar orden"
         },
         "calculator": "Calculadora",
         "host": {
@@ -427,6 +435,35 @@
             "copyBoth": "Copiar pregunta y resultado",
             "actions": "Acciones",
             "useWith": "Usar \"{query}\" con..."
+        },
+        "items": {
+            "favorites": "Favoritos",
+            "aliasGroup": "Alias",
+            "favorited": "En favoritos",
+            "unfavorited": "Fuera de favoritos",
+            "saved": "Guardado",
+            "rankingReset": "Orden reiniciado",
+            "aliasFor": "Alias de {title}",
+            "hotkeyFor": "Atajo de {title}",
+            "aliasHint": "Escribe una palabra corta y pulsa Enter. Vacío lo quita.",
+            "hotkeyHint": "Pulsa las teclas con Ctrl, Alt o Cmd. Retroceso lo quita.",
+            "title": "Favoritos, alias y atajos",
+            "intro": "Se crean con Ctrl+K en cualquier fila.",
+            "emptyTitle": "Aún no hay nada",
+            "emptyBody": "Abre Comet, elige una fila y pulsa Ctrl+K.",
+            "favorite": "Favorito",
+            "removeFavorite": "Quitar {title} de favoritos",
+            "removeAlias": "Quitar el alias de {title}",
+            "removeHotkey": "Quitar el atajo de {title}",
+            "errors": {
+                "aliasTaken": "Otra fila ya tiene ese alias",
+                "hotkeyTaken": "Otra fila ya tiene ese atajo",
+                "tooManyFavorites": "Favoritos llenos; quita uno antes",
+                "tooMany": "Demasiadas filas; quita algunas",
+                "failed": "No se pudo guardar",
+                "alias": "Usa letras, números, puntos o guiones",
+                "hotkey": "Eso no es una combinación"
+            }
         }
     },
     "editor": {

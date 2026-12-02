@@ -19,7 +19,7 @@ import { Avatar } from "@/components/avatar";
 import type { LucideIcon } from "lucide-react";
 import type { ClockCommand, RecentSearch } from "@polaris/core";
 import { LAUNCHER_COMMANDS, typedUrl } from "@polaris/core";
-import { AlarmClock, AppWindow, Calculator, Clipboard, Clock, Copy, CornerDownLeft, ExternalLink, Gamepad2, Globe, Link, Power, Timer, Watch, X } from "lucide-react";
+import { AlarmClock, AppWindow, ArrowDown, ArrowUp, Calculator, Clipboard, Clock, Copy, CornerDownLeft, ExternalLink, Gamepad2, Globe, Keyboard, Link, Link2, Power, RotateCcw, Star, StarOff, Tag, Timer, Watch, X } from "lucide-react";
 import type { HostRow, HostRowAction, HostRowKind } from "@/lib/search/search-host";
 import type { CommandEntry } from "@/lib/search/entries";
 import type { SearchHit } from "@/lib/search/lookup-service";
@@ -356,10 +356,25 @@ export function HostResultRow({ row, query, ...props }: RowProps & { row: HostRo
 }
 
 /** One entry of a page's or record's action panel (Ctrl+K). */
-export function RowActionRow({ action, ...props }: RowProps & { action: "open" | "openNewTab" | "copyLink" | "copyName" }) {
+const ROW_ACTION_ICONS = {
+    open: CornerDownLeft,
+    openNewTab: ExternalLink,
+    copyLink: Link,
+    copyName: Copy,
+    favorite: Star,
+    unfavorite: StarOff,
+    moveUp: ArrowUp,
+    moveDown: ArrowDown,
+    alias: Tag,
+    hotkey: Keyboard,
+    copyDeeplink: Link2,
+    resetRanking: RotateCcw
+} as const;
+
+export function RowActionRow({ action, ...props }: RowProps & { action: keyof typeof ROW_ACTION_ICONS }) {
     const t = useTranslations("components");
     const label = t(`search.rowActions.${action}`);
-    const Icon = action === "open" ? CornerDownLeft : action === "openNewTab" ? ExternalLink : action === "copyLink" ? Link : Copy;
+    const Icon = ROW_ACTION_ICONS[action];
     return (
         <Row {...props} label={label} keepFocus>
             <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

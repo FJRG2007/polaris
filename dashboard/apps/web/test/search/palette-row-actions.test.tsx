@@ -15,6 +15,12 @@ const push = vi.fn();
 const show = vi.fn();
 const writeText = vi.fn(async (_text: string) => undefined);
 
+vi.mock("@/app/(app)/launcher-item-actions", () => ({
+    listLauncherItemsAction: async () => ({ items: [] }),
+    saveLauncherItemAction: async () => ({ items: [] }),
+    orderLauncherFavoritesAction: async () => ({ items: [] }),
+    resetLauncherRankingAction: async () => ({ ok: true })
+}));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push }),
     usePathname: () => "/home"
@@ -79,7 +85,16 @@ describe("row actions", () => {
         const first = options()[0];
         expect(screen.getByText("Actions")).toBeTruthy();
         fireEvent.keyDown(field, { key: "k", ctrlKey: true });
-        expect(options()).toEqual(["Open", "Open in New Tab", "Copy the Link", "Copy the Name"]);
+        expect(options()).toEqual([
+            "Open",
+            "Open in New Tab",
+            "Copy the Link",
+            "Copy the Name",
+            "Add to Favorites",
+            "Set Alias",
+            "Copy Deeplink",
+            "Reset Ranking"
+        ]);
         expect(screen.getByRole("group", { name: `Actions for ${first}` })).toBeTruthy();
         fireEvent.keyDown(field, { key: "ArrowDown" });
         fireEvent.keyDown(field, { key: "ArrowDown" });
