@@ -32,7 +32,10 @@ const KEPT = new Map<string, string[]>([
     // The enlarged map keeps the map style the reader picked.
     ["apps/web/src/app/(app)/chat/location-card.tsx#LocationCard(big && !phone)", ["setStyle"]],
     // The open state of the delete confirm inside the task sheet, set by its menu item.
-    ["apps/web/src/app/(app)/tasks/task-panel.tsx#TaskPanel(openId !== null)", ["setConfirmDelete"]]
+    ["apps/web/src/app/(app)/tasks/task-panel.tsx#TaskPanel(openId !== null)", ["setConfirmDelete"]],
+    // The export steps aside while the reader proves it is them, then runs the
+    // export they chose; the component itself is mounted fresh for each export.
+    ["apps/web/src/components/model-keys/gateway-key-tools.tsx#ExportDialog(!proving)", ["setFormat", "setSecrets"]]
 ]);
 
 function sources(): string[] {

@@ -10,6 +10,7 @@
 
 import { KeyForm } from "../key-form";
 import { requireUser } from "@/lib/session";
+import { installedScopes } from "@/lib/permission-presence";
 import { listAccessGroups, scopesAvailableTo } from "@polaris/auth";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ export default async function NewApiKeyPage() {
     // made under the VPN's Add a device (`/vpn/add`).
     const [groups, scopes] = await Promise.all([
         listAccessGroups(user.id),
-        scopesAvailableTo(user.id, user.isAdmin)
+        scopesAvailableTo(user.id, user.isAdmin).then(installedScopes)
     ]);
 
     return <KeyForm groups={groups} availableScopes={scopes} editing={null} />;

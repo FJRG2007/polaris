@@ -11,10 +11,16 @@ import { TAX_CLASSES } from "./tax-presets";
 import { limitsSchema } from "./discount-limits";
 import { tenderList, tipPercentList } from "./tenders";
 import { STAFF_MODES } from "./staff-mode";
+import { tipPoolSchema } from "./tip-pool";
+import { translationsSchema } from "./menu-translations";
+import { setMenuSchema } from "./set-menus";
 
 const name = (max: number) => z.string().trim().min(1).max(max);
 const cents = z.number().int().min(0).max(100_000_000);
 const id = z.string().uuid();
+/** A picture the app's image route stored, or a web address; empty is none. */
+const pictureUrl = z.string().trim().max(500).nullable().default(null).transform((v) => v || null)
+    .refine((v) => v === null || /^(https?:\/\/|\/)/i.test(v));
 
 export const CATEGORY_COLORS = ["slate", "red", "orange", "amber", "lime", "green", "teal", "sky", "blue", "violet", "pink"] as const;
 
@@ -27,6 +33,26 @@ export const reasonList = z
     .max(12)
     .transform((all) => all.filter((r, i) => all.findIndex((x) => x.toLowerCase() === r.toLowerCase()) === i));
 
+/** The most a ticket's closing text holds: the printer prints six lines of it, at most 240 characters. */
+export const FOOTER_MAX = 240;
+export const FOOTER_LINES = 6;
+
+/** A ticket's closing text as it prints: each line trimmed, blank lines dropped, one newline between. */
+export function normalFooter(text: string): string {
+    return text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .join("\n");
+}
+
+/** Whether a normalized footer fits the ticket. */
+export function footerFits(text: string): boolean {
+    return text.length <= FOOTER_MAX && (text === "" || text.split("\n").length <= FOOTER_LINES);
+}
+
+const ticketFooter = z.string().max(FOOTER_MAX * 2).transform(normalFooter).refine(footerFits).default("");
+
 export const venueInput = z.object({
     id: id.nullable(),
     name: name(80),
@@ -34,8 +60,11 @@ export const venueInput = z.object({
     taxId: z.string().trim().max(32).default(""),
     address: z.string().trim().max(240).default(""),
     currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).default("EUR"),
-    footer: z.string().trim().max(240).default(""),
+    footer: ticketFooter,
     ticketPrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,4}$/).default("T"),
+    // Left out by an older screen: the venue keeps its full-invoice series and request window.
+    invoicePrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,3}$/).optional(),
+    invoiceRequestDays: z.number().int().min(0).max(366).nullable().optional(),
     // Left out by an older screen: the venue keeps what it has.
     country: z.string().trim().toUpperCase().regex(COUNTRY).optional(),
     taxRates: z.record(z.enum(TAX_CLASSES), z.number().int().min(0).max(10_000)).optional(),
@@ -49,7 +78,9 @@ export const venueInput = z.object({
     // Left out by an older screen: the venue keeps its tenders and tip settings.
     tenders: tenderList.optional(),
     tipsEnabled: z.boolean().optional(),
-    tipPercents: tipPercentList.optional()
+    tipPercents: tipPercentList.optional(),
+    // Left out by an older screen: the venue keeps how it shares tips.
+    tipPool: tipPoolSchema.optional()
 });
 export type VenueInput = z.infer<typeof venueInput>;
 
@@ -57,7 +88,10 @@ export const categoryInput = z.object({
     id: id.nullable(),
     name: name(80),
     color: z.enum(CATEGORY_COLORS).default("slate"),
-    station: z.string().trim().min(1).max(40).default("kitchen")
+    station: z.string().trim().min(1).max(40).default("kitchen"),
+    // Left out by an older screen: the category keeps its picture and translations.
+    imageUrl: pictureUrl.optional(),
+    translations: translationsSchema.optional()
 });
 export type CategoryInput = z.infer<typeof categoryInput>;
 
@@ -82,12 +116,35 @@ export const productInput = z.object({
     allergens: z.array(z.enum(ALLERGEN_KEYS)).max(14).default([]),
     sku: z.string().trim().max(64).nullable().default(null).transform((v) => v || null),
     station: z.string().trim().max(40).nullable().default(null).transform((v) => v || null),
-    imageUrl: z.string().trim().max(500).nullable().default(null).transform((v) => v || null)
-        .refine((v) => v === null || /^(https?:\/\/|\/)/i.test(v)),
+    imageUrl: pictureUrl,
     modifiers: z.array(modifierGroupSchema).max(10).default([]),
-    available: z.boolean().default(true)
+    available: z.boolean().default(true),
+    /** The guest menu's other languages. Left out by an older screen: the product keeps its own. */
+    translations: translationsSchema.optional(),
+    /** A set menu's courses (model/set-menus); null for an ordinary product. Left out by an older screen: kept as it is. */
+    setMenu: setMenuSchema.nullable().optional(),
+    /** "Price set at sale": the till asks the amount each time. Left out by an older screen or the API: kept as it is. */
+    openPrice: z.boolean().optional()
 });
 export type ProductInput = z.infer<typeof productInput>;
+
+/** A product copied as a new one under the name given (the screen's "Name (copy)"). */
+export const duplicateProductInput = z.object({ id, name: name(120) });
+
+/** The categories in the order the menu and the order screen show them: every id once. */
+export const categoryOrderInput = z.object({
+    ids: z.array(id).min(1).max(500).refine((ids) => new Set(ids).size === ids.length)
+});
+
+/**
+ * A category's products in the order given. `handOrdered` keeps that order on
+ * the order screen; false puts the best sellers first there again.
+ */
+export const productOrderInput = z.object({
+    categoryId: id,
+    ids: z.array(id).max(5000).refine((ids) => new Set(ids).size === ids.length),
+    handOrdered: z.boolean()
+});
 
 export const availabilityInput = z.object({ productId: id, venueId: id.nullable(), available: z.boolean() });
 
@@ -104,6 +161,9 @@ export type BulkPriceInput = z.infer<typeof bulkPriceInput>;
 export const importInput = z.object({ csv: z.string().min(1).max(5_000_000), replacePrices: z.boolean().default(true) });
 
 export const idInput = z.object({ id });
+
+/** A category, and with `withProducts` the products still in it, deleted together. */
+export const categoryDeleteInput = z.object({ id, withProducts: z.boolean().default(false) });
 
 /** Duplicates the person has seen and chose to keep: the server refuses an unseen one. */
 export const productSaveInput = productInput.extend({ confirmDuplicate: z.boolean().default(false) });
@@ -132,7 +192,9 @@ const importRow = z.object({
     available: z.boolean(),
     station: z.string().trim().max(40).nullable().transform((v) => v || null),
     imageUrl: z.string().trim().max(500).nullable().transform((v) => v || null).refine((v) => v === null || /^(https?:\/\/|\/)/i.test(v)),
-    options: z.array(z.object({ group: name(60), name: name(60), price: z.number().int().min(0).max(100_000) })).max(400)
+    options: z.array(z.object({ group: name(60), name: name(60), price: z.number().int().min(0).max(100_000) })).max(400),
+    /** Languages read from `name_fr`-style columns; only those the file has are written. */
+    translations: translationsSchema.optional()
 });
 
 const reviewChoice = z.discriminatedUnion("action", [
@@ -152,3 +214,6 @@ export const importApplyInput = z.object({
 export type ImportApplyInput = z.infer<typeof importApplyInput>;
 
 export const mappingQuery = z.object({ key: z.string().trim().min(1).max(80) });
+
+export const menuVenueInput = z.object({ venueId: id });
+export const menuSwitchInput = z.object({ venueId: id, enabled: z.boolean() });

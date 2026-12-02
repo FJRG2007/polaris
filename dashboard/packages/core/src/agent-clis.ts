@@ -1557,6 +1557,47 @@ export const AGENT_CLIS: readonly AgentCli[] = [
 /** The id every session that names its own command carries. */
 export const CUSTOM_AGENT_CLI = "custom";
 
+/** Polaris's own coding agent (`polaris-agent`, the web app's
+ *  `lib/polar/native/`). Stored on a session like any CLI's id. */
+export const NATIVE_AGENT_CLI = "polaris-native";
+
+/**
+ * The native agent as the session machinery sees it: one more engine started
+ * like a CLI, with Claude Code's command line (`-p`, `--resume`,
+ * `--permission-mode`, `--effort`, `--model`) and Claude Code's hook payloads.
+ *
+ * Deliberately not in `AGENT_CLIS`: that list is the tools Polaris finds on a
+ * machine, offers on the agent screens and signs in. This one is installed by
+ * the session's own boot from this Polaris (`/api/agents/native/bundle`), signs
+ * in with the session's own token and is chosen as Polar Code's engine, so
+ * only `agentCliById` and `isKnownAgentCli` know it.
+ */
+export const NATIVE_AGENT: AgentCli = {
+    id: NATIVE_AGENT_CLI,
+    label: "Polaris",
+    vendor: "Polaris",
+    binaries: ["polaris-agent"],
+    // Fetched from this Polaris at every boot instead, so the engine is
+    // always the one the dashboard was built with.
+    install: null,
+    home: ".polaris-agent",
+    observe: "hooks",
+    docs: "",
+    // The model is called through Polaris with the session's token: there is
+    // nothing to sign in with, and empty means exactly that.
+    credentials: [],
+    autonomyArgs: ["--dangerously-skip-permissions"],
+    autonomyEnv: {},
+    firstRun: [],
+    headless: ["-p"],
+    effort: {
+        flag: "--effort",
+        command: "/effort",
+        levels: AGENT_EFFORT_LEVELS,
+        docs: ""
+    }
+};
+
 /** An entry for a tool Polaris was never told about, built from what the operator
  *  typed. It is observed from its output, because nothing is known about its
  *  configuration - and it runs exactly like a cataloged one otherwise. */
@@ -1617,12 +1658,13 @@ export function agentReadiness(cli: AgentCli, present: (env: string) => boolean)
 /** The cataloged tool with this id, or null. `custom` is deliberately not one:
  *  it has no fixed definition, and asking for it by id is a caller that forgot. */
 export function agentCliById(id: string): AgentCli | null {
+    if (id === NATIVE_AGENT_CLI) return NATIVE_AGENT;
     return AGENT_CLIS.find((cli) => cli.id === id) ?? null;
 }
 
 /** Whether `id` names something a session may be started with at all. */
 export function isKnownAgentCli(id: string): boolean {
-    return id === CUSTOM_AGENT_CLI || AGENT_CLIS.some((cli) => cli.id === id);
+    return id === CUSTOM_AGENT_CLI || id === NATIVE_AGENT_CLI || AGENT_CLIS.some((cli) => cli.id === id);
 }
 
 /**
@@ -1725,20 +1767,36 @@ export function agentRunsUnattended(place: "local" | "host" | "computer", chosen
  * - `edits`: file edits go ahead; commands and the rest are asked.
  * - `plan`: the agent reads and plans and changes nothing.
  * - `full`: it acts without asking, as a session did before this existed.
+ * - `auto`: it goes ahead without asking, except for an action classified as
+ *   risky - destructive, pushing, deleting, reaching outside - which is still
+ *   asked (`classifyActionRisk` in apps/web lib/agents/action-risk.ts for
+ *   Polaris's own engine; Claude Code's own `auto` mode for Claude Code).
  *
  * Only Claude Code's prompt is answered from Polaris (its hook decision is
  * Claude Code's own shape), so only Claude Code takes one; for every other tool
  * the place and Enigma decide, exactly as before.
  */
-export const SESSION_PERMISSION_MODES = ["ask", "edits", "plan", "full"] as const;
+export const SESSION_PERMISSION_MODES = ["ask", "edits", "plan", "full", "auto"] as const;
 export type SessionPermissionMode = (typeof SESSION_PERMISSION_MODES)[number];
 
 const CLAUDE_PERMISSION_MODES: Record<SessionPermissionMode, string> = {
     ask: "default",
     edits: "acceptEdits",
     plan: "plan",
-    full: "bypassPermissions"
+    full: "bypassPermissions",
+    // Claude Code's own classifier-backed mode, which asks only before what
+    // it judges risky.
+    auto: "auto"
 };
+
+/**
+ * The mode a runner on somebody's computer is told. A desktop app built before
+ * `auto` existed refuses a frame naming it, so it is told `ask` instead: the
+ * safe side of the same promise (everything risky is still asked).
+ */
+export function runnerPermissionMode(mode: SessionPermissionMode): SessionPermissionMode {
+    return mode === "auto" ? "ask" : mode;
+}
 
 /** A stored mode read back, or null for one this version does not know. */
 export function sessionPermissionMode(
@@ -1751,7 +1809,8 @@ export function sessionPermissionMode(
 
 /** Whether a tool takes a permission mode from Polaris. */
 export function takesPermissionMode(cliId: string): boolean {
-    return cliId === "claude";
+    // The native agent takes Claude Code's modes under Claude Code's names.
+    return cliId === "claude" || cliId === NATIVE_AGENT_CLI;
 }
 
 /**

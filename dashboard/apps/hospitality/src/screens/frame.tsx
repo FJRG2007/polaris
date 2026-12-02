@@ -1,7 +1,7 @@
 /**
  * The box every hospitality screen is drawn in, inside the dashboard and on a
  * linked device alike. A till is not a web page: the window never scrolls,
- * the tabs and every action bar stay where the hand expects them, and each
+ * the title line and every action bar stay where the hand expects them, and each
  * pane scrolls on its own and only that pane (the 2026-11-29 report: "many
  * scroll problems" - the whole page, tabs included, scrolled under a list that
  * scrolled as well).
@@ -12,12 +12,13 @@
  * there is one scroll region per axis per pane, and an overscroll never pulls
  * the page or the browser's refresh along with it.
  */
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { PAGE_BLEED } from "@polaris/ui";
-import { TOUCH_PAGE } from "./touch";
+import { TOUCH_PAGE, TOUCH_ROW } from "./touch";
 import { DegradedBanner } from "./connection";
+import { PrintAgent } from "./print-agent";
 import { PhoneHint, ViewMenu } from "./view-menu";
+import { VENUE_KEY_ATTRIBUTE } from "./venue-choice";
 
 /** The screens that lay out their own panes; every other one scrolls as a page. */
 const WORKSPACES: ReadonlySet<string> = new Set(["", "service", "kitchen", "pass", "calling", "display"]);
@@ -52,38 +53,30 @@ export const TAB_STRIP = "flex min-w-0 shrink-0 items-center gap-1 overflow-x-au
  */
 export const STRIP_ROW = "flex min-w-0 shrink-0 items-center border-b pe-3";
 
-/** A tab of the dashboard's hospitality page, already translated. */
-export type FrameTab = { readonly href: string; readonly label: string; readonly current: boolean };
-
 /**
  * The hospitality page inside the dashboard: edge to edge in what the shell
  * leaves (PAGE_BLEED also stops the shell's own content area from scrolling),
- * the tabs fixed on top, the screen under them in its WorkArea.
+ * the screen's name, hint and View button on one fixed line, the screen under
+ * them in its WorkArea. The screens themselves are listed by Polaris' own rail
+ * and phone drawer (`sections.ts`), as every app's are: the page carries no
+ * second list of them (BUG-0190). The venue is picked in the app bar
+ * (`venue-picker.tsx`, passed as `picker`), which falls back to a row above the
+ * title where the bar has no room.
  */
-export function TabFrame(props: { label: string; tab: string; tabs: readonly FrameTab[]; hint?: string; children: ReactNode }) {
+export function TabFrame(props: { title: string; tab: string; hint?: string; venueKey?: string; picker?: ReactNode; children: ReactNode }) {
     return (
-        <div className={`${PAGE_BLEED} flex flex-col ${TOUCH_PAGE}`}>
-            <div className={STRIP_ROW}>
-            <nav className={`${TAB_STRIP} flex-1 border-b-0`} aria-label={props.label}>
-                {props.tabs.map((x) => (
-                    <Link
-                        key={x.href}
-                        href={x.href}
-                        aria-current={x.current ? "page" : undefined}
-                        className={
-                            x.current
-                                ? "flex min-h-11 shrink-0 items-center rounded-md bg-muted px-3 text-sm font-medium"
-                                : "flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm text-muted-foreground hover:bg-muted"
-                        }
-                    >
-                        {x.label}
-                    </Link>
-                ))}
-            </nav>
-            <ViewMenu hint={props.hint} />
+        // Where the screens find this account's remembered venue (`venue-choice`); a linked device's page has none.
+        <div className={`${PAGE_BLEED} flex flex-col ${TOUCH_PAGE}`} {...(props.venueKey ? { [VENUE_KEY_ATTRIBUTE]: props.venueKey } : {})}>
+            {props.picker}
+            <div data-hospitality-title-row className={`${STRIP_ROW} min-h-10 ${TOUCH_ROW}`}>
+                <h1 className="min-w-0 truncate ps-3 text-sm font-semibold" title={props.title}>
+                    {props.title}
+                </h1>
+                <ViewMenu hint={props.hint} />
             </div>
             <PhoneHint hint={props.hint} />
             <DegradedBanner />
+            <PrintAgent />
             <WorkArea tab={props.tab}>{props.children}</WorkArea>
         </div>
     );

@@ -48,6 +48,23 @@ export function bundleClientUrl(app: string, module: string): string | null {
     return bundle && entry ? bundleFileUrl(bundle, entry.file) : null;
 }
 
+/**
+ * Every file of the browser modules an app names in `prefetch`, chunks
+ * included, deduplicated: what a page of the app has the browser fetch at idle
+ * priority, so the next screen opened is already in its cache (BUG-0203).
+ */
+export function prefetchUrls(app: string): string[] {
+    const bundle = loadedBundle(app);
+    if (!bundle) return [];
+    const files = new Set<string>();
+    for (const module of bundle.manifest.prefetch ?? []) {
+        const entry = bundle.manifest.client[module];
+        if (!entry) continue;
+        for (const file of [entry.file, ...(entry.imports ?? [])]) files.add(file);
+    }
+    return [...files].map((file) => bundleFileUrl(bundle, file));
+}
+
 export interface AppRouteHit {
     readonly app: string;
     readonly pattern: string;

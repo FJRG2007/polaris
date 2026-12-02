@@ -20,7 +20,7 @@ export const clientErrorSchema = z.object({
     digest: z.string().trim().max(120).optional(),
     stack: z.string().max(8_192).optional(),
     path: z.string().trim().max(2_048).optional(),
-    boundary: z.enum(["global", "app"]).optional()
+    boundary: z.enum(["global", "app", "part"]).optional()
 });
 
 export type ClientErrorReport = z.infer<typeof clientErrorSchema>;
@@ -67,7 +67,7 @@ const sent = new WeakSet<object>();
 
 /** Tell the server what `error` was, once per error object. Never throws: it
  *  runs on the screen that is already reporting a failure. */
-export function reportClientError(error: unknown, boundary: "global" | "app"): void {
+export function reportClientError(error: unknown, boundary: "global" | "app" | "part"): void {
     try {
         if (typeof window === "undefined" || typeof fetch !== "function") return;
         const value = error instanceof Error ? error : new Error(String(error));

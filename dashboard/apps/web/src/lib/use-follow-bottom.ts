@@ -40,11 +40,38 @@ export interface FollowBottom<T extends HTMLElement> {
 export function useFollowBottom<T extends HTMLElement>(content: unknown, enabled = true): FollowBottom<T> {
     const ref = useRef<T>(null);
     const following = useRef(true);
+    // A pointer held on the region itself - which is where a press on its
+    // scrollbar lands - means somebody has the thumb. Nothing moves under them
+    // until they let go; where they let go decides whether following resumes.
+    const held = useRef(false);
 
     const onScroll = useCallback(() => {
         const element = ref.current;
         if (!element) return;
         following.current = element.scrollHeight - element.scrollTop - element.clientHeight <= AT_BOTTOM;
+    }, []);
+
+    useEffect(() => {
+        const element = ref.current;
+        if (!element) return;
+        const down = (event: PointerEvent) => {
+            if (event.target === element) held.current = true;
+        };
+        // Let go still on the tail (no scroll took them off it): catch up with
+        // whatever arrived while they held it.
+        const up = () => {
+            if (!held.current) return;
+            held.current = false;
+            if (following.current) element.scrollTop = element.scrollHeight;
+        };
+        element.addEventListener("pointerdown", down);
+        window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", up);
+        return () => {
+            element.removeEventListener("pointerdown", down);
+            window.removeEventListener("pointerup", up);
+            window.removeEventListener("pointercancel", up);
+        };
     }, []);
 
     const stick = useCallback(() => {
@@ -55,7 +82,7 @@ export function useFollowBottom<T extends HTMLElement>(content: unknown, enabled
 
     useEffect(() => {
         const element = ref.current;
-        if (!element || !enabled || !following.current) return;
+        if (!element || !enabled || !following.current || held.current) return;
         element.scrollTop = element.scrollHeight;
     }, [content, enabled]);
 

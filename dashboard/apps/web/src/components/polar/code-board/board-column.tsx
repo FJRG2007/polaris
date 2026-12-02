@@ -6,6 +6,7 @@
  * has the cards on screen in the page.
  */
 
+import type { NamespaceTranslator } from "@/lib/i18n/types";
 import Link from "next/link";
 import { useRef, type ReactNode } from "react";
 import { AgentLogo } from "@/components/logos";
@@ -30,11 +31,17 @@ const COLUMN_TONE: Record<Column, Tone> = {
     in_review: "neutral",
     fix_needed: "danger",
     ready: "success",
+    failed: "danger",
     done: "neutral"
 };
 
 export function boardColumnTone(column: Column): Tone {
     return COLUMN_TONE[column];
+}
+
+/** A column's heading. Failed came with the session lifecycle, whose words it uses. */
+export function boardColumnLabel(t: NamespaceTranslator<"polar">, column: Column): string {
+    return column === "failed" ? t("sessionLifecycle.board.failed") : t(`board.columns.${column}`);
 }
 
 /** Where a card opens its session: Polar Code, on that session. */
@@ -80,7 +87,9 @@ export function BoardColumnBody({
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
             {cards.length === 0 ? (
                 <p className="px-1 py-2 text-[0.8125rem] leading-5 text-muted-foreground">
-                    {t(`board.columnEmpty.${column}`)}
+                    {column === "failed"
+                        ? t("sessionLifecycle.board.failedEmpty")
+                        : t(`board.columnEmpty.${column}`)}
                 </p>
             ) : (
                 <div role="list" className="relative w-full" style={{ height: virtual.getTotalSize() }}>

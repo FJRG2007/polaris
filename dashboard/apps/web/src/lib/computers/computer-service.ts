@@ -56,6 +56,8 @@ export interface ComputerView {
     /** What it serves of local models (`local-models`); null on a runner
      *  without the feature. */
     readonly localModels: LocalModelsView | null;
+    /** Whether its runner starts Polaris's own agent (`native-agent`). */
+    readonly nativeAgent: boolean;
 }
 
 export interface LocalModelsView {
@@ -310,7 +312,8 @@ export async function listComputers(userId: string, now = Date.now()): Promise<C
         clis: clisOf(row.capabilities),
         tokenHint: row.tokenHint,
         createdAt: row.createdAt.toISOString(),
-        localModels: localModelsOf(row.capabilities)
+        localModels: localModelsOf(row.capabilities),
+        nativeAgent: runsNativeAgent(row.capabilities)
     }));
 }
 
@@ -335,10 +338,18 @@ export async function revokeComputer(userId: string, id: string): Promise<boolea
 export async function computerFor(
     userId: string,
     runnerId: string
-): Promise<{ id: string; name: string; online: boolean } | null> {
+): Promise<{ id: string; name: string; online: boolean; nativeAgent: boolean } | null> {
     const row = await prisma.agentRunner.findFirst({
         where: { id: runnerId, userId },
-        select: { id: true, name: true, relayNode: true, lastSeenAt: true }
+        select: { id: true, name: true, relayNode: true, lastSeenAt: true, capabilities: true }
     });
-    return row ? { id: row.id, name: row.name, online: isOnline(row) } : null;
+    return row
+        ? { id: row.id, name: row.name, online: isOnline(row), nativeAgent: runsNativeAgent(row.capabilities) }
+        : null;
+}
+
+/** Whether a runner's stored capabilities say it starts Polaris's own agent
+ *  (`native-agent`); an older desktop app does not. Pure. */
+export function runsNativeAgent(raw: unknown): boolean {
+    return core.runnerHasFeature(raw as { features?: string[] } | null, "native-agent");
 }

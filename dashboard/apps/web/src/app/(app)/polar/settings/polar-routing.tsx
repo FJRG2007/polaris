@@ -15,7 +15,9 @@ import Link from "next/link";
 import { EditorsCard } from "./polar-editors";
 import { useEffect, useState } from "react";
 import { useAppUrl } from "@/components/app-url";
-import type { PolarRouting } from "@/lib/polar/routing";
+import { activeProfileOf, profilesOf, type PolarRouting, type ProfileOp } from "@/lib/polar/routing";
+import type { RouteScoreRow } from "@/lib/polar/routing-scores";
+import { ProfilesEditor, RouteScores, SessionRoutingSettings } from "@/components/polar/routing-profiles";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useSettingsModels } from "@/components/polar/settings-models";
 import { Button, cn, CopyButton, settingType, Skeleton, useToast } from "@polaris/ui";
@@ -23,6 +25,8 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { CodingToolsEditor, FallbackEditor } from "@/components/polar/routing-editor";
 import type { RoutingScreen } from "@/lib/polar/routing-screen";
 import {
+    applyProfileOpAction,
+    loadRouteScoresAction,
     loadRoutingAction,
     resetRoutingAction,
     saveRoutingAction
@@ -94,6 +98,42 @@ export function PolarRoutingSettings({ part }: { part: "fallbacks" | "tools" }) 
             });
     };
     const save = (routing: PolarRouting) => commit(routing, () => saveRoutingAction(routing));
+    // The profile whose list and strategy are being edited; null is the default.
+    const [selected, setSelected] = useState<string | null>(null);
+    const [scores, setScores] = useState<RouteScoreRow[] | null>(null);
+    const [scoresFailed, setScoresFailed] = useState(false);
+    const [scoresAttempt, setScoresAttempt] = useState(0);
+    useEffect(() => {
+        if (part !== "fallbacks") return;
+        let live = true;
+        setScoresFailed(false);
+        void loadRouteScoresAction()
+            .then((result) => {
+                if (!live) return;
+                if (result.rows) setScores(result.rows);
+                else setScoresFailed(true);
+            })
+            .catch(() => (live ? setScoresFailed(true) : undefined));
+        return () => {
+            live = false;
+        };
+    }, [part, scoresAttempt]);
+    // A profile change is the server's to make: it answers the routing it kept.
+    const profileOp = (op: ProfileOp) => {
+        if (!screen) return;
+        void applyProfileOpAction(op)
+            .catch(() => ({ error: t("routing.errors.failed") }))
+            .then((result) => {
+                if ("routing" in result && result.routing) {
+                    const next = { ...screen, own: result.routing };
+                    setScreen(next);
+                    writeCache(next);
+                    if (op.type === "add") setSelected(profilesOf(result.routing).at(-1)?.id ?? null);
+                    return;
+                }
+                if (result.error) toast.show({ title: result.error });
+            });
+    };
     const reset = async () => {
         const ok = await confirm({
             title: t("routing.reset.title"),
@@ -138,12 +178,36 @@ export function PolarRoutingSettings({ part }: { part: "fallbacks" | "tools" }) 
                         </div>
                     )}
                     {part === "fallbacks" ? (
-                        <FallbackEditor
-                            value={screen.own ?? screen.deployment}
-                            onChange={screen.own ? save : undefined}
-                            providers={providers}
-                            keys={screen.keys}
-                        />
+                        <>
+                            <ProfilesEditor
+                                value={screen.own ?? screen.deployment}
+                                onOp={screen.own ? profileOp : undefined}
+                                selected={selected}
+                                onSelect={setSelected}
+                            />
+                            <FallbackEditor
+                                value={screen.own ?? screen.deployment}
+                                onChange={screen.own ? save : undefined}
+                                providers={providers}
+                                keys={screen.keys}
+                                profileId={selected}
+                            />
+                            <SessionRoutingSettings
+                                value={screen.own ?? screen.deployment}
+                                onChange={screen.own ? save : undefined}
+                            />
+                            <RouteScores
+                                rows={scores}
+                                strategy={
+                                    (
+                                        profilesOf(screen.own ?? screen.deployment).find((entry) => entry.id === selected) ??
+                                        activeProfileOf(screen.own ?? screen.deployment)
+                                    ).strategy
+                                }
+                                failed={scoresFailed}
+                                onRetry={() => setScoresAttempt((count) => count + 1)}
+                            />
+                        </>
                     ) : (
                         <CodingToolsEditor
                             value={screen.own ?? screen.deployment}

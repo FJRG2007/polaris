@@ -83,13 +83,16 @@ on:
         type: string
         default: ""
 
-# A superseded run is stopped on a branch, and left to finish on the default one.
-# GitHub records a cancelled run as a failure against its commit, and main's
-# history is the one people read; a red mark there on work that was fine costs
-# more than the runner it saves.
+# Only a pull request stops a superseded run. Anything else - a push to main or
+# to a branch, a schedule, a dispatch - gets a queue of its own per commit, so it
+# is never cancelled and never left pending behind another run. GitHub hangs
+# every run's checks on the commit, not the branch: the same commit pushed to a
+# branch and to main, or two quick pushes to main (a third run in a group replaces
+# the pending one even with cancel-in-progress off), each used to put a cancelled
+# check, a red X, on main's commit with nothing broken.
 concurrency:
-  group: dashboard-ci-${{ github.workflow }}-${{ inputs.scope || 'all' }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: dashboard-ci-${{ github.workflow }}-${{ inputs.scope || 'all' }}-${{ github.ref }}${{ github.event_name != 'pull_request' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -214,7 +217,8 @@ jobs:
         run: npx next typegen
       # The web app's tsc holds about as much as the build does and sits right at
       # Node's ~4 GB default heap, so it gets the same room the build step has.
-      # It also covers the app bundles under apps/game-servers and apps/places
+      # It also covers the app bundles under apps/game-servers, apps/places and
+      # apps/hospitality
       # (apps/web/tsconfig.typecheck.json), which nothing else type-checks.
       # Every workspace but the standalone apps, which the `apps` job checks.
       - name: Typecheck
@@ -346,6 +350,12 @@ jobs:
           POLARIS_REQUIRE_CORE_RS_NATIVE: "1"
           POLARIS_REQUIRE_SEALED_BROWSER: "1"
         run: npm run test -w @polaris/web -- test/chat/e2ee --maxWorkers=2
+      # The list tables laid out by the same Chromium: badges cut to a stub, columns
+      # run into each other and sideways scrolling are invisible to jsdom.
+      - name: List tables in a real browser
+        env:
+          POLARIS_REQUIRE_LAYOUT_BROWSER: "1"
+        run: npm run test -w @polaris/web -- test/design/list-table-layout.test.tsx --maxWorkers=1
 
   # Proof that the app compiles, for branches and pull requests. The publish workflow
   # builds the very same app inside the image it ships, so it asks for this to be

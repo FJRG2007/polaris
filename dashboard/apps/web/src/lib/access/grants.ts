@@ -875,7 +875,7 @@ async function grantData(
     grantedById: string,
     orgIds: readonly string[]
 ) {
-    const allowed = core.GRANT_CAPABILITIES[subject] as readonly string[];
+    const allowed = core.grantCapabilities(subject);
     if (!allowed.includes(input.capability)) {
         throw new GrantError("That is not something this can be shared as");
     }
@@ -1261,7 +1261,7 @@ export async function updateGrant(
     const allowed =
         row.principalType === core.LINK_PRINCIPAL && core.isGrantLinkSubject(subject)
             ? core.linkCapabilities(subject)
-            : (core.GRANT_CAPABILITIES[subject] as readonly string[]);
+            : core.grantCapabilities(subject);
     if (!allowed.includes(input.capability)) {
         throw new GrantError("That is not something this can be shared as");
     }

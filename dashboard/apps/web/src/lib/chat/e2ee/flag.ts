@@ -14,8 +14,8 @@
 export const CHAT_E2EE_DEFAULT_ON = false;
 
 /**
- * Where an instance's own rollout choice is kept (Admin > Security, "End-to-end
- * encrypted chat"): `pilot` to test sealed chat in the conversations listed
+ * Where an instance's own rollout choice is kept (Polaris apps > Chat >
+ * Settings, "End-to-end encrypted chat"): `pilot` to test sealed chat in the conversations listed
  * under `CHAT_E2EE_PILOT_SETTING`, `held` once a pilot is switched off with
  * something already sealed, unset for off. A setting, so an install that never
  * received a new `.env` key still turns it on from a screen.

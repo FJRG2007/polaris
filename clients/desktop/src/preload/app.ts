@@ -102,6 +102,7 @@ const bridge: PolarisDesktop = {
     noticeFeatures: process.platform === "darwin" ? ["subtitle", "icon"] : ["icon"],
     notify: (input) => ipcRenderer.invoke(CHANNELS.notify, input),
     closeNotice: (tag) => ipcRenderer.invoke(CHANNELS.closeNotice, tag),
+    protectFromCapture: (on) => ipcRenderer.invoke(CHANNELS.protectFromCapture, on),
     onNoticeReply: (listener) => {
         const heard = (_event: unknown, reply: NoticeReply) => listener(reply);
         ipcRenderer.on(CHANNELS.noticeReply, heard);
@@ -243,6 +244,7 @@ const bridge: PolarisDesktop = {
     shareSources: (input) => ipcRenderer.invoke(CHANNELS.shareSources, input),
     chooseShare: (input) => ipcRenderer.invoke(CHANNELS.chooseShare, input),
     drawOnShare: (stroke) => ipcRenderer.invoke(CHANNELS.drawOnShare, stroke),
+    markOnShare: (mark) => ipcRenderer.invoke(CHANNELS.markOnShare, mark),
     canDrawOnShare: () => ipcRenderer.invoke(CHANNELS.canDrawOnShare),
     stopDrawing: () => ipcRenderer.invoke(CHANNELS.stopDrawing),
     updateReady: async () => readUpdateReady(await ipcRenderer.invoke(CHANNELS.updateCurrent)),
@@ -264,6 +266,11 @@ const bridge: PolarisDesktop = {
     relaunched: async () => readRelaunch(await ipcRenderer.invoke(CHANNELS.relaunched)),
     holdCall: async (note) => (await ipcRenderer.invoke(CHANNELS.holdCall, note)) === true,
     checkForUpdates: async () => readUpdateCheck(await ipcRenderer.invoke(CHANNELS.checkUpdates)),
+    receiptPrinters: {
+        list: () => ipcRenderer.invoke(CHANNELS.receiptPrintersList),
+        raw: (printer, base64) => ipcRenderer.invoke(CHANNELS.receiptPrintersRaw, printer, base64),
+        page: (printer, html) => ipcRenderer.invoke(CHANNELS.receiptPrintersPage, printer, html)
+    },
     keyWrap: {
         seal: (data) => ipcRenderer.invoke(CHANNELS.keyWrapSeal, data),
         open: (sealed) => ipcRenderer.invoke(CHANNELS.keyWrapOpen, sealed)

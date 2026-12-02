@@ -9,6 +9,7 @@
  * viewing as another account reads, and never writes.
  */
 
+import { usageInsights } from "@/lib/polar/usage-insights";
 import { z } from "zod";
 import { requireUser } from "@/lib/session";
 import { scopesAvailableTo } from "@polaris/auth";
@@ -22,7 +23,10 @@ import {
     type PolarUsageReport
 } from "@/lib/polar/usage-report";
 import { setOwnRouting } from "@/lib/polar/router/store";
-import { checkRouting, pinnedKeyIds } from "@/lib/polar/routing-keys";
+import { checkRouting, pinnedKeyIds, routingRefusalKey } from "@/lib/polar/routing-keys";
+import { rateLimit } from "@/lib/rate-limit-service";
+import { applyProfileOp, profileOpSchema, type PolarRouting } from "@/lib/polar/routing";
+import { routeScoresFor, type RouteScoreRow } from "@/lib/polar/routing-scores";
 import {
     routingScreenFor,
     routingUsageFor,
@@ -56,7 +60,12 @@ export async function loadUsageReportAction(
     if (!found) return { error: (await getTranslations("polar"))("routing.errors.noAccess") };
     const parsed = z.enum(POLAR_USAGE_RANGES).safeParse(range);
     if (!parsed.success) return { error: (await getTranslations("polar"))("usageReport.failed") };
-    return { report: await polarUsageReport(found.user.id, parsed.data) };
+    // The breakdowns are extra: a report without them still draws.
+    const [report, insights] = await Promise.all([
+        polarUsageReport(found.user.id, parsed.data),
+        usageInsights(found.user.id, parsed.data).catch(() => undefined)
+    ]);
+    return { report: insights ? { ...report, insights } : report };
 }
 
 /** An agent's name as the catalog gives it, else its id. */
@@ -81,9 +90,47 @@ export async function saveRoutingAction(input: unknown): Promise<{ error?: strin
     if (found.user.viewingAs) return { error: t("routing.errors.viewingAs") };
     const screen = await routingScreenFor(found.user.id, found.access);
     const checked = checkRouting(input, screen.keys, pinnedKeyIds(screen.own ?? screen.deployment));
-    if (!checked.ok) return { error: t(`routing.errors.${checked.refusal}`) };
+    if (!checked.ok) return { error: t(routingRefusalKey(checked.refusal)) };
     await setOwnRouting(found.user.id, checked.routing);
     return {};
+}
+
+/** Routing writes one person may make a minute: a person dragging profiles
+ *  about makes a few; a script hammering the action is held off. */
+const ROUTING_WRITES_PER_MINUTE = 60;
+
+/**
+ * One change to this person's routing profiles: add, rename, remove, reorder,
+ * pick the default, or set one's strategy and pool. Applied to their own
+ * routing - or, while they follow the deployment's, to a copy of it, which
+ * becomes their own - checked whole, and stored. Answers the routing as
+ * stored, so the screen shows exactly what was kept.
+ */
+export async function applyProfileOpAction(input: unknown): Promise<{ routing?: PolarRouting; error?: string }> {
+    const t = await getTranslations("polar");
+    const found = await caller();
+    if (!found) return { error: t("routing.errors.noAccess") };
+    if (found.user.viewingAs) return { error: t("routing.errors.viewingAs") };
+    const limited = await rateLimit(`polar-routing:${found.user.id}`, ROUTING_WRITES_PER_MINUTE, 60_000);
+    if (!limited.ok) return { error: t("gatewayRouting.errors.tooFast") };
+    const op = profileOpSchema.safeParse(input);
+    if (!op.success) return { error: t("routing.errors.invalid") };
+    const screen = await routingScreenFor(found.user.id, found.access);
+    const current = screen.own ?? screen.deployment;
+    const applied = applyProfileOp(current, op.data);
+    if (!applied.ok) return { error: t(routingRefusalKey(applied.refusal)) };
+    const checked = checkRouting(applied.routing, screen.keys, pinnedKeyIds(current));
+    if (!checked.ok) return { error: t(routingRefusalKey(checked.refusal)) };
+    await setOwnRouting(found.user.id, checked.routing);
+    return { routing: checked.routing };
+}
+
+/** The live record of the models this person's routing lands on. */
+export async function loadRouteScoresAction(): Promise<{ rows?: RouteScoreRow[]; error?: string }> {
+    const found = await caller();
+    if (!found) return { error: (await getTranslations("polar"))("routing.errors.noAccess") };
+    const screen = await routingScreenFor(found.user.id, found.access);
+    return { rows: await routeScoresFor(found.user.id, screen.own ?? screen.deployment, found.access) };
 }
 
 /** Go back to the deployment's routing. */

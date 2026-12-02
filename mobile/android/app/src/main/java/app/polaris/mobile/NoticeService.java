@@ -181,7 +181,9 @@ public final class NoticeService extends Service {
             String tag = notice.optString("tag");
             NotificationManager manager = getSystemService(NotificationManager.class);
             if ("call-ended".equals(kind)) {
+                // By its tag, and by the call it names: answered, declined or hung up on any device, the ring stops.
                 IncomingCall.stop(this, tag);
+                IncomingCall.stopCall(this, notice.optString("meetingId"));
                 return;
             }
             if ("sign-in-ended".equals(kind)) {

@@ -27,7 +27,7 @@ import { InstallWizard, by, statusLabel, useOneClickInstall } from "../marketpla
 import { ScreenshotGallery } from "./screenshot-gallery";
 import { AppPreview, PrimaryActionButton, StatusBadge } from "../store-card";
 import {
-    ADDED_ON,
+    addedOn,
     findStoreApp,
     installBadge,
     primaryAction,
@@ -103,9 +103,10 @@ export function AppDetail({ appId, children }: { appId: string; children: ReactN
     const shots = appScreenshots(app.id, locale);
     const image = app.template?.image;
     const version = imageVersion(image);
-    const added = ADDED_ON[app.id]
+    const released = addedOn(app);
+    const added = released
         ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(
-              new Date(`${ADDED_ON[app.id]}T00:00:00Z`)
+              new Date(`${released}T00:00:00Z`)
           )
         : null;
     return (

@@ -29,7 +29,7 @@ import { useDesktopVoiceWidget } from "./desktop-voice-widget";
 import { useCallRecorder } from "./call-recorder";
 import { useCallRemote } from "./call-remote-hook";
 import { useChatStream } from "./use-chat-stream";
-import { playCallSound } from "@/lib/call-sounds";
+import { playCue } from "@/lib/call-cues";
 import { RecordingPanel } from "./recording-panel";
 import { usePresenceRefresh } from "@/components/presence-store";
 import { holdCallForRestart, rememberCall, takeCallNote, takeRelaunchedCall } from "./call-resume";
@@ -40,6 +40,7 @@ import { useRingBack } from "./ring-back";
 import { useMutedSpeech } from "./muted-speech";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CallHoldContext, useCallHold, type CallHold, type CallSession } from "./call-hold";
+import { clearLeft, markLeft } from "./call-departures";
 import { useShareAsked } from "./call-share-ask";
 import {
     AlertTriangle,
@@ -72,10 +73,33 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
     // What the caller hears while the other side is rung.
     useRingBack(call, session, viewerId);
 
-    const enter = useCallback((next: CallSession, video: boolean) => {
-        setWithVideo(video);
-        setSession(next);
-    }, []);
+    /**
+     * The session as it is now, for the callbacks below to say which call is
+     * being walked out of.
+     *
+     * Leaving is written down in the same handler that ends the session, so the
+     * render that takes the call view away is the render that takes the reader
+     * out of every list of who is in that room - the rail, the members column,
+     * the preview drawn in the call's place. Waiting on the server's own word
+     * drew their face back in the call they had just left - see
+     * `call-departures`.
+     */
+    const held = useRef(session);
+    held.current = session;
+
+    const enter = useCallback(
+        (next: CallSession, video: boolean) => {
+            const was = held.current;
+            // Switching rooms is leaving the first one, and neither room may
+            // show the reader in the wrong place on the way across.
+            if (was && was.meetingId !== next.meetingId) markLeft(was, viewerId);
+            clearLeft(next.channelId, viewerId);
+            held.current = next;
+            setWithVideo(video);
+            setSession(next);
+        },
+        [viewerId]
+    );
 
     /**
      * Leaving stops a recording rather than losing it.
@@ -101,10 +125,12 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
     useCallLinkGuard(session !== null);
     const leave = useCallback(() => {
         if (recorder.current.running) recorder.current.stop();
-        if (inSession.current) playCallSound("hangUp");
+        if (inSession.current) playCue("hangUp");
         inSession.current = false;
+        if (held.current) markLeft(held.current, viewerId);
+        held.current = null;
         setSession(null);
-    }, []);
+    }, [viewerId]);
     // A deck key's mute, camera, record or hang-up, done in this tab.
     useCallRemote(session?.meetingId ?? null, call, recording, leave);
     // The desktop app's voice widget, over every window while the call is on.
@@ -230,9 +256,14 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
      */
     useEffect(() => {
         if (!session || !call.ended) return;
-        playCallSound("hangUp");
+        playCue("hangUp");
+        // Shown out by a moderator, or the call closed: out of its room on
+        // this screen too. Not when another device of the same account took
+        // the seat - the reader is still in the room, on that device.
+        if (!call.displaced) markLeft(session, viewerId);
+        held.current = null;
         setSession(null);
-    }, [call.ended, session]);
+    }, [call.ended, call.displaced, session, viewerId]);
 
     /**
      * The call moved, so this browser moves with it.
@@ -250,6 +281,11 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
     useChatStream(
         useCallback((frame) => {
             if (frame.kind !== "call" || !frame.movedTo) return;
+            const was = held.current;
+            if (was && was.channelId === frame.channelId) {
+                markLeft(was, viewerId);
+                clearLeft(frame.movedTo.channelId, viewerId);
+            }
             setSession((current) => {
                 if (!current || current.channelId !== frame.channelId) return current;
                 return {
@@ -258,7 +294,7 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
                     title: current.title
                 };
             });
-        }, [])
+        }, [viewerId])
     );
 
     const hold = useMemo<CallHold>(

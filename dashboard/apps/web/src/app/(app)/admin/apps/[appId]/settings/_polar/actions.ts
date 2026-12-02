@@ -13,7 +13,9 @@ import { recordAudit } from "@/lib/audit-service";
 import { setSetting } from "@/lib/setting-store";
 import { INSTANCE_KEY, SHARED_WORKSPACE_KEY } from "@/lib/agents/session-capacity";
 import { instanceRouteKeys } from "@/lib/polar/routing-screen";
-import { checkRouting, pinnedKeyIds } from "@/lib/polar/routing-keys";
+import { checkRouting, pinnedKeyIds, routingRefusalKey } from "@/lib/polar/routing-keys";
+import { FALLBACK_DETAIL_KEY } from "@/lib/polar/router/detail-setting";
+import { rateLimit } from "@/lib/rate-limit-service";
 import { instanceRouting, setInstanceRouting } from "@/lib/polar/router/store";
 import { polarPolicySchema, savePolarPolicy } from "@/lib/polar/access";
 import { poolSchema, writePool } from "@/lib/agents/session-placement";
@@ -118,13 +120,37 @@ export async function saveInstanceRoutingAction(input: unknown): Promise<{ error
     const [keys, current] = await Promise.all([instanceRouteKeys(), instanceRouting()]);
     const checked = checkRouting(input, keys, pinnedKeyIds(current));
     if (!checked.ok) {
-        return { error: (await getTranslations("polar"))(`routing.errors.${checked.refusal}`) };
+        return { error: (await getTranslations("polar"))(routingRefusalKey(checked.refusal)) };
     }
     await setInstanceRouting(checked.routing);
     await recordAudit({
         actorId: admin.id,
         action: "agents.polar.routing",
         metadata: { fallbacks: checked.routing.fallbacks.length }
+    });
+    revalidatePath(appSettingsPath("polar"));
+    return {};
+}
+
+/**
+ * Whether the compatible API answers with `X-Fallback-Detail` too: each
+ * refused step with how long it took. Off by default - the trail already
+ * names every hop, and the timings say something about the deployment's
+ * providers that not every operator wants every API caller to read.
+ */
+export async function saveFallbackDetailAction(input: unknown): Promise<{ error?: string }> {
+    const admin = await requireAdmin();
+    const t = await getTranslations("polar");
+    if (!(await rateLimit(`polar-routing-admin:${admin.id}`, 30, 60_000)).ok) {
+        return { error: t("gatewayRouting.errors.tooFast") };
+    }
+    const parsed = z.boolean().safeParse(input);
+    if (!parsed.success) return { error: t("routing.errors.invalid") };
+    await setSetting(FALLBACK_DETAIL_KEY, parsed.data ? "true" : null);
+    await recordAudit({
+        actorId: admin.id,
+        action: "agents.polar.routing",
+        metadata: { fallbackDetail: parsed.data }
     });
     revalidatePath(appSettingsPath("polar"));
     return {};

@@ -54,6 +54,13 @@ describe("deriveCapabilities", () => {
         };
         expect(deriveCapabilities(named).privateNames).toBe(true);
     });
+
+    it("never claims sealed networks for a daemon that does not report them", () => {
+        expect(deriveCapabilities(fullHealth).sealedNetworks).toBe(false);
+        expect(deriveCapabilities(null).sealedNetworks).toBe(false);
+        const sealed = { ...fullHealth, capabilities: { ...fullHealth.capabilities, sealedNetworks: true } };
+        expect(deriveCapabilities(sealed).sealedNetworks).toBe(true);
+    });
 });
 
 /**

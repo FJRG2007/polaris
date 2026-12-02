@@ -417,11 +417,13 @@ export async function putHistoryKeys(
     channelId: string,
     epoch: bigint,
     envelopes: readonly { recipient: string; envelope: Uint8Array }[]
-): Promise<void> {
-    await prisma.chatHistoryKey.createMany({
+): Promise<number> {
+    const written = await prisma.chatHistoryKey.createMany({
         data: envelopes.map(({ recipient, envelope }) => ({ channelId, epoch, recipient, envelope: Buffer.from(envelope) })),
         skipDuplicates: true
     });
+    // Envelopes written now, not already there: who was given a key they lacked.
+    return written?.count ?? 0;
 }
 
 /** Whether `recipient` has an envelope of the conversation's history key for `epoch`. */
@@ -475,6 +477,50 @@ export async function legacyKeyGaps(channelId: string, epoch: bigint, audience: 
         }
     }
     return found;
+}
+
+/** Recent MLS epochs `epochKeyGaps` looks at per call. */
+export const EPOCH_GAP_EPOCHS = 16;
+
+/**
+ * The members still missing the history key of a recent epoch that `holder`
+ * holds, per epoch (newest first): in the audience, with an account key, no
+ * envelope of that epoch, and a member of the conversation already when the
+ * epoch's newest sealed message was sent - so nobody gets a key to messages
+ * sent before they were let in. Epochs with no sealed message are left out:
+ * there is nothing to read with their keys. At most `limit` gaps in all.
+ */
+export async function epochKeyGaps(channelId: string, holder: string, audience: readonly string[], limit = MAX_CLAIM_USERS) {
+    if (!audience.length) return [];
+    const held = await prisma.chatHistoryKey.findMany({
+        where: { channelId, recipient: holder, epoch: { lt: SWEEP_EPOCH_FLOOR } },
+        orderBy: { epoch: "desc" },
+        select: { epoch: true },
+        take: EPOCH_GAP_EPOCHS
+    });
+    if (!held.length) return [];
+    const sent = await prisma.chatMessage.groupBy({
+        by: ["e2eeEpoch"],
+        where: { channelId, e2eeEpoch: { in: held.map((row) => row.epoch) }, deletedAt: null },
+        _max: { createdAt: true }
+    });
+    const lastSent = new Map(sent.flatMap((row) => (row.e2eeEpoch !== null && row._max.createdAt ? [[row.e2eeEpoch, row._max.createdAt] as const] : [])));
+    const joined = new Map(
+        (await prisma.chatChannelMember.findMany({ where: { channelId, userId: { in: [...audience] } }, select: { userId: true, createdAt: true } })).map((row) => [row.userId, row.createdAt])
+    );
+    const out: { epoch: bigint; accountKeys: { userId: string; hpkePublicKey: Uint8Array }[] }[] = [];
+    let budget = limit;
+    for (const { epoch } of held) {
+        const at = lastSent.get(epoch);
+        if (!at || budget <= 0) continue;
+        // No member row, no proof they were here then: left out (a conversation's people all have one).
+        const eligible = audience.filter((id) => id !== holder && (joined.get(id)?.getTime() ?? Infinity) <= at.getTime());
+        if (!eligible.length) continue;
+        const gaps = await legacyKeyGaps(channelId, epoch, eligible, budget);
+        if (gaps.length) out.push({ epoch, accountKeys: gaps.map((gap) => ({ userId: gap.userId, hpkePublicKey: gap.hpkePublicKey })) });
+        budget -= gaps.length;
+    }
+    return out;
 }
 
 /** Every history-key envelope sealed to this recipient in the conversation, oldest epoch first. */

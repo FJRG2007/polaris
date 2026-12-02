@@ -389,13 +389,27 @@ export interface RunningRefusal {
 
 const runningRefusalSchema = z.object({ error: z.literal("running") });
 
+/** A turn refused before any model was asked because its routing could not
+ *  place it (`router/profile-route.ts`): an `auto:<name>` naming no profile,
+ *  or images or tools no model it may land on takes. */
+export const ROUTE_REFUSALS = ["unknown_profile", "no_tool_model", "no_vision_model"] as const;
+export interface RouteRefusal {
+    code: "route";
+    reason: (typeof ROUTE_REFUSALS)[number];
+}
+
+const routeRefusalSchema = z.object({ error: z.enum(ROUTE_REFUSALS) });
+
 /** Why a send got no answer at all: a provider's refusal, the chat still
  *  answering, or null for anything else. */
-export function decodeLooseFailure(text: string | undefined): PolarFailure | RunningRefusal | null {
+export function decodeLooseFailure(text: string | undefined): PolarFailure | RunningRefusal | RouteRefusal | null {
     const failure = decodePolarFailure(text);
     if (failure || !text) return failure;
     try {
-        return runningRefusalSchema.safeParse(JSON.parse(text)).success
+        const json: unknown = JSON.parse(text);
+        const route = routeRefusalSchema.safeParse(json);
+        if (route.success) return { code: "route", reason: route.data.error };
+        return runningRefusalSchema.safeParse(json).success
             ? { code: "running" }
             : null;
     } catch {

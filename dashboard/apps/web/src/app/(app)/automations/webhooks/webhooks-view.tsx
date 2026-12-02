@@ -8,6 +8,7 @@
 import * as actions from "./actions";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
+import { LINKED_RECORD_CLASS, useLinkedRecord } from "@/components/use-linked-record";
 import { IconAction } from "@/components/icon-action";
 import { RelativeTime } from "@/components/relative-time";
 import { DeliveryLogDialog } from "./delivery-log-dialog";
@@ -43,7 +44,8 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    Switch
+    Switch,
+    cn
 } from "@polaris/ui";
 import { useOptimisticToggle } from "@polaris/ui";
 
@@ -81,6 +83,12 @@ export function WebhooksView({
     // Switched here first and put back if the save fails.
     const [enabled, setEnabled] = useState<Record<string, boolean>>({});
     const atLimit = hooks.length >= MAX_OUTBOUND_WEBHOOKS;
+    // A "switched off" notice opens this list on the hook it is about.
+    const linked = useLinkedRecord(
+        "webhook",
+        (wanted) => hooks.some((hook) => hook.id === wanted),
+        (wanted) => `webhook-${wanted}`
+    );
 
     /** What one hook's switch shows, so its badge and Test follow it. */
     function shown(id: string, on: boolean) {
@@ -138,7 +146,12 @@ export function WebhooksView({
                         {hooks.map((hook) => {
                             const on = enabled[hook.id] ?? hook.enabled;
                             return (
-                                <li key={hook.id} className="flex flex-col gap-1 px-4 py-3">
+                                <li
+                                    key={hook.id}
+                                    id={`webhook-${hook.id}`}
+                                    aria-current={linked === hook.id ? "true" : undefined}
+                                    className={cn("flex flex-col gap-1 px-4 py-3", linked === hook.id && LINKED_RECORD_CLASS)}
+                                >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div className="min-w-0 flex-1">
                                             <button

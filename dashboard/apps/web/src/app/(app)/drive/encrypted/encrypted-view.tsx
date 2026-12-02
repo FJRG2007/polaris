@@ -19,6 +19,7 @@ import { ROOT_NODE_ID } from "@/lib/drive/e2ee/key-client";
 import { normalizeName } from "@polaris/chat-crypto/drive-keys";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { ChevronRight, File, Folder, Lock, MoreHorizontal, Upload, FolderPlus } from "lucide-react";
 import {
     Button,
@@ -86,7 +87,7 @@ export function EncryptedView({ write }: { write: boolean }) {
     const [dialog, setDialog] = useState<NameDialog | null>(null);
     const [draft, setDraft] = useState("");
     const [viewing, setViewing] = useState<{ url: string; target: ViewerTarget } | null>(null);
-    const fileInput = useRef<HTMLInputElement>(null);
+    const [chooseFiles, chooser] = useChooseFiles();
     const here = trail[trail.length - 1]!;
 
     const load = useCallback(async (folderId: string) => {
@@ -146,14 +147,14 @@ export function EncryptedView({ write }: { write: boolean }) {
     const writeMessage = (error: tree.WriteError | "stopped", name?: string) =>
         error === "name-taken" ? t("encrypted.errors.nameTaken", { name: name ?? "" }) : t(`encrypted.errors.${WRITE_MESSAGES[error]}`);
 
-    const upload = async (files: FileList | null) => {
+    const upload = async (files: readonly File[]) => {
         const open = session.current;
-        if (!open || !files || files.length === 0) return;
+        if (!open || files.length === 0) return;
         const folderId = here.id;
         setNotice(null);
         // The names this folder already holds answer the clash before any request.
         const taken = new Set((entries ?? []).flatMap((entry) => (entry.name ? [normalizeName(entry.name)] : [])));
-        for (const file of Array.from(files)) {
+        for (const file of files) {
             const name = tree.freeName(file.name, taken);
             if (name !== file.name) {
                 const keep = await confirm({
@@ -172,7 +173,6 @@ export function EncryptedView({ write }: { write: boolean }) {
             }
         }
         setBusy(null);
-        if (fileInput.current) fileInput.current.value = "";
         await load(folderId);
     };
 
@@ -286,11 +286,11 @@ export function EncryptedView({ write }: { write: boolean }) {
                                 <FolderPlus aria-hidden />
                                 {t("encrypted.newFolder")}
                             </Button>
-                            <Button size="sm" disabled={!session.current || busy !== null} onClick={() => fileInput.current?.click()}>
+                            <Button size="sm" disabled={!session.current || busy !== null} onClick={() => void chooseFiles({ multiple: true, onFailed: setNotice }).then(upload)}>
                                 <Upload aria-hidden />
                                 {t("encrypted.upload")}
                             </Button>
-                            <input ref={fileInput} type="file" multiple hidden onChange={(event) => void upload(event.target.files)} />
+                            {chooser}
                         </div>
                     ) : undefined
                 }

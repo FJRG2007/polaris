@@ -6,6 +6,7 @@
  * Server-only.
  */
 
+import "./share-subjects";
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import { StatusRefusal } from "./outcome";

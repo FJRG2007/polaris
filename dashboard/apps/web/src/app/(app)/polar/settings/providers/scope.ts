@@ -11,5 +11,5 @@ export const AI_PROVIDERS_PATH = AI_PROVIDERS_PAGE;
 
 export async function accountScope(): Promise<KeyScope> {
     const user = await requireUser();
-    return { owner: user.id, actorId: user.id, path: AI_PROVIDERS_PATH, audit: "account" };
+    return { owner: user.id, actorId: user.id, path: AI_PROVIDERS_PATH, audit: "account", sessionId: user.sessionId };
 }

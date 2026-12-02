@@ -11,6 +11,7 @@
 
 import { listResources } from "@/lib/backups/manage";
 import { apiAdmin } from "@/lib/api-session";
+import { getLocale } from "@/lib/i18n/request";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { listResourcesSchema } from "@/lib/backups/schemas";
 
@@ -34,5 +35,5 @@ export async function GET(request: Request): Promise<Response> {
     if (!parsed.success) {
         return Response.json({ error: (await readerWords("backups"))("errors.filters") }, { status: 400 });
     }
-    return Response.json(await listResources(user.id, parsed.data));
+    return Response.json(await listResources(user.id, parsed.data, await getLocale()));
 }

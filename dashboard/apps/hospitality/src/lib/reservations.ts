@@ -202,3 +202,49 @@ export async function seatReservation(input: rules.SeatInput, actor: Actor): Pro
     return { orderId };
 }
 
+
+/** Most parties one page of the API carries. */
+export const RESERVATION_PAGE_MAX = 200;
+
+/**
+ * Bookings and waiting parties, oldest change first, a page at a time: what
+ * a booking system reads back to stay in step with the stand. `from`/`to`
+ * bound a booking's time (a waiting party has none and is left out by them).
+ */
+export async function readReservationPage(query: {
+    venueId: string | null;
+    status: string | null;
+    from: string | null;
+    to: string | null;
+    updatedSince: string | null;
+    take: number;
+    after: { t: string; i: string } | null;
+}): Promise<{ reservations: Array<rules.ReservationView & { venueId: string; updatedAt: string }>; more: boolean }> {
+    const after = query.after ? new Date(query.after.t) : null;
+    const rows = await prisma.hospitalityReservation.findMany({
+        where: {
+            AND: [
+                {
+                    ...(query.venueId ? { venueId: query.venueId } : {}),
+                    ...(query.status ? { status: query.status } : {}),
+                    ...(query.updatedSince ? { updatedAt: { gte: new Date(query.updatedSince) } } : {}),
+                    ...(query.from || query.to ? { at: { ...(query.from ? { gte: new Date(query.from) } : {}), ...(query.to ? { lt: new Date(query.to) } : {}) } } : {})
+                },
+                after && query.after ? { OR: [{ updatedAt: { gt: after } }, { updatedAt: after, id: { gt: query.after.i } }] } : {}
+            ]
+        },
+        orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
+        select: { ...VIEW, venueId: true, updatedAt: true },
+        take: query.take + 1
+    });
+    return {
+        reservations: rows.slice(0, query.take).map((r) => ({ ...viewOf(r), venueId: r.venueId, updatedAt: r.updatedAt.toISOString() })),
+        more: rows.length > query.take
+    };
+}
+
+/** Where a party is, for a caller that made it with its own id: its venue, or null when there is none. */
+export async function reservationVenue(id: string): Promise<string | null> {
+    const row = await prisma.hospitalityReservation.findUnique({ where: { id }, select: { venueId: true } });
+    return row?.venueId ?? null;
+}

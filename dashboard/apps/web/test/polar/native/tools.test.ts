@@ -66,7 +66,7 @@ describe("Write and Edit", () => {
         expect((await edit({ old_string: "a = 1", new_string: "a = 2" })).text).toContain("Read");
         await tools.readTool.run({ file_path: file("e.ts") }, context);
         expect((await edit({ old_string: "zzz", new_string: "y" })).text).toContain("not found");
-        expect((await edit({ old_string: "= 1", new_string: "= 3" })).text).toContain("appears 2 times");
+        expect((await edit({ old_string: "= 1", new_string: "= 3" })).text).toContain("Found 2 matches of the string to replace, but replace_all is false");
         expect((await edit({ old_string: "same", new_string: "same" })).isError).toBe(true);
         expect((await edit({ old_string: "a = 1", new_string: "a = $& 2" })).isError).toBeUndefined();
         expect(await fs.readFile(file("e.ts"), "utf8")).toBe("a = $& 2;\nb = 1;\n");
@@ -150,7 +150,7 @@ describe("Bash", () => {
         }
         expect(read).toContain("first");
         expect(read).toContain("<status>running</status>");
-        expect((await tools.killShellTool.run({ shell_id: id }, context)).text).toContain("Stopped");
+        expect((await tools.killShellTool.run({ shell_id: id }, context)).text).toContain("Successfully killed shell");
         expect((await tools.bashOutputTool.run({ bash_id: id }, context)).isError).toBe(true);
     }, 30_000);
 });

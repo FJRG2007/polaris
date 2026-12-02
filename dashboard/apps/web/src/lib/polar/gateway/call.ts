@@ -1,0 +1,100 @@
+/**
+ * What the gateway adds to every compatible-API call, whatever wire asked:
+ * the client profile's rules, a per-credential rate limit, and the profile's
+ * monthly ceilings. Kept out of `compat/run.ts` so each piece is one function
+ * a test can call.
+ *
+ * Server-only.
+ */
+
+import type { ModelMessage } from "ai";
+import { rateLimit } from "@/lib/rate-limit-service";
+import type { CompatCaller } from "@/lib/polar/compat/auth";
+import { compatError, type CompatError } from "@/lib/polar/compat/errors";
+import type { GatewayUsageClient } from "@/lib/polar/usage";
+import { capReached, profileSpend, type GatewayProfile } from "@/lib/polar/gateway/profiles";
+
+/** Calls one key or URL token may make a minute, beside the per-account limit
+ *  `prepareCall` holds: a key handed to one client cannot spend the account's
+ *  whole allowance by itself. */
+export const CALLS_PER_KEY_MINUTE = 120;
+/** Calls one account may make a minute on the routes that do not go through
+ *  `prepareCall` (embeddings, images, audio). The same as a chat call's. */
+export const CALLS_PER_USER_MINUTE = 120;
+
+/** The model a call runs on: the profile's, when it pins one. Pure. */
+export function profileModel(caller: Pick<CompatCaller, "profile">, asked: string): string {
+    return caller.profile?.model?.trim() || asked;
+}
+
+/**
+ * The messages with the profile's prompt first. The client's own system text
+ * stays, after it: a client cannot remove the prompt or take its place, only
+ * add to it. Pure.
+ */
+export function withProfilePrompt(
+    profile: Pick<GatewayProfile, "systemPrompt"> | null | undefined,
+    messages: readonly ModelMessage[]
+): ModelMessage[] {
+    const prompt = profile?.systemPrompt.trim();
+    if (!prompt) return [...messages];
+    return [{ role: "system", content: prompt }, ...messages];
+}
+
+/** The credential a usage row names. Pure. */
+export function usageClient(caller: Pick<CompatCaller, "keyId" | "urlTokenId" | "profile">): GatewayUsageClient {
+    return {
+        apiKeyId: caller.keyId ?? null,
+        urlTokenId: caller.urlTokenId ?? null,
+        profileId: caller.profile?.id ?? null
+    };
+}
+
+/** The rate-limit bucket of the credential calling, or null for a native
+ *  session's token (held to its account's limit only). Pure. */
+export function credentialBucket(caller: Pick<CompatCaller, "keyId" | "urlTokenId">): string | null {
+    if (caller.urlTokenId) return `polar-api-token:${caller.urlTokenId}`;
+    if (caller.keyId) return `polar-api-key:${caller.keyId}`;
+    return null;
+}
+
+function limited(retryAfterMs: number, message: string): CompatError {
+    return compatError("rate_limit_error", message, Math.max(1, Math.ceil(retryAfterMs / 1000)));
+}
+
+/** The credential's own rate limit and the profile's ceilings, or why the
+ *  call may not run. */
+export async function gatewayAdmission(
+    caller: CompatCaller,
+    { perUser = false }: { perUser?: boolean } = {}
+): Promise<CompatError | null> {
+    if (perUser) {
+        const user = await rateLimit(`polar-api:${caller.userId}`, CALLS_PER_USER_MINUTE, 60_000);
+        if (!user.ok) return limited(user.retryAfterMs, "Too many requests to Polar from this account. Try again shortly.");
+    }
+    const bucket = credentialBucket(caller);
+    if (bucket) {
+        const key = await rateLimit(bucket, CALLS_PER_KEY_MINUTE, 60_000);
+        if (!key.ok) return limited(key.retryAfterMs, "Too many requests with this key. Try again shortly.");
+    }
+    const profile = caller.profile;
+    if (profile && (profile.monthlyRequests !== null || profile.monthlyTokens !== null)) {
+        let reached: "tokens" | "requests" | null;
+        try {
+            reached = capReached(profile, await profileSpend(profile.id));
+        } catch (error) {
+            // A ceiling that cannot be read is not a reason to spend past it.
+            console.error("polar gateway: profile spend unreadable", error instanceof Error ? error.message : error);
+            return compatError("api_error", "Polar could not check this key's monthly limit. Try again.");
+        }
+        if (reached) {
+            return compatError(
+                "rate_limit_error",
+                reached === "tokens"
+                    ? "This key has used its monthly token allowance. It resets at the start of next month."
+                    : "This key has made its monthly number of requests. It resets at the start of next month."
+            );
+        }
+    }
+    return null;
+}

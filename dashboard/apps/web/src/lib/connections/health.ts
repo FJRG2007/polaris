@@ -38,6 +38,15 @@ import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { readGithubAccount } from "@/lib/github-service";
 import { linkScopesSatisfied, missingLinkScopes } from "./oauth";
 
+
+/**
+ * Where a notice about one linked service opens: the connections page with that
+ * service's card scrolled to and marked (`?provider=`), not the whole list.
+ */
+export function connectionCardHref(provider: string | null | undefined): string {
+    return provider ? `/account/connections?provider=${encodeURIComponent(provider)}` : "/account/connections";
+}
+
 /** Nothing here is urgent enough to be worth a long scan on a busy box. */
 const BATCH = 200;
 
@@ -155,7 +164,7 @@ async function record(
             event: "account.connection.expired",
             title: t("connections.expiredTitle", { label: row.label }),
             body: row.method === "token" ? t("connections.expiredToken") : t("connections.expiredLink"),
-            href: "/account/connections"
+            href: connectionCardHref(row.provider)
         });
     }
 
@@ -171,7 +180,7 @@ async function record(
             event: "account.connection.scopes",
             title: t("connections.scopesTitle", { name }),
             body: t("connections.scopesBody", { name, asked: listed(t, missing), label: row.label }),
-            href: "/account/connections"
+            href: connectionCardHref(row.provider)
         });
     }
 
@@ -250,7 +259,7 @@ export async function noteDeploymentsRefused(
                 row.method === "token"
                     ? t("connections.deploysHiddenToken", { label: row.label })
                     : t("connections.deploysHiddenAccount", { label: row.label }),
-            href: "/account/connections"
+            href: connectionCardHref("github")
         }).catch(() => undefined);
         await prisma.userConnection
             .update({ where: { id: row.id }, data: { healthNotice: "deployments" } })

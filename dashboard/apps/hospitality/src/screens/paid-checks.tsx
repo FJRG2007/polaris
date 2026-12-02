@@ -9,7 +9,7 @@
  * goes back if the server refuses it.
  */
 
-import { TOUCH } from "./touch";
+import { TOUCH, TOUCH_ROW } from "./touch";
 import { useEffect, useState } from "react";
 import type { PaidCheck } from "../lib/refunds";
 import type { PrintOutcome } from "../lib/printing";
@@ -22,6 +22,7 @@ import { Button, Input, Select, Skeleton, Switch, cn, settingType, useToast } fr
 import { printReceiptAction, printRefundAction, readPaidChecksAction, refundAction, reopenOrderAction } from "../actions/till";
 import { sendOrQueue, type OfflineQueue } from "./offline";
 import { ReceiptQrButton } from "./receipt-qr";
+import { InvoiceButton } from "./invoice-dialog";
 import { methodLabel, type Tender } from "../model/tenders";
 
 export function PaidChecks(props: { venueId: string; money: (c: number) => string; manager: boolean; refreshKey: number; onChanged: () => void; queue: OfflineQueue; tenders?: readonly Tender[] }) {
@@ -95,6 +96,7 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                                 </div>
                                 {c.status === "walkout" ? <Badge>{t("refund.walkoutBadge")}</Badge> : null}
                                 {c.reopenedTo ? <Badge>{t("refund.reopenedBadge")}</Badge> : null}
+                                {c.invoiceNo ? <Badge>{t("invoice.badge")}</Badge> : null}
                                 {unconfirmed.has(c.id) && props.queue.waiting > 0 ? <Badge>{t("offline.pendingBadge")}</Badge> : null}
                                 <span className="shrink-0 font-semibold tabular-nums">{props.money(c.total)}</span>
                                 </div>
@@ -121,6 +123,8 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                                     <Printer aria-hidden />
                                 </Button>
                                 <ReceiptQrButton orderId={c.id} ticketNo={c.ticketNo} disabled={c.status !== "paid"} />
+                                {/* A check with money given back is invoiced on the check it was charged on again; one already invoiced always shows its invoice. */}
+                                <InvoiceButton orderId={c.id} ticketNo={c.ticketNo} disabled={c.status !== "paid" || (!c.invoiceNo && (c.refunded > 0 || Boolean(c.reopenedTo)))} />
                                 </div>
                             </li>
                         );
@@ -236,7 +240,7 @@ function RefundDialog(props: {
                         <p className="truncate text-sm">{method ? `${label(method)} - ${left === 0 && tipLeft > 0 ? t("refund.tipOnly") : t("refund.left", { amount: props.money(left) })}` : t("refund.nothingLeft")}</p>
                     )}
                     {tipLeft > 0 ? (
-                        <label className="flex min-h-11 min-w-0 items-center justify-between gap-3 text-sm">
+                        <label className={`flex min-h-8 min-w-0 items-center justify-between gap-3 text-sm ${TOUCH_ROW}`}>
                             <span className="min-w-0 truncate">{t("refund.tipBack", { amount: props.money(tipLeft) })}</span>
                             <Switch checked={tipBack} onChange={setTipBack} aria-label={t("refund.tipBack", { amount: props.money(tipLeft) })} />
                         </label>
@@ -256,8 +260,9 @@ function RefundDialog(props: {
                                     <button
                                         type="button"
                                         aria-pressed={chosen.has(l.id)}
+                                        data-hosp-tap
                                         onClick={() => setChosen((all) => { const next = new Set(all); if (next.has(l.id)) next.delete(l.id); else next.add(l.id); return next; })}
-                                        className={cn("flex min-h-12 w-full min-w-0 items-center gap-2 rounded-md border px-3 text-start", chosen.has(l.id) && "border-primary bg-primary/10")}
+                                        className={cn("flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md border px-3 py-1.5 text-start", TOUCH_ROW, chosen.has(l.id) && "border-primary bg-primary/10")}
                                     >
                                         <span className="shrink-0 tabular-nums">{l.quantity}x</span>
                                         <span className="min-w-0 flex-1 truncate" title={l.name}>{l.name}</span>

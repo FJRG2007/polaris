@@ -34,7 +34,8 @@ import { createReadStream } from "node:fs";
 import * as workspace from "./workspace";
 import * as transcript from "./transcript";
 import * as snapshots from "./snapshots";
-import { copyFile, lstat, mkdir, open, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink, writeFile } from "node:fs/promises";
+import * as native from "./native-agent";
 import { RunnerConnection, type RunnerSocket, type RunnerState, type ServerFrame } from "./connection";
 import { SessionHost, type SpawnTerminal, type Terminal, type ToolchainProgressFrame } from "./sessions";
 
@@ -266,9 +267,24 @@ class RunnerService {
         git,
         exists: existsSync,
         mkdir: async (dir) => void (await mkdir(dir, { recursive: true })),
-        writeFile: (file, text) => writeFile(file, text, "utf8"),
+        writeFile: (file, text, mode) => writeFile(file, text, { encoding: "utf8", ...(mode ? { mode } : {}) }),
         maxSessions: MAX_SESSIONS,
-        log: (message) => console.warn(message)
+        log: (message) => console.warn(message),
+        nativeBundle: (bundle) =>
+            native.ensureBundle(bundle, join(app.getPath("userData"), "runner"), {
+                server: this.#server,
+                fetch: (url, init) => fetch(url, init),
+                readFile: (file) => readFile(file).catch(() => null),
+                writeFile: (file, data) => writeFile(file, data),
+                rename: (from, to) => rename(from, to),
+                mkdir: async (dir) => void (await mkdir(dir, { recursive: true })),
+                list: (dir) => readdir(dir).catch(() => []),
+                remove: (file) => unlink(file)
+            }),
+        // The released app keeps Electron's RunAsNode fuse off
+        // (forge.config.js), so only a development build can stand in for Node;
+        // the toolchain's own Node is there once a session is prepared.
+        nodeFallback: { execPath: process.execPath, runAsNode: !app.isPackaged }
     });
     /** The private addresses the person allowed model servers on (`local.config`). */
     #lanHosts: string[] = [];
@@ -615,7 +631,7 @@ class RunnerService {
             shells: [],
             clis: ready.filter((item) => agentSet.has(item.tool)).map((item) => ({ id: item.tool, version: item.version, signedIn: "unknown" as const })),
             maxSessions: MAX_SESSIONS,
-            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install"],
+            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent"],
             toolchain: ready,
             localModels: await localModels.detectLocalServers(this.#lanHosts),
             lanHosts: this.#lanHosts,

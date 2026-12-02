@@ -37,14 +37,17 @@ import {
     ANTHROPIC_HEADERS_ENV,
     ANTHROPIC_WORKSPACE_HEADER
 } from "@/lib/agents/agent-providers";
-import { agentSignins, isSigninRow, isSigninSlug, signinSlug } from "@/lib/agents/agent-signins";
+import { agentSignins, isSigninRow, isSigninSlug, SIGNIN_PREFIX, signinSlug } from "@/lib/agents/agent-signins";
 import {
     encryptSecret,
     decryptSecret,
     secretFingerprint,
     CredentialDecryptError
 } from "@polaris/storage";
-import { keyLimitsOf, type KeyLimits } from "@/lib/agents/key-limits";
+import { keyLimitsOf, type KeyLimits, type KeyProbeView } from "@/lib/agents/key-limits";
+import { probeViewOf } from "@/lib/agents/key-probe-view";
+import { keyStrategyFor, orderByStrategy } from "@/lib/agents/key-strategy";
+import { enabledKeyless, keylessSecret } from "@/lib/polar/keyless";
 import { keyHint } from "@/lib/agents/key-hint";
 import { readOAuthSecret, spendableSecret } from "@/lib/agents/provider-oauth";
 import { cloudBearer, readCloudSecret } from "@/lib/agents/cloud-credentials";
@@ -103,6 +106,8 @@ export interface ModelKeyView {
     /** The masked form that tells it apart ("gsk_...16189"), or "" when it
      *  holds no single key. Never the key itself (`key-hint.ts`). */
     keyHint: string;
+    /** What the periodic health probe last learned (`key-probe.ts`). */
+    probe?: KeyProbeView;
 }
 
 /** The columns a screen may see. Everything absent from here is either the
@@ -120,7 +125,10 @@ const VIEW_SELECT = {
     limits: true,
     coolingUntil: true,
     coolingReason: true,
-    keyHint: true
+    keyHint: true,
+    probeState: true,
+    probedAt: true,
+    probeQuota: true
 } as const;
 
 function toView(row: {
@@ -137,6 +145,9 @@ function toView(row: {
     coolingUntil: Date | null;
     coolingReason: string | null;
     keyHint: string | null;
+    probeState?: string | null;
+    probedAt?: Date | null;
+    probeQuota?: string | null;
 }): ModelKeyView {
     const cooling = row.coolingUntil && row.coolingUntil > new Date() ? row.coolingUntil : null;
     return {
@@ -152,7 +163,8 @@ function toView(row: {
         limits: keyLimitsOf(row.limits),
         coolingUntil: cooling?.toISOString() ?? null,
         coolingReason: cooling ? row.coolingReason : null,
-        keyHint: row.keyHint ?? ""
+        keyHint: row.keyHint ?? "",
+        probe: probeViewOf(row)
     };
 }
 
@@ -360,6 +372,40 @@ export async function ownerHasModelSecret(
 }
 
 /**
+ * Which of these keys this owner already holds, in one query: the keyed
+ * fingerprint of each, matched on the `[userId, provider, secretFingerprint]`
+ * index. Returns the indexes of the ones already stored. For an import's
+ * preview, which flags a duplicate before anything is checked or written.
+ */
+export async function storedSecretIndexes(
+    owner: KeyOwner,
+    entries: ReadonlyArray<{ provider: string; secret: string }>
+): Promise<Set<number>> {
+    if (entries.length === 0) return new Set();
+    const masterKey = loadEnv().POLARIS_MASTER_KEY;
+    const prints = entries.map((entry) =>
+        secretFingerprint(entry.secret.trim(), fingerprintScope(entry.provider), masterKey)
+    );
+    const rows = await prisma.userModelKey.findMany({
+        where: { userId: owner, secretFingerprint: { in: [...new Set(prints)] } },
+        select: { provider: true, secretFingerprint: true },
+        take: entries.length * 2
+    });
+    const held = new Set(rows.map((row) => `${row.provider}\u0000${row.secretFingerprint}`));
+    const found = new Set<number>();
+    entries.forEach((entry, index) => {
+        if (held.has(`${entry.provider}\u0000${prints[index]}`)) found.add(index);
+    });
+    return found;
+}
+
+/** The names this owner's keys already use, for naming imported ones. */
+export async function modelKeyNames(owner: KeyOwner, take = 2_000): Promise<Set<string>> {
+    const rows = await prisma.userModelKey.findMany({ where: { userId: owner }, select: { name: true }, take });
+    return new Set(rows.map((row) => row.name.toLowerCase()));
+}
+
+/**
  * Store a new one, at the end of the list.
  *
  * The end rather than the front because a key somebody just added is the one
@@ -519,6 +565,110 @@ export async function reorderModelKeys(owner: KeyOwner, ids: string[]): Promise<
             prisma.userModelKey.update({ where: { id }, data: { priority: index } })
         )
     );
+}
+
+/** A stored key as the health probe reads it (`key-probe.ts`). */
+export interface ProbeCandidate {
+    id: string;
+    userId: string | null;
+    provider: string;
+    /** Null when it cannot be decrypted here, or holds a login or a cloud
+     *  account rather than one key: nothing a model list can answer about. */
+    secret: string | null;
+    workspaceId: string | null;
+    coolingReason: string | null;
+    probeState: string;
+    probeFailures: number;
+    probeDueAt: Date | null;
+}
+
+/**
+ * The keys whose health probe is due, oldest due first and never-probed
+ * before them: switched on, not expired, and holding a provider key (no
+ * gateway, no agent sign-in). Bounded by `take` on the `probeDueAt` index.
+ */
+export async function probeCandidates(now: Date, take: number): Promise<ProbeCandidate[]> {
+    const rows = await prisma.userModelKey.findMany({
+        where: {
+            enabled: true,
+            AND: [
+                { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+                { OR: [{ probeDueAt: null }, { probeDueAt: { lte: now } }] }
+            ],
+            provider: { not: GATEWAY_SLUG },
+            NOT: { provider: { startsWith: SIGNIN_PREFIX } }
+        },
+        select: {
+            id: true,
+            userId: true,
+            provider: true,
+            config: true,
+            encryptedSecret: true,
+            secretNonce: true,
+            secretKeyId: true,
+            coolingReason: true,
+            probeState: true,
+            probeFailures: true,
+            probeDueAt: true
+        },
+        orderBy: [{ probeDueAt: { sort: "asc", nulls: "first" } }, { id: "asc" }],
+        take
+    });
+    return rows.map((row) => {
+        const read = readSecret(row);
+        const plain = read !== null && read !== "" && !readOAuthSecret(read) && !readCloudSecret(read);
+        return {
+            id: row.id,
+            userId: row.userId,
+            provider: row.provider,
+            secret: plain ? read : null,
+            workspaceId: row.provider === "anthropic" ? workspaceOf(row.config) : null,
+            coolingReason: row.coolingReason,
+            probeState: row.probeState,
+            probeFailures: row.probeFailures,
+            probeDueAt: row.probeDueAt
+        };
+    });
+}
+
+/**
+ * Every key this owner holds, decrypted, for an export the owner confirmed
+ * with a fresh proof (`key-transfer-actions.ts`). The one place outside a run
+ * that reads a key back, and only ever the owner's own rows: the deployment's
+ * when `owner` is null. Bounded by `take`; a row this deployment cannot
+ * decrypt, or one that holds a login rather than a key, carries no secret.
+ */
+export async function revealModelKeys(
+    owner: KeyOwner,
+    take: number
+): Promise<Array<{ id: string; provider: string; name: string; secret: string | null; limits: KeyLimits; config: Record<string, unknown> }>> {
+    const rows = await prisma.userModelKey.findMany({
+        where: { userId: owner, NOT: { provider: { startsWith: SIGNIN_PREFIX } } },
+        select: {
+            id: true,
+            provider: true,
+            name: true,
+            config: true,
+            limits: true,
+            encryptedSecret: true,
+            secretNonce: true,
+            secretKeyId: true
+        },
+        orderBy: [...BY_PRIORITY],
+        take
+    });
+    return rows.map((row) => {
+        const read = readSecret(row);
+        const plain = read !== null && !readOAuthSecret(read) && !readCloudSecret(read);
+        return {
+            id: row.id,
+            provider: row.provider,
+            name: row.name,
+            secret: plain ? read : null,
+            limits: keyLimitsOf(row.limits),
+            config: parseConfig(row.config)
+        };
+    });
 }
 
 /** One stored credential, as the resolution path reads it. */
@@ -685,6 +835,11 @@ export async function keySourcesFor(userId: string): Promise<Map<string, KeySour
             if (!sources.has(provider)) sources.set(provider, "instance");
         }
     }
+    // The keyless providers an administrator switched on cover a provider no
+    // key does, as the deployment's (`polar/keyless.ts`).
+    for (const provider of await enabledKeyless()) {
+        if (!sources.has(provider)) sources.set(provider, "instance");
+    }
     return sources;
 }
 
@@ -820,14 +975,30 @@ export async function chatCredentialsFor(
             if (payer !== "own" && (await instanceKeysAreShared())) owners.push(["instance", INSTANCE]);
         }
         for (const [source, owner] of owners) {
+            // An owner who spreads calls over this provider's keys has every
+            // key read and then ordered (`key-strategy.ts`); failover stops
+            // reading at `most`, as it always did.
+            const strategy = await keyStrategyFor(owner, provider);
+            const limit = strategy === "failover" ? most : Number.POSITIVE_INFINITY;
+            const mine: ChatCredential[] = [];
             for (const row of await storedKeys(owner)) {
-                if (found.length >= most) return found;
+                if (found.length + mine.length >= limit) break;
                 if (row.provider !== provider) continue;
                 const read = readSecret(row);
                 if (read === null) continue;
                 const { secret, oauth } = await unwrapLogin(row, read);
                 const credential = credentialOf(row, source, secret, oauth);
-                if (credential) found.push(credential);
+                if (credential) mine.push(credential);
+            }
+            found.push(...(await orderByStrategy(owner, provider, mine)));
+            if (found.length >= most) return found.slice(0, most);
+        }
+        // A keyless provider the administrator switched on answers last, after
+        // every stored key (`polar/keyless.ts`).
+        if (payer !== "own" && found.length < most) {
+            const anonymous = await keylessSecret(provider);
+            if (anonymous !== null) {
+                found.push({ provider, source: "instance", secret: anonymous, baseUrl: null, gatewayModel: null });
             }
         }
         return found;

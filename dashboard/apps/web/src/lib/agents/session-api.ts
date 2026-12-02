@@ -12,6 +12,7 @@
 import { after } from "next/server";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
+import { environmentForStart } from "@/lib/agents/environments/store";
 import type * as sdk from "@polaris/sdk";
 import * as queue from "@/lib/agents/session-queue";
 import * as runtime from "@/lib/agents/session-runtime";
@@ -86,6 +87,9 @@ export interface StartRequest {
     readonly baseRef: string;
     /** "provider/model", or empty (or absent) for the agent's own default. */
     readonly model?: string;
+    /** A Code environment by id or name, "none", or empty (or absent) for
+     *  whichever applies (`environments/store.ts`). */
+    readonly environment?: string;
 }
 
 /** A model asked for by name, split; null when it is not "provider/model". */
@@ -182,6 +186,7 @@ export async function startAgentSession(
         startPlace(request.repo, caller),
         startModel(caller.userId, agent.data, request.model ?? "")
     ]);
+    const environmentId = await startEnvironment(caller, where, request.environment ?? "", request.repo);
     const admission = await queue.admitSession(
         {
             repoId: where.repoId,
@@ -209,7 +214,11 @@ export async function startAgentSession(
             hostId: where.hostId,
             baseRef: request.baseRef,
             taskId: null,
-            enigma: null
+            enigma: null,
+            environmentId,
+            // Called from a session: it is that session's child, listed and
+            // steered from the parent's details.
+            spawnedById: caller.sessionId ?? null
         },
         request.prompt
     );
@@ -223,6 +232,48 @@ export async function startAgentSession(
     // happened on the session either way. A queued one gets it when it starts.
     if (admission.queuedAt === null) after(() => runtime.deliverFirstPrompt(session.id, request.prompt));
     return { session, queuedAt: admission.queuedAt };
+}
+
+/**
+ * The environment a session started by a key or a tool runs in: the one it
+ * names (an id or a name), none for "none", else whichever applies. Only a
+ * container takes one; naming one for a session that runs elsewhere is refused.
+ *
+ * A session started from inside another runs in that one's environment, and
+ * may name no other: otherwise an agent kept off the network could start a
+ * helper that is not, and send out through it what it was kept from sending.
+ */
+export async function startEnvironment(
+    caller: KeyCaller,
+    where: { place: core.AgentSessionPlace },
+    asked: string,
+    repo: string
+): Promise<string | null> {
+    const name = asked.trim();
+    if (caller.sessionId) {
+        const parent = await prisma.agentSession.findFirst({
+            where: { id: caller.sessionId, startedById: caller.userId },
+            select: { environmentId: true }
+        });
+        const inherited = parent?.environmentId ?? null;
+        if (name && name !== inherited) {
+            throw new sessions.SessionRefusal(
+                "A session started from another one runs in that one's environment. Leave the environment out."
+            );
+        }
+        if (inherited && where.place !== "local") {
+            throw new sessions.SessionRefusal("This session's environment applies only to sessions in Polaris's own containers.");
+        }
+        return inherited;
+    }
+    if (name.toLowerCase() === "none") return null;
+    if (where.place !== "local") {
+        if (name) throw new sessions.SessionRefusal("Environments apply only to sessions in Polaris's own containers.");
+        return null;
+    }
+    const picked = await environmentForStart(caller.userId, { explicit: name || null, repository: repo.trim() || null });
+    if ("problem" in picked) throw new sessions.SessionRefusal(`No environment called ${name.slice(0, 80)} that this key can use.`);
+    return picked.id;
 }
 
 /** Why a prompt cannot be sent to this session now, or null when it can. */

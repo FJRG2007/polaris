@@ -12,13 +12,14 @@
  * enigma:allow-identity-password - a staff PIN has no email or username.
  */
 
-import { TOUCH } from "./touch";
-import { Plus, Trash2 } from "lucide-react";
+import { HINT, TOUCH, TOUCH_ROW } from "./touch";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { StaffRowEditor } from "./staff-row-editor";
 import type { ManagerView } from "../lib/staff";
 import { weakPin } from "../model/order-schemas";
 import { unwrap, useHospitalityT } from "./i18n";
 import { useCallback, useEffect, useState } from "react";
-import { Button, Input, Select, Skeleton, settingType, useToast } from "@polaris/ui";
+import { Button, Input, Select, Skeleton, useToast } from "@polaris/ui";
 import { PIN_ROLES, type PinRole } from "../model/discount-limits";
 import { addManagerAction, readManagersAction, removeManagerAction } from "../actions/orders";
 
@@ -30,6 +31,8 @@ export function ManagersPanel({ venueId }: { venueId: string }) {
     const [pin, setPin] = useState("");
     const [role, setRole] = useState<PinRole>("manager");
     const [pending, setPending] = useState(false);
+    /** The person whose row is open for changes. */
+    const [editing, setEditing] = useState<string | null>(null);
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
     const load = useCallback(() => {
         unwrap(() => readManagersAction({ venueId }), t("errors.loadFailed"))
@@ -57,18 +60,35 @@ export function ManagersPanel({ venueId }: { venueId: string }) {
     return (
         <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
             <legend className="mb-1 text-sm font-semibold">{t("managers.title")}</legend>
-            <p className={settingType.hint}>{t("managers.hint")}</p>
+            <p className={HINT}>{t("managers.hint")}</p>
             {managers === null ? <Skeleton className="h-10" /> : null}
             {managers?.length === 0 ? <p className="text-sm text-muted-foreground">{t("managers.empty")}</p> : null}
-            {managers?.map((m) => (
-                <div key={m.id} className="flex min-h-11 min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5">
+            {managers?.map((m) =>
+                editing === m.id ? (
+                    <StaffRowEditor
+                        key={m.id}
+                        venueId={venueId}
+                        person={{ ...m, hasPin: true }}
+                        pinRequired
+                        onCancel={() => setEditing(null)}
+                        onDone={() => {
+                            setEditing(null);
+                            load();
+                        }}
+                    />
+                ) : (
+                <div key={m.id} className={`flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5 ${TOUCH_ROW}`}>
                     <span className="min-w-0 flex-1 truncate text-sm" title={m.name}>{m.name}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">{t(`managers.roles.${m.role}`)}</span>
+                    <Button type="button" className={TOUCH} variant="ghost" size="icon" aria-label={t("staff.edit", { name: m.name })} title={t("staff.edit", { name: m.name })} onClick={() => setEditing(m.id)}>
+                        <Pencil aria-hidden />
+                    </Button>
                     <Button type="button" className={TOUCH} variant="ghost" size="icon" aria-label={t("managers.remove", { name: m.name })} onClick={() => remove(m)}>
                         <Trash2 aria-hidden />
                     </Button>
                 </div>
-            ))}
+                )
+            )}
             <div className="flex min-w-0 flex-wrap items-end gap-2">
                 <label className="flex min-w-48 flex-1 basis-48 flex-col gap-1 text-sm">
                     <span>{t("managers.name")} *</span>

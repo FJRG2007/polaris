@@ -12,9 +12,14 @@ name: Extension version check
 # module of `@polaris/core` the bundle never renders - another app's schema, a
 # server-only helper - needs no bump. Tests and docs ship nothing either.
 #
-# No path filter: it runs on every pull request and passes at once when nothing
-# it could ship changed, so `bumped` can be a required check without leaving
-# unrelated pull requests waiting on a check that never starts.
+# The trigger `paths` are the same prefixes the job itself treats as able to
+# reach the bundle (and the scripts that read its graph), so a change to none
+# of them starts no run (BUG-0152): unfiltered, every pull request and every
+# push to main queued it only to print "no bump needed". Keep the two lists in
+# step. `bumped` is not a required check (main has no branch protection and no
+# ruleset); if it is ever made one, drop the trigger `paths` again - the job
+# already passes at once when nothing it could ship changed. A merge queue
+# (`merge_group`) has no path filter and still always runs it.
 #
 # A green check on a pull request is measured against main as it was when the
 # check ran, and nothing re-runs it when another pull request merges. In a merge
@@ -24,13 +29,37 @@ name: Extension version check
 
 on:
   pull_request:
+    paths:
+      - "dashboard/apps/extension/**"
+      - "dashboard/packages/**"
+      - "crates/**"
+      - "Cargo.lock"
+      - ".github/scripts/extension-closure*"
+      - ".github/scripts/lock-reaches*"
+      - ".github/scripts/tunnel-inputs*"
+      - ".github/workflows/extension-version-check.yml"
   merge_group:
   push:
     branches: [main]
+    paths:
+      - "dashboard/apps/extension/**"
+      - "dashboard/packages/**"
+      - "crates/**"
+      - "Cargo.lock"
+      - ".github/scripts/extension-closure*"
+      - ".github/scripts/lock-reaches*"
+      - ".github/scripts/tunnel-inputs*"
+      - ".github/workflows/extension-version-check.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# A newer commit of a pull request replaces the check of the one before; a push
+# to main and a merge queue keep one run per commit, never canceled.
+concurrency:
+  group: extension-version-check-${{ github.ref }}${{ github.event_name != 'pull_request' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   bumped:
