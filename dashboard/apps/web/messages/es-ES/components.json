@@ -477,6 +477,23 @@
                 "punctuation": "Puntuación",
                 "shapes": "Formas"
             }
+        },
+        "kinds": {
+            "command": "Comando",
+            "application": "Aplicación",
+            "game": "Juego",
+            "app": "App",
+            "page": "Página",
+            "link": "Enlace",
+            "quicklink": "Atajo",
+            "clipboard": "Portapapeles",
+            "ai": "IA",
+            "plugin": "Plugin",
+            "project": "Proyecto",
+            "service": "Servicio",
+            "database": "Base de datos",
+            "server": "Servidor",
+            "runner": "Runner"
         }
     },
     "editor": {

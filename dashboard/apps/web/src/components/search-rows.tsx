@@ -78,6 +78,60 @@ function Row({
     );
 }
 
+/** What a row is, as Raycast says it at the right of each row: "Command", "Application". */
+export type RowKindKey =
+    | "command"
+    | "application"
+    | "game"
+    | "app"
+    | "page"
+    | "link"
+    | "quicklink"
+    | "clipboard"
+    | "ai"
+    | "plugin"
+    | "project"
+    | "service"
+    | "database"
+    | "server"
+    | "runner";
+
+const RESOURCE_KINDS: ReadonlySet<string> = new Set(["project", "service", "database", "server", "runner"]);
+
+/** An entry's kind from where it came from (its id's prefix), or null for one with none to say. */
+export function entryKind(entry: Pick<CommandEntry, "id">): RowKindKey | null {
+    const prefix = entry.id.split(":")[0] ?? "";
+    if (prefix === "app" || prefix === "installed") return "app";
+    if (prefix === "section") return "page";
+    if (prefix === "launcher") return "command";
+    if (prefix.startsWith("plugin")) return "plugin";
+    if (RESOURCE_KINDS.has(prefix)) return prefix as RowKindKey;
+    return null;
+}
+
+/** A host row's kind: a program or a game, a system command, the web. */
+export function hostKind(row: Pick<HostRow, "kind" | "game">): RowKindKey | null {
+    if (row.kind === "app") return row.game ? "game" : "application";
+    if (row.kind === "system") return "command";
+    if (row.kind === "url") return "link";
+    if (row.kind === "web") return "quicklink";
+    if (row.kind === "clip") return "clipboard";
+    if (row.kind === "polar") return "ai";
+    return null;
+}
+
+/** The kind at the right of a row, muted, cut short with the whole word on hover. */
+export function RowKind({ kind }: { kind: RowKindKey | null }) {
+    const t = useTranslations("components");
+    if (!kind) return null;
+    const text = t(`search.kinds.${kind}`);
+    return (
+        <span data-testid="search-row-kind" className="max-w-[35%] shrink-0 truncate text-xs text-muted-foreground" title={text}>
+            {text}
+        </span>
+    );
+}
+
 /** A destination the app registry already knew about. */
 export function EntryRow({ entry, ...row }: RowProps & { entry: CommandEntry }) {
     const Icon: LucideIcon = entry.icon;
@@ -93,6 +147,7 @@ export function EntryRow({ entry, ...row }: RowProps & { entry: CommandEntry }) 
                 }
                 label={entry.label}
                 context={entry.context}
+                trail={<RowKind kind={entryKind(entry)} />}
             />
         </Row>
     );
@@ -114,6 +169,7 @@ export function CommandRow({ scope, ...row }: RowProps & { scope: SearchScopeDef
             <kbd className="shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-[0.625rem] leading-none text-muted-foreground">
                 {scope.sigil ?? `/${scope.keywords[0]}`}
             </kbd>
+            <RowKind kind="command" />
         </Row>
     );
 }
@@ -184,10 +240,7 @@ export function ClockRow({
                     {text}
                 </span>
             </span>
-            <CornerDownLeft
-                className="size-3.5 shrink-0 text-muted-foreground"
-                aria-hidden="true"
-            />
+            <RowKind kind="command" />
         </Row>
     );
 }
@@ -365,7 +418,7 @@ export function HostResultRow({ row, query, ...props }: RowProps & { row: HostRo
         );
     return (
         <Row {...props} label={label}>
-            <SearchItem icon={icon} label={label} context={context} />
+            <SearchItem icon={icon} label={label} context={context} trail={<RowKind kind={hostKind(row)} />} />
         </Row>
     );
 }
