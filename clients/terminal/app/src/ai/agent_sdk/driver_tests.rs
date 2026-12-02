@@ -49,7 +49,8 @@ use crate::ai::blocklist::orchestration_events::{
     OrchestrationEventService, PendingEvent, PendingEventDetail,
 };
 use crate::ai::blocklist::{
-    BlocklistAIHistoryModel, RequestInput, ResponseStream, ResponseStreamId,
+    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, RequestInput, ResponseStream,
+    ResponseStreamId,
 };
 use crate::ai::cloud_environments::{GithubRepo, SourceRepo};
 use crate::ai::llms::LLMId;
@@ -1742,34 +1743,48 @@ fn ambient_driver_with_idle_window_still_injects_buffered_child_event() {
             );
         });
 
+        // `InProgress` is transient here: the injected follow-up is a real request to the
+        // test server, which fails it within milliseconds and moves the conversation on to
+        // `Error`. Polling `status()` can therefore miss it whenever the executor runs the
+        // injection and the failure back to back between two polls, which is what made this
+        // test flaky on CI (macOS and Windows; Windows' ~15 ms timer granularity stretches each
+        // poll). Latch the transition from the status event the history model emits instead,
+        // so the assertion no longer depends on timing.
+        let saw_follow_up_in_progress = std::rc::Rc::new(std::cell::Cell::new(false));
+        app.update(|ctx| {
+            let saw_follow_up_in_progress = saw_follow_up_in_progress.clone();
+            ctx.subscribe_to_model(
+                &BlocklistAIHistoryModel::handle(ctx),
+                move |_, event: &BlocklistAIHistoryEvent, _ctx| {
+                    if let BlocklistAIHistoryEvent::UpdatedConversationStatus {
+                        conversation_id: updated_id,
+                        new_status: ConversationStatus::InProgress,
+                        ..
+                    } = event
+                        && *updated_id == conversation_id
+                    {
+                        saw_follow_up_in_progress.set(true);
+                    }
+                },
+            );
+        });
+
         stream.update(&mut app, |stream, ctx| {
             stream.emit_after_stream_finished_for_test(ctx);
         });
-        // The re-check first goes through an async dormant-Claude-wake eligibility
-        // check (`maybe_prepare_local_claude_wake`) that resolves `Ok(None)` for a
-        // non-child conversation like this one and falls back to direct injection.
-        // Poll for that scheduled work to land instead of guessing a fixed sleep
-        // duration a loaded test runner could exceed.
+        // The re-check first goes through an async dormant-Claude-wake eligibility check
+        // (`maybe_prepare_local_claude_wake`) that resolves `Ok(None)` for a non-child
+        // conversation like this one and falls back to direct injection. Wait for that
+        // scheduled work to land; the flag stays set once it has.
         assert_eventually!(
-            400 => BlocklistAIHistoryModel::handle(&app).read(&app, |history, _| {
-                matches!(
-                    history.conversation(&conversation_id).map(|c| c.status()),
-                    Some(ConversationStatus::InProgress)
-                )
-            }),
+            400 => saw_follow_up_in_progress.get(),
             "timed out after 2s waiting for: the buffered event to be injected as an InProgress \
              follow-up"
         );
 
-        // The buffered event should have been injected as a real follow-up: the
-        // conversation is back `InProgress` and the queue has been drained.
-        BlocklistAIHistoryModel::handle(&app).read(&app, |history, _| {
-            assert_eq!(
-                history.conversation(&conversation_id).map(|c| c.status()),
-                Some(&ConversationStatus::InProgress),
-                "the buffered event should have started a follow-up request"
-            );
-        });
+        // The buffered event was injected as a real follow-up, so the queue has been drained.
+        // Events are only requeued when sending the request fails synchronously, so the later
+        // failure of the follow-up itself leaves the queue empty.
         OrchestrationEventService::handle(&app).read(&app, |service, _| {
             assert!(!service.has_pending_events(conversation_id));
         });
