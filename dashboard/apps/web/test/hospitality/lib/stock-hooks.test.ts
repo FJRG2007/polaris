@@ -34,13 +34,19 @@ vi.mock("@polaris/db", () => {
             }),
             update: vi.fn(async ({ where, data }: { where: { id: string }; data: Row }) => Object.assign(db.lines.find((l) => l.id === where.id)!, data)),
             delete: vi.fn(async () => ({}))
-        }
+        },
+        // The kitchen screen, as every venue had before preparation modes.
+        hospitalityVenue: { findUnique: vi.fn(async () => ({ prepStep: true, prepMode: "screen" })) },
+        hospitalityStation: { findMany: vi.fn(async () => []) }
     };
     return {
         Prisma: { DbNull: "DbNull", PrismaClientKnownRequestError: class extends Error {} },
         prisma: {
             hospitalityOrderLine: { findUnique: vi.fn(async ({ where }: { where: { id: string } }) => db.lines.find((l) => l.id === where.id) ?? null) },
             hospitalityOrder: { findUnique: vi.fn(async () => ({ id: ORDER, venueId: "v", status: "open", taxIncluded: true, tableId: null, serviceBp: 0 })) },
+            // The venue's preparation mode: the kitchen screen, as every venue had before modes.
+            hospitalityVenue: { findUnique: vi.fn(async () => ({ prepStep: true, prepMode: "screen" })) },
+            hospitalityStation: { findMany: vi.fn(async () => []) },
             $transaction: vi.fn(async (run: (t: unknown) => Promise<unknown>) => run(tx))
         }
     };

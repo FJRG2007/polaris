@@ -35,7 +35,7 @@ import { useOfflineQueue } from "./offline";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { chosenVenue } from "./venue-choice";
-import { LoadFailed } from "./states";
+import { LoadFailed, StepNote } from "./states";
 import { AllergyBanner, ClashMark } from "./allergy-banner";
 import { DeliveryStrip } from "./delivery-parts";
 import type { StationChoice } from "../model/stations";
@@ -46,7 +46,8 @@ function minutesSince(iso: string, now: number): number {
     return Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
 }
 
-export function KitchenScreen() {
+/** `manager` offers the link to change the preparation mode where the screen says why nothing comes. */
+export function KitchenScreen({ manager = false }: { manager?: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
     const [mode] = useHospitalityMode();
@@ -72,7 +73,14 @@ export function KitchenScreen() {
     const [stations, setStations] = useState<StationChoice[]>(() => readCache<StationChoice[]>("stations") ?? []);
     // Off in the venue's service steps: every line is served by whoever takes it, nothing comes here.
     const [prepOn, setPrepOn] = useState(true);
+    // The stations whose orders only print: nothing new of theirs comes to this screen.
+    const [printOnly, setPrintOnly] = useState<string[]>([]);
+    const [venuePrints, setVenuePrints] = useState(false);
     const kind = stations.find((s) => s.key === station)?.kind ?? station;
+    // Why nothing new comes here: no kitchen at all, every station only printing, or the one chosen only printing.
+    // A venue never set up has no station rows: its own mode says it.
+    const allPrint = stations.length > 0 ? stations.every((s) => printOnly.includes(s.key)) : venuePrints;
+    const note = !prepOn ? t("steps.prepOffHint") : station === "all" ? (allPrint ? t("steps.printOnlyHint") : null) : printOnly.includes(station) ? t("steps.printOnlyStation") : null;
     const at = kind === "kitchen" || kind === "bar" ? kind : null;
 
     const load = useCallback(() => {
@@ -91,6 +99,8 @@ export function KitchenScreen() {
                 setMessages(answer.messages ?? []);
                 writeCache(`kitchen:${station}`, answer.tickets);
                 setPrepOn(answer.prepStep !== false);
+                setPrintOnly(answer.printOnly ?? []);
+                setVenuePrints(answer.prepMode === "print");
                 if (answer.stations) {
                     setStations(answer.stations);
                     writeCache("stations", answer.stations);
@@ -172,6 +182,11 @@ export function KitchenScreen() {
                 ) : null}
             </div>
             <MessageStrip at={at} messages={messages} onChange={load} sound={sound} className="px-4 pb-3 sm:px-6" />
+            {note ? (
+                <div className="px-4 pb-3 sm:px-6">
+                    <StepNote text={note} manager={manager} />
+                </div>
+            ) : null}
             {tickets && tickets.length > 0 ? <PendingTotals tickets={tickets} /> : null}
             {timesOpen && pace ? <PrepTimes pace={pace} onClose={() => setTimesOpen(false)} /> : null}
             <div data-kitchen-tickets className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
@@ -182,7 +197,7 @@ export function KitchenScreen() {
                     {[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}
                 </div>
             ) : tickets.length === 0 ? (
-                <EmptyState title={t("kitchen.empty")} description={prepOn ? t("kitchen.emptyHint") : t("steps.prepOffHint")} />
+                <EmptyState title={t("kitchen.empty")} description={note ? undefined : t("kitchen.emptyHint")} />
             ) : (
                 <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {tickets.map((ticket, index) => {

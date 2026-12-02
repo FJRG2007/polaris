@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { DIRECT, resolveStation, stationKey, stationKindOf, stationLabel, startingStations, stepsOf, type Station } from "@polaris-app/hospitality/src/model/stations";
+import { DIRECT, firedStatus, prepColumns, prepModeOf, resolveStation, stationKey, stationKindOf, stationLabel, stationPrepMode, startingStations, stepsOf, type Station } from "@polaris-app/hospitality/src/model/stations";
 
 const SALON = "0196f1d2-0000-7000-8000-00000000a001";
 const TERRAZA = "0196f1d2-0000-7000-8000-00000000a002";
@@ -87,10 +87,10 @@ describe("hospitality station routing", () => {
     });
 
     it("reads a venue's steps, with a row from before steps as every step on", () => {
-        expect(stepsOf({ prepStep: true, passStep: true, freeAfterPaying: false })).toEqual({ prep: true, pass: true, cleaning: true });
-        expect(stepsOf({ prepStep: false, passStep: false, freeAfterPaying: true })).toEqual({ prep: false, pass: false, cleaning: false });
-        expect(stepsOf({ freeAfterPaying: false })).toEqual({ prep: true, pass: true, cleaning: true });
-        expect(stepsOf(null)).toEqual({ prep: true, pass: true, cleaning: true });
+        expect(stepsOf({ prepStep: true, passStep: true, freeAfterPaying: false })).toEqual({ prep: true, prepMode: "screen", pass: true, cleaning: true });
+        expect(stepsOf({ prepStep: false, passStep: false, freeAfterPaying: true })).toEqual({ prep: false, prepMode: "none", pass: false, cleaning: false });
+        expect(stepsOf({ freeAfterPaying: false })).toEqual({ prep: true, prepMode: "screen", pass: true, cleaning: true });
+        expect(stepsOf(null)).toEqual({ prep: true, prepMode: "screen", pass: true, cleaning: true });
     });
 
     it("starts a venue with its kitchen, its bar and every other route its menu uses", () => {
@@ -100,5 +100,53 @@ describe("hospitality station routing", () => {
             ["grill", "other"],
             ["pizza", "other"]
         ]);
+    });
+});
+
+describe("hospitality preparation modes", () => {
+    it("reads every stored venue as it behaved before modes existed", () => {
+        // prepStep is the switch older rows and older servers know: off is no kitchen, whatever the mode says.
+        expect(prepModeOf({ prepStep: true })).toBe("screen");
+        expect(prepModeOf({ prepStep: false })).toBe("none");
+        expect(prepModeOf({ prepStep: false, prepMode: "print" })).toBe("none");
+        expect(prepModeOf({ prepStep: true, prepMode: "none" })).toBe("screen");
+        expect(prepModeOf({ prepStep: true, prepMode: "print" })).toBe("print");
+        expect(prepModeOf({ prepStep: true, prepMode: "something-else" })).toBe("screen");
+        expect(prepModeOf(null)).toBe("screen");
+    });
+
+    it("stores a mode with the switch kept in step, and reads it back the same", () => {
+        for (const mode of ["screen", "print", "none"] as const) expect(prepModeOf(prepColumns(mode))).toBe(mode);
+        expect(prepColumns("none").prepStep).toBe(false);
+        expect(prepColumns("print").prepStep).toBe(true);
+    });
+
+    it("keeps routing a print-only venue's lines to their station, so they print where they always did", () => {
+        const stations = [station("kitchen", "kitchen", [], 0), station("barra-salon", "bar", [SALON], 1)];
+        const print = stepsOf({ prepStep: true, prepMode: "print" });
+        expect(resolveStation(stations, "kitchen", SALON, print)).toBe("kitchen");
+        expect(resolveStation(stations, "bar", SALON, print)).toBe("barra-salon");
+        expect(resolveStation(stations, "direct", SALON, print)).toBe(DIRECT);
+        // No kitchen: nothing reaches a station, nothing prints.
+        expect(resolveStation(stations, "kitchen", SALON, stepsOf({ prepStep: false }))).toBe(DIRECT);
+    });
+
+    it("lets one station print only while the rest use the screen, and the other way round", () => {
+        const stations = [{ ...station("kitchen", "kitchen"), prepMode: "" as const }, { ...station("bar", "bar"), prepMode: "print" as const }, { ...station("pizza", "other"), prepMode: "screen" as const }];
+        expect(stationPrepMode("kitchen", stations, "screen")).toBe("screen");
+        expect(stationPrepMode("bar", stations, "screen")).toBe("print");
+        expect(stationPrepMode("kitchen", stations, "print")).toBe("print");
+        expect(stationPrepMode("pizza", stations, "print")).toBe("screen");
+        // A key with no row (a venue never set up) follows the venue; no kitchen overrides every station.
+        expect(stationPrepMode("kitchen", [], "print")).toBe("print");
+        expect(stationPrepMode("bar", stations, "none")).toBe("none");
+        expect(stationPrepMode(DIRECT, stations, "screen")).toBe("none");
+    });
+
+    it("serves a line as it is sent at a station that only prints, and sends it to the screen otherwise", () => {
+        expect(firedStatus("kitchen")).toBe("sent");
+        expect(firedStatus("kitchen", "screen")).toBe("sent");
+        expect(firedStatus("kitchen", "print")).toBe("served");
+        expect(firedStatus(DIRECT)).toBe("served");
     });
 });

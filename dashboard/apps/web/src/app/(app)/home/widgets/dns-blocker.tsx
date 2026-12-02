@@ -6,6 +6,7 @@
  * only, like the app's own screen, so whoever sees the card may also pause it.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import Link from "next/link";
 import type { Loaded } from "./infrastructure";
 import { useState, useTransition } from "react";
@@ -14,7 +15,7 @@ import { Badge, Button, Skeleton } from "@polaris/ui";
 import type { HourCount } from "@/lib/dns-blocker/insights";
 import { WidgetEmpty, WidgetUnavailable } from "../widget-card";
 import type { OverviewDnsBlocker } from "@/lib/overview/overview-service";
-import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     pauseDnsBlockingAction,
     resumeDnsBlockingAction
@@ -98,8 +99,8 @@ function DnsBlockerSkeleton() {
 }
 
 export function DnsBlockerWidget({ data }: { data: Loaded<OverviewDnsBlocker> }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("home");
-    const locale = useLocale();
     // The pause as this card last set it, ahead of the next read. Tied to the
     // read it was set over, so a newer one replaces it.
     const [override, setOverride] = useState<{ over: OverviewDnsBlocker; pause: Pause } | null>(
@@ -131,8 +132,8 @@ export function DnsBlockerWidget({ data }: { data: Loaded<OverviewDnsBlocker> })
 
     const pause = override?.over === read ? override.pause : today.pause;
     const paused = !pause.enabled;
-    const number = new Intl.NumberFormat(locale);
-    const percent = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+    const number = new Intl.NumberFormat(numberLocale);
+    const percent = new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 1 });
     const state = !paused
         ? t("dnsBlocker.active")
         : pause.secondsLeft

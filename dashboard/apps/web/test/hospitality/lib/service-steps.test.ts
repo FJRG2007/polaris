@@ -115,6 +115,46 @@ describe("hospitality service steps", () => {
         expect(db.callWhenReady).not.toHaveBeenCalled();
     });
 
+    it("keeps routing to the stations when the venue only prints, so the ticket still comes out there", async () => {
+        db.stations = [station("kitchen", "kitchen"), station("barra-salon", "bar", [SALON], 1)];
+        db.tables = new Map([["t-salon", SALON]]);
+        db.venue = { prepStep: true, prepMode: "print", passStep: true };
+        const route = await routerFor(prisma, "v", "t-salon");
+        expect([route("kitchen"), route("bar"), route("direct")]).toEqual(["kitchen", "barra-salon", ""]);
+    });
+
+    it("serves a print-only venue's lines as they are sent: off the screen, never ready, never called at the pickup", async () => {
+        db.venue = { prepStep: true, prepMode: "print", passStep: true };
+        db.lines = [line(CANA, ""), line(BURGER, "kitchen")];
+        const fired = await orders.fireLines(ORDER, null, waiter);
+        expect(fired.sort()).toEqual([CANA, BURGER].sort());
+        const burger = db.lines.find((l) => l.id === BURGER)!;
+        expect(burger.status).toBe("served");
+        expect(burger.sentAt).toBeInstanceOf(Date);
+        expect(burger.servedAt).toBeInstanceOf(Date);
+        // Nobody said it was ready: it stays out of the station's prep times.
+        expect(burger.readyAt).toBeNull();
+        expect(db.lines.find((l) => l.id === CANA)!.status).toBe("served");
+        // The kitchen is still cooking from the paper: a takeaway's number is not called.
+        expect(db.callWhenReady).not.toHaveBeenCalled();
+        expect(db.takeStock).toHaveBeenCalledWith("v", { lineIds: expect.arrayContaining([CANA, BURGER]) }, waiter);
+    });
+
+    it("prints only at the one station that chose it, while the kitchen keeps its screen", async () => {
+        db.stations = [station("kitchen", "kitchen"), { ...station("bar", "bar", [], 1), prepMode: "print" }];
+        db.lines = [line(CANA, "bar"), line(BURGER, "kitchen")];
+        await orders.fireLines(ORDER, null, waiter);
+        expect(db.lines.find((l) => l.id === CANA)!.status).toBe("served");
+        expect(db.lines.find((l) => l.id === BURGER)!.status).toBe("sent");
+    });
+
+    it("keeps today's kitchen screen for a venue stored before modes existed", async () => {
+        db.venue = { prepStep: true, passStep: true };
+        db.lines = [line(BURGER, "kitchen")];
+        await orders.fireLines(ORDER, null, waiter);
+        expect(db.lines[0]!.status).toBe("sent");
+    });
+
     it("leaves a bumped line at the pass while the venue has one", async () => {
         db.lines = [line(BURGER, "kitchen", "sent")];
         await till.markLines([BURGER], true, waiter);

@@ -9,6 +9,7 @@
  * this Polaris's - rather than as "no key", which read as calls nobody paid for.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { useEffect, useState } from "react";
 import { IntegrationLogo } from "@/components/logos";
 import { RelativeTime } from "@/components/relative-time";
@@ -36,6 +37,7 @@ export function PolarUsageSettings() {
 
 /** Code sessions: what each agent spent this month and the limits hit. */
 function CodeUsageCard() {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
     const [usage, setUsage] = useState<LabelledCodeUsage | null>(null);
@@ -75,8 +77,8 @@ function CodeUsageCard() {
                             detail: null,
                             badge: null,
                             requests: row.sessions,
-                            tokens: formatTokens(row.tokens, locale),
-                            cost: row.costUsd === null ? "-" : formatUsd(row.costUsd, locale)
+                            tokens: formatTokens(row.tokens, locale, numberLocale),
+                            cost: row.costUsd === null ? "-" : formatUsd(row.costUsd, numberLocale)
                         }))}
                     />
                     <div className="flex min-w-0 flex-col gap-2">
@@ -128,6 +130,7 @@ const SURFACES = ["chat", "helper", "api", "voice", "translate"] as const;
 const REASONS = ["key", "credit", "paid", "rate", "busy", "down", "model"] as const;
 
 function UsageCard({ providers }: { providers: ModelSelectorProvider[] | null }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
     const [usage, setUsage] = useState<RoutingUsage | null>(null);
@@ -145,7 +148,7 @@ function UsageCard({ providers }: { providers: ModelSelectorProvider[] | null })
             live = false;
         };
     }, []);
-    const cost = (amount: number | null) => (amount === null ? "-" : formatUsd(amount, locale));
+    const cost = (amount: number | null) => (amount === null ? "-" : formatUsd(amount, numberLocale));
     const providerName = (slug: string) =>
         providers?.find((entry) => entry.provider === slug)?.name ?? slug;
     const surface = (name: string) =>
@@ -188,7 +191,7 @@ function UsageCard({ providers }: { providers: ModelSelectorProvider[] | null })
                             badge:
                                 row.source === "instance" ? t("routing.usage.deployment") : null,
                             requests: row.requests,
-                            tokens: formatTokens(row.tokens, locale),
+                            tokens: formatTokens(row.tokens, locale, numberLocale),
                             cost: cost(row.costUsd)
                         }))}
                     />
@@ -204,7 +207,7 @@ function UsageCard({ providers }: { providers: ModelSelectorProvider[] | null })
                             detail: null,
                             badge: null,
                             requests: row.requests,
-                            tokens: formatTokens(row.tokens, locale),
+                            tokens: formatTokens(row.tokens, locale, numberLocale),
                             cost: cost(row.costUsd)
                         }))}
                     />
@@ -281,8 +284,8 @@ function UsageTable({
         cost: string;
     }>;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
-    const locale = useLocale();
     return (
         <div className="flex min-w-0 flex-col gap-2">
             <h3 className="text-xs font-medium text-foreground">{caption}</h3>
@@ -345,7 +348,7 @@ function UsageTable({
                                         ) : null}
                                     </td>
                                     <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums">
-                                        {row.requests.toLocaleString(locale)}
+                                        {row.requests.toLocaleString(numberLocale)}
                                     </td>
                                     <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums">
                                         {row.tokens}

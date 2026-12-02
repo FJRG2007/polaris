@@ -149,3 +149,14 @@ describe("withNewPassword", () => {
         expect(was).toEqual(stored());
     });
 });
+
+describe("withNewPassword with a username", () => {
+    it("gives a nameless item the username and leaves it alone otherwise", () => {
+        const named = withNewPassword(stored(), "2.new==|ct|mac", NOW, "2.user==|ct|mac");
+        expect((named["login"] as Record<string, unknown>)["username"]).toBe("2.user==|ct|mac");
+        const kept = withNewPassword(stored(), "2.new==|ct|mac", NOW);
+        expect((kept["login"] as Record<string, unknown>)["username"]).toBe(
+            (stored()["login"] as Record<string, unknown>)["username"]
+        );
+    });
+});

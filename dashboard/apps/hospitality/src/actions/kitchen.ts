@@ -8,8 +8,8 @@
 
 import { prisma } from "@polaris/db";
 import { hospitalityT } from "../lib/i18n";
-import { loadStations, passStepOf } from "../lib/stations";
-import { stationLabel, type StationChoice } from "../model/stations";
+import { loadStations, passStepOf, prepModeAt } from "../lib/stations";
+import { stationLabel, type PrepMode, type StationChoice } from "../model/stations";
 import { ownVenue } from "../lib/audit";
 import * as pass from "../lib/kitchen-pass";
 import { resolveVenue } from "../lib/catalog";
@@ -18,16 +18,23 @@ import { HospitalityRefusal, invalid, outcome, type Outcome } from "../lib/outco
 import { ackInput, messageInput, messagesInput, passScreenInput, serveInput } from "../model/kitchen-schemas";
 
 /** The pass in one request: which venue, its checks at the stations, and the messages of the floor. */
-export async function readPassScreenAction(raw: unknown): Promise<Outcome<{ venueId: string | null; tickets: pass.PassTicket[]; messages: messages.StationMessage[]; stations: StationChoice[]; passStep: boolean }>> {
+export async function readPassScreenAction(raw: unknown): Promise<Outcome<{ venueId: string | null; tickets: pass.PassTicket[]; messages: messages.StationMessage[]; stations: StationChoice[]; passStep: boolean; prepMode: PrepMode }>> {
     const input = passScreenInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => {
         const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId);
-        if (!venue) return { venueId: null, tickets: [], messages: [], stations: [], passStep: true };
+        if (!venue) return { venueId: null, tickets: [], messages: [], stations: [], passStep: true, prepMode: "screen" as const };
         ownVenue(user, venue.id);
-        const [tickets, said, own, passStep, t] = await Promise.all([pass.readPass(venue.id), messages.readMessages(venue.id, "floor"), loadStations(prisma, venue.id), passStepOf(prisma, venue.id), hospitalityT()]);
+        const [tickets, said, own, passStep, t, steps] = await Promise.all([
+            pass.readPass(venue.id),
+            messages.readMessages(venue.id, "floor"),
+            loadStations(prisma, venue.id),
+            passStepOf(prisma, venue.id),
+            hospitalityT(),
+            prepModeAt(prisma, venue.id)
+        ]);
         const stations = own.map((s) => ({ key: s.key, kind: s.kind, label: stationLabel(s.key, own, (kind) => t(`stations.${kind}`)) }));
-        return { venueId: venue.id, tickets, messages: said, stations, passStep };
+        return { venueId: venue.id, tickets, messages: said, stations, passStep, prepMode: steps };
     }, "pass");
 }
 

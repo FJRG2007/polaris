@@ -49,7 +49,7 @@ vi.mock("@polaris-app/hospitality/src/lib/catalog", () => ({
 }));
 vi.mock("@polaris-app/hospitality/src/lib/kitchen-pass", () => ({ readPass: async () => [] }));
 vi.mock("@polaris-app/hospitality/src/lib/kitchen-messages", () => ({ readMessages: async () => [] }));
-vi.mock("@polaris-app/hospitality/src/lib/stations", () => ({ loadStations: async () => [], passStepOf: async () => true }));
+vi.mock("@polaris-app/hospitality/src/lib/stations", () => ({ loadStations: async () => [], passStepOf: async () => true, prepModeAt: async () => "screen" }));
 
 const { readMenuAction, createVenueAction } = await import("@polaris-app/hospitality/src/actions/catalog");
 const { readPassScreenAction } = await import("@polaris-app/hospitality/src/actions/kitchen");

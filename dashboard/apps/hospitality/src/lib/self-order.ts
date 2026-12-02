@@ -368,7 +368,7 @@ export async function submitTableRound(token: string, phoneId: string, round: Gu
  * kitchen exactly as a waiter's Send. Two waiters accepting at once fire it
  * once; a dish sold out since is named, and the round waits again.
  */
-export async function acceptGuestRound(roundId: string, actor: Actor): Promise<{ orderId: string; fired: string[] }> {
+export async function acceptGuestRound(roundId: string, actor: Actor): Promise<{ orderId: string; fired: string[]; printed?: printing.KitchenPrint | null }> {
     const round = await prisma.hospitalityGuestRound.findUnique({ where: { id: roundId } });
     if (!round) throw new HospitalityRefusal("selfOrder.gone");
     ownVenue(actor, round.venueId);
@@ -396,9 +396,10 @@ export async function acceptGuestRound(roundId: string, actor: Actor): Promise<{
         await audit(tx, actor, { venueId: round.venueId, orderId, subjectId: roundId, kind: "guest.round.accept", payload: { fired: fired.length } });
     });
     // The station orders print after the lines are sent; a printer problem never unsends them.
-    if (fired.length > 0) await printing.quietly("guest round", () => printing.printKitchen(orderId, fired, actor));
+    const printed = fired.length > 0 ? await printing.quietly("guest round", () => printing.printKitchen(orderId, fired, actor)) : {};
     publishHospitalityChange({ venueId: round.venueId, actorId: actor.id, topic: "orders" });
-    return { orderId, fired };
+    // What printed goes back to the waiter who accepted it, so a paper that never came out is said.
+    return { orderId, fired, printed };
 }
 
 /** The live check a round goes on: the one it opened, or the table's current one (opened again if it was closed meanwhile). */

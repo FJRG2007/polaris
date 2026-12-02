@@ -22,17 +22,20 @@ const db = vi.hoisted(() => ({
         { id: "0196f1d2-0000-7000-8000-0000000000b2", name: "Kitchen", address: "192.168.1.60", port: 9100, paper: "80", role: "kitchen", problem: null as string | null }
     ]),
     updated: [] as unknown[],
-    routes: new Map<string, string>()
+    routes: new Map<string, string>(),
+    steps: { prepStep: true, prepMode: "screen" } as Record<string, unknown>,
+    stations: [] as Array<Record<string, unknown>>
 }));
 
 vi.mock("@polaris/db", () => {
     const venue = {
         findUniqueOrThrow: vi.fn(async () => ({ name: "Bar", businessName: "", taxId: "", address: "", currency: "EUR", footer: "", printers: db.printers })),
-        update: vi.fn(async (args: unknown) => db.updated.push(args))
+        update: vi.fn(async (args: unknown) => db.updated.push(args)),
+        findUnique: vi.fn(async () => db.steps)
     };
     return {
         prisma: {
-            hospitalityStation: { findMany: vi.fn(async () => []) },
+            hospitalityStation: { findMany: vi.fn(async () => db.stations) },
             hospitalityOrder: { findUnique: vi.fn(async () => db.order) },
             hospitalityPrintRoute: {
                 createMany: vi.fn(async ({ data }: { data: Array<{ jobKey: string; printerId: string }> }) => {
@@ -95,6 +98,8 @@ beforeEach(() => {
     db.printers = { till: TILL, stations: { kitchen: KITCHEN } };
     db.updated = [];
     db.routes.clear();
+    db.steps = { prepStep: true, prepMode: "screen" };
+    db.stations = [];
     db.printTicket.mockReset();
     db.printTicket.mockImplementation(async () => ({ ok: true, jobId: "j", created: true }));
     db.list.mockImplementation(async () => printersWith({}));
@@ -291,6 +296,50 @@ describe("printKitchen", () => {
         db.printers = { till: TILL };
         await expect(printing.printKitchen(O1, ["l1"], waiter)).resolves.toEqual({});
         await expect(printing.printKitchen(O1, [], waiter)).resolves.toEqual({});
+        expect(db.printTicket).not.toHaveBeenCalled();
+    });
+});
+
+describe("printKitchen at a station that only prints", () => {
+    const own = (key: string, kind: string, prepMode = "") => ({ id: `id-${key}`, key, name: "", kind, roomIds: [], position: 0, prepMode });
+
+    it("prints a print-only venue's order on the station printer exactly as a screen venue's", async () => {
+        db.order = orderRow({ status: "open" });
+        db.steps = { prepStep: true, prepMode: "print" };
+        await expect(printing.printKitchen(O1, ["l1"], waiter)).resolves.toEqual({ kitchen: "printed" });
+        expect(calls()[0]?.printer).toBe(KITCHEN);
+        expect(calls()[0]?.key.startsWith("kitchen:kitchen:")).toBe(true);
+    });
+
+    it("says a print-only station with no printer never got the order, instead of dropping it", async () => {
+        db.order = orderRow({ status: "open" });
+        db.steps = { prepStep: true, prepMode: "print" };
+        // The kitchen prints; the bar only prints and has no printer chosen.
+        await expect(printing.printKitchen(O1, ["l1", "l2"], waiter)).resolves.toEqual({ kitchen: "printed", bar: "unset" });
+        db.printers = { till: TILL };
+        await expect(printing.printKitchen(O1, ["l1", "l2"], waiter)).resolves.toEqual({ kitchen: "unset", bar: "unset" });
+    });
+
+    it("keeps a screen station with no printer quiet: its screen has the order", async () => {
+        db.order = orderRow({ status: "open" });
+        db.stations = [own("kitchen", "kitchen"), own("bar", "bar", "print")];
+        db.printers = { till: TILL };
+        // Only the bar prints only, so only the bar is said.
+        await expect(printing.printKitchen(O1, ["l1", "l2"], waiter)).resolves.toEqual({ bar: "unset" });
+        expect(db.printTicket).not.toHaveBeenCalled();
+    });
+
+    it("answers a refused job at a print-only station as any other, so Print again is offered", async () => {
+        db.order = orderRow({ status: "open" });
+        db.steps = { prepStep: true, prepMode: "print" };
+        db.printTicket.mockResolvedValueOnce({ ok: false, reason: "missing" });
+        await expect(printing.printKitchen(O1, ["l1"], waiter)).resolves.toEqual({ kitchen: "noPrinter" });
+    });
+
+    it("prints nothing for a venue with no kitchen", async () => {
+        db.order = orderRow({ status: "open", lines: [line("l1", ""), line("l2", "")] });
+        db.steps = { prepStep: false, prepMode: "none" };
+        await expect(printing.printKitchen(O1, ["l1", "l2"], waiter)).resolves.toEqual({});
         expect(db.printTicket).not.toHaveBeenCalled();
     });
 });

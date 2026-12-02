@@ -201,8 +201,15 @@
         "gone": "Ese puesto ya no está.",
         "nameNeeded": "Ponle un nombre al puesto.",
         "tooMany": "Un local puede tener hasta {count} puestos.",
-        "lastOne": "Un local necesita al menos un puesto. Para servirlo todo directo, apaga Preparación en Pasos de servicio.",
-        "busy": "{count, plural, one {Aún se está preparando # cosa} other {Aún se están preparando # cosas}} ahí. Quítalo cuando esté todo listo."
+        "lastOne": "Un local necesita al menos un puesto. Para servirlo todo directo, elige Sin cocina en Preparación.",
+        "busy": "{count, plural, one {Aún se está preparando # cosa} other {Aún se están preparando # cosas}} ahí. Quítalo cuando esté todo listo.",
+        "prepMode": "Comandas",
+        "prepModes": {
+            "venue": "Como el local: {mode}",
+            "screen": "Pantalla de cocina",
+            "print": "Solo imprimir comanda"
+        },
+        "prepModeHint": "Por ejemplo, la barra solo imprime y la cocina usa su pantalla."
     },
     "prices": {
         "title": "Cambiar precios",
@@ -1101,7 +1108,8 @@
             "missing": "Se quitó la impresora elegida. Elige otra en los ajustes del local.",
             "failed": "No se pudo imprimir la comanda.",
             "again": "Reimprimir",
-            "backup": "Comanda de {stations} impresa en la de reserva"
+            "backup": "Comanda de {stations} impresa en la de reserva",
+            "unset": "Solo imprime y no tiene impresora elegida. Un encargado la elige en Ajustes > Impresoras."
         },
         "backupSelf": "Una impresora no puede ser su propia reserva.",
         "transports": {
@@ -2936,7 +2944,17 @@
         "prep": {
             "title": "Preparación en puestos",
             "on": "Los pedidos van a las pantallas e impresoras de cocina y barra.",
-            "off": "Sin cocina ni barra: todo lo sirve quien toma la comanda."
+            "off": "Sin cocina ni barra: todo lo sirve quien toma la comanda.",
+            "modes": {
+                "screen": "Pantalla de cocina",
+                "print": "Solo imprimir comanda",
+                "none": "Sin cocina"
+            },
+            "hints": {
+                "screen": "Las comandas se imprimen y esperan en pantalla hasta marcarse listas.",
+                "print": "Las comandas salen en cada puesto. Nada que marcar listo ni pasar.",
+                "none": "Sin cocina ni barra: todo lo sirve quien toma la comanda."
+            }
         },
         "pass": {
             "title": "Pase",
@@ -2949,7 +2967,11 @@
             "off": "Una mesa pagada queda libre al momento."
         },
         "prepOffHint": "La preparación está apagada en Ajustes: los pedidos se sirven directo y aquí no llega nada.",
-        "passOffHint": "El pase está apagado en Ajustes: lo que terminan los puestos se sirve al momento."
+        "passOffHint": "El pase está apagado en Ajustes: lo que terminan los puestos se sirve al momento.",
+        "printOnlyHint": "Las comandas solo se imprimen en los puestos: aquí no se sigue nada.",
+        "printOnlyStation": "Este puesto solo imprime sus comandas, así que no llegan aquí.",
+        "change": "Cambiar en Ajustes",
+        "askManager": "Un encargado puede cambiarlo en Ajustes."
     },
     "barTabs": {
         "new": "Cuenta de barra",

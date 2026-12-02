@@ -294,7 +294,16 @@
             "attachment": "attachments (yes or no)",
             "size": "the size in bytes",
             "cc": "the Cc line",
-            "header": "a header"
+            "header": "a header",
+            "replyTo": "the Reply-To",
+            "addressed": "how you were addressed",
+            "anywhere": "the subject or message",
+            "attachmentName": "an attachment's name",
+            "attachmentType": "an attachment's type",
+            "age": "its age",
+            "read": "whether it was read",
+            "starred": "whether it is starred",
+            "spamScore": "the spam score"
         },
         "operators": {
             "contains": "contains",
@@ -306,7 +315,9 @@
             "matches": "matches the regular expression",
             "greaterThan": "is more than",
             "lessThan": "is less than",
-            "similar": "is similar to"
+            "similar": "is similar to",
+            "exists": "is present",
+            "notExists": "is missing"
         },
         "title": "Filters on {address}",
         "hint": "Run on arrival, top to bottom. A rule set to stop there is the last one a message meets.",
@@ -332,7 +343,23 @@
             "largerThan": "it is larger than {size}",
             "smallerThan": "it is smaller than {size}",
             "stop": "and stop the filters below",
-            "caseSensitive": " (capitals count)"
+            "caseSensitive": " (capitals count)",
+            "isRead": "it has been read",
+            "isUnread": "it is unread",
+            "isStarred": "it is starred",
+            "notStarred": "it is not starred",
+            "olderThan": "it is more than {days, plural, one {# day} other {# days}} old",
+            "newerThan": "it is less than {days, plural, one {# day} other {# days}} old",
+            "spamAbove": "its spam score is above {score}",
+            "spamBelow": "its spam score is below {score}",
+            "addressedTo": "you are in the To line",
+            "addressedCc": "you are only in the Cc line",
+            "addressedBcc": "you are in neither To nor Cc",
+            "notAddressedTo": "you are not in the To line",
+            "notAddressedCc": "you are not only in Cc",
+            "notAddressedBcc": "you are in To or Cc",
+            "exists": "{field} is present",
+            "notExists": "{field} is missing"
         },
         "sentence": "If {conditions}, {actions}.",
         "actions": {
@@ -345,7 +372,9 @@
             "trash": "put it in the trash",
             "pin": "pin it",
             "mute": "mute the conversation",
-            "forward": "send it on to somebody"
+            "forward": "send it on to somebody",
+            "important": "mark it important",
+            "neverSpam": "never send it to spam"
         },
         "name": "Name it",
         "namePlaceholder": "Invoices into Accounts",
@@ -374,7 +403,16 @@
             "list": "Mailing list",
             "header": "Header",
             "attachment": "Attachments",
-            "size": "Size"
+            "size": "Size",
+            "replyTo": "Reply-To",
+            "addressed": "Sent to me",
+            "anywhere": "Subject or text",
+            "attachmentName": "Attachment name",
+            "attachmentType": "Attachment type",
+            "age": "Age",
+            "read": "Read",
+            "starred": "Starred",
+            "spamScore": "Spam score"
         },
         "steps": {
             "move": "Move to a folder",
@@ -387,7 +425,9 @@
             "pin": "Pin",
             "mute": "Mute the conversation",
             "forward": "Forward",
-            "stop": "Stop here"
+            "stop": "Stop here",
+            "important": "Mark as important",
+            "neverSpam": "Never send to spam"
         },
         "trigger": {
             "arrival": "A message arrives",
@@ -449,7 +489,29 @@
             "addNor": "Nor another value",
             "valueNumber": "Value {number}",
             "removeValue": "Remove value {number}",
-            "caseSensitive": "Match capitals exactly"
+            "caseSensitive": "Match capitals exactly",
+            "part": "Which part",
+            "parts": {
+                "any": "Name or address",
+                "name": "Name only",
+                "address": "Address only",
+                "domain": "Domain only"
+            },
+            "addressedAs": "How",
+            "addressed": {
+                "to": "In the To line",
+                "cc": "Only in Cc",
+                "bcc": "In neither (Bcc or a list)"
+            },
+            "days": "Days",
+            "score": "Score",
+            "isRead": "Has been read",
+            "isUnread": "Is unread",
+            "isStarred": "Is starred",
+            "notStarred": "Is not starred",
+            "caseSensitiveHint": "Off, capitals and accents are ignored: \"José\" matches \"jose\". On, they have to match exactly.",
+            "allOfHint": "All of these: every condition in the group has to hold.",
+            "anyOfHint": "Any of these: one condition in the group is enough."
         },
         "canvas": {
             "layout": "Layout",
@@ -501,6 +563,45 @@
             "notForwarded": "Mail already here is not forwarded.",
             "unverified": "Not forwarding: {to} is not a verified address on your account.",
             "unreachable": "Polaris could not be reached. Try again."
-        }
+        },
+        "fieldParts": {
+            "name": "{field} (name only)",
+            "address": "{field} (address only)",
+            "domain": "{field} (domain only)"
+        },
+        "kindHints": {
+            "from": "Who sent it: the name they write under and their address.",
+            "to": "Everyone on the To line, by name and address.",
+            "cc": "Everyone on the Cc line, by name and address.",
+            "recipient": "Anyone on the To or Cc line.",
+            "replyTo": "Where replies go, when the sender set it apart from themselves.",
+            "addressed": "Whether this mailbox is on the To line, only on Cc, or on neither (a blind copy or a list).",
+            "subject": "The subject line.",
+            "body": "The text of the message, without its formatting.",
+            "anywhere": "The subject and the text together.",
+            "list": "The mailing list it came through (its List-Id).",
+            "header": "Any header by name, like X-GitHub-Reason.",
+            "attachment": "Whether it carries files.",
+            "attachmentName": "The file name of any attachment, like invoice.pdf.",
+            "attachmentType": "The type of any attachment, like application/pdf or image/.",
+            "size": "The whole message, attachments included.",
+            "age": "Days since it was sent. Useful when running the filter over mail already here.",
+            "read": "Whether it has been opened.",
+            "starred": "Whether it has a star.",
+            "spamScore": "The score your mail server's spam filter wrote on it, when it writes one."
+        },
+        "explain": {
+            "title": "What this filter does",
+            "noConditions": "Add a condition to say which messages it catches.",
+            "when": "Runs on every message that arrives in the inbox, top filter first.",
+            "inbox": "Already in the inbox",
+            "finish": "Finish the conditions to see which messages it catches.",
+            "unreachable": "Could not check the inbox. It will try again when the filter changes.",
+            "emptyInbox": "The inbox is empty.",
+            "countAll": "{matched, plural, =0 {None of the {scanned} messages match.} one {# of {scanned} messages matches.} other {# of {scanned} messages match.}}",
+            "countNewest": "{matched, plural, =0 {None of the newest {scanned} messages match.} one {# of the newest {scanned} messages matches.} other {# of the newest {scanned} messages match.}}",
+            "noSubject": "(no subject)"
+        },
+        "fromName": "Messages from {name}"
     }
 }
