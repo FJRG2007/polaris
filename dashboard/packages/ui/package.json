@@ -243,6 +243,10 @@
             "types": "./src/downloads/account/terminal-card.tsx",
             "import": "./src/downloads/account/terminal-card.tsx"
         },
+        "./account-downloads/live-answer": {
+            "types": "./src/downloads/account/live-answer.ts",
+            "import": "./src/downloads/account/live-answer.ts"
+        },
         "./account-downloads/deck-card": {
             "types": "./src/downloads/account/deck-card.tsx",
             "import": "./src/downloads/account/deck-card.tsx"

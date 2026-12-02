@@ -689,6 +689,27 @@ export const INTEGRATIONS: readonly IntegrationCatalogEntry[] = [
         apiKeyHelp: "A Google Cloud API key with the Tenor API enabled on its project."
     },
     {
+        slug: "myinstants",
+        name: "MyInstants",
+        category: "Chat",
+        summary: "A higher search allowance for the soundboard's MyInstants tab.",
+        description:
+            // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+            "The soundboard's MyInstants search works without a key, on an allowance of 100 searches a day for this server. A key raises it to 100 an hour. Searches go from this server, never from a browser, and a chosen sound is stored here like any upload.",
+        docsUrl: "https://www.myinstants.com/api/v1/",
+        setupLinks: [
+            {
+                // i18n-ignore the Integrations screen says it through lib/integrations/registry-words.ts
+                label: "Ask for a key",
+                url: "https://www.myinstants.com/api/v1/",
+                help: "MyInstants hands out production keys on request; the API page says how to ask."
+            }
+        ],
+        requiresApiKey: true,
+        apiKeyLabel: "API key",
+        apiKeyHelp: "The production key MyInstants sent you."
+    },
+    {
         slug: "giphy",
         name: "Giphy",
         category: "Chat",
