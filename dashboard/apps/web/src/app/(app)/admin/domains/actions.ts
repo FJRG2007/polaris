@@ -50,9 +50,12 @@ import {
     setPortBlock,
     setPortPolicy
 } from "@/lib/apps/port-block-store";
+import { provisionHostnameDns } from "@/lib/domain-dns";
+import { apiHostStatus, type ApiHostStatus } from "@/lib/api-host-status";
 import {
     clearDuckdnsToken,
     getDomainConfig,
+    setApiDomain,
     setDomainConfig,
     setExtraDomains,
     syncDuckDns,
@@ -143,6 +146,44 @@ export async function saveExtraDomainsAction(input: unknown): Promise<{ config: 
     });
     revalidatePath("/admin/domains");
     return { config: await getDomainConfig() };
+}
+
+/** Where the developer API's own hostname stands: the name, the record it needs,
+ *  and whether the public resolvers answer it with this server yet. */
+export async function apiHostStatusAction(): Promise<ApiHostStatus> {
+    await requireAdmin();
+    return apiHostStatus();
+}
+
+/** What became of the record when a hostname was saved, in the words the card uses. */
+export type ApiHostRecord = "created" | "unchanged" | "conflict" | "manual" | null;
+
+const apiDomainSchema = z.object({ host: z.string().max(253) });
+
+/**
+ * Give the developer API a hostname of its own, or remove it (an empty value), and
+ * publish it to the edge. With a Cloudflare token connected the record is created
+ * too - never over one that already points elsewhere, which is reported instead.
+ */
+export async function saveApiDomainAction(
+    input: unknown
+): Promise<{ status: ApiHostStatus; record: ApiHostRecord } | { error: string }> {
+    const user = await requireAdmin();
+    const t = await getTranslations("admin");
+    const parsed = apiDomainSchema.safeParse(input);
+    if (!parsed.success) return { error: t("domains.api.invalid") };
+    const saved = await setApiDomain(parsed.data.host);
+    if (!saved.ok) return { error: t(saved.reason === "taken" ? "domains.api.taken" : "domains.api.invalid") };
+    await recordAudit({
+        actorId: user.id,
+        action: "domains.configure",
+        targetType: "setting",
+        targetId: "domains.api"
+    });
+    const record = saved.host ? (await provisionHostnameDns(saved.host)).status : null;
+    revalidatePath("/admin/domains");
+    revalidatePath("/account/api-keys/reference");
+    return { status: await apiHostStatus(), record };
 }
 
 /** The deployment's addresses with the last health sweep's result. */

@@ -25,6 +25,7 @@
  */
 
 import { z } from "zod";
+import { isGenericGameName } from "../generic-game-names.js";
 
 /** Where an activity comes from. */
 export const ACTIVITY_SOURCES = ["spotify", "game", "minecraft"] as const;
@@ -86,10 +87,20 @@ export const gameNameSchema = z
         "That name has characters it cannot show"
     );
 
+/**
+ * A game's name that says which game it is: not a build folder or a runtime
+ * (`bin`, `java`, see `isGenericGameName`). A stored entry with one is dropped
+ * where the list is read (`readStoredList`), so it never shows again.
+ */
+export const realGameNameSchema = gameNameSchema.refine(
+    (value) => !isGenericGameName(value),
+    "Give the game its own name, not a folder or a program it runs on"
+);
+
 /** A program somebody told the desktop app is a game. */
 export const customGameSchema = z.object({
     executable: gameKeySchema,
-    name: gameNameSchema
+    name: realGameNameSchema
 });
 
 export type CustomGame = z.infer<typeof customGameSchema>;
@@ -97,7 +108,7 @@ export type CustomGame = z.infer<typeof customGameSchema>;
 /** A game the desktop app has seen, remembered so it can be hidden by name. */
 export const seenGameSchema = z.object({
     key: gameKeySchema,
-    name: gameNameSchema,
+    name: realGameNameSchema,
     seenAt: z.string().datetime()
 });
 
@@ -197,6 +208,11 @@ export const gameReportSchema = z.object({
             store: gameStoreRefSchema.optional().catch(undefined)
         })
         .nullable()
+        // A game named after a folder or a runtime ("bin", "java") is what an
+        // older desktop app reports for a program it could not name. It is read
+        // as nothing running rather than refused, so that app's next report is
+        // not an error every minute and the bogus card is cleared.
+        .transform((game) => (game && isGenericGameName(game.name) ? null : game))
 });
 
 export type GameReport = z.infer<typeof gameReportSchema>;

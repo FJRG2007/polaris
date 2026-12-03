@@ -104,9 +104,19 @@ mod appimage {
             .send()
             .await?
             .error_for_status()?;
-        new_appimage
-            .as_file_mut()
-            .write_all(&response.bytes().await?)?;
+        let bytes = response.bytes().await?;
+        // This file replaces the one Polaris Terminal runs from, so one that is
+        // not the published AppImage must never get that far.
+        let expected_sha256 =
+            crate::autoupdate::github::expected_installer_sha256(&version_info.version);
+        if !crate::autoupdate::github::installer_matches(&bytes, expected_sha256.as_deref()) {
+            bail!(
+                "the AppImage downloaded from {url} is not the one published ({} bytes, expected SHA-256 {})",
+                bytes.len(),
+                expected_sha256.as_deref().unwrap_or_default()
+            );
+        }
+        new_appimage.as_file_mut().write_all(&bytes)?;
 
         log::info!(
             "Copying downloaded AppImage from {} to {}",

@@ -198,6 +198,26 @@ describe("a game the desktop app saw running", () => {
         const list = await recentActivityFor(ADA, "grace", NOW);
         expect(list.map((entry) => entry.key)).not.toContain("played:old.exe");
     });
+
+    it("is never one named after a folder or a runtime an older desktop app stored", async () => {
+        played = [
+            { key: "fixture.exe", name: "bin", lastReportAt: new Date("2026-11-06T11:00:00Z") },
+            { key: "java.exe", name: "Java", lastReportAt: new Date("2026-11-06T10:59:00Z") },
+            { key: "java.exe", name: "jdk-21", lastReportAt: new Date("2026-11-06T10:58:00Z") },
+            { key: "node.exe", name: "node.exe", lastReportAt: new Date("2026-11-06T10:57:00Z") },
+            { key: "fixture2.exe", name: "x64", lastReportAt: new Date("2026-11-06T10:56:00Z") },
+            ...played
+        ];
+        const list = await recentActivityFor(ADA, "grace", NOW);
+        expect(list.map((entry) => entry.name)).toEqual(["Chess", "Rocket League", "Minecraft"]);
+    });
+
+    it("keeps Minecraft somebody named on javaw", async () => {
+        played = [{ key: "javaw.exe", name: "Minecraft", lastReportAt: new Date("2026-11-06T11:00:00Z") }];
+        settings = { ...settings, minecraft: false };
+        const list = await recentActivityFor(ADA, "grace", NOW);
+        expect(list.map((entry) => entry.key)).toContain("played:javaw.exe");
+    });
 });
 
 describe("what is refused, without reading anything behind it", () => {

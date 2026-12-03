@@ -464,6 +464,9 @@
             "download": "OpenAPI file",
             "auth": "Authentication",
             "authBody": "Send the key in the Authorization header as a bearer token. The examples use a placeholder; put your own key in its place.",
+            "address": "Base URL",
+            "addressOwn": "The API's own address. {dashboard} serves the same paths for existing integrations.",
+            "addressShared": "The API answers on the dashboard's address. An admin can give it one of its own in Domains.",
             "changes": "Changes data",
             "parameters": "Parameters",
             "body": "Request body",
@@ -1944,7 +1947,8 @@
             "app": "Installers",
             "signIn": "Sign in",
             "signInHint": "In Polaris Terminal, open Settings > Account, enter this address and press Sign in. You approve it here, or in the desktop app if it is open.",
-            "unsigned": "Windows and macOS warn the first time you open it, because it is not code-signed yet."
+            "unsigned": "Windows and macOS warn the first time you open it, because it is not code-signed yet.",
+            "updateOnce": "Polaris Terminal says a new version is out but never installs it? Download it here once. Earlier versions cannot install updates; this one updates itself."
         },
         "cards": {
             "install": "Install",
@@ -2011,6 +2015,35 @@
                     "install": "Follow the installer until it says it is done.",
                     "use": "Start Polaris Terminal and sign in from Settings > Account."
                 }
+            },
+            "auto": {
+                "title": "Installing {app}",
+                "installed": "{app} is installed",
+                "openedTitle": "{app} is ready to finish",
+                "failed": "{app} did not install",
+                "steps": {
+                    "download": "Downloading {file}",
+                    "verify": "Checking the file against the release",
+                    "install": "Installing {app}"
+                },
+                "received": "{received} of {total}",
+                "opened": {
+                    "diskImage": "Drag {app} into Applications in the window that opened.",
+                    "appImage": "{app} is open. Keep {file} where it is to start it again."
+                },
+                "reasons": {
+                    "refused": "The app turned this download down.",
+                    "unsupported": "The app cannot install this file here.",
+                    "busy": "Another install is still running. Try again when it ends.",
+                    "offline": "The download did not get through. Check the connection.",
+                    "checksum": "The file did not match the release and was deleted.",
+                    "disk": "There is not enough free space in Downloads.",
+                    "blocked": "Something on this computer, often an antivirus, held the file.",
+                    "cancelled": "The install was canceled before it finished.",
+                    "install": "The installer stopped before it finished."
+                },
+                "retry": "Try again",
+                "manual": "Download it instead"
             }
         },
         "tv": {

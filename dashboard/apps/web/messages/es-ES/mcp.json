@@ -280,6 +280,8 @@
         "drive_sources": "Ver unidades",
         "drive_list": "Ver una carpeta",
         "drive_stat": "Ver un archivo",
+        "read_document": "Leer un documento",
+        "read_receipt": "Leer un tique o una factura",
         "drive_share_create": "Crear un enlace",
         "mail_mailboxes": "Ver buzones",
         "mail_list": "Ver o buscar correo",
