@@ -16,7 +16,7 @@ import { HOST_API } from "@polaris/app-host/version";
 import { primaryAction } from "@/lib/apps/marketplace-store";
 import { registerRuntimeApps } from "@/lib/apps/runtime-apps";
 import { findApp, isInstallable, setRuntimeApps, catalogApps } from "@/lib/apps/catalog";
-import { KNOWN_PERMISSIONS, newerOrSame, openAppCatalog } from "@/lib/apps/runtime-catalog";
+import { KNOWN_PERMISSIONS, newerOrSame, openAppCatalog, publishedWins } from "@/lib/apps/runtime-catalog";
 import { appEntryFit, readAppCatalog, runtimeViews, type RuntimeAppEntry } from "@/lib/apps/runtime-catalog-schema";
 
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -115,6 +115,19 @@ describe("minimum host", () => {
         expect(appEntryFit(read({ coreTables: true }), KNOWN_PERMISSIONS).ok).toBe(false);
     });
 
+    it("takes a newer published copy of an app the image carries over the image's, never an older one", () => {
+        const image = read({ version: "1.2.0" });
+        const carried = new Set(["bakery"]);
+        expect(publishedWins(read({ version: "1.3.0" }), image, carried)).toBe(true);
+        expect(publishedWins(read({ version: "1.2.0" }), image, carried)).toBe(true);
+        expect(publishedWins(read({ version: "1.1.9" }), image, carried)).toBe(false);
+        // One this dashboard cannot run leaves the image's copy listed.
+        expect(publishedWins(read({ version: "1.3.0", hostApi: `${major}.${minor + 1}` }), image, carried)).toBe(false);
+        // Tables in the core schema only move with the image that carries their migration.
+        expect(publishedWins(read({ version: "1.3.0", coreTables: true }), image, carried)).toBe(false);
+        expect(publishedWins(read({ version: "1.2.0", coreTables: true }), image, carried)).toBe(true);
+    });
+
     it("leaves out an app written for a host API this one has moved past", () => {
         const old = read({ hostApi: `${major - 1}.0` });
         expect(appEntryFit(old, KNOWN_PERMISSIONS)).toEqual({ ok: false, needs: "app" });
@@ -148,10 +161,11 @@ describe("merged into the catalog every screen reads", () => {
         expect(POLARIS_APPS.some((nav) => nav.id === "bakery")).toBe(false);
     });
 
-    it("never replaces an app this image carries", () => {
+    it("never replaces how an app this image carries is drawn, only the version it is on", () => {
         const baked = findApp("hospitality");
-        registerRuntimeApps(views([entry({ id: "hospitality", name: { "en-US": "Impostor" } })]));
-        expect(findApp("hospitality")).toBe(baked);
+        registerRuntimeApps(views([entry({ id: "hospitality", version: "7.1.0", name: { "en-US": "Impostor" } })]));
+        expect(findApp("hospitality")).toMatchObject({ name: baked?.name, icon: baked?.icon, opensAt: baked?.opensAt });
+        expect(findApp("hospitality")?.runtime?.version).toBe("7.1.0");
         expect(catalogApps().filter((app) => app.id === "hospitality")).toHaveLength(1);
         expect(POLARIS_APPS.filter((nav) => nav.id === "hospitality")).toHaveLength(1);
     });

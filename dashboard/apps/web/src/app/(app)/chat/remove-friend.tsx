@@ -11,7 +11,6 @@
  */
 
 import { useCallback, useState } from "react";
-import { useChat } from "./chat-context";
 import { runAction } from "@/lib/run-action";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -28,10 +27,14 @@ export interface FriendToRemove {
  * goes with it.
  */
 export function useRemoveFriend(
-    onError: (message: string) => void
+    onError: (message: string) => void,
+    /** Reads the chat lists again once they are gone. The caller's, rather than
+     *  read here: a name's menu is drawn under every line of a conversation, and
+     *  each one reading the chat state redrew them all on every change to it
+     *  (BUG-0235). */
+    refresh: () => void
 ): [(person: FriendToRemove) => Promise<void>, React.ReactNode, boolean] {
     const t = useTranslations("chat");
-    const { refresh } = useChat();
     const [confirm, element] = useConfirm();
     const [busy, setBusy] = useState(false);
 

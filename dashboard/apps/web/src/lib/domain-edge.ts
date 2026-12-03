@@ -275,6 +275,11 @@ export async function syncDashboardRoute(): Promise<boolean> {
         await import("./lan-hostname")
             .then((module) => module.syncLanHostname(dashboardOrigin()))
             .catch(() => undefined);
+        // The developer API's own hostname, which carries the same firewall rule
+        // and has to come back on the same occasions this one does.
+        await import("./api-host-edge")
+            .then((module) => module.syncApiHostRoute())
+            .catch(() => undefined);
         // The `.local` name the responder won, when it is not the one the compose
         // labels carry (a second Polaris on the network takes `polaris-2.local`).
         await import("./local-name")

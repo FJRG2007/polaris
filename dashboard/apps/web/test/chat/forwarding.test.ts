@@ -177,7 +177,7 @@ vi.mock("@polaris/db", () => {
             },
             update: async () => original
         },
-        chatReaction: { findMany: async () => [] },
+        chatReaction: { findMany: async () => [], groupBy: async () => [] },
         chatAttachment: { findMany: async () => [] },
         chatStar: { findMany: async () => [] },
         user: { findMany: async () => [{ id: "grace", name: "Grace" }] },
