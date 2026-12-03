@@ -66,7 +66,7 @@ export async function stockVenue(venueId: string | null): Promise<StockVenue | n
     const select = { id: true, name: true, currency: true, pricesIncludeTax: true, stockAutoSoldOut: true } as const;
     const own = venueId ? await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select }) : null;
     if (venueId && !own) throw new HospitalityRefusal("orders.gone");
-    const row = own ?? (await prisma.hospitalityVenue.findFirst({ select, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }));
+    const row = own ?? (await prisma.hospitalityVenue.findFirst({ where: { archivedAt: null }, select, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }));
     return row ? { id: row.id, name: row.name, currency: row.currency, pricesIncludeTax: row.pricesIncludeTax, autoSoldOut: row.stockAutoSoldOut } : null;
 }
 

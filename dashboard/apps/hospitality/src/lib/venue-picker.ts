@@ -33,7 +33,8 @@ export async function venueOptions(
     request: { readonly query: string; readonly cursor: string | null; readonly ids?: readonly string[] },
     lockedTo: string | null
 ): Promise<{ items: VenueOption[]; next: string | null }> {
-    const own: Prisma.HospitalityVenueWhereInput = lockedTo ? { id: lockedTo } : {};
+    // Archived venues are out of the picker; a device locked to one still names it.
+    const own: Prisma.HospitalityVenueWhereInput = lockedTo ? { id: lockedTo } : { archivedAt: null };
     if (request.ids) {
         const items = await prisma.hospitalityVenue.findMany({ where: { AND: [own, { id: { in: [...request.ids] } }] }, select: SELECT, orderBy: ORDER });
         return { items, next: null };
@@ -59,6 +60,6 @@ export async function venueOptions(
  */
 export async function pickedVenue(asked: string | null, lockedTo: string | null): Promise<{ venue: VenueOption | null; locked: boolean }> {
     if (lockedTo) return { venue: await prisma.hospitalityVenue.findUnique({ where: { id: lockedTo }, select: SELECT }), locked: true };
-    const own = asked ? await prisma.hospitalityVenue.findUnique({ where: { id: asked }, select: SELECT }) : null;
-    return { venue: own ?? (await prisma.hospitalityVenue.findFirst({ select: SELECT, orderBy: ORDER })), locked: false };
+    const own = asked ? await prisma.hospitalityVenue.findFirst({ where: { id: asked, archivedAt: null }, select: SELECT }) : null;
+    return { venue: own ?? (await prisma.hospitalityVenue.findFirst({ where: { archivedAt: null }, select: SELECT, orderBy: ORDER })), locked: false };
 }

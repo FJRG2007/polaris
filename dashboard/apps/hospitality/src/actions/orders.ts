@@ -5,6 +5,7 @@
  * room's plan needs `hospitality.manage`. Every input is validated first.
  */
 
+import { staffVenuesInput } from "../model/staff-venues";
 import { z } from "zod";
 import { ownVenue } from "../lib/audit";
 import * as orders from "../lib/orders";
@@ -12,7 +13,7 @@ import * as printing from "../lib/printing";
 import * as load from "../lib/service-load";
 import * as staff from "../lib/staff";
 import * as pickup from "../lib/pickup";
-import { resolveVenue } from "../lib/catalog";
+import { listVenues, resolveVenue } from "../lib/catalog";
 import type { CallingBoard } from "../model/pickup";
 import { approver } from "../lib/approval";
 import { printKitchenInput } from "../model/print-schemas";
@@ -195,10 +196,14 @@ export async function removeManagerAction(raw: unknown): Promise<Outcome<object>
 }
 
 /** The people who serve, for the venue settings: with or without a PIN. */
-export async function readServersAction(raw: unknown): Promise<Outcome<{ staff: staff.ServerView[] }>> {
+export async function readServersAction(raw: unknown): Promise<Outcome<{ staff: staff.ServerView[]; venues: Array<{ id: string; name: string }> }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async () => ({ staff: await staff.readServers(input.data.venueId) }));
+    return outcome("hospitality.manage", async () => {
+        const [people, venues] = await Promise.all([staff.readServers(input.data.venueId), listVenues()]);
+        // The other venues, for someone who also works at them.
+        return { staff: people, venues: venues.filter((v) => v.id !== input.data.venueId) };
+    });
 }
 
 export async function addServerAction(raw: unknown): Promise<Outcome<{ id: string }>> {
@@ -212,6 +217,13 @@ export async function editStaffAction(raw: unknown): Promise<Outcome<object>> {
     const input = staffEditInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => (await staff.editStaff(input.data, user), {}));
+}
+
+/** The other venues someone also works at (one profile and PIN at all of them). */
+export async function setStaffVenuesAction(raw: unknown): Promise<Outcome<{ alsoVenueIds: string[] }>> {
+    const input = staffVenuesInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ alsoVenueIds: await staff.setStaffVenues(input.data, user) }));
 }
 
 export async function removeServerAction(raw: unknown): Promise<Outcome<object>> {

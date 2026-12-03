@@ -37,8 +37,10 @@ export const openOrderInput = z.object({
     // A takeaway or counter order: no table, a number the customer is called by.
     takeaway: z.boolean().default(false),
     // A delivery: no table and no number, the customer and the address instead (lib/delivery).
-    delivery: deliveryDetails.optional()
-});
+    delivery: deliveryDetails.optional(),
+    // A delivery-only brand the check sells as (an area with no rooms): its menu, prices and name on the papers.
+    areaId: id.nullable().optional()
+}).refine((v) => !v.areaId || v.tableId === null, { path: ["areaId"], message: "brandAtTable" });
 export type OpenOrderInput = z.infer<typeof openOrderInput>;
 
 export const addLinesInput = z.object({
