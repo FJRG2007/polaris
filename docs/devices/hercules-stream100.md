@@ -113,6 +113,16 @@ that picture's own colors (median cut). A redraw never resends it; a new look
 sends it on the first tile and draws the page whole, since a new palette
 recolours every pixel already on the panel.
 
+What a knob changes never costs a tile. Every tile spans the whole screen and
+a coarse one fills 8x4 blocks everywhere, so a redraw for a new volume turned
+every label to blocks for 1.3 s (BUG-0276). Instead the knobs page reserves the
+end of the palette (`theme::Theme::animated_from`): each volume bar is drawn
+once as bands of rows, one slot per band, each volume figure as seven-segment
+digits, one slot per segment, and each channel's level meter (`meterStyle`) as
+bands beside its bar. A new volume, mute or level is one palette message
+(`screen::animate`) that recolors those slots; the drawing stays on the panel.
+A look with a picture keeps 48 slots for it and cuts the bars coarser.
+
 A page is redrawn only when it changes, and only the tiles that differ go out.
 A page somebody caused (a knob, a button, the idle page coming or going)
 supersedes the one being drawn at once. An idle page that replaces another

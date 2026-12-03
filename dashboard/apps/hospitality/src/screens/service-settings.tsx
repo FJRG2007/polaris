@@ -10,12 +10,13 @@
  */
 
 import { Pencil, Plus } from "lucide-react";
+import { FieldsSkeleton, ListSkeleton } from "./skeleton-shapes";
 import { unwrap, useHospitalityT } from "./i18n";
 import { FormDialog, Field } from "./menu-screen";
 import type { StationsView } from "../lib/stations";
 import { useCallback, useEffect, useState } from "react";
 import { HINT, TOUCH, TOUCH_ROW, TOUCH_TALL } from "./touch";
-import { Button, Checkbox, Input, Select, Skeleton, Switch, cn, useToast } from "@polaris/ui";
+import { Button, Checkbox, Input, Select, Switch, cn, useToast } from "@polaris/ui";
 import { PREP_MODES, STATION_KINDS, type PrepMode, type ServiceSteps, type Station, type StationKind, type StationPrepMode } from "../model/stations";
 import { readStationsAction, removeStationAction, saveStationAction, setPrepModeAction, setStepAction } from "../actions/stations";
 
@@ -72,7 +73,7 @@ export function ServicePanel({ venueId }: { venueId: string }) {
                 <legend className="mb-1 text-sm font-semibold">{t("steps.title")}</legend>
                 <p className={HINT}>{t("steps.hint")}</p>
                 {view === null ? (
-                    <Skeleton className="h-24" />
+                    <FieldsSkeleton count={2} />
                 ) : (
                     <>
                         <Field label={t("steps.prep.title")}>
@@ -92,7 +93,7 @@ export function ServicePanel({ venueId }: { venueId: string }) {
                 <legend className="mb-1 text-sm font-semibold">{t("stations.title")}</legend>
                 <p className={HINT}>{t("stations.hint")}</p>
                 {view && !view.steps.prep ? <p className="text-sm text-muted-foreground">{t("steps.prepOffHint")}</p> : null}
-                {view === null ? <Skeleton className="h-10" /> : null}
+                {view === null ? <ListSkeleton count={3} /> : null}
                 {view?.stations.map((s) => (
                     <div key={s.id} className={cn("flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-1.5", TOUCH_ROW)}>
                         <span className="flex min-w-0 flex-1 flex-col">

@@ -510,7 +510,19 @@
         "Supplier prices": "Supplier prices",
         "Venues": "Venues",
         "Payments": "Payments",
-        "New movement": "New movement"
+        "New movement": "New movement",
+        "Venue and ticket": "Venue and ticket",
+        "This device": "This device",
+        "Taxes and rounding": "Taxes and rounding",
+        "Stations and steps": "Stations and steps",
+        "Payments and tips": "Payments and tips",
+        "Invoices": "Invoices",
+        "Staff": "Staff",
+        "Printers": "Printers",
+        "Guest menu and ordering": "Guest menu and ordering",
+        "Rooms": "Rooms",
+        "Menus and extras": "Menus and extras",
+        "Gift cards and vouchers": "Gift cards and vouchers"
     },
     "errors": {
         "favoritesNotSaved": "Those favorites could not be saved.",

@@ -161,8 +161,11 @@ describe("switchRefusal", () => {
     });
 
     it("refuses where the work could not follow, or nothing would change", () => {
-        expect(handoff.switchRefusal({ ...running, state: "stopped" }, codex)).toBe("session.switch.errors.notRunning");
-        expect(handoff.switchRefusal({ ...running, state: "starting" }, codex)).toBe("session.switch.errors.notRunning");
+        // BUG-0279: a session stuck starting, or one that ended, takes another model.
+        expect(handoff.switchRefusal({ ...running, state: "starting" }, codex)).toBeNull();
+        expect(handoff.switchRefusal({ ...running, state: "stopped" }, codex)).toBeNull();
+        expect(handoff.switchRefusal({ ...running, state: "failed" }, null)).toBeNull();
+        expect(handoff.switchRefusal({ ...running, state: "queued" }, codex)).toBe("session.switch.errors.notRunning");
         expect(handoff.switchRefusal({ ...running, place: "host" }, codex)).toBe("session.switch.errors.place");
         expect(handoff.switchRefusal({ ...running, place: "computer" }, codex)).toBe("session.switch.errors.place");
         expect(handoff.switchRefusal({ ...running, repoId: null }, codex)).toBe("session.switch.errors.noRepo");

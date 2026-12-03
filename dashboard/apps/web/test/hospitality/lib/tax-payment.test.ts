@@ -23,7 +23,12 @@ vi.mock("@polaris/db", () => {
     const tx = {
         hospitalityPayment: {
             findMany: vi.fn(async () => []),
-            createMany: vi.fn(async ({ data }: { data: Array<Record<string, unknown>> }) => (db.created.push(...data), { count: data.length }))
+            createMany: vi.fn(
+                async ({ data }: { data: Array<Record<string, unknown>> }) => (
+                    db.created.push(...data),
+                    { count: data.length }
+                )
+            )
         },
         hospitalityOrder: { findUniqueOrThrow: vi.fn(async () => db.order), update: db.closed },
         hospitalityCounter: { upsert: vi.fn(async () => ({ value: 7 })) },
@@ -32,7 +37,9 @@ vi.mock("@polaris/db", () => {
     return {
         Prisma: { DbNull: "DbNull", PrismaClientKnownRequestError: class extends Error {} },
         prisma: {
-            hospitalityOrder: { findUnique: vi.fn(async () => ({ venueId: "v", status: "open", ticketNo: null })) },
+            hospitalityOrder: {
+                findUnique: vi.fn(async () => ({ venueId: "v", status: "open", ticketNo: null }))
+            },
             hospitalityShift: { findFirst: vi.fn(async () => ({ id: "s", venueId: "v" })) },
             hospitalityVenue: { findUnique: vi.fn(async () => db.venue) },
             $transaction: vi.fn(async (run: (t: unknown) => Promise<unknown>) => run(tx))
@@ -40,7 +47,11 @@ vi.mock("@polaris/db", () => {
     };
 });
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: vi.fn() }));
-vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({ ...(await load<object>()), audit: db.audit, touchOrder: vi.fn(async () => undefined) }));
+vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({
+    ...(await load<object>()),
+    audit: db.audit,
+    touchOrder: vi.fn(async () => undefined)
+}));
 
 const till = await import("@polaris-app/hospitality/src/lib/till");
 const manager = { id: "u", name: "Ana" };
@@ -53,11 +64,23 @@ function check(taxIncluded: boolean, lines: Array<{ unitPrice: number; taxRateBp
         taxIncluded,
         discount: null,
         payments: [],
-        lines: lines.map((l, i) => ({ id: `l${i}`, quantity: 1, modifiers: [], discount: null, status: "sent", ...l }))
+        lines: lines.map((l, i) => ({
+            id: `l${i}`,
+            quantity: 1,
+            modifiers: [],
+            discount: null,
+            status: "sent",
+            ...l
+        }))
     };
 }
 
-const payment = (method: "cash" | "card", amount: number) => ({ orderId: ORDER, payments: [{ id: PAY, method, amount, tip: 0, tendered: 0, lineIds: [] as string[], accountId: null }] });
+const payment = (method: "cash" | "card", amount: number) => ({
+    orderId: ORDER,
+    payments: [
+        { id: PAY, method, amount, tip: 0, tendered: 0, lineIds: [] as string[], accountId: null }
+    ]
+});
 
 describe("hospitality payments with tax and rounding", () => {
     beforeEach(() => {
@@ -73,18 +96,44 @@ describe("hospitality payments with tax and rounding", () => {
         const answer = await till.pay(payment("cash", 1230), manager);
         expect(answer).toMatchObject({ closed: true, due: 0 });
         expect(db.created[0]).toMatchObject({ amount: 1230, rounding: 2 });
-        expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "payment.add", payload: expect.objectContaining({ amount: 1230, rounding: 2 }) }));
-        expect(db.closed).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "paid", total: 1232 }) }));
-        // The guests leave: the table now needs cleaning.
-        expect(db.dirty).toHaveBeenCalledWith({ where: { id: "0196f1d2-0000-7000-8000-0000000000t1" }, data: { dirtySince: expect.any(Date) } });
+        expect(db.audit).toHaveBeenCalledWith(
+            expect.anything(),
+            manager,
+            expect.objectContaining({
+                kind: "payment.add",
+                payload: expect.objectContaining({ amount: 1230, rounding: 2 })
+            })
+        );
+        expect(db.closed).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({ status: "paid", total: 1232 })
+            })
+        );
+        // The guests leave: the table now needs cleaning - unless its room is a bar.
+        expect(db.dirty).toHaveBeenCalledWith({
+            where: {
+                id: "0196f1d2-0000-7000-8000-0000000000t1",
+                room: { service: { not: "counter" } }
+            },
+            data: { dirtySince: expect.any(Date) }
+        });
     });
 
     it("a venue that frees a paid table at once leaves it ready for guests", async () => {
-        db.venue = { ticketPrefix: "T", cashRoundingCents: 5, freeAfterPaying: true } as typeof db.venue;
+        db.venue = {
+            ticketPrefix: "T",
+            cashRoundingCents: 5,
+            freeAfterPaying: true
+        } as typeof db.venue;
         check(true, [{ unitPrice: 1232, taxRateBp: 1000 }]);
         const answer = await till.pay(payment("cash", 1230), manager);
         expect(answer.closed).toBe(true);
-        expect(db.dirty).not.toHaveBeenCalled();
+        // Only a room that says it is a dining room keeps its tables to clean.
+        expect(db.dirty).toHaveBeenCalledWith({
+            where: { id: "0196f1d2-0000-7000-8000-0000000000t1", room: { service: "table" } },
+            data: { dirtySince: expect.any(Date) }
+        });
+        expect(db.dirty).toHaveBeenCalledTimes(1);
     });
 
     it("never rounds a card payment, nor a cash amount that is not the rounded rest", async () => {
@@ -108,12 +157,28 @@ describe("hospitality payments with tax and rounding", () => {
 
     it("charges the tax on top on a tax-added check, to the cent", async () => {
         db.venue = { ticketPrefix: "T", cashRoundingCents: 0 };
-        check(false, [{ unitPrice: 1099, taxRateBp: 825 }, { unitPrice: 1099, taxRateBp: 825 }]);
-        await expect(till.pay(payment("card", 2198), manager)).resolves.toMatchObject({ closed: false, due: 181 });
-        check(false, [{ unitPrice: 1099, taxRateBp: 825 }, { unitPrice: 1099, taxRateBp: 825 }]);
+        check(false, [
+            { unitPrice: 1099, taxRateBp: 825 },
+            { unitPrice: 1099, taxRateBp: 825 }
+        ]);
+        await expect(till.pay(payment("card", 2198), manager)).resolves.toMatchObject({
+            closed: false,
+            due: 181
+        });
+        check(false, [
+            { unitPrice: 1099, taxRateBp: 825 },
+            { unitPrice: 1099, taxRateBp: 825 }
+        ]);
         await expect(till.pay(payment("card", 2380), manager)).rejects.toThrow();
-        check(false, [{ unitPrice: 1099, taxRateBp: 825 }, { unitPrice: 1099, taxRateBp: 825 }]);
-        await expect(till.pay(payment("card", 2379), manager)).resolves.toMatchObject({ closed: true });
-        expect(db.closed).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ total: 2379 }) }));
+        check(false, [
+            { unitPrice: 1099, taxRateBp: 825 },
+            { unitPrice: 1099, taxRateBp: 825 }
+        ]);
+        await expect(till.pay(payment("card", 2379), manager)).resolves.toMatchObject({
+            closed: true
+        });
+        expect(db.closed).toHaveBeenLastCalledWith(
+            expect.objectContaining({ data: expect.objectContaining({ total: 2379 }) })
+        );
     });
 });

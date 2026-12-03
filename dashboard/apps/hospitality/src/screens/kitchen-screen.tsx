@@ -23,6 +23,7 @@
  */
 
 import { TOUCH } from "./touch";
+import { TicketsSkeleton } from "./skeleton-shapes";
 import { Bell, BellOff, Check, Clock, Timer, Undo2 } from "lucide-react";
 import type { KitchenTicket } from "../lib/till";
 import type { StationMessage } from "../lib/kitchen-messages";
@@ -40,7 +41,7 @@ import { AllergyBanner, ClashMark } from "./allergy-banner";
 import { DeliveryStrip } from "./delivery-parts";
 import type { StationChoice } from "../model/stations";
 import { byCourse, courseKey } from "../model/courses";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Select, cn, settingType, useToast } from "@polaris/ui";
 
 function minutesSince(iso: string, now: number): number {
     return Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
@@ -193,9 +194,7 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
             {failed && tickets === null ? (
                 <LoadFailed message={failed} onRetry={load} />
             ) : tickets === null ? (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy>
-                    {[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}
-                </div>
+                <TicketsSkeleton />
             ) : tickets.length === 0 ? (
                 <EmptyState title={t("kitchen.empty")} description={note ? undefined : t("kitchen.emptyHint")} />
             ) : (

@@ -8,6 +8,7 @@
  */
 
 import { ExportMenu, type ExportFormat } from "./export-menu";
+import { ListSkeleton } from "./skeleton-shapes";
 import { TOUCH_ROW } from "./touch";
 import { useHospitalityFormat } from "./format";
 import { useHospitalityLive } from "./live-client";
@@ -19,7 +20,7 @@ import { invoiceBook, type BookWords } from "../model/invoices";
 import { sheetsToCsv, sheetsToXlsx } from "../model/report-xlsx";
 import type { ReportPreset } from "../model/report-ranges";
 import type { HospitalityTranslator } from "../lib/i18n";
-import { Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { cn, settingType, useToast } from "@polaris/ui";
 
 /** Invoices listed on screen; the export carries the whole book. */
 const SHOWN = 20;
@@ -99,7 +100,7 @@ export function InvoiceBookPanel(props: { venueId: string; preset: ReportPreset;
             {failed && book === undefined ? (
                 <p role="alert" className="text-sm text-destructive">{failed}</p>
             ) : book === undefined ? (
-                <Skeleton className="h-20" />
+                <ListSkeleton count={2} />
             ) : book.invoices.length === 0 ? (
                 <p className={cn(settingType.body, "py-2 text-muted-foreground")}>{t("invoice.book.empty")}</p>
             ) : (

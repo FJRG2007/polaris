@@ -38,6 +38,7 @@ vi.mock("@polaris/db", () => ({
         hospitalityPayment: { findMany: vi.fn(async () => []) },
         hospitalityCashMove: { findMany: vi.fn(async () => []) },
         hospitalityAccountSettlement: { findMany: vi.fn(async () => []) },
+        hospitalityGiftCardMove: { groupBy: vi.fn(async () => []) },
         hospitalityRefund: { findMany: vi.fn(async () => []) },
         // The venue's own ways to pay, read for the drawer rules: none here.
         hospitalityVenue: { findUnique: vi.fn(async () => ({ tenders: null })) },

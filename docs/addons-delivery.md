@@ -64,6 +64,37 @@ key in the repository. The app catalog says `"kind": "apps"` and has no
    release. It runs only after `tag`, so the catalog never names a bundle that
    is not kept.
 
+### A push that changes only an app
+
+A push whose every image-relevant change is an app's own publishes that app alone:
+the dashboard image is not rebuilt, `latest` does not move, and no install is
+offered a Polaris update for it. `dashboard/scripts/app-only-publish.mjs` decides,
+measured from the last commit the dashboard was published from. It answers "only
+these apps" when every changed file is inside `dashboard/apps/<app>/` for an app
+that:
+
+- has a `polaris.catalog` section, existed before the push under the same id, is
+  not native (`native-apps.ts`) and has no `catalog.coreTables`;
+- changed nothing in its package.json but `version`, and raised it. The version
+  bump also changes the lockfile's workspace entry, the dashboard's pin and
+  `bundled-apps.generated.json`, and those are accepted only when they differ in
+  exactly those fields.
+
+Anything else, including `@polaris/core`, `ui`, `app-host`, the dashboard itself,
+this workflow, or a script that fails to run, publishes everything as before.
+
+The `app-bundles` job builds the same Dockerfile stage the `web` job exports
+bundles from and pushes only the changed apps' bundles. `tag` names them
+`latest-app-<id>` once both dashboard suites are green; a red suite holds them
+back and turns the run red (`held-back`). `app-catalog` takes the published
+catalog, checks its signature, puts in the new entries, keeps every other app's
+entry unchanged, and signs the result.
+
+Each bundle has a second tag, `image-app-<id>`. This is the build that the
+`latest` image names by digest, which a server installing the app for the first
+time downloads. A full publish moves both tags. An app-only publish moves only
+`latest-app-<id>`, so `ghcr-prune.yml` keeps the image's bundle.
+
 ## On an installed Polaris
 
 - **Reading.** `runtime-catalog.ts` answers from the copy it holds and refreshes
@@ -265,6 +296,7 @@ before the bundle loads. "Manifest" means a catalog field, parsed by
 | Settings page | `settingsAt` | manifest |
 | Catalog entry, icon, home | `name`/`summary`/`description` (every locale), `icon` (a name from `APP_ICONS`), `opensAt`, `capabilities`, `consent` | manifest; an app under `dashboard/apps/` is copied into the image by `node scripts/app-catalog.mjs --bundled` (`bundled-apps.generated.json`, BUG-0228) |
 | Switcher entry for an app the image carries | `nav` plus `id`, `label`, `description`, `after` (the entry it follows), `notificationGroups`, `favorites`; `sections` may use its own route root, with `icon`, `group`, `requiresApp` | manifest, image copy |
+| A part of an app that takes the rail over while open (its settings pages), with a way back to the app | `subapps`: `id`, `label`, `icon`, `base` (the path it owns), `sections` (the same shape as `sections`, `permission` per page) | manifest, image copy only |
 | Store page | `store` (`released`, `rank`, `featured`, `screenshots`, `replaces`); `uninstallWarning` | manifest; a published app's `released` only |
 | Overview cards | bundle `overviewWidgets` (`permission`: own id), declared in `provides.overviewCards` | bundle, gated; a delivered app's undeclared kinds are dropped (`core/src/app-provides.ts`) |
 | Notification kinds | `notificationKinds` | manifest |
