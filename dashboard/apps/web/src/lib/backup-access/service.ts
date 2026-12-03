@@ -890,10 +890,15 @@ async function warmRelay(config: BackupConfig, repush: boolean): Promise<BackupT
     // So do the WireGuard tunnels whose public end is this machine: their peers
     // dial its listen port, which a carrier NAT never lets in.
     const tunnels = await homeListenPorts().catch(() => []);
+    // And the port shares served from here: the sharing end dials the listen port,
+    // and visitors of a TCP or UDP share its public port.
+    const { homeSharePorts } = await import("@/lib/deploy/wireguard/share-service");
+    const shares = await homeSharePorts().catch(() => []);
     const ports = relayPorts([
         ...games.flatMap((row) => row.ports),
         ...CALL_PORTS,
-        ...tunnels.map((port) => ({ port, protocol: "udp" as const }))
+        ...tunnels.map((port) => ({ port, protocol: "udp" as const })),
+        ...shares
     ]);
     // Fresh keys start with no ports, so they always bring both ends up again; a
     // relay brought up before UDP was carried stored none, so one with UDP game

@@ -544,6 +544,27 @@
                     "summary": "Connect a device to the VPN",
                     "description": "Send only the public half of the device's WireGuard key. The same key gets the same device back. Needs the vpn.use scope."
                 },
+                "getTunnelsShares": {
+                    "summary": "List your port shares",
+                    "description": "Needs deploy.manage. A project key cannot share ports."
+                },
+                "postTunnelsShares": {
+                    "summary": "Share a local port with a link",
+                    "description": "Needs deploy.manage. Send only the public half of the sharing end's WireGuard key. A public HTTP share with no password needs confirmPublic."
+                },
+                "deleteTunnelsSharesById": {
+                    "summary": "Stop a port share and take its address down",
+                    "params": {
+                        "id": "A share id"
+                    }
+                },
+                "postTunnelsSharesByIdHeartbeat": {
+                    "summary": "Keep a temporary port share up",
+                    "description": "Send one every half minute. A temporary share whose heartbeats stop is taken down.",
+                    "params": {
+                        "id": "A share id"
+                    }
+                },
                 "getDeployProjects": {
                     "summary": "List projects"
                 },

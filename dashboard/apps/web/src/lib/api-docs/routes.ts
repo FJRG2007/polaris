@@ -752,6 +752,49 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         }
     },
     {
+        method: "GET",
+        path: "/api/v1/tunnels/shares",
+        file: "api/v1/tunnels/shares/route.ts",
+        tag: "Deploy",
+        summary: "List your port shares",
+        description: "Needs deploy.manage. A project key cannot share ports.",
+        changes: false,
+        responses: { 200: ok(z.object({ shares: z.array(entity("A port share")) }), false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/tunnels/shares",
+        file: "api/v1/tunnels/shares/route.ts",
+        tag: "Deploy",
+        summary: "Share a local port with a link",
+        description:
+            "Needs deploy.manage. Send only the public half of the sharing end's WireGuard key. A public HTTP share with no password needs confirmPublic.",
+        changes: true,
+        body: core.shareCreateSchema,
+        responses: { 201: { description: "Created", schema: entity("The share, its address and the tunnel to bring up") } }
+    },
+    {
+        method: "DELETE",
+        path: "/api/v1/tunnels/shares/{id}",
+        file: "api/v1/tunnels/shares/[id]/route.ts",
+        tag: "Deploy",
+        summary: "Stop a port share and take its address down",
+        changes: true,
+        params: { id: z.string().uuid().describe("A share id") },
+        responses: { 200: ok(z.object({ stopped: z.literal(true) }), false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/tunnels/shares/{id}/heartbeat",
+        file: "api/v1/tunnels/shares/[id]/heartbeat/route.ts",
+        tag: "Deploy",
+        summary: "Keep a temporary port share up",
+        description: "Send one every half minute. A temporary share whose heartbeats stop is taken down.",
+        changes: false,
+        params: { id: z.string().uuid().describe("A share id") },
+        responses: { 200: ok(z.object({ alive: z.boolean(), endpoint: z.string().nullable() }), false) }
+    },
+    {
         method: "POST",
         path: "/api/v1/messages",
         file: "api/v1/messages/route.ts",

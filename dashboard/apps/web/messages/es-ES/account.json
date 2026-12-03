@@ -544,6 +544,27 @@
                     "summary": "Conectar un dispositivo a la VPN",
                     "description": "Envía solo la mitad pública de la clave WireGuard del dispositivo. La misma clave recupera el mismo dispositivo. Necesita el permiso vpn.use."
                 },
+                "getTunnelsShares": {
+                    "summary": "Listar puertos compartidos",
+                    "description": "Necesita deploy.manage. Una clave de proyecto no puede compartir puertos."
+                },
+                "postTunnelsShares": {
+                    "summary": "Compartir un puerto local por enlace",
+                    "description": "Necesita deploy.manage. Envía solo la mitad pública de la clave WireGuard del equipo que comparte. Un puerto HTTP público sin contraseña necesita confirmPublic."
+                },
+                "deleteTunnelsSharesById": {
+                    "summary": "Dejar de compartir un puerto y retirar su dirección",
+                    "params": {
+                        "id": "Id del puerto"
+                    }
+                },
+                "postTunnelsSharesByIdHeartbeat": {
+                    "summary": "Mantener vivo un puerto temporal",
+                    "description": "Envía uno cada medio minuto. Un puerto compartido temporal cuyos latidos se detienen se retira.",
+                    "params": {
+                        "id": "Id del puerto"
+                    }
+                },
                 "getDeployProjects": {
                     "summary": "Listar proyectos"
                 },
