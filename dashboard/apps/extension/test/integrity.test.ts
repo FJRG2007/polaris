@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { originPattern, sessionBuilds } from "@/lib/integrity";
+
+// A unit test: the `browser` the module reads is the in-memory fake, stubbed by hand.
+vi.stubGlobal("browser", fakeBrowser);
 
 const OLD = "0123456789abcdef";
 const NEW = "fedcba9876543210";

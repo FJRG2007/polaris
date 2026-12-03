@@ -8,6 +8,7 @@
  */
 
 import { HINT, TOUCH } from "./touch";
+import { FieldsSkeleton, ListSkeleton } from "./skeleton-shapes";
 import { useMoney } from "./menu-screen";
 import { useHospitalityFormat } from "./format";
 import { hostUi } from "@polaris/app-host/client";
@@ -22,7 +23,7 @@ import type { CustomerHistory, CustomerRow } from "../lib/customers";
 import type { LoyaltySettings } from "../lib/loyalty";
 import { DEFAULT_PROGRAM, LOYALTY_KINDS, type LoyaltyKind, type LoyaltyProgram, type LoyaltyUnit } from "../model/loyalty";
 import { customerHistoryAction, eraseCustomerAction, exportCustomersAction, readCustomersAction, readLoyaltyAction, saveProgramAction, setLoyaltyGroupAction } from "../actions/customers";
-import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Select, cn, useToast } from "@polaris/ui";
 
 const PAGE = 50;
 
@@ -79,7 +80,7 @@ export function CustomersScreen() {
     }, [venue, unit, t]);
 
     if (failed && venue === undefined) return <LoadFailed message={failed} onRetry={() => load(null)} />;
-    if (venue === undefined) return <Skeleton className="m-4 h-48" />;
+    if (venue === undefined) return <div className="p-4"><ListSkeleton count={5} framed /></div>;
     if (venue === null) return <NoVenue manager onReady={() => load(null)} />;
 
     const exportCsv = () => {
@@ -114,7 +115,7 @@ export function CustomersScreen() {
                 <Input className="ps-8" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("customers.search")} aria-label={t("customers.search")} />
             </div>
             {rows === null ? (
-                <Skeleton className="h-40" />
+                <ListSkeleton count={5} framed />
             ) : rows.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{query.trim() ? t("customers.noMatch") : t("customers.empty")}</p>
             ) : (
@@ -198,7 +199,7 @@ function CustomerDialog(props: { venueId: string; customerId: string; money: (c:
                         <Button variant="outline" onClick={load}>{t("actions.retry")}</Button>
                     </div>
                 ) : !h ? (
-                    <Skeleton className="h-48" />
+                    <FieldsSkeleton count={4} />
                 ) : editing ? (
                     <CustomerForm venueId={props.venueId} customer={h} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); load(); props.onChanged(); }} />
                 ) : erasing ? (
@@ -357,7 +358,7 @@ export function LoyaltyDialog(props: { venueId: string; money: (c: number) => st
                         <Button variant="outline" onClick={load}>{t("actions.retry")}</Button>
                     </div>
                 ) : !settings ? (
-                    <Skeleton className="h-48" />
+                    <FieldsSkeleton count={4} />
                 ) : (
                     <form className="flex min-w-0 flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
                         <p className={HINT}>{t("loyalty.hint")}</p>

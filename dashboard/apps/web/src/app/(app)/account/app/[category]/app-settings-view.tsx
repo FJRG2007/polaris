@@ -19,6 +19,7 @@
  */
 
 import { LauncherItemsSection } from "@/components/launcher-items-section";
+import { QuicklinksSection } from "@/components/quicklinks-section";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import * as core from "@polaris/core/app-settings";
@@ -74,6 +75,7 @@ export function AppSettingsScreen({ category }: { category: core.AppSettingCateg
             <AppSettingsView category={category} />
             {/* Comet's favorites, aliases and hotkeys belong to the account, so the web shows them too. */}
             {category === "search" && <LauncherItemsSection />}
+            {category === "search" && <QuicklinksSection />}
         </div>
     );
 }

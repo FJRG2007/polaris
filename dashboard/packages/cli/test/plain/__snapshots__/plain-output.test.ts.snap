@@ -70,6 +70,13 @@ Agent sessions
                          Put a coding agent on a task and follow it to the end
                          of its turn
 
+Sharing a port
+  plr tunnel share PORT [--tcp|--udp] [--name NAME] [--password|--org-only [--org ID]|--public] [--expires 2h] [--keep] [--server ID]
+                         Put a port of this computer on a public address until
+                         Ctrl+C
+  plr tunnel list|ls     Your shared ports
+  plr tunnel stop ID     Stop a shared port
+
 This CLI
   plr cli update [--url URL]
                          Get the newest CLI, or the one a Polaris serves

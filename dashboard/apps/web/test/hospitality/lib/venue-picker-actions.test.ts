@@ -43,7 +43,8 @@ vi.mock("@polaris/db", () => ({
                 return args.take ? rows.slice(0, args.take) : rows;
             },
             findUnique: async (args: { where: { id: string } }) => (state.reads++, state.venues.find((venue) => venue.id === args.where.id) ?? null),
-            findFirst: async () => (state.reads++, state.venues[0] ?? null)
+            // An archived venue is never answered; none here are.
+            findFirst: async (args: { where?: Where }) => (state.reads++, state.venues.find((venue) => matches(venue, args.where)) ?? null)
         }
     }
 }));

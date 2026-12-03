@@ -41,7 +41,7 @@ describe("modifier drafts", () => {
     it("gives the order screen groups it can satisfy: a size is required, extras optional", () => {
         const groups = toGroups([sizes, extras]);
         expect(chooseModifiers(groups, []).ok).toBe(false);
-        expect(chooseModifiers(groups, ["jarra", "queso", "bacon"])).toEqual({ ok: true, modifiers: [{ name: "Jarra", price: 150 }, { name: "Queso", price: 50 }, { name: "Bacon", price: 100 }] });
+        expect(chooseModifiers(groups, ["jarra", "queso", "bacon"])).toEqual({ ok: true, modifiers: [{ id: "jarra", name: "Jarra", price: 150 }, { id: "queso", name: "Queso", price: 50 }, { id: "bacon", name: "Bacon", price: 100 }] });
         expect(chooseModifiers(groups, ["cana", "doble"]).ok).toBe(false);
     });
 

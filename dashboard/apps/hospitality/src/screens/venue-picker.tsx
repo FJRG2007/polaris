@@ -19,7 +19,7 @@ import { Skeleton } from "@polaris/ui";
 import { useHospitalityT } from "./i18n";
 import { hostUi } from "@polaris/app-host/client";
 import { Suspense, useEffect, useState } from "react";
-import { chosenVenue, rememberVenue, venueHref } from "./venue-choice";
+import { chosenVenue, memoryKey, rememberVenue, venueHref } from "./venue-choice";
 import { venueOptionsAction, venuePickAction } from "../actions/venues";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { NEW_VENUE_PARAM, NEW_VENUE_VALUE, VENUE_PARAM, venueIdOrNull } from "../model/venue-choice";
@@ -36,15 +36,33 @@ export interface VenuePick {
     readonly locked: boolean;
 }
 
-/** The last answer, kept for this tab so the bar names the venue before the server answers again. */
+/**
+ * The last answer, kept so the bar names the venue before the server answers
+ * again: for this tab, and for this account on this browser, so a new tab opens
+ * on the name rather than on a sketch of the control.
+ */
 const PICK_CACHE = "hospitality:venue-pick";
+
+/** This account's copy on this browser; a linked device has no account key and keeps only the tab's. */
+function accountPickKey(): string | null {
+    const key = memoryKey();
+    return key ? `${key}:pick` : null;
+}
+
+function readPick(storage: Storage, key: string | null): VenuePick | null {
+    if (!key) return null;
+    const raw = storage.getItem(key);
+    return raw ? (JSON.parse(raw) as VenuePick) : null;
+}
 
 function cachedPick(wanted: string | null): VenuePick | null {
     try {
-        const raw = window.sessionStorage.getItem(PICK_CACHE);
-        const pick = raw ? (JSON.parse(raw) as VenuePick) : null;
         // Only an answer about the venue asked for now - or a device's, which never changes.
-        return pick && (pick.locked || (wanted !== null && pick.venue?.id === wanted)) ? pick : null;
+        const fits = (pick: VenuePick | null) => pick !== null && (pick.locked || (wanted !== null && pick.venue?.id === wanted));
+        const tab = readPick(window.sessionStorage, PICK_CACHE);
+        if (fits(tab)) return tab;
+        const browser = readPick(window.localStorage, accountPickKey());
+        return fits(browser) ? browser : null;
     } catch {
         return null;
     }
@@ -53,6 +71,8 @@ function cachedPick(wanted: string | null): VenuePick | null {
 function keepPick(pick: VenuePick): void {
     try {
         window.sessionStorage.setItem(PICK_CACHE, JSON.stringify(pick));
+        const key = accountPickKey();
+        if (key && !pick.locked) window.localStorage.setItem(key, JSON.stringify(pick));
     } catch {
         // Not kept: the next screen asks the server again.
     }

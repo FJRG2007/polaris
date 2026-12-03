@@ -494,7 +494,19 @@
         "Updates": "Versiones",
         "General settings": "Ajustes generales",
         "Seasonal themes": "Temas de temporada",
-        "Chat settings": "Ajustes del chat"
+        "Chat settings": "Ajustes del chat",
+        "Venue and ticket": "Local y ticket",
+        "This device": "Este equipo",
+        "Taxes and rounding": "Impuestos y redondeo",
+        "Stations and steps": "Puestos y pasos",
+        "Payments and tips": "Cobros y propinas",
+        "Invoices": "Facturas",
+        "Staff": "Personal",
+        "Printers": "Impresoras",
+        "Guest menu and ordering": "Carta y pedidos de clientes",
+        "Rooms": "Salas",
+        "Menus and extras": "Menús y extras",
+        "Gift cards and vouchers": "Tarjetas regalo y vales"
     },
     "errors": {
         "favoritesNotSaved": "No se han podido guardar esos favoritos.",

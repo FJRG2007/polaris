@@ -9,6 +9,7 @@
  */
 
 import { HINT, TOUCH, TOUCH_TALL } from "./touch";
+import { ListSkeleton } from "./skeleton-shapes";
 import { useMoney } from "./menu-screen";
 import { unwrap, useHospitalityT } from "./i18n";
 import type { OrderView } from "../lib/orders";
@@ -17,7 +18,7 @@ import { Gift, Search, Stamp, UserPlus, UserX, X } from "lucide-react";
 import type { CheckCustomer, CustomerCard } from "../lib/customers";
 import { maxRedeemable, pointsValue, type LoyaltyProgram } from "../model/loyalty";
 import { attachCustomerAction, cancelRewardAction, readCheckCustomerAction, redeemAction, saveCustomerAction, searchCustomersAction } from "../actions/customers";
-import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Skeleton, Switch, cn, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Switch, cn, useToast } from "@polaris/ui";
 
 /** A balance in the program's own words: "120 points", "4 of 9 stamps". */
 export function useBalanceText() {
@@ -68,7 +69,7 @@ export function CheckCustomerDialog(props: { order: OrderView; venueId: string; 
                         <Button variant="outline" onClick={() => void load()}>{t("actions.retry")}</Button>
                     </div>
                 ) : !check ? (
-                    <Skeleton className="h-32" />
+                    <ListSkeleton count={3} framed />
                 ) : adding ? (
                     <CustomerForm
                         venueId={props.venueId}

@@ -292,10 +292,20 @@ jobs:
           # `latest` and offered every deployment an update that changed nothing
           # it runs. Matched by exclusion, so a new app package rebuilds the image
           # without anybody remembering to add it here.
+          # The lockfile records every workspace's own version, and the extension's
+          # moves on nearly every pull request, so it changed on almost every merge.
+          # It counts for an image only when the installed packages changed
+          # (.github/scripts/npm-lock-reaches.mjs); a workspace's own version or
+          # declared dependencies come from its package.json, matched above.
+          # Measured from the same base as the rest of that image's files.
+          npm_lock() { has '^dashboard/package-lock\.json$' && [ "$(node .github/scripts/npm-lock-reaches.mjs "$BASE" "$SHA" || echo true)" = true ]; }
           measure "Tag the dashboard"
           web=false
           wf && web=true
-          WEB_CORE='^dashboard/(packages|cli|patches|scripts)/|^dashboard/resources/|^dashboard/docker/(Dockerfile|entrypoint\.sh)|^dashboard/package(-lock)?\.json$|^crates/polaris-core'
+          npm_lock && web=true
+          # The lockfile is judged by npm_lock above (only a change to what the
+          # dashboard installs counts), so it is not part of the shipped paths.
+          WEB_CORE='^dashboard/(packages|cli|patches|scripts)/|^dashboard/resources/|^dashboard/docker/(Dockerfile|entrypoint\.sh)|^dashboard/package\.json$|^crates/polaris-core'
           ships "$WEB_CORE" && web=true
           grep -E '^dashboard/apps/' "$SHIPPED" | grep -qvE '^dashboard/apps/(extension|site|companion|streamdeck)/' && web=true
           # A push that changes nothing of the image but apps that ship as
@@ -345,7 +355,7 @@ jobs:
           { wf || has '^dashboard/docker/updater/'; } && out updater true || out updater false
           # The guard bundles @polaris/core, so a change there is a change to the guard.
           measure "Tag the edge guard"
-          { wf || ships '^dashboard/services/edge-guard/|^dashboard/packages/core/|^dashboard/package(-lock)?\.json$'; } && out guard true || out guard false
+          { wf || ships '^dashboard/services/edge-guard/|^dashboard/packages/core/|^dashboard/package\.json$' || npm_lock; } && out guard true || out guard false
           measure "Tag the Hytale runtime"
           { wf || has '^dashboard/services/hytale/'; } && out hytale true || out hytale false
           # The relay is go2rtc plus an entrypoint; nothing else feeds it.
@@ -378,7 +388,7 @@ jobs:
           # than merely cheaper. The barrel and the packaging go in too, since a
           # change to either changes what the bundle resolves.
           measure "Tag the vision worker"
-          { wf || ships '^dashboard/services/vision/|^dashboard/packages/core/src/camera-|^dashboard/packages/core/(package\.json|tsconfig\.json|src/index\.ts)$|^dashboard/package(-lock)?\.json$'; } && out vision true || out vision false
+          { wf || ships '^dashboard/services/vision/|^dashboard/packages/core/src/camera-|^dashboard/packages/core/(package\.json|tsconfig\.json|src/index\.ts)$|^dashboard/package\.json$' || npm_lock; } && out vision true || out vision false
           # The recognizer is one Python file, its pins, and the weights the
           # Dockerfile bakes in.
           measure "Tag the face recognizer"

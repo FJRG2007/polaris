@@ -157,3 +157,19 @@ describe("testPage", () => {
         expect(text).toContain("192.168.1.60");
     });
 });
+
+describe("a delivery-only brand on the papers", () => {
+    it("prints the brand under the venue on the receipt and first on the kitchen ticket", () => {
+        const branded = { ...order(), brand: "Burger Lab", pickupNo: 12 };
+        const receipt = receiptTicket({ venue: VENUE, order: branded, locale: "en-US", at: AT, words: WORDS, kickDrawer: false });
+        const texts = (receipt.header ?? []).map((h) => h.text);
+        expect(texts.indexOf("Burger Lab")).toBeGreaterThan(texts.indexOf("Sol SL"));
+        const kitchen = kitchenTicket({ stationName: "Kitchen", order: branded, lines: order().lines.slice(0, 1), locale: "en-US", at: AT, words: WORDS });
+        expect(kitchen.header?.[1]).toMatchObject({ text: "Burger Lab", bold: true, large: true });
+    });
+
+    it("prints nothing more without one", () => {
+        const kitchen = kitchenTicket({ stationName: "Kitchen", order: { ...order(), brand: null }, lines: order().lines.slice(0, 1), locale: "en-US", at: AT, words: WORDS });
+        expect(kitchen.header?.map((h) => h.text)).toEqual(["Kitchen", "Table 4"]);
+    });
+});
