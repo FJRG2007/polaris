@@ -4641,5 +4641,33 @@
             "hint": "Un dispositivo que pase este límite sale de cada conversación cifrada con el siguiente mensaje y vuelve solo cuando se abre de nuevo, con su historial. Más corto es más seguro ante pérdidas.",
             "days": "{count, plural, one {# día} other {# días}}"
         }
+    },
+    "mailApp": {
+        "page": {
+            "title": "Correo",
+            "description": "Ajustes que se aplican a todos los buzones conectados a Polaris."
+        },
+        "dymoSpam": {
+            "label": "Detección de spam con Dymo API",
+            "hint": "Revisa el remitente de cada mensaje nuevo y mueve a Spam los que Dymo API marca como spam. Nunca se revisan remitentes a los que se ha escrito, de confianza o rescatados de Spam.",
+            "cost": "Requiere el plan de pago de Dymo API. Usa una petición por remitente nuevo, recordada 30 días, hasta el límite diario de abajo.",
+            "notSetUp": "Dymo API no está configurada. Añade su clave en Integraciones para activarlo.",
+            "openIntegrations": "Abrir Integraciones",
+            "today": "Peticiones hoy",
+            "month": "Este mes",
+            "ofCap": "{used} de {cap}",
+            "capped": "Ya se usaron las {cap} peticiones de hoy. Se reanuda a medianoche UTC.",
+            "stoppedUntil": "Se reanuda después de {at}.",
+            "retry": "Reintentar ahora",
+            "stopped": {
+                "key": "Dymo API rechazó la clave.",
+                "plan": "Dymo API lo rechazó: la detección de spam requiere el plan de pago.",
+                "busy": "Dymo API pidió bajar el ritmo.",
+                "unavailable": "Dymo API no responde."
+            }
+        },
+        "errors": {
+            "notSaved": "No se pudo guardar el ajuste. Inténtalo de nuevo."
+        }
     }
 }

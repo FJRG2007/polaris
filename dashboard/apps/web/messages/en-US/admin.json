@@ -4641,5 +4641,33 @@
             "hint": "A device past this limit leaves every sealed conversation at the next message and rejoins on its own when opened again, with its history. Shorter is safer for lost devices.",
             "days": "{count, plural, one {# day} other {# days}}"
         }
+    },
+    "mailApp": {
+        "page": {
+            "title": "Mail",
+            "description": "Settings that apply to every mailbox connected to Polaris."
+        },
+        "dymoSpam": {
+            "label": "Spam check with Dymo API",
+            "hint": "Checks the sender of each newly received message and files the ones Dymo API lists as spam in Junk. Senders people have written to, trust, or rescued from Junk are never checked.",
+            "cost": "Needs Dymo API's paid plan. Uses one request per new sender, remembered for 30 days, up to the daily limit below.",
+            "notSetUp": "Dymo API is not set up. Add its key in Integrations to turn this on.",
+            "openIntegrations": "Open Integrations",
+            "today": "Requests today",
+            "month": "This month",
+            "ofCap": "{used} of {cap}",
+            "capped": "Today's {cap} requests are used. Checking resumes at midnight UTC.",
+            "stoppedUntil": "Checking resumes after {at}.",
+            "retry": "Try again now",
+            "stopped": {
+                "key": "Dymo API refused the key.",
+                "plan": "Dymo API refused: the spam check needs the paid plan.",
+                "busy": "Dymo API asked to slow down.",
+                "unavailable": "Dymo API is not answering."
+            }
+        },
+        "errors": {
+            "notSaved": "The setting could not be saved. Try again."
+        }
     }
 }
