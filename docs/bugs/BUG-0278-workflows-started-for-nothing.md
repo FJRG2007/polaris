@@ -45,3 +45,9 @@ Nothing checked that a new workflow had a filter at all.
 
 If a check is ever made required, a workflow it names needs the filter moved
 back into a job, and this guard's first test needs an exception for it.
+
+Follow-up: the first `workflow-guards.yml` checked out only `.github`, so
+`extension-closure.test.mjs` ("the WebAssembly binding's crates are followed
+through their path dependencies") found no `crates/*/Cargo.toml` and failed on
+main and on every PR that touched a workflow. The sparse checkout now includes
+`crates/`.

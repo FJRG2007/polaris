@@ -119,6 +119,50 @@ describe("Code's model picker", () => {
         expect(onChange).toHaveBeenCalledWith({ source: `account:${PLAN}`, provider: "anthropic", model: "claude-next-9" });
     });
 
+    it("offers a typed id once per connection, named with its owner, and on an API key that takes one", async () => {
+        const user = userEvent.setup();
+        const onChange = vi.fn();
+        // The reported menu: a Claude subscription linked to the account and
+        // the same vendor signed in on this machine, a ChatGPT and a Google
+        // sign-in on this machine, and a Venice key - which was left out.
+        const owned = [
+            ...codeSourcesFor(
+                [
+                    { key: `claude:${PLAN}`, cli: "claude", readiness: "ready", accountId: PLAN, account: "me@example.test", mine: true, machine: false, apiKey: false, env: "CLAUDE_CODE_OAUTH_TOKEN" },
+                    { key: "claude:machine", cli: "claude", readiness: "unknown", accountId: null, account: null, mine: null, machine: true, apiKey: false },
+                    { key: "codex:machine", cli: "codex", readiness: "unknown", accountId: null, account: null, mine: null, machine: true, apiKey: false },
+                    { key: "gemini:machine", cli: "gemini", readiness: "unknown", accountId: null, account: null, mine: null, machine: true, apiKey: false }
+                ],
+                [{ provider: "anthropic", model: "claude-opus-4-1", name: "Claude Opus 4.1" }]
+            ),
+            ...polarSourcesFor(
+                [
+                    { provider: "venice", name: "Venice AI", payers: ["own"], typedModels: true, models: [{ provider: "venice", model: "zai-org-glm-5", name: "GLM 5" }] },
+                    { provider: "claude-subscription", name: "Claude (your subscription)", payers: ["own"], models: [{ provider: "claude-subscription", model: "opus", name: "Claude Opus" }] }
+                ],
+                []
+            )
+        ];
+        render(<CodeModelPicker sources={owned} value={null} onChange={onChange} automatic disabled={false} />, {
+            wrapper: MessagesWrapper
+        });
+        await user.click(screen.getByRole("button", { name: /Model/ }));
+        expect((await screen.findByRole("menu")).textContent).toContain("Venice AI");
+        await user.type(await screen.findByPlaceholderText("Find a model"), "fe3yhr3y4y");
+        const typed = await screen.findAllByRole("menuitem", { name: /Use fe3yhr3y4y/ });
+        const labels = typed.map((row) => row.textContent ?? "");
+        expect(new Set(labels).size).toBe(labels.length);
+        expect(labels.filter((label) => label.includes("Claude subscription"))).toEqual([
+            expect.stringContaining("me@example.test"),
+            expect.stringContaining("This machine's sign-in")
+        ]);
+        expect(labels.some((label) => label.includes("Venice AI"))).toBe(true);
+        // The subscription Polar runs on a computer takes only its own aliases.
+        expect(labels.some((label) => label.includes("your subscription"))).toBe(false);
+        await user.click(typed.find((row) => row.textContent?.includes("Venice AI"))!);
+        expect(onChange).toHaveBeenCalledWith({ source: "polar:venice", provider: "venice", model: "fe3yhr3y4y" });
+    });
+
     it("chooses the effort inside the same menu, with no button of its own", async () => {
         const user = userEvent.setup();
         const onEffort = vi.fn();
