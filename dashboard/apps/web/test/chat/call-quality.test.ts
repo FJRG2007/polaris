@@ -15,7 +15,7 @@
  * The third is the shape of the automatic walk. It asks for the best rung there
  * is and comes down only on evidence - the encoder naming what is holding it
  * back, or the frames plainly not arriving - then climbs again after a run of
- * clean readings, and takes three times as long to climb back into a rung that
+ * clean readings, and takes longer to climb back into a rung that
  * has already failed once. Symmetrical hysteresis is how a call oscillates
  * between two qualities for an hour instead of settling.
  */
@@ -264,7 +264,8 @@ describe("the automatic walk on a backup line (data saver)", () => {
         // Sustained, as any trouble has to be before it costs a rung.
         const walk = (saver: boolean) => {
             let state = screen();
-            for (let reading = 0; reading < TROUBLE_TO_DROP / 2; reading += 1)
+            // A queueing line weighs one, as a poor one does.
+            for (let reading = 0; reading < TROUBLE_TO_DROP; reading += 1)
                 state = driftAuto(state, queued, SCREEN_LADDER, saver);
             return state.level;
         };
@@ -422,7 +423,9 @@ describe("the automatic walk", () => {
         ladder = CAMERA_LADDER
     ) => {
         let after = state;
-        for (let reading = 0; reading < TROUBLE_TO_DROP / 2; reading += 1)
+        const trouble = quality.troubleOf(health, ladder, after.level, false) ?? "line";
+        const readings = Math.ceil(TROUBLE_TO_DROP / quality.troubleWeight(health, trouble));
+        for (let reading = 0; reading < readings; reading += 1)
             after = driftAuto(after, health, ladder);
         return after;
     };
@@ -435,10 +438,13 @@ describe("the automatic walk", () => {
     });
 
     it("stays at the top through one bad reading, and drops once it is sustained", () => {
-        // A single wobble is not a call that lags. Three bad readings in a row
-        // are.
-        const once = driftAuto(camera(), { connection: "poor" }, CAMERA_LADDER);
-        expect(once.level).toBe("max");
+        // A single wobble is not a call that lags. A poor line for a minute and
+        // a half in a row is (BUG-0264).
+        let state = camera();
+        for (let reading = 1; reading < TROUBLE_TO_DROP; reading += 1) {
+            state = driftAuto(state, { connection: "poor" }, CAMERA_LADDER);
+            expect(state.level).toBe("max");
+        }
         expect(sustained(camera(), { connection: "poor" }).level).toBe("high");
     });
 
@@ -598,14 +604,24 @@ describe("the automatic walk", () => {
         expect(state.level).toBe("max");
     });
 
-    it("comes down on a line that is bad half the time, and never climbs on it", () => {
-        // A bad reading weighs two and a good one takes one away, so a line
-        // that flickers still drops - later than a plainly bad one - and the
-        // good readings between never add up to a climb. The picture moves
-        // rarely, which is the thing people notice.
+    it("holds its rung on a line that is poor half the time (BUG-0264)", () => {
+        // A poor reading weighs one and a good one takes one away, so a line
+        // that flickers never adds up to a drop. The browser's bandwidth
+        // estimate already spends fewer bits on such a line, and the server
+        // sends each viewer the layer that viewer can take; moving the
+        // publisher's rung would soften the picture for everybody.
         let state = camera();
         for (let round = 0; round < 24; round += 1) {
             state = driftAuto(state, { connection: "poor" }, CAMERA_LADDER);
+            state = driftAuto(state, clean, CAMERA_LADDER);
+        }
+        expect(state.level).toBe("max");
+    });
+
+    it("still comes down on a processor that cannot keep up half the time", () => {
+        let state = camera();
+        for (let round = 0; round < 24; round += 1) {
+            state = driftAuto(state, { connection: "excellent", limitation: "cpu" }, CAMERA_LADDER);
             state = driftAuto(state, clean, CAMERA_LADDER);
         }
         expect(state.level).toBe(CAMERA_LADDER.floor);
@@ -705,5 +721,91 @@ describe("the smaller copies of a shared screen", () => {
         expect(quality.screenLayers({ width: 1280, height: 720 })).toEqual([]);
         expect(quality.screenLayers({})).toEqual([]);
         expect(quality.screenLayers(null)).toEqual([]);
+    });
+});
+
+describe("a shared game on automatic (BUG-0264)", () => {
+    const busy = { connection: "excellent", limitation: "cpu" };
+    const lossy = { connection: "poor", limitation: "none" };
+    const calm = { connection: "excellent", limitation: "none" };
+    const walk = (
+        state: ReturnType<typeof startAuto>,
+        health: Parameters<typeof driftAuto>[1],
+        ladder: Parameters<typeof driftAuto>[2],
+        readings: number
+    ) => {
+        let after = state;
+        for (let reading = 0; reading < readings; reading += 1)
+            after = driftAuto(after, health, ladder, false);
+        return after;
+    };
+
+    it("never walks a share to 5 fps for a busy processor alone", () => {
+        // The game itself keeps the machine busy for the whole call. Read as
+        // the encoder failing, it walked the share from 1080p30 to 720p at five
+        // frames a second, where the frames-encoded watch no longer runs - so
+        // the game was never recognized and stayed there.
+        const state = walk(startAuto(SCREEN_LADDER), busy, SCREEN_LADDER, 40);
+        expect(state.level).toBe("medium");
+        expect(quality.screenRung(state.level).frameRate).toBeGreaterThanOrEqual(15);
+    });
+
+    it("still lets a bad line take a still page down to the bottom rung", () => {
+        const state = walk(startAuto(SCREEN_LADDER), lossy, SCREEN_LADDER, 40);
+        expect(state.level).toBe("low");
+    });
+
+    it("does not drop on a single poor reading, and drops one rung at a time", () => {
+        const once = driftAuto(startAuto(SCREEN_LADDER), lossy, SCREEN_LADDER, false);
+        expect(once.level).toBe("high");
+        const dropped = walk(startAuto(SCREEN_LADDER), lossy, SCREEN_LADDER, TROUBLE_TO_DROP);
+        expect(dropped.level).toBe("medium");
+    });
+
+    it("keeps the frame rate on every rung of the moving ladder and gives up size", () => {
+        const ladder = quality.SCREEN_MOTION_LADDER;
+        for (const level of LEVELS) expect(ladder.rungs[level].frameRate).toBeGreaterThanOrEqual(30);
+        expect(ladder.rungs.low.width).toBeLessThan(ladder.rungs.high.width ?? 0);
+        expect(ladder.rungs.high).toEqual(SCREEN_LADDER.rungs.high);
+        expect(quality.screenLadder(true)).toBe(ladder);
+        expect(quality.screenLadder(false)).toBe(SCREEN_LADDER);
+        // Stepped all the way down, a moving share is smaller, not choppier.
+        const state = walk(startAuto(ladder), lossy, ladder, 40);
+        expect(state.level).toBe("low");
+        expect(quality.screenRung(state.level, true).frameRate).toBe(30);
+        expect(quality.screenEncoding(state.level, true)).toEqual({ maxBitrate: 2_000_000, maxFramerate: 30 });
+        expect(screenConstraints(state.level, null, null, true).frameRate).toEqual({ ideal: 30 });
+        expect(quality.screenTuning(state.level, true, true).preference).toBe("maintain-framerate");
+    });
+
+    it("keeps a document sharp and a moving share smooth", () => {
+        expect(quality.screenTuning("medium", true).preference).toBe("maintain-resolution");
+        expect(quality.screenTuning("medium", true, true)).toEqual({
+            hint: "motion",
+            preference: "maintain-framerate"
+        });
+    });
+
+    it("tells a line from the processor", () => {
+        expect(quality.troubleOf(lossy, SCREEN_LADDER, "high", false)).toBe("line");
+        expect(quality.troubleOf({ connection: "lost" }, SCREEN_LADDER, "high", false)).toBe("line");
+        expect(quality.troubleOf({ ...calm, rtt: 0.5 }, SCREEN_LADDER, "high", true)).toBe("line");
+        expect(quality.troubleOf(busy, SCREEN_LADDER, "high", false)).toBe("encoder");
+        expect(quality.troubleOf({ ...calm, limitation: "bandwidth" }, SCREEN_LADDER, "high", false)).toBe(
+            undefined
+        );
+    });
+
+    it("climbs back into a rung the line failed at faster than one the processor failed at", () => {
+        const byLine = walk(startAuto(SCREEN_LADDER), lossy, SCREEN_LADDER, TROUBLE_TO_DROP);
+        expect(byLine).toMatchObject({ level: "medium", blocked: "high", blockedBy: "line" });
+        expect(walk(byLine, calm, SCREEN_LADDER, quality.HEALTHY_TO_RETRY_LINE).level).toBe("high");
+        expect(walk(byLine, calm, SCREEN_LADDER, quality.HEALTHY_TO_RETRY_LINE - 1).level).toBe("medium");
+
+        const byCpu = walk(startAuto(SCREEN_LADDER), busy, SCREEN_LADDER, TROUBLE_TO_DROP / 2);
+        expect(byCpu).toMatchObject({ level: "medium", blocked: "high", blockedBy: "encoder" });
+        expect(walk(byCpu, calm, SCREEN_LADDER, quality.HEALTHY_TO_RETRY_LINE).level).toBe("medium");
+        expect(walk(byCpu, calm, SCREEN_LADDER, HEALTHY_TO_RETRY).level).toBe("high");
+        expect(quality.HEALTHY_TO_RETRY_LINE).toBeLessThan(HEALTHY_TO_RETRY);
     });
 });

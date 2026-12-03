@@ -250,3 +250,4 @@ Security findings are not kept here; they live in
 | BUG-0254 | `plr run` reported success with an empty result, before the agent's answer | CLI | Fixed, watching | dashboard/packages/cli/src/commands/run.ts | 2026-12-02 |
 | BUG-0258 | The web typecheck ran out of heap in CI and held back a publish | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-02 |
 | BUG-0262 | The soundboard said "Unmute to play sounds" to somebody already unmuted | Chat calls | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/soundboard-picker.tsx | 2026-12-02 |
+| BUG-0264 | A shared game on Automatic ended up at 720p and five frames a second | Calls | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/call-quality.ts, dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts | 2026-12-02 |
