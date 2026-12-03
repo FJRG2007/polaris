@@ -42,4 +42,12 @@ jobs:
             .github
             crates
             dashboard/scripts/test/release-publish-order.test.mjs
+            dashboard/package-lock.json
+      # The affected-tests selector parses imports with the dashboard's own
+      # TypeScript; install only that, at the locked version.
+      - name: Install the parser
+        run: |
+          version=$(node -p 'require("./dashboard/package-lock.json").packages["node_modules/typescript"].version')
+          npm install --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/ts" "typescript@$version"
+          echo "AFFECTED_TESTS_TYPESCRIPT=$RUNNER_TEMP/ts" >> "$GITHUB_ENV"
       - run: node --test .github/scripts/*.test.mjs dashboard/scripts/test/release-publish-order.test.mjs

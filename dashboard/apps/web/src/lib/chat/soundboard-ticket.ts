@@ -17,6 +17,7 @@
  */
 
 import { loadEnv } from "@polaris/config";
+import { myInstantsRef } from "./soundboard";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
@@ -60,4 +61,10 @@ export function readSoundTicket(
 /** Where a played sound is fetched from by everybody in the call. */
 export function soundUrl(soundId: string, meetingId: string): string {
     return `/api/chat/sounds/${soundId}?m=${meetingId}&t=${soundTicket(soundId, meetingId)}`;
+}
+
+/** Where a MyInstants sound played from a search is fetched from by everybody
+ *  in the call: this server's own copy, never MyInstants itself. */
+export function myInstantsClipUrl(slug: string, meetingId: string): string {
+    return `/api/chat/myinstants/clip/${slug}?m=${meetingId}&t=${soundTicket(myInstantsRef(slug), meetingId)}`;
 }

@@ -22,6 +22,7 @@
 import * as core from "@polaris/core";
 import { ArrowLeft, Compass, CornerDownRight, Loader2, Search, Star, Tag, X } from "lucide-react";
 import { useLauncherItems } from "@/lib/search/use-launcher-items";
+import { useQuicklinks } from "@/lib/search/use-quicklinks";
 import { launcherCommandEntries } from "@/lib/search/launcher-commands";
 import { launcherParsersOf } from "@/lib/apps/app-integrations";
 import { useTourEntries } from "@/components/tours/guided-tours";
@@ -72,6 +73,7 @@ import {
     RowActionRow,
     hostActionEntries,
     HostResultRow,
+    QuicklinkRow,
     RecentRow,
     type HostActionEntry
 } from "@/components/search-rows";
@@ -206,6 +208,7 @@ type Row =
     | { kind: "recent"; id: string; group: string; entry: core.RecentSearch }
     | { kind: "host"; id: string; group: string; row: HostRow }
     | { kind: "link"; id: string; group: string; link: core.TypedUrl }
+    | { kind: "quicklink"; id: string; group: string; quicklink: core.Quicklink; rest: string }
     | { kind: "emoji"; id: string; group: string };
 
 /** What finds the Emoji & Symbols command whatever the reader's language: the
@@ -327,6 +330,14 @@ export function CommandPalette({
     const [rowPanel, setRowPanel] = useState<{ row: Row; active: number } | null>(null);
     /** The row whose alias or hotkey the field is taking, with what the field held before. */
     const [editing, setEditing] = useState<{ kind: "alias" | "hotkey"; href: string; label: string; query: string } | null>(null);
+    // A quicklink asking for its arguments, one at a time in the field (Raycast's argument fields).
+    const [asking, setAsking] = useState<{
+        quicklink: core.Quicklink;
+        args: core.TemplateArgument[];
+        values: Record<string, string>;
+        at: number;
+        query: string;
+    } | null>(null);
     /** Bumped after an action, so the host's rows are asked for again with the change in them. */
     const [hostAsked, setHostAsked] = useState(0);
     /** The host's rows for an empty field, which the next open starts from
@@ -374,6 +385,7 @@ export function CommandPalette({
     const polarOn = appIds.includes("polar");
     const launcherItems = useLauncherItems(open);
     const items = launcherItems.items;
+    const quicklinks = useQuicklinks(open).quicklinks;
     // The desktop holds the per-row keys system-wide; a desktop that predates it has no `hotkeys`.
     const hotkeyList = useMemo(
         () => items.filter((item) => item.hotkey).map((item) => ({ binding: item.hotkey!, href: item.href })),
@@ -1187,11 +1199,22 @@ export function CommandPalette({
                 context: item.alias ?? undefined
             }
         }));
+        // A quicklink named or aliased, with what follows the name as its first argument.
+        const linked: Row[] =
+            !scope && trimmed
+                ? core.matchQuicklinks(quicklinks, trimmed).map((match) => ({
+                      kind: "quicklink",
+                      id: `quicklink:${match.quicklink.id}`,
+                      group: t("search.quicklinks.group"),
+                      quicklink: match.quicklink,
+                      rest: match.rest
+                  }))
+                : [];
         const pinnedHrefs = new Set(pinnedItems.map((item) => item.href));
         const unpinned = (row: Row) =>
             !(row.kind === "recent" && row.entry.href && pinnedHrefs.has(row.entry.href)) &&
             !(row.kind === "entry" && !trimmed && pinnedHrefs.has(row.entry.href));
-        return [...pinned, ...links, ...sum, ...clock, ...opened, ...tools, ...remembered.filter(unpinned), ...commands, ...found.filter(unpinned), ...named, ...web];
+        return [...pinned, ...linked, ...links, ...sum, ...clock, ...opened, ...tools, ...remembered.filter(unpinned), ...commands, ...found.filter(unpinned), ...named, ...web];
     }, [
         host,
         hostRows,
@@ -1209,7 +1232,8 @@ export function CommandPalette({
         emojiCommandWords,
         clockCommand,
         polarOn,
-        items
+        items,
+        quicklinks
     ]);
     // A new answer, or none, closes the answer's action panel.
     useEffect(() => setCalcPanel(null), [calculation]);
@@ -1374,6 +1398,10 @@ export function CommandPalette({
             openedRef.current = true;
             host?.run(row.row.id);
             setOpen(false);
+            return;
+        }
+        if (row.kind === "quicklink") {
+            runQuicklink(row.quicklink, row.rest);
             return;
         }
         if (row.kind === "link") {
@@ -1675,6 +1703,73 @@ export function CommandPalette({
         }
     }
 
+    /**
+     * Open a quicklink, asking in the field for each argument it still needs:
+     * what was typed after its name is the first, a default fills one left empty.
+     */
+    function runQuicklink(quicklink: core.Quicklink, rest: string): void {
+        const args = core.templateArguments(quicklink.link);
+        const values: Record<string, string> = {};
+        if (args[0] && rest) values[args[0].name] = rest;
+        const needed = args.some((arg) => values[arg.name] === undefined && arg.defaultValue === null);
+        if (!needed) {
+            void openQuicklink(quicklink, values);
+            return;
+        }
+        const at = args.findIndex((arg) => values[arg.name] === undefined);
+        setAsking({ quicklink, args, values, at, query });
+        setQuery("");
+        fieldRef.current?.focus();
+    }
+
+    async function openQuicklink(quicklink: core.Quicklink, values: Record<string, string>): Promise<void> {
+        // The clipboard is read here, in this browser, only for a link that uses it.
+        const clipboard = core.templateReadsClipboard(quicklink.link)
+            ? [await navigator.clipboard.readText().catch(() => "")]
+            : [];
+        const url = core.quicklinkUrl(quicklink.link, {
+            arguments: values,
+            clipboard,
+            now: new Date(),
+            locale: document.documentElement.lang || undefined,
+            uuid: () => crypto.randomUUID()
+        });
+        setAsking(null);
+        if (!url) {
+            toast.show({ key: "search-quicklink", title: t("search.quicklinks.errors.notOpenable") });
+            return;
+        }
+        openedRef.current = true;
+        if (host?.openLink) void host.openLink(url, quicklink.openWith);
+        else window.open(url, "_blank", "noopener");
+        setOpen(false);
+    }
+
+    function onAskKeyDown(event: ReactKeyboardEvent<HTMLInputElement>): void {
+        if (!asking) return;
+        if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            setQuery(asking.query);
+            setAsking(null);
+            return;
+        }
+        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        const arg = asking.args[asking.at];
+        if (!arg) return;
+        const typed = query.trim();
+        if (!typed && arg.defaultValue === null) return;
+        const values = { ...asking.values, [arg.name]: typed || arg.defaultValue || "" };
+        const next = asking.args.findIndex((one) => values[one.name] === undefined);
+        if (next < 0) {
+            void openQuicklink(asking.quicklink, values);
+            return;
+        }
+        setAsking({ ...asking, values, at: next });
+        setQuery("");
+    }
+
     /** Leave the alias or hotkey field, putting back what the search held. */
     function stopEditing(): void {
         if (editing) setQuery(editing.query);
@@ -1719,6 +1814,7 @@ export function CommandPalette({
 
     function onFieldKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
         if (editing) return onEditKeyDown(event);
+        if (asking) return onAskKeyDown(event);
         if (quick.active) {
             quick.onKey(event, query, () => setQuery(""));
             return;
@@ -1833,13 +1929,18 @@ export function CommandPalette({
                 placeholder={
                     editing
                         ? t(editing.kind === "alias" ? "search.items.aliasFor" : "search.items.hotkeyFor", { title: editing.label })
-                        : emoji.active
-                          ? t("search.emoji.placeholder")
-                          : quick.active
-                            ? t("search.quickAi.followUp")
-                            : scope
-                              ? scopeWords(t, scope.id).placeholder
-                              : t("search.placeholder")
+                        : asking
+                          ? t("search.quicklinks.argument", {
+                                name: asking.args[asking.at]?.name ?? "",
+                                title: asking.quicklink.name
+                            })
+                          : emoji.active
+                            ? t("search.emoji.placeholder")
+                            : quick.active
+                              ? t("search.quickAi.followUp")
+                              : scope
+                                ? scopeWords(t, scope.id).placeholder
+                                : t("search.placeholder")
                 }
                 fieldLabel={emoji.active ? t("search.emoji.placeholder") : quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.label")}
                 fieldRef={fieldRef}
@@ -2051,6 +2152,14 @@ export function CommandPalette({
                         <SearchMessage>
                             {t(editing.kind === "alias" ? "search.items.aliasHint" : "search.items.hotkeyHint")}
                         </SearchMessage>
+                    ) : asking ? (
+                        <SearchMessage>
+                            {asking.args[asking.at]?.options.length
+                                ? t("search.quicklinks.options", { options: asking.args[asking.at]!.options.join(", ") })
+                                : asking.args[asking.at]?.defaultValue
+                                  ? t("search.quicklinks.argumentDefault", { value: asking.args[asking.at]!.defaultValue! })
+                                  : t("search.quicklinks.argumentHint")}
+                        </SearchMessage>
                     ) : emoji.active ? (
                         emoji.panel !== null ? (
                             <emojiView.EmojiActionsList emoji={emoji} />
@@ -2197,8 +2306,22 @@ export function CommandPalette({
                                             />
                                         );
                                     }
+                                    if (row.kind === "quicklink") {
+                                        return (
+                                            <QuicklinkRow
+                                                key={row.id}
+                                                id={rowElementId(row)}
+                                                quicklink={row.quicklink}
+                                                rest={row.rest}
+                                                selected={selected}
+                                                onSelect={select}
+                                                onHover={hover}
+                                            />
+                                        );
+                                    }
                                     if (row.kind === "link") {
                                         return (
+
                                             <HostResultRow
                                                 key={row.id}
                                                 id={rowElementId(row)}

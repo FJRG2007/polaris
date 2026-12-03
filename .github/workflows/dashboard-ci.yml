@@ -18,9 +18,12 @@ name: Dashboard CI
 # the test time - about an hour of 3,000-odd files on one runner - and at four
 # shards each still took 11-15 minutes after a 4-minute setup (measured
 # 2026-11-21), so a red commit was only known 19 minutes in. Each shard runs a
-# fixed eighth of the files, so every test still runs on every commit; they simply
-# run on eight machines at once. Standard runners cost nothing on this public
-# repository, so the extra setup costs no money, only runner slots.
+# fixed slice of the files the `plan` job selected: the ones the change can
+# affect, measured from the last commit whose suite passed, so every test still
+# runs against every change that can reach it - and the whole suite whenever the
+# change reaches what every test loads. Runner slots are the limit on this public
+# repository (seven or eight run at once), so a test or a job a change cannot
+# affect is one another run waits for.
 #
 # Three scopes, so one product's red test never holds back another's release.
 # `checks` (typecheck, lint, the packages' tests) and `web` (the web app's suite)
@@ -59,8 +62,13 @@ on:
       - "!dashboard/docs/**"
       - "!dashboard/*.md"
       - "!dashboard/experiments/**"
-      - ".github/workflows/dashboard-ci.yml"
-      - ".github/scripts/ci-workspaces.mjs"
+      # What the script tests read (dashboard/scripts/test reads the workflows,
+      # the actions and dependabot.yml); a change to CI files alone runs only
+      # those tests (BUG-0277) - see the plan job.
+      - ".github/workflows/**"
+      - ".github/scripts/**"
+      - ".github/actions/**"
+      - ".github/dependabot.yml"
   # Main only, and only the `apps` jobs (see the scopes above).
   push:
     branches: [main]
@@ -69,8 +77,13 @@ on:
       - "!dashboard/docs/**"
       - "!dashboard/*.md"
       - "!dashboard/experiments/**"
-      - ".github/workflows/dashboard-ci.yml"
-      - ".github/scripts/ci-workspaces.mjs"
+      # What the script tests read (dashboard/scripts/test reads the workflows,
+      # the actions and dependabot.yml); a change to CI files alone runs only
+      # those tests (BUG-0277) - see the plan job.
+      - ".github/workflows/**"
+      - ".github/scripts/**"
+      - ".github/actions/**"
+      - ".github/dependabot.yml"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -90,6 +103,11 @@ on:
 # branch and to main, or two quick pushes to main (a third run in a group replaces
 # the pending one even with cancel-in-progress off), each used to put a cancelled
 # check, a red X, on main's commit with nothing broken.
+# The tree records are read through the artifacts API.
+permissions:
+  contents: read
+  actions: read
+
 concurrency:
   group: dashboard-ci-${{ github.workflow }}-${{ inputs.scope || 'all' }}-${{ github.ref }}${{ github.event_name != 'pull_request' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -149,9 +167,184 @@ env:
   NPM_CONFIG_FETCH_TIMEOUT: "60000"
 
 jobs:
+  # What this run has to do, before anything installs. Two questions:
+  #
+  # Has this exact tree passed already? A run that passes a scope records it as
+  # an artifact named by the tree (`git rev-parse HEAD^{tree}`), and a run for the
+  # same tree - the publish's calls after a squash merge of an up-to-date pull
+  # request, a re-run, a revert of a revert - skips that scope and reports success,
+  # naming the run that passed it in this job's summary. The technique is
+  # fkirc/skip-duplicate-actions' same-content detection, keyed by tree
+  # (.github/scripts/ci-tree-pass.mjs). The publish's `tag` gate keeps its
+  # guarantee: a reused scope is one this tree passed.
+  #
+  # Which of the web app's tests can this change affect? Measured from the
+  # nearest commit on the base branch whose web suite passed (for a pull request,
+  # its base when main is green), so no commit in between is left untested: the
+  # test files that import a changed file, through the whole import graph, or
+  # read it by path, plus the few whose reads cannot be worked out statically.
+  # Anything every test loads - the vitest config and setup, a dependency, this
+  # workflow - runs the whole suite (.github/scripts/affected-tests.mjs). The
+  # selection is sharded by size: one job for a small one, up to eight.
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tree: ${{ steps.records.outputs.tree }}
+      checks_run: ${{ steps.records.outputs.checks_run }}
+      web_run: ${{ steps.records.outputs.web_run }}
+      apps_run: ${{ steps.records.outputs.apps_run }}
+      build_run: ${{ steps.records.outputs.build_run }}
+      run_checks: ${{ steps.scope.outputs.checks }}
+      scripts: ${{ steps.scripts.outputs.scripts }}
+      run_web: ${{ steps.scope.outputs.web }}
+      run_apps: ${{ steps.scope.outputs.apps }}
+      run_build: ${{ steps.scope.outputs.build }}
+      mode: ${{ steps.select.outputs.mode }}
+      shards: ${{ steps.select.outputs.shards }}
+      shard_total: ${{ steps.select.outputs.shard_total }}
+      mls: ${{ steps.select.outputs.mls }}
+      chat_e2ee: ${{ steps.select.outputs.chat_e2ee }}
+      build_needed: ${{ steps.select.outputs.build_needed }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      # History without file contents: enough to walk back to a recorded commit
+      # and diff names against it.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 50
+          filter: blob:none
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      # Which scopes this run is for, before any of them is looked up. A change
+      # to CI files only (none that these jobs run) leaves typecheck, lint, the
+      # packages' tests, the standalone apps and the build nothing to check: it
+      # runs the script tests that read those files instead (`scripts` below),
+      # plus whatever web tests reach it. Measured against the pull request's
+      # base or the push's previous commit; with neither, or a diff that cannot
+      # be read, everything runs.
+      - id: scope
+        env:
+          SCOPE: ${{ inputs.scope }}
+          EVENT: ${{ github.event_name }}
+          SKIP_APP: ${{ inputs.skip_app }}
+          FROM: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          node .github/scripts/affected-tests.mjs scopes "$FROM" HEAD | tee "$RUNNER_TEMP/scopes.txt" | tee -a "$GITHUB_OUTPUT"
+          ci_only=$(sed -n 's/^ci_only=//p' "$RUNNER_TEMP/scopes.txt")
+          all=false; [ -z "$SCOPE" ] && [ "$EVENT" != push ] && all=true
+          checks=$all; [ "$SCOPE" = checks ] && checks=true
+          web=$all; [ "$SCOPE" = web ] && web=true
+          apps=false; { [ "$SCOPE" = apps ] || [ -z "$SCOPE" ]; } && apps=true
+          build=$web; [ "$SKIP_APP" = true ] && build=false
+          if [ -z "$SCOPE" ] && [ "$ci_only" = true ]; then checks=false; apps=false; build=false; fi
+          printf 'checks=%s\nweb=%s\napps=%s\nbuild=%s\n' "$checks" "$web" "$apps" "$build" | tee -a "$GITHUB_OUTPUT"
+
+      - id: records
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/ci-tree-pass.mjs find checks web apps build chat-e2ee scripts --base-scope web | tee -a "$GITHUB_OUTPUT"
+
+      # The script tests on their own, where `checks` (which runs them too) does
+      # not run: a change to CI files only, or a push to main, which runs only
+      # the standalone apps. A tree that passed either already passed them.
+      - id: scripts
+        env:
+          SCOPE: ${{ inputs.scope }}
+          REACHED: ${{ steps.scope.outputs.scripts }}
+          CHECKS: ${{ steps.scope.outputs.checks == 'true' }}
+          PASSED: ${{ steps.records.outputs.checks_run }}${{ steps.records.outputs.scripts_run }}
+        run: |
+          scripts=false
+          [ -z "$SCOPE" ] && [ "$REACHED" = true ] && [ "$CHECKS" != true ] && [ -z "$PASSED" ] && scripts=true
+          echo "scripts=$scripts" | tee -a "$GITHUB_OUTPUT"
+
+      # Only TypeScript, at the version the lockfile pins: the selector reads
+      # imports with its parser, and a full install would cost a minute here.
+      # A failed install is not a failed run: without the parser the selection
+      # answers "full", which runs everything.
+      - name: Install the parser
+        continue-on-error: true
+        if: ${{ steps.scope.outputs.web == 'true' && steps.records.outputs.web_run == '' }}
+        run: |
+          version=$(node -p 'require("./dashboard/package-lock.json").packages["node_modules/typescript"].version')
+          npm install --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/ts" "typescript@$version"
+
+      - id: select
+        env:
+          RUN_WEB: ${{ steps.scope.outputs.web == 'true' && steps.records.outputs.web_run == '' }}
+          BUILD_SCOPE: ${{ steps.scope.outputs.build }}
+          BUILD_RUN: ${{ steps.records.outputs.build_run }}
+          CHAT_RUN: ${{ steps.records.outputs.chat-e2ee_run }}
+          SCOPE: ${{ inputs.scope }}
+          BASE: ${{ steps.records.outputs.base }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          AFFECTED_TESTS_TYPESCRIPT: ${{ runner.temp }}/ts
+          # chat-e2ee-e2e.yml's own paths: what its two browsers exercise - the
+          # chat, its crypto and MLS store, the sign-in both accounts go through.
+          CHAT_PATHS: '^(dashboard/apps/web/src/lib/chat/|dashboard/apps/web/src/app/\(app\)/chat/|dashboard/packages/chat-crypto/|dashboard/packages/core-rs/src/mls-store\.ts$|dashboard/packages/auth/src/|dashboard/apps/web/test/e2e/chat-e2ee/|\.github/workflows/chat-e2ee-e2e\.yml$)'
+        run: |
+          selection="$RUNNER_TEMP/affected-tests.json"
+          if [ "$RUN_WEB" != true ]; then
+            echo '{"mode":"none","reason":"","tests":[],"total":0}' > "$selection"
+          elif [ -n "$BASE" ]; then
+            node .github/scripts/affected-tests.mjs select "$BASE" HEAD > "$selection"
+          else
+            echo '{"mode":"full","reason":"no commit before this one has a recorded pass of the web suite","tests":[],"total":0}' > "$selection"
+          fi
+          node .github/scripts/affected-tests.mjs plan "$selection" | tee -a "$GITHUB_OUTPUT"
+          # The two-browser chat run needs this run's build, so only in a run that
+          # may build, when the change reaches the chat and this tree has not
+          # passed the browsers already. It is what builds when the build alone
+          # was already recorded for this tree.
+          chat=false
+          if [ "$BUILD_SCOPE" = true ] && [ -z "$SCOPE" ] && [ -z "$CHAT_RUN" ]; then
+            from=${PR_BASE:-$BASE}
+            if [ -z "$from" ] || ! git diff --name-only "$from" HEAD > "$RUNNER_TEMP/changed.txt" || grep -qE "$CHAT_PATHS" "$RUNNER_TEMP/changed.txt"; then chat=true; fi
+          fi
+          build=false
+          if [ "$BUILD_SCOPE" = true ] && { [ -z "$BUILD_RUN" ] || [ "$chat" = true ]; }; then build=true; fi
+          { echo "chat_e2ee=$chat"; echo "build_needed=$build"; } | tee -a "$GITHUB_OUTPUT"
+
+      # The list the shards run, for them and for anyone reading the run.
+      - if: ${{ steps.select.outputs.mode == 'selected' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: affected-tests-${{ inputs.scope || 'all' }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/affected-tests.json
+          retention-days: 7
+
+      - name: Summary
+        env:
+          TREE: ${{ steps.records.outputs.tree }}
+          SERVER: ${{ github.server_url }}/${{ github.repository }}/actions/runs/
+          CHECKS: ${{ steps.scope.outputs.checks == 'true' && steps.records.outputs.checks_run || '' }}
+          WEB: ${{ steps.scope.outputs.web == 'true' && steps.records.outputs.web_run || '' }}
+          APPS: ${{ steps.scope.outputs.apps == 'true' && steps.records.outputs.apps_run || '' }}
+          BUILD: ${{ steps.scope.outputs.build == 'true' && steps.records.outputs.build_run || '' }}
+          REASON: ${{ steps.select.outputs.mode != 'none' && steps.select.outputs.reason || '' }}
+          SHARDS: ${{ steps.select.outputs.shard_total }}
+        run: |
+          {
+            echo "### Dashboard CI plan"
+            echo "Tree \`$TREE\`."
+            for pair in "typecheck, lint, test:$CHECKS" "web tests:$WEB" "standalone apps:$APPS" "build:$BUILD"; do
+              name=${pair%%:*}; id=${pair#*:}
+              [ -n "$id" ] && echo "- **$name**: this tree already passed in [run $id]($SERVER$id); skipped and reported as passed."
+            done
+            [ -n "$REASON" ] && echo "- **web tests**: $REASON ($SHARDS job(s))."
+          } >> "$GITHUB_STEP_SUMMARY"
   checks:
     name: typecheck, lint, test
-    if: ${{ inputs.scope == 'checks' || (!inputs.scope && github.event_name != 'push') }}
+    needs: plan
+    if: ${{ needs.plan.outputs.run_checks == 'true' && needs.plan.outputs.checks_run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -215,6 +408,18 @@ jobs:
       - name: Generate Next's route types
         working-directory: dashboard/apps/web
         run: npx next typegen
+      # The web app's program is incremental (its tsconfig), and its build info
+      # is kept between runs, so tsc re-checks only what a change can reach
+      # instead of all of it. tsc compares every file's content hash against the
+      # info, so an older copy is safe to start from; it is saved only from a
+      # check that passed.
+      - uses: actions/cache/restore@v6
+        id: tsbuildinfo
+        with:
+          path: dashboard/apps/web/*.tsbuildinfo
+          key: tsbuildinfo-web-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            tsbuildinfo-web-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-
       # The web app's tsc has outgrown 8 GB: it ran out of heap on main and on
       # pull requests (2026-12-02), holding back a publish. 12 GB of the
       # runner's 16 GB leaves the rest for the other processes in this step.
@@ -223,12 +428,18 @@ jobs:
       # (apps/web/tsconfig.typecheck.json), which nothing else type-checks.
       # Every workspace but the standalone apps, which the `apps` job checks.
       - name: Typecheck
+        id: typecheck
         env:
           NODE_OPTIONS: --max-old-space-size=12288
         run: |
           workspaces=$(npm query .workspace | node ../.github/scripts/ci-workspaces.mjs typecheck except $STANDALONE_APPS)
           [ -n "$workspaces" ] || { echo "::error::No workspace with a typecheck was found."; exit 1; }
           npm run typecheck $workspaces
+      - if: ${{ steps.typecheck.outcome == 'success' }}
+        uses: actions/cache/save@v6
+        with:
+          path: dashboard/apps/web/*.tsbuildinfo
+          key: ${{ steps.tsbuildinfo.outputs.cache-primary-key }}
       - name: Lint
         run: |
           workspaces=$(npm query .workspace | node ../.github/scripts/ci-workspaces.mjs lint except $STANDALONE_APPS)
@@ -240,13 +451,41 @@ jobs:
           [ -n "$workspaces" ] || { echo "::error::No workspace with tests was found."; exit 1; }
           npm run test $workspaces
           npm run test:scripts
-          node --test ../.github/scripts/ci-workspaces.test.mjs
+          node --test ../.github/scripts/*.test.mjs
+
+  # The script tests alone (BUG-0277): dashboard/scripts/test reads the
+  # workflows, the actions and dependabot.yml as text, and the .github/scripts
+  # tests test the CI's own scripts. `checks` runs both; this runs them where
+  # `checks` does not - a change to CI files only, or a push to main.
+  scripts:
+    name: script tests
+    needs: plan
+    if: ${{ needs.plan.outputs.scripts == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
+
+      - run: |
+          npm run test:scripts
+          node --test ../.github/scripts/*.test.mjs
 
   # The apps that ship on their own, each released by its own workflow and none in
   # an image: typecheck, lint and tests, the same as `checks` runs for the rest.
   apps:
     name: standalone apps (extension, companion, Stream Deck, site)
-    if: ${{ inputs.scope == 'apps' || !inputs.scope }}
+    needs: plan
+    if: ${{ needs.plan.outputs.run_apps == 'true' && needs.plan.outputs.apps_run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -280,16 +519,19 @@ jobs:
           [ -n "$workspaces" ] || { echo "::error::No standalone app with tests was found."; exit 1; }
           npm run test $workspaces
 
+  # The selected test files (all of them when the plan says so), split across
+  # as many jobs as their number calls for.
   web-tests:
-    name: web tests (${{ matrix.shard }}/8)
-    if: ${{ inputs.scope == 'web' || (!inputs.scope && github.event_name != 'push') }}
+    name: web tests (${{ matrix.shard }}/${{ needs.plan.outputs.shard_total }})
+    needs: plan
+    if: ${{ needs.plan.outputs.mode == 'full' || needs.plan.outputs.mode == 'selected' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
-      # One failing eighth should not hide what the others would report.
+      # One failing shard should not hide what the others would report.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -302,7 +544,26 @@ jobs:
       - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
       - run: npm run db:generate
       - uses: ./.github/actions/workspace-packages
-      - run: npm run test -w @polaris/web -- --shard=${{ matrix.shard }}/8
+      - if: ${{ needs.plan.outputs.mode == 'selected' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: affected-tests-${{ inputs.scope || 'all' }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+      - name: Test
+        env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.shard_total }}
+        run: |
+          if [ "$MODE" = full ]; then
+            npm run test -w @polaris/web -- --shard="$SHARD"
+          else
+            mapfile -t files < <(node -e 'for (const f of require(process.argv[1]).tests) console.log(f)' "$RUNNER_TEMP/affected-tests.json")
+            echo "${#files[@]} selected test files; this job runs shard $SHARD of them."
+            # vitest itself, not `npm run`: npm joins its arguments into one
+            # `sh -c` string, and a few thousand paths pass Linux's 128 KiB cap on
+            # a single argument. These are the test script's own flags.
+            cd apps/web && ../../node_modules/.bin/vitest run --passWithNoTests --shard="$SHARD" "${files[@]}"
+          fi
 
   # The chat's MLS devices driven through the delivery route by real members -
   # the Node binding of @polaris/core-rs, which the shards above do not build, so
@@ -314,7 +575,9 @@ jobs:
   # (test/chat/e2ee/sealed-browser.test.ts), held to the same rule.
   web-mls-native:
     name: web MLS devices (Node binding)
-    if: ${{ inputs.scope == 'web' || (!inputs.scope && github.event_name != 'push') }}
+    needs: plan
+    # Only when its tests are among the ones this change reaches.
+    if: ${{ needs.plan.outputs.mls == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -368,7 +631,8 @@ jobs:
   # job would be skipped exactly where it is the only gate there is.
   app:
     name: build
-    if: ${{ !inputs.skip_app && (inputs.scope == 'web' || (!inputs.scope && github.event_name != 'push')) }}
+    needs: plan
+    if: ${{ needs.plan.outputs.build_needed == 'true' }}
     runs-on: ubuntu-latest
     # A green build takes 21-36 min, so 40 cut the slower runners off before
     # the build step ended and the whole run had to go again (BUG-0280).
@@ -420,6 +684,18 @@ jobs:
       - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
       - run: npm run db:generate
       - uses: ./.github/actions/workspace-packages
+      # When the two-browser chat run follows, it runs this build instead of making
+      # its own, so the build carries the Rust core's bindings the way the published
+      # image does (chat-e2ee-e2e.yml) and a missing one fails it.
+      - if: ${{ needs.plan.outputs.chat_e2ee == 'true' }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: chat-e2ee-node-wasm
+      - if: ${{ needs.plan.outputs.chat_e2ee == 'true' }}
+        uses: ./.github/actions/core-rs-bindings
+        with:
+          node-target: x86_64-unknown-linux-gnu
+          wasm: "true"
       # Node's default heap tops out near 4 GB, and the app build now peaks right
       # at it: the same commit passed on one run and died with "JavaScript heap
       # out of memory" on the next. The runner has 16 GB, so the build gets room
@@ -448,6 +724,113 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=10240
           POLARIS_BUILD_SKIP_LINT: "1"
           POLARIS_BUILD_SKIP_TYPECHECK: "1"
+          POLARIS_CORE_RS_REQUIRED: ${{ needs.plan.outputs.chat_e2ee == 'true' && '1' || '' }}
+      # What `next start` serves: the build without its compiler cache or the
+      # standalone copy (the image's, not used here), and the assets the prebuild
+      # staged under public/.
+      - if: ${{ needs.plan.outputs.chat_e2ee == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-build-${{ github.run_attempt }}
+          include-hidden-files: true
+          retention-days: 1
+          path: |
+            dashboard/apps/web/.next
+            dashboard/apps/web/public
+            !dashboard/apps/web/.next/cache
+            !dashboard/apps/web/.next/standalone
       - run: npm run typecheck:web -w @polaris/web
         env:
           NODE_OPTIONS: --max-old-space-size=8192
+
+  # The chat's two browsers (chat-e2ee-e2e.yml) against the build above, when the
+  # change touches the chat. It used to make a Next build of its own - twenty of
+  # its forty minutes - for the same commit this run already builds.
+  chat-e2ee:
+    name: chat E2EE
+    needs: [plan, app]
+    if: ${{ needs.plan.outputs.chat_e2ee == 'true' && needs.app.result == 'success' }}
+    uses: ./.github/workflows/chat-e2ee-e2e.yml
+    with:
+      next_artifact: next-build-${{ github.run_attempt }}
+      tree: ${{ needs.plan.outputs.tree }}
+
+  # Record what this tree passed, for the next run of the same tree. Only a scope
+  # whose every job passed (or had nothing to run) is recorded, and only by a run
+  # of this repository: a fork's records are ignored when read.
+  record:
+    name: record
+    needs: [plan, checks, scripts, apps, web-tests, web-mls-native, app]
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Which scopes passed
+        id: passed
+        env:
+          PLAN: ${{ toJSON(needs.plan.outputs) }}
+          CHECKS: ${{ needs.checks.result }}
+          APPS: ${{ needs.apps.result }}
+          WEB_TESTS: ${{ needs.web-tests.result }}
+          WEB_MLS: ${{ needs.web-mls-native.result }}
+          BUILD: ${{ needs.app.result }}
+          SCRIPTS: ${{ needs.scripts.result }}
+        run: |
+          get() { node -e 'console.log(JSON.parse(process.env.PLAN)[process.argv[1]] ?? "")' "$1"; }
+          ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
+          fresh() { [ "$(get "run_$1")" = true ] && [ -z "$(get "$1_run")" ]; }
+          checks=false; fresh checks && [ "$CHECKS" = success ] && checks=true
+          apps=false; fresh apps && [ "$APPS" = success ] && apps=true
+          build=false; [ "$(get build_needed)" = true ] && [ "$BUILD" = success ] && build=true
+          web=false; fresh web && ok "$WEB_TESTS" && ok "$WEB_MLS" && web=true
+          scripts=false; [ "$(get scripts)" = true ] && [ "$SCRIPTS" = success ] && scripts=true
+          printf 'checks=%s\napps=%s\nbuild=%s\nweb=%s\nscripts=%s\n' "$checks" "$apps" "$build" "$web" "$scripts" | tee -a "$GITHUB_OUTPUT"
+          echo "${{ github.run_id }}" > "$RUNNER_TEMP/run-id"
+      - if: ${{ steps.passed.outputs.checks == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-pass-checks-${{ needs.plan.outputs.tree }}
+          path: ${{ runner.temp }}/run-id
+          retention-days: 30
+          overwrite: true
+        # A record that did not upload only costs the next run of this tree a rerun.
+        continue-on-error: true
+      - if: ${{ steps.passed.outputs.web == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-pass-web-${{ needs.plan.outputs.tree }}
+          path: ${{ runner.temp }}/run-id
+          retention-days: 30
+          overwrite: true
+        # A record that did not upload only costs the next run of this tree a rerun.
+        continue-on-error: true
+      - if: ${{ steps.passed.outputs.apps == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-pass-apps-${{ needs.plan.outputs.tree }}
+          path: ${{ runner.temp }}/run-id
+          retention-days: 30
+          overwrite: true
+        # A record that did not upload only costs the next run of this tree a rerun.
+        continue-on-error: true
+      - if: ${{ steps.passed.outputs.build == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-pass-build-${{ needs.plan.outputs.tree }}
+          path: ${{ runner.temp }}/run-id
+          retention-days: 30
+          overwrite: true
+        # A record that did not upload only costs the next run of this tree a rerun.
+        continue-on-error: true
+      - if: ${{ steps.passed.outputs.scripts == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-pass-scripts-${{ needs.plan.outputs.tree }}
+          path: ${{ runner.temp }}/run-id
+          retention-days: 30
+          overwrite: true
+        # A record that did not upload only costs the next run of this tree a rerun.
+        continue-on-error: true
