@@ -830,7 +830,7 @@ function SoundDialog({
                     )}
                     {isNew && online && from === "myinstants" && (
                         <MyInstantsPanel
-                            spaceId={spaceId}
+                            scope={{ spaceId }}
                             disabled={decoding || saving}
                             onPicked={(pick: MyInstantsPick) => {
                                 setFrom("file");

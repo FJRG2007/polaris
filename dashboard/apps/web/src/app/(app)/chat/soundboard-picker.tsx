@@ -13,6 +13,11 @@
  * anything plays, the stop at the bottom ends it: for everybody when it is the
  * reader's own sound, and here alone for anybody else's.
  *
+ * Beside the sounds, MyInstants, searched the way a GIF picker searches: type,
+ * press a result, and it plays to the room at once, with nothing saved to any
+ * space (`MyInstantsPanel`). Whoever may play a sound may play one of these;
+ * the server fetches the file and the room reads it from there.
+ *
  * The button is drawn for every seat and disabled, with the reason, for one
  * that may not play - from the same answer the server gives a press
  * (`soundboardRefusal`), with this browser's own microphone and headphones
@@ -23,7 +28,7 @@
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { keepOwnScroll } from "@/lib/keep-own-scroll";
-import { Button, cn } from "@polaris/ui";
+import { Button, cn, SegmentedControl } from "@polaris/ui";
 import { runAction } from "@/lib/run-action";
 import type { CallState } from "./call-state";
 import * as rules from "@/lib/chat/soundboard";
@@ -50,6 +55,7 @@ import {
     useSyncExternalStore
 } from "react";
 import { rememberPlayed, useSoundboardPrefs, useSoundboardVolume } from "./soundboard-prefs";
+import { MyInstantsPanel, useMyInstantsStatus, type MyInstantsPlay } from "./myinstants-panel";
 import { favoriteSoundAction, playSoundAction, stopSoundAction } from "./soundboard-actions";
 
 /** One sound as the grid draws it, whatever it came from. */
@@ -61,6 +67,9 @@ interface Tile {
     readonly spaceId: string | null;
     /** Its own volume, which the room plays it at times each listener's. */
     readonly volume: number;
+    /** Where the presser's own copy is fetched from, for a sound with no
+     *  address of its own here (a MyInstants one). */
+    readonly url?: string;
 }
 
 /** The label a default sound is shown under, in the reader's language. */
@@ -374,6 +383,8 @@ export function SoundboardPanel({
     const [now, setNow] = useState(() => Date.now());
     const [busy, setBusy] = useState<string | null>(null);
     const [jump, setJump] = useState<string | null>(null);
+    const [tab, setTab] = useState<"sounds" | "myinstants">("sounds");
+    const instants = useMyInstantsStatus(tab === "myinstants");
     const scroller = useRef<HTMLDivElement>(null);
     const playingHere = useSyncExternalStore(
         onClipsChanged,
@@ -383,13 +394,14 @@ export function SoundboardPanel({
     // When this seat last played, so its sound can be stopped for the room
     // even by a reader who turned their own soundboard volume to nothing.
     const [playedAt, setPlayedAt] = useState(0);
+    const [playedFor, setPlayedFor] = useState(rules.SOUND_MAX_MS);
     useEffect(() => {
         if (!playedAt) return;
-        const left = playedAt + rules.SOUND_MAX_MS - Date.now();
+        const left = playedAt + playedFor - Date.now();
         if (left <= 0) return;
         const timer = window.setTimeout(() => setPlayedAt(0), left);
         return () => window.clearTimeout(timer);
-    }, [playedAt]);
+    }, [playedAt, playedFor]);
     const stoppable = playingHere || playedAt > 0;
 
     const stop = () => {
@@ -524,7 +536,8 @@ export function SoundboardPanel({
                 { volume: tile.volume, userId: "" },
                 { volume, muted: new Set() }
             ),
-            channel: selfId ?? "self"
+            channel: selfId ?? "self",
+            url: tile.url ?? null
         });
         const answer = await runAction(
             () => playSoundAction({ meetingId, sound: tile.ref }),
@@ -538,10 +551,27 @@ export function SoundboardPanel({
         }
         // Nobody else is connected, so the room never carries a copy back.
         if (answer.alone) own.settle();
-        rememberPlayed(tile.ref);
+        const instant = rules.parseSoundRef(tile.ref)?.kind === "myinstants";
+        // Kept nowhere, so not offered again under "recently played".
+        if (!instant) rememberPlayed(tile.ref);
+        setPlayedFor(instant ? rules.MYINSTANTS_PLAY_MAX_MS : rules.SOUND_MAX_MS);
         setPlayedAt(Date.now());
         setCoolUntil(Date.now() + cooldownMs);
         setNow(Date.now());
+    };
+
+    /** A MyInstants result, played to the room the way a tile is. The
+     *  presser hears this server's copy at once, like any other press. */
+    const playInstant = (sound: MyInstantsPlay) => {
+        const params = new URLSearchParams({ meetingId, slug: sound.slug });
+        void play({
+            ref: rules.myInstantsRef(sound.slug),
+            name: sound.name,
+            emoji: "",
+            spaceId: null,
+            volume: 1,
+            url: `/api/chat/myinstants/sound?${params.toString()}`
+        });
     };
 
     // Optimistic: a star that waits for a round trip reads as a press that did
@@ -562,141 +592,189 @@ export function SoundboardPanel({
 
     return (
         <>
-            <div className="flex shrink-0 items-center gap-2 border-b border-border p-2">
-                <label className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-background px-2">
-                    <Search aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-                    <input
-                        // The first thing anybody does in a picker of forty sounds.
-                        autoFocus
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                        placeholder={t("soundboard.search")}
-                        aria-label={t("soundboard.search")}
-                        className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none"
-                    />
-                </label>
+            <div className="flex shrink-0 flex-col gap-2 border-b border-border p-2">
+                <SegmentedControl
+                    size="sm"
+                    aria-label={t("soundboard.source")}
+                    value={tab}
+                    onValueChange={setTab}
+                    options={[
+                        { value: "sounds", label: t("soundboard.sourceSounds") },
+                        { value: "myinstants", label: t("soundboard.sourceMyInstants") }
+                    ]}
+                />
+                {tab === "sounds" && (
+                    <label className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-background px-2">
+                        <Search aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                        <input
+                            // The first thing anybody does in a picker of forty sounds.
+                            autoFocus
+                            value={query}
+                            onChange={(event) => setQuery(event.target.value)}
+                            placeholder={t("soundboard.search")}
+                            aria-label={t("soundboard.search")}
+                            className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none"
+                        />
+                    </label>
+                )}
             </div>
 
-            <div className="flex min-h-0 flex-1">
-                <nav
-                    aria-label={t("soundboard.sections")}
-                    className="flex w-11 shrink-0 flex-col items-center gap-1 overflow-y-auto overscroll-contain border-e border-border py-2 no-scrollbar"
-                >
-                    {sections.map((section) => (
-                        <button
-                            key={section.id}
-                            type="button"
-                            title={section.title}
-                            aria-label={section.title}
-                            onClick={() => {
-                                setQuery("");
-                                setJump(section.id);
-                            }}
-                            className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground"
-                        >
-                            {section.icon}
-                        </button>
-                    ))}
-                </nav>
-
-                <div
-                    ref={scroller}
-                    className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-2"
-                >
-                    {board === null && (
-                        <p className="flex items-center gap-2 px-1 pb-2 text-xs text-muted-foreground">
-                            <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin" />
-                            {t("soundboard.loading")}
-                        </p>
-                    )}
-                    {shown.length === 0 && (
+            {tab === "myinstants" ? (
+                <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-2">
+                    {instants === "online" ? (
+                        <MyInstantsPanel
+                            scope={{ meetingId }}
+                            disabled={cooling || busy !== null}
+                            initialText={query}
+                            autoFocus
+                            onPlay={playInstant}
+                        />
+                    ) : instants === "offline" ? (
                         <p className="px-1 py-6 text-center text-sm text-muted-foreground">
-                            {t("soundboard.noMatch")}
+                            {t("soundboardSettings.myInstantsOffline")}
+                        </p>
+                    ) : (
+                        <p className="flex items-center gap-2 px-1 py-2 text-xs text-muted-foreground">
+                            <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin" />
+                            {t("soundboard.myInstantsChecking")}
                         </p>
                     )}
-                    {shown.map((section) => (
-                        <section key={section.id} data-section={section.id} className="pb-3">
-                            <h3 className="truncate px-1 pb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                                {section.title}
-                            </h3>
-                            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                                {section.tiles.map((tile) => {
-                                    const name = nameOf(tile.ref, tile.name);
-                                    const starred = favorites.has(tile.ref);
-                                    return (
-                                        // Discord's tile: the sound in the middle, its
-                                        // preview on the left and its star on the right.
-                                        // The middle is padded for both from the start,
-                                        // so showing them on hover moves nothing.
-                                        <div
-                                            key={`${section.id}:${tile.ref}`}
-                                            className="group relative min-w-0"
-                                        >
-                                            <button
-                                                type="button"
-                                                disabled={cooling || busy !== null}
-                                                onClick={() => void play(tile)}
-                                                aria-label={t("soundboard.play", { name })}
-                                                title={name}
-                                                className="flex h-11 w-full min-w-0 items-center justify-center gap-1.5 rounded-lg bg-muted/70 px-7 text-xs font-medium transition-colors hover:bg-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-60"
-                                            >
-                                                <span
-                                                    aria-hidden
-                                                    className="flex size-5 shrink-0 items-center justify-center text-base leading-none"
-                                                >
-                                                    {tile.emoji || SOUND_GLYPH}
-                                                </span>
-                                                <span className="min-w-0 truncate">{name}</span>
-                                            </button>
-                                            {/* Outside the play button, since a button inside a
-                                                button is not one anybody can press. Shown on
-                                                hover and on focus, so a keyboard reaches them;
-                                                a star that is on stays shown. */}
-                                            <button
-                                                type="button"
-                                                onClick={() => void previewSound(tile.ref, volume)}
-                                                aria-label={t("soundboard.preview", { name })}
-                                                title={t("soundboard.preview", { name })}
-                                                className="absolute start-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-background/60 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
-                                            >
-                                                <Volume2 className="size-3.5" />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => void star(tile.ref)}
-                                                aria-pressed={starred}
-                                                aria-label={
-                                                    starred
-                                                        ? t("soundboard.unfavorite", { name })
-                                                        : t("soundboard.favorite", { name })
-                                                }
-                                                title={
-                                                    starred
-                                                        ? t("soundboard.unfavorite", { name })
-                                                        : t("soundboard.favorite", { name })
-                                                }
-                                                className={cn(
-                                                    "absolute end-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md transition-opacity hover:bg-background/60 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100",
-                                                    starred
-                                                        ? "text-warning opacity-100"
-                                                        : "text-muted-foreground opacity-0"
-                                                )}
-                                            >
-                                                <Star
-                                                    className={cn(
-                                                        "size-3.5",
-                                                        starred && "fill-current"
-                                                    )}
-                                                />
-                                            </button>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </section>
-                    ))}
                 </div>
-            </div>
+            ) : (
+                <div className="flex min-h-0 flex-1">
+                    <nav
+                        aria-label={t("soundboard.sections")}
+                        className="flex w-11 shrink-0 flex-col items-center gap-1 overflow-y-auto overscroll-contain border-e border-border py-2 no-scrollbar"
+                    >
+                        {sections.map((section) => (
+                            <button
+                                key={section.id}
+                                type="button"
+                                title={section.title}
+                                aria-label={section.title}
+                                onClick={() => {
+                                    setQuery("");
+                                    setJump(section.id);
+                                }}
+                                className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground"
+                            >
+                                {section.icon}
+                            </button>
+                        ))}
+                    </nav>
+
+                    <div
+                        ref={scroller}
+                        className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-2"
+                    >
+                        {board === null && (
+                            <p className="flex items-center gap-2 px-1 pb-2 text-xs text-muted-foreground">
+                                <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin" />
+                                {t("soundboard.loading")}
+                            </p>
+                        )}
+                        {shown.length === 0 && (
+                            <div className="flex flex-col items-center gap-2 px-1 py-6 text-center">
+                                <p className="text-sm text-muted-foreground">{t("soundboard.noMatch")}</p>
+                                {/* Nothing here by that name: the GIF picker's next
+                                    step, the same words asked of MyInstants. */}
+                                <Button
+                                    size="xs"
+                                    variant="secondary"
+                                    className="max-w-full"
+                                    onClick={() => setTab("myinstants")}
+                                >
+                                    <Search className="size-3.5 shrink-0" />
+                                    <span className="min-w-0 truncate">
+                                        {t("soundboard.searchMyInstants", { query: query.trim() })}
+                                    </span>
+                                </Button>
+                            </div>
+                        )}
+                        {shown.map((section) => (
+                            <section key={section.id} data-section={section.id} className="pb-3">
+                                <h3 className="truncate px-1 pb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                    {section.title}
+                                </h3>
+                                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                                    {section.tiles.map((tile) => {
+                                        const name = nameOf(tile.ref, tile.name);
+                                        const starred = favorites.has(tile.ref);
+                                        return (
+                                            // Discord's tile: the sound in the middle, its
+                                            // preview on the left and its star on the right.
+                                            // The middle is padded for both from the start,
+                                            // so showing them on hover moves nothing.
+                                            <div
+                                                key={`${section.id}:${tile.ref}`}
+                                                className="group relative min-w-0"
+                                            >
+                                                <button
+                                                    type="button"
+                                                    disabled={cooling || busy !== null}
+                                                    onClick={() => void play(tile)}
+                                                    aria-label={t("soundboard.play", { name })}
+                                                    title={name}
+                                                    className="flex h-11 w-full min-w-0 items-center justify-center gap-1.5 rounded-lg bg-muted/70 px-7 text-xs font-medium transition-colors hover:bg-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-60"
+                                                >
+                                                    <span
+                                                        aria-hidden
+                                                        className="flex size-5 shrink-0 items-center justify-center text-base leading-none"
+                                                    >
+                                                        {tile.emoji || SOUND_GLYPH}
+                                                    </span>
+                                                    <span className="min-w-0 truncate">{name}</span>
+                                                </button>
+                                                {/* Outside the play button, since a button inside a
+                                                    button is not one anybody can press. Shown on
+                                                    hover and on focus, so a keyboard reaches them;
+                                                    a star that is on stays shown. */}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void previewSound(tile.ref, volume)}
+                                                    aria-label={t("soundboard.preview", { name })}
+                                                    title={t("soundboard.preview", { name })}
+                                                    className="absolute start-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-background/60 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                                                >
+                                                    <Volume2 className="size-3.5" />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void star(tile.ref)}
+                                                    aria-pressed={starred}
+                                                    aria-label={
+                                                        starred
+                                                            ? t("soundboard.unfavorite", { name })
+                                                            : t("soundboard.favorite", { name })
+                                                    }
+                                                    title={
+                                                        starred
+                                                            ? t("soundboard.unfavorite", { name })
+                                                            : t("soundboard.favorite", { name })
+                                                    }
+                                                    className={cn(
+                                                        "absolute end-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md transition-opacity hover:bg-background/60 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100",
+                                                        starred
+                                                            ? "text-warning opacity-100"
+                                                            : "text-muted-foreground opacity-0"
+                                                    )}
+                                                >
+                                                    <Star
+                                                        className={cn(
+                                                            "size-3.5",
+                                                            starred && "fill-current"
+                                                        )}
+                                                    />
+                                                </button>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </section>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             {cooling && (
                 <div
