@@ -596,6 +596,28 @@
             "domain": "Domain",
             "cancel": "Cancel"
         },
+        "api": {
+            "title": "Developer API address",
+            "description": "A hostname of its own for the public API, like api.example.com. Only API calls answer there.",
+            "field": "API hostname",
+            "hint": "Leave empty to serve the API only on the dashboard's address. That address keeps working either way.",
+            "remove": "Remove",
+            "invalid": "Use a public name like api.example.com, with no path.",
+            "taken": "The dashboard already answers on that name. Pick another one.",
+            "saveFailed": "Could not save the API address",
+            "readFailed": "Could not check the API address",
+            "recordTitle": "DNS record",
+            "check": "Check again",
+            "noAddress": "This server's public address is not known yet",
+            "propagating": "Propagating",
+            "done": "{host} points here. Its certificate is issued on the first request.",
+            "conflict": "The name answers with {answers}, not this server. Change the record at your DNS provider.",
+            "propagatingHint": "The record is right. Public resolvers catch up within {minutes} min.",
+            "waiting": "Create this record at your DNS provider. This card checks it every 30 seconds.",
+            "created": "Polaris created the record in Cloudflare.",
+            "notOverwritten": "A record for this name already points elsewhere, so Polaris left it alone.",
+            "reference": "Open the API reference"
+        },
         "certificate": {
             "title": "Trust this device ({name})",
             "body": "LAN hostnames can't get a public certificate, so Polaris signs its own. Install this root certificate on your devices once to make <code>https://{name}</code> trusted with no browser warning. macOS/iOS: open it and trust it in Keychain / Profiles. Windows: import into \"Trusted Root Certification Authorities\". Firefox: import under Authorities.",
