@@ -235,7 +235,7 @@ export function MyInstantsPanel({
                 maxLength={2048}
                 onChange={(event) => setText(event.target.value)}
             />
-            <div className="max-h-56 min-w-0 overflow-y-auto rounded-lg border border-border">
+            <div className="max-h-56 min-w-0 overflow-y-auto overscroll-contain rounded-lg border border-border">
                 {link ? (
                     <ul>{row(`link:${text.trim()}`, t("soundboardSettings.myInstantsLink"), { link: text.trim() })}</ul>
                 ) : !searching ? (
