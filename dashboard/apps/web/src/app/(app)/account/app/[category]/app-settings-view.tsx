@@ -18,6 +18,7 @@
  * of the phone per row, and its servers are changed on its own screen.
  */
 
+import { LauncherItemsSection } from "@/components/launcher-items-section";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import * as core from "@polaris/core/app-settings";
@@ -71,6 +72,8 @@ export function AppSettingsScreen({ category }: { category: core.AppSettingCateg
             {/* The app's version and its updates, first thing under General. */}
             {category === "general" && <ThisDeviceApp />}
             <AppSettingsView category={category} />
+            {/* Comet's favorites, aliases and hotkeys belong to the account, so the web shows them too. */}
+            {category === "search" && <LauncherItemsSection />}
         </div>
     );
 }

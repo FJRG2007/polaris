@@ -10,7 +10,7 @@
 
 import { POLARIS_APPS } from "@/lib/apps";
 import { describe, expect, it } from "vitest";
-import { searchEmoji } from "@/lib/chat/emoji";
+import { searchEmoji } from "@/lib/emoji/emoji";
 import { searchItems } from "@polaris/core/search-text";
 import { COMMAND_ENTRY_FIELDS, navigationEntries } from "@/lib/search/entries";
 import { NAME_SEARCH, PATH_SEARCH, parseSearch } from "@/app/(app)/drive/search-query";

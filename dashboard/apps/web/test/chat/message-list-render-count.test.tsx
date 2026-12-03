@@ -52,25 +52,29 @@ vi.mock("@/app/(app)/account/report-actions", () => ({
     reportPersonAction: async () => ({})
 }));
 
+// One value for every render, as the provider's memoized one is: a fresh
+// object per call would be a change to the chat state on every redraw.
+const CHAT = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock("@/app/(app)/chat/chat-context", () => ({
-    useChat: () => ({
-        blocked: new Set<string>(),
-        friends: new Set<string>(),
-        channels: [
-            {
-                id: "c1",
-                spaceId: null,
-                categoryId: null,
-                kind: "group",
-                name: "A room",
-                archived: false,
-                ownerId: null,
-                others: []
-            }
-        ],
-        spaces: [],
-        refresh: () => undefined
-    })
+    useChat: () =>
+        (CHAT.value ??= {
+            blocked: new Set<string>(),
+            friends: new Set<string>(),
+            channels: [
+                {
+                    id: "c1",
+                    spaceId: null,
+                    categoryId: null,
+                    kind: "group",
+                    name: "A room",
+                    archived: false,
+                    ownerId: null,
+                    others: []
+                }
+            ],
+            spaces: [],
+            refresh: () => undefined
+        })
 }));
 
 vi.mock("next/navigation", () => ({

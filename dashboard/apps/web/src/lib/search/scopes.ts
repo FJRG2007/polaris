@@ -18,6 +18,7 @@ import {
     AtSign,
     Contact,
     Boxes,
+    FolderSearch,
     Hash,
     MessageCircle,
     MessagesSquare,
@@ -49,6 +50,8 @@ export interface SearchScopeDefinition {
     /** Answered by the installed apps that search their records (`searchRecords`),
      *  so offered only to somebody who can open one of them. */
     readonly recordSearch?: true;
+    /** Offered only to somebody who can open this app. */
+    readonly app?: string;
 }
 
 export const SEARCH_SCOPE_LIST: readonly SearchScopeDefinition[] = [
@@ -102,6 +105,12 @@ export const SEARCH_SCOPE_LIST: readonly SearchScopeDefinition[] = [
         id: "notes",
         keywords: ["notes", "note"],
         icon: StickyNote
+    },
+    {
+        id: "files",
+        keywords: ["files", "file", "drive"],
+        icon: FolderSearch,
+        app: "drive"
     },
     {
         id: "users",
@@ -161,6 +170,7 @@ for (const id of SEARCH_SCOPES) {
 
 /** Whether somebody who can open these apps is offered this command. */
 export function scopeOffered(scope: SearchScopeDefinition, appIds: readonly string[]): boolean {
+    if (scope.app && !appIds.includes(scope.app)) return false;
     return !scope.recordSearch || recordSearchApps().some((app) => appIds.includes(app));
 }
 
