@@ -15,6 +15,7 @@
  */
 
 import * as core from "@polaris/core";
+import { keptKeyListedModels, keyListedModels, type KeyListedModel } from "@/lib/polar/key-models";
 import { copilotModel, gitlabModel, loginListsModel } from "@/lib/polar/login-models";
 import { copilotModelsFor, type CopilotModel } from "@/lib/polar/copilot-models";
 import { cloudLanguageModel, cloudListsModel } from "@/lib/polar/cloud-models";
@@ -344,9 +345,10 @@ async function keyedModelOptions(
         const prefix = modelProviders().find((provider) => provider.slug === slug)?.modelPrefix;
         if (prefix) prefixes.set(prefix, slug);
     }
-    const [catalogue, windows] = await Promise.all([
+    const [catalogue, windows, keyLists] = await Promise.all([
         prefixes.size > 0 ? listCatalogModels([...prefixes.keys()]) : [],
-        windowsBySlug(userId, served, granted, waitForWindows)
+        windowsBySlug(userId, served, granted, waitForWindows),
+        keyListsBySlug(userId, served, granted, waitForWindows)
     ]);
     const options: PolarProviderOption[] = [];
     for (const slug of served) {
@@ -394,14 +396,67 @@ async function keyedModelOptions(
                 models = copilotOptions(models, await copilotModelsFor(credentials), name);
             }
         }
-        // Only what is current: the picker and Automatic never offer a model
-        // the field has moved past (`currentModels`).
-        models = currentModels(models);
+        // What the provider itself lists to the key, all of it, when it was
+        // read (`key-models.ts`); otherwise only what is current: the picker
+        // and Automatic never offer a model the field has moved past
+        // (`currentModels`).
+        const live = keyLists.get(slug);
+        models = live && live.length > 0
+            ? live.map((entry) => {
+                  const known = catalogue.find(
+                      (model) => prefixes.get(model.provider) === slug && model.modelId === entry.id
+                  );
+                  return known
+                      ? catalogueOption(slug, name, known, windows.get(slug)?.get(entry.id) ?? null)
+                      : { ...gatewayOption(slug, name, entry.id), name: entry.name };
+              })
+            : currentModels(models);
         if (models.length > 0) {
             options.push({ provider: slug, name, payers, models, ...(takesTypedModels(slug) ? { typedModels: true } : {}) });
         }
     }
     return options;
+}
+
+/**
+ * Where a provider's model list is read with a person's key: the
+ * OpenAI-compatible endpoint Polar sends their chats to. Null for a provider
+ * with no such list (its own SDK, a cloud, a login, the gateway).
+ */
+function keyListEndpoint(slug: string, credential: ChatCredential): { baseUrl: string; apiKey: string } | null {
+    const reached = endpointForKey(slug, credential.secret);
+    if (reached) return reached.endpoint.api === "anthropic" ? null : { baseUrl: reached.endpoint.baseUrl, apiKey: reached.apiKey };
+    const compatible = OPENAI_COMPATIBLE_BASES[slug];
+    if (compatible) return { baseUrl: compatible, apiKey: credential.secret };
+    const own = catalogEndpoint(slug);
+    if (own?.api === "openai") return { baseUrl: credential.baseUrl ?? own.baseUrl, apiKey: credential.secret };
+    return null;
+}
+
+/** Each served provider's own model list, read with this person's key, for
+ *  the providers that list one (`keyListEndpoint`): read for the picker
+ *  (`wait`), only what was kept for a turn. */
+async function keyListsBySlug(
+    userId: string,
+    served: readonly string[],
+    access: PolarAccess,
+    wait: boolean
+): Promise<Map<string, readonly KeyListedModel[]>> {
+    const lists = await Promise.all(
+        served.map(async (slug) => {
+            let models: readonly KeyListedModel[] | null;
+            if (wait) {
+                const credential = await polarCredentialFor(userId, slug, null, access).catch(() => null);
+                const endpoint = credential?.secret ? keyListEndpoint(slug, credential) : null;
+                if (!endpoint) return null;
+                models = await keyListedModels(userId, slug, endpoint).catch(() => null);
+            } else {
+                models = keptKeyListedModels(userId, slug);
+            }
+            return models && models.length > 0 ? ([slug, models] as const) : null;
+        })
+    );
+    return new Map(lists.filter((entry) => entry !== null));
 }
 
 /** The windows each served provider's API reports, for the providers that
