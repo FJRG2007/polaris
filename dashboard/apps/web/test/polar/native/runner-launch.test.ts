@@ -191,7 +191,7 @@ describe("which computers run it", () => {
         expect(choice.engineFor({ ...input, computerNative: false, enabled: false })).toBe("claude");
         expect(choice.engineFor({ ...input, computerNative: true, enabled: false })).toBe(choice.NATIVE_ENGINE);
         // The switch on (as shipped): a key-paid model is native's on any computer;
-        // an older app refuses the start with the update as the reason (BUG-0278).
+        // an older app refuses the start with the update as the reason (BUG-0279).
         expect(choice.engineFor({ ...input, setting: null, computerNative: true, enabled: true })).toBe(choice.NATIVE_ENGINE);
         expect(choice.engineFor({ ...input, setting: null, computerNative: false, enabled: true })).toBe(choice.NATIVE_ENGINE);
     });

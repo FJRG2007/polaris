@@ -287,7 +287,7 @@ A model paid by an API key (a linked key or one of Polar's own providers) runs
 on native whatever the setting or the composer names: no CLI is offered for
 it ("Key models run on native"), and on a computer whose app predates native
 the start is refused with the update as the reason rather than handed to a
-CLI. The owner's decision of 2026-12-03 (BUG-0278).
+CLI. The owner's decision of 2026-12-03 (BUG-0279).
 - **Polaris native**, **Claude Code**, **OpenCode**, and every other CLI the
   catalog knows.
 
@@ -306,7 +306,7 @@ an install that never ran the migration's reader still behaves as before.
 
 1. `NATIVE_SESSIONS_ENABLED` in `lib/polar/native/engine-choice.ts` is
    `true` since 2026-12-03, by the owner's decision, ahead of the side-by-side
-   row below: key-paid models run on native only (BUG-0278).
+   row below: key-paid models run on native only (BUG-0279).
 2. "Polaris native" is offered only where it can run. `NATIVE_RUNTIME_READY`
    is `true` since the start path above exists: it can be chosen in the
    setting and the composer for API keys and Polar providers, on Polaris's

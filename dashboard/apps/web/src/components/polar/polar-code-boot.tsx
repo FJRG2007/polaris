@@ -31,7 +31,7 @@ const AGENT_STARTING = "Starting the agent";
  * the boot has launched the agent (`bootProgress` is null) and the session is
  * still starting, the agent's own first start is what is under way - which
  * for some tools is minutes of fetching their own plugins - and saying so
- * beats the bare word it fell back to (BUG-0278).
+ * beats the bare word it fell back to (BUG-0279).
  */
 export function bootStepLabel(screen: string): string | null {
     const steps = bootProgress(screen);

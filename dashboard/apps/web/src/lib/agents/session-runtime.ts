@@ -1173,7 +1173,7 @@ export async function startSession(session: SessionView, token: string): Promise
     try {
         // Bounded, so no awaited step - a pull, a placement, a daemon that
         // accepted the call and never answered - can leave the session on
-        // "Starting" with nothing to read (BUG-0278). What the abandoned work
+        // "Starting" with nothing to read (BUG-0279). What the abandoned work
         // starts later finds the session ended (`markSessionStarted`), and its
         // container is the leftover sweep's.
         await startDeadline.withDeadline(
@@ -2391,7 +2391,7 @@ export async function sweepSilentSessions(
 
 /**
  * Sessions that have said "Starting" for longer than any start takes, ended
- * with the reason (BUG-0278).
+ * with the reason (BUG-0279).
  *
  * The silence sweep above waits hours and fails only a session whose terminal
  * is gone, which is right for a session that ran and went quiet and wrong for

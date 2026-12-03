@@ -46,7 +46,7 @@ describe("resolvedStart engine choice", () => {
         preferences.fail = false;
     });
 
-    it("starts an API key on native, signed in with nothing, with no setting and no override (BUG-0278)", async () => {
+    it("starts an API key on native, signed in with nothing, with no setting and no override (BUG-0279)", async () => {
         const result = await resolvedStart(USER, { pick, title: "t" });
         expect(result).toEqual({
             input: { title: "t", cli: NATIVE_ENGINE, accountId: null, useMachineLogin: false, modelChoice: null }

@@ -97,7 +97,7 @@ describe("canSwitchAgent", () => {
         expect(canSwitchAgent({ ...thread, view: { ...thread.view, state: "queued" } })).toBe(false);
     });
 
-    // BUG-0278: a session stuck on "Starting", or one that ended, offered no
+    // BUG-0279: a session stuck on "Starting", or one that ended, offered no
     // way to pick another model.
     it("offers it while the session is starting and after it ended", () => {
         expect(canSwitchAgent({ ...thread, view: { ...thread.view, state: "starting" } })).toBe(true);

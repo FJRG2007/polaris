@@ -24,7 +24,7 @@ import type { CodeSource } from "@/lib/polar/agents/code-sources";
  * rest) only ever runs a subscription or a machine's own sign-in, which only
  * the vendor's tool can use. The owner's decision of 2026-12-03, after an
  * API-key model was sent to OpenCode and sat on "Starting" through OpenCode's
- * own first start (BUG-0278). Off, Automatic resolves exactly as
+ * own first start (BUG-0279). Off, Automatic resolves exactly as
  * `resolveCodeEngine()` does; kept as a switch so the tests can say both.
  */
 export const NATIVE_SESSIONS_ENABLED = true;

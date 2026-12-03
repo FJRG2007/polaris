@@ -29,7 +29,7 @@ describe("a starting session's boot line", () => {
         const screen = "polaris: installing Enigma 1.73.0\npolaris: Enigma 1.73.0 is installed\nThis happens once";
         expect(bootStepLabel(screen)).toBe("Installing the agent");
         expect(bootProgress(`${screen}\npolaris: starting claude`)).toBeNull();
-        // BUG-0278: OpenCode's own first start took two minutes after this
+        // BUG-0279: OpenCode's own first start took two minutes after this
         // line, and the screen fell back to a bare word for all of it.
         expect(bootStepLabel(`${screen}\npolaris: starting opencode`)).toBe("Starting the agent");
         expect(knownAgentText(t, "Starting the agent")).toBe("boot.start");

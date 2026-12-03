@@ -25,7 +25,7 @@ const server = { key: "server:claude", kind: "server", engines: ["claude"] } as 
 const optionOf = (options: ReturnType<typeof engineOptions>, id: string) => options.find((option) => option.id === id);
 
 describe("engine choice switches", () => {
-    it("ships with key-paid models on native (BUG-0278)", () => {
+    it("ships with key-paid models on native (BUG-0279)", () => {
         expect(NATIVE_RUNTIME_READY).toBe(true);
         expect(NATIVE_SESSIONS_ENABLED).toBe(true);
     });
@@ -88,7 +88,7 @@ describe("engineOptions", () => {
         expect(optionOf(options, "claude")?.disabled).toBeNull();
     });
 
-    it("offers no CLI for a key-paid model: it is native's alone (BUG-0278)", () => {
+    it("offers no CLI for a key-paid model: it is native's alone (BUG-0279)", () => {
         for (const source of [apiKey, polar]) {
             const options = engineOptions(source, KNOWN, null);
             expect(optionOf(options, NATIVE_ENGINE)?.disabled).toBeNull();

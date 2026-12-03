@@ -1295,7 +1295,7 @@ async function sweepAgentQueue(): Promise<void> {
 
 async function sweepAgentLeftovers(): Promise<void> {
     await sweepSilentSessions().catch(() => 0);
-    // Sessions that never came up, ended with the reason (BUG-0278).
+    // Sessions that never came up, ended with the reason (BUG-0279).
     await sweepStalledStarts().catch(() => 0);
     await sweepExpiredSignins().catch(() => 0);
     // After both: what they ended in this pass is inside its grace and waits for

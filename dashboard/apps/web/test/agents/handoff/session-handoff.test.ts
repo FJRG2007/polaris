@@ -161,7 +161,7 @@ describe("switchRefusal", () => {
     });
 
     it("refuses where the work could not follow, or nothing would change", () => {
-        // BUG-0278: a session stuck starting, or one that ended, takes another model.
+        // BUG-0279: a session stuck starting, or one that ended, takes another model.
         expect(handoff.switchRefusal({ ...running, state: "starting" }, codex)).toBeNull();
         expect(handoff.switchRefusal({ ...running, state: "stopped" }, codex)).toBeNull();
         expect(handoff.switchRefusal({ ...running, state: "failed" }, null)).toBeNull();

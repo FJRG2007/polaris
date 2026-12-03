@@ -335,7 +335,7 @@ export interface SwitchingSession {
  *
  *  A session still starting or already ended switches too: a model picked by
  *  mistake, or one that never comes up, is exactly when somebody reaches for
- *  another (BUG-0278). Only one waiting for a slot does not - it has no
+ *  another (BUG-0279). Only one waiting for a slot does not - it has no
  *  machine to stop and is canceled instead. */
 export function switchRefusal(session: SwitchingSession, target: SwitchTarget | null): string | null {
     if (core.isSessionQueued(session.state)) return "session.switch.errors.notRunning";

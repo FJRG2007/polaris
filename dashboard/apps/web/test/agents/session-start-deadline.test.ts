@@ -1,5 +1,5 @@
 /**
- * BUG-0278: a Code session sat on "Starting" for minutes with no events, no
+ * BUG-0279: a Code session sat on "Starting" for minutes with no events, no
  * error and nothing to press. A start now has a deadline at each stage - the
  * start call, a start lost to a restart, a boot whose agent never came up -
  * and each ends on a sentence the session shows.

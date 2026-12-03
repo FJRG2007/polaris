@@ -260,7 +260,7 @@ const SHAPED: readonly (readonly [RegExp, NamespaceKey<"agents">, readonly strin
     [/^Moved to (.+) from (.+)\.$/, "text.accountMoved", ["to", "from"]],
     [/^Moved to (.+)\.$/, "text.accountMovedFresh", ["to"]],
     [/^Send your last message again to carry on\.$/, "text.resendYourself", []],
-    // A start that never came up (`session-start-deadline.ts`, BUG-0278).
+    // A start that never came up (`session-start-deadline.ts`, BUG-0279).
     [
         /^The machine for this session took more than (\d+) minutes to come up, so Polaris stopped waiting\. Send a message to try again\.$/,
         "text.startTimedOut",

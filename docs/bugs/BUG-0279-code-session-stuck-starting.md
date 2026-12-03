@@ -1,4 +1,4 @@
-# BUG-0278: A Code session sat on "Starting" with nothing to read, and its model could not be changed
+# BUG-0279: A Code session sat on "Starting" with nothing to read, and its model could not be changed
 
 - Area: Polar; Agents
 - Status: Fixed, watching

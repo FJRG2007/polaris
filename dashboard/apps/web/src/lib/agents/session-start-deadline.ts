@@ -6,7 +6,7 @@
  * fails only a session whose terminal is gone. A start lost to a restart of
  * the dashboard, a boot that hung inside its container, and an agent that
  * never came up all looked the same on screen - a word that never changed,
- * with nothing to read and nothing to press (BUG-0278).
+ * with nothing to read and nothing to press (BUG-0279).
  *
  * Three bounds, each with the sentence it ends on:
  * - the start call itself (`START_TIMEOUT_MS`): container, placement and
