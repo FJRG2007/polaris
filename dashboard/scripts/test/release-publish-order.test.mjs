@@ -79,26 +79,41 @@ test("the terminal release starts as a draft, never marked latest", () => {
     assert.match(terminal.get("build") ?? "", /needs: draft/);
 });
 
-test("each platform uploads to the draft and publishes nothing", () => {
+const script = readFileSync(join(workflows, "..", "scripts", "terminal-publish.sh"), "utf8");
+
+test("each platform uploads to the draft and publishes only once every installer is on it", () => {
     const build = terminal.get("build") ?? "";
     assert.match(build, /gh release upload "\$TAG" "\$FILE" --clobber/);
     assert.equal(publishes(build), false);
+    // A platform job may hand the draft to the script, and only in the mode that
+    // publishes when nothing is missing - never "final", which can force it.
+    const calls = build.match(/terminal-publish\.sh[^\n]*/g) ?? [];
+    assert.ok(calls.length > 0, "the job that uploads the last installer publishes");
+    for (const call of calls) {
+        if (!call.includes('"$TAG"')) continue;
+        assert.match(call, /terminal-publish\.sh "\$TAG" when-complete\s*$/);
+    }
 });
 
 test("the release is published last, only with every installer on it", () => {
     const publish = terminal.get("publish") ?? "";
     assert.match(publish, /needs: \[draft, build\]/);
     assert.match(publish, /!cancelled\(\)/);
+    assert.match(publish, /terminal-publish\.sh "\$TAG" final "\$PARTIAL"/);
     for (const installer of [
         "PolarisTerminalSetup.exe",
         "PolarisTerminal.dmg",
         "PolarisTerminal-x86_64.AppImage"
     ]) {
-        assert.ok(publish.includes(installer), `${installer} is checked before publishing`);
+        assert.ok(script.includes(installer), `${installer} is checked before publishing`);
     }
-    // Missing one fails before the edit, unless a person asked for it by hand.
-    const check = publish.indexOf('if [ "$PARTIAL" != "true" ]');
-    const edit = publish.indexOf("gh release edit");
+    // Missing one stops before the publish: "when-complete" waits, "final" fails
+    // unless a person asked for a partial release by hand.
+    const check = script.indexOf('if [ -n "$missing" ]');
+    const edit = script.indexOf("-F draft=false");
     assert.ok(check > 0 && edit > check, "the check runs before the publish");
-    assert.match(publish, /gh release edit "\$TAG" --draft=false --latest=false/);
+    assert.match(script, /if \[ "\$mode" = when-complete \]; then[\s\S]*?exit 0/);
+    assert.match(script, /if \[ "\$partial" != true \]; then[\s\S]*?exit 1/);
+    // Never the repository's Latest release: that one is the dashboard's.
+    assert.match(script, /-F draft=false -f make_latest=false/);
 });

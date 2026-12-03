@@ -40,7 +40,8 @@ const opaque = vi.hoisted(() => ({
     knownOnOpaque: vi.fn(async (_email: string) => false as boolean),
     refusedByCheck: vi.fn(() => false as boolean),
     adoptInBackground: vi.fn(async () => undefined),
-    settleInBackground: vi.fn(async () => undefined)
+    settleInBackground: vi.fn(async () => undefined),
+    settledWithin: vi.fn(async () => true as boolean)
 }));
 vi.mock("@/lib/chat/e2ee/sign-in-client", () => opaque);
 
@@ -122,6 +123,19 @@ describe("signing in with the password lock on", () => {
         await waitFor(() => expect(router.push).toHaveBeenCalled());
         expect(opaque.signInWithOpaque).toHaveBeenCalledTimes(1);
         expect(opaque.adoptInBackground).toHaveBeenCalledWith(EMAIL, PASSWORD, true);
+        expect(opaque.settledWithin).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not leave the page until the account key step is done (BUG-0257)", async () => {
+        let finish: (done: boolean) => void = () => undefined;
+        opaque.settledWithin.mockImplementationOnce(() => new Promise<boolean>((resolve) => (finish = resolve)));
+        opaque.signInWithOpaque.mockResolvedValue({ challenged: false });
+        await submit(true);
+        await waitFor(() => expect(opaque.settledWithin).toHaveBeenCalledTimes(1));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(router.push).not.toHaveBeenCalled();
+        finish(true);
+        await waitFor(() => expect(router.push).toHaveBeenCalled());
     });
 
     it("an account this browser saw on OPAQUE never sends its password in the clear (VULN-0057)", async () => {
