@@ -246,3 +246,4 @@ Security findings are not kept here; they live in
 | BUG-0254 | `plr run` reported success with an empty result, before the agent's answer | CLI | Fixed, watching | dashboard/packages/cli/src/commands/run.ts | 2026-12-02 |
 | BUG-0258 | The web typecheck ran out of heap in CI and held back a publish | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-02 |
 | BUG-0262 | The soundboard said "Unmute to play sounds" to somebody already unmuted | Chat calls | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/soundboard-picker.tsx | 2026-12-02 |
+| BUG-0270 | Polaris Terminal closed for an update and the new version never opened | Terminal | Fixed, watching | clients/terminal/app/src/autoupdate/windows.rs, clients/terminal/script/windows/windows-installer.iss | 2026-12-02 |

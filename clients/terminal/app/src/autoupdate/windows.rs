@@ -272,24 +272,212 @@ pub(super) fn downloaded_installer() -> Option<PathBuf> {
         .map(|path| path.to_path_buf())
 }
 
+/// How long the installer has to show that it is installing before the version
+/// that started it is put back. Most of it is the UAC prompt a per-machine
+/// install raises, which waits for the person in front of it.
+const INSTALLER_START_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// How often the starting installer is looked at.
+const INSTALLER_START_POLL: Duration = Duration::from_millis(250);
+
 pub(super) fn relaunch() -> Result<()> {
     let install_dir = install_dir()?;
     let Some(installer_path) = downloaded_installer() else {
         bail!("No installer path");
     };
+    let scope = install_scope(&install_dir);
+    let started_marker = started_marker_path();
+    // A marker left by an earlier attempt would read as this one having started.
+    let _ = fs::remove_file(&started_marker);
+    let args = installer_args(&install_dir, scope, &started_marker);
+    log::info!(
+        "Starting the installer for install scope {scope:?}: {} {}",
+        installer_path.display(),
+        args.join(" ")
+    );
 
-    // The Inno Setup install wizard will run without user input. It will re-launch Polaris Terminal after
+    // The Inno Setup install wizard runs without user input, except for the UAC
+    // prompt a per-machine install raises. It re-launches Polaris Terminal after
     // installing the update files.
-    Command::new(&installer_path)
-        .args(installer_args(&install_dir))
-        .spawn()?;
+    let mut installer = Command::new(&installer_path).args(&args).spawn()?;
 
-    Ok(())
+    // This process is shutting down either way. If the installer never gets as
+    // far as installing - the UAC prompt was declined, Setup could not run or
+    // refused the directory - nothing would ever start Polaris Terminal again,
+    // so the version already installed is started instead of leaving the
+    // person with nothing on screen.
+    match wait_for_installer_start(&mut installer, &started_marker) {
+        InstallerStart::Started => Ok(()),
+        not_started => {
+            if not_started == InstallerStart::TimedOut {
+                // Best effort: an installer that carried on after the version it
+                // was meant to replace has been reopened would find it running.
+                let _ = installer.kill();
+            }
+            reopen_installed_version(&install_dir);
+            bail!(
+                "the installer did not start installing ({not_started:?}); reopened the installed version"
+            )
+        }
+    }
+}
+
+/// How a spawned installer's first moments went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InstallerStart {
+    /// Setup reached the install step and wrote the marker it was given.
+    Started,
+    /// The installer exited without reaching it, with this code if it had one.
+    Exited(Option<i32>),
+    /// Neither happened within [`INSTALLER_START_TIMEOUT`].
+    TimedOut,
+}
+
+fn wait_for_installer_start(installer: &mut std::process::Child, marker: &Path) -> InstallerStart {
+    let deadline = std::time::Instant::now() + INSTALLER_START_TIMEOUT;
+    loop {
+        if marker.exists() {
+            return InstallerStart::Started;
+        }
+        match installer.try_wait() {
+            // An installer that started and then finished between two looks has
+            // done its job, so the marker is read once more before calling it a
+            // failure.
+            Ok(Some(status)) if marker.exists() => {
+                log::info!("The installer finished ({status})");
+                return InstallerStart::Started;
+            }
+            Ok(Some(status)) => return InstallerStart::Exited(status.code()),
+            Ok(None) => {}
+            Err(e) => {
+                log::warn!("Could not read the installer's state: {e:#}");
+                return InstallerStart::Exited(None);
+            }
+        }
+        if std::time::Instant::now() >= deadline {
+            return InstallerStart::TimedOut;
+        }
+        std::thread::sleep(INSTALLER_START_POLL);
+    }
+}
+
+/// Starts the version that is installed now, for an update that did not get as
+/// far as replacing it.
+fn reopen_installed_version(install_dir: &Path) {
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(e) => {
+            log::warn!("Could not find the installed executable to reopen: {e:#}");
+            return;
+        }
+    };
+    // This process still holds the single-instance mutex. The flag keeps the
+    // new one from handing its launch to this one, which is about to exit.
+    let reopened = Command::new(&exe)
+        .arg(pterm_cli::finish_update_flag())
+        .current_dir(install_dir)
+        .spawn();
+    if let Err(e) = reopened {
+        log::warn!("Could not reopen {}: {e:#}", exe.display());
+    }
+}
+
+/// The file Setup writes once it reaches the install step of a background
+/// update (`/startedmarker=` in the [Code] section of windows-installer.iss).
+fn started_marker_path() -> PathBuf {
+    std::env::temp_dir().join("pterm_update.started")
+}
+
+/// Whose install an update replaces. A per-machine install lives in Program
+/// Files and is registered under HKLM, so only an elevated Setup can write it; a
+/// per-user one belongs to the current user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum InstallScope {
+    Machine,
+    User,
+}
+
+/// The `AppId` the installer is built with (`polaris-terminal-terminal-{#ReleaseChannel}`
+/// in windows-installer.iss, `-DReleaseChannel=$CHANNEL` in bundle.ps1), which
+/// names its uninstall key.
+pub(super) fn installer_app_id(channel: Channel) -> String {
+    let release_channel = match channel {
+        Channel::Stable => "stable",
+        Channel::Preview => "preview",
+        Channel::Dev => "dev",
+        Channel::Integration => "integration",
+        Channel::Local => "local",
+        Channel::Oss => "oss",
+    };
+    format!("polaris-terminal-terminal-{release_channel}")
+}
+
+/// Whether two Windows directory paths name the same directory, ignoring case
+/// and a trailing separator (Inno records `InstallLocation` with one).
+fn same_dir(left: &str, right: &str) -> bool {
+    let normalize = |path: &str| {
+        path.trim_end_matches(['\\', '/'])
+            .replace('/', "\\")
+            .to_lowercase()
+    };
+    normalize(left) == normalize(right)
+}
+
+/// Which registration owns `install_dir`, given the install directory each
+/// hive's uninstall key records. `None` when neither names it, which leaves the
+/// choice to Setup, which looks for the previous install itself.
+pub(super) fn scope_for(
+    install_dir: &Path,
+    machine_location: Option<&str>,
+    user_location: Option<&str>,
+) -> Option<InstallScope> {
+    let install_dir = install_dir.to_string_lossy();
+    if machine_location.is_some_and(|location| same_dir(location, &install_dir)) {
+        Some(InstallScope::Machine)
+    } else if user_location.is_some_and(|location| same_dir(location, &install_dir)) {
+        Some(InstallScope::User)
+    } else {
+        None
+    }
+}
+
+/// The install directory this channel's uninstall key records under `hive`,
+/// in either registry view.
+fn registered_location(hive: winreg::HKEY, app_id: &str) -> Option<String> {
+    use winreg::RegKey;
+    use winreg::enums::{KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY};
+
+    let subkey = format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{app_id}_is1");
+    [KEY_WOW64_64KEY, KEY_WOW64_32KEY]
+        .into_iter()
+        .find_map(|view| {
+            let key = RegKey::predef(hive)
+                .open_subkey_with_flags(&subkey, KEY_READ | view)
+                .ok()?;
+            key.get_value::<String, _>("Inno Setup: App Path")
+                .or_else(|_| key.get_value::<String, _>("InstallLocation"))
+                .ok()
+        })
+}
+
+fn install_scope(install_dir: &Path) -> Option<InstallScope> {
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+
+    let app_id = installer_app_id(ChannelState::channel());
+    scope_for(
+        install_dir,
+        registered_location(HKEY_LOCAL_MACHINE, &app_id).as_deref(),
+        registered_location(HKEY_CURRENT_USER, &app_id).as_deref(),
+    )
 }
 
 /// What the installer is run with to update the install in `install_dir`.
 /// https://jrsoftware.org/ishelp/index.php?topic=setupcmdline
-pub(super) fn installer_args(install_dir: &Path) -> Vec<String> {
+pub(super) fn installer_args(
+    install_dir: &Path,
+    scope: Option<InstallScope>,
+    started_marker: &Path,
+) -> Vec<String> {
     let log_arg = match autoupdate_log_file() {
         Ok(dir) => format!("/LOG={}", dir.display()),
         Err(e) => {
@@ -298,7 +486,7 @@ pub(super) fn installer_args(install_dir: &Path) -> Vec<String> {
         }
     };
 
-    vec![
+    let mut args = vec![
         // Skip asking the user to confirm.
         "/SP-".to_owned(),
         // Do not prompt the user for anything. Note that we do not use "VERYSILENT" so that a
@@ -315,7 +503,20 @@ pub(super) fn installer_args(install_dir: &Path) -> Vec<String> {
         // Polaris Terminal to exit naturally by polling the single-instance mutex instead.
         "/NOCLOSEAPPLICATIONS".to_owned(),
         format!("/DIR={}", install_dir.display()),
-    ]
+        // Written by Setup once it reaches the install step, so this process
+        // knows the update is under way before it exits.
+        format!("/startedmarker={}", started_marker.display()),
+    ];
+    // The installer defaults to a per-user install. Run that way against a
+    // per-machine install, Setup stays unelevated in front of a Program Files
+    // directory it cannot write. /ALLUSERS makes Setup ask for elevation (UAC);
+    // /CURRENTUSER keeps a per-user update from ever asking.
+    match scope {
+        Some(InstallScope::Machine) => args.push("/ALLUSERS".to_owned()),
+        Some(InstallScope::User) => args.push("/CURRENTUSER".to_owned()),
+        None => {}
+    }
+    args
 }
 
 fn installer_file_name() -> Result<String> {
