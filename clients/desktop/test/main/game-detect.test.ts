@@ -77,6 +77,23 @@ describe("matching a game", () => {
     });
 });
 
+describe("a game named after a folder or a runtime", () => {
+    it("is never reported, from somebody's list or a store record an older build kept", () => {
+        expect(matchGame(["fixture.exe"], [{ executable: "fixture.exe", name: "bin" }])).toBeNull();
+        const folders = storeGameFolders([
+            { name: "bin", folder: "D:\\Games\\Fixture\\bin" },
+            { name: "jdk-21", folder: "C:\\Program Files\\Java\\jdk-21\\bin" }
+        ]);
+        expect(folders).toEqual([]);
+        expect(matchGame([{ name: "java.exe", path: "C:\\Program Files\\Java\\jdk-21\\bin\\java.exe" }], [], KNOWN_GAMES, folders)).toBeNull();
+    });
+
+    it("keeps Minecraft somebody named on javaw", () => {
+        expect(matchGame(["javaw.exe"], [{ executable: "javaw.exe", name: "Minecraft" }])).toEqual({ key: "javaw.exe", name: "Minecraft" });
+        expect(matchGame(["Minecraft.Windows.exe"])?.name).toBe("Minecraft");
+    });
+});
+
 describe("knowing a store game by its folder", () => {
     const folders = storeGameFolders([
         { name: "Hades II", folder: "D:/SteamLibrary/steamapps/common/Hades II/" },
