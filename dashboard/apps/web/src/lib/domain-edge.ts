@@ -15,6 +15,7 @@
 
 import { getSetting } from "./setting-store";
 import { polarisZoneHost } from "./domain-zones";
+import { activeCloudHostname } from "./polaris-cloud/state";
 import { resolvePolarisWaf } from "./waf-service";
 import { NO_ROUTES_FILE } from "@polaris/core";
 import type { WafCustomRule } from "@polaris/core";
@@ -194,20 +195,22 @@ export interface DashboardWaf {
  * Every public hostname the dashboard answers on: the configured app domain, the
  * sharing domain (share links and drop points are served by the dashboard itself, so
  * a route it lacks is a link that 404s), any extra domains an operator added, and the
- * Polaris zone from the guided setup.
+ * Polaris zone from the guided setup, and the Polaris Cloud name while the instance
+ * is linked to it.
  *
  * The zone is included on its own account rather than waiting for the setup to move
  * the app domain onto it: that move only happens once the zone has been seen answering
  * here, which it cannot do until the edge serves it.
  */
 export async function dashboardHosts(): Promise<string[]> {
-    const [app, sharing, extra, zone] = await Promise.all([
+    const [app, sharing, extra, zone, cloud] = await Promise.all([
         getSetting("domain.app"),
         getSetting("domain.sharing"),
         getSetting("domain.extra"),
-        polarisZoneHost()
+        polarisZoneHost(),
+        activeCloudHostname()
     ]);
-    const hosts = [app, sharing, ...parseExtra(extra), zone]
+    const hosts = [app, sharing, ...parseExtra(extra), zone, cloud]
         .map(publicHostname)
         .filter((host): host is string => host !== null);
     return [...new Set(hosts)];
