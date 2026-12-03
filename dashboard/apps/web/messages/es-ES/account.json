@@ -2012,6 +2012,35 @@
                     "install": "Sigue el instalador hasta que diga que ha acabado.",
                     "use": "Abre Polaris Terminal e inicia sesión desde Settings > Account."
                 }
+            },
+            "auto": {
+                "title": "Instalando {app}",
+                "installed": "{app} está instalado",
+                "openedTitle": "{app} está listo para terminar",
+                "failed": "{app} no se instaló",
+                "steps": {
+                    "download": "Descargando {file}",
+                    "verify": "Comprobando el archivo con la versión",
+                    "install": "Instalando {app}"
+                },
+                "received": "{received} de {total}",
+                "opened": {
+                    "diskImage": "Arrastra {app} a Aplicaciones en la ventana que se abrió.",
+                    "appImage": "{app} está abierto. Deja {file} donde está para abrirlo otra vez."
+                },
+                "reasons": {
+                    "refused": "La aplicación rechazó esta descarga.",
+                    "unsupported": "La aplicación no puede instalar este archivo aquí.",
+                    "busy": "Hay otra instalación en curso. Inténtalo cuando termine.",
+                    "offline": "La descarga no llegó. Comprueba la conexión.",
+                    "checksum": "El archivo no coincidía con la versión y se borró.",
+                    "disk": "No queda espacio libre suficiente en Descargas.",
+                    "blocked": "Algo en este equipo, a menudo un antivirus, retuvo el archivo.",
+                    "cancelled": "La instalación se canceló antes de terminar.",
+                    "install": "El instalador se detuvo antes de terminar."
+                },
+                "retry": "Reintentar",
+                "manual": "Descargarlo a mano"
             }
         },
         "tv": {
