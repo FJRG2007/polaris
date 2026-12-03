@@ -275,3 +275,4 @@ Security findings are not kept here; they live in
 | BUG-0286 | The device plugins were never published, because the Mac Intel job never started | CI; Plugins | Fixed, watching | .github/workflows/device-plugins.yml | 2026-12-03 |
 | BUG-0287 | A terminal release listed every pull request in the repository | CI; Terminal | Fixed, watching | .github/workflows/terminal-release.yml | 2026-12-03 |
 | BUG-0289 | The script tests failed on every push to main, because the packages were never built | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-03 |
+| BUG-0290 | On the Stream 100, the volume sits in a box and does not move when a knob turns | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-12-04 |

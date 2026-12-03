@@ -3,7 +3,9 @@
 //! [`Panel`] reads each transfer the way the firmware does (CataclysmX/New-Hera-lunx,
 //! `docs/protocol/commands.md`): a palette command loads entries, a tile writes
 //! its samples and fills the block of each one (`display::TILE_BLOCKS`), and the
-//! screen shows `palette[index]` for every pixel. A knob turned through it says
+//! screen shows `palette[index]` for every pixel. A palette is only taken up by
+//! the panel with a tile: one sent alone changes nothing on the device until a
+//! tile follows (BUG-0290), as the official software never sends one alone. A knob turned through it says
 //! what a person sees while the screen catches up: how many tiles went out, how
 //! many pixels were neither the old page nor the new one, and how long it took.
 //!
@@ -14,7 +16,7 @@ use polaris_stream100::display::{
     self, IndexedFrame, CHUNK_COUNT, HEIGHT, PACKET_SIZE, TILE_BLOCKS, TILE_OFFSETS, WIDTH,
 };
 use polaris_stream100::plugin::Locale;
-use polaris_stream100::screen::{render, Glyph, Knob, Painter, Screen, TILE_EVERY};
+use polaris_stream100::screen::{render, Glyph, Knob, Painter, Screen, CARRIER_TILE, TILE_EVERY};
 use polaris_stream100::settings::DisplayMode;
 use polaris_stream100::theme::{BarFill, Look, MeterStyle, Theme};
 use std::path::PathBuf;
@@ -25,7 +27,11 @@ use std::time::{Duration, Instant};
 struct Panel {
     pixels: Vec<u8>,
     palette: [u16; 256],
+    /// Palette entries received and not shown yet, until a tile comes.
+    pending: Option<[u16; 256]>,
     tiles: usize,
+    /// Tiles other than the carrier, which goes again with what the panel holds.
+    drawn: usize,
     palettes: usize,
 }
 
@@ -34,7 +40,9 @@ impl Panel {
         Self {
             pixels: vec![0; WIDTH * HEIGHT],
             palette: [0; 256],
+            pending: None,
             tiles: 0,
+            drawn: 0,
             palettes: 0,
         }
     }
@@ -61,10 +69,11 @@ impl Panel {
                 0x33 => {
                     let first = usize::from(body[at + 3]);
                     let count = usize::from(u16::from_le_bytes([body[at + 4], body[at + 5]]));
+                    let pending = self.pending.get_or_insert(self.palette);
                     for entry in 0..count {
                         let byte = at + 7 + entry * 2;
                         if first + entry < 256 {
-                            self.palette[first + entry] =
+                            pending[first + entry] =
                                 u16::from_le_bytes([body[byte], body[byte + 1]]);
                         }
                     }
@@ -73,6 +82,12 @@ impl Panel {
                 }
                 0x37 => {
                     let tile = usize::from(body[at + 2]) % CHUNK_COUNT;
+                    if let Some(palette) = self.pending.take() {
+                        self.palette = palette;
+                    }
+                    if tile != CARRIER_TILE {
+                        self.drawn += 1;
+                    }
                     let samples = &body[at + 9..at + 9 + 4080];
                     let (dx, dy) = TILE_OFFSETS[tile];
                     let (width, height) = TILE_BLOCKS[tile];
@@ -182,6 +197,8 @@ fn screen(volumes: [u8; 4], theme: Arc<Theme>) -> Screen {
 #[derive(Debug, Default)]
 struct Turn {
     tiles: usize,
+    /// Tiles other than the one a palette is carried by.
+    drawn: usize,
     palettes: usize,
     /// The most pixels at once that were neither the page before nor the one asked for.
     worst_wrong: usize,
@@ -215,7 +232,7 @@ fn turn(theme: Arc<Theme>, detents: u8, name: &str) -> Turn {
     let before = colors(&render(&first).unwrap());
     assert_eq!(panel.shown(), before, "the first page is drawn exactly");
     save(&format!("{name}-0-before.png"), &panel.shown());
-    let (tiles, palettes) = (panel.tiles, panel.palettes);
+    let (tiles, drawn, palettes) = (panel.tiles, panel.drawn, panel.palettes);
     let start = now;
     let mut result = Turn::default();
     let mut last = first.clone();
@@ -261,6 +278,7 @@ fn turn(theme: Arc<Theme>, detents: u8, name: &str) -> Turn {
     save(&format!("{name}-1-worst-moment.png"), &worst_frame);
     save(&format!("{name}-2-after.png"), &panel.shown());
     result.tiles = panel.tiles - tiles;
+    result.drawn = panel.drawn - drawn;
     result.palettes = panel.palettes - palettes;
     result.settle = settled_at.unwrap_or(end) - start;
     result
@@ -304,7 +322,11 @@ fn turning_a_knob_never_repaints_the_rest_of_the_screen() {
             turn.worst_wrong, 0,
             "nothing but the volume moves while a knob turns"
         );
-        assert_eq!(turn.tiles, 0, "a turn sends no tile at all");
+        assert_eq!(
+            turn.drawn, 0,
+            "a turn draws no tile: only the carrier goes again"
+        );
+        assert!(turn.tiles > 0, "every palette went out with a tile");
         assert!(
             turn.settle <= Duration::from_millis(12 * 30 + 2 * TILE_EVERY.as_millis() as u64),
             "the panel follows the last detent at once: {:?}",
@@ -383,7 +405,7 @@ fn levels_move_through_the_palette_alone() {
     let mut page = screen([50, 50, 50, 50], theme);
     painter.show(&page);
     drain(&mut painter, &mut panel, &mut now, Duration::from_secs(5));
-    let tiles = panel.tiles;
+    let drawn = panel.drawn;
     for step in 0..50u8 {
         page.levels = [Some(step * 2), Some(100 - step * 2), None, Some(step)];
         painter.show(&page);
@@ -395,7 +417,7 @@ fn levels_move_through_the_palette_alone() {
         );
         assert_eq!(panel.shown(), colors(&render(&page).unwrap()));
     }
-    assert_eq!(panel.tiles, tiles, "a meter never sends a tile");
+    assert_eq!(panel.drawn, drawn, "a meter never draws a tile");
 }
 
 #[test]
@@ -569,4 +591,147 @@ fn levels_on_another_page_send_nothing() {
         );
     }
     assert_eq!((panel.tiles, panel.palettes), (tiles, palettes));
+}
+
+/// A busy, bright picture: a diagonal gradient with stripes, as a `data:` URL.
+fn picture_look() -> Look {
+    use base64::Engine as _;
+    let picture = image::RgbaImage::from_fn(480, 272, |x, y| {
+        let stripe = if (x / 12 + y / 9) % 2 == 0 { 40 } else { 0 };
+        image::Rgba([
+            (150 + x * 100 / 480 + stripe) as u8,
+            (120 + y * 120 / 272) as u8,
+            (200 - x * 60 / 480 - stripe) as u8,
+            255,
+        ])
+    });
+    let mut bytes = Vec::new();
+    picture
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
+        .unwrap();
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Look {
+        background_image: format!("data:image/png;base64,{encoded}"),
+        meter_style: MeterStyle::Peak,
+        ..Look::default()
+    }
+}
+
+/// `frame` cut to the volume figures' row (the four figures and the room around them).
+fn figure_row(shown: &[u16]) -> Vec<u16> {
+    shown[44 * WIDTH..92 * WIDTH].to_vec()
+}
+
+fn save_row(name: &str, row: &[u16]) {
+    let rgb: Vec<u8> = row
+        .iter()
+        .flat_map(|color| {
+            let red = ((color >> 11) & 0x1f) as u8;
+            let green = ((color >> 5) & 0x3f) as u8;
+            let blue = (color & 0x1f) as u8;
+            [
+                (red << 3) | (red >> 2),
+                (green << 2) | (green >> 4),
+                (blue << 3) | (blue >> 2),
+            ]
+        })
+        .collect();
+    image::RgbImage::from_raw(WIDTH as u32, (row.len() / WIDTH) as u32, rgb)
+        .expect("whole rows")
+        .save(png_dir().join(name))
+        .expect("the PNG is written");
+}
+
+#[test]
+fn a_volume_over_a_picture_sits_on_the_picture_with_no_box_behind_it() {
+    // BUG-0290: over a background picture each figure sat on a plate of the
+    // background color, a dark box in the middle of the picture.
+    let theme = Arc::new(Theme::new(&picture_look()));
+    let page = screen([7, 45, 100, 62], theme.clone());
+    let shown = colors(&render(&page).unwrap());
+    save_row("picture-figures.png", &figure_row(&shown));
+    let [red, green, blue] = [16u8, 18, 22];
+    let plate = display::rgb565(red, green, blue);
+    assert_eq!(
+        theme.colors[0],
+        (red, green, blue),
+        "the plate's color is the default background"
+    );
+    for knob in 0..4 {
+        let center = knob * (WIDTH / 4) + WIDTH / 8;
+        for y in 46..86 {
+            for x in center - 36..center + 36 {
+                assert_ne!(
+                    shown[y * WIDTH + x],
+                    plate,
+                    "knob {knob}: ({x}, {y}) is the plate's color"
+                );
+            }
+        }
+    }
+    // An unlit segment takes the picture's average under it: close to what
+    // is around it, nowhere near the dark plate.
+    let picture = theme.background.as_ref().unwrap();
+    let spread = |at: usize| {
+        let color = shown[at];
+        let shown_rgb = [
+            u32::from((color >> 11) & 0x1f) << 3,
+            u32::from((color >> 5) & 0x3f) << 2,
+            u32::from(color & 0x1f) << 3,
+        ];
+        (0..3)
+            .map(|c| shown_rgb[c].abs_diff(u32::from(picture.rgba[at * 4 + c])))
+            .max()
+            .unwrap()
+    };
+    // Knob 1 shows 7%: its tens digit is wholly unlit (x 32..48 from the figure's left).
+    let left = WIDTH / 8 - 31;
+    for y in 52 + 4..52 + 24 {
+        for x in left + 8 + 12..left + 8 + 16 {
+            assert!(
+                spread(y * WIDTH + x) <= 48,
+                "({x}, {y}) stands out of the picture"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_turn_over_a_picture_ends_on_the_new_volume_with_no_tile_drawn() {
+    // The owner's look: a background picture and the peak meter.
+    let result = turn(Arc::new(Theme::new(&picture_look())), 12, "turn-picture");
+    eprintln!("picture: {result:?}");
+    assert_eq!(result.worst_wrong, 0);
+    assert_eq!(result.drawn, 0, "only the carrier tile goes again");
+}
+
+#[test]
+fn a_palette_alone_is_not_what_the_panel_shows() {
+    // The panel model's own premise: a palette with no tile is held back, so a
+    // painter that relied on one alone (0.1.31) would leave the old volume up.
+    let theme = Arc::new(Theme::default());
+    let mut panel = Panel::new();
+    let first = render(&screen([40, 40, 40, 40], theme.clone())).unwrap();
+    let mut sequence = display::Sequence::default();
+    for body in first.bodies(Some(&display::CUSTOM_BACKGROUND)) {
+        let message = display::message(&body, &mut sequence);
+        panel.take(&display::transfer(&message).unwrap());
+    }
+    assert_eq!(panel.shown(), colors(&first));
+    let next = render(&screen([80, 40, 40, 40], theme)).unwrap();
+    let alone = [&next.palette_command()[..], &[display::END]].concat();
+    panel.take(&display::transfer(&display::message(&alone, &mut sequence)).unwrap());
+    assert_eq!(panel.shown(), colors(&first), "nothing moved yet");
+    save_row("palette-alone-figures.png", &figure_row(&panel.shown()));
+    let carried = next.tile_body(CARRIER_TILE, &[]);
+    panel.take(&display::transfer(&display::message(&carried, &mut sequence)).unwrap());
+    assert_eq!(
+        panel.shown(),
+        colors(&next),
+        "the carrier tile shows it whole"
+    );
+    save_row("palette-carried-figures.png", &figure_row(&panel.shown()));
 }
