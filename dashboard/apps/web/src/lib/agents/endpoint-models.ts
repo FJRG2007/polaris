@@ -52,7 +52,8 @@ const entrySchema = z.object({ id: modelId, name: z.string().trim().min(1).max(2
 /** One endpoint's answer as model rows, or an empty list for anything else. Pure. */
 export function parseEndpointModels(
     provider: string,
-    payload: unknown
+    payload: unknown,
+    most = MAX_MODELS
 ): Array<{ slug: string; provider: string; modelId: string; name: string }> {
     const parsed = modelListSchema.safeParse(payload);
     if (!parsed.success) return [];
@@ -68,7 +69,7 @@ export function parseEndpointModels(
             modelId: entry.data.id,
             name: entry.data.name ?? entry.data.id
         });
-        if (rows.length >= MAX_MODELS) break;
+        if (rows.length >= most) break;
     }
     return rows;
 }
@@ -86,7 +87,7 @@ export function endpointProviders(only?: readonly string[]): Array<{ slug: strin
 }
 
 /** One endpoint's model list, or null when it could not be read. */
-async function readEndpoint(provider: { slug: string; baseUrl: string }, apiKey?: string) {
+async function readEndpoint(provider: { slug: string; baseUrl: string }, apiKey?: string, most = MAX_MODELS, byteCap = MAX_BYTES) {
     try {
         const headers: Record<string, string> = { accept: "application/json" };
         if (apiKey) headers.authorization = `Bearer ${apiKey}`;
@@ -101,10 +102,10 @@ async function readEndpoint(provider: { slug: string; baseUrl: string }, apiKey?
         }
         const bytes = await readCapped(
             response as unknown as Parameters<typeof readCapped>[0],
-            MAX_BYTES
+            byteCap
         );
         if (!bytes) return null;
-        return parseEndpointModels(provider.slug, JSON.parse(new TextDecoder().decode(bytes)));
+        return parseEndpointModels(provider.slug, JSON.parse(new TextDecoder().decode(bytes)), most);
     } catch {
         return null;
     }
@@ -138,6 +139,25 @@ export async function refreshEndpointModelsWithKey(slug: string, apiKey: string)
     const provider = endpointProviders([slug])[0];
     if (!provider || !apiKey.trim()) return 0;
     return storeEndpointModels(slug, await readEndpoint(provider, apiKey.trim()));
+}
+
+/** Most models read from a provider's list for one person's picker: every
+ *  model a large router serves, still bounded. */
+export const KEY_LIST_MOST = 2000;
+/** Most bytes read from that list: a router's runs to a few megabytes. */
+export const KEY_LIST_BYTES = 16 * 1024 * 1024;
+
+/**
+ * What a provider lists to one key, `GET {baseUrl}/models` with it as the
+ * bearer token, through the guarded fetch. Not stored: the picker keeps it
+ * (`polar/key-models.ts`). Null when it could not be read.
+ */
+export function readModelsWithKey(
+    slug: string,
+    baseUrl: string,
+    apiKey: string
+): Promise<ReturnType<typeof parseEndpointModels> | null> {
+    return readEndpoint({ slug, baseUrl: baseUrl.replace(/\/+$/, "") }, apiKey, KEY_LIST_MOST, KEY_LIST_BYTES);
 }
 
 /** Replace what is stored for one provider, unless its read gave nothing. */

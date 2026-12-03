@@ -130,7 +130,12 @@ export function matchesConnection(option: ConnectionOption, query: string): bool
     const words = foldSearch(query).split(/\s+/).filter(Boolean);
     if (words.length === 0) return true;
     const haystack = foldSearch([option.name, option.vendor, ...(option.aliases ?? [])].join(" "));
-    return words.every((word) => haystack.includes(word));
+    const compact = haystack.replace(/[^\p{L}\p{N}]/gu, "");
+    return words.every((word) => {
+        const typed = word.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+        const bare = typed.replace(/[^\p{L}\p{N}]/gu, "");
+        return haystack.includes(typed) || (bare.length > 0 && compact.includes(bare));
+    });
 }
 
 /** Whether a group has a way of the category picked. Pure. */

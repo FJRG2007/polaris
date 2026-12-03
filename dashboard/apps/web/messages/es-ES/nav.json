@@ -223,6 +223,9 @@
         },
         "hospitality": {
             "description": "Carta, comandas y caja de bar o restaurante"
+        },
+        "remote-desktops": {
+            "description": "Abre los equipos de la oficina en el navegador"
         }
     },
     "labels": {
@@ -469,6 +472,7 @@
         "Join a network": "Unirse a una red",
         "Network devices": "Dispositivos de red",
         "Translate": "Traductor",
+        "Remote desktops": "Escritorios remotos",
         "Realtime": "En directo",
         "Pages": "Páginas",
         "Sources": "Fuentes",

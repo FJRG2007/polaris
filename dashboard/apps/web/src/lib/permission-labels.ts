@@ -45,6 +45,7 @@ export const AREA_APPS: Readonly<Record<string, string | null>> = {
     Alerts: "automations",
     "Status pages": "status-pages",
     Hospitality: "hospitality",
+    "Remote desktops": "remote-desktops",
     Chat: "chat",
     Games: "arcade",
     Polar: "polar",

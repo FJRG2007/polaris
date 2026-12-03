@@ -22162,3 +22162,58 @@ model HospitalityGiftCardHold {
     @@unique([cardId, orderId])
     @@index([orderId])
 }
+
+// Remote desktops (the optional `remote-desktops` app): a computer people open
+// in the browser over RDP or VNC, or a Polaris server's terminal over SSH.
+// Who may open one is an AccessGrant on `remote-desktops.computer`; the
+// administrators of the app open all of them.
+model RemoteComputer {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    name         String
+    // rdp | vnc | ssh
+    protocol     String
+    // Host name or address as reachable from this Polaris; empty for ssh.
+    host         String    @default("")
+    port         Int       @default(0)
+    // Windows domain for RDP sign-in; empty for none.
+    domain       String    @default("")
+    // Stored sign-in. Empty username with no secret: the person types their own.
+    username     String    @default("")
+    // The password sealed under the instance master key, as three columns.
+    encryptedSecret Bytes?
+    secretNonce  Bytes?
+    secretKeyId  String?
+    // ssh: the Polaris server whose terminal opens.
+    serverId     String?   @db.Uuid
+    description  String    @default("")
+    createdById  String?   @db.Uuid
+    createdAt    DateTime  @default(now())
+    updatedAt    DateTime  @updatedAt
+    lastUsedAt   DateTime?
+
+    sessions     RemoteDesktopSession[]
+
+    @@index([name])
+}
+
+// Who opened which computer, when, and how it ended: the app's audit log.
+model RemoteDesktopSession {
+    id          String          @id @default(uuid(7)) @db.Uuid
+    // Null once the computer is removed; the log keeps its name.
+    computerId  String?         @db.Uuid
+    computer    RemoteComputer? @relation(fields: [computerId], references: [id], onDelete: SetNull)
+    computerName String
+    userId      String          @db.Uuid
+    protocol    String
+    requestedAt DateTime       @default(now())
+    connectedAt DateTime?
+    endedAt     DateTime?
+    // requested | connected | ended | unreachable | refused | failed
+    outcome     String         @default("requested")
+    bytesIn     BigInt         @default(0)
+    bytesOut    BigInt         @default(0)
+
+    @@index([computerId, requestedAt])
+    @@index([userId, requestedAt])
+    @@index([requestedAt])
+}
