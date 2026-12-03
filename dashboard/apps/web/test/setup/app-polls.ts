@@ -452,7 +452,15 @@ vi.mock("@/app/(app)/chat/chat-reads", () => ({
         "callsUnavailableAction",
         0
     ),
-    editHistory: forward(() => import("@/app/(app)/chat/actions"), "editHistoryAction", 2),
+    // The abort signal sits between the proof and the cursor here.
+    editHistory: async (messageId: unknown, proof: unknown, _signal: unknown, cursor: unknown) =>
+        (
+            (await loadOnce(() => import("@/app/(app)/chat/actions"))) as typeof import("@/app/(app)/chat/actions")
+        ).editHistoryAction(
+            messageId as string,
+            proof as string | null,
+            cursor as string | null
+        ),
     conversationsElsewhere: forward(
         () => import("@/app/(app)/chat/actions"),
         "conversationsElsewhereAction",
