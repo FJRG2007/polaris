@@ -275,3 +275,4 @@ Security findings are not kept here; they live in
 | BUG-0286 | The device plugins were never published, because the Mac Intel job never started | CI; Plugins | Fixed, watching | .github/workflows/device-plugins.yml | 2026-12-03 |
 | BUG-0287 | A terminal release listed every pull request in the repository | CI; Terminal | Fixed, watching | .github/workflows/terminal-release.yml | 2026-12-03 |
 | BUG-0289 | The script tests failed on every push to main, because the packages were never built | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-03 |
+| BUG-0291 | A public booking page took seconds to show its times, and its weekday header sat beside the days | Calendar | Fixed, watching | dashboard/apps/calendar/src/routes/cal/book/[slug]/page.tsx, dashboard/apps/calendar/src/screens/public/booking-slot-picker.tsx, dashboard/apps/calendar/src/lib/booking.ts | 2026-12-04 |
