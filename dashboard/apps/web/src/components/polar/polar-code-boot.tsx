@@ -22,9 +22,21 @@ import { sessionScreen } from "@/components/agents/sessions/sessions-polls";
 /** As often as the thread itself is read while a session is live. */
 export const BOOT_READ_MS = 3000;
 
-/** The step under way, as the boot labels it, or null when there is none. */
+/** What "starting" reads as once the boot has handed over to the agent. */
+// i18n-ignore said in the reader's words by lib/agents/words.ts
+const AGENT_STARTING = "Starting the agent";
+
+/**
+ * The step under way, as the boot labels it, or null when there is none. Once
+ * the boot has launched the agent (`bootProgress` is null) and the session is
+ * still starting, the agent's own first start is what is under way - which
+ * for some tools is minutes of fetching their own plugins - and saying so
+ * beats the bare word it fell back to (BUG-0279).
+ */
 export function bootStepLabel(screen: string): string | null {
-    return bootProgress(screen)?.find((step) => step.state === "doing")?.label ?? null;
+    const steps = bootProgress(screen);
+    if (steps === null) return screen.includes("polaris: starting ") ? AGENT_STARTING : null;
+    return steps.find((step) => step.state === "doing")?.label ?? null;
 }
 
 export function CodeBootLine({ sessionId, fallback }: { sessionId: string; fallback: ReactNode }) {
