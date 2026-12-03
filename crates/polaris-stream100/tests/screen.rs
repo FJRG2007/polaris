@@ -12,8 +12,8 @@ use polaris_stream100::engine::{Command, Engine, Output};
 use polaris_stream100::plugin::Locale;
 use polaris_stream100::report::KnobMap;
 use polaris_stream100::screen::{
-    render, Call, Idle, IdleRow, Knob, NowPlaying, PageMark, Painter, Person, Screen, IDLE_HOLD,
-    TILE_EVERY,
+    render, Call, Idle, IdleRow, Knob, NowPlaying, PageMark, Painter, Person, Screen, CARRIER_TILE,
+    IDLE_HOLD, TILE_EVERY,
 };
 use polaris_stream100::session::KEEPALIVE_EVERY;
 use polaris_stream100::settings::{DisplayMode, Settings};
@@ -322,6 +322,9 @@ fn tiles_in(sent: &[Vec<u8>]) -> Vec<(usize, Vec<u8>)> {
 struct Panel {
     pixels: Vec<u16>,
     palette: [u16; 256],
+    /// A palette received and not shown yet: the panel takes it up with the
+    /// next tile, as the official software always sends them (BUG-0290).
+    pending: Option<[u16; 256]>,
     fills: bool,
 }
 
@@ -356,6 +359,7 @@ impl Panel {
         Self {
             pixels: vec![u16::MAX; WIDTH * HEIGHT],
             palette: [0; 256],
+            pending: None,
             fills,
         }
     }
@@ -363,7 +367,12 @@ impl Panel {
     fn apply(&mut self, sent: &[Vec<u8>]) {
         for message in sent {
             if let Some(palette) = palette_in(message) {
-                self.palette = palette;
+                self.pending = Some(palette);
+            }
+            if !tiles_in(std::slice::from_ref(message)).is_empty() {
+                if let Some(palette) = self.pending.take() {
+                    self.palette = palette;
+                }
             }
             self.apply_tiles(std::slice::from_ref(message));
         }
@@ -414,7 +423,7 @@ fn a_coarse_tile_is_never_sent_after_a_finer_one_inside_its_block() {
 }
 
 #[test]
-fn a_new_volume_sends_no_tile_only_the_palette_and_ends_right() {
+fn a_new_volume_sends_the_palette_with_the_carrier_tile_only_and_ends_right() {
     let mut painter = Painter::default();
     let start = Instant::now();
     let first = run(&mut painter, start, TILE_EVERY * 40);
@@ -429,13 +438,31 @@ fn a_new_volume_sends_no_tile_only_the_palette_and_ends_right() {
     filled.apply(&whole);
     sampled.apply(&whole);
 
-    // The figure and the bar are palette slots: a new volume is one palette
-    // message and not a single tile, so nothing else on the screen moves.
+    // The figure and the bar are palette slots: a new volume is one palette,
+    // carried by the finest tile with the samples the panel already holds,
+    // so nothing else on the screen moves. A palette alone is never shown.
     painter.show(&page(42));
     let later = start + TILE_EVERY * 82;
     let change = run(&mut painter, later, TILE_EVERY * 40);
-    assert!(tiles_in(&change).is_empty());
+    let carried = tiles_in(&change);
+    assert_eq!(carried.len(), 1);
+    assert_eq!(carried[0].0, CARRIER_TILE);
+    assert_eq!(
+        TILE_BLOCKS[CARRIER_TILE],
+        (1, 1),
+        "the carrier fills no block"
+    );
+    assert_eq!(carried[0].1, render(&page(42)).unwrap().tile(CARRIER_TILE));
     assert_eq!(palettes_in(&change), 1);
+    let message = change
+        .iter()
+        .find(|message| palette_in(message).is_some())
+        .unwrap();
+    assert_eq!(
+        tiles_in(std::slice::from_ref(message)).len(),
+        1,
+        "the palette and its tile travel in one message"
+    );
     filled.apply(&change);
     sampled.apply(&change);
     assert!(filled.shows(&page(42)) && sampled.shows(&page(42)));
@@ -506,7 +533,8 @@ fn a_turn_is_followed_live_and_the_panel_settles_on_the_last_volume() {
 /// BUG-0082 and BUG-0276: every new volume of a turn needed tile 0 again,
 /// and tile 0 fills an 8x4 block around each of its samples across the
 /// whole screen, so every label and figure went to blocks and back on each
-/// detent. A volume is now a palette change: a turn sends no tile at all.
+/// detent. A volume is now a palette change: a turn draws no tile, only the
+/// carrier goes again with each palette (BUG-0290), one pixel per sample.
 #[test]
 fn a_long_turn_never_keeps_the_whole_screen_in_coarse_blocks() {
     let mut painter = Painter::default();
@@ -523,7 +551,12 @@ fn a_long_turn_never_keeps_the_whole_screen_in_coarse_blocks() {
         during.extend(run(&mut painter, at, Duration::from_millis(19)));
         at += Duration::from_millis(20);
     }
-    assert!(tiles_in(&during).is_empty(), "a turn sent tiles");
+    assert!(
+        tiles_in(&during)
+            .iter()
+            .all(|(tile, _)| *tile == CARRIER_TILE),
+        "a turn drew tiles"
+    );
     // At most one palette per tile period: the panel's own pace.
     assert!(palettes_in(&during) <= 3_000 / TILE_EVERY.as_millis() as usize + 1);
     // And it settles on the last volume under both firmware models.
@@ -953,11 +986,12 @@ fn a_new_look_sends_its_palette_once_and_redraws_the_whole_page() {
     painter.show(&page(40));
     let first = run(&mut painter, start, TILE_EVERY * 40);
     assert_eq!(palettes_in(&first), 1);
-    // The same look, another volume: its palette alone, never a tile.
+    // The same look, another volume: its palette with the carrier tile only.
     painter.show(&page(41));
     let later = run(&mut painter, start + TILE_EVERY * 41, TILE_EVERY * 40);
     assert_eq!(palettes_in(&later), 1);
-    assert!(draws(&later).is_empty());
+    let carried: Vec<usize> = tiles_in(&later).into_iter().map(|(tile, _)| tile).collect();
+    assert_eq!(carried, [CARRIER_TILE]);
     // A new background color: its palette rides on the first tile, and the
     // page is drawn whole in it.
     let look = Look {

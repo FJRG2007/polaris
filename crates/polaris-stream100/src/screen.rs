@@ -837,53 +837,107 @@ const FIGURE_WIDTH: usize =
 /// and c come first, then the tens' a-g and the units' a-g).
 const PART_PERCENT: usize = 16;
 
+/// The figure's height: the percent sign's stroke runs one row below the digits.
+const FIGURE_HEIGHT: usize = DIGIT_HEIGHT + 1;
+
+/// Which part of a volume figure ([`Theme::digit_slot`] order) each pixel of
+/// its box is, plus one; 0 for a pixel between the segments, which is never
+/// drawn and shows whatever is under the figure.
+fn figure_parts() -> &'static [[u8; FIGURE_WIDTH]; FIGURE_HEIGHT] {
+    static PARTS: std::sync::OnceLock<[[u8; FIGURE_WIDTH]; FIGURE_HEIGHT]> =
+        std::sync::OnceLock::new();
+    PARTS.get_or_init(|| {
+        let mut parts = [[0u8; FIGURE_WIDTH]; FIGURE_HEIGHT];
+        let mut rect = |x: usize, y: usize, width: usize, height: usize, part: usize| {
+            for row in parts.iter_mut().skip(y).take(height) {
+                for cell in row.iter_mut().skip(x).take(width) {
+                    *cell = part as u8 + 1;
+                }
+            }
+        };
+        for (part, segment) in [1usize, 2].into_iter().enumerate() {
+            let (_, y, _, height) = SEGMENTS[segment];
+            rect(0, y, HUNDREDS_WIDTH, height, part);
+        }
+        for digit in 0..2 {
+            let x = HUNDREDS_WIDTH + DIGIT_GAP + digit * (DIGIT_WIDTH + DIGIT_GAP);
+            for (segment, (dx, dy, width, height)) in SEGMENTS.iter().enumerate() {
+                rect(x + dx, *dy, *width, *height, 2 + digit * 7 + segment);
+            }
+        }
+        // The percent sign: two squares and the stroke between them.
+        let x = FIGURE_WIDTH - PERCENT_WIDTH;
+        rect(x, 2, 5, 5, PART_PERCENT);
+        rect(x + PERCENT_WIDTH - 5, DIGIT_HEIGHT - 7, 5, 5, PART_PERCENT);
+        for step in 0..7 {
+            rect(
+                x + PERCENT_WIDTH - 4 - step * 2,
+                1 + step * 4,
+                3,
+                4,
+                PART_PERCENT,
+            );
+        }
+        parts
+    })
+}
+
+/// The top-left corner of `knob`'s volume figure.
+fn figure_origin(knob: usize) -> (usize, usize) {
+    let center = knob * COLUMN + COLUMN / 2;
+    (center.saturating_sub(FIGURE_WIDTH / 2), VALUE_Y)
+}
+
 /// A knob's volume figure, every segment in its own palette slot: the
-/// figure the page shows is set by [`animate`], never by a pixel.
-fn figure(canvas: &mut Canvas<'_>, knob: usize, center: usize, top: usize) {
+/// figure the page shows is set by [`animate`], never by a pixel. Nothing
+/// is drawn behind it, so it sits on the page's background or picture as
+/// the rest of the page does.
+fn figure(canvas: &mut Canvas<'_>, knob: usize) {
     let theme = canvas.theme;
-    let left = center.saturating_sub(FIGURE_WIDTH / 2);
-    if theme.background.is_some() {
-        // Over a picture an unlit segment would be a patch of plain color:
-        // the figure gets a plate of the background color instead.
-        canvas.rect(
-            left - 4,
-            top - 4,
-            FIGURE_WIDTH + 8,
-            DIGIT_HEIGHT + 8,
-            BACKGROUND,
-        );
-    }
-    for (part, segment) in [1usize, 2].into_iter().enumerate() {
-        let (_, y, _, height) = SEGMENTS[segment];
-        canvas.slot_rect(
-            left,
-            top + y,
-            HUNDREDS_WIDTH,
-            height,
-            theme.digit_slot(knob, part),
-        );
-    }
-    for digit in 0..2 {
-        let x = left + HUNDREDS_WIDTH + DIGIT_GAP + digit * (DIGIT_WIDTH + DIGIT_GAP);
-        for (segment, (dx, dy, width, height)) in SEGMENTS.iter().enumerate() {
-            let slot = theme.digit_slot(knob, 2 + digit * 7 + segment);
-            canvas.slot_rect(x + dx, top + dy, *width, *height, slot);
+    let (left, top) = figure_origin(knob);
+    for (y, row) in figure_parts().iter().enumerate() {
+        for (x, part) in row.iter().enumerate() {
+            if *part > 0 {
+                let slot = theme.digit_slot(knob, usize::from(*part - 1));
+                canvas.slot_rect(left + x, top + y, 1, 1, slot);
+            }
         }
     }
-    // The percent sign: two squares and the stroke between them.
-    let x = left + FIGURE_WIDTH - PERCENT_WIDTH;
-    let slot = theme.digit_slot(knob, PART_PERCENT);
-    canvas.slot_rect(x, top + 2, 5, 5, slot);
-    canvas.slot_rect(x + PERCENT_WIDTH - 5, top + DIGIT_HEIGHT - 7, 5, 5, slot);
-    for step in 0..7 {
-        canvas.slot_rect(
-            x + PERCENT_WIDTH - 4 - step * 2,
-            top + 1 + step * 4,
-            3,
-            4,
-            slot,
-        );
+}
+
+/// The color each part of `knob`'s figure takes while it is unlit: the
+/// page's background color, or over a picture the picture's average under
+/// that part, so an unlit segment blends into the picture instead of
+/// showing as a patch (a palette slot holds one color, not the picture).
+fn unlit_colors(theme: &Theme, knob: usize) -> [u16; crate::theme::DIGIT_SLOTS] {
+    let background = theme.colors[usize::from(BACKGROUND)];
+    let plain = display::rgb565(background.0, background.1, background.2);
+    let Some(picture) = theme.background.as_ref() else {
+        return [plain; crate::theme::DIGIT_SLOTS];
+    };
+    let (left, top) = figure_origin(knob);
+    let mut sums = [[0u32; 4]; crate::theme::DIGIT_SLOTS];
+    for (y, row) in figure_parts().iter().enumerate() {
+        for (x, part) in row.iter().enumerate() {
+            let (px, py) = (left + x, top + y);
+            if *part == 0 || px >= picture.width || py >= picture.height {
+                continue;
+            }
+            let at = (py * picture.width + px) * 4;
+            let sum = &mut sums[usize::from(*part - 1)];
+            for (total, value) in sum.iter_mut().zip(&picture.rgba[at..at + 3]) {
+                *total += u32::from(*value);
+            }
+            sum[3] += 1;
+        }
     }
+    sums.map(|[red, green, blue, count]| {
+        if count == 0 {
+            return plain;
+        }
+        let mean = |sum: u32| ((sum + count / 2) / count) as u8;
+        display::rgb565(mean(red), mean(green), mean(blue))
+    })
 }
 
 /// A knob's volume bar: bands of rows, bottom first, each in its own
@@ -955,10 +1009,9 @@ fn animate(screen: &Screen, palette: &mut [u16; PALETTE_COLORS]) {
             };
             palette[usize::from(theme.bar_slot(index, level))] = color;
         }
-        // Unlit segments take the background, so only the figure shows.
-        let off = role(BACKGROUND);
+        // Unlit segments take what is under them, so only the figure shows.
         let ink = if knob.muted { role(MUTED) } else { role(TEXT) };
-        let mut parts = [off; crate::theme::DIGIT_SLOTS];
+        let mut parts = unlit_colors(theme, index);
         match knob.volume {
             None => parts[2 + 7 + 6] = role(DIM),
             Some(volume) => {
@@ -1101,7 +1154,7 @@ fn mixer_page(
             None => (LABEL_Y + 7).saturating_sub(cap / 2),
         };
         canvas.text_fit(&knob.label, center, label_top, cap, LABEL_ROOM, TEXT);
-        figure(canvas, index, center, VALUE_Y);
+        figure(canvas, index);
         let meter_room = if theme.meter_levels > 0 {
             METER_GAP + METER_WIDTH
         } else {
@@ -1303,6 +1356,14 @@ pub const HEARTBEAT_EVERY: Duration = Duration::from_millis(20);
 /// often) was never finished: the panel sat in its blocky first passes.
 pub const IDLE_HOLD: Duration = Duration::from_secs(2);
 
+/// The tile a palette goes out with when no tile is owed: the official
+/// software only ever sends a palette in the same message as a tile, and a
+/// palette sent alone changes nothing on the panel (BUG-0290). The last
+/// tile fills no block ([`display::TILE_BLOCKS`]: one pixel per sample), so
+/// sending it again with the samples the panel already shows changes no
+/// pixel whatever the firmware does with a tile it already has.
+pub const CARRIER_TILE: usize = CHUNK_COUNT - 1;
+
 /// A pixel the panel holds that Polaris does not know (nothing drawn yet in
 /// this session, or the screen was switched off since).
 const UNKNOWN: u16 = 256;
@@ -1434,8 +1495,9 @@ impl Painter {
         if let (Some(previous), Some(target)) = (previous.as_ref(), self.target.as_mut()) {
             if self.set_up && previous.drawing() == screen.drawing() {
                 // The same drawing with other volumes, mutes or levels: those
-                // are palette slots ([`animate`]), so no pixel changes and no
-                // tile goes out; the new palette rides on the next transfer.
+                // are palette slots ([`animate`]), so no pixel changes; the new
+                // palette rides on the next transfer, with the carrier tile
+                // when nothing else is owed ([`CARRIER_TILE`]).
                 let mut palette = target.palette;
                 animate(screen, &mut palette);
                 if palette != target.palette {
@@ -1608,9 +1670,15 @@ impl Painter {
         if tile.is_none() && !self.setup_due && !self.brightness_due && !self.palette_due {
             return None;
         }
+        let palette = self.setup_due || self.palette_due;
         let prefix = self.prefix();
-        let Some(tile) = tile else {
-            return Some([&prefix[..], &[END]].concat());
+        // A palette alone is not shown: the panel only takes it up with a
+        // tile (BUG-0290). With nothing owed, the carrier tile goes again
+        // with it, the samples the panel already holds, one pixel each.
+        let tile = match tile {
+            Some(tile) => tile,
+            None if palette && self.target.is_some() => CARRIER_TILE,
+            None => return Some([&prefix[..], &[END]].concat()),
         };
         let body = self.target.as_ref()?.tile_body(tile, &prefix);
         self.sent_tile(tile);
