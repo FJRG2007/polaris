@@ -1,8 +1,9 @@
 /**
  * A game's picture, as this server keeps it: fetched once from the store that
- * sells the game (`game-art-sources.ts`), through the guarded fetch, decoded and
- * redrawn as a 128px WebP, stored, and served to every reader from here - so a
- * store never learns who looked, and nothing a computer sent is ever drawn.
+ * sells the game (`game-art-sources.ts`) - its icon when it has one, never a
+ * banner - through the guarded fetch, decoded and redrawn as a 128px WebP,
+ * stored, and served to every reader from here - so a store never learns who
+ * looked, and nothing a computer sent is ever drawn.
  *
  * One fetch per game per server: a stored answer (a picture, or "the store has
  * none") is kept, and readers asking at once share the one fetch in flight.
@@ -11,7 +12,8 @@
 import { prisma } from "@polaris/db";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { fetchImage, follow, readCapped } from "@/lib/safe-fetch";
-import { MAX_ART_BYTES, MAX_METADATA_BYTES, artRefFor, artUrlFrom, metadataUrl, resolvable } from "./game-art-sources";
+import * as sources from "./game-art-sources";
+import { isIco, largestIconPicture } from "./ico";
 import { lookupByName, nameOfRef } from "./game-art-lookup";
 
 /** The side of the square every picture is redrawn at. */
@@ -26,20 +28,37 @@ const ART_FRESH_MS = 30 * 24 * 60 * 60_000;
 /** A store that had nothing, or did not answer, is asked again after this. */
 const MISSING_RETRY_MS = 24 * 60 * 60_000;
 
-/** The fetches in flight, so readers asking at once share one. */
-const inFlight = new Map<string, Promise<Uint8Array | null>>();
+/**
+ * Pictures this server fetches from the stores in a window, every reader and
+ * game together - each up to two metadata requests and a few pictures. It
+ * bounds the burst when kept pictures go stale at once (`ART_SINCE`): a game
+ * past the limit keeps drawing its old picture until a later window.
+ */
+const FETCH_LIMIT = 30;
+const FETCH_WINDOW_MS = 60_000;
 
-/** A store's picture redrawn as the square every card draws, or null when it is not a picture. */
-export async function redraw(bytes: Uint8Array): Promise<Uint8Array | null> {
+/** The fetches in flight, so readers asking at once share one. */
+const inFlight = new Map<string, Promise<Uint8Array | null | undefined>>();
+
+/** A store's picture redrawn as the square every card draws, or null when it is not a picture.
+ *  An icon or logo is fitted whole on a clear square; box art fills it. */
+export async function redraw(bytes: Uint8Array, kind: sources.ArtKind = "boxart"): Promise<Uint8Array | null> {
     try {
         const { default: sharp } = await import("sharp");
-        return new Uint8Array(
-            await sharp(bytes, { limitInputPixels: MAX_ART_PIXELS })
-                .rotate()
-                .resize(ART_SIDE, ART_SIDE, { fit: "cover", position: "attention" })
-                .webp({ quality: 85 })
-                .toBuffer()
-        );
+        let input: ReturnType<typeof sharp>;
+        if (isIco(bytes)) {
+            const icon = largestIconPicture(bytes);
+            if (!icon) return null;
+            input = icon.format === "png"
+                ? sharp(icon.bytes, { limitInputPixels: MAX_ART_PIXELS })
+                : sharp(icon.pixels, { raw: { width: icon.width, height: icon.height, channels: 4 } });
+        } else {
+            input = sharp(bytes, { limitInputPixels: MAX_ART_PIXELS }).rotate();
+        }
+        const fit = kind === "boxart"
+            ? ({ fit: "cover", position: "attention" } as const)
+            : ({ fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } } as const);
+        return new Uint8Array(await input.resize(ART_SIDE, ART_SIDE, fit).webp({ quality: 85 }).toBuffer());
     } catch {
         return null;
     }
@@ -52,7 +71,7 @@ async function storeJson(address: string): Promise<unknown | undefined> {
         await response?.body?.cancel().catch(() => undefined);
         return undefined;
     }
-    const raw = await readCapped(response, MAX_METADATA_BYTES);
+    const raw = await readCapped(response, sources.MAX_METADATA_BYTES);
     if (!raw) return undefined;
     try {
         return JSON.parse(new TextDecoder().decode(raw)) as unknown;
@@ -61,19 +80,33 @@ async function storeJson(address: string): Promise<unknown | undefined> {
     }
 }
 
-async function fromStore(ref: string): Promise<Uint8Array | null> {
-    const address = metadataUrl(ref);
+/**
+ * The best picture the store has for this game: every candidate its answers
+ * name, the best kind first, the first that is a picture taken. Null when the
+ * store answered and had none; undefined when no answer came at all, so a kept
+ * picture is not replaced by "none" because a store was briefly down.
+ */
+async function fromStore(ref: string): Promise<Uint8Array | null | undefined> {
+    const address = sources.metadataUrl(ref);
     if (!address) return null;
-    const body = await storeJson(address);
-    if (body === undefined) return null;
-    const art = artUrlFrom(ref, body);
-    if (!art) return null;
-    const image = await fetchImage(art, MAX_ART_BYTES);
-    return image ? redraw(image.bytes) : null;
+    const info = sources.steamInfoUrl(ref);
+    const [body, infoBody] = await Promise.all([storeJson(address), info ? storeJson(info) : undefined]);
+    if (body === undefined && infoBody === undefined) return undefined;
+    const candidates = sources.rankCandidates(sources.steamInfoCandidates(ref, infoBody), sources.artCandidates(ref, body));
+    for (const candidate of candidates) {
+        const image = await fetchImage(candidate.url, sources.MAX_ART_BYTES).catch(() => null);
+        const drawn = image ? await redraw(image.bytes, candidate.kind) : null;
+        if (drawn) return drawn;
+    }
+    return null;
 }
 
-async function fetchAndKeep(ref: string): Promise<Uint8Array | null> {
-    const image = await fromStore(ref).catch(() => null);
+/** The answer to keep, or undefined when there is nothing to keep (no store answered, or the limit was reached). */
+async function fetchAndKeep(ref: string): Promise<Uint8Array | null | undefined> {
+    const allowed = await rateLimit("game-art-fetch", FETCH_LIMIT, FETCH_WINDOW_MS);
+    if (!allowed.ok) return undefined;
+    const image = await fromStore(ref).catch(() => undefined);
+    if (image === undefined) return undefined;
     const row = { image: image ? Buffer.from(image) : null, fetchedAt: new Date() };
     await prisma.gameArt
         .upsert({ where: { ref }, create: { ref, ...row }, update: row })
@@ -82,22 +115,24 @@ async function fetchAndKeep(ref: string): Promise<Uint8Array | null> {
 }
 
 /**
- * The picture for this store id: the kept one, or fetched now when none is kept
- * or the kept answer is old. Null when the store has none, or is not one asked.
+ * The picture for this store id: the kept one, or fetched now when none is kept,
+ * the kept answer is old, or it was chosen by an older rule (`ART_SINCE`). Null
+ * when the store has none, or is not one asked.
  */
 export async function gameArt(ref: string, now: Date = new Date()): Promise<Uint8Array | null> {
-    if (!resolvable(ref)) return null;
+    if (!sources.resolvable(ref)) return null;
     const kept = await prisma.gameArt.findUnique({ where: { ref }, select: { image: true, fetchedAt: true } });
-    const age = kept ? now.getTime() - kept.fetchedAt.getTime() : Infinity;
+    const current = kept ? kept.fetchedAt.getTime() >= sources.ART_SINCE.getTime() : false;
+    const age = kept && current ? now.getTime() - kept.fetchedAt.getTime() : Infinity;
     if (kept?.image && age < ART_FRESH_MS) return new Uint8Array(kept.image);
     if (kept && !kept.image && age < MISSING_RETRY_MS) return null;
     const running = inFlight.get(ref);
-    if (running) return running;
-    const next = fetchAndKeep(ref).finally(() => inFlight.delete(ref));
-    inFlight.set(ref, next);
+    const next = running ?? fetchAndKeep(ref).finally(() => inFlight.delete(ref));
+    if (!running) inFlight.set(ref, next);
     const fresh = await next;
-    // A store that stopped answering keeps the picture it last gave.
-    return fresh ?? (kept?.image ? new Uint8Array(kept.image) : null);
+    // A store that did not answer, or a fetch held back by the limit, keeps the picture it last gave.
+    if (fresh !== undefined) return fresh;
+    return kept?.image ? new Uint8Array(kept.image) : null;
 }
 
 /**
@@ -110,12 +145,12 @@ export async function artRefOfReport(key: string, reported: string | undefined):
     const learned = await prisma.gameArtKey
         .findUnique({ where: { key }, select: { ref: true } })
         .catch(() => null);
-    if (reported && !learned && resolvable(reported)) {
+    if (reported && !learned && sources.resolvable(reported)) {
         await prisma.gameArtKey
             .createMany({ data: [{ key, ref: reported }], skipDuplicates: true })
             .catch(() => undefined);
     }
-    return artRefFor(key, reported, learned?.ref);
+    return sources.artRefFor(key, reported, learned?.ref);
 }
 
 /** A name found is asked again after this, in case the store renamed or delisted it. */
