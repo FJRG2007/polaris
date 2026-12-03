@@ -154,6 +154,47 @@ describe("sealed chat between two browsers", () => {
         expect(sealed - plain, `sealed ${sealed} ms against plain ${plain} ms`).toBeLessThanOrEqual(budget);
     }, 300_000);
 
+    it("1b. a phone that signs in holds the account key the moment it lands (BUG-0257)", async () => {
+        // The account already has its key and password lock from its first sign-in.
+        await as("javier");
+        const context = await session.personContext(browser);
+        await context.tracing.start({ screenshots: true, snapshots: true });
+        contexts.push(context);
+        // What the phone app adds to the page: with it, the move after a sign-in
+        // is a whole page load (post-login-target.ts), which aborts anything
+        // still in flight.
+        await context.addInitScript(() => {
+            Object.defineProperty(window, "polarisMobile", { value: {}, configurable: true });
+        });
+        const phone = await session.signIn(context, "javier");
+        // Read at once, before any chat screen could fetch the key on its own.
+        const held = await phone.evaluate(async () => {
+            const response = await fetch("/api/e2ee/keys", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                credentials: "same-origin",
+                body: JSON.stringify({ op: "state" })
+            });
+            const state = (await response.json()) as { userId: string };
+            const db = await new Promise<IDBDatabase>((resolve, reject) => {
+                const request = indexedDB.open(`polaris-chat-keys:${state.userId}`, 1);
+                request.onupgradeneeded = () => request.result.createObjectStore("keys");
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            try {
+                return await new Promise<boolean>((resolve, reject) => {
+                    const read = db.transaction("keys", "readonly").objectStore("keys").get("device-lock");
+                    read.onsuccess = () => resolve(read.result !== undefined);
+                    read.onerror = () => reject(read.error);
+                });
+            } finally {
+                db.close();
+            }
+        });
+        expect(held, "the account key on the phone right after its sign-in").toBe(true);
+    }, 180_000);
+
     it("2. [needs fix-e2ee-auto-keys] a late device never shows an empty bubble and reads all three", async () => {
         const javier = await as("javier");
         const tag = session.tag("t2");
