@@ -20,7 +20,7 @@
  */
 
 import * as core from "@polaris/core";
-import { Compass, CornerDownRight, Loader2, Search, Star, Tag, X } from "lucide-react";
+import { ArrowLeft, Compass, CornerDownRight, Loader2, Search, Star, Tag, X } from "lucide-react";
 import { useLauncherItems } from "@/lib/search/use-launcher-items";
 import { useQuicklinks } from "@/lib/search/use-quicklinks";
 import { useSnippets } from "@/lib/search/use-snippets";
@@ -32,6 +32,8 @@ import { dropSnapshots } from "@/lib/snapshot-cache";
 import { PlainNames } from "@/components/person-name";
 import { usePathname, useRouter } from "next/navigation";
 import type { SearchHit } from "@/lib/search/lookup-service";
+import { FileDetailPanel } from "@/components/search-file-details";
+import { fileDownloadUrl, fileOpenUrl, fileShareHref, fileToHit, type FileHit } from "@/lib/search/file-hits";
 import { sealedChatActive } from "@/lib/chat/e2ee/sealed-chat";
 import { commandSuggestions, detectCommand } from "@/lib/search/parse";
 import {
@@ -62,6 +64,7 @@ import { useNavLabel } from "@/components/i18n/use-nav-label";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import {
     ClockRow,
+    EmojiCommandRow,
     clockCommandText,
     CommandRow,
     EntryRow,
@@ -77,6 +80,7 @@ import {
     type HostActionEntry
 } from "@/components/search-rows";
 import { QuickAiFooter, QuickAiView, useQuickAi } from "@/components/polar/quick-ai";
+import * as emojiView from "@/components/emoji-symbols";
 import {
     CALCULATION_ACTIONS,
     CalculationActionRow,
@@ -178,7 +182,7 @@ function HostPalette({ open, onOpenChange, title, ...panel }: SearchPaletteProps
  *  spent searching would otherwise keep every distinct query it ever ran, and
  *  a sign-out without a reload would leave one account's names in the next
  *  account's memory. */
-const lookupCache = new Map<string, { at: number; hits: SearchHit[] }>();
+const lookupCache = new Map<string, { at: number; hits: SearchHit[]; next?: number | null }>();
 
 /** This device's sealed messages for one lookup, with the module that merges them in. */
 interface SealedLookup {
@@ -187,13 +191,13 @@ interface SealedLookup {
 }
 const MAX_LOOKUP_CACHE = 40;
 
-function rememberLookup(key: string, hits: SearchHit[]): void {
+function rememberLookup(key: string, hits: SearchHit[], next?: number | null): void {
     // Insertion order, so the first key is the one held longest.
     if (lookupCache.size >= MAX_LOOKUP_CACHE) {
         const oldest = lookupCache.keys().next().value;
         if (oldest !== undefined) lookupCache.delete(oldest);
     }
-    lookupCache.set(key, { at: Date.now(), hits });
+    lookupCache.set(key, { at: Date.now(), hits, next });
 }
 
 /** One line of the panel. Everything the arrow keys move through is one of these. */
@@ -207,7 +211,12 @@ type Row =
     | { kind: "host"; id: string; group: string; row: HostRow }
     | { kind: "link"; id: string; group: string; link: core.TypedUrl }
     | { kind: "quicklink"; id: string; group: string; quicklink: core.Quicklink; rest: string }
-    | { kind: "snippet"; id: string; group: string; snippet: core.LauncherSnippet };
+    | { kind: "snippet"; id: string; group: string; snippet: core.LauncherSnippet }
+    | { kind: "emoji"; id: string; group: string };
+
+/** What finds the Emoji & Symbols command whatever the reader's language: the
+ *  English and Spanish names, beside the reader's own from the catalog. */
+const EMOJI_COMMAND_WORDS = "emoji emojis symbols emoticon smiley unicode character símbolos emoticono carácter";
 
 /** What Ctrl+K offers on a row (Raycast's action panel): open it, then the rest. */
 export type RowAction =
@@ -215,6 +224,9 @@ export type RowAction =
     | "openNewTab"
     | "copyLink"
     | "copyName"
+    | "openInDrive"
+    | "download"
+    | "share"
     | "favorite"
     | "unfavorite"
     | "moveUp"
@@ -235,8 +247,7 @@ function rowActionsOf(row: Row, hosted: boolean, items: readonly core.LauncherIt
     const pin: RowAction[] = item?.favorite
         ? ["unfavorite", ...(at > 0 ? (["moveUp"] as const) : []), ...(at >= 0 && at < favorites.length - 1 ? (["moveDown"] as const) : [])]
         : ["favorite"];
-    return [
-        ...(hosted ? (["open", "copyLink", "copyName"] as const) : (["open", "openNewTab", "copyLink", "copyName"] as const)),
+    const own: RowAction[] = [
         ...pin,
         "alias",
         // A key held system-wide is the desktop's to hold.
@@ -244,6 +255,12 @@ function rowActionsOf(row: Row, hosted: boolean, items: readonly core.LauncherIt
         "copyDeeplink",
         "resetRanking"
     ];
+    if (row.kind === "hit" && row.hit.file) {
+        // A folder opens in Drive; a file opens on its own, then everything else.
+        if (row.hit.file.kind === "dir") return ["openInDrive", "copyLink", "share", ...own];
+        return [...(hosted ? (["openInDrive", "copyLink", "share"] as const) : (["open", "openInDrive", "copyLink", "download", "share"] as const)), ...own];
+    }
+    return [...(hosted ? (["open", "copyLink", "copyName"] as const) : (["open", "openNewTab", "copyLink", "copyName"] as const)), ...own];
 }
 
 /** The row's id in the document, for `aria-activedescendant` to point at. */
@@ -342,6 +359,9 @@ export function CommandPalette({
     const [resources, setResources] = useState<SearchResource[]>(indexCache?.resources ?? []);
     const [loading, setLoading] = useState(false);
     const [hits, setHits] = useState<SearchHit[]>([]);
+    /** The Files command's next page, or null when the last one is in. */
+    const [fileNext, setFileNext] = useState<number | null>(null);
+    const [fileMore, setFileMore] = useState(false);
     const [searching, setSearching] = useState(false);
     /** The chat lock code's length when the reader hid the "Locked chats" entry
      *  (the list then opens by typing the code here); null when they did not,
@@ -395,6 +415,40 @@ export function CommandPalette({
             [host, navigate, toast]
         )
     );
+    // Comet's Emoji & Symbols command, drawn in this panel in place of the results.
+    const emoji = emojiView.useEmojiSymbols(
+        query,
+        useMemo(
+            () => ({
+                paste: host?.paste,
+                notify: (title: string) => toast.show({ key: "search-emoji", title }),
+                locale
+            }),
+            [host, toast, locale]
+        )
+    );
+    const emojiActive = emoji.active;
+    const emojiEscape = emoji.escape;
+    const emojiExitRef = useRef(emoji.exit);
+    emojiExitRef.current = emoji.exit;
+    useEffect(() => {
+        if (!open) emojiExitRef.current();
+    }, [open]);
+    // Escape inside the command closes its actions, then clears the search,
+    // then goes back to the root search; it never closes the panel.
+    useEffect(() => {
+        if (!open || !emojiActive) return;
+        function onKeyDown(event: KeyboardEvent) {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            emojiEscape(() => setQuery(""));
+            fieldRef.current?.focus();
+        }
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => window.removeEventListener("keydown", onKeyDown, true);
+    }, [open, emojiActive, emojiEscape]);
+
     const quickActive = quick.active;
     const quickEscape = quick.escape;
     const quickResetRef = useRef(quick.reset);
@@ -765,10 +819,21 @@ export function CommandPalette({
             setSearching(false);
             return;
         }
+        const files = scope.id === "files";
+        if (files && !term) {
+            // Every drive walked for nothing typed is a lot of work to list
+            // everything; the field asks for a name instead.
+            setHits([]);
+            setFileNext(null);
+            setFailure(null);
+            setSearching(false);
+            return;
+        }
         const key = `${scope.id}:${term.toLowerCase()}`;
         const cached = lookupCache.get(key);
         if (cached && Date.now() - cached.at < LOOKUP_TTL_MS) {
             setHits(cached.hits);
+            setFileNext(cached.next ?? null);
             setFailure(null);
             setSearching(false);
             return;
@@ -791,19 +856,28 @@ export function CommandPalette({
                               return null;
                           })
                         : Promise.resolve(null);
-                void fetch(`/api/search/lookup?scope=${scope.id}&q=${encodeURIComponent(term)}`, {
+                const address = files
+                    ? `/api/search/files?q=${encodeURIComponent(term)}`
+                    : `/api/search/lookup?scope=${scope.id}&q=${encodeURIComponent(term)}`;
+                void fetch(address, {
                     cache: "no-store",
                     signal: controller.signal
                 })
                     .then(async (response) => {
-                        const body: { hits?: SearchHit[]; error?: string } = await response.json();
+                        const body: { hits?: (SearchHit | FileHit)[]; next?: number | null; error?: string } =
+                            await response.json();
                         if (!response.ok)
                             throw new Error(body.error ?? "That search could not be run");
                         const extra = await sealed;
-                        const found = extra ? extra.lookup.withSealedHits(scope.id, body.hits ?? [], extra.hits) : (body.hits ?? []);
+                        const page = files
+                            ? (body.hits as FileHit[] | undefined ?? []).map(fileToHit)
+                            : ((body.hits ?? []) as SearchHit[]);
+                        const found = extra ? extra.lookup.withSealedHits(scope.id, page, extra.hits) : page;
                         if (controller.signal.aborted) return;
-                        rememberLookup(key, found);
+                        const next = files ? (body.next ?? null) : null;
+                        rememberLookup(key, found, next);
                         setHits(found);
+                        setFileNext(next);
                         setFailure(null);
                     })
                     .catch((caught: unknown) => {
@@ -832,6 +906,31 @@ export function CommandPalette({
             setSearching(false);
         };
     }, [open, scope, trimmed, codeShaped]);
+
+    /** The Files command's next page, appended under what is already listed. */
+    const loadMoreFiles = useCallback(() => {
+        if (scope?.id !== "files" || fileNext === null || fileMore || searching) return;
+        const term = trimmed;
+        const key = `files:${term.toLowerCase()}`;
+        setFileMore(true);
+        fetch(`/api/search/files?q=${encodeURIComponent(term)}&cursor=${fileNext}`, { cache: "no-store" })
+            .then(async (response) => {
+                const body: { hits?: FileHit[]; next?: number | null } = await response.json();
+                if (!response.ok) throw new Error("page failed");
+                setHits((current) => {
+                    const seen = new Set(current.map((hit) => hit.id));
+                    const merged = [...current, ...(body.hits ?? []).map(fileToHit).filter((hit) => !seen.has(hit.id))];
+                    rememberLookup(key, merged, body.next ?? null);
+                    return merged;
+                });
+                setFileNext(body.next ?? null);
+            })
+            .catch((caught: unknown) => {
+                console.error(caught);
+                setFileNext(null);
+            })
+            .finally(() => setFileMore(false));
+    }, [scope, fileNext, fileMore, searching, trimmed]);
 
     // Keyed on the joined ids: the array is rebuilt on every render of the layout
     // above, so identity alone would rebuild the index for nothing.
@@ -955,6 +1054,7 @@ export function CommandPalette({
         return trimmed ? matching.slice(0, MAX_RECENT_SUGGESTIONS) : matching;
     }, [recent, scope, trimmed]);
 
+    const emojiCommandWords = `${t("search.emoji.command")} ${t("search.emoji.keywords")} ${EMOJI_COMMAND_WORDS}`;
     const rows = useMemo(() => {
         const commands: Row[] = suggestions.map((definition) => ({
             kind: "command",
@@ -1083,6 +1183,11 @@ export function CommandPalette({
             .filter((row) => row.kind === "host" && row.row.kind === "web")
             .map((row) => (calculation !== null ? { ...row, group: t("search.card.useWith", { query: trimmed }) } : row));
         const named = others.filter((row) => !(row.kind === "host" && row.row.kind === "web"));
+        // Comet's own commands, found by name in every language the dashboard has.
+        const tools: Row[] =
+            !scope && trimmed && !writingCommand && core.searchItems([emojiCommandWords], trimmed, [{ text: (words: string) => words }]).length > 0
+                ? [{ kind: "emoji", id: "emoji", group: t("search.commands") }]
+                : [];
         // Raycast's favorites on top of an empty search, and an alias typed
         // whole (or begun) above any ranking.
         const pinnedItems = !scope && !trimmed ? core.launcherFavorites(items) : !scope && trimmed ? core.launcherAliasMatches(items, trimmed) : [];
@@ -1123,7 +1228,7 @@ export function CommandPalette({
         const unpinned = (row: Row) =>
             !(row.kind === "recent" && row.entry.href && pinnedHrefs.has(row.entry.href)) &&
             !(row.kind === "entry" && !trimmed && pinnedHrefs.has(row.entry.href));
-        return [...pinned, ...linked, ...written, ...links, ...sum, ...clock, ...opened, ...remembered.filter(unpinned), ...commands, ...found.filter(unpinned), ...named, ...web];
+        return [...pinned, ...linked, ...written, ...links, ...sum, ...clock, ...opened, ...tools, ...remembered.filter(unpinned), ...commands, ...found.filter(unpinned), ...named, ...web];
     }, [
         host,
         hostRows,
@@ -1138,6 +1243,7 @@ export function CommandPalette({
         navigation,
         t,
         navLabel,
+        emojiCommandWords,
         clockCommand,
         polarOn,
         items,
@@ -1324,11 +1430,29 @@ export function CommandPalette({
             setOpen(false);
             return;
         }
+        if (row.kind === "emoji") {
+            setHostPanel(null);
+            setCalcPanel(null);
+            emoji.open();
+            setQuery("");
+            fieldRef.current?.focus();
+            return;
+        }
         if (row.kind === "command") {
             setScope(row.scope);
             setQuery("");
             setActive(0);
             fieldRef.current?.focus();
+            return;
+        }
+
+        if (row.kind === "hit" && row.hit.file && row.hit.file.kind === "file" && !host) {
+            // A file opens on its own, the way the browser shows it; a folder
+            // falls through to Drive at that folder.
+            openedRef.current = true;
+            remember({ kind: "result", scope: "files", term: trimmed, label: row.hit.label, href: row.hit.href });
+            window.open(fileOpenUrl(row.hit.file), "_blank", "noopener");
+            setOpen(false);
             return;
         }
 
@@ -1369,6 +1493,23 @@ export function CommandPalette({
     }
 
     const activeRow = rows[active];
+    /** The Drive file the keys are on, for the detail panel beside the list. */
+    const activeFile = activeRow?.kind === "hit" ? (activeRow.hit.file ?? null) : null;
+
+    // The next page of files once the keys come near the end of the list, or
+    // the list is scrolled there.
+    useEffect(() => {
+        if (scope?.id === "files" && fileNext !== null && rows.length > 0 && active >= rows.length - 4) loadMoreFiles();
+    }, [scope, fileNext, rows.length, active, loadMoreFiles]);
+    useEffect(() => {
+        const list = listRef.current;
+        if (!list || scope?.id !== "files") return;
+        const onScroll = () => {
+            if (list.scrollTop + list.clientHeight >= list.scrollHeight - 48) loadMoreFiles();
+        };
+        list.addEventListener("scroll", onScroll, { passive: true });
+        return () => list.removeEventListener("scroll", onScroll);
+    }, [scope, loadMoreFiles]);
     /** The host row the keys are on, when it has actions the host can do. */
     const actionable =
         host?.act && hostVersion !== null && activeRow?.kind === "host" && activeRow.row.actions?.length ? activeRow.row : null;
@@ -1378,7 +1519,7 @@ export function CommandPalette({
     /** The keys are on the calculator's card. */
     const onCalculation = activeRow?.kind === "calculation";
     /** Tab opens Quick AI: something typed, Polar is this person's, and no command is being spelled out. */
-    const quickAiOffered = polarOn && Boolean(trimmed) && !scope && suggestions.length === 0;
+    const quickAiOffered = polarOn && Boolean(trimmed) && !scope && suggestions.length === 0 && !emoji.active;
 
     /** Ctrl+K, or Cmd+K on a Mac: the key Raycast opens a row's actions with. */
     function isActionsKey(event: ReactKeyboardEvent<HTMLInputElement>): boolean {
@@ -1496,6 +1637,31 @@ export function CommandPalette({
         const target = rowTarget(row);
         if (action === "open") return go(row);
         if (!target) return;
+        const file = row.kind === "hit" ? row.hit.file : undefined;
+        if (action === "openInDrive") {
+            openedRef.current = true;
+            navigate(target.href);
+            setOpen(false);
+            return;
+        }
+        if (action === "download" && file) {
+            const anchor = document.createElement("a");
+            anchor.href = fileDownloadUrl(file);
+            anchor.download = file.name;
+            anchor.rel = "noopener";
+            document.body.append(anchor);
+            anchor.click();
+            anchor.remove();
+            return;
+        }
+        if (action === "share" && file) {
+            // Drive's own Share dialog, opened on the item in its folder: one
+            // dialog at a time, and the one people already know.
+            openedRef.current = true;
+            navigate(fileShareHref(file));
+            setOpen(false);
+            return;
+        }
         const report = (error: string | null, done: string) =>
             toast.show({ key: "search-row-action", title: error ?? t(done as never) });
         if (action === "favorite" || action === "unfavorite") {
@@ -1703,6 +1869,10 @@ export function CommandPalette({
             quick.onKey(event, query, () => setQuery(""));
             return;
         }
+        if (emoji.active) {
+            emoji.onKey(event, mac);
+            return;
+        }
         if (hostPanel) return onHostPanelKeyDown(event, hostPanel);
         if (calcPanel !== null) return onCalcPanelKeyDown(event, calcPanel);
         if (rowPanel) return onRowPanelKeyDown(event, rowPanel);
@@ -1814,21 +1984,50 @@ export function CommandPalette({
                                 name: asking.args[asking.at]?.name ?? "",
                                 title: asking.title
                             })
-                          : quick.active
-                          ? t("search.quickAi.followUp")
-                          : scope
-                            ? scopeWords(t, scope.id).placeholder
-                            : t("search.placeholder")
+                          : emoji.active
+                            ? t("search.emoji.placeholder")
+                            : quick.active
+                              ? t("search.quickAi.followUp")
+                              : scope
+                                ? scopeWords(t, scope.id).placeholder
+                                : t("search.placeholder")
                 }
-                fieldLabel={quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.label")}
+                fieldLabel={emoji.active ? t("search.emoji.placeholder") : quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.label")}
                 fieldRef={fieldRef}
                 fieldProps={{ enterKeyHint: "go" }}
-                activeId={quick.active ? undefined : rowPanel ? hostEntryId(rowPanel.active) : hostPanel ? hostEntryId(hostPanel.active) : calcPanel !== null ? calcEntryId(calcPanel) : rows[active] ? rowElementId(rows[active]!) : undefined}
+                activeId={emoji.active ? emoji.activeId : quick.active ? undefined : rowPanel ? hostEntryId(rowPanel.active) : hostPanel ? hostEntryId(hostPanel.active) : calcPanel !== null ? calcEntryId(calcPanel) : rows[active] ? rowElementId(rows[active]!) : undefined}
                 listId="polaris-search-results"
-                listLabel={quick.active ? t("search.quickAi.label") : t("search.results")}
+                listLabel={emoji.active ? t("search.emoji.title") : quick.active ? t("search.quickAi.label") : t("search.results")}
                 listRef={listRef}
+                aside={
+                    // Raycast's list with detail: the selected file beside the list.
+                    scope?.id === "files" && !quick.active ? (
+                        (() => {
+                            const shown = rowPanel?.row.kind === "hit" ? (rowPanel.row.hit.file ?? null) : activeFile;
+                            return shown ? (
+                                <FileDetailPanel file={shown} />
+                            ) : (
+                                <p className="p-3 text-xs text-muted-foreground">{t("search.files.noSelection")}</p>
+                            );
+                        })()
+                    ) : undefined
+                }
                 lead={
-                    scope && ScopeIcon ? (
+                    emoji.active ? (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                emoji.exit();
+                                setQuery("");
+                                fieldRef.current?.focus();
+                            }}
+                            title={t("search.emoji.back")}
+                            aria-label={t("search.emoji.back")}
+                            className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                            <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
+                        </button>
+                    ) : scope && ScopeIcon ? (
                         <span className="flex shrink-0 items-center gap-1 rounded-md bg-muted py-1 ps-2 pe-1 text-xs font-medium">
                             <ScopeIcon className="size-3.5" aria-hidden="true" />
                             {scopeWords(t, scope.id).label}
@@ -1854,6 +2053,7 @@ export function CommandPalette({
                                 aria-hidden="true"
                             />
                         ) : null}
+                        {emoji.active ? <emojiView.EmojiCategorySelect emoji={emoji} onPicked={() => fieldRef.current?.focus()} /> : null}
                         {/* Raycast's fixed "Quick AI [Tab]" at the end of the field. */}
                         {quickAiOffered && !quick.active ? (
                             <button
@@ -1898,7 +2098,9 @@ export function CommandPalette({
                     ) : null
                 }
                 footer={
-                    quick.active ? (
+                    emoji.active ? (
+                        <emojiView.EmojiSymbolsFooter emoji={emoji} mac={mac} />
+                    ) : quick.active ? (
                         <QuickAiFooter quick={quick} />
                     ) : (
                     <>
@@ -2008,6 +2210,12 @@ export function CommandPalette({
                                   ? t("search.quicklinks.argumentDefault", { value: asking.args[asking.at]!.defaultValue! })
                                   : t("search.quicklinks.argumentHint")}
                         </SearchMessage>
+                    ) : emoji.active ? (
+                        emoji.panel !== null ? (
+                            <emojiView.EmojiActionsList emoji={emoji} />
+                        ) : (
+                            <emojiView.EmojiSymbolsGrid emoji={emoji} scrollRef={listRef} />
+                        )
                     ) : quick.active ? (
                         <QuickAiView quick={quick} onSettings={quick.navigateTo} />
                     ) : calcPanel !== null ? (
@@ -2055,7 +2263,9 @@ export function CommandPalette({
                         <SearchSkeleton />
                     ) : rows.length === 0 ? (
                         <SearchMessage>
-                            {scope
+                            {scope?.id === "files" && !trimmed
+                                ? t("search.files.typeName")
+                                : scope
                                 ? trimmed
                                     ? t("search.noScopeMatch", {
                                           scope: scopeWords(t, scope.id).label.toLowerCase(),
@@ -2118,6 +2328,9 @@ export function CommandPalette({
                                                 onHover={hover}
                                             />
                                         );
+                                    }
+                                    if (row.kind === "emoji") {
+                                        return <EmojiCommandRow key={row.id} id={rowElementId(row)} selected={selected} onSelect={select} onHover={hover} />;
                                     }
                                     if (row.kind === "command") {
                                         return (

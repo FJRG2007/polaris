@@ -25,6 +25,7 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child
 import { readdir, readFile } from "node:fs/promises";
 import { KNOWN_GAMES, type KnownGame } from "./known-games";
 import { pluginProgramKey } from "@polaris/core/device-plugins";
+import { isGenericGameName } from "@polaris/core/generic-game-names";
 
 /** How often the process list is read. */
 export const CHECK_MS = 15_000;
@@ -161,7 +162,9 @@ const HELPER = /crash|report|unins|redist|setup|prereq|easyanticheat|battleye|be
 export function storeGameFolders(games: readonly StoreGame[]): StoreGame[] {
     return games
         .map((game) => ({ name: game.name.trim(), folder: folderKey(game.folder), ...(game.store ? { store: game.store } : {}) }))
-        .filter((game) => game.name !== "" && /^[a-z]:\\./.test(game.folder) && !SHARED_FOLDERS.has(game.folder.split("\\").at(-1) ?? ""))
+        // A record named after a folder or a runtime ("bin", "java") - what an
+        // older build named a Game Bar match - is never a game's name.
+        .filter((game) => !isGenericGameName(game.name) && /^[a-z]:\\./.test(game.folder) && !SHARED_FOLDERS.has(game.folder.split("\\").at(-1) ?? ""))
         .sort((a, b) => b.folder.length - a.folder.length);
 }
 
@@ -200,6 +203,8 @@ export function matchGame(
         return {};
     };
     for (const game of custom) {
+        // The dashboard refuses such a name; one saved before it did is skipped too.
+        if (isGenericGameName(game.name)) continue;
         const key = programKey(game.executable);
         if (names.has(key)) return { key, name: game.name, ...storeOf(key) };
     }

@@ -23,6 +23,7 @@ import * as keys from "./account-keys";
 import * as rotation from "./account-key-rotation";
 import { passwordLockEnabled, sealedChatServed } from "./flag";
 import { NextResponse } from "next/server";
+import { setOwnedResponseCookie, stemmedHeaders, transportOf } from "@/lib/host-cookies";
 import * as opaque from "./opaque-service";
 import { backgroundUser, passwordGateSession } from "@/lib/session";
 import { clientIp } from "@/lib/request-context";
@@ -148,7 +149,7 @@ export async function handleSignIn(request: Request): Promise<Response> {
             }
             case "sign-in-finish": {
                 const proved = await opaque.finishLogin(body.loginId, "sign-in", body.finishLoginRequest);
-                const issued = await signInWithOpaque(auth, proved.userId, request.headers);
+                const issued = await signInWithOpaque(auth, proved.userId, stemmedHeaders(request.headers));
                 // The envelope only with a full session: an account with a second
                 // factor armed gets it from the unlock after answering the
                 // challenge, so the password alone never yields it.
@@ -157,7 +158,7 @@ export async function handleSignIn(request: Request): Promise<Response> {
                     passwordLock: issued.challenged ? null : await releasedEnvelope(proved.userId)
                 });
                 for (const cookie of issued.cookies)
-                    response.cookies.set(cookie.name, cookie.value, cookie.options);
+                    setOwnedResponseCookie(response, transportOf(request), cookie.name, cookie.value, cookie.options);
                 return response;
             }
             case "adopt-start": {

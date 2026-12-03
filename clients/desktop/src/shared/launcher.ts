@@ -7,6 +7,7 @@
 
 import { normalizeSearchText } from "../../../../dashboard/packages/core/src/search-text";
 import type { LauncherRowAction } from "./game-kinds";
+import type { QuickAnswerCard } from "./quick-answer";
 import type { SystemCommandId } from "../../../../dashboard/packages/core/src/launcher-commands";
 
 export const LAUNCHER_CHANNELS = {
@@ -50,6 +51,10 @@ export interface LauncherRow {
     readonly store?: string;
     /** What else the row can do besides opening it (Raycast's action panel, Ctrl+K), by id; a page names each in its own words. */
     readonly actions?: readonly LauncherRowAction[];
+    /** An answer's card (Raycast's calculator card), drawn in place of the row. */
+    readonly card?: QuickAnswerCard;
+    /** What Ctrl+Enter (Cmd+Enter) on an answer puts in the field to go on with it. */
+    readonly use?: string;
 }
 
 export interface LauncherAnswer {
@@ -300,4 +305,22 @@ export function webSearchUrl(engine: SearchEngine, query: string): string {
 export function highlightAfter(rows: readonly { readonly id: string }[], previousId: string | null, sameText: boolean, fallback: number): number {
     const kept = sameText && previousId !== null ? rows.findIndex((row) => row.id === previousId) : -1;
     return kept >= 0 ? kept : Math.min(Math.max(0, fallback), Math.max(0, rows.length - 1));
+}
+
+/** What a key does in the launcher's own panel beyond moving and opening. */
+export type LauncherKeyAction = "quick-ai" | "use-answer" | null;
+
+/**
+ * Tab asks Polar what was typed (the "Quick AI" hint at the end of the field,
+ * as Raycast's), when Polar is there to ask; Ctrl+Enter (Cmd+Enter on a Mac)
+ * on an answer puts it in the field instead of copying it.
+ */
+export function launcherKeyAction(
+    key: { readonly key: string; readonly ctrlKey: boolean; readonly metaKey: boolean; readonly shiftKey: boolean; readonly altKey: boolean },
+    state: { readonly mac: boolean; readonly row: LauncherRow | undefined; readonly quickAi: boolean }
+): LauncherKeyAction {
+    if (key.key === "Tab" && !key.shiftKey && !key.ctrlKey && !key.metaKey && !key.altKey && state.quickAi) return "quick-ai";
+    const modifier = state.mac ? key.metaKey : key.ctrlKey;
+    if (key.key === "Enter" && modifier && !key.altKey && state.row?.kind === "answer" && state.row.use) return "use-answer";
+    return null;
 }

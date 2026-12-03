@@ -23,7 +23,7 @@ vi.mock("@/app/(app)/chat/actions", () => ({ sealedForwardCheckAction: spies.che
 vi.mock("@/app/(app)/chat/send-with-files", () => ({ sendSealedWithFiles: spies.sendWithFiles }));
 vi.mock("@/lib/chat/e2ee/sealed-files", () => ({ openSealedFile: spies.openFile, openedFileUrl: () => undefined }));
 vi.mock("@/lib/chat/e2ee/mls-browser", () => ({ openBrowserDevice: async () => ({}), browserDeviceId: () => "device-1" }));
-vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false }));
+vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false, onAccountKeyKept: () => () => undefined }));
 vi.mock("@/lib/chat/e2ee/sealed-search-index", () => ({ SealedSearchIndex: { open: async () => ({ record: async () => undefined, close: () => undefined }) } }));
 
 /** What each sealed message opened to on this page, by id. */

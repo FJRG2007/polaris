@@ -20,7 +20,8 @@ import { QuicklinkIcon } from "@/components/quicklink-icon";
 import type { LucideIcon } from "lucide-react";
 import type { ClockCommand, LauncherSnippet, Quicklink, RecentSearch } from "@polaris/core";
 import { LAUNCHER_COMMANDS, typedUrl } from "@polaris/core";
-import { AlarmClock, AppWindow, ArrowDown, ArrowUp, Calculator, Clipboard, Clock, Copy, CornerDownLeft, ExternalLink, Gamepad2, Globe, Keyboard, Link, Link2, Power, TextQuote, RotateCcw, Star, StarOff, Tag, Timer, Watch, X } from "lucide-react";
+import { AlarmClock, AppWindow, ArrowDown, ArrowUp, Calculator, Clipboard, Clock, Copy, CornerDownLeft, Download, ExternalLink, Folder, FolderOpen, Gamepad2, Globe, Keyboard, Link, Link2, Power, RotateCcw, Share2, Smile, Star, StarOff, Tag, TextQuote, Timer, Watch, X } from "lucide-react";
+import { fileIconFor } from "@/app/(app)/drive/file-icons";
 import type { HostRow, HostRowAction, HostRowKind } from "@/lib/search/search-host";
 import type { CommandEntry } from "@/lib/search/entries";
 import type { SearchHit } from "@/lib/search/lookup-service";
@@ -79,6 +80,60 @@ function Row({
     );
 }
 
+/** What a row is, as Raycast says it at the right of each row: "Command", "Application". */
+export type RowKindKey =
+    | "command"
+    | "application"
+    | "game"
+    | "app"
+    | "page"
+    | "link"
+    | "quicklink"
+    | "clipboard"
+    | "ai"
+    | "plugin"
+    | "project"
+    | "service"
+    | "database"
+    | "server"
+    | "runner";
+
+const RESOURCE_KINDS: ReadonlySet<string> = new Set(["project", "service", "database", "server", "runner"]);
+
+/** An entry's kind from where it came from (its id's prefix), or null for one with none to say. */
+export function entryKind(entry: Pick<CommandEntry, "id">): RowKindKey | null {
+    const prefix = entry.id.split(":")[0] ?? "";
+    if (prefix === "app" || prefix === "installed") return "app";
+    if (prefix === "section") return "page";
+    if (prefix === "launcher") return "command";
+    if (prefix.startsWith("plugin")) return "plugin";
+    if (RESOURCE_KINDS.has(prefix)) return prefix as RowKindKey;
+    return null;
+}
+
+/** A host row's kind: a program or a game, a system command, the web. */
+export function hostKind(row: Pick<HostRow, "kind" | "game">): RowKindKey | null {
+    if (row.kind === "app") return row.game ? "game" : "application";
+    if (row.kind === "system") return "command";
+    if (row.kind === "url") return "link";
+    if (row.kind === "web") return "quicklink";
+    if (row.kind === "clip") return "clipboard";
+    if (row.kind === "polar") return "ai";
+    return null;
+}
+
+/** The kind at the right of a row, muted, cut short with the whole word on hover. */
+export function RowKind({ kind }: { kind: RowKindKey | null }) {
+    const t = useTranslations("components");
+    if (!kind) return null;
+    const text = t(`search.kinds.${kind}`);
+    return (
+        <span data-testid="search-row-kind" className="max-w-[35%] shrink-0 truncate text-xs text-muted-foreground" title={text}>
+            {text}
+        </span>
+    );
+}
+
 /** A destination the app registry already knew about. */
 export function EntryRow({ entry, ...row }: RowProps & { entry: CommandEntry }) {
     const Icon: LucideIcon = entry.icon;
@@ -94,6 +149,7 @@ export function EntryRow({ entry, ...row }: RowProps & { entry: CommandEntry }) 
                 }
                 label={entry.label}
                 context={entry.context}
+                trail={<RowKind kind={entryKind(entry)} />}
             />
         </Row>
     );
@@ -145,6 +201,22 @@ export function CommandRow({ scope, ...row }: RowProps & { scope: SearchScopeDef
             <kbd className="shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-[0.625rem] leading-none text-muted-foreground">
                 {scope.sigil ?? `/${scope.keywords[0]}`}
             </kbd>
+            <RowKind kind="command" />
+        </Row>
+    );
+}
+
+/** Comet's Emoji & Symbols command, as Raycast lists it: its name, and "Command" at the right. */
+export function EmojiCommandRow(row: RowProps) {
+    const t = useTranslations("components");
+    const label = t("search.emoji.command");
+    return (
+        <Row {...row} label={label}>
+            <Smile className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span className="block min-w-0 flex-1 truncate text-sm" title={label}>
+                {label}
+            </span>
+            <RowKind kind="command" />
         </Row>
     );
 }
@@ -200,10 +272,7 @@ export function ClockRow({
                     {text}
                 </span>
             </span>
-            <CornerDownLeft
-                className="size-3.5 shrink-0 text-muted-foreground"
-                aria-hidden="true"
-            />
+            <RowKind kind="command" />
         </Row>
     );
 }
@@ -223,6 +292,8 @@ export function HitRow({ hit, ...row }: RowProps & { hit: SearchHit }) {
         hit.scope === "chats" || hit.scope === "channels" || hit.scope === "messages"
             ? searchScope(hit.scope).icon
             : null;
+    // A file wears its type, the way Drive draws it.
+    const fileIcon = hit.file ? (hit.file.kind === "dir" ? { icon: Folder, className: "text-muted-foreground" } : fileIconFor(hit.file.name)) : null;
     return (
         <Row {...row} label={hit.label} personId={personId}>
             {person ? (
@@ -230,6 +301,8 @@ export function HitRow({ hit, ...row }: RowProps & { hit: SearchHit }) {
                     person={{ id: hit.id, name: hit.label, image: hit.image ?? null }}
                     size={22}
                 />
+            ) : fileIcon ? (
+                <fileIcon.icon className={cn("size-4 shrink-0", fileIcon.className)} aria-hidden="true" />
             ) : KindIcon ? (
                 <KindIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             ) : hit.status ? (
@@ -381,7 +454,7 @@ export function HostResultRow({ row, query, ...props }: RowProps & { row: HostRo
         );
     return (
         <Row {...props} label={label}>
-            <SearchItem icon={icon} label={label} context={context} />
+            <SearchItem icon={icon} label={label} context={context} trail={<RowKind kind={hostKind(row)} />} />
         </Row>
     );
 }
@@ -392,6 +465,9 @@ const ROW_ACTION_ICONS = {
     openNewTab: ExternalLink,
     copyLink: Link,
     copyName: Copy,
+    openInDrive: FolderOpen,
+    download: Download,
+    share: Share2,
     favorite: Star,
     unfavorite: StarOff,
     moveUp: ArrowUp,
