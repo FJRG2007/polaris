@@ -11,7 +11,7 @@
  * there at once and only refreshes behind it.
  */
 
-import { Ban, Download, Globe, Search, Upload } from "lucide-react";
+import { Ban, Download, Globe, Plus, Search, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccountPicker } from "../account-picker";
 import { refusalOf } from "@/app/(app)/mail/refusal";
@@ -23,7 +23,23 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { MailAccountView } from "@/lib/mailbox/accounts";
 import type { BlockedPage, BlockedSender } from "@/lib/mailbox/blocking";
 import { blockValueOf, BLOCK_VALUE_MAX, type BlockAction } from "@/lib/mailbox/block-value";
-import { Button, buttonVariants, Checkbox, cn, EmptyState, Input, Select, settingType, Skeleton, useToast } from "@polaris/ui";
+import {
+    Button,
+    buttonVariants,
+    Checkbox,
+    cn,
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    EmptyState,
+    Input,
+    Select,
+    settingType,
+    Skeleton,
+    useResetOnOpen,
+    useToast
+} from "@polaris/ui";
 import {
     blockSenderAction,
     importBlockedAction,
@@ -116,6 +132,7 @@ export function BlockedView({
         void load(account.id, settled, null);
     }, [account, settled, load]);
 
+    const [adding, setAdding] = useState(false);
     const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
     useEffect(() => setSelected(new Set()), [key]);
 
@@ -182,6 +199,8 @@ export function BlockedView({
             <p className={cn(settingType.hint)}>{t("blocked.explain")}</p>
 
             <AddBlock
+                open={adding}
+                onOpenChange={setAdding}
                 accountId={account.id}
                 onAdded={(row) =>
                     editLists(account.id, (one) =>
@@ -201,6 +220,10 @@ export function BlockedView({
                         {listed ? t("blocked.count", { count: listed.total }) : ""}
                     </span>
                     <div className="ms-auto flex flex-wrap items-center gap-2">
+                        <Button size="sm" onClick={() => setAdding(true)}>
+                            <Plus className="size-4 shrink-0" aria-hidden />
+                            {t("blocked.addLabel")}
+                        </Button>
                         <ImportBlocked accountId={account.id} onDone={() => void load(account.id, settled, null)} />
                         {/* A plain link: a router link would prefetch the download. */}
                         <a
@@ -381,8 +404,19 @@ function MoreRows({ loading, onMore }: { loading: boolean; onMore: () => void })
     );
 }
 
-/** Block an address or a whole domain by typing it. */
-function AddBlock({ accountId, onAdded }: { accountId: string; onAdded: (row: BlockedSender) => void }) {
+/** Block an address or a whole domain by typing it, in a dialog opened from
+ *  the list's header. */
+function AddBlock({
+    open,
+    onOpenChange,
+    accountId,
+    onAdded
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    accountId: string;
+    onAdded: (row: BlockedSender) => void;
+}) {
     const t = useTranslations("mailSettings");
     const toast = useToast();
     const [value, setValue] = useState("");
@@ -391,6 +425,11 @@ function AddBlock({ accountId, onAdded }: { accountId: string; onAdded: (row: Bl
     const parsed = useMemo(() => blockValueOf(value), [value]);
     // Empty is unfinished, not wrong: the complaint waits for something typed.
     const invalid = value.trim() !== "" && parsed === null;
+    // A new block starts empty every time the dialog opens.
+    useResetOnOpen(open, () => {
+        setValue("");
+        setAs("trash");
+    });
 
     const submit = async () => {
         if (!parsed || pending) return;
@@ -406,50 +445,64 @@ function AddBlock({ accountId, onAdded }: { accountId: string; onAdded: (row: Bl
         }
         if ("blocked" in answer && answer.blocked) onAdded(answer.blocked);
         toast.show({ title: t("blocked.added", { value: parsed.value }) });
-        setValue("");
+        onOpenChange(false);
     };
 
     return (
-        <form
-            className="flex min-w-0 flex-col gap-1"
-            onSubmit={(event) => {
-                event.preventDefault();
-                void submit();
-            }}
-        >
-            <label htmlFor="block-value" className={cn(settingType.title, "font-medium")}>
-                {t("blocked.addLabel")}
-            </label>
-            <div className="flex min-w-0 flex-wrap gap-2">
-                <Input
-                    id="block-value"
-                    value={value}
-                    onChange={(event) => setValue(event.target.value)}
-                    placeholder={t("blocked.addPlaceholder")}
-                    maxLength={BLOCK_VALUE_MAX}
-                    aria-invalid={invalid || undefined}
-                    aria-describedby={invalid ? "block-value-error" : undefined}
-                    className="min-w-0 flex-1 basis-56"
-                />
-                <Select
-                    value={as}
-                    onValueChange={(next) => setAs(next === "junk" ? "junk" : "trash")}
-                    aria-label={t("blocked.actionLabel")}
-                    options={[
-                        { value: "trash", label: t("blocked.toTrash") },
-                        { value: "junk", label: t("blocked.toSpam") }
-                    ]}
-                />
-                <Button type="submit" disabled={!parsed || pending} aria-disabled={!parsed || pending}>
-                    {t("blocked.add")}
-                </Button>
-            </div>
-            {invalid ? (
-                <p id="block-value-error" className={settingType.error}>
-                    {t("blocked.notBlockable")}
-                </p>
-            ) : null}
-        </form>
+        <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
+            <DialogContent className="max-w-md">
+                <DialogHeader>
+                    <DialogTitle>{t("blocked.addLabel")}</DialogTitle>
+                </DialogHeader>
+                <form
+                    className="flex min-w-0 flex-col gap-3"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        void submit();
+                    }}
+                >
+                    <label className="flex min-w-0 flex-col gap-1">
+                        <span className={settingType.hint}>
+                            {t("blocked.valueLabel")} <span aria-hidden>*</span>
+                        </span>
+                        <Input
+                            value={value}
+                            autoFocus
+                            onChange={(event) => setValue(event.target.value)}
+                            placeholder={t("blocked.addPlaceholder")}
+                            maxLength={BLOCK_VALUE_MAX}
+                            aria-invalid={invalid || undefined}
+                            aria-describedby={invalid ? "block-value-error" : undefined}
+                        />
+                    </label>
+                    {invalid ? (
+                        <p id="block-value-error" className={settingType.error}>
+                            {t("blocked.notBlockable")}
+                        </p>
+                    ) : null}
+                    <div className="flex min-w-0 flex-col gap-1">
+                        <span className={settingType.hint}>{t("blocked.actionLabel")}</span>
+                        <Select
+                            value={as}
+                            onValueChange={(next) => setAs(next === "junk" ? "junk" : "trash")}
+                            aria-label={t("blocked.actionLabel")}
+                            options={[
+                                { value: "trash", label: t("blocked.toTrash") },
+                                { value: "junk", label: t("blocked.toSpam") }
+                            ]}
+                        />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
+                            {t("blocked.cancel")}
+                        </Button>
+                        <Button type="submit" disabled={pending} aria-disabled={!parsed || pending} aria-busy={pending}>
+                            {t("blocked.add")}
+                        </Button>
+                    </div>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }
 

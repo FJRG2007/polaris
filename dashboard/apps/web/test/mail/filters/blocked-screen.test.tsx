@@ -153,9 +153,11 @@ describe("the Blocked screen", () => {
         expect(screen.getByText("1,000,000 blocked")).toBeTruthy();
     });
 
-    it("blocks a typed domain, and says what is wrong with anything else", async () => {
+    it("blocks a typed domain from the header's dialog, and says what is wrong with anything else", async () => {
         screenWith({ items: [], total: 0, next: null });
-        const field = screen.getByRole("textbox", { name: "Block an address or domain" });
+        expect(screen.queryByRole("textbox", { name: /Address or domain/ })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Block an address or domain" }));
+        const field = screen.getByRole("textbox", { name: /Address or domain/ });
         const add = screen.getByRole("button", { name: "Block" });
 
         fireEvent.change(field, { target: { value: "not a sender" } });
@@ -169,5 +171,6 @@ describe("the Blocked screen", () => {
         });
         expect(blockSenderAction).toHaveBeenCalledWith(ACCOUNT.id, { value: "spam.example", as: "trash" });
         expect(screen.getByText("Anyone at spam.example")).toBeTruthy();
+        expect(screen.queryByRole("textbox", { name: /Address or domain/ })).toBeNull();
     });
 });

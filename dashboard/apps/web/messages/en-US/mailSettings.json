@@ -106,6 +106,8 @@
         "unreachable": "Polaris could not be reached. Try again.",
         "addLabel": "Block an address or domain",
         "addPlaceholder": "name@example.com or example.com",
+        "valueLabel": "Address or domain",
+        "cancel": "Cancel",
         "actionLabel": "Where their mail goes",
         "add": "Block",
         "added": "{value} is blocked.",

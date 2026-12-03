@@ -106,6 +106,8 @@
         "unreachable": "No se pudo conectar con Polaris. Inténtalo de nuevo.",
         "addLabel": "Bloquear dirección o dominio",
         "addPlaceholder": "nombre@example.com o example.com",
+        "valueLabel": "Dirección o dominio",
+        "cancel": "Cancelar",
         "actionLabel": "Adónde va su correo",
         "add": "Bloquear",
         "added": "{value} está bloqueado.",
