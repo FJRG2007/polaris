@@ -25,6 +25,12 @@ vi.mock("@/app/(app)/quicklink-actions", () => ({
     deleteQuicklinkAction: async () => ({ quicklinks: [] }),
     importQuicklinksAction: async () => ({ quicklinks: [], added: 0, skipped: 0, rejected: 0 })
 }));
+vi.mock("@/app/(app)/snippet-actions", () => ({
+    listSnippetsAction: async () => ({ snippets: [], orgs: [] }),
+    saveSnippetAction: async () => ({ snippets: [] }),
+    deleteSnippetAction: async () => ({ snippets: [] }),
+    importSnippetsAction: async () => ({ snippets: [], added: 0, skipped: 0, rejected: 0 })
+}));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push }),
     usePathname: () => "/home"
