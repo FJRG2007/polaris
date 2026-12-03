@@ -191,13 +191,17 @@ input[aria-invalid="true"] {
 }
 
 /* One box per digit (code-boxes.ts): the boxes are drawn, the real input lies
-   over them, transparent, so it still takes the typing, the paste and the focus. */
+   over them, transparent, so it still takes the typing, the paste and the focus.
+   The same layout as the dashboard's CodeInput: centered, each box a square that
+   grows up to 3rem and narrows below 2.5rem without getting shorter. */
 .code-boxes {
     position: relative;
     display: flex;
-    gap: 6px;
-    height: 2.25rem;
-    max-width: 17rem;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
 }
 
 .code-boxes.disabled {
@@ -209,7 +213,9 @@ input[aria-invalid="true"] {
     display: flex;
     flex: 1 1 0;
     min-width: 0;
-    max-width: 2.5rem;
+    max-width: 3rem;
+    min-height: 2.5rem;
+    aspect-ratio: 1;
     align-items: center;
     justify-content: center;
     border: 1px solid var(--line);

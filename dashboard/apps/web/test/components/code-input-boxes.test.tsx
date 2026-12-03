@@ -340,6 +340,21 @@ describe("the code boxes", () => {
         document.documentElement.dir = "";
     });
 
+    it("centers the row and lets each box grow to a square, never a fixed width", () => {
+        render(<Harness length={6} />);
+        const row = slots()[0].parentElement!;
+        expect(row.className).toContain("justify-center");
+        expect(row.className).toContain("w-full");
+        expect(slots().every((slot) => /\baspect-square\b/.test(slot.className) && /\bflex-1\b/.test(slot.className))).toBe(true);
+    });
+
+    it("keeps a masked row and its eye button together as one centered group", () => {
+        render(<Harness length={6} masked />);
+        const row = slots()[0].parentElement!;
+        expect(row.style.maxWidth).toBe("20.5rem");
+        expect(row.parentElement?.className).toContain("justify-center");
+    });
+
     it("stays one plain box when the length is not known", () => {
         render(<CodeInput aria-label="code" boxes={false} value="" onValueChange={() => undefined} />);
         expect(slots()).toHaveLength(0);
