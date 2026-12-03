@@ -2767,7 +2767,6 @@
         "hospitality/src/model/venue-scenarios.ts",
         "hospitality/src/screens/reservations-screen.tsx",
         "hospitality/src/screens/rooms-settings.tsx",
-        "hospitality/src/screens/settings-nav.tsx",
         "hospitality/src/screens/pick-list.tsx",
         "hospitality/src/screens/print-notice.tsx",
         "hospitality/src/screens/public-menu.tsx",
