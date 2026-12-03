@@ -47,6 +47,12 @@ export interface RunningProcess {
     readonly path?: string;
     /** On Windows, set on the program whose window is in front: whether that window covers its whole screen. */
     readonly foreground?: "window" | "fullscreen";
+    /**
+     * On Windows, whether the program - or one it started - shows a window on
+     * the desktop (`READER_SOURCE`). Absent where that could not be read, which
+     * is every other system: the program then counts as it always did.
+     */
+    readonly windowed?: boolean;
 }
 
 /** What a look returns: bare names where the system gives nothing more. */
@@ -91,23 +97,27 @@ export function parseTasklist(text: string): string[] {
 const MAX_PROCESSES = 5000;
 const MAX_PATH_CHARS = 1024;
 
-/** Every program in the `name<TAB>path<TAB>front` lines `WindowsLister`
- *  reads back, `front` being `f` on the program whose window is in front (`F`
- *  when it covers its screen); a line without a path (a process that could not
- *  be opened, or a shell that only gave names) keeps only its name. */
+/** Every program in the `name<TAB>path<TAB>front<TAB>shown` lines
+ *  `WindowsLister` reads back, `front` being `f` on the program whose window is
+ *  in front (`F` when it covers its screen) and `shown` `w` when it shows a
+ *  window, `n` when it does not; a line without a path (a process that could
+ *  not be opened, or a shell that only gave names) keeps only its name, and one
+ *  without `shown` (windows that could not be listed) says nothing either way. */
 export function parseProcessList(text: string): RunningProcess[] {
     const out: RunningProcess[] = [];
     for (const line of text.split(/\r?\n/)) {
         if (out.length >= MAX_PROCESSES) break;
-        const [rawName = "", rawPath = "", front = ""] = line.split("\t");
+        const [rawName = "", rawPath = "", front = "", shown = ""] = line.split("\t");
         const path = rawPath.trim();
         const usable = path.length <= MAX_PATH_CHARS && /^[A-Za-z]:\\/.test(path);
         if (!rawName.trim() && !usable) continue;
         const foreground = front.trim() === "F" ? "fullscreen" : front.trim() === "f" ? "window" : null;
+        const windowed = shown.trim() === "w" ? true : shown.trim() === "n" ? false : null;
         out.push({
             name: programKey(usable ? path : `${rawName.trim()}.exe`),
             ...(usable ? { path } : {}),
-            ...(foreground ? { foreground } : {})
+            ...(foreground ? { foreground } : {}),
+            ...(windowed === null ? {} : { windowed })
         });
     }
     return out;
@@ -151,6 +161,36 @@ const SHARED_FOLDERS = new Set([
 /** Programs that run from a game's folder without being the game: crash
  *  reporters, anti-cheat services, installers and the store's helpers. */
 const HELPER = /crash|report|unins|redist|setup|prereq|easyanticheat|battleye|beservice|webhelper|cefsharp|dotnet/i;
+
+/**
+ * Launchers, tray apps and crash handlers that stay running beside a game, or
+ * long after it, without being it - by program key. Roblox's from Bloxstrap's
+ * own code (it closes `RobloxCrashHandler` together with the player) and the
+ * Roblox launcher's own name; the stores' clients from Playnite's library
+ * plugins (github.com/JosefNemec/PlayniteExtensions, `source/Libraries`).
+ */
+export const NOT_PLAYING: ReadonlySet<string> = new Set([
+    "robloxplayerlauncher.exe", "robloxcrashhandler.exe", "bloxstrap.exe",
+    "steam.exe", "epicgameslauncher.exe", "galaxyclient.exe", "battle.net.exe", "ubisoftconnect.exe"
+]);
+
+/**
+ * The programs that may be a game being played: never a launcher, tray app or
+ * crash handler (`NOT_PLAYING`), and on Windows never a program that shows no
+ * window, itself or through a program it started. A game left running in the
+ * notification area - Roblox closed to the tray, or its player lingering after
+ * its window is gone - is running, not being played. Where windows could not be
+ * read (`windowed` absent: macOS, Linux, a shell that only gave names) a
+ * program counts as it always did, and so does a Store app (under
+ * `WindowsApps`): its window sits inside one `ApplicationFrameHost` owns, so
+ * the app's own process never shows one of its own.
+ */
+export function playable(seen: readonly RunningProcess[]): RunningProcess[] {
+    return seen.filter((entry) => {
+        if (NOT_PLAYING.has(programKey(entry.name))) return false;
+        return entry.windowed !== false || (entry.path !== undefined && /\\windowsapps\\/i.test(entry.path));
+    });
+}
 
 /**
  * Store games' folders made ready to compare, leaving out a drive's root and
@@ -363,7 +403,7 @@ const MAX_LIST_CHARS = 4 * 1024 * 1024;
  */
 const READER_TYPE = "PolarisProcessList";
 export const READER_SOURCE = [
-    "using System;using System.Text;using System.Diagnostics;using System.Runtime.InteropServices;",
+    "using System;using System.Text;using System.Diagnostics;using System.Collections.Generic;using System.Runtime.InteropServices;",
     `public static class ${READER_TYPE}{`,
     "[DllImport(\"kernel32.dll\")]static extern IntPtr OpenProcess(uint access,bool inherit,int id);",
     "[DllImport(\"kernel32.dll\",CharSet=CharSet.Unicode)]static extern bool QueryFullProcessImageName(IntPtr handle,uint flags,StringBuilder name,ref uint size);",
@@ -374,15 +414,38 @@ export const READER_SOURCE = [
     "[DllImport(\"user32.dll\")]static extern IntPtr MonitorFromWindow(IntPtr window,uint flags);",
     "[DllImport(\"user32.dll\")]static extern bool GetMonitorInfo(IntPtr monitor,ref Screen info);",
     "[DllImport(\"user32.dll\",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr window,StringBuilder name,int size);",
+    "[DllImport(\"user32.dll\")]static extern bool EnumWindows(Each f,IntPtr l);",
+    "[DllImport(\"user32.dll\")]static extern bool IsWindowVisible(IntPtr w);",
+    "[DllImport(\"user32.dll\")]static extern IntPtr GetWindow(IntPtr w,uint cmd);",
+    "[DllImport(\"user32.dll\")]static extern int GetWindowLong(IntPtr w,int index);",
+    "[DllImport(\"dwmapi.dll\")]static extern int DwmGetWindowAttribute(IntPtr w,uint attribute,out uint value,uint size);",
+    "[DllImport(\"kernel32.dll\")]static extern IntPtr CreateToolhelp32Snapshot(uint flags,uint id);",
+    "[DllImport(\"kernel32.dll\",CharSet=CharSet.Unicode)]static extern bool Process32FirstW(IntPtr snapshot,ref Entry entry);",
+    "[DllImport(\"kernel32.dll\",CharSet=CharSet.Unicode)]static extern bool Process32NextW(IntPtr snapshot,ref Entry entry);",
+    "[DllImport(\"kernel32.dll\")]static extern bool GetProcessTimes(IntPtr handle,out long created,out long exited,out long kernel,out long user);",
+    "public delegate bool Each(IntPtr w,IntPtr l);",
     "[StructLayout(LayoutKind.Sequential)]public struct Box{public int Left,Top,Right,Bottom;}",
+    "[StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]public struct Entry{public uint Size;public uint Usage;public uint Id;public IntPtr Heap;public uint Module;public uint Threads;public uint Parent;public int Base;public uint Flags;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)]public string File;}",
     "[StructLayout(LayoutKind.Sequential)]public struct Screen{public int Size;public Box Monitor;public Box Work;public uint Flags;}",
-    "public static string Read(){uint front=0;bool full=false;",
+    // Processes owning a visible, unowned, non-tool window with an area that its own app has not cloaked (DWM cloak 1 or 4;
+    // 2 is another virtual desktop) - what the taskbar shows. A tray icon's window is hidden, so it is never one.
+    "static HashSet<uint> Shown(){var ids=new HashSet<uint>();EnumWindows((w,l)=>{if(IsWindowVisible(w)&&GetWindow(w,4)==IntPtr.Zero&&(GetWindowLong(w,-20)&0x80)==0){uint c;if(DwmGetWindowAttribute(w,14,out c,4)!=0)c=0;Box b;",
+    "if((c&5)==0&&GetWindowRect(w,out b)&&b.Right>b.Left&&b.Bottom>b.Top){uint id;GetWindowThreadProcessId(w,out id);if(id!=0)ids.Add(id);}}return true;},IntPtr.Zero);return ids;}",
+    "static long Born(uint id){var h=OpenProcess(0x1000,false,(int)id);if(h==IntPtr.Zero)return 0;long a,b,c,d;var ok=GetProcessTimes(h,out a,out b,out c,out d);CloseHandle(h);return ok?a:0;}",
+    // A shown process's parents, up to four, count as shown too (a launcher whose game process owns the window); a parent
+    // born after its child is a reused id, not the parent, and ends the walk.
+    "static HashSet<uint> Tree(HashSet<uint> shown){var up=new Dictionary<uint,uint>();var s=CreateToolhelp32Snapshot(2,0);if(s!=new IntPtr(-1)){var e=new Entry();e.Size=(uint)Marshal.SizeOf(typeof(Entry));",
+    "if(Process32FirstW(s,ref e)){do{up[e.Id]=e.Parent;}while(Process32NextW(s,ref e));}CloseHandle(s);}var all=new HashSet<uint>(shown);",
+    "foreach(var id in shown){var child=id;for(var i=0;i<4;i++){uint parent;if(!up.TryGetValue(child,out parent)||parent==0||parent==child)break;var pb=Born(parent);var cb=Born(child);if(pb==0||cb==0||pb>cb)break;all.Add(parent);child=parent;}}return all;}",
+    "public static string Read(){uint front=0;bool full=false;HashSet<uint> seen=null;",
+    "try{var shown=Shown();if(shown.Count>0)seen=Tree(shown);}catch{}",
     "try{var w=GetForegroundWindow();if(w!=IntPtr.Zero){GetWindowThreadProcessId(w,out front);var c=new StringBuilder(64);GetClassName(w,c,64);var k=c.ToString();",
     "if(k!=\"Progman\"&&k!=\"WorkerW\"){Box b;var m=new Screen();m.Size=Marshal.SizeOf(typeof(Screen));",
     "if(GetWindowRect(w,out b)&&GetMonitorInfo(MonitorFromWindow(w,2),ref m))full=b.Left<=m.Monitor.Left&&b.Top<=m.Monitor.Top&&b.Right>=m.Monitor.Right&&b.Bottom>=m.Monitor.Bottom;}}}catch{}",
     "var o=new StringBuilder();foreach(var p in Process.GetProcesses()){string path=\"\";",
     "try{var h=OpenProcess(0x1000,false,p.Id);if(h!=IntPtr.Zero){var s=new StringBuilder(1024);uint n=1024;if(QueryFullProcessImageName(h,0,s,ref n))path=s.ToString();CloseHandle(h);}}catch{}",
-    "try{o.Append(p.ProcessName).Append(\"\\t\").Append(path);if(front!=0&&p.Id==front)o.Append(full?\"\\tF\":\"\\tf\");o.Append(\"\\n\");}catch{}p.Dispose();}return o.ToString();}}"
+    "try{o.Append(p.ProcessName).Append(\"\\t\").Append(path).Append(\"\\t\");if(front!=0&&p.Id==front)o.Append(full?\"F\":\"f\");",
+    "if(seen!=null)o.Append(seen.Contains((uint)p.Id)?\"\\tw\":\"\\tn\");o.Append(\"\\n\");}catch{}p.Dispose();}return o.ToString();}}"
 ].join("");
 
 /** One list: the compiled reader, or the bare names when it could not be compiled. */
@@ -733,7 +796,7 @@ export class GameWatcher {
         }
         const rules = this.kindRules();
         const counted = withoutApplications(programs.map((entry): RunningProcess => (typeof entry === "string" ? { name: entry } : entry)), rules);
-        const found = matchGame(counted, [...this.custom, ...rules.games], KNOWN_GAMES, this.storeFolders());
+        const found = matchGame(playable(counted), [...this.custom, ...rules.games], KNOWN_GAMES, this.storeFolders());
         this.followFront(counted, found?.key ?? null);
         const same = found && this.current && found.key === this.current.key && found.name === this.current.name && found.store === this.current.store;
         if (same) {

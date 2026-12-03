@@ -148,6 +148,7 @@ export function LoginForm({
     // Whether this submit is running the password key stretching right now:
     // it picks the line a slow submit shows (components/slow-submit-label.tsx).
     const [protecting, setProtecting] = useState(false);
+    const [securing, setSecuring] = useState(false);
     const [canEmailLink, setCanEmailLink] = useState(false);
     const [linkSent, setLinkSent] = useState(false);
     const [hasPasskey, setHasPasskey] = useState(false);
@@ -374,6 +375,7 @@ export function LoginForm({
         if (!parsed) return;
         setPending(true);
         setProtecting(false);
+        setSecuring(false);
         setError(null);
         // An identifier may be an email or a username; resolve it to the email.
         const email = await resolveIdentifier(parsed.identifier);
@@ -436,8 +438,8 @@ export function LoginForm({
             return;
         }
         // The password was just accepted the old way: move the account onto
-        // OPAQUE while this tab still holds it. Queued in the background and
-        // never awaited, so the page moves on at once; it never fails the
+        // OPAQUE while this tab still holds it. Queued behind the sign-in and
+        // waited for below before the page moves on; it never fails the
         // sign-in, and an adoption cut short is retried at the next one.
         if (opaqueSignIn && e2ee && !viaOpaque) {
             const challenged = (data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect === true;
@@ -466,6 +468,15 @@ export function LoginForm({
         // way, and a form that goes live again for half a second invites a
         // second sign-in nobody meant to make.
         setPending(true);
+        // The account key is opened (or the account moved onto OPAQUE) on this
+        // page, with the password it holds: leaving before that finished cut
+        // off its last request, and the phone app's move is a whole page load,
+        // so a new phone never received the key (BUG-0257). Bounded, and a
+        // wait that runs out still signs in.
+        if (e2ee) {
+            setSecuring(true);
+            await e2ee.settledWithin();
+        }
         const owed = await pendingEnrollmentAction().catch(() => null);
         if (owed) {
             setEnrollment(owed);
@@ -562,7 +573,7 @@ export function LoginForm({
                                 className={pending ? "disabled:opacity-100" : undefined}
                             >
                                 {pending ? (
-                                    <SlowSubmitLabel busyLabel={t("login.submitting")} protecting={protecting} />
+                                    <SlowSubmitLabel busyLabel={t("login.submitting")} protecting={protecting} securing={securing} />
                                 ) : (
                                     t("login.submit")
                                 )}
