@@ -482,6 +482,38 @@ export async function legacyKeyGaps(channelId: string, epoch: bigint, audience: 
     return found;
 }
 
+/** Stuck-device reports this process received, by `${userId}/${channelId}` (BUG-0232). */
+const stuckReports = new Map<string, { count: number; loggedAt: number }>();
+/** One account and conversation is logged again no sooner than this; every report still counts. */
+export const STUCK_LOG_EVERY_MS = 60 * 60 * 1000;
+/** The most account-and-conversation pairs counted at once; the oldest is let go past it. */
+const MOST_STUCK_PAIRS = 10_000;
+
+/**
+ * A device said sealed rows of a conversation waited on it past the bound and
+ * still did not open (`report-stuck`, BUG-0232). The coordinator finds a stuck
+ * device in the server log instead of waiting for somebody to notice: one line
+ * per account and conversation at most every `STUCK_LOG_EVERY_MS`, naming the
+ * account, the conversation, the device, how many rows, whether the device
+ * holds the account key, and how many reports this process counted for the
+ * pair. Never what a message says, and no key. Answers that count.
+ */
+export function noteStuckDevice(userId: string, device: string, channelId: string, rows: number, holdsAccountKey: boolean, now = Date.now()): number {
+    const pair = `${userId}/${channelId}`;
+    const entry = stuckReports.get(pair) ?? { count: 0, loggedAt: -Infinity };
+    entry.count += 1;
+    stuckReports.delete(pair);
+    stuckReports.set(pair, entry);
+    while (stuckReports.size > MOST_STUCK_PAIRS) stuckReports.delete(stuckReports.keys().next().value!);
+    if (now - entry.loggedAt >= STUCK_LOG_EVERY_MS) {
+        entry.loggedAt = now;
+        console.warn(
+            `polaris: sealed messages stuck on a device: account=${userId} conversation=${channelId} device=${device} rows=${rows} holdsAccountKey=${holdsAccountKey} reports=${entry.count}`
+        );
+    }
+    return entry.count;
+}
+
 /** Recent MLS epochs `epochKeyGaps` looks at per call. */
 export const EPOCH_GAP_EPOCHS = 16;
 

@@ -58,6 +58,25 @@ interface Overlay {
     settledAt: number | null;
 }
 
+/**
+ * The fresh rows, with every row that says what the drawn one says kept as the
+ * drawn object. A read answers new objects for every conversation, and a list
+ * whose rows are memoized redraws a row only when its object changes - so
+ * without this, one new message redrew every row of the rail, hidden or not, on
+ * every frame (BUG-0239). Pure.
+ */
+export function keptRows(
+    drawn: readonly ChatChannelView[],
+    fresh: readonly ChatChannelView[]
+): readonly ChatChannelView[] {
+    if (drawn.length === 0) return fresh;
+    const held = new Map(drawn.map((row) => [row.id, row]));
+    return fresh.map((row) => {
+        const before = held.get(row.id);
+        return before && JSON.stringify(before) === JSON.stringify(row) ? before : row;
+    });
+}
+
 export class ConversationList {
     private base: readonly ChatChannelView[] = [];
     private issued = 0;
@@ -103,7 +122,7 @@ export class ConversationList {
     receive(rows: readonly ChatChannelView[], ticket: number): boolean {
         if (ticket < this.applied) return false;
         this.applied = ticket;
-        this.base = rows;
+        this.base = keptRows(this.base, rows);
         for (const [id, overlay] of this.overlays) {
             if (overlay.settledAt !== null && ticket > overlay.settledAt) this.overlays.delete(id);
         }

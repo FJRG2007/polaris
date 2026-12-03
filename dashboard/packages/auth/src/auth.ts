@@ -17,6 +17,8 @@
 import { prisma } from "@polaris/db";
 import { randomUUID } from "node:crypto";
 import { loadEnv } from "@polaris/config";
+import * as hostCookies from "@polaris/core/host-cookies";
+import { serveOnTheWire } from "./wire.js";
 import { passkey } from "@better-auth/passkey";
 import { setSessionCookie } from "better-auth/cookies";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
@@ -291,20 +293,22 @@ function gateCodeSends(options: AuthOptions, plugin: BetterAuthPlugin): BetterAu
 
 /** What every Polaris cookie is named under. Also the value handed to better-auth
  *  as its cookiePrefix; the two must not drift, so there is one of them. */
-const COOKIE_PREFIX = "polaris";
+const COOKIE_PREFIX = hostCookies.AUTH_COOKIE_PREFIX;
 
 /** better-auth's own name for the cookie naming a remembered browser's pass. */
 const TRUST_DEVICE_COOKIE = "trust_device";
 
 /**
- * That cookie as it appears in a jar, both ways it can be named: a deployment
- * with secure cookies on gets the `__Secure-` prefix, and better-auth reads
- * either. Exported because the account page resolves which pass the browser
- * holds from the request's own cookies, outside better-auth's request handling.
+ * That cookie as it can appear in a jar: under its stem, which is what
+ * `readWireCookies` hands every translated request, and the `__Host-` and
+ * `__Secure-` names an untranslated one still carries (strongest first).
+ * Exported because the account page resolves which pass the browser holds from
+ * the request's own cookies, outside better-auth's request handling.
  */
 export const TRUST_DEVICE_COOKIE_NAMES = [
+    `${hostCookies.HOST_PREFIX}${COOKIE_PREFIX}.${TRUST_DEVICE_COOKIE}`,
     `${COOKIE_PREFIX}.${TRUST_DEVICE_COOKIE}`,
-    `__Secure-${COOKIE_PREFIX}.${TRUST_DEVICE_COOKIE}`
+    `${hostCookies.SECURE_PREFIX}${COOKIE_PREFIX}.${TRUST_DEVICE_COOKIE}`
 ] as const;
 
 /** The two challenge answers that name themselves. The third - a code Polaris
@@ -983,9 +987,12 @@ export function createAuth(options: AuthOptions = {}, address?: string) {
         },
         advanced: {
             cookiePrefix: COOKIE_PREFIX,
-            // Off by default so sign-in works over plain HTTP (polaris.local on the
-            // LAN); set POLARIS_SECURE_COOKIES=true for an HTTPS deployment.
-            useSecureCookies: env.POLARIS_SECURE_COOKIES,
+            // Always the bare names inside: the prefix a cookie goes out under
+            // depends on the request (`__Host-` over HTTPS, the bare name on the
+            // LAN, `__Secure-` where POLARIS_SECURE_COOKIES asks for it) and is
+            // applied at the boundary - `handle` below for better-auth's own
+            // responses, `@polaris/core/host-cookies` for everything else.
+            useSecureCookies: false,
             // The id columns are native uuid; better-auth generates the ids for its
             // own tables (User/Session/Account/Verification), so emit UUIDs here to
             // match. App-owned tables get UUIDv7 from the Prisma @default.
@@ -1038,19 +1045,23 @@ export function createRequestAuth(options: AuthOptions = {}): RequestAuth {
         return instance;
     }
 
+    const secureFallback = loadEnv().POLARIS_SECURE_COOKIES;
+
     return {
         auth: shared,
-        handle: async (request) => {
-            const refusal = await refuseProtectedEndpoint(shared, request);
-            if (refusal) return refusal;
-            const serve = async (incoming: Request): Promise<Response> => {
-                const address = await resolvePasskeyAddress(incoming, options);
-                const response = await instanceFor(address).handler(incoming);
-                return address ? recordPasskeyOrigin(incoming, response, address) : response;
-            };
-            return options.credentialGuard ? options.credentialGuard(request, serve) : serve(request);
-        }
+        handle: (incoming) => serveOnTheWire(incoming, secureFallback, answer)
     };
+
+    async function answer(request: Request): Promise<Response> {
+        const refusal = await refuseProtectedEndpoint(shared, request);
+        if (refusal) return refusal;
+        const serve = async (incoming: Request): Promise<Response> => {
+            const address = await resolvePasskeyAddress(incoming, options);
+            const response = await instanceFor(address).handler(incoming);
+            return address ? recordPasskeyOrigin(incoming, response, address) : response;
+        };
+        return options.credentialGuard ? options.credentialGuard(request, serve) : serve(request);
+    }
 }
 
 /**

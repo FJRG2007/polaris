@@ -60,7 +60,7 @@ import { ACTION_KIND, kindAction, LAUNCHER_ROW_ACTIONS, treatedAsGame } from "@/
 import { searchableCommand, systemCommands, type SystemCommand } from "@/shared/system-commands";
 import { byFrecency } from "../../../../dashboard/packages/core/src/frecency";
 import { typedUrl } from "../../../../dashboard/packages/core/src/typed-url";
-import { isGameLauncher, isGamesQuery, LAUNCHER_CHANNELS, rankedMatches, webSearchUrl, type LauncherAnswer, type LauncherRow } from "@/shared/launcher";
+import { isGameLauncher, isGamesQuery, LAUNCHER_CHANNELS, LAUNCHER_COMMAND_KEYS_MAX, rankedMatches, webSearchUrl, type LauncherAnswer, type LauncherCommandKey, type LauncherRow } from "@/shared/launcher";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, powerMonitor, safeStorage, screen, session, type IpcMainInvokeEvent } from "electron";
 
 /** How long after start the hidden window is made, so it does not compete with the main window's first load. */
@@ -285,8 +285,10 @@ function rowsFor(text: string, answer: QuickAnswer | null, hostOnly = false): La
     // never listed twice, and a palette from an older Polaris that cannot work
     // out "539€ + 21%" or a conversion still shows the answer from here.
     // An answer waiting on a rate says so, and has nothing to copy.
-    if (answer?.unavailable) add({ kind: "answer", title: answer.value, subtitle: answer.label }, () => undefined);
-    else if (answer) add({ kind: "answer", title: answer.value, subtitle: `${answer.label} - Enter copies it` }, () => void clipboard.writeText(answer.copy ?? answer.value));
+    // The card is the launcher's own panel's (Raycast's calculator card); a palette ignores it.
+    const card = answer?.card ? { card: answer.card } : {};
+    if (answer?.unavailable) add({ kind: "answer", title: answer.value, subtitle: answer.label, ...card }, () => undefined);
+    else if (answer) add({ kind: "answer", title: answer.value, subtitle: `${answer.label} - Enter copies it`, ...card, use: answer.copy ?? answer.value }, () => void clipboard.writeText(answer.copy ?? answer.value));
 
     if (/^clip(\s|$)/i.test(query) && settings.toggle("launcherClipboard")) {
         const rest = query.slice(4).trim();
@@ -635,6 +637,26 @@ function place(target: BrowserWindow, query = ""): void {
     target.webContents.send(LAUNCHER_CHANNELS.opened, query);
 }
 
+/** The per-row keys held now, each with the way to let it go. */
+let commandKeys: (() => void)[] = [];
+
+/**
+ * Hold the account's per-row keys system-wide, replacing the ones held before.
+ * A key that is not one the system can hold, or that another program (or the
+ * launcher's own key) already holds, is skipped. Answers how many were taken.
+ */
+export function holdCommandKeys(keys: readonly LauncherCommandKey[], open: (href: string) => void): number {
+    for (const release of commandKeys) release();
+    commandKeys = [];
+    for (const key of keys) {
+        const accelerator = launcherAccelerator(key.binding);
+        if (!accelerator) continue;
+        const release = holdGlobalKey(accelerator, () => open(key.href));
+        if (release) commandKeys.push(release);
+    }
+    return commandKeys.length;
+}
+
 /** The key's press: open the launcher, or put it away when it is in front. */
 export function toggleLauncher(): void {
     if (window && !window.isDestroyed() && window.isVisible() && window.isFocused()) {
@@ -936,6 +958,16 @@ export function startLauncher(given: LauncherHost): void {
         if (!fromLauncher(event) || !remote || !path.success) return;
         hide();
         host?.showPolaris(path.data);
+    });
+    ipcMain.handle(LAUNCHER_CHANNELS.hotkeys, (event, raw: unknown) => {
+        // The account's per-row keys, sent by the instance's palette each time
+        // it loads them: the list replaces the one held before.
+        const keys = z
+            .array(z.object({ binding: z.string().max(60), href: z.string().max(2048).regex(/^\/(?!\/)[^\\]*$/) }))
+            .max(LAUNCHER_COMMAND_KEYS_MAX)
+            .safeParse(raw);
+        if (!fromLauncher(event) || !remote || !keys.success) return 0;
+        return holdCommandKeys(keys.data, (href) => host?.showPolaris(href));
     });
     ipcMain.handle(LAUNCHER_CHANNELS.run, (event, raw: unknown) => {
         const id = z.string().max(10).safeParse(raw);

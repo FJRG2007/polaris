@@ -33,6 +33,7 @@ import { activitySettingsFor, activitySettingsOf, rememberSeenGame } from "./set
 import { artRefOfReport, warmPicture } from "./game-art";
 import { artRoute } from "./game-art-sources";
 import { nameRefOf } from "./game-art-lookup";
+import { genericGameNameSql } from "./generic-games-sql";
 
 /** The sources that are stored here rather than looked up. */
 export type StoredSource = Extract<core.ActivitySource, "spotify" | "game">;
@@ -182,7 +183,9 @@ export async function reportGame(
     report: core.GameReport,
     now: Date = new Date()
 ): Promise<GameReportOutcome> {
-    const game = report.game;
+    // A folder's or a runtime's name ("bin") is nothing running; the schema
+    // already reads it so, and this holds for a caller that skipped it.
+    const game = report.game && !core.isGenericGameName(report.game.name) ? report.game : null;
     if (!game) {
         await clearActivity(userId, "game", now);
         return { shown: false, reason: "none" };
@@ -217,6 +220,25 @@ export async function reportGame(
         addPlaytime(userId, game.key, game.name, now)
     ]);
     return { shown: true };
+}
+
+/**
+ * Delete the live cards of games stored under a folder's or a runtime's name
+ * ("bin", "java", `core.isGenericGameName`), which older desktop apps reported
+ * before the name was checked. A card is transient - the next report replaces
+ * it - so nothing is lost. The playtime kept per game (`UserGameTime`) is never
+ * deleted: those rows are left out wherever they are read instead (Recent
+ * activity, the playtime badges), and a game that was misnamed takes its own
+ * name back the next time a fixed desktop app reports its program.
+ *
+ * Idempotent and run at every start, so an install that skipped versions is
+ * cleaned the same. Matched in the database on the same list and pattern the
+ * check uses (`genericGameNameSql`), so it reads only the rows it deletes.
+ */
+export async function purgeGenericGames(): Promise<{ activities: number }> {
+    const activities = await prisma.$executeRaw`
+        DELETE FROM "UserActivity" WHERE "source" = 'game' AND ${genericGameNameSql()}`;
+    return { activities };
 }
 
 /**
@@ -328,6 +350,8 @@ export async function activitiesFor(
         const own = settings.get(row.userId) ?? core.DEFAULT_ACTIVITY_SETTINGS;
         if (!core.activitySourceOn(own, source)) continue;
         if (source === "game" && own.hiddenGames.includes(row.key)) continue;
+        // Stored by an older desktop app before such names were refused.
+        if (source === "game" && core.isGenericGameName(row.name)) continue;
         push(answer, row.userId, {
             source,
             key: row.key,

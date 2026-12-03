@@ -35,6 +35,7 @@ import {
 import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { viewOnceFile } from "@/lib/chat/view-once";
 import { isShielded } from "@/lib/chat/advanced-privacy";
+import { attachmentPreview } from "@/lib/chat/attachment-preview";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -97,6 +98,25 @@ export async function GET(
     if (!file) {
         console.warn(`chat: attachment ${attachmentId} has no row`);
         return new Response(null, { status: 404 });
+    }
+
+    // The copy a bubble or a tile draws, sized to the screen rather than the
+    // camera - see `lib/chat/picture-preview`. The original when no preview
+    // stands in for it, so asking for one is never a way to get nothing.
+    if (new URL(request.url).searchParams.get("preview") === "1") {
+        const preview = await attachmentPreview(attachmentId, file);
+        if (preview) {
+            return new Response(preview as unknown as BodyInit, {
+                headers: {
+                    "Content-Type": "image/webp",
+                    "Content-Length": String(preview.byteLength),
+                    "Cache-Control": CACHE,
+                    "X-Content-Type-Options": "nosniff",
+                    "Content-Security-Policy": "default-src 'none'; sandbox",
+                    "Content-Disposition": "inline"
+                }
+            });
+        }
     }
 
     // Asked for as a file rather than to be looked at or played. The menus that

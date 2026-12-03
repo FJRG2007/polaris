@@ -19,6 +19,8 @@ interface DesktopLauncherBridge {
     addons(): Promise<unknown>;
     /** Paste text into the app in front, after putting the window away (Quick AI). */
     paste(text: string): Promise<boolean>;
+    /** Hold the account's per-row keys system-wide (desktop 0.1.165). */
+    hotkeys(keys: readonly { binding: string; href: string }[]): Promise<unknown>;
 }
 
 declare global {
@@ -50,6 +52,7 @@ export function LauncherSearch({
         const onHidden = bridge?.onHidden;
         const act = bridge?.act;
         const paste = bridge?.paste;
+        const hotkeys = bridge?.hotkeys;
         // Feature-detected call by call: a desktop build that predates one of
         // them still gets everything else.
         return {
@@ -68,7 +71,11 @@ export function LauncherSearch({
             onOpened: (listener) => bridge?.onOpened?.((query) => listener(typeof query === "string" ? query : undefined)),
             onHidden: typeof onHidden === "function" ? (listener) => onHidden(listener) : undefined,
             plugins: typeof plugins === "function" ? () => plugins() : undefined,
-            paste: typeof paste === "function" ? (text) => paste(text).then((done) => done === true) : undefined
+            paste: typeof paste === "function" ? (text) => paste(text).then((done) => done === true) : undefined,
+            hotkeys:
+                typeof hotkeys === "function"
+                    ? (keys) => hotkeys(keys).then((held) => (typeof held === "number" ? held : 0))
+                    : undefined
         };
     }, []);
     return <CommandPalette host={host} isAdmin={isAdmin} appIds={appIds} held={held} installed={installed} />;
