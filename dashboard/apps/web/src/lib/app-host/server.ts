@@ -251,28 +251,28 @@ export const serverHost = {
     appData: {
         openAppDatabase: later(load.appBundleMigrations, "openAppDatabase")
     },
-    // Host API 1.11: the shelf the reader works from (theirs or an
+    // Host API 1.12: the shelf the reader works from (theirs or an
     // organization's) and what their role there holds, for any app that keeps both.
     workspaceScope: {
         currentShelf: later(load.workspaceHost, "currentShelf"),
         orgAccess: later(load.workspaceHost, "orgAccess"),
         activeAccount: later(load.workspaceHost, "activeAccount")
     },
-    // Host API 1.11: a credential an app keeps in its own tables, sealed with the
+    // Host API 1.12: a credential an app keeps in its own tables, sealed with the
     // master key so a database dump holds nothing usable. The same sealing Cloud
     // servers uses; `open` answers null when the key it was sealed under is gone.
     appSecrets: {
         seal: later(load.cloudServersHost, "sealCloudSecret"),
         open: later(load.cloudServersHost, "openCloudSecret")
     },
-    // Host API 1.11: one app reading another's data feed, a contract declared in
+    // Host API 1.12: one app reading another's data feed, a contract declared in
     // both manifests (`feeds`); core names neither app. The consumer passes its
     // own id; the provider's permission is checked for the person every read.
     appFeeds: {
         providers: later(load.appFeedsHost, "feedProviders"),
         read: later(load.appFeedsHost, "readFeed")
     },
-    // Host API 1.11: Notes as any app links to it - notes by id, a search by
+    // Host API 1.12: Notes as any app links to it - notes by id, a search by
     // title, where one can be written, and writing one - each as far as the
     // account may use Notes itself. The app keeps only the note's id.
     notes: {
