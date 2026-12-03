@@ -57,7 +57,7 @@ One fault that happened, one that was waiting behind it, and one hardening.
 3. **Hardening, not shown to have failed: the relaunch asked for a hidden
    window.** The `[Run]` entry that reopens the app had `runhidden`, which
    starts the program with `SW_HIDE`. Inno documents it for programs with no
-   window of their own, and a GUI program that honours the show command it was
+   window of their own, and a GUI program that honors the show command it was
    started with opens with no window. It was not shown to do that here: the
    terminal started three seconds after the manual install at 23:52Z, most
    likely from that entry, and its window was used.
