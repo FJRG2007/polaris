@@ -83,6 +83,7 @@ updates:
         patterns:
           - "@better-auth/utils"
           - "@browsermt/bergamot-translator"
+          - "@devolutions/iron-remote-desktop*"
           - "@enigmax/primitives"
           - "@hpke/hybridkem-x-wing"
           - "@jitl/quickjs-singlefile-cjs-release-sync"
@@ -134,6 +135,7 @@ updates:
           - "@types/react-dom"
           - "@better-auth/utils"
           - "@browsermt/bergamot-translator"
+          - "@devolutions/iron-remote-desktop*"
           - "@enigmax/primitives"
           - "@hpke/hybridkem-x-wing"
           - "@jitl/quickjs-singlefile-cjs-release-sync"
