@@ -18,11 +18,12 @@ import { refusalOf } from "@/app/(app)/mail/refusal";
 import { SenderFace } from "@/app/(app)/mail/sender-face";
 import { parseCsv } from "@/lib/vault/portability";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { MailAccountView } from "@/lib/mailbox/accounts";
 import type { BlockedPage, BlockedSender } from "@/lib/mailbox/blocking";
 import { blockValueOf, BLOCK_VALUE_MAX, type BlockAction } from "@/lib/mailbox/block-value";
-import { Button, Checkbox, cn, EmptyState, Input, Select, settingType, Skeleton, useToast } from "@polaris/ui";
+import { Button, buttonVariants, Checkbox, cn, EmptyState, Input, Select, settingType, Skeleton, useToast } from "@polaris/ui";
 import {
     blockSenderAction,
     importBlockedAction,
@@ -205,7 +206,7 @@ export function BlockedView({
                         <a
                             href={`/api/mail/blocked?accountId=${encodeURIComponent(account.id)}`}
                             download
-                            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-[13px] hover:bg-muted"
+                            className={buttonVariants({ variant: "secondary", size: "sm" })}
                         >
                             <Download className="size-4 shrink-0" aria-hidden />
                             {t("blocked.export")}
@@ -457,7 +458,7 @@ function AddBlock({ accountId, onAdded }: { accountId: string; onAdded: (row: Bl
 function ImportBlocked({ accountId, onDone }: { accountId: string; onDone: () => void }) {
     const t = useTranslations("mailSettings");
     const toast = useToast();
-    const input = useRef<HTMLInputElement>(null);
+    const [chooseFiles, chooser] = useChooseFiles();
     const [pending, setPending] = useState(false);
 
     const read = async (file: File) => {
@@ -490,25 +491,26 @@ function ImportBlocked({ accountId, onDone }: { accountId: string; onDone: () =>
             toast.show({ title: t("blocked.importFailed") });
         } finally {
             setPending(false);
-            if (input.current) input.current.value = "";
         }
     };
 
     return (
         <>
-            <input
-                ref={input}
-                type="file"
-                accept=".csv,.txt,text/csv,text/plain"
-                className="hidden"
-                aria-hidden
-                tabIndex={-1}
-                onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (file) void read(file);
-                }}
-            />
-            <Button variant="secondary" size="sm" disabled={pending} onClick={() => input.current?.click()}>
+            {chooser}
+            <Button
+                variant="secondary"
+                size="sm"
+                disabled={pending}
+                onClick={() =>
+                    void chooseFiles({
+                        accept: ".csv,.txt,text/csv,text/plain",
+                        title: t("blocked.import"),
+                        onFailed: (message) => toast.show({ title: message })
+                    }).then(([file]) => {
+                        if (file) void read(file);
+                    })
+                }
+            >
                 <Upload className="size-4 shrink-0" aria-hidden />
                 {pending ? t("blocked.importing") : t("blocked.import")}
             </Button>
