@@ -13,7 +13,11 @@ vi.mock("@/lib/traefik-dynamic", () => ({ writeDynamicFile }));
 vi.mock("@/lib/domain-edge", () => ({ dashboardHosts, dashboardOrigin: () => "http://web:3000" }));
 const findTunnel = vi.hoisted(() => vi.fn());
 vi.mock("@polaris/db", () => ({
-    prisma: { domain: { findUnique }, wireguardTunnel: { findUnique: findTunnel } }
+    prisma: {
+        domain: { findUnique },
+        wireguardTunnel: { findUnique: findTunnel },
+        portShare: { findUnique: async () => null }
+    }
 }));
 
 import {

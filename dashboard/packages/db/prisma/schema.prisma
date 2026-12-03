@@ -5339,6 +5339,8 @@ model DeployTarget {
     applications Application[]
     databases    ManagedDatabase[]
     wireguardTunnels WireguardTunnel[]
+    portShares       PortShare[]       @relation("PortSharePublic")
+    portShareOrigins PortShare[]       @relation("PortShareOrigin")
     deployments  Deployment[]
     volumes      Volume[]
 
@@ -17759,6 +17761,59 @@ model WireguardTunnel {
     @@unique([ownerId, slot])
     @@unique([hostname])
     @@index([applicationId])
+}
+
+// A port of a computer or a server shared on a public address (`polaris share`).
+// The public end runs on `publicTarget` like a tunnel's; the other end is the CLI,
+// the desktop app, or a container on `originTarget`.
+model PortShare {
+    id                   String    @id @default(uuid(7)) @db.Uuid
+    ownerId              String    @db.Uuid
+    name                 String
+    // http | tcp | udp
+    protocol             String
+    // http only: <name>.<deploy zone>.
+    hostname             String?
+    // tcp/udp only: the port visitors reach on the public server.
+    publicPort           Int?
+    publicTargetId       String    @db.Uuid
+    // UDP port the public end's WireGuard listens on; shares the tunnels' range.
+    listenPort           Int
+    // The port on the sharing machine.
+    localPort            Int
+    // cli | desktop | server
+    origin               String
+    // The device or server name shown in the list.
+    originLabel          String
+    // Set for a share whose other end runs on one of the owner's servers.
+    originTargetId       String?   @db.Uuid
+    // public | password | org
+    access               String    @default("public")
+    // scrypt$<salt>$<hash>, base64; only for access = password.
+    passwordHash         String?
+    // The organization whose members may open an org-only share.
+    orgId                String?   @db.Uuid
+    // Ends with the process: removed once heartbeats stop.
+    temporary            Boolean   @default(true)
+    expiresAt            DateTime?
+    lastSeenAt           DateTime  @default(now())
+    publicKey            String
+    privateKeySealed     String
+    peerPublicKey        String
+    peerPrivateKeySealed String
+    createdAt            DateTime  @default(now())
+    updatedAt            DateTime  @updatedAt
+
+    publicTarget DeployTarget  @relation("PortSharePublic", fields: [publicTargetId], references: [id], onDelete: Cascade)
+    originTarget DeployTarget? @relation("PortShareOrigin", fields: [originTargetId], references: [id], onDelete: Cascade)
+
+    @@unique([publicTargetId, listenPort])
+    @@unique([publicTargetId, publicPort])
+    @@unique([hostname])
+    @@unique([name])
+    @@index([ownerId, createdAt])
+    @@index([expiresAt])
+    @@index([temporary, lastSeenAt])
 }
 // ---------------------------------------------------------------------------
 // Central automations (apps/web/src/lib/automations). One engine for every app:
