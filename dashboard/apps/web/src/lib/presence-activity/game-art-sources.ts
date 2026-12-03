@@ -7,20 +7,29 @@
  * somebody's name is one a store published for that game, never one a computer
  * sent. A computer says only which game it is (`gameStoreRefSchema`).
  *
+ * What is taken, in this order, the way Discord draws an activity: the game's
+ * own square icon, then its logo, then its box art (`ART_KINDS`) - never a
+ * header, banner or screenshot, which are wide pictures cropped to a square and
+ * read as a thumbnail of the game rather than the game.
+ *
  * The stores asked, and the ones that are not:
  *
- * - **Steam** - `IStoreBrowseService/GetItems`, answered without a key, gives
- *   the app's published assets; the library capsule (600x900 box art) is the
- *   picture, its header the fallback. The community icon is only 32px. One call
- *   per game per server keeps far inside the Steam Web API terms' 100,000 calls a
- *   day, and the pictures are shown only to identify the game being played.
+ * - **Steam** - the client icon first: the `.ico` Steam puts on a game's desktop
+ *   shortcut (up to 256px), named by `common.clienticon` in the app's PICS info,
+ *   which `api.steamcmd.net` serves without a key. Then Steam's own
+ *   `IStoreBrowseService/GetItems`, also keyless: its `community_icon` (the same
+ *   icon at 32px). Then the library logo the PICS info names, then the library
+ *   capsule (600x900 box art). One call per game
+ *   per server keeps far inside the Steam Web API terms' 100,000 calls a day,
+ *   and the pictures are shown only to identify the game being played.
  * - **GOG** - `api.gog.com/products/<id>`, public and unauthenticated, whose
  *   `images.icon` is the 128px square GOG Galaxy draws.
  * - **Microsoft Store** - `displaycatalog.mp.microsoft.com/v7.0/products`, the
- *   catalog Windows' own Store client reads, answered without a key; its square
- *   box art is the picture. A desktop app never reports this id (an AUMID is not
- *   a product id): it is found by the game's name (`game-art-lookup.ts`), which
- *   is how Fortnite, Valorant and League of Legends get theirs.
+ *   catalog Windows' own Store client reads, answered without a key: its square
+ *   `Logo` (the app icon the Store and Start draw), then its largest square
+ *   `Tile`, then the box art. A desktop app never reports this id (an AUMID is
+ *   not a product id): it is found by the game's name (`game-art-lookup.ts`),
+ *   which is how Fortnite, Valorant, League of Legends and Roblox get theirs.
  * - **Epic, Ubisoft, packaged apps** - not asked by their own id. Epic's catalog
  *   has no public, documented endpoint (its store's GraphQL is undocumented and
  *   needs a session), Ubisoft publishes none, and a packaged app's AUMID is not a
@@ -106,10 +115,25 @@ export function resolvable(ref: string): boolean {
     return store === "steam" || store === "gog" || store === "msstore";
 }
 
+/** What a picture of a game is, best first: what `rankCandidates` sorts by. */
+export const ART_KINDS = ["icon", "logo", "boxart"] as const;
+
+export type ArtKind = (typeof ART_KINDS)[number];
+
+/** A picture a store published for a game, and what kind of picture it is. */
+export interface ArtCandidate {
+    readonly url: string;
+    readonly kind: ArtKind;
+}
+
+function idOf(ref: string): string {
+    return ref.slice(ref.indexOf(":") + 1);
+}
+
 /** The address of the store's metadata for this game, or null for a store not asked. */
 export function metadataUrl(ref: string): string | null {
     if (!resolvable(ref)) return null;
-    const id = ref.slice(ref.indexOf(":") + 1);
+    const id = idOf(ref);
     if (core.gameStoreOf(ref) === "steam") {
         const input = {
             ids: [{ appid: Number(id) }],
@@ -121,6 +145,17 @@ export function metadataUrl(ref: string): string | null {
     if (core.gameStoreOf(ref) === "gog") return `https://api.gog.com/products/${id}`;
     if (core.gameStoreOf(ref) === "msstore") return `https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=${id}&market=US&languages=en-US`;
     return null;
+}
+
+/**
+ * The address of a Steam app's PICS info - where its client icon and library
+ * logo are named, which the store's own answer leaves out - or null for any
+ * other store. Asked beside `metadataUrl`, never instead of it: a game whose
+ * PICS info does not answer still gets Steam's own icon.
+ */
+export function steamInfoUrl(ref: string): string | null {
+    if (!resolvable(ref) || core.gameStoreOf(ref) !== "steam") return null;
+    return `https://api.steamcmd.net/v1/info/${idOf(ref)}`;
 }
 
 /** Only these hosts are fetched a picture from, whatever a store's answer names. */
@@ -139,53 +174,134 @@ function artAddress(raw: string): string | null {
 
 const FILE = /^[A-Za-z0-9_./-]{1,200}\.(?:jpg|png)$/;
 
-/** The picture's address in a store's metadata answer, or null when it has none. */
-export function artUrlFrom(ref: string, body: unknown): string | null {
-    if (!body || typeof body !== "object") return null;
-    if (core.gameStoreOf(ref) === "steam") {
-        const item = (body as { response?: { store_items?: unknown[] } }).response?.store_items?.[0];
-        const assets = (item as { assets?: Record<string, unknown> } | undefined)?.assets;
-        const format = assets?.asset_url_format;
-        if (typeof format !== "string" || !format.includes("${FILENAME}")) return null;
-        for (const name of ["library_capsule", "library_capsule_2x", "header"]) {
-            const file = assets?.[name];
-            if (typeof file !== "string" || !FILE.test(file) || file.includes("..")) continue;
-            const path = format.replace("${FILENAME}", file);
-            if (!/^steam\/apps\/\d{1,10}\//.test(path)) return null;
-            return artAddress(`https://shared.akamai.steamstatic.com/store_item_assets/${path}`);
-        }
-        return null;
-    }
-    if (core.gameStoreOf(ref) === "gog") {
-        const icon = (body as { images?: { icon?: unknown } }).images?.icon;
-        return typeof icon === "string" ? artAddress(icon) : null;
-    }
-    if (core.gameStoreOf(ref) === "msstore") {
-        const product = (body as { Products?: { LocalizedProperties?: { Images?: unknown[] }[] }[] }).Products?.[0];
-        const images = (product?.LocalizedProperties?.[0]?.Images ?? []).filter(
-            (image): image is { ImagePurpose: string; Width: number; Uri: string } =>
-                !!image && typeof image === "object" && typeof (image as { Uri?: unknown }).Uri === "string"
-        );
-        // Square first: the box art, then the largest logo tile, then the poster.
-        for (const purpose of ["BoxArt", "Logo", "Poster"]) {
-            const best = images
-                .filter((image) => image.ImagePurpose === purpose && (purpose !== "Logo" || image.Width >= 150))
-                .sort((a, b) => (b.Width ?? 0) - (a.Width ?? 0))[0];
-            const address = best ? artAddress(best.Uri) : null;
-            if (!address) continue;
-            // The catalog's image host scales on request: the 2160px box art
-            // would be a megabyte to redraw at 128px.
-            const scaled = new URL(address);
-            scaled.searchParams.set("w", "256");
-            scaled.searchParams.set("h", "256");
-            return scaled.href;
-        }
-        return null;
-    }
-    return null;
+/** A Steam icon's name: the SHA-1 of the file, as PICS and the store write it. */
+const STEAM_ICON_HASH = /^[0-9a-f]{40}$/;
+
+function steamFile(file: unknown): file is string {
+    return typeof file === "string" && FILE.test(file) && !file.includes("..");
 }
 
+/** A Steam app's community icon (`jpg`) or client icon (`ico`), by its hash. */
+function steamIcon(id: string, hash: unknown, extension: "jpg" | "ico"): string | null {
+    if (typeof hash !== "string" || !STEAM_ICON_HASH.test(hash)) return null;
+    return artAddress(`https://shared.akamai.steamstatic.com/community_assets/images/apps/${id}/${hash}.${extension}`);
+}
+
+function steamCandidates(id: string, body: unknown): ArtCandidate[] {
+    const item = (body as { response?: { store_items?: unknown[]; }; }).response?.store_items?.[0];
+    const assets = (item as { assets?: Record<string, unknown>; } | undefined)?.assets;
+    if (!assets) return [];
+    const found: ArtCandidate[] = [];
+    const icon = steamIcon(id, assets.community_icon, "jpg");
+    if (icon) found.push({ url: icon, kind: "icon" });
+    const format = assets.asset_url_format;
+    if (typeof format !== "string" || !format.includes("${FILENAME}")) return found;
+    // The header is a banner: never taken, however little else there is.
+    for (const name of ["library_capsule", "library_capsule_2x"]) {
+        const file = assets[name];
+        if (!steamFile(file)) continue;
+        const path = format.replace("${FILENAME}", file);
+        if (!path.startsWith(`steam/apps/${id}/`)) break;
+        const url = artAddress(`https://shared.akamai.steamstatic.com/store_item_assets/${path}`);
+        if (url) found.push({ url, kind: "boxart" });
+        break;
+    }
+    return found;
+}
+
+/** The client icon and library logo a Steam app's PICS info names. */
+export function steamInfoCandidates(ref: string, body: unknown): ArtCandidate[] {
+    if (!body || typeof body !== "object" || core.gameStoreOf(ref) !== "steam") return [];
+    const id = idOf(ref);
+    const common = (body as { data?: Record<string, { common?: Record<string, unknown>; } | undefined>; }).data?.[id]?.common;
+    if (!common || typeof common !== "object") return [];
+    const found: ArtCandidate[] = [];
+    const icon = steamIcon(id, common.clienticon, "ico");
+    if (icon) found.push({ url: icon, kind: "icon" });
+    const logo = (common.library_assets_full as { library_logo?: { image?: { english?: unknown; }; }; } | undefined)?.library_logo?.image?.english;
+    const logoUrl = steamFile(logo) ? artAddress(`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/${logo}`) : null;
+    if (logoUrl) found.push({ url: logoUrl, kind: "logo" });
+    return found;
+}
+
+type MsImage = { ImagePurpose: string; Width?: number; Height?: number; Uri: string; };
+
+/** Which of the catalog's pictures are taken, best first. A logo or tile under
+ *  150px is too small to redraw at 128px; anything else (hero art, screenshots,
+ *  wide tiles) is a wide picture. */
+const MS_WANTED: readonly { purpose: string; kind: ArtKind; squareOnly: boolean; }[] = [
+    // The app icon the Store and Start draw - Roblox's mark, not its key art.
+    { purpose: "Logo", kind: "icon", squareOnly: true },
+    { purpose: "Tile", kind: "icon", squareOnly: true },
+    { purpose: "BoxArt", kind: "boxart", squareOnly: false },
+    { purpose: "Poster", kind: "boxart", squareOnly: false }
+];
+
+function msCandidates(body: unknown): ArtCandidate[] {
+    const product = (body as { Products?: { LocalizedProperties?: { Images?: unknown[]; }[]; }[]; }).Products?.[0];
+    const images = (product?.LocalizedProperties?.[0]?.Images ?? []).filter(
+        (image): image is MsImage =>
+            !!image && typeof image === "object" && typeof (image as { Uri?: unknown; }).Uri === "string"
+    );
+    const found: ArtCandidate[] = [];
+    for (const { purpose, kind, squareOnly } of MS_WANTED) {
+        const best = images
+            .filter((image) => image.ImagePurpose === purpose)
+            .filter((image) => !squareOnly || ((image.Width ?? 0) >= 150 && (image.Height === undefined || image.Height === image.Width)))
+            .sort((a, b) => (b.Width ?? 0) - (a.Width ?? 0))[0];
+        const address = best ? artAddress(best.Uri) : null;
+        if (!address) continue;
+        // The catalog's image host scales on request: the 2160px box art
+        // would be a megabyte to redraw at 128px.
+        const scaled = new URL(address);
+        scaled.searchParams.set("w", "256");
+        scaled.searchParams.set("h", "256");
+        found.push({ url: scaled.href, kind });
+    }
+    return found;
+}
+
+/** The pictures in a store's metadata answer, best first; empty when it has none. */
+export function artCandidates(ref: string, body: unknown): ArtCandidate[] {
+    if (!body || typeof body !== "object") return [];
+    const store = core.gameStoreOf(ref);
+    if (store === "steam") return steamCandidates(idOf(ref), body);
+    if (store === "gog") {
+        const icon = (body as { images?: { icon?: unknown; }; }).images?.icon;
+        const url = typeof icon === "string" ? artAddress(icon) : null;
+        return url ? [{ url, kind: "icon" }] : [];
+    }
+    if (store === "msstore") return msCandidates(body);
+    return [];
+}
+
+/** Every candidate from every answer, best kind first, the order given kept within a kind. */
+export function rankCandidates(...lists: ArtCandidate[][]): ArtCandidate[] {
+    const seen = new Set<string>();
+    const all = lists.flat().filter((candidate) => {
+        if (seen.has(candidate.url)) return false;
+        seen.add(candidate.url);
+        return true;
+    });
+    return all.sort((a, b) => ART_KINDS.indexOf(a.kind) - ART_KINDS.indexOf(b.kind));
+}
+
+/** The best picture's address in a store's metadata answer, or null when it has none. */
+export function artUrlFrom(ref: string, body: unknown): string | null {
+    return artCandidates(ref, body)[0]?.url ?? null;
+}
+
+/**
+ * Bumped when the rule for which picture is taken changes: the address a
+ * reader's browser asks carries it, so a picture it kept under the old rule is
+ * not drawn again, and every picture this server kept from before `ART_SINCE`
+ * is fetched again (`game-art.ts`).
+ */
+export const ART_VERSION = 2;
+
+/** Pictures kept from before this were chosen by an older rule (box art and headers). */
+export const ART_SINCE = new Date("2026-12-02T23:00:00.000Z");
 /** Where a reader's browser asks this server for a game's picture. */
 export function artRoute(ref: string): string {
-    return `/api/activity/game-art/${encodeURIComponent(ref)}`;
+    return `/api/activity/game-art/${encodeURIComponent(ref)}?v=${ART_VERSION}`;
 }
