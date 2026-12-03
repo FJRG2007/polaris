@@ -337,9 +337,9 @@ jobs:
             echo "Tree \`$TREE\`."
             for pair in "typecheck, lint, test:$CHECKS" "web tests:$WEB" "standalone apps:$APPS" "build:$BUILD"; do
               name=${pair%%:*}; id=${pair#*:}
-              [ -n "$id" ] && echo "- **$name**: this tree already passed in [run $id]($SERVER$id); skipped and reported as passed."
+              if [ -n "$id" ]; then echo "- **$name**: this tree already passed in [run $id]($SERVER$id); skipped and reported as passed."; fi
             done
-            [ -n "$REASON" ] && echo "- **web tests**: $REASON ($SHARDS job(s))."
+            if [ -n "$REASON" ]; then echo "- **web tests**: $REASON ($SHARDS job(s))."; fi
           } >> "$GITHUB_STEP_SUMMARY"
   checks:
     name: typecheck, lint, test
