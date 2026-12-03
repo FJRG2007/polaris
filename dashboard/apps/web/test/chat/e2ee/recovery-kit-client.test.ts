@@ -16,7 +16,13 @@ const state = vi.hoisted(() => ({
     keyState: null as null | {
         userId: string;
         identity: { email: string } | null;
-        accountKey: { akVersion: number; hasRecoveryCode?: boolean } | null;
+        adopted?: boolean;
+        accountKey: {
+            akVersion: number;
+            hasRecoveryCode?: boolean;
+            hasPasswordLock?: boolean;
+            passkeyLocks?: { lockId: string; akVersion: number; envelope: string }[];
+        } | null;
     },
     held: null as null | { accountKey: Uint8Array; akVersion: number },
     published: true,
@@ -102,13 +108,28 @@ describe("where the account and this browser stand", () => {
     it("none without a key, held when this browser has it, missing when it does not", async () => {
         expect(await kit.kitStatus()).toEqual({ kind: "none" });
         heldAccount();
-        expect(await kit.kitStatus()).toEqual({ kind: "held", userId: USER, email: "alice@example.com", saved: false });
+        expect(await kit.kitStatus()).toEqual({ kind: "held", userId: USER, email: "alice@example.com", saved: false, locks: { password: false, passkey: false, adopted: false } });
         state.keyState!.accountKey!.hasRecoveryCode = true;
         freshBrowser();
-        expect(await kit.kitStatus()).toEqual({ kind: "missing", userId: USER, email: "alice@example.com", saved: true });
+        expect(await kit.kitStatus()).toEqual({ kind: "missing", userId: USER, email: "alice@example.com", saved: true, locks: { password: false, passkey: false, adopted: false } });
         // A device copy of an older version is not "held".
         state.held = { accountKey: account.generateAccountKey(), akVersion: 0 };
         expect((await kit.kitStatus()).kind).toBe("missing");
+    });
+});
+
+describe("which locks open the key besides this browser (BUG-0290)", () => {
+    it("names the password lock, a passkey lock at the current version, and whether the account is on OPAQUE", async () => {
+        heldAccount(2);
+        freshBrowser();
+        state.keyState!.adopted = true;
+        state.keyState!.accountKey!.hasPasswordLock = true;
+        state.keyState!.accountKey!.passkeyLocks = [{ lockId: "old", akVersion: 1, envelope: "" }];
+        const status = await kit.kitStatus();
+        expect(status.kind === "missing" && status.locks).toEqual({ password: true, passkey: false, adopted: true });
+        state.keyState!.accountKey!.passkeyLocks = [{ lockId: "now", akVersion: 2, envelope: "" }];
+        const next = await kit.kitStatus();
+        expect(next.kind === "missing" && next.locks.passkey).toBe(true);
     });
 });
 

@@ -1812,9 +1812,22 @@ later release drops them.
 Lose all three and the sealed history is gone. That is the design, and the
 Security page and the chat notice say so.
 
+**Unlocking where it is missing** (BUG-0290, `chat/chat-key-notice.tsx`). A
+browser already signed in never runs a sign-in's unlock again, so the key
+reached it by the recovery code alone. In a sealed conversation with messages
+waiting on a browser without the key, the line above the composer opens a
+dialog in place: a passkey with a lock (`unlockWithPasskey`, the PRF output is
+the proof), the password through the same OPAQUE unlock a sign-in runs
+(`unlockWithPassword`), or the recovery code. A key made by opening chat has no
+password lock until a password sign-in on the browser that made it, so that
+browser asks once for the password (`lockWithPassword`) to seal one. Nothing
+passes the key between signed-in devices without the QR's commitment: the
+server relays every message, so a transfer with no check on both screens would
+hand it the key.
+
 **The kit** (chat-crypto `recovery-code.ts`, `lib/chat/e2ee/recovery-kit-client.ts`,
 the Security page's "Recovery kit" card `account/security/chat-recovery-card.tsx`,
-the once-only chat line `chat/recovery-kit-notice.tsx`):
+the once-only chat line in `chat/chat-key-notice.tsx`):
 
     code      = 160 random bits, 32 Crockford base32 characters in 8 groups of 4
     lockKey   = PBKDF2-HMAC-SHA256(code, salt = label || userId, 600 000 iterations, 256 bits)

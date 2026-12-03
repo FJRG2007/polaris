@@ -56,7 +56,7 @@ import type { PollDraft } from "./poll-dialog";
 import { draftMessage, stillPending } from "./draft-message";
 import { ScheduledBar, type ScheduledShown } from "./scheduled-bar";
 import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar";
-import { RecoveryKitNotice } from "./recovery-kit-notice";
+import { ChatKeyNotice } from "./chat-key-notice";
 import { SealedNotice } from "./sealed-notice";
 import { handSealed, joinSealedOnOpen, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 import { readableUpTo, unreadSealed } from "./sealed-receipts";
@@ -2985,7 +2985,7 @@ export function ChannelView({
                 <GroupKeyChangeBar channelId={channel.id} viewerId={viewerId} members={channel.others} />
             )}
             {sealedChatActive() && <KeyLogNotice viewerId={viewerId} />}
-            {sealedChatActive() && <RecoveryKitNotice />}
+            {sealedChatActive() && <ChatKeyNotice channelId={channel.id} sealed={sealedHere} />}
             {error && (
                 <p role="alert" className="px-4 pb-1 text-xs text-danger">
                     {error}
