@@ -1504,7 +1504,7 @@ export const editHistoryCursorSchema = z
         const replacedAt = z.string().datetime().safeParse(value.slice(0, at));
         const id = z.string().uuid().safeParse(value.slice(at + 1));
         if (at < 0 || !replacedAt.success || !id.success) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Not a history cursor" });
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "errors.historyPageInvalid" });
             return z.NEVER;
         }
         return { replacedAt: new Date(replacedAt.data), id: id.data };
