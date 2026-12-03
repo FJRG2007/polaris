@@ -70,7 +70,7 @@ import { pruneMoveHistory, sweepLeftCopies, sweepStorageMoves } from "@/lib/stor
 import { sweepAppStorage } from "@/lib/storage-moves/app-storage";
 import { liftExpiredSuspensions } from "@/lib/user-admin-service";
 import { sweepBadgeUnlocks } from "@/lib/badges/badge-service";
-import { sweepSilentSessions } from "@/lib/agents/session-runtime";
+import { sweepSilentSessions, sweepStalledStarts } from "@/lib/agents/session-runtime";
 import { sweepSessionQueue } from "@/lib/agents/session-queue";
 import { resumeLimitedSessions } from "@/lib/agents/account-rotation";
 import { sweepCodexTurnEnds } from "@/lib/agents/codex-turn-failures";
@@ -1295,6 +1295,8 @@ async function sweepAgentQueue(): Promise<void> {
 
 async function sweepAgentLeftovers(): Promise<void> {
     await sweepSilentSessions().catch(() => 0);
+    // Sessions that never came up, ended with the reason (BUG-0278).
+    await sweepStalledStarts().catch(() => 0);
     await sweepExpiredSignins().catch(() => 0);
     // After both: what they ended in this pass is inside its grace and waits for
     // the next one; what an earlier pass or a Stop failed to take down goes now.

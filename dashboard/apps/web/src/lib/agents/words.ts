@@ -137,6 +137,8 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "its agent never opened a terminal to type into": "text.noTerminal",
     "The machine running this session stopped reporting.": "text.machineSilent",
     "The container running this session was deleted.": "text.containerDeleted",
+    "This session never got a machine: Polaris was interrupted while starting it. Send a message to start it again.":
+        "text.startLost",
     "The server restarted, so Polaris reopened this session on its checkout.":
         "text.serverReopened",
     "Preparing your machine": "boot.workspace",
@@ -258,6 +260,22 @@ const SHAPED: readonly (readonly [RegExp, NamespaceKey<"agents">, readonly strin
     [/^Moved to (.+) from (.+)\.$/, "text.accountMoved", ["to", "from"]],
     [/^Moved to (.+)\.$/, "text.accountMovedFresh", ["to"]],
     [/^Send your last message again to carry on\.$/, "text.resendYourself", []],
+    // A start that never came up (`session-start-deadline.ts`, BUG-0278).
+    [
+        /^The machine for this session took more than (\d+) minutes to come up, so Polaris stopped waiting\. Send a message to try again\.$/,
+        "text.startTimedOut",
+        ["minutes"]
+    ],
+    [
+        /^The agent did not come up within (\d+) minutes, so Polaris stopped the session\. Send a message to try again\.$/,
+        "text.bootStalled",
+        ["minutes"]
+    ],
+    [
+        /^The agent did not come up within (\d+) minutes, so Polaris stopped the session\. Send a message to try again\. Last step: (.+)$/,
+        "text.bootStalledStep",
+        ["minutes", "step"]
+    ],
     [/^The provider is overloaded\. Polaris sends the turn again in (\d+) seconds\.$/, "text.overloadedRetry", ["count"]]
 ];
 

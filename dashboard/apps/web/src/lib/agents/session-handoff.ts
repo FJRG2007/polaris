@@ -331,9 +331,14 @@ export interface SwitchingSession {
 }
 
 /** Why a session cannot switch agents, as an `agents` message key, or null.
- *  `target` null asks whether it can switch at all, for the menu. */
+ *  `target` null asks whether it can switch at all, for the menu.
+ *
+ *  A session still starting or already ended switches too: a model picked by
+ *  mistake, or one that never comes up, is exactly when somebody reaches for
+ *  another (BUG-0278). Only one waiting for a slot does not - it has no
+ *  machine to stop and is canceled instead. */
 export function switchRefusal(session: SwitchingSession, target: SwitchTarget | null): string | null {
-    if (core.isSessionOver(session.state) || session.state === "starting") return "session.switch.errors.notRunning";
+    if (core.isSessionQueued(session.state)) return "session.switch.errors.notRunning";
     // Its work is saved to its branch and the new agent clones it; a server's
     // or a computer's worktree stays where it is, out of the new one's reach.
     if (session.place !== "local") return "session.switch.errors.place";

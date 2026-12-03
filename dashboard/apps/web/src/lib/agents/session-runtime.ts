@@ -80,6 +80,7 @@ import { startContainer } from "./session-container";
 import { claimSpare } from "./session-spares";
 import { previewBase } from "./session-preview-link";
 import * as placement from "./session-placement";
+import * as startDeadline from "./session-start-deadline";
 import * as snapshots from "./session-snapshots";
 import * as computer from "@/lib/computers/computer-sessions";
 import { withCues } from "@/lib/agents/session-cues";
@@ -1170,25 +1171,16 @@ export function guardEnv(env: Record<string, string>): Record<string, string> {
  */
 export async function startSession(session: SessionView, token: string): Promise<void> {
     try {
-        // Polaris's own agent on a computer is the desktop app's to fetch and
-        // start; one from before it is refused there (`startOnComputer`).
-        if (session.place === "computer") {
-            await computer.startOnComputer(session, token);
-            await markSessionStarted(session.id, "", "");
-            return;
-        }
-        const boot = await bootstrapFor(session, token);
-        if (session.place === "host") {
-            await startOnHost(session, boot);
-            await markSessionStarted(session.id, "", boot.workdir);
-        } else {
-            await startPlaced(session, boot);
-            await markSessionStarted(
-                session.id,
-                commands.sessionContainerName(session.id),
-                boot.workdir
-            );
-        }
+        // Bounded, so no awaited step - a pull, a placement, a daemon that
+        // accepted the call and never answered - can leave the session on
+        // "Starting" with nothing to read (BUG-0278). What the abandoned work
+        // starts later finds the session ended (`markSessionStarted`), and its
+        // container is the leftover sweep's.
+        await startDeadline.withDeadline(
+            bringUp(session, token),
+            startDeadline.START_TIMEOUT_MS,
+            () => new SessionRefusal(startDeadline.START_TIMED_OUT)
+        );
     } catch (error) {
         // What lands on the session is what somebody will read on it, so the
         // internals of a daemon or an SSH failure stop here. See `readableFailure`.
@@ -1202,6 +1194,29 @@ export async function startSession(session: SessionView, token: string): Promise
             failureDetail(error)
         );
         throw error;
+    }
+}
+
+/** The start itself: the machine, then the note that it has one. */
+async function bringUp(session: SessionView, token: string): Promise<void> {
+    // Polaris's own agent on a computer is the desktop app's to fetch and
+    // start; one from before it is refused there (`startOnComputer`).
+    if (session.place === "computer") {
+        await computer.startOnComputer(session, token);
+        await markSessionStarted(session.id, "", "");
+        return;
+    }
+    const boot = await bootstrapFor(session, token);
+    if (session.place === "host") {
+        await startOnHost(session, boot);
+        await markSessionStarted(session.id, "", boot.workdir);
+    } else {
+        await startPlaced(session, boot);
+        await markSessionStarted(
+            session.id,
+            commands.sessionContainerName(session.id),
+            boot.workdir
+        );
     }
 }
 
@@ -2372,6 +2387,96 @@ export async function sweepSilentSessions(
             });
     }
     return failed;
+}
+
+/**
+ * Sessions that have said "Starting" for longer than any start takes, ended
+ * with the reason (BUG-0278).
+ *
+ * The silence sweep above waits hours and fails only a session whose terminal
+ * is gone, which is right for a session that ran and went quiet and wrong for
+ * one that never came up: a start lost to a restart of the dashboard and a boot
+ * stuck inside its container both kept their terminal, or never had one, and
+ * sat on "Starting" with nothing to read.
+ *
+ * - No machine past any start's own timeout: the start was lost, failed.
+ * - A machine whose agent did not come up within the boot deadline: failed
+ *   with the last step its boot printed, and its container ended like Stop's.
+ * - An agent that is up and has simply not reported yet (a tool that says
+ *   nothing before its first prompt) is left alone, and not asked again for
+ *   another deadline.
+ */
+export async function sweepStalledStarts(now = new Date()): Promise<number> {
+    const lost = await prisma.agentSession.findMany({
+        where: {
+            state: "starting",
+            containerId: null,
+            updatedAt: { lt: new Date(now.getTime() - startDeadline.ORPHANED_AFTER_MS) }
+        },
+        select: { id: true },
+        take: 200
+    });
+    let failed = 0;
+    for (const { id } of lost) {
+        if (await failStart(id, startDeadline.START_LOST)) failed += 1;
+    }
+    const deadline = new Date(now.getTime() - startDeadline.BOOT_DEADLINE_MS);
+    const stalled = await prisma.agentSession.findMany({
+        where: {
+            state: "starting",
+            lastEventAt: null,
+            containerId: { not: null },
+            // A computer's desktop app reports its own preparing and failing
+            // (`CodeBootLine`), and takes no commands to ask it with.
+            place: { not: "computer" },
+            startedAt: { lt: deadline },
+            OR: [{ lastProbedAt: null }, { lastProbedAt: { lt: deadline } }]
+        },
+        select: { id: true, place: true, containerId: true },
+        orderBy: { startedAt: "asc" },
+        take: 200
+    });
+    for (const session of stalled) {
+        let ready = false;
+        let screen = "";
+        try {
+            ready = (await runInSession(session.id, commands.agentReadyCommand())).code === 0;
+            if (!ready) screen = (await runInSession(session.id, commands.captureCommand())).output;
+        } catch (error) {
+            console.error(`[agent-session] ${session.id}: could not ask a stalled start:`, error);
+        }
+        if (ready) {
+            await prisma.agentSession.update({ where: { id: session.id }, data: { lastProbedAt: now } });
+            continue;
+        }
+        if (!(await failStart(session.id, startDeadline.bootStalled(screen)))) continue;
+        failed += 1;
+        // The same teardown as Stop's, for the place it was on.
+        if (session.place === "host")
+            await runInSession(session.id, `tmux kill-session -t ${shellQuote(commands.TMUX_SESSION)} || true`, {
+                evenIfFinished: true
+            }).catch(() => undefined);
+        else if (session.containerId)
+            await endContainerSession(session.id).catch((error) => {
+                console.error(`polaris: could not end the container of session ${session.id}:`, error);
+            });
+    }
+    return failed;
+}
+
+/** Fail a session that is still starting, for the reason given. False when it
+ *  moved on meanwhile - it reported, or somebody stopped it. */
+async function failStart(sessionId: string, reason: string): Promise<boolean> {
+    const { count } = await prisma.agentSession.updateMany({
+        where: { id: sessionId, state: "starting" },
+        // Both columns, as `finishSession` writes a refusal: the list shows
+        // `detail`, the Code thread shows `error`.
+        data: { state: "failed", error: reason, detail: reason, tokenHash: null, finishedAt: new Date() }
+    });
+    if (count === 0) return false;
+    await clearSessionWaiting(sessionId);
+    await noticeSessionEnded(sessionId, "failed");
+    return true;
 }
 
 /**
