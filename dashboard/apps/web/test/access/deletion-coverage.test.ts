@@ -75,7 +75,8 @@ const APP_DELETERS: Readonly<Record<string, readonly Deleter[]>> = {
     "calendar.calendar": [{ file: "calendar/src/lib/trash.ts", call: `dropGrantsFor("calendar.calendar"` }],
     "calendar.booking": [{ file: "calendar/src/lib/booking.ts", call: `dropGrantsFor("calendar.booking"` }],
     "crm.record": [{ file: "crm/src/lib/records.ts", call: `dropGrantsFor("crm.record"` }],
-    "crm.dashboard": [{ file: "crm/src/lib/dashboards.ts", call: `dropGrantsFor("crm.dashboard"` }]
+    "crm.dashboard": [{ file: "crm/src/lib/dashboards.ts", call: `dropGrantsFor("crm.dashboard"` }],
+    "remote-desktops.computer": [{ file: "remote-desktops/src/lib/computers.ts", call: "dropGrantsFor(COMPUTER_SUBJECT" }]
 };
 
 /** Every subject an app under `apps/` declares in its manifest. */

@@ -864,6 +864,7 @@
         "learned": "Su texto se parece a lo que has marcado como spam",
         "blocked": "Bloqueaste a este remitente",
         "marked": "Lo marcaste como spam",
+        "dymoSpam": "Dymo API marca a este remitente como spam",
         "linkSays": "Un enlace dice {said} y va a {target}",
         "subjectAddress": "El asunto contiene una dirección de correo ({address})",
         "subjectUrgent": "El asunto presiona para que decidas (\"{words}\")",

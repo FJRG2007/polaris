@@ -91,6 +91,7 @@ export const POLARIS_ROUTE_ROOTS: readonly string[] = [
     "status-pages",
     "hospitality",
     "hospitality-link",
+    "remote-desktops",
     "sw.js",
     "t",
     "tasks",

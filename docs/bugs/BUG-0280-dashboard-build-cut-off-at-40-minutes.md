@@ -7,7 +7,7 @@
 
 ## What happened
 
-The `build` job of Dashboard CI was cancelled with no error on #1302, #1321,
+The `build` job of Dashboard CI was canceled with no error on #1302, #1321,
 #1330 and others. Its log had no failing step: the job hit its
 `timeout-minutes: 40` while `next build` was still compiling.
 
@@ -16,7 +16,7 @@ The `build` job of Dashboard CI was cancelled with no error on #1302, #1321,
 A green build takes 21-36 minutes: the webpack compile alone is 9.4-17.4
 minutes, and static generation and traces add 4-5 more, with the Next.js build
 cache restored. Memory is not the cause (about 13 GB free, no swap). On a
-slower runner the same build passes 40 minutes, and the cancelled job means a
+slower runner the same build passes 40 minutes, and the canceled job means a
 rerun of the whole build, which costs more runner time than the minutes it
 was meant to save.
 
