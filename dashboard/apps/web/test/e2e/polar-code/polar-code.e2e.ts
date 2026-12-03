@@ -152,13 +152,24 @@ describe("Polar Code end to end", () => {
 
     it("records the agent's hook events on the session", () =>
         step("hooks", async () => {
-            const events = await prisma.agentSessionEvent.findMany({
-                where: { sessionId },
-                select: { kind: true, subject: true, detail: true }
-            });
+            // The events are written on a chain behind the reply the page shows,
+            // so the last turn's may land a moment after it (docs/bugs/BUG-0283).
+            const read = () =>
+                prisma.agentSessionEvent.findMany({ where: { sessionId }, select: { kind: true, subject: true, detail: true } });
+            const isTool = (event: { subject: string | null; detail: string | null }) =>
+                /bash|read|edit/i.test(`${event.subject} ${event.detail}`);
+            let events = await read();
+            await expect
+                .poll(async () => (events = await read()).filter(isTool).length, {
+                    timeout: 15_000,
+                    interval: 250,
+                    message: "tool events recorded"
+                })
+                .toBeGreaterThan(0)
+                .catch((error: unknown) => {
+                    throw new Error(`${String(error)}; events: ${JSON.stringify(events.map((event) => [event.kind, event.subject]))}`);
+                });
             expect(events.length, "hook events recorded").toBeGreaterThan(0);
-            const tools = events.filter((event) => /bash|read|edit/i.test(`${event.subject} ${event.detail}`));
-            expect(tools.length, `tool events among ${JSON.stringify(events.map((event) => event.kind))}`).toBeGreaterThan(0);
         }));
 
     // One Escape, as in Claude Code and as the owner presses it. Two of them

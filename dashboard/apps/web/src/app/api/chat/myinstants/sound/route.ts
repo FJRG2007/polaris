@@ -1,19 +1,22 @@
 /**
  * One MyInstants sound's file, fetched by this server for the add-sound dialog
- * to preview and to cut (/api/chat/myinstants/sound?spaceId=&slug= or &link=).
+ * to preview and to cut (/api/chat/myinstants/sound?spaceId=&slug= or &link=),
+ * or for the soundboard in a call to preview and to sound for the person who
+ * pressed it (?meetingId=&slug=).
  *
  * The browser names a search result by its slug or hands over the link that
  * was pasted; the address actually fetched is rebuilt from either on this
  * side, only ever https on MyInstants' own host, through the guarded fetch.
- * Held to the same door as an upload: the chat permission and running the
- * space. The credit travels in two headers, so the dialog can keep it with the
+ * Held to the chat permission and the door of the place it is asked from
+ * (`requireMyInstantsScope`). The credit travels in two headers, so the dialog can keep it with the
  * sound it saves.
  */
 
 import { backgroundUser, sessionCan } from "@/lib/session";
-import { requireSpace } from "@/lib/chat/access";
+import { requireMyInstantsScope } from "@/lib/chat/myinstants-scope";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { myInstantsPickSchema } from "@/lib/chat/myinstants";
+import { myInstantsClip } from "@/lib/chat/myinstants-clips";
 import { myInstants, MyInstantsError } from "@/lib/chat/myinstants-client";
 
 export const runtime = "nodejs";
@@ -46,13 +49,14 @@ export async function GET(request: Request): Promise<Response> {
 
     const query = new URL(request.url).searchParams;
     const parsed = myInstantsPickSchema.safeParse({
-        spaceId: query.get("spaceId") ?? "",
+        spaceId: query.get("spaceId") ?? undefined,
+        meetingId: query.get("meetingId") ?? undefined,
         slug: query.get("slug") ?? undefined,
         link: query.get("link") ?? undefined
     });
     if (!parsed.success) return failed("notFound", 400);
     try {
-        await requireSpace({ id: user.id }, parsed.data.spaceId, "admin");
+        await requireMyInstantsScope(user.id, parsed.data);
     } catch {
         // i18n-ignore: as above
         return Response.json({ error: "Forbidden" }, { status: 403 });
@@ -61,7 +65,10 @@ export async function GET(request: Request): Promise<Response> {
     if (!throttle.ok) return failed("busy");
 
     try {
-        const sound = await myInstants().sound(parsed.data);
+        // A search result is read through the copy a call plays from, so the
+        // presser's own copy and the room's are one fetch from MyInstants.
+        const slug = parsed.data.slug;
+        const sound = slug ? await myInstantsClip(slug.toLowerCase()) : await myInstants().sound(parsed.data);
         return new Response(sound.bytes as BodyInit, {
             headers: {
                 "Content-Type": sound.mime,

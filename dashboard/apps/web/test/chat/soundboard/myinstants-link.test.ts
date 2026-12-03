@@ -67,6 +67,17 @@ describe("the search and pick schemas", () => {
         expect(mi.myInstantsSearchSchema.safeParse({ spaceId: SPACE, q: "boom", page: 99 }).success).toBe(false);
     });
 
+    it("is asked from exactly one place: a space's settings or a call", () => {
+        const MEETING = "0193b0f0-0000-7000-8000-0000000000e1";
+        expect(mi.myInstantsSearchSchema.safeParse({ meetingId: MEETING, q: "boom" }).success).toBe(true);
+        expect(mi.myInstantsSearchSchema.safeParse({ q: "boom" }).success).toBe(false);
+        expect(mi.myInstantsSearchSchema.safeParse({ spaceId: SPACE, meetingId: MEETING, q: "boom" }).success).toBe(
+            false
+        );
+        expect(mi.myInstantsPickSchema.safeParse({ meetingId: MEETING, slug: "vine-boom" }).success).toBe(true);
+        expect(mi.myInstantsPickSchema.safeParse({ slug: "vine-boom" }).success).toBe(false);
+    });
+
     it("takes exactly one of a slug or a MyInstants link", () => {
         expect(mi.myInstantsPickSchema.safeParse({ spaceId: SPACE, slug: "faaah-63455" }).success).toBe(true);
         expect(

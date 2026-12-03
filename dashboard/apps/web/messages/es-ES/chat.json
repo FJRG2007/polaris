@@ -5,6 +5,9 @@
         "rejoin": "Volver"
     },
     "errors": {
+        "myInstantsBusy": "Demasiados sonidos de MyInstants seguidos. Espera un poco.",
+        "myInstantsOffline": "Este servidor no puede llegar a MyInstants ahora.",
+        "myInstantsUnavailable": "MyInstants no envió ese sonido. Prueba con otro.",
         "notInConversation": "No estás en esa conversación",
         "channelMenu": {
             "notAChannel": "Solo se puede duplicar un canal de un espacio",
@@ -2224,6 +2227,13 @@
         "cancel": "Cancelar"
     },
     "soundboard": {
+        "source": "De dónde vienen los sonidos",
+        "sourceSounds": "Sonidos",
+        "sourceMyInstants": "MyInstants",
+        "myInstantsChecking": "Comprobando MyInstants",
+        "myInstantsPlay": "Sonar",
+        "myInstantsPageLink": "Pega el enlace de la página del sonido para reproducirlo.",
+        "searchMyInstants": "Buscar \"{query}\" en MyInstants",
         "button": "Botonera",
         "stop": "Parar sonidos",
         "stopHint": "Para tu sonido para todos, y cualquier otro solo para ti.",
