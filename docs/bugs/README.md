@@ -256,3 +256,4 @@ Security findings are not kept here; they live in
 | BUG-0264 | A shared game on Automatic ended up at 720p and five frames a second | Calls | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/call-quality.ts, dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts | 2026-12-02 |
 | BUG-0265 | Roblox was shown as being played while it only sat in the tray | Desktop; Activity | Fixed, watching | clients/desktop/src/main/game-detect.ts | 2026-12-03 |
 | BUG-0271 | Two publishes were held back by a scroll rule a merge never ran | CI | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/myinstants-panel.tsx | 2026-12-03 |
+| BUG-0276 | Turning a Stream 100 knob redraws the whole screen, the bar look changes nothing, names are cut and dark lines cross it | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs, crates/polaris-stream100/src/theme.rs | 2026-12-03 |
