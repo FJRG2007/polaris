@@ -22,6 +22,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import * as core from "@polaris/core";
 import { useMail } from "./mail-shell";
+import { filterLikeHref } from "./filter-like";
 import { MessageBody } from "./message-body";
 import { spamReasonText } from "./spam-reason";
 import { mailRefusalText } from "@/lib/mailbox/refusal-text";
@@ -163,7 +164,7 @@ export function ThreadView({
     onChange?: (change: MailAction | ThreadPatch) => ((accepted: boolean) => void) | void;
     /** Stop somebody writing, from the header of one of their messages. The
      *  list's own menu offers the same thing on a row. */
-    onBlock?: (accountId: string, address: string) => void;
+    onBlock?: (accountId: string, address: string, name?: string) => void;
 }) {
     const { refreshMailbox, reloadLists, openComposer, accounts, accountColor, askFolderRole } =
         useMail();
@@ -845,23 +846,7 @@ export function ThreadView({
     );
 }
 
-/**
- * Where "Filter messages like this" leads: the filters screen, opened on this
- * mailbox with a filter already written from this message - its sender, and a
- * subject of the same shape (see `mailSubjectShape`).
- */
-export function filterLikeHref(
-    accountId: string,
-    sender: string,
-    subject: string,
-    senderName = ""
-): string {
-    const query = new URLSearchParams({ account: accountId });
-    if (sender) query.set("from", sender);
-    if (senderName.trim()) query.set("name", senderName.trim());
-    if (subject.trim()) query.set("similar", subject.trim());
-    return `/mail/settings/rules?${query.toString()}`;
-}
+export { filterLikeHref };
 
 /**
  * What else can be done to the conversation as a whole: pin it to the top, mute
@@ -1210,7 +1195,7 @@ function MessageCard({
     /** Which mailbox this is in, so an address in the header can be blocked -
      *  a block is a rule and a rule belongs to a mailbox. */
     accountId: string;
-    onBlock?: (accountId: string, address: string) => void;
+    onBlock?: (accountId: string, address: string, name?: string) => void;
     onToggle: () => void;
     onRead?: () => ((accepted: boolean) => void) | void;
     /** The emoji people reacted to this message with. */

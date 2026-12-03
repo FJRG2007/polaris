@@ -15016,6 +15016,7 @@ model MailAccount {
     identities  MailIdentity[]
     drafts      MailDraft[]
     rules       MailRule[]
+    blocked     MailBlockedSender[]
     contacts    MailContact[]
     trusted     MailTrustedSender[]
     autoReplies MailAutoReply[]
@@ -15705,6 +15706,41 @@ model MailUpload {
 }
 
 // A filter, run on arrival and optionally over what is already there.
+// Somebody whose mail never reaches this inbox: a whole address or a whole
+// domain (and its subdomains). A table of its own rather than a filter each,
+// because filters are capped per mailbox and walked on every arrival, and a
+// block list is something people grow into the thousands. An arrival asks one
+// question of it - is this sender or their domain here - on the unique index.
+model MailBlockedSender {
+    id        String    @id @default(uuid(7)) @db.Uuid
+    accountId String    @db.Uuid
+    // "ada@example.com" or "example.com", lowercase. The migration gives this
+    // and the two search columns below the "C" collation so a prefix search
+    // walks their indexes.
+    value     String
+    // "address" | "domain"
+    kind      String    @default("address")
+    // The domain part, for an address; the value itself, for a domain.
+    domain    String    @default("")
+    // The name they wrote when they were blocked from a message, as written,
+    // and lowercased for the search.
+    name      String    @default("")
+    nameKey   String    @default("")
+    // "trash" | "junk"
+    action    String    @default("trash")
+    // How many messages it has caught, so a block doing nothing shows as one.
+    caught    Int       @default(0)
+    lastCaughtAt DateTime?
+    createdAt DateTime  @default(now())
+
+    account MailAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+    @@unique([accountId, value])
+    @@index([accountId, domain])
+    @@index([accountId, nameKey])
+    @@index([accountId, createdAt])
+}
+
 model MailRule {
     id        String  @id @default(uuid(7)) @db.Uuid
     accountId String  @db.Uuid
