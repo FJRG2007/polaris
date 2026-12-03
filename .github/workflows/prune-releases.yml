@@ -1,0 +1,79 @@
+name: Prune releases
+
+# Delete the GitHub releases of a product that nothing reads any more, with
+# their tags (.github/scripts/prune-releases.mjs, docs/release-retention.md).
+#
+# Called by each product's release workflow once its release is published,
+# for that product only. Also run by hand, for one product or all of them, as
+# a dry run unless told otherwise. A pull request touching the script runs its
+# tests and nothing else.
+#
+# Never gating: a refused or failed deletion is a warning, and the release
+# that called it stays green. What one run leaves (its limit, a rate limit) the
+# next one picks up.
+
+on:
+  workflow_call:
+    inputs:
+      product:
+        description: The product whose older releases go (a key of PRODUCTS in the script).
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      product:
+        description: A product, or "all".
+        required: true
+        default: all
+        type: string
+      dry_run:
+        description: List what would be deleted and change nothing.
+        required: true
+        default: true
+        type: boolean
+  pull_request:
+    paths:
+      - ".github/scripts/prune-releases*"
+      - ".github/scripts/fixtures/releases.json"
+      - ".github/workflows/prune-releases.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+      - run: node --test .github/scripts/prune-releases.test.mjs
+
+  prune:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    # One run per product at a time; a later one waits instead of racing it.
+    concurrency:
+      group: prune-releases-${{ inputs.product }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+      - name: Delete superseded releases
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCT: ${{ inputs.product }}
+          # A call from a release workflow has no dry_run input: it deletes.
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          set -- --grace-minutes 60
+          if [ "$PRODUCT" = "all" ]; then set -- "$@" --all; else set -- "$@" --product "$PRODUCT"; fi
+          if [ "$DRY_RUN" = "true" ]; then set -- "$@" --dry-run; fi
+          node .github/scripts/prune-releases.mjs "$@"
