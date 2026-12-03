@@ -52,6 +52,7 @@ import {
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
+    FloatingSaveBar,
     Input,
     Switch,
     ShortcutHint,
@@ -1032,48 +1033,45 @@ export function VariablesEditor({
             {error && <p className="text-sm text-danger-ink">{error}</p>}
 
             {canWrite && source.save && (count > 0 || draft.added.length > 0) && (
-                <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-border-strong bg-elevated px-3 py-2 shadow-popover">
-                    <span className="text-sm">{t("variables.unsaved", { count })}</span>
-                    <div className="ms-auto flex flex-wrap items-center gap-2">
+                <FloatingSaveBar status={t("variables.unsaved", { count })}>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => {
+                            setDraft(EMPTY_DRAFT);
+                            setEditing(new Set());
+                            setLeft(new Set());
+                            setTried(false);
+                        }}
+                    >
+                        {t("variables.discard")}
+                    </Button>
+                    <Button
+                        variant={canDeploy ? "outline" : "primary"}
+                        size="sm"
+                        disabled={pending || count === 0}
+                        aria-disabled={blocked || undefined}
+                        onClick={() => save(false)}
+                    >
+                        {pending ? (
+                            <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                            t("variables.save")
+                        )}
+                    </Button>
+                    {canDeploy && (
                         <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={pending}
-                            onClick={() => {
-                                setDraft(EMPTY_DRAFT);
-                                setEditing(new Set());
-                                setLeft(new Set());
-                                setTried(false);
-                            }}
-                        >
-                            {t("variables.discard")}
-                        </Button>
-                        <Button
-                            variant={canDeploy ? "outline" : "primary"}
                             size="sm"
                             disabled={pending || count === 0}
                             aria-disabled={blocked || undefined}
-                            onClick={() => save(false)}
+                            onClick={() => save(true)}
+                            title={t("variables.saveRedeployTitle", { target: redeployTarget })}
                         >
-                            {pending ? (
-                                <Loader2 className="size-4 animate-spin" />
-                            ) : (
-                                t("variables.save")
-                            )}
+                            {t("variables.saveRedeploy")}
                         </Button>
-                        {canDeploy && (
-                            <Button
-                                size="sm"
-                                disabled={pending || count === 0}
-                                aria-disabled={blocked || undefined}
-                                onClick={() => save(true)}
-                                title={t("variables.saveRedeployTitle", { target: redeployTarget })}
-                            >
-                                {t("variables.saveRedeploy")}
-                            </Button>
-                        )}
-                    </div>
-                </div>
+                    )}
+                </FloatingSaveBar>
             )}
 
             {dialog?.kind === "seal" && (
