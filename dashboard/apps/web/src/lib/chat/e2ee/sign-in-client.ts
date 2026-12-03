@@ -7,21 +7,25 @@
  * old route refused (`signInWithOpaque` alone, never the adoption), for the
  * accounts whose password was set over OPAQUE and exists nowhere else.
  *
- * Neither function can make a sign-in fail or slow it down by more than one
- * Argon2id run. `signInWithOpaque` returns null for anything short of a
- * session - a wrong password, an account not moved yet, a worker that did not
- * start, a network error - and the form then signs in the old way. Everything
- * after the session exists (the adoption, opening or sealing the account key)
- * is queued here in the background and never awaited by the form: the
- * redirect does not wait for it, it swallows every failure, and the next
- * sign-in tries again. Every Argon2id runs in the password worker.
+ * Neither function can make a sign-in fail. `signInWithOpaque` returns null
+ * for anything short of a session - a wrong password, an account not moved
+ * yet, a worker that did not start, a network error - and the form then signs
+ * in the old way. Everything after the session exists (the adoption, opening
+ * or sealing the account key) is queued here, swallows every failure, and is
+ * retried by the next sign-in. The form waits for that queue, for at most
+ * `SETTLE_MS`, before it leaves the page (`settledWithin`): a page that moves
+ * on cuts off the request in flight, and the phone app's move after a sign-in
+ * is a whole page load, so a queue left running there never kept the key
+ * (BUG-0257). A key the sign-in released is also put aside on this browser
+ * first thing (`keepReleasedKey`), so even a wait that runs out leaves it for
+ * the next page to pick up. Every Argon2id runs in the password worker.
  */
 
 import type { SignInBody } from "@/lib/chat/e2ee/schemas";
 import { captchaProof } from "@/lib/captcha/client";
 import { CAPTCHA_HEADER } from "@/lib/captcha/shared";
 import type { PasswordKsfVersion } from "@polaris/chat-crypto/password-lock";
-import { preloadPasswordLock, settleAfterPassword } from "@/lib/chat/e2ee/account-key-client";
+import { keepReleasedKey, preloadPasswordLock, settleAfterPassword } from "@/lib/chat/e2ee/account-key-client";
 import * as passwordLock from "@/lib/chat/e2ee/password-worker-client";
 
 const ROUTE = "/api/e2ee/sign-in";
@@ -129,6 +133,29 @@ export function backgroundIdle(): Promise<void> {
 }
 
 /**
+ * How long a sign-in screen waits for the account key before it leaves the
+ * page anyway. The usual case is one request and a local decryption; an
+ * account moved onto OPAQUE at this sign-in runs Argon2id three times, which a
+ * slow phone needs several seconds for. A wait that runs out never fails the
+ * sign-in: a released key is already put aside for the next page, and anything
+ * else is retried at the next sign-in.
+ */
+export const SETTLE_MS = 15_000;
+
+/**
+ * Wait, for at most `ms`, until every job queued by the sign-in has finished,
+ * so the page is not left while one is in flight. Resolves true when they
+ * finished, false when the wait ran out. Never rejects.
+ */
+export function settledWithin(ms: number = SETTLE_MS): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ranOut = new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), ms);
+    });
+    return Promise.race([backgroundIdle().then(() => true), ranOut]).finally(() => clearTimeout(timer));
+}
+
+/**
  * Sign in over OPAQUE: one Argon2id run, in the worker. Returns whether a second
  * factor is still owed, or null when the old password sign-in should run
  * instead. With a full session, the account key is settled in the background.
@@ -165,15 +192,15 @@ export async function signInWithOpaque(
         if (!done) return null;
         void rememberOnOpaque(email);
         // The released envelope opens with this login's own lock key, so the
-        // usual case needs no second login at all.
+        // usual case needs no second login at all. It is put aside on this
+        // browser before anything goes over the network, so a page that moves
+        // on mid-way still leaves the key for the next one (BUG-0257).
+        const lock = done.passwordLock;
         if (done.challenged !== true)
-            void inBackground(() =>
-                settleAfterPassword(password, {
-                    lockKey: finished.lockKey,
-                    userId: step.userId,
-                    lock: done.passwordLock
-                })
-            );
+            void inBackground(async () => {
+                if (lock) await keepReleasedKey(step.userId, finished.lockKey, lock);
+                return settleAfterPassword(password, { lockKey: finished.lockKey, userId: step.userId, lock });
+            });
         return { challenged: done.challenged === true };
     } catch {
         return null;
@@ -193,7 +220,7 @@ export async function adoptOpaque(email: string, password: string, fullSession =
     return adopted;
 }
 
-/** `adoptOpaque` queued behind the sign-in, so the redirect never waits for it. */
+/** `adoptOpaque` queued behind the sign-in; the form waits for it with `settledWithin`. */
 export function adoptInBackground(email: string, password: string, fullSession: boolean): Promise<void> {
     preloadPasswordLock();
     return inBackground(() => adoptOpaque(email, password, fullSession));
