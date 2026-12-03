@@ -630,6 +630,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     const [screenLevel, setScreenLevel] = useState<quality.CallLevel>(
         quality.SCREEN_LADDER.ceiling
     );
+    /** Whether the bar should describe the moving ladder - see `screenMotion`. */
+    const [screenMotionShown, setScreenMotionShown] = useState(false);
 
     /** The connection to the media server, for as long as this browser is in the
      *  call. One of them, whatever the size of the room. */
@@ -644,6 +646,12 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      *  encoder kept up with - a game, a film - and is tuned for motion since
      *  (`quality.screenStarved`). Reset with every new pick. */
     const screenMoving = useRef(false);
+    /** Whether auto walks the share on the moving ladder: seen moving, and on
+     *  auto - a rung somebody picked stays as picked. */
+    const screenMotion = useCallback(
+        (): boolean => screenMoving.current && quality.screenQuality() === "auto",
+        []
+    );
     /** The sound of the shared screen, when the browser offered some - a tab's
      *  audio, or the whole system's. */
     const screenAudio = useRef<MediaStreamTrack | null>(null);
@@ -852,7 +860,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     const settleLevels = useCallback(() => {
         setCameraLevel(levelNow("camera"));
         setScreenLevel(levelNow("screen"));
-    }, [levelNow]);
+        setScreenMotionShown(screenMotion());
+    }, [levelNow, screenMotion]);
 
     /**
      * Say something about this browser to everybody in the room.
@@ -1191,7 +1200,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         : {}),
                     ...(screening
                         ? {
-                              screenShareEncoding: quality.screenEncoding(level),
+                              screenShareEncoding: quality.screenEncoding(level, screenMotion()),
                               ...(screenShareSimulcastLayers?.length ? { screenShareSimulcastLayers } : {}),
                               // A shared screen goes out with plain simulcast,
                               // not the room's VP9 layers. Published again as
@@ -1249,7 +1258,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 return false;
             }
         },
-        [levelNow, screenDegraded]
+        [levelNow, screenDegraded, screenMotion]
     );
 
     /** One publish per source at a time - see `call-tracks`. */
@@ -3160,6 +3169,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             // which spends the whole allowance smoothing a page of text that
             // never moved.
             screenMoving.current = false;
+            setScreenMotionShown(false);
             track.contentHint = quality.screenTuning(
                 level,
                 screenDegraded(level),
@@ -3818,7 +3828,12 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 } else {
                     await quality.retune(
                         screen.current,
-                        quality.screenConstraints(level, screen.current?.getSettings(), screenSource(screen.current))
+                        quality.screenConstraints(
+                            level,
+                            screen.current?.getSettings(),
+                            screenSource(screen.current),
+                            screenMotion()
+                        )
                     );
                     if (screen.current) {
                         const tuning = quality.screenTuning(
@@ -3834,7 +3849,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                             ?.track as EncodedTrack | undefined;
                         const live = await retuneScreenEncoding(
                             published,
-                            quality.screenEncoding(level),
+                            quality.screenEncoding(level, screenMotion()),
                             tuning.preference
                         );
                         if (!live) await publish(SCREEN, screen.current, { again: true });
@@ -3843,7 +3858,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 publishLocalPreview();
             })();
         },
-        [cameraOn, outgoingCamera, publish, publishLocalPreview, screenDegraded]
+        [cameraOn, outgoingCamera, publish, publishLocalPreview, screenDegraded, screenMotion]
     );
 
     const setCameraQuality = useCallback(
@@ -4051,10 +4066,13 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 // A frame rate and resolution somebody chose stay as chosen.
                 if (quality.screenQuality() === "auto" && !streamShape()) {
                     const health = await senderHealth(SCREEN, connection, false, uplink);
+                    // A share seen moving walks the ladder that keeps its
+                    // frames and gives up size - see `SCREEN_MOTION_LADDER`.
+                    const moving = screenMotion();
                     const next = quality.driftAuto(
                         autoScreen.current,
                         health,
-                        quality.SCREEN_LADDER
+                        quality.screenLadder(moving)
                     );
                     if (next.level !== autoScreen.current.level) {
                         moved = true;
@@ -4063,7 +4081,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                             quality.screenConstraints(
                                 next.level,
                                 screen.current?.getSettings(),
-                                screenSource(screen.current)
+                                screenSource(screen.current),
+                                moving
                             )
                         );
                         // Held sharp once it has had to come down, and given the
@@ -4077,7 +4096,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         void retuneScreenEncoding(
                             current.localParticipant.getTrackPublication(SCREEN)?.track as
                                 EncodedTrack | undefined,
-                            quality.screenEncoding(next.level),
+                            quality.screenEncoding(next.level, moving),
                             tuning.preference
                         );
                     }
@@ -4088,7 +4107,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         }
         again();
         return () => clearTimeout(timer);
-    }, [meetingId, screenDegraded, senderHealth, settleLevels, uplinkNow]);
+    }, [meetingId, screenDegraded, screenMotion, senderHealth, settleLevels, uplinkNow]);
 
     /**
      * A shared game that freezes, caught and let move.
@@ -4139,14 +4158,29 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     screenMoving.current = true;
                     const tuning = quality.screenTuning(level, screenDegraded(level), true);
                     track.contentHint = tuning.hint;
-                    await retuneScreenEncoding(published, quality.screenEncoding(level), tuning.preference);
+                    // On auto the share moves onto the moving ladder at the
+                    // same rung: its frame rate comes back up if auto had
+                    // taken it down, and only size is given up from here.
+                    const moving = screenMotion();
+                    if (moving) {
+                        await quality.retune(
+                            track,
+                            quality.screenConstraints(level, track.getSettings(), screenSource(track), true)
+                        );
+                    }
+                    await retuneScreenEncoding(
+                        published,
+                        quality.screenEncoding(level, moving),
+                        tuning.preference
+                    );
+                    settleLevels();
                 } finally {
                     busy = false;
                 }
             })();
         }, STARVED_EVERY_MS);
         return () => clearInterval(timer);
-    }, [meetingId, levelNow, screenDegraded]);
+    }, [meetingId, levelNow, screenDegraded, screenMotion, settleLevels]);
 
     /** Tell the room whenever the share is paused or resumes - see
      *  `call-share-pause`. An empty value takes it back. */
@@ -4940,6 +4974,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         screenQuality: chosen.screen,
         cameraLevel,
         screenLevel,
+        /** The ladder `screenLevel` is a rung of: the moving one once the share
+         *  has been seen moving on auto. */
+        screenLadder: quality.screenLadder(screenMotionShown),
         setCameraQuality,
         setScreenQuality,
         rejoin: rejoinCall,

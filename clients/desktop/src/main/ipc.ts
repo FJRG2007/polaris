@@ -46,12 +46,14 @@ import { FolderRefusal, zipFolder } from "./folder-zip";
 import { cancelApiKey, keyFormState, submitApiKey } from "./key-flow";
 import { kindOf, openPolarisWindow, protectFromCapture, type WindowKind } from "./windows";
 import { installTool } from "./install-tool";
+import { installRelease } from "./release-install";
 import { runner } from "./runner";
 import * as vpn from "./vpn";
 import { openKey, sealKey } from "./key-wrap";
 import { checkPageFiles, pageChanged } from "./integrity";
 import { openTvInstall, registerTvInstall } from "./tv-install";
 import { browserFromName, installRequestSchema, type InstallResult } from "@/shared/install-tools";
+import { releaseInstallRequestSchema, type ReleaseInstallResult } from "@/shared/release-install";
 import {
     type AddressCheck,
     CHANNELS,
@@ -625,6 +627,18 @@ export function registerIpc(host: IpcHost): void {
         const window = BrowserWindow.fromWebContents(event.sender);
         if (!fromPolaris(event) || !request.success || !window) return { ok: false, reason: "refused" };
         return installTool(window, request.data);
+    });
+
+    // A link to a file of one of Polaris's own releases and nothing else; which
+    // links are taken is decided in `release-install`. Progress goes back to the
+    // page that asked, and only to it.
+    ipcMain.handle(CHANNELS.installRelease, async (event, raw: unknown): Promise<ReleaseInstallResult> => {
+        const request = releaseInstallRequestSchema.safeParse(raw);
+        if (!fromPolaris(event) || !request.success) return { ok: false, reason: "refused" };
+        const sender = event.sender;
+        return installRelease(request.data, (progress) => {
+            if (!sender.isDestroyed()) sender.send(CHANNELS.releaseInstallEvent, progress);
+        });
     });
 
     // A plain click on a link to another site, taken by the preload before the

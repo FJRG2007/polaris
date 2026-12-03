@@ -25,13 +25,36 @@ import * as generations from "@polaris/chat-crypto/generations";
 import * as deviceLock from "@polaris/chat-crypto/device-lock";
 import * as passkeyLock from "@polaris/chat-crypto/passkey-lock";
 import { LOCK_ENVELOPE_BYTES } from "@polaris/chat-crypto/locks";
-import * as passwordLock from "@polaris/chat-crypto/password-lock";
+import type * as passwordLock from "@polaris/chat-crypto/password-lock";
 import * as safety from "@polaris/chat-crypto/safety-number";
 import * as peerKeys from "@/lib/chat/e2ee/peer-keys";
 import * as keyLog from "@/lib/chat/e2ee/key-log-client";
 import * as passwordWorker from "@/lib/chat/e2ee/password-worker-client";
 import { platformSealedStore } from "@polaris/chat-crypto/platform-store";
 import { platformKeyWrap } from "@/lib/chat/e2ee/platform-key-wrap";
+
+/**
+ * The password lock, loaded the first time a password opens or seals the key.
+ * It carries the OPAQUE library (~400 KiB minified), and this module is in the
+ * graph of every conversation screen, which needs none of it to open: a static
+ * import put it in the JavaScript a phone downloads and parses before the first
+ * message is drawn (BUG-0238).
+ */
+function openPasswordLock(): Promise<typeof import("@polaris/chat-crypto/password-lock")> {
+    return import("@polaris/chat-crypto/password-lock");
+}
+
+/**
+ * Fetch the password lock now, for a sign-in that is about to open or seal the
+ * key with it. That work runs in the background after the sign-in, on a page
+ * that is about to move on, and leaving the move to fetch it cut the work off:
+ * a new device signed in with the password and never received the key. Fetched
+ * while the password is stretched instead, it is ready by the time the key
+ * needs it. Never throws.
+ */
+export function preloadPasswordLock(): void {
+    void openPasswordLock().catch(() => undefined);
+}
 
 const ROUTE = "/api/e2ee/keys";
 /** The first key version of an account; rotation moves it on (`key-rotation-client.ts`). */
@@ -387,6 +410,19 @@ export async function signWithAccountKey(bytes: Uint8Array): Promise<{ userId: s
 
 async function keepOnDevice(userId: string, held: HeldKey): Promise<void> {
     await deviceLock.createDeviceLock(deviceStore(), userId, held.accountKey, held.akVersion);
+    for (const listener of keptListeners) listener(userId);
+}
+
+const keptListeners = new Set<(userId: string) => void>();
+
+/**
+ * Told whenever an account key is kept on this browser - a sign-in, a QR
+ * hand-over, a recovery code, a first key - so an open chat takes it at once
+ * instead of at its next look (BUG-0259). Answers the unsubscribe.
+ */
+export function onAccountKeyKept(listener: (userId: string) => void): () => void {
+    keptListeners.add(listener);
+    return () => void keptListeners.delete(listener);
 }
 
 /**
@@ -415,13 +451,51 @@ export async function promoteNextGeneration(state: KeyState): Promise<HeldKey | 
  */
 export const firstKeySlot = (userId: string) => `${userId}/first`;
 
-/** A key kept under `slot`, moved to the device lock once it is the account's published key. */
-async function promoteSlot(state: KeyState, slot: string): Promise<HeldKey | null> {
+/**
+ * Where the key a password sign-in released waits on this browser until it is
+ * checked against the account's published key and kept as the device lock
+ * (BUG-0257). Written the moment the sign-in is answered, before anything else
+ * goes over the network, so a page that moves on - the phone app's whole page
+ * load after a sign-in always does - cannot take the key with it: the next
+ * call that reaches for the key on the next page promotes it. It is the same
+ * shape and protection as the device lock itself (a fresh non-extractable key
+ * in IndexedDB); the password's own lock key is never stored.
+ */
+export const releasedKeySlot = (userId: string) => `${userId}/password`;
+
+/**
+ * Keep the account key a password sign-in just released, under
+ * `releasedKeySlot`, before the page can move on. Opened here from the
+ * envelope with this login's lock key, which stays in memory; nothing goes over
+ * the network. Never throws.
+ */
+export async function keepReleasedKey(userId: string, lockKey: CryptoKey, lock: ReleasedLock): Promise<boolean> {
+    let accountKey: Uint8Array | null = null;
+    try {
+        const envelope = fromText(lock.envelope);
+        if (envelope.length !== LOCK_ENVELOPE_BYTES) return false;
+        accountKey = await (await openPasswordLock()).openWithPassword(envelope, lockKey, userId, lock.akVersion);
+        await deviceLock.createDeviceLock(deviceStore(), releasedKeySlot(userId), accountKey, lock.akVersion);
+        return true;
+    } catch {
+        return false;
+    } finally {
+        accountKey?.fill(0);
+    }
+}
+
+/**
+ * A key kept under `slot`, moved to the device lock once it is the account's
+ * published key. `dropStale` forgets a kept key that is not, for a slot whose
+ * key can never become the published one later.
+ */
+async function promoteSlot(state: KeyState, slot: string, dropStale = false): Promise<HeldKey | null> {
     const store = deviceStore();
     const next = await deviceLock.openDeviceLock(store, slot).catch(() => null);
     if (!next) return null;
     if (!(await isPublished(state, next))) {
         next.accountKey.fill(0);
+        if (dropStale) await deviceLock.forgetDeviceLock(store, slot).catch(() => undefined);
         return null;
     }
     await keepOnDevice(state.userId, next);
@@ -448,10 +522,17 @@ async function fromDevice(state: KeyState): Promise<HeldKey | null> {
         if (held && (await isPublished(state, held))) return held;
         held?.accountKey.fill(0);
         // A rotation from this browser that committed before it could swap its lock.
-        if (held && state.accountKey && state.accountKey.akVersion > held.akVersion) return await promoteNextGeneration(state);
+        if (held && state.accountKey && state.accountKey.akVersion > held.akVersion) {
+            const next = await promoteNextGeneration(state);
+            if (next) return next;
+        }
         // A first key whose publish outlived the page that made it (BUG-0141).
-        if (!held && state.accountKey?.akVersion === FIRST_VERSION) return await promoteSlot(state, firstKeySlot(state.userId));
-        return null;
+        if (!held && state.accountKey?.akVersion === FIRST_VERSION) {
+            const first = await promoteSlot(state, firstKeySlot(state.userId));
+            if (first) return first;
+        }
+        // A password sign-in whose page moved on before the key was kept (BUG-0257).
+        return await promoteSlot(state, releasedKeySlot(state.userId), true);
     } catch {
         return null;
     }
@@ -581,6 +662,8 @@ export async function settleAfterPassword(
             if (opened) {
                 held = opened;
                 await keepOnDevice(state.userId, opened);
+                // Kept: the copy the sign-in put aside for a page that moved on is not needed.
+                await deviceLock.forgetDeviceLock(deviceStore(), releasedKeySlot(state.userId)).catch(() => undefined);
                 return true;
             }
         }
@@ -638,7 +721,7 @@ async function openReleased(state: KeyState, lockKey: CryptoKey, lock: ReleasedL
     try {
         const envelope = fromText(lock.envelope);
         if (envelope.length !== LOCK_ENVELOPE_BYTES) return null;
-        const accountKey = await passwordLock.openWithPassword(envelope, lockKey, state.userId, lock.akVersion);
+        const accountKey = await (await openPasswordLock()).openWithPassword(envelope, lockKey, state.userId, lock.akVersion);
         const held = { accountKey, akVersion: lock.akVersion };
         if (await isPublished(state, held)) return held;
         accountKey.fill(0);
@@ -672,7 +755,7 @@ export async function sealPasswordLock(password: string, held: HeldKey): Promise
         userId: step.data.userId,
         ksfVersion: step.data.ksfVersion
     });
-    const envelope = await passwordLock.sealWithPassword(
+    const envelope = await (await openPasswordLock()).sealWithPassword(
         held.accountKey,
         finished.lockKey,
         step.data.userId,

@@ -16,6 +16,7 @@ const bridge: PolarisLauncher = {
     hide: () => ipcRenderer.invoke(LAUNCHER_CHANNELS.hide),
     clearClipboard: () => ipcRenderer.invoke(LAUNCHER_CHANNELS.clearClipboard),
     paste: (text) => ipcRenderer.invoke(LAUNCHER_CHANNELS.paste, text),
+    hotkeys: (keys) => ipcRenderer.invoke(LAUNCHER_CHANNELS.hotkeys, keys),
     plugins: () => ipcRenderer.invoke(LAUNCHER_CHANNELS.plugins),
     // The name before the rename, for launcher pages from hosts that predate it.
     addons: () => ipcRenderer.invoke(LAUNCHER_CHANNELS.plugins),
