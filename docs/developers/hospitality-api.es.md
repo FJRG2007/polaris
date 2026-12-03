@@ -33,9 +33,9 @@ del local y en las pantallas en directo, igual que si se hiciera allí.
 
 Dos permisos, los mismos que usa la app:
 
-| Permiso | Lo que le dejan hacer las pantallas |
-| --- | --- |
-| `hospitality.use` | Leer la carta, la sala y sus comandas, llevar las reservas, agotar un producto en un local. |
+| Permiso              | Lo que le dejan hacer las pantallas                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------- |
+| `hospitality.use`    | Leer la carta, la sala y sus comandas, llevar las reservas, agotar un producto en un local.       |
 | `hospitality.manage` | Cambiar la carta y los precios, leer los informes, el libro de facturas, el stock y los clientes. |
 
 Cada endpoint pide el permiso de la pantalla que hace lo mismo; una
@@ -43,21 +43,21 @@ integración de encargado suele necesitar los dos. Una clave sin él recibe 403.
 
 ## Endpoints
 
-| Método y ruta | Permiso | Qué hace |
-| --- | --- | --- |
-| `GET /venues` | use | Los locales, en el orden de la carta. |
-| `GET /menu?venueId=` | use | La carta de un local: categorías y productos con el precio de ese local, disponibilidad, alérgenos, modificadores, horario y traducciones. Sin `venueId`, el primer local. |
-| `PATCH /products/{id}` | use / manage | Agotar o volver a ofrecer un producto (`available`) en un local (`venueId`, use) o en toda la carta (manage); cambiar su `price` de carta (manage). |
-| `GET /orders` | use | Comandas de cualquier día, la de cambio más antiguo primero. Filtros: `venueId`, `status` (`open`, `billed`, `paid`, `void`, `walkout`), `from`/`to` (apertura), `updatedSince`. |
-| `GET /orders/{id}` | use | Una comanda con sus líneas, totales e impuestos, cobros, devoluciones y facturas. |
-| `GET /invoices` | manage | Facturas completas y rectificativas, en el orden en que se emitieron, cada una entera. Filtros: `venueId`, `from`/`to` (emisión). |
-| `GET /invoices/{id}` | manage | Una factura. |
-| `GET /sales` | manage | El informe de ventas de la pantalla de informes: un local (`venueId`) o todos sumados por moneda (`all=true`), por días de negocio (`from`/`to` como `AAAA-MM-DD`, o `preset`: `today`, `yesterday`, `last7`, `last30`, `thisMonth`, `lastMonth`). |
-| `GET /stock/items?venueId=` | manage | Artículos de stock con lo que hay en ese local. Filtros: `q`, `category`, `low=true`. |
-| `POST /stock/movements` | manage | Una compra recibida, un ajuste o una merma. |
-| `GET /reservations` | use | Reservas y lista de espera, la de cambio más antiguo primero. Filtros: `venueId`, `status`, `from`/`to` (hora de la reserva), `updatedSince`. |
-| `POST /reservations` | use | Una reserva o un grupo en espera, como lo toma la recepción. |
-| `GET /customers?venueId=` | manage | Los clientes del grupo del local, por nombre. Filtro: `q`. |
+| Método y ruta               | Permiso      | Qué hace                                                                                                                                                                                                                                           |
+| --------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /venues`               | use          | Los locales, en el orden de la carta.                                                                                                                                                                                                              |
+| `GET /menu?venueId=`        | use          | La carta de un local: categorías y productos con el precio de ese local, disponibilidad, alérgenos, modificadores, horario y traducciones. Sin `venueId`, el primer local.                                                                         |
+| `PATCH /products/{id}`      | use / manage | Agotar o volver a ofrecer un producto (`available`) en un local (`venueId`, use) o en toda la carta (manage); cambiar su `price` de carta (manage).                                                                                                |
+| `GET /orders`               | use          | Comandas de cualquier día, la de cambio más antiguo primero. Filtros: `venueId`, `status` (`open`, `billed`, `paid`, `void`, `walkout`), `from`/`to` (apertura), `updatedSince`.                                                                   |
+| `GET /orders/{id}`          | use          | Una comanda con sus líneas, totales e impuestos, cobros, devoluciones y facturas.                                                                                                                                                                  |
+| `GET /invoices`             | manage       | Facturas completas y rectificativas, en el orden en que se emitieron, cada una entera. Filtros: `venueId`, `from`/`to` (emisión).                                                                                                                  |
+| `GET /invoices/{id}`        | manage       | Una factura.                                                                                                                                                                                                                                       |
+| `GET /sales`                | manage       | El informe de ventas de la pantalla de informes: un local (`venueId`) o todos sumados por moneda (`all=true`), por días de negocio (`from`/`to` como `AAAA-MM-DD`, o `preset`: `today`, `yesterday`, `last7`, `last30`, `thisMonth`, `lastMonth`). |
+| `GET /stock/items?venueId=` | manage       | Artículos de stock con lo que hay en ese local. Filtros: `q`, `category`, `low=true`.                                                                                                                                                              |
+| `POST /stock/movements`     | manage       | Una compra recibida, un ajuste o una merma.                                                                                                                                                                                                        |
+| `GET /reservations`         | use          | Reservas y lista de espera, la de cambio más antiguo primero. Filtros: `venueId`, `status`, `from`/`to` (hora de la reserva), `updatedSince`.                                                                                                      |
+| `POST /reservations`        | use          | Una reserva o un grupo en espera, como lo toma la recepción.                                                                                                                                                                                       |
+| `GET /customers?venueId=`   | manage       | Los clientes del grupo del local, por nombre. Filtro: `q`.                                                                                                                                                                                         |
 
 Las horas van en ISO 8601 con desfase (`2026-11-30T20:00:00Z`). El dinero son
 céntimos enteros de la moneda del local; los tipos de impuesto, puntos básicos
@@ -70,13 +70,13 @@ Toda lista responde `{ "data": [...], "nextCursor": "..." }`. Pasa `take` para
 el tamaño de página y `cursor` con el `nextCursor` recibido para la siguiente;
 `nextCursor` es `null` en la última. El cursor es opaco: guárdalo tal cual.
 
-| Lista | `take` por defecto | `take` máximo |
-| --- | --- | --- |
-| venues, orders | 50 | 200 |
-| reservations | 50 | 200 |
-| productos de la carta | 200 | 500 |
-| stock items | 100 | 200 |
-| invoices, customers | 50 | 100 |
+| Lista                 | `take` por defecto | `take` máximo |
+| --------------------- | ------------------ | ------------- |
+| venues, orders        | 50                 | 200           |
+| reservations          | 50                 | 200           |
+| productos de la carta | 200                | 500           |
+| stock items           | 100                | 200           |
+| invoices, customers   | 50                 | 100           |
 
 Un `take` por encima del máximo se rechaza con 400; nunca se recorta en
 silencio.
@@ -130,7 +130,9 @@ curl -X POST -H "Authorization: Bearer $POLARIS_KEY" -H "content-type: applicati
 ```
 
 Un grupo en espera es `"kind":"waitlist"` con `quotedMinutes` en lugar de `at`.
-`tableId` es opcional. Enviar la misma reserva con otros datos la actualiza
+`tableId` es opcional; una reserva puede enviar `roomId` en su lugar, para
+reservar una sala entera para un evento privado (no en lista de espera, ni
+junto con `tableId`). Enviar la misma reserva con otros datos la actualiza
 mientras todavía no ha llegado.
 
 ### Reintentos
@@ -165,16 +167,16 @@ Todo error es:
 
 El mensaje va en el idioma del dueño de la clave; decide por `code`:
 
-| Estado | `code` | Cuándo |
-| --- | --- | --- |
-| 400 | `invalid` | Un campo de la consulta o del cuerpo no vale; el mensaje lo nombra. |
-| 401 | `unauthorized` | Sin clave, una desconocida o revocada, o usada desde donde las reglas de su dueño no lo permiten. |
-| 403 | `forbidden` | La clave no tiene el permiso que pide el endpoint. |
-| 404 | `not_found` | No existe ese local, comanda, producto, factura o artículo. |
-| 409 | `conflict` | Cambió desde que lo leíste (un precio, una reserva cerrada), o el `id` ya se usa para otra cosa. |
-| 422 | `refused` | Las reglas del local lo rechazaron; el mensaje dice por qué. |
-| 429 | `rate_limited` | Por encima del límite de la clave; espera `retry-after` segundos. |
-| 500 | `failed` | Algo falló en el servidor; vuelve a intentarlo. |
+| Estado | `code`         | Cuándo                                                                                            |
+| ------ | -------------- | ------------------------------------------------------------------------------------------------- |
+| 400    | `invalid`      | Un campo de la consulta o del cuerpo no vale; el mensaje lo nombra.                               |
+| 401    | `unauthorized` | Sin clave, una desconocida o revocada, o usada desde donde las reglas de su dueño no lo permiten. |
+| 403    | `forbidden`    | La clave no tiene el permiso que pide el endpoint.                                                |
+| 404    | `not_found`    | No existe ese local, comanda, producto, factura o artículo.                                       |
+| 409    | `conflict`     | Cambió desde que lo leíste (un precio, una reserva cerrada), o el `id` ya se usa para otra cosa.  |
+| 422    | `refused`      | Las reglas del local lo rechazaron; el mensaje dice por qué.                                      |
+| 429    | `rate_limited` | Por encima del límite de la clave; espera `retry-after` segundos.                                 |
+| 500    | `failed`       | Algo falló en el servidor; vuelve a intentarlo.                                                   |
 
 ## Versiones
 

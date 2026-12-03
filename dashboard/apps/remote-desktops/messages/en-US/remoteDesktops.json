@@ -1,0 +1,110 @@
+{
+    "title": "Remote desktops",
+    "description": "The computers you may use. Click one to open it.",
+    "manageDescription": "Every computer in the office. Share each one with the people who use it.",
+    "empty": {
+        "title": "No computers yet",
+        "body": "When an administrator shares a computer with you, it appears here.",
+        "manageBody": "Add the first computer, then share it with the people who use it."
+    },
+    "actions": {
+        "add": "Add computer",
+        "edit": "Edit",
+        "share": "Share",
+        "remove": "Remove",
+        "activity": "Connection log",
+        "back": "My computers",
+        "retry": "Try again"
+    },
+    "protocol": {
+        "rdp": "Windows (RDP)",
+        "vnc": "VNC",
+        "ssh": "SSH terminal"
+    },
+    "card": {
+        "lastUsed": "Last used",
+        "neverUsed": "Not used yet",
+        "ownSignIn": "You sign in"
+    },
+    "form": {
+        "addTitle": "Add a computer",
+        "editTitle": "Edit {name}",
+        "name": "Name",
+        "namePlaceholder": "Reception PC",
+        "protocol": "Connect with",
+        "host": "Address",
+        "hostHint": "Its name or IP address as this Polaris reaches it, like 192.168.1.20.",
+        "port": "Port",
+        "domain": "Domain",
+        "domainHint": "Leave empty unless it signs in to a Windows domain.",
+        "username": "User name",
+        "password": "Password",
+        "passwordKeep": "Leave empty to keep the saved password.",
+        "forgetPassword": "Forget the saved password",
+        "signInHint": "Leave the sign-in empty and each person types their own when they connect.",
+        "server": "Polaris server",
+        "serverHint": "Its terminal opens for people who may use that server.",
+        "note": "Note",
+        "notePlaceholder": "Second floor, by the window",
+        "save": "Save",
+        "saving": "Saving...",
+        "cancel": "Cancel"
+    },
+    "remove": {
+        "title": "Remove {name}?",
+        "body": "Nobody can open it from here any more. The connection log keeps its history.",
+        "confirm": "Remove"
+    },
+    "session": {
+        "connecting": "Connecting to {name}...",
+        "signInTitle": "Sign in to {name}",
+        "signInBody": "Type your user name and password for this computer. They are not saved.",
+        "connect": "Connect",
+        "fullscreen": "Full screen",
+        "exitFullscreen": "Leave full screen",
+        "ctrlAltDel": "Ctrl+Alt+Del",
+        "disconnect": "Disconnect",
+        "ended": "You disconnected from {name}.",
+        "reconnect": "Connect again"
+    },
+    "failure": {
+        "unreachable": "{name} is off or cannot be reached. Check it is switched on and on the office network, then try again.",
+        "refused": "{name} did not accept the user name or password.",
+        "refusedStored": "{name} did not accept its saved sign-in. Ask an administrator to update it.",
+        "tls": "{name} answered, but remote desktop seems to be turned off on it.",
+        "lost": "The connection to {name} was lost.",
+        "expired": "The connection took too long to start. Try again."
+    },
+    "activity": {
+        "title": "Connection log",
+        "description": "Who opened which computer, and when.",
+        "when": "When",
+        "person": "Person",
+        "computer": "Computer",
+        "result": "Result",
+        "duration": "Length",
+        "minutes": "{count} min",
+        "removed": "{name} (removed)",
+        "empty": "Nobody has connected yet.",
+        "loadMore": "Load more",
+        "outcome": {
+            "requested": "Started",
+            "connected": "Connected",
+            "ended": "Ended",
+            "unreachable": "Unreachable",
+            "failed": "Failed"
+        }
+    },
+    "errors": {
+        "nameRequired": "Give it a name.",
+        "hostRequired": "Type its address.",
+        "hostInvalid": "Type a name or IP address, like 192.168.1.20.",
+        "hostLocal": "That address is this Polaris itself. Use the computer's own address.",
+        "portInvalid": "Use a port from 1 to 65535.",
+        "serverRequired": "Choose a Polaris server.",
+        "notFound": "This computer is no longer available to you.",
+        "loadFailed": "The computers could not be loaded.",
+        "checkInput": "Check the highlighted fields.",
+        "generic": "Something went wrong. Try again."
+    }
+}

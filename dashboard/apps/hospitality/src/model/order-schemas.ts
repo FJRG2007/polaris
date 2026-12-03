@@ -37,8 +37,10 @@ export const openOrderInput = z.object({
     // A takeaway or counter order: no table, a number the customer is called by.
     takeaway: z.boolean().default(false),
     // A delivery: no table and no number, the customer and the address instead (lib/delivery).
-    delivery: deliveryDetails.optional()
-});
+    delivery: deliveryDetails.optional(),
+    // A delivery-only brand the check sells as (an area with no rooms): its menu, prices and name on the papers.
+    areaId: id.nullable().optional()
+}).refine((v) => !v.areaId || v.tableId === null, { path: ["areaId"], message: "brandAtTable" });
 export type OpenOrderInput = z.infer<typeof openOrderInput>;
 
 export const addLinesInput = z.object({
@@ -67,6 +69,31 @@ type ParsedAddLines = z.infer<typeof addLinesInput>;
 export type AddLinesInput = Omit<ParsedAddLines, "lines"> & {
     lines: Array<Omit<ParsedAddLines["lines"][number], "set"> & { set?: ParsedAddLines["lines"][number]["set"] }>;
 };
+
+/** A buffet round (model/buffet): the dishes the table chose, each line's id the device's, so a retry adds the round once. */
+export const buffetRoundInput = z.object({
+    orderId: id,
+    /** The buffet product the round is for. */
+    buffetId: id,
+    lines: z
+        .array(
+            z.object({
+                id,
+                productId: id,
+                quantity: z.number().int().min(1).max(99),
+                modifierIds: z.array(z.string().min(1).max(40)).max(40).default([]),
+                note: z.string().trim().max(200).default(""),
+                seat: z.number().int().min(0).max(99).default(0)
+            })
+        )
+        .min(1)
+        .max(60)
+});
+export type BuffetRoundInput = z.infer<typeof buffetRoundInput>;
+
+/** Leftovers on a buffet: one line at the buffet's charge per piece; its id is the device's. */
+export const buffetWasteInput = z.object({ orderId: id, buffetId: id, id, pieces: z.number().int().min(1).max(200) });
+export type BuffetWasteInput = z.infer<typeof buffetWasteInput>;
 
 /**
  * `course` fires that course only; null fires what is pending. With `hold`,

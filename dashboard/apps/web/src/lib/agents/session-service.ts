@@ -1100,14 +1100,19 @@ export async function sessionToolRows(
     return records.map(({ createdAt, ...rest }) => ({ ...rest, at: createdAt.toISOString() })).reverse();
 }
 
-/** Note that the machine got as far as having a process. */
+/**
+ * Note that the machine got as far as having a process. False when the session
+ * ended while it was coming up - stopped, or failed by the start's own deadline
+ * (`startSession`) - so a start that finishes late never puts a session that
+ * already ended back on "Starting".
+ */
 export async function markSessionStarted(
     sessionId: string,
     containerId: string,
     workdir: string
-): Promise<void> {
-    await prisma.agentSession.update({
-        where: { id: sessionId },
+): Promise<boolean> {
+    const { count } = await prisma.agentSession.updateMany({
+        where: { id: sessionId, state: { notIn: ["stopped", "failed"] } },
         data: {
             containerId,
             workdir,
@@ -1125,6 +1130,7 @@ export async function markSessionStarted(
             lastEventAt: null
         }
     });
+    return count > 0;
 }
 
 /**

@@ -633,6 +633,10 @@ export async function switchSessionAgentAction(
     if (await permissions.pendingPermission(session.id)) return { error: t("session.switch.errors.busy") };
     const signIn = await signInRefusal(user.id, { ...target, place: session.place }, t);
     if (signIn) return { error: signIn };
+    // An ended session has nothing to stop: the new agent carries on from its
+    // branch and conversation, as Continue does.
+    if (core.isSessionOver(session.state))
+        return forkSessionAction(session.id, undefined, { as: target, carry: "switch" });
     let saved: Awaited<ReturnType<typeof runtime.stopSession>>;
     try {
         saved = await runtime.stopSession(session.id);

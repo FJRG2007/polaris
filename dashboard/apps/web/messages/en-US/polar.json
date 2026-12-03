@@ -1195,6 +1195,7 @@
             "notReady": "Not available yet",
             "cannotServe": "Can't run this model",
             "notInstalled": "Not installed",
+            "nativeOnly": "Key models run on native",
             "yourSetting": "Your setting",
             "yourSettingHint": "The engine chosen in Polar settings.",
             "search": "Search engines",

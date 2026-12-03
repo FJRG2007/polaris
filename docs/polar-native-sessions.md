@@ -280,9 +280,14 @@ tools (115 today) is replaced by the same MCP connector, in a separate change.
 
 A per-person setting, **Session engine**, on Polar's settings:
 
-- **Automatic** (default): today's behavior while `NATIVE_SESSIONS_ENABLED`
-  is off. Once it is on: native for API keys and Polar's providers, the vendor
-  CLI for subscriptions and machine sign-ins.
+- **Automatic** (default): native for API keys and Polar's providers, the
+  vendor CLI for subscriptions and machine sign-ins.
+
+A model paid by an API key (a linked key or one of Polar's own providers) runs
+on native whatever the setting or the composer names: no CLI is offered for
+it ("Key models run on native"), and on a computer whose app predates native
+the start is refused with the update as the reason rather than handed to a
+CLI. The owner's decision of 2026-12-03 (BUG-0279).
 - **Polaris native**, **Claude Code**, **OpenCode**, and every other CLI the
   catalog knows.
 
@@ -299,9 +304,9 @@ an install that never ran the migration's reader still behaves as before.
 
 ## 4. Rollout
 
-1. The CLI path stays the default: `NATIVE_SESSIONS_ENABLED` in
-   `lib/polar/native/engine-choice.ts` is `false`, and Automatic resolves
-   exactly as `resolveCodeEngine()` does.
+1. `NATIVE_SESSIONS_ENABLED` in `lib/polar/native/engine-choice.ts` is
+   `true` since 2026-12-03, by the owner's decision, ahead of the side-by-side
+   row below: key-paid models run on native only (BUG-0279).
 2. "Polaris native" is offered only where it can run. `NATIVE_RUNTIME_READY`
    is `true` since the start path above exists: it can be chosen in the
    setting and the composer for API keys and Polar providers, on Polaris's
@@ -355,4 +360,5 @@ an install that never ran the migration's reader still behaves as before.
 - [ ] Side-by-side runs against OpenCode on the same tasks, and one real
       session per placement including a person's computer: not possible from
       the development machine (no containers, no model keys); to be watched on
-      the first deployments; then flip `NATIVE_SESSIONS_ENABLED` to `true`
+      the first deployments (`NATIVE_SESSIONS_ENABLED` was turned on before
+      this, on 2026-12-03)

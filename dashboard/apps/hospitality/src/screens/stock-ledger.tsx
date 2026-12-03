@@ -8,6 +8,7 @@
  */
 
 import { X } from "lucide-react";
+import { TableSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, EmptyState, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
 import { TOUCH } from "./touch";
@@ -72,7 +73,7 @@ export function MovementsSection({ venueId }: { venueId: string | null }) {
                     <div className="min-w-0 flex-1 basis-56"><ItemPicker value="" onPick={setItem} label={t("stock.movements.forItem")} /></div>
                 )}
             </div>
-            {rows === undefined ? <Skeleton className="h-40 w-full" /> : rows.length === 0 ? (
+            {rows === undefined ? <TableSkeleton rows={5} columns={4} /> : rows.length === 0 ? (
                 <EmptyState title={t("stock.movements.none")} />
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y rounded-lg border">

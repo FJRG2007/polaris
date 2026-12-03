@@ -36,6 +36,7 @@ on:
       - "dashboard/package-lock.json"
       - "dashboard/patches/**"
       - ".github/workflows/dashboard-cache.yml"
+      - ".github/scripts/npm-lock-reaches.mjs"
   schedule:
     - cron: "41 4 * * *"
   workflow_dispatch:
@@ -64,8 +65,48 @@ env:
   NPM_CONFIG_FOREGROUND_SCRIPTS: "true"
 
 jobs:
+  # The lockfile records every workspace's own version, and the extension's is
+  # bumped by nearly every pull request, so the path filter above matched almost
+  # every merge. A push warms only when the installed packages changed (see
+  # .github/scripts/npm-lock-reaches.mjs), the patches did, or this file did; the
+  # schedule and a dispatch always warm.
+  changes:
+    name: what changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      warm: ${{ steps.diff.outputs.warm }}
+    steps:
+      - uses: actions/checkout@v7
+        continue-on-error: true
+        if: ${{ github.event_name == 'push' }}
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: diff
+        continue-on-error: true
+        working-directory: .
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          warm=true
+          if [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
+             && git fetch --no-tags --depth=1 origin "$BEFORE" 2>/dev/null \
+             && git diff --name-only "$BEFORE" HEAD > "$RUNNER_TEMP/changed.txt"; then
+            if ! grep -qE '^dashboard/patches/|^\.github/workflows/dashboard-cache\.yml$|^\.github/scripts/npm-lock-reaches\.mjs$' "$RUNNER_TEMP/changed.txt" \
+               && [ "$(node .github/scripts/npm-lock-reaches.mjs "$BEFORE" HEAD || echo true)" = false ]; then
+              warm=false
+              echo "Only workspace versions moved in the lockfile; the caches still hold."
+            fi
+          fi
+          echo "warm=$warm" >> "$GITHUB_OUTPUT"
+
   warm:
     name: warm the build caches
+    needs: changes
+    # A broken `changes` leaves no answer, and no answer warms.
+    if: ${{ always() && needs.changes.outputs.warm != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:

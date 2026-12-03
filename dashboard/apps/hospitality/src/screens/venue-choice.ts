@@ -13,7 +13,8 @@ export const VENUE_KEY_ATTRIBUTE = "data-hospitality-venue-key";
 /** The tab-scoped pick older screens kept, read as a last resort. */
 const LEGACY_KEY = "hospitality:venue";
 
-function memoryKey(): string | null {
+/** This account's memory key on this page, or null on a linked device's. */
+export function memoryKey(): string | null {
     if (typeof document === "undefined") return null;
     return document.querySelector(`[${VENUE_KEY_ATTRIBUTE}]`)?.getAttribute(VENUE_KEY_ATTRIBUTE) || null;
 }
