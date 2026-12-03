@@ -1118,7 +1118,15 @@ export async function unblockSendersAction(accountId: string, ids: unknown) {
 
 /** Take one block off - what older screens call. */
 export async function unblockSenderAction(accountId: string, id: string) {
-    return unblockSendersAction(accountId, [id]);
+    const userId = await actorId();
+    if (!isUuid(accountId) || !isUuid(id)) return { error: await errorText("errors.blockRemove") };
+    try {
+        const removed = await blocking.unblockSenders(userId, accountId, [id]);
+        refresh();
+        return { removed };
+    } catch (caught) {
+        return failure(caught, "errors.blockRemove");
+    }
 }
 
 const importInput = z.array(z.unknown()).max(blocking.IMPORT_BATCH);
