@@ -9,6 +9,7 @@ import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { apiUser } from "@/lib/api-session";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { uninstallAccess } from "@/lib/apps/install-access";
 import { AppDataTooLarge, MAX_IMPORT_BYTES, exportAppData, importAppData } from "@/lib/apps/app-data-export";
 
@@ -29,7 +30,7 @@ async function installOf(request: { id: string }): Promise<{ catalogId: string }
     return row ?? Response.json({ error: t("errors.notFound") }, { status: 404 });
 }
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
     const install = await installOf(await context.params);
     if (install instanceof Response) return install;
     const t = await readerWords("api");
@@ -41,7 +42,8 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
             headers: {
                 "content-type": "application/json; charset=utf-8",
                 "content-disposition": `attachment; filename="${install.catalogId}-data-${day}.json"`,
-                "cache-control": "no-store"
+                "cache-control": "no-store",
+                ...downloadTicketHeaders(request)
             }
         });
     } catch (error) {

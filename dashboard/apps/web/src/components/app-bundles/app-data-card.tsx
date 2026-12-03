@@ -7,15 +7,16 @@
  * file in twice adds nothing.
  */
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Download, Loader2, Upload } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { downloadAppData, uploadAppData } from "@/lib/apps/app-data-client";
 import { Button, Card, CardBody, CardHeader, CardTitle } from "@polaris/ui";
 
 export function AppDataCard({ installId }: { installId: string }) {
     const t = useTranslations("components");
-    const input = useRef<HTMLInputElement>(null);
+    const [chooseFiles, picker] = useChooseFiles();
     const [busy, setBusy] = useState<"export" | "import" | null>(null);
     const [note, setNote] = useState<{ error: boolean; text: string } | null>(null);
 
@@ -27,7 +28,13 @@ export function AppDataCard({ installId }: { installId: string }) {
         if (error) setNote({ error: true, text: error });
     }
 
-    async function importData(file: File): Promise<void> {
+    async function importData(): Promise<void> {
+        const [file] = await chooseFiles({
+            accept: "application/json,.json",
+            title: t("appData.import"),
+            onFailed: (text) => setNote({ error: true, text })
+        });
+        if (!file) return;
         setBusy("import");
         setNote(null);
         const result = await uploadAppData(installId, file, t("appData.importFailed"));
@@ -51,27 +58,17 @@ export function AppDataCard({ installId }: { installId: string }) {
                         {busy === "export" ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
                         {t("appData.export")}
                     </Button>
-                    <Button variant="secondary" disabled={busy !== null} onClick={() => input.current?.click()}>
+                    <Button variant="secondary" disabled={busy !== null} onClick={() => void importData()}>
                         {busy === "import" ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
                         {t("appData.import")}
                     </Button>
-                    <input
-                        ref={input}
-                        type="file"
-                        accept="application/json,.json"
-                        className="hidden"
-                        onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            event.target.value = "";
-                            if (file) void importData(file);
-                        }}
-                    />
                 </div>
                 {note ? (
                     <p role={note.error ? "alert" : "status"} className={note.error ? "text-sm text-danger" : "text-sm text-muted-foreground"}>
                         {note.text}
                     </p>
                 ) : null}
+                {picker}
             </CardBody>
         </Card>
     );
