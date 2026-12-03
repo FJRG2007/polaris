@@ -21,10 +21,10 @@ export default async function TunnelsPage() {
     return (
         <>
             <PageHeader title={t("page.title")} description={t("page.description")} />
-            <Suspense fallback={<ListSkeleton />}>
-                <TunnelList />
-            </Suspense>
-            <div className="mt-8">
+            <div className="flex min-w-0 flex-col gap-8">
+                <Suspense fallback={<ListSkeleton />}>
+                    <TunnelList />
+                </Suspense>
                 <Suspense fallback={<ListSkeleton />}>
                     <ShareList />
                 </Suspense>

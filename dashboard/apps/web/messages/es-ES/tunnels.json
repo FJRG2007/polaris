@@ -87,9 +87,9 @@
         "notMoved": "El túnel de {hostname} no arrancó donde ahora funciona su servicio. Está en pausa; reanúdalo desde Túneles."
     },
     "shares": {
-        "title": "Puertos compartidos",
+        "title": "Compartidos",
         "description": "Puertos de un equipo o un servidor, en una dirección pública el tiempo que elijas.",
-        "emptyTitle": "Sin puertos compartidos",
+        "emptyTitle": "Nada compartido",
         "emptyDescription": "Ejecuta {command} en tu equipo, o comparte un puerto de un servidor.",
         "stop": "Parar",
         "addressUnknown": "Aún no se conoce la dirección pública.",
@@ -116,7 +116,7 @@
     },
     "shareDialog": {
         "trigger": "Compartir puerto",
-        "title": "Compartir puerto de servidor",
+        "title": "Compartir un puerto",
         "description": "Para un puerto de tu equipo, ejecuta {command} en él o usa la app de escritorio.",
         "server": "Servidor",
         "serverHint": "El servicio debe escuchar en algo más que 127.0.0.1 en ese servidor.",
@@ -143,7 +143,7 @@
             "never": "Nunca"
         },
         "share": "Compartir",
-        "sharing": "Compartiendo"
+        "sharing": "Abriendo"
     },
     "shareRefusals": {
         "notFound": "Este puerto compartido ya no existe.",
