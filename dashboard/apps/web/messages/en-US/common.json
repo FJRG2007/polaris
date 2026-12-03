@@ -321,6 +321,7 @@
         "notFound": "This is no longer here."
     },
     "slowSubmit": {
+        "securing": "Securing this device",
         "protecting": "Securing your account with encryption",
         "working": "Almost there..."
     }
