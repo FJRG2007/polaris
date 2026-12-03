@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.32",
+            "notes": "each knob remembers the volume you set it to, and an app that opens later (after you turn the computer on, or after it updates) starts at that volume instead of 100%. Changing an app's volume elsewhere is respected until you turn its knob again."
+        },
+        {
             "version": "0.1.31",
             "notes": "turning a knob no longer redraws the whole screen: only the volume and its bar change, at once. The level meter you pick is drawn on the device too, long names fit their column, and when Hercules Stream Control opens Polaris lets the device go within a second."
         },
