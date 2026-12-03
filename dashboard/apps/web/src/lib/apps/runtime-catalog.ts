@@ -17,7 +17,7 @@
  */
 
 import { join } from "node:path";
-import { PERMISSIONS } from "@polaris/core";
+import { compareVersions, PERMISSIONS } from "@polaris/core";
 import { bundleIndex, bundleRoot } from "@/lib/app-bundles/store";
 import { registerRuntimeApps } from "./runtime-apps";
 import { follow, readCapped } from "@/lib/safe-fetch";
@@ -87,18 +87,37 @@ function imageEntries(): readonly RuntimeAppEntry[] {
 }
 
 /**
+ * Whether the published entry of an app the image also carries replaces the
+ * image's copy: it does when it is at least as new and this dashboard runs it.
+ * One with tables in the core schema never moves past the image's version,
+ * since only the image carries those tables' migrations; anything else the
+ * published copy brings - permissions, MCP tools, steps - is checked on its own.
+ */
+export function publishedWins(published: RuntimeAppEntry, image: RuntimeAppEntry, carried: ReadonlySet<string>): boolean {
+    const order = compareVersions(published.version, image.version);
+    if (order < 0 || (order > 0 && published.coreTables)) return false;
+    return appEntryFit(published, KNOWN_PERMISSIONS, HOST_API, carried).ok;
+}
+
+/**
  * What this dashboard lists: the published catalog, and each app the image
- * carries that it does not name, from the image's own entry. An app built into
- * the image brings its permissions, MCP tools and the rest from its manifest
- * whether or not the published catalog was ever reached.
+ * carries, from the image's own entry unless the published one is newer and
+ * runs here (`publishedWins`). The image's copy is the first-boot and offline
+ * fallback, and the floor: an older published entry never takes an app back.
  */
 export function listedCatalog(published: RuntimeAppCatalog | null): RuntimeAppCatalog | null {
     const own = imageEntries();
     if (own.length === 0) return published;
-    const named = new Set(published?.apps.map((app) => app.id) ?? []);
+    const carried = carriedApps();
+    const image = new Map(own.map((entry) => [entry.id, entry]));
+    const taken = (published?.apps ?? []).filter((entry) => {
+        const copy = image.get(entry.id);
+        return !copy || publishedWins(entry, copy, carried);
+    });
+    const named = new Set(taken.map((app) => app.id));
     return {
         issued: published?.issued ?? IMAGE_ISSUED,
-        apps: [...(published?.apps ?? []), ...own.filter((entry) => !named.has(entry.id))]
+        apps: [...taken, ...own.filter((entry) => !named.has(entry.id))]
     };
 }
 

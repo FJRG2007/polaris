@@ -25,7 +25,7 @@ vi.mock("@/lib/chat/e2ee/mls-browser", () => ({
         throw Object.assign(new Error("this build ships without the MLS WebAssembly binding"), { name: "MlsUnavailable" });
     }
 }));
-vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false }));
+vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false, onAccountKeyKept: () => () => undefined }));
 
 import { configureSealedChat, sealedSendFailure, sealingChanging, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 
