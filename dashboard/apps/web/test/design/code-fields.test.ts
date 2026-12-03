@@ -20,6 +20,7 @@ const APPS = resolve(import.meta.dirname, "../../..");
  * still fails: the count is exact.
  */
 const NOT_CODE: Record<string, { count: number; why: string }> = {
+    "finance/src/screens/bank-apps-admin.tsx": { count: 1, why: "a bank provider's private key" },
     "game-servers/src/components/formatted-text-field.tsx": { count: 1, why: "paints its own Minecraft colour codes over the box" },
     "game-servers/src/screens/installed/console-keep-dialog.tsx": { count: 1, why: "a game server console command, no grammar" },
     "game-servers/src/screens/installed/game-console.tsx": { count: 1, why: "game server console commands, no grammar" },
