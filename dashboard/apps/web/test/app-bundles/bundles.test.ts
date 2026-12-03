@@ -103,6 +103,7 @@ describe("app bundles", () => {
             "game-servers",
             "home",
             "hospitality",
+            "remote-desktops",
             "security-scans",
             "status-pages",
             "translate"

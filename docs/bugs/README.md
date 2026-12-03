@@ -261,3 +261,4 @@ Security findings are not kept here; they live in
 | BUG-0272 | Places kept saying the Tuya plan ran out after the trial was extended | Places | Fixed, watching | dashboard/apps/places/src/lib/integrations/tuya-api.ts, dashboard/apps/places/src/screens/devices/devices-view.tsx | 2026-12-03 |
 | BUG-0277 | Every dashboard CI run failed on the terminal release order test after #1322 | CI | Fixed, watching | dashboard/scripts/test/release-publish-order.test.mjs | 2026-12-03 |
 | BUG-0278 | GitHub Actions started for changes they do not check, a bug report included | CI | Fixed, watching | .github/workflows/polar-code-e2e.yml, .github/scripts/workflow-triggers.test.mjs | 2026-12-03 |
+| BUG-0280 | The dashboard build was cut off at 40 minutes and every PR had to run again | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-03 |

@@ -76,7 +76,8 @@ describe("filtering and sorting the listing", () => {
         const shown = filterStoreApps(offered(), { query: "", category: "all", sort: "recent" });
         const dates = shown.filter((item) => !item.comingSoon).map((item) => ADDED_ON[item.id]!);
         expect(dates).toEqual([...dates].sort().reverse());
-        expect(shown[0]!.id).toBe("finance");
+        // Finance and Remote desktops entered the catalog the same day.
+        expect(["finance", "remote-desktops"]).toContain(shown[0]!.id);
     });
 
     it("keeps the catalog's order under Featured, with what is only announced last", () => {

@@ -226,6 +226,9 @@
         },
         "finance": {
             "description": "Accounts, movements, invoices and budgets"
+        },
+        "remote-desktops": {
+            "description": "Open your office computers in the browser"
         }
     },
     "labels": {
@@ -472,6 +475,7 @@
         "Join a network": "Join a network",
         "Network devices": "Network devices",
         "Translate": "Translate",
+        "Remote desktops": "Remote desktops",
         "Realtime": "Realtime",
         "Pages": "Pages",
         "Sources": "Sources",

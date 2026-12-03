@@ -45,6 +45,7 @@ export const SCOPE = [
     "apps/status-pages/src",
     "apps/finance/src",
     "apps/hospitality/src",
+    "apps/remote-desktops/src",
     "apps/translate/src",
     "apps/security-scans/src",
     "apps/cloud-servers/src"

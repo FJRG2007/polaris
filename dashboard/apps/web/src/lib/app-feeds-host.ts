@@ -1,5 +1,5 @@
 /**
- * Host API 1.9: one installed app reading another's data feed (`feeds` in both
+ * Host API 1.11: one installed app reading another's data feed (`feeds` in both
  * manifests, `@polaris/core` app-feeds). Core names neither app: a consumer
  * finds who provides a contract it declared, and reads one provider for a
  * person who holds that provider's permission for the feed. The provider's
