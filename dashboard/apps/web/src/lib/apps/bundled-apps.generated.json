@@ -1570,6 +1570,222 @@
                 ]
             }
         ],
+        "subapps": [
+            {
+                "id": "hospitality-settings",
+                "label": {
+                    "en-US": "Settings",
+                    "es-ES": "Ajustes"
+                },
+                "icon": "SlidersHorizontal",
+                "base": "/hospitality/settings",
+                "sections": [
+                    {
+                        "label": {
+                            "en-US": "Venue and ticket",
+                            "es-ES": "Local y ticket"
+                        },
+                        "path": "/hospitality/settings",
+                        "icon": "Store",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "name",
+                                "es-ES": "nombre"
+                            },
+                            {
+                                "en-US": "ticket"
+                            },
+                            {
+                                "en-US": "footer"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "This device",
+                            "es-ES": "Este equipo"
+                        },
+                        "path": "/hospitality/settings/device",
+                        "icon": "MonitorSmartphone",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "view",
+                                "es-ES": "vista"
+                            },
+                            {
+                                "en-US": "screen",
+                                "es-ES": "pantalla"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Taxes and rounding",
+                            "es-ES": "Impuestos y redondeo"
+                        },
+                        "path": "/hospitality/settings/taxes",
+                        "icon": "Percent",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "tax",
+                                "es-ES": "impuestos"
+                            },
+                            {
+                                "en-US": "vat",
+                                "es-ES": "iva"
+                            },
+                            {
+                                "en-US": "rounding",
+                                "es-ES": "redondeo"
+                            },
+                            {
+                                "en-US": "currency",
+                                "es-ES": "moneda"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Service",
+                            "es-ES": "Servicio"
+                        },
+                        "path": "/hospitality/settings/service",
+                        "icon": "ConciergeBell",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "void reasons"
+                            },
+                            {
+                                "en-US": "discount limits"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Stations and steps",
+                            "es-ES": "Puestos y pasos"
+                        },
+                        "path": "/hospitality/settings/stations",
+                        "icon": "ChefHat",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "kitchen stations"
+                            },
+                            {
+                                "en-US": "steps"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Payments and tips",
+                            "es-ES": "Cobros y propinas"
+                        },
+                        "path": "/hospitality/settings/payments",
+                        "icon": "CreditCard",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "tips",
+                                "es-ES": "propinas"
+                            },
+                            {
+                                "en-US": "tenders"
+                            },
+                            {
+                                "en-US": "card",
+                                "es-ES": "tarjeta"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Invoices",
+                            "es-ES": "Facturas"
+                        },
+                        "path": "/hospitality/settings/invoicing",
+                        "icon": "FileText",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "invoice",
+                                "es-ES": "factura"
+                            },
+                            {
+                                "en-US": "billing"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Staff",
+                            "es-ES": "Personal"
+                        },
+                        "path": "/hospitality/settings/staff",
+                        "icon": "Users",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "waiters",
+                                "es-ES": "camareros"
+                            },
+                            {
+                                "en-US": "managers"
+                            },
+                            {
+                                "en-US": "pin"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Printers",
+                            "es-ES": "Impresoras"
+                        },
+                        "path": "/hospitality/settings/printers",
+                        "icon": "Printer",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "receipt printer"
+                            },
+                            {
+                                "en-US": "kitchen printer"
+                            },
+                            {
+                                "en-US": "esc/pos"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Guest menu and ordering",
+                            "es-ES": "Carta y pedidos de clientes"
+                        },
+                        "path": "/hospitality/settings/guests",
+                        "icon": "QrCode",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "qr"
+                            },
+                            {
+                                "en-US": "self order"
+                            },
+                            {
+                                "en-US": "digital menu",
+                                "es-ES": "carta digital"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
         "icon": "UtensilsCrossed",
         "opensAt": "/hospitality",
         "store": {

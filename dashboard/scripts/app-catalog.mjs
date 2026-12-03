@@ -137,7 +137,7 @@ export function bundledEntry(pkg) {
     for (const field of ["name", "summary", "description"]) {
         if (typeof about[field]?.["en-US"] !== "string") throw new Error(`${pkg.name}: polaris.catalog needs ${field}["en-US"]`);
     }
-    const optional = ["settingsAt", "capabilities", "instanceWide", "consent", "nav", "sections", "uninstallWarning", "uninstallWarningWhenDeleting"];
+    const optional = ["settingsAt", "capabilities", "instanceWide", "consent", "nav", "sections", "subapps", "uninstallWarning", "uninstallWarningWhenDeleting"];
     return {
         id: app.id,
         version: pkg.version,

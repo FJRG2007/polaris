@@ -12,6 +12,7 @@
  */
 
 import { ReceiptQrButton } from "./receipt-qr";
+import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { HINT, TOUCH, TOUCH_ROW, WIDE } from "./touch";
 import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
 import { FloorEditor, FloorPlan } from "./floor-plan";
@@ -60,7 +61,7 @@ import { areaOfRoom, draftPrice, minimumLeft, onSaleAt } from "../model/check-vi
 import { venueZone } from "../model/availability";
 import { OffersDialog, type ManualOffer } from "./offers-dialog";
 import { CheckCustomerDialog } from "./check-customer";
-import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Select, cn, settingType, useToast } from "@polaris/ui";
 import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setAllergiesAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { refusedAny, sendOrQueue, useOfflineQueue } from "./offline";
 import { queuedForCheck } from "../model/offline-queue";
@@ -199,9 +200,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     if (failed && (!menu || !service)) return <LoadFailed message={failed} onRetry={load} />;
     if (!menu || !service) {
         return (
-            <div className="grid gap-3 p-4 sm:grid-cols-4" aria-busy>
-                {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <Skeleton key={i} className="h-24" />)}
-            </div>
+            <ProductCardsSkeleton className="p-4" />
         );
     }
     if (!venueId) return <NoVenue manager={manager} />;

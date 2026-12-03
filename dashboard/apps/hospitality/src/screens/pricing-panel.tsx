@@ -13,6 +13,7 @@
  */
 
 import Link from "next/link";
+import { ListSkeleton } from "./skeleton-shapes";
 import { TOUCH, TOUCH_ROW, TOUCH_TALL } from "./touch";
 import { useHandSized } from "./view-prefs";
 import { PickList } from "./pick-list";
@@ -43,7 +44,6 @@ import {
     Input,
     SegmentedControl,
     Select,
-    Skeleton,
     Switch,
     cn,
     useToast
@@ -306,11 +306,7 @@ export function PricingDialog(props: {
                             }
                         />
                     ) : !view ? (
-                        <div className="flex flex-col gap-2" aria-busy>
-                            {[0, 1, 2].map((i) => (
-                                <Skeleton key={i} className="h-14 w-full" />
-                            ))}
-                        </div>
+                        <ListSkeleton count={3} />
                     ) : editingArea ? (
                         <AreaEditor
                             key={editingArea === "new" ? "new" : editingArea.id}

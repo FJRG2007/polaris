@@ -10,6 +10,7 @@
  */
 
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
+import { LinesSkeleton } from "./skeleton-shapes";
 import { useMoney } from "./menu-screen";
 import { parsePrice } from "../model/catalog-csv";
 import { useHospitalityLive } from "./live-client";
@@ -40,7 +41,7 @@ import { usePrintNotice } from "./print-notice";
 import { DrawerButton, drawerWords } from "./drawer-button";
 import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
 import type { PrintOutcome } from "../lib/printing";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, cn, settingType, useToast } from "@polaris/ui";
 
 type Till = Awaited<ReturnType<typeof xReport>>;
 type Closed = Awaited<ReturnType<typeof closeShift>>;
@@ -87,7 +88,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
     useHospitalityLive(venue?.id ?? null, load);
 
     if (failed && till === undefined) return <LoadFailed message={failed} onRetry={load} />;
-    if (till === undefined) return <Skeleton className="m-4 h-48" />;
+    if (till === undefined) return <div className="mx-auto w-full max-w-md p-4 sm:p-6"><LinesSkeleton count={6} /></div>;
     if (!venue) return <NoVenue manager={manager} onReady={load} />;
 
     if (closed) {

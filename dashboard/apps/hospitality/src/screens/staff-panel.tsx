@@ -12,6 +12,7 @@
  */
 
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
+import { ListSkeleton } from "./skeleton-shapes";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { StaffRowEditor } from "./staff-row-editor";
 import type { ServerView } from "../lib/staff";
@@ -20,7 +21,7 @@ import { unwrap, useHospitalityT } from "./i18n";
 import type { StaffMode } from "../model/staff-mode";
 import { useCallback, useEffect, useState } from "react";
 import { PIN_ROLES, type PinRole } from "../model/discount-limits";
-import { Button, Input, Select, Skeleton, useToast } from "@polaris/ui";
+import { Button, Input, Select, useToast } from "@polaris/ui";
 import { StaffVenues } from "./staff-venues";
 import { addServerAction, readServersAction, removeServerAction } from "../actions/orders";
 
@@ -76,7 +77,7 @@ export function StaffPanel({ venueId, mode }: { venueId: string; mode: StaffMode
     return (
         <fieldset className="flex min-w-0 flex-col gap-3">
             <legend className="mb-1 text-sm font-semibold">{t("staff.title")}</legend>
-            {staff === null ? <Skeleton className="h-10" /> : null}
+            {staff === null ? <ListSkeleton count={3} /> : null}
             {staff?.length === 0 ? <p className="text-sm text-muted-foreground">{t("staff.empty")}</p> : null}
             {staff?.map((s) =>
                 editing === s.id ? (

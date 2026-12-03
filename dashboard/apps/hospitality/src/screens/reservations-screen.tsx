@@ -9,6 +9,7 @@
  */
 
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
+import { ListSkeleton } from "./skeleton-shapes";
 import { LoadFailed } from "./states";
 import * as rules from "../model/reservations";
 import { useHospitalityFormat } from "./format";
@@ -29,7 +30,6 @@ import {
     DialogTitle,
     Input,
     Select,
-    Skeleton,
     cn,
     settingType,
     useToast
@@ -298,7 +298,7 @@ export function ReservationsScreen() {
                 ) : null}
             </div>
             {data === null ? (
-                <Skeleton className="h-20" />
+                <ListSkeleton count={3} framed />
             ) : list.length === 0 ? (
                 <p
                     className={cn(
