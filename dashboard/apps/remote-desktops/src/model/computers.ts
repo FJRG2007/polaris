@@ -1,0 +1,188 @@
+/**
+ * What a computer is, as the form, the server actions and the tests read it:
+ * one normalizer and one schema, shared by the browser and the server.
+ * Client-safe: no import beyond zod.
+ */
+
+import { z } from "zod";
+
+export const PROTOCOLS = ["rdp", "vnc", "ssh"] as const;
+export type Protocol = (typeof PROTOCOLS)[number];
+
+/** What each protocol listens on when nobody changed it. */
+export const DEFAULT_PORTS: Readonly<Record<Protocol, number>> = { rdp: 3389, vnc: 5900, ssh: 22 };
+
+/** The grant subject a computer is shared as, and what a grant on it hands over. */
+export const COMPUTER_SUBJECT = "remote-desktops.computer";
+export const CONNECT_CAPABILITY = "connect";
+
+const HOSTNAME = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+const IPV6 = /^[0-9a-f:]{2,39}(%[a-z0-9]{1,16})?$/;
+
+/**
+ * Why an address can never be a computer, or null when it may be: this Polaris
+ * itself (loopback, `localhost`), an unspecified or link-local address (cloud
+ * metadata), multicast. The gateway checks the resolved address again, since a
+ * name can point anywhere. Private ranges are fine: they are the office.
+ */
+export function localAddress(host: string): boolean {
+    const value = host.toLowerCase();
+    if (value === "localhost" || value.endsWith(".localhost")) return true;
+    if (IPV4.test(value)) {
+        const [a, b] = value.split(".").map(Number);
+        return a === 127 || a === 0 || (a === 169 && b === 254) || a! >= 224;
+    }
+    if (value.includes(":")) {
+        return value === "::1" || value === "::" || /^fe[89ab]/.test(value) || value.startsWith("ff") || /^::ffff:127\./.test(value);
+    }
+    return false;
+}
+
+export type HostProblem = "hostRequired" | "hostInvalid" | "hostLocal";
+
+/** The address problem to show under the field, or null. */
+export function hostProblem(host: string): HostProblem | null {
+    if (host.length === 0) return "hostRequired";
+    const bare = host.replace(/^\[|\]$/g, "");
+    if (!HOSTNAME.test(bare) && !IPV4.test(bare) && !(bare.includes(":") && IPV6.test(bare))) return "hostInvalid";
+    if (localAddress(bare)) return "hostLocal";
+    return null;
+}
+
+export interface ComputerDraft {
+    id?: string | null;
+    name: string;
+    protocol: Protocol;
+    host: string;
+    port: number | string;
+    domain: string;
+    username: string;
+    /** Empty keeps the saved one when editing. */
+    password: string;
+    forgetPassword: boolean;
+    serverId: string | null;
+    description: string;
+}
+
+/**
+ * The one normalizer, before every check on both sides: strings trimmed, the
+ * address lowercased and stripped of a pasted scheme or trailing slash, the
+ * port a number (the protocol's own when empty). The password is never trimmed.
+ */
+export function normalizeComputer(raw: ComputerDraft): ComputerDraft {
+    const protocol = (PROTOCOLS as readonly string[]).includes(raw.protocol) ? raw.protocol : "rdp";
+    const host = String(raw.host ?? "")
+        .trim()
+        .toLowerCase()
+        .replace(/^[a-z]+:\/\//, "")
+        .replace(/\/+$/, "");
+    const portText = String(raw.port ?? "").trim();
+    return {
+        id: raw.id ?? null,
+        name: String(raw.name ?? "").trim().replace(/\s+/g, " "),
+        protocol,
+        host: protocol === "ssh" ? "" : host,
+        port: protocol === "ssh" ? 0 : portText === "" ? DEFAULT_PORTS[protocol] : Number(portText),
+        domain: protocol === "rdp" ? String(raw.domain ?? "").trim() : "",
+        username: protocol === "ssh" ? "" : String(raw.username ?? "").trim(),
+        password: protocol === "ssh" ? "" : String(raw.password ?? ""),
+        forgetPassword: Boolean(raw.forgetPassword),
+        serverId: protocol === "ssh" ? (raw.serverId ?? null) : null,
+        description: String(raw.description ?? "").trim()
+    };
+}
+
+/** The schema both sides check a normalized draft against. */
+export const computerSchema = z
+    .object({
+        id: z.string().uuid().nullable().optional(),
+        name: z.string().min(1, "nameRequired").max(80),
+        protocol: z.enum(PROTOCOLS),
+        host: z.string().max(253),
+        port: z.number().int(),
+        domain: z.string().max(80),
+        username: z.string().max(120),
+        password: z.string().max(256),
+        forgetPassword: z.boolean(),
+        serverId: z.string().uuid().nullable(),
+        description: z.string().max(300)
+    })
+    .superRefine((value, ctx) => {
+        if (value.protocol === "ssh") {
+            if (!value.serverId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["serverId"], message: "serverRequired" });
+            return;
+        }
+        const problem = hostProblem(value.host);
+        if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["host"], message: problem });
+        if (value.port < 1 || value.port > 65535) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["port"], message: "portInvalid" });
+    });
+
+export type ComputerInput = z.infer<typeof computerSchema>;
+
+/** The message key of each field's first problem, for the form. */
+export function computerProblems(draft: ComputerDraft): Partial<Record<keyof ComputerDraft, string>> {
+    const parsed = computerSchema.safeParse(normalizeComputer(draft));
+    if (parsed.success) return {};
+    const problems: Partial<Record<keyof ComputerDraft, string>> = {};
+    for (const issue of parsed.error.issues) {
+        const field = issue.path[0] as keyof ComputerDraft;
+        if (!problems[field]) problems[field] = issue.message === "Required" ? "checkInput" : issue.message;
+    }
+    return problems;
+}
+
+/** A computer as the list shows it. */
+export interface ComputerCard {
+    readonly id: string;
+    readonly name: string;
+    readonly protocol: Protocol;
+    readonly description: string;
+    /** It has a saved sign-in; otherwise the person types their own. */
+    readonly storedSignIn: boolean;
+    readonly lastUsedAt: string | null;
+}
+
+/** What an administrator edits, besides the card. Never the password. */
+export interface ComputerSettings extends ComputerCard {
+    readonly host: string;
+    readonly port: number;
+    readonly domain: string;
+    readonly username: string;
+    readonly hasPassword: boolean;
+    readonly serverId: string | null;
+}
+
+/** What the session screen needs to open one. */
+export type SessionStart =
+    | {
+          readonly kind: "desktop";
+          readonly protocol: "rdp" | "vnc";
+          readonly name: string;
+          /** `host:port`, which the RDP client names the computer by. */
+          readonly destination: string;
+          /** The gateway's address on this origin and the ticket it admits. */
+          readonly path: string;
+          readonly token: string;
+          readonly username: string;
+          readonly password: string;
+          readonly domain: string;
+          /** No saved sign-in: ask the person for theirs. */
+          readonly askSignIn: boolean;
+      }
+    | { readonly kind: "terminal"; readonly name: string; readonly href: string };
+
+export const OUTCOMES = ["requested", "connected", "ended", "unreachable", "failed"] as const;
+export type Outcome = (typeof OUTCOMES)[number];
+
+export interface SessionRow {
+    readonly id: string;
+    readonly computerName: string;
+    readonly removed: boolean;
+    readonly protocol: Protocol;
+    readonly userName: string;
+    readonly requestedAt: string;
+    readonly connectedAt: string | null;
+    readonly endedAt: string | null;
+    readonly outcome: Outcome;
+}

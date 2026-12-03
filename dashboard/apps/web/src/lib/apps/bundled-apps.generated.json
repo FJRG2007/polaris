@@ -1578,6 +1578,39 @@
         }
     },
     {
+        "id": "remote-desktops",
+        "version": "0.1.0",
+        "name": {
+            "en-US": "Remote desktops",
+            "es-ES": "Escritorios remotos"
+        },
+        "summary": {
+            "en-US": "Open your office computers from the browser, in one click.",
+            "es-ES": "Abre los equipos de la oficina desde el navegador, con un clic."
+        },
+        "description": {
+            "en-US": "Administrators add the office computers once and choose who may use each one. Everybody else sees the computers they may use and opens one with a click, in a full window that follows its size, with copy and paste. Works over RDP and VNC, and opens a Polaris server's terminal over SSH. Every connection is logged with who opened it and when.",
+            "es-ES": "Los administradores añaden los equipos de la oficina una vez y eligen quién puede usar cada uno. Los demás ven sus equipos y abren uno con un clic, en una ventana completa que sigue su tamaño, con copiar y pegar. Funciona con RDP y VNC, y abre la terminal de un servidor de Polaris por SSH. Cada conexión queda registrada con quién y cuándo."
+        },
+        "category": "Productivity",
+        "keywords": [],
+        "nav": {
+            "category": "work",
+            "permission": "remote-desktops.use",
+            "after": "translate",
+            "description": {
+                "en-US": "Open your office computers in the browser",
+                "es-ES": "Abre los equipos de la oficina en el navegador"
+            }
+        },
+        "icon": "Monitor",
+        "opensAt": "/remote-desktops",
+        "store": {
+            "released": "2026-12-02",
+            "rank": 14
+        }
+    },
+    {
         "id": "security-scans",
         "version": "0.1.0",
         "name": {

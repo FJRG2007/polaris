@@ -141,6 +141,7 @@ const load = {
     calendarHost: once(() => import("@/lib/calendar-host")),
     crmHost: once(() => import("@/lib/crm-host")),
     cloudServersHost: once(() => import("@/lib/cloud-servers-host")),
+    remoteDesktopsHost: once(() => import("@/lib/remote-desktops-host")),
     chatGameLinks: once(() => import("@/lib/chat/game-links")),
     chatGameBridge: once(() => import("@/lib/chat/e2ee/sealed-game")),
     chatGameInvites: once(() => import("@/lib/chat/game-server-card-post")),
@@ -389,6 +390,13 @@ export const serverHost = {
     },
     // What Cloud servers reaches: its credentials sealed with the master key,
     // and the same enrollment a server added by hand goes through.
+    // Host API 1.10: Remote desktops - a computer's password sealed and opened,
+    // and the ticket the desktop gateway admits one session with.
+    remoteDesktopsHost: {
+        mintDesktopTicket: later(load.remoteDesktopsHost, "mintDesktopTicket"),
+        openRemoteSecret: later(load.remoteDesktopsHost, "openRemoteSecret"),
+        sealRemoteSecret: later(load.remoteDesktopsHost, "sealRemoteSecret")
+    },
     cloudServersHost: {
         cloudConnectionOrgs: later(load.cloudServersHost, "cloudConnectionOrgs"),
         cloudEnrollmentStatus: later(load.cloudServersHost, "cloudEnrollmentStatus"),
