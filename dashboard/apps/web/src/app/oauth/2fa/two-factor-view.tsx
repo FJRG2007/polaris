@@ -14,7 +14,8 @@
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { abandonChallengeAction } from "./actions";
-import { dropHeldPassword, settleAfterSecondFactor } from "@/lib/chat/e2ee/held-password";
+import { SlowSubmitLabel } from "@/components/slow-submit-label";
+import { dropHeldPassword, holdsPassword, settleAfterSecondFactor } from "@/lib/chat/e2ee/held-password";
 import { landAfterSignIn } from "../login/post-login-target";
 import { KeyRound, Mail, MessageSquare, Smartphone } from "lucide-react";
 import { WhatsAppLogo } from "./whatsapp-logo";
@@ -70,6 +71,7 @@ export function TwoFactorView({
     const [code, setCode] = useState("");
     const [trustDevice, setTrustDevice] = useState(false);
     const [pending, setPending] = useState(false);
+    const [securing, setSecuring] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     /** Only the sent-code methods need a round trip before the field is useful;
@@ -116,6 +118,7 @@ export function TwoFactorView({
             return;
         }
         setPending(true);
+        setSecuring(holdsPassword());
         await settleAfterSecondFactor();
         landAfterSignIn(router, target());
     }
@@ -248,7 +251,11 @@ export function TwoFactorView({
                             type="submit"
                             disabled={pending || (backup ? code.trim() === "" : !isWholeCode(code))}
                         >
-                            {pending ? t("twoFactor.verifying") : t("twoFactor.verify")}
+                            {pending ? (
+                                <SlowSubmitLabel busyLabel={t("twoFactor.verifying")} protecting={false} securing={securing} />
+                            ) : (
+                                t("twoFactor.verify")
+                            )}
                         </Button>
                     </form>
 

@@ -451,13 +451,51 @@ export async function promoteNextGeneration(state: KeyState): Promise<HeldKey | 
  */
 export const firstKeySlot = (userId: string) => `${userId}/first`;
 
-/** A key kept under `slot`, moved to the device lock once it is the account's published key. */
-async function promoteSlot(state: KeyState, slot: string): Promise<HeldKey | null> {
+/**
+ * Where the key a password sign-in released waits on this browser until it is
+ * checked against the account's published key and kept as the device lock
+ * (BUG-0257). Written the moment the sign-in is answered, before anything else
+ * goes over the network, so a page that moves on - the phone app's whole page
+ * load after a sign-in always does - cannot take the key with it: the next
+ * call that reaches for the key on the next page promotes it. It is the same
+ * shape and protection as the device lock itself (a fresh non-extractable key
+ * in IndexedDB); the password's own lock key is never stored.
+ */
+export const releasedKeySlot = (userId: string) => `${userId}/password`;
+
+/**
+ * Keep the account key a password sign-in just released, under
+ * `releasedKeySlot`, before the page can move on. Opened here from the
+ * envelope with this login's lock key, which stays in memory; nothing goes over
+ * the network. Never throws.
+ */
+export async function keepReleasedKey(userId: string, lockKey: CryptoKey, lock: ReleasedLock): Promise<boolean> {
+    let accountKey: Uint8Array | null = null;
+    try {
+        const envelope = fromText(lock.envelope);
+        if (envelope.length !== LOCK_ENVELOPE_BYTES) return false;
+        accountKey = await (await openPasswordLock()).openWithPassword(envelope, lockKey, userId, lock.akVersion);
+        await deviceLock.createDeviceLock(deviceStore(), releasedKeySlot(userId), accountKey, lock.akVersion);
+        return true;
+    } catch {
+        return false;
+    } finally {
+        accountKey?.fill(0);
+    }
+}
+
+/**
+ * A key kept under `slot`, moved to the device lock once it is the account's
+ * published key. `dropStale` forgets a kept key that is not, for a slot whose
+ * key can never become the published one later.
+ */
+async function promoteSlot(state: KeyState, slot: string, dropStale = false): Promise<HeldKey | null> {
     const store = deviceStore();
     const next = await deviceLock.openDeviceLock(store, slot).catch(() => null);
     if (!next) return null;
     if (!(await isPublished(state, next))) {
         next.accountKey.fill(0);
+        if (dropStale) await deviceLock.forgetDeviceLock(store, slot).catch(() => undefined);
         return null;
     }
     await keepOnDevice(state.userId, next);
@@ -484,10 +522,17 @@ async function fromDevice(state: KeyState): Promise<HeldKey | null> {
         if (held && (await isPublished(state, held))) return held;
         held?.accountKey.fill(0);
         // A rotation from this browser that committed before it could swap its lock.
-        if (held && state.accountKey && state.accountKey.akVersion > held.akVersion) return await promoteNextGeneration(state);
+        if (held && state.accountKey && state.accountKey.akVersion > held.akVersion) {
+            const next = await promoteNextGeneration(state);
+            if (next) return next;
+        }
         // A first key whose publish outlived the page that made it (BUG-0141).
-        if (!held && state.accountKey?.akVersion === FIRST_VERSION) return await promoteSlot(state, firstKeySlot(state.userId));
-        return null;
+        if (!held && state.accountKey?.akVersion === FIRST_VERSION) {
+            const first = await promoteSlot(state, firstKeySlot(state.userId));
+            if (first) return first;
+        }
+        // A password sign-in whose page moved on before the key was kept (BUG-0257).
+        return await promoteSlot(state, releasedKeySlot(state.userId), true);
     } catch {
         return null;
     }
@@ -617,6 +662,8 @@ export async function settleAfterPassword(
             if (opened) {
                 held = opened;
                 await keepOnDevice(state.userId, opened);
+                // Kept: the copy the sign-in put aside for a page that moved on is not needed.
+                await deviceLock.forgetDeviceLock(deviceStore(), releasedKeySlot(state.userId)).catch(() => undefined);
                 return true;
             }
         }
