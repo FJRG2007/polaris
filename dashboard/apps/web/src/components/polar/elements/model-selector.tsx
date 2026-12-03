@@ -56,6 +56,8 @@ export interface ModelSelectorProvider {
     /** A line shown under the provider's name. */
     note?: string;
     payers: Payer[];
+    /** Whether a model id typed by hand reaches it as is. */
+    typedModels?: boolean;
     models: Array<{
         provider: string;
         model: string;
