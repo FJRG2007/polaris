@@ -274,3 +274,4 @@ Security findings are not kept here; they live in
 | BUG-0285 | A Stream 100 knob turned down is back at 100% the next day | Device plugins | Fixed, watching | crates/polaris-stream100/src/remember.rs, crates/polaris-stream100/src/engine.rs, crates/polaris-stream100-node/src/lib.rs, clients/device-plugins/hercules-stream100/any/main.cjs | 2026-12-03 |
 | BUG-0286 | The device plugins were never published, because the Mac Intel job never started | CI; Plugins | Fixed, watching | .github/workflows/device-plugins.yml | 2026-12-03 |
 | BUG-0287 | A terminal release listed every pull request in the repository | CI; Terminal | Fixed, watching | .github/workflows/terminal-release.yml | 2026-12-03 |
+| BUG-0292 | Details on a device plugin opened the plugin instead of its page | Device plugins | Fixed, watching | dashboard/apps/web/src/app/(app)/account/plugins/plugins-view.tsx | 2026-12-03 |
