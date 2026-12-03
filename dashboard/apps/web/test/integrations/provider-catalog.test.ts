@@ -14,6 +14,7 @@ const writes: string[] = [];
 function matches(row: Stored, where: any): boolean {
     if (!where) return true;
     if (where.AND) return where.AND.every((part: any) => matches(row, part));
+    if (where.OR) return where.OR.some((part: any) => matches(row, part));
     return Object.entries(where).every(([key, cond]: [string, any]) => {
         const value = row[key];
         if (cond && typeof cond === "object") {
@@ -203,6 +204,12 @@ describe("the picker", () => {
         const found = await catalog.searchProviderCatalog({ query: "Coarena" });
         expect(found.hits.map((hit) => hit.slug)).toEqual(["coarena"]);
         expect(found.next).toBeNull();
+
+        // Typed as its site, or with the punctuation dropped, it is still found.
+        for (const query of ["venice.ai", "https://venice.ai/", "veniceai", "Venice AI"]) {
+            const hits = await catalog.searchProviderCatalog({ query });
+            expect(hits.hits.map((hit) => hit.slug), query).toContain("venice");
+        }
 
         const free = await catalog.searchProviderCatalog({ free: "free", take: 50 });
         expect(free.hits.length).toBeGreaterThan(0);

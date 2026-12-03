@@ -12,6 +12,7 @@
  */
 
 import { ReceiptQrButton } from "./receipt-qr";
+import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { HINT, TOUCH, TOUCH_ROW, WIDE } from "./touch";
 import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
 import { FloorEditor, FloorPlan } from "./floor-plan";
@@ -29,7 +30,9 @@ import { HandoverDialog } from "./handover-dialog";
 import { AllergiesDialog, AllergyBanner, ClashMark } from "./allergy-banner";
 import { allergenClash, type Allergen } from "../model/allergens";
 import { useReasons } from "./reason-picker";
-import { chooseModifiers } from "../model/modifiers";
+import { chooseModifiers, modifierLabel, type ChoiceContext, type ModifierChoiceGroup } from "../model/modifiers";
+import { BuffetBar, tillContext, tillGroups } from "./extras-till";
+import { upsellFor } from "../model/menu-days";
 import { chooseSet, SET_STATUS, setAllergens, setStatus, type SetMenu, type SetPick } from "../model/set-menus";
 import { mostSoldFirst, repeatRound } from "../model/rounds";
 import { offeredTips } from "../model/tenders";
@@ -58,7 +61,7 @@ import { areaOfRoom, draftPrice, minimumLeft, onSaleAt } from "../model/check-vi
 import { venueZone } from "../model/availability";
 import { OffersDialog, type ManualOffer } from "./offers-dialog";
 import { CheckCustomerDialog } from "./check-customer";
-import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Select, cn, settingType, useToast } from "@polaris/ui";
 import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setAllergiesAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { refusedAny, sendOrQueue, useOfflineQueue } from "./offline";
 import { queuedForCheck } from "../model/offline-queue";
@@ -197,9 +200,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     if (failed && (!menu || !service)) return <LoadFailed message={failed} onRetry={load} />;
     if (!menu || !service) {
         return (
-            <div className="grid gap-3 p-4 sm:grid-cols-4" aria-busy>
-                {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <Skeleton key={i} className="h-24" />)}
-            </div>
+            <ProductCardsSkeleton className="p-4" />
         );
     }
     if (!venueId) return <NoVenue manager={manager} />;
@@ -399,14 +400,15 @@ interface Draft {
  * A draft's options priced from its product, as the server will price them:
  * a set menu's are the dishes chosen with their supplements.
  */
-function draftModifiers(d: Draft, products: readonly ProductView[]) {
+function draftModifiers(d: Draft, products: readonly ProductView[], groups: readonly ModifierChoiceGroup[], context: ChoiceContext) {
+    const own = chooseModifiers(groups, d.modifierIds, context);
     if (d.product.setMenu) {
         const byId = new Map(products.map((p) => [p.id, p]));
-        const choice = chooseSet(d.product.setMenu, d.set, (id) => dishFrom(byId.get(id)));
-        return choice.ok ? choice.supplements : [];
+        const choice = chooseSet(d.product.setMenu, d.set, (id) => dishFrom(byId.get(id)), new Date().getDay());
+        // Its own options (a wine pairing) ride on it after the supplements.
+        return choice.ok ? [...choice.supplements, ...(own.ok ? own.modifiers : [])] : [];
     }
-    const choice = chooseModifiers(d.product.modifiers, d.modifierIds);
-    return choice.ok ? choice.modifiers : [];
+    return own.ok ? own.modifiers : [];
 }
 
 /** A product that is a set menu, with its courses. */
@@ -455,11 +457,20 @@ function OrderPanel(props: {
     // a category that is not on it now falls back to the first one there is.
     const category = props.menu.categories.some((c) => c.id === chosen) ? chosen : (props.menu.categories[0]?.id ?? null);
     const [drafts, setDrafts] = useState<Draft[]>([]);
-    /** The area this table sells at; null for the venue's own prices (and every takeaway). */
-    const area = props.takeaway ? null : areaOfRoom(props.rooms, props.areas, props.table.roomId);
+    /** The venue's delivery-only brands: a takeaway or a delivery not sent yet can sell as one. */
+    const brands = (props.areas ?? []).filter((a) => a.brand);
+    const [brandId, setBrandId] = useState<string | null>(null);
+    /** The brand this check sells as: the one it was opened with, or the one picked before the first round. */
+    const brand = props.takeaway ? (brands.find((a) => a.id === (props.order ? props.order.areaId : brandId)) ?? null) : null;
+    /** The area this table sells at; null for the venue's own prices (and a takeaway with no brand). */
+    const area = props.takeaway ? brand : areaOfRoom(props.rooms, props.areas, props.table.roomId);
     /** A check at the bar: no table, no number, eaten here - it opens by name, takes rounds, moves to a table. */
     const barTab = Boolean(props.takeaway) && !props.delivery && (props.tab != null || (props.order !== undefined && isBarTab(props.order)));
-    const modifiersOf = (d: Draft) => draftModifiers(d, props.menu.products);
+    // The groups each product offers here and what is sold out or priced apart where this check is (screens/extras-till).
+    const context = tillContext(props.menu, props.venueId, area?.id ?? null);
+    const groupsOf = (product: ProductView) => tillGroups(product, props.menu, area?.prices[product.id] ?? product.price);
+    const modifiersOf = (d: Draft) => draftModifiers(d, props.menu.products, groupsOf(d.product), context);
+    const without = (name: string) => t("extras.without", { name });
     const priceOf = (d: Draft) => draftPrice(d.product, area, d.quantity, modifiersOf(d), d.price);
     const isDelivery = Boolean(props.delivery) || props.order?.channel === "delivery";
     const channel = isDelivery ? "delivery" : props.takeaway && !barTab ? "takeaway" : "dineIn";
@@ -520,7 +531,8 @@ function OrderPanel(props: {
     /** A product priced at sale whose amount is being typed, and the draft it changes (null: a new one). */
     const [typing, setTyping] = useState<{ product: ProductView; draft: Draft | null } | null>(null);
     /** The set menu whose dishes are being chosen, and the draft it edits (null: a new one). */
-    const [choosing, setChoosing] = useState<{ product: ProductView & { readonly setMenu: SetMenu }; draft: Draft | null } | null>(null);
+    // `replaces`: "Make it a meal" - the draft the combo takes the place of, already chosen in it (`picks`).
+    const [choosing, setChoosing] = useState<{ product: ProductView & { readonly setMenu: SetMenu }; draft: Draft | null; replaces?: Draft; picks?: SetPick[] } | null>(null);
     const [query, setQuery] = useState("");
     const searching = query.trim() !== "";
     const categoryName = (id: string) => props.menu.categories.find((c) => c.id === id)?.name ?? "";
@@ -536,6 +548,13 @@ function OrderPanel(props: {
     /** The check as it reads: a set menu's dishes sit under its line, not as lines of their own. */
     const shown = sent.filter((l) => !l.setOf || l.remakeOf);
     const dishesOf = (setId: string) => sent.filter((l) => l.setOf === setId && !l.remakeOf);
+    /** The buffet product a sent line is, when it is one. */
+    const buffetOf = (l: { readonly productId: string | null; readonly status: string }) => {
+        const product = l.status === SET_STATUS ? props.menu.products.find((x) => x.id === l.productId) : undefined;
+        return product?.buffet ? (product as ProductView & { readonly buffet: NonNullable<ProductView["buffet"]> }) : null;
+    };
+    /** "Make it a meal": the combo a draft can become, and the course it is chosen in. */
+    const mealOf = (d: Draft) => (d.product.setMenu || d.product.buffet ? null : upsellFor({ ...d.product, price: area?.prices[d.product.id] ?? d.product.price }, props.menu.products));
     /** The allergies just chosen here, shown until the check read back carries them (dropped if refused). */
     const [chosenAllergies, setChosenAllergies] = useState<Allergen[] | null>(null);
     const [allergic, setAllergic] = useState(false);
@@ -621,7 +640,7 @@ function OrderPanel(props: {
         if (isSetMenu(product)) return setChoosing({ product, draft: null });
         // "Varios": the amount first, on the keypad; each one is a line of its own.
         if (product.openPrice) return setTyping({ product, draft: null });
-        if (product.modifiers.length > 0) return setPicking({ product, draft: null });
+        if (groupsOf(product).length > 0) return setPicking({ product, draft: null });
         setDrafts((all) => {
             const same = all.find((d) => d.product.id === product.id && d.course === course && d.seat === seat && d.modifierIds.length === 0 && !d.note);
             if (same) return all.map((d) => (d === same ? { ...d, quantity: d.quantity + 1 } : d));
@@ -669,7 +688,7 @@ function OrderPanel(props: {
             const ops = [
                 ...(props.order || offline.orderId
                     ? []
-                    : [{ id: `open:${orderId}`, kind: "open", payload: { id: orderId, venueId: props.venueId, tableId: props.takeaway ? null : props.table.id, covers, takeaway: Boolean(props.takeaway) && !props.delivery && !barTab, ...(barTab && props.tab ? { label: props.tab } : {}), ...(props.delivery ? { delivery: props.delivery } : {}) } }]),
+                    : [{ id: `open:${orderId}`, kind: "open", payload: { id: orderId, venueId: props.venueId, tableId: props.takeaway ? null : props.table.id, covers, takeaway: Boolean(props.takeaway) && !props.delivery && !barTab, ...(barTab && props.tab ? { label: props.tab } : {}), ...(props.delivery ? { delivery: props.delivery } : {}), ...(brand && !barTab ? { areaId: brand.id } : {}) } }]),
                 ...(drafts.length
                     ? [{
                           id: `add:${drafts[0]?.id ?? orderId}`,
@@ -908,6 +927,29 @@ function OrderPanel(props: {
             ) : null}
             </div>
             <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 lg:[grid-area:chips]", viewLines && "max-sm:hidden")}>
+            {props.takeaway && !barTab && brands.length > 0 ? (
+                // Which brand this order is for: picked before the first round, then fixed (its menu, prices and papers).
+                <div className="flex min-w-0 items-center gap-2 overflow-x-auto" role="group" aria-label={t("brands.pick")}>
+                    <span className="shrink-0 text-xs text-muted-foreground">{t("brands.pick")}</span>
+                    {props.order ? (
+                        <Badge variant="neutral" className="shrink-0">{brand?.name ?? t("brands.none")}</Badge>
+                    ) : (
+                        [{ id: null, name: t("brands.none") }, ...brands.map((b) => ({ id: b.id as string | null, name: b.name ?? "" }))].map((b) => (
+                            <Button
+                                key={b.id ?? "none"}
+                                type="button"
+                                size="sm"
+                                className="shrink-0"
+                                variant={brandId === b.id ? "secondary" : "outline"}
+                                aria-pressed={brandId === b.id}
+                                onClick={() => setBrandId(b.id)}
+                            >
+                                {b.name}
+                            </Button>
+                        ))
+                    )}
+                </div>
+            ) : null}
             <ProductSearch value={query} onChange={setQuery} onSubmit={takeCode} large={props.basic}>
                 <CameraScanButton onCode={scanned} large={props.basic} />
             </ProductSearch>
@@ -990,7 +1032,7 @@ function OrderPanel(props: {
                     <div key={l.id} role="listitem" className="flex min-w-0 flex-col border-b border-border/60 last:border-b-0">
                     <div className={`flex min-h-8 min-w-0 items-center gap-2 py-1 text-sm ${TOUCH_ROW}`}>
                         <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
-                        <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...(l.status === SET_STATUS ? [] : l.modifiers.map((m) => m.name)), l.note]} clash={clashOfLine(l)} />
+                        <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...(l.status === SET_STATUS && !buffetOf(l) ? [] : l.modifiers.map((m) => modifierLabel(m, without))), l.note]} clash={clashOfLine(l)} />
                         {covers > 1 ? (
                             <Select
                                 className="hidden w-24 shrink-0 sm:flex lg:hidden"
@@ -1040,7 +1082,26 @@ function OrderPanel(props: {
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </div>
-                    {l.status === SET_STATUS ? (
+                    {(() => {
+                        const buffet = buffetOf(l);
+                        const first = buffet ? sent.find((x) => x.productId === buffet.id && x.status === SET_STATUS) : undefined;
+                        if (!buffet || !props.order || first?.id !== l.id) return null;
+                        const heads = sent.filter((x) => x.productId === buffet.id && x.status === SET_STATUS);
+                        const rounds = Math.max(0, ...sent.filter((x) => x.setOf === l.id).map((x) => x.round ?? 0));
+                        return (
+                            <BuffetBar
+                                orderId={props.order.id}
+                                product={buffet}
+                                people={heads.reduce((sum, h) => sum + h.quantity, 0)}
+                                startedAt={Date.parse(l.createdAt ?? "") || Date.now()}
+                                rounds={rounds}
+                                menu={props.menu}
+                                money={money}
+                                onChanged={props.onChanged}
+                            />
+                        );
+                    })()}
+                    {l.status === SET_STATUS && !buffetOf(l) ? (
                         <SetDishes
                             dishes={dishesOf(l.id)}
                             all={sent}
@@ -1061,8 +1122,28 @@ function OrderPanel(props: {
                             <Plus aria-hidden />
                         </Button>
                         <button type="button" className="flex min-w-0 flex-1 text-start" aria-label={t("order.change", { name: d.product.name })} onClick={() => (isSetMenu(d.product) ? setChoosing({ product: d.product, draft: d }) : setPicking({ product: d.product, draft: d }))}>
-                            <LineName name={d.product.name} extras={[...modifiersOf(d).map((m) => m.name), d.note]} clash={clashOfDraft(d)} />
+                            <LineName name={d.product.name} extras={[...modifiersOf(d).map((m) => modifierLabel(m, without)), d.note]} clash={clashOfDraft(d)} />
                         </button>
+                        {(() => {
+                            const meal = mealOf(d);
+                            const combo = meal ? props.menu.products.find((x) => x.id === meal.setId) : undefined;
+                            if (!meal || !combo || !isSetMenu(combo)) return null;
+                            return (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className={cn("max-w-40 shrink-0", TOUCH)}
+                                    onClick={() => setChoosing({ product: combo, draft: null, replaces: d, picks: [{ id: crypto.randomUUID(), courseId: meal.courseId, productId: d.product.id, modifierIds: [...d.modifierIds] }] })}
+                                >
+                                    <span className="truncate">{t("menuKinds.makeMeal", { price: money(meal.extra) })}</span>
+                                </Button>
+                            );
+                        })()}
+                        {d.product.setMenu && groupsOf(d.product).length > 0 ? (
+                            <Button size="sm" variant="ghost" className={cn("shrink-0", TOUCH)} onClick={() => setPicking({ product: d.product, draft: d })}>
+                                {t("modifiers.addExtras")}
+                            </Button>
+                        ) : null}
                         {soldOut.has(d.product.id) || d.set.some((pick) => soldOut.has(pick.productId)) ? <span className="shrink-0 rounded bg-destructive/10 px-1.5 text-xs font-semibold text-destructive">{t("menu.soldOut")}</span> : null}
                         {d.seat > 0 ? <span className="shrink-0 text-xs">{t("seats.short", { seat: d.seat })}</span> : null}
                         {d.product.setMenu ? null : <span className="shrink-0 text-xs">{t(`order.courses.${courseKey(d.course)}`)}</span>}
@@ -1080,7 +1161,7 @@ function OrderPanel(props: {
                     <div key={d.id} role="listitem" data-queued-line className={`flex min-h-8 min-w-0 items-center gap-2 border-b border-border/60 py-1 text-sm last:border-b-0 ${TOUCH_ROW}`}>
                         <span className="w-6 shrink-0 text-end tabular-nums">{d.quantity}</span>
                         <div className="flex min-w-0 flex-1">
-                            <LineName name={d.product.name} extras={[...modifiersOf(d).map((m) => m.name), d.note]} />
+                            <LineName name={d.product.name} extras={[...modifiersOf(d).map((m) => modifierLabel(m, without)), d.note]} />
                         </div>
                         <span className="shrink-0 rounded bg-amber-500/15 px-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">{t("offline.lineWaiting")}</span>
                         <span className="w-20 shrink-0 text-end tabular-nums">{money(lineTotal({ ...priceOf(d), quantity: d.quantity, taxRateBp: d.product.taxRateBp, modifiers: modifiersOf(d) }))}</span>
@@ -1163,12 +1244,10 @@ function OrderPanel(props: {
                                 <DropdownMenuItem className={TOUCH} onSelect={() => setCustomering(true)}>
                                     <User aria-hidden /> {t("customers.menuItem")}
                                 </DropdownMenuItem>
-                                {/* A venue with no manual offers and no codes never sees this. */}
-                                {props.offers.length > 0 || props.offerCodes ? (
-                                    <DropdownMenuItem className={TOUCH} onSelect={() => setOffering(true)}>
-                                        <BadgePercent aria-hidden /> {t("order.offers")}
-                                    </DropdownMenuItem>
-                                ) : null}
+                                {/* Always there: a voucher can be put on any check, even with no offers of the venue's own. */}
+                                <DropdownMenuItem className={TOUCH} onSelect={() => setOffering(true)}>
+                                    <BadgePercent aria-hidden /> {t("order.offers")}
+                                </DropdownMenuItem>
                                 <DropdownMenuItem className={TOUCH} onSelect={() => setHanding(true)}>
                                     <UserRoundCog aria-hidden /> {t("handover.short")}
                                 </DropdownMenuItem>
@@ -1260,6 +1339,7 @@ function OrderPanel(props: {
                     codes={props.offerCodes}
                     code={props.order.promoCode ?? ""}
                     promoIds={props.order.promoIds ?? []}
+                    voucherId={props.order.voucherId ?? null}
                     manager={props.manager}
                     onClose={() => setOffering(false)}
                     onSaved={props.onChanged}
@@ -1379,6 +1459,8 @@ function OrderPanel(props: {
             {picking ? (
                 <LineDialog
                     product={picking.product}
+                    groups={groupsOf(picking.product)}
+                    context={context}
                     modifierIds={picking.draft?.modifierIds ?? []}
                     note={picking.draft?.note ?? ""}
                     money={money}
@@ -1406,7 +1488,7 @@ function OrderPanel(props: {
                         setTyping(null);
                         if (draft) return setDrafts((all) => all.map((d) => (d.id === draft.id ? { ...d, price } : d)));
                         // Its options next, when it has any; otherwise straight onto the round.
-                        if (product.modifiers.length > 0) return setPicking({ product, draft: null, price });
+                        if (groupsOf(product).length > 0) return setPicking({ product, draft: null, price });
                         setDrafts((all) => [...all, { id: crypto.randomUUID(), product, quantity: 1, course, seat, modifierIds: [], note: "", set: [], price }]);
                     }}
                 />
@@ -1415,7 +1497,7 @@ function OrderPanel(props: {
                 <SetMenuDialog
                     product={choosing.product}
                     products={props.menu.products}
-                    picks={choosing.draft?.set ?? []}
+                    picks={choosing.draft?.set ?? choosing.picks ?? []}
                     note={choosing.draft?.note ?? ""}
                     price={area?.prices[choosing.product.id] ?? choosing.product.price}
                     allergies={allergies}
@@ -1423,10 +1505,14 @@ function OrderPanel(props: {
                     onClose={() => setChoosing(null)}
                     onConfirm={(set, note) => {
                         const editing = choosing.draft;
+                        const replaced = choosing.replaces;
+                        const fresh = (from: Draft | undefined): Draft => ({ id: crypto.randomUUID(), product: choosing.product, quantity: from?.quantity ?? 1, course: 0, seat: from?.seat ?? seat, modifierIds: [], note, set });
                         setDrafts((all) =>
                             editing
                                 ? all.map((d) => (d.id === editing.id ? { ...d, set, note } : d))
-                                : [...all, { id: crypto.randomUUID(), product: choosing.product, quantity: 1, course: 0, seat, modifierIds: [], note, set }]
+                                : replaced && all.some((d) => d.id === replaced.id)
+                                  ? all.map((d) => (d.id === replaced.id ? fresh(d) : d))
+                                  : [...all, fresh(undefined)]
                         );
                         setChoosing(null);
                     }}

@@ -36,7 +36,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # crates/ too: the extension-closure test follows the WebAssembly
+          # binding's path dependencies through each crate's Cargo.toml.
           sparse-checkout: |
             .github
+            crates
             dashboard/scripts/test/release-publish-order.test.mjs
       - run: node --test .github/scripts/*.test.mjs dashboard/scripts/test/release-publish-order.test.mjs

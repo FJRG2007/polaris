@@ -15,8 +15,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BoardSkeleton } from "./skeleton-shapes";
 import { ArrowLeft, Ban, Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, Printer, TriangleAlert } from "lucide-react";
-import { Badge, Button, EmptyState, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Badge, Button, EmptyState, Select, cn, settingType, useToast } from "@polaris/ui";
 import { HINT, TOUCH } from "./touch";
 import { LoadFailed } from "./states";
 import { useOfflineQueue } from "./offline";
@@ -121,8 +122,8 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
     if (failed && board === null) return <LoadFailed message={failed} onRetry={load} />;
     if (board === null) {
         return (
-            <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-4" aria-busy>
-                {BOARD_COLUMNS.map((c) => <Skeleton key={c} className="h-48" />)}
+            <div className="p-3 sm:p-4">
+                <BoardSkeleton columns={BOARD_COLUMNS.length} />
             </div>
         );
     }

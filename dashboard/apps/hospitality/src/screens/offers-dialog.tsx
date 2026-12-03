@@ -9,6 +9,7 @@
 import { TOUCH } from "./touch";
 import { useState } from "react";
 import { Field } from "./menu-screen";
+import { VoucherField } from "./voucher-field";
 import { Chip } from "./pricing-panel";
 import { BadgePercent } from "lucide-react";
 import { unwrap, useHospitalityT } from "./i18n";
@@ -25,6 +26,8 @@ export function OffersDialog(props: {
     codes: boolean;
     code: string;
     promoIds: readonly string[];
+    /** The voucher on the check, if any (lib/gift-cards). */
+    voucherId?: string | null;
     manager: boolean;
     onClose: () => void;
     onSaved: () => void;
@@ -52,6 +55,7 @@ export function OffersDialog(props: {
             })
             .finally(() => setPending(false));
     };
+    // Vouchers are always offered; "none" speaks of the venue's own offers.
     const empty = props.offers.length === 0 && !props.codes;
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
@@ -59,6 +63,7 @@ export function OffersDialog(props: {
                 <DialogHeader>
                     <DialogTitle className="truncate">{t("order.offers")}</DialogTitle>
                 </DialogHeader>
+                <VoucherField orderId={props.orderId} voucherId={props.voucherId ?? null} onSaved={props.onSaved} />
                 <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
                     {empty ? <p className="text-sm text-muted-foreground">{t("order.offersNone")}</p> : null}
                     {props.codes ? (

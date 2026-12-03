@@ -15,7 +15,7 @@ vi.mock("@/lib/agents/model-catalog", () => ({ listCatalogModels: async () => []
 import { PROVIDER_ENDPOINTS } from "@/lib/polar/provider-endpoints";
 import { MODEL_PROVIDER_SEEDS } from "@/lib/integrations/model-providers";
 
-const { polarServesProvider, languageModel } = await import("@/lib/polar/models");
+const { polarServesProvider, languageModel, takesTypedModels } = await import("@/lib/polar/models");
 
 const credential = (provider: string) => ({
     provider,
@@ -45,12 +45,25 @@ describe("the providers Polar can call", () => {
         expect(languageModel(credential("nvidia"), "meta/llama").provider).toContain("nvidia");
         expect(languageModel(credential("minimax"), "MiniMax-M3").provider).toContain("anthropic");
         expect(languageModel(credential("mistral"), "mistral-medium").provider).toContain("mistral");
+        expect(languageModel(credential("venice"), "zai-org-glm-5").provider).toContain("venice");
     });
 
     it("still refuses a provider it has no way to reach", () => {
-        // Cohere was the example until its compatibility endpoint was added.
-        expect(polarServesProvider("venice")).toBe(false);
-        expect(() => languageModel(credential("venice"), "glm")).toThrow();
+        // Cohere, then Venice, were the example until their OpenAI-compatible
+        // endpoints were added.
+        expect(polarServesProvider("deepinfra")).toBe(false);
+        expect(() => languageModel(credential("deepinfra"), "glm")).toThrow();
         expect(polarServesProvider("cohere")).toBe(true);
+        expect(polarServesProvider("venice")).toBe(true);
+    });
+
+    it("takes a typed model id only where the id goes to the provider as is", () => {
+        expect(takesTypedModels("venice")).toBe(true);
+        expect(takesTypedModels("openrouter")).toBe(true);
+        expect(takesTypedModels("anthropic")).toBe(true);
+        expect(takesTypedModels("claude-subscription")).toBe(false);
+        expect(takesTypedModels("computer-models")).toBe(false);
+        expect(takesTypedModels("github-copilot")).toBe(false);
+        expect(takesTypedModels("azure")).toBe(false);
     });
 });

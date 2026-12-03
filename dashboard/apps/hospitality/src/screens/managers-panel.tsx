@@ -13,13 +13,14 @@
  */
 
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
+import { ListSkeleton } from "./skeleton-shapes";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { StaffRowEditor } from "./staff-row-editor";
 import type { ManagerView } from "../lib/staff";
 import { weakPin } from "../model/order-schemas";
 import { unwrap, useHospitalityT } from "./i18n";
 import { useCallback, useEffect, useState } from "react";
-import { Button, Input, Select, Skeleton, useToast } from "@polaris/ui";
+import { Button, Input, Select, useToast } from "@polaris/ui";
 import { PIN_ROLES, type PinRole } from "../model/discount-limits";
 import { addManagerAction, readManagersAction, removeManagerAction } from "../actions/orders";
 
@@ -61,7 +62,7 @@ export function ManagersPanel({ venueId }: { venueId: string }) {
         <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
             <legend className="mb-1 text-sm font-semibold">{t("managers.title")}</legend>
             <p className={HINT}>{t("managers.hint")}</p>
-            {managers === null ? <Skeleton className="h-10" /> : null}
+            {managers === null ? <ListSkeleton count={2} /> : null}
             {managers?.length === 0 ? <p className="text-sm text-muted-foreground">{t("managers.empty")}</p> : null}
             {managers?.map((m) =>
                 editing === m.id ? (

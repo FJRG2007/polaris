@@ -13,6 +13,7 @@
  */
 
 import { TOUCH } from "./touch";
+import { TicketsSkeleton } from "./skeleton-shapes";
 import { LoadFailed, StepNote } from "./states";
 import { useOfflineQueue } from "./offline";
 import { pickupLabel } from "../model/pickup";
@@ -27,7 +28,7 @@ import { MessageButton, MessageStrip } from "./station-messages";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { chosenVenue } from "./venue-choice";
-import { Button, EmptyState, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Button, EmptyState, cn, settingType, useToast } from "@polaris/ui";
 import { Bell, BellOff, Check, ChefHat, Clock, HandPlatter, Undo2 } from "lucide-react";
 
 function minutesSince(iso: string, now: number): number {
@@ -141,9 +142,7 @@ export function ExpoScreen({ manager = false }: { manager?: boolean }) {
                 {failed && tickets === null ? (
                     <LoadFailed message={failed} onRetry={load} />
                 ) : tickets === null ? (
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy>
-                        {[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}
-                    </div>
+                    <TicketsSkeleton />
                 ) : tickets.length === 0 ? (
                     <EmptyState title={t("pass.empty")} description={note ? undefined : t("pass.emptyHint")} />
                 ) : (

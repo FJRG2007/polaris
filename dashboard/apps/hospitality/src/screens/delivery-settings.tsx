@@ -8,8 +8,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FieldsSkeleton } from "./skeleton-shapes";
 import { Bike } from "lucide-react";
-import { Button, Input, Skeleton, cn, useToast } from "@polaris/ui";
+import { Button, Input, cn, useToast } from "@polaris/ui";
 import { TOUCH } from "./touch";
 import { Field } from "./menu-screen";
 import { useHospitalityFormat } from "./format";
@@ -67,7 +68,7 @@ export function DeliveryTermsForm(props: { venueId: string; onFail: (caught: Err
             .finally(() => setPending(false));
     };
 
-    if (stored === null) return <Skeleton className="h-40" />;
+    if (stored === null) return <FieldsSkeleton count={4} />;
     return (
         <section className="mt-4 flex min-w-0 flex-col gap-3 border-t pt-4" aria-labelledby="delivery-terms">
             <h3 id="delivery-terms" className="flex items-center gap-2 font-semibold">

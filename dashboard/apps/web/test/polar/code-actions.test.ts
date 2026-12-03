@@ -622,14 +622,14 @@ describe("polarCodeStart", () => {
         });
     });
 
-    it("runs Polar's own keys on the session tool on Automatic, with the key Polar resolves", async () => {
+    it("runs Polar's own keys on Polar's native agent, with the key Polar resolves", async () => {
         state.held.add("agents.manage");
         await polarCodeStart(USER, {
             prompt: "x",
             pick: { source: "polar:openrouter", provider: "openrouter", model: "anthropic/claude-opus" }
         });
         expect(state.startedWith).toMatchObject({
-            cli: "opencode",
+            cli: "polaris-native",
             modelChoice: { provider: "openrouter", model: "anthropic/claude-opus", payer: "own" }
         });
     });

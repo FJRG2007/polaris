@@ -8,8 +8,9 @@
  */
 
 import { TOUCH } from "./touch";
+import { BillSkeleton } from "./skeleton-shapes";
 import { LoadFailed } from "./states";
-import { Select, Skeleton } from "@polaris/ui";
+import { Select } from "@polaris/ui";
 import { useHospitalityFormat } from "./format";
 import { hostUi } from "@polaris/app-host/client";
 import { useHospitalityLive } from "./live-client";
@@ -95,7 +96,7 @@ export function CustomerDisplay() {
                 />
             </div>
             {view === null ? (
-                <Skeleton className="m-auto h-40 w-full max-w-xl" />
+                <BillSkeleton className="m-auto" />
             ) : view.state === "idle" ? (
                 <div className="m-auto flex min-w-0 flex-col items-center gap-3 text-center">
                     <p className="text-2xl text-muted-foreground">{t("display.welcome")}</p>

@@ -2011,8 +2011,9 @@ function CodeThread({
     // The account, changeable while it runs, for a session that signs in with
     // a stored account rather than its machine's own login.
     const liveAccount = Boolean(thread?.session.live && thread.canManage && !thread.view.useMachineLogin);
-    // Another agent or model, for a running session on Polaris with a branch to
-    // carry the work on: the same checks the switch makes on the server.
+    // Another agent or model, for a session on Polaris with a branch to carry
+    // the work on - running, still starting or ended: the same checks the
+    // switch makes on the server.
     const liveSwitch = canSwitchAgent(thread ?? null);
     // The effort, changeable while it runs, for a tool with an effort command.
     const liveEffort = Boolean(cli && core.agentEffortLevels(cli).length > 0 && thread?.session.live);
