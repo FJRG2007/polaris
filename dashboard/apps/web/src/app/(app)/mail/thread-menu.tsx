@@ -24,6 +24,7 @@
 import * as core from "@polaris/core";
 import type { ReactNode } from "react";
 import { useMail } from "./mail-shell";
+import { filterLikeHref } from "./filter-like";
 import { useRouter } from "next/navigation";
 import { useAppUrl } from "@/components/app-url";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -56,6 +57,7 @@ import {
     ReplyAll,
     Forward,
     Link2,
+    ListFilter,
     Mail,
     MailOpen,
     Search,
@@ -101,7 +103,7 @@ export function ThreadContextMenu({
      *  something to a row without opening it first. */
     onAnswer: (kind: "reply" | "reply-all" | "forward", messageId: string) => void;
     /** Refuse this sender from now on, and clear out what they have sent. */
-    onBlock: (accountId: string, address: string) => void;
+    onBlock: (accountId: string, address: string, name?: string) => void;
     /** Pin the conversations to the top, or mute them - Polaris' own, so nothing
      *  is asked of the mail server. */
     onConversation: (
@@ -378,8 +380,27 @@ export function ThreadContextMenu({
                 </ContextMenuItem>
 
                 <ContextMenuItem
+                    onSelect={() =>
+                        router.push(
+                            filterLikeHref(
+                                thread.accountId,
+                                sender,
+                                thread.subject,
+                                thread.participants[0]?.name ?? ""
+                            )
+                        )
+                    }
+                    disabled={!sender}
+                >
+                    <ListFilter className="size-3.5 shrink-0" aria-hidden />
+                    {t("view.filterLike")}
+                </ContextMenuItem>
+
+                <ContextMenuItem
                     variant="danger"
-                    onSelect={() => onBlock(thread.accountId, sender)}
+                    onSelect={() =>
+                        onBlock(thread.accountId, sender, thread.participants[0]?.name ?? "")
+                    }
                     disabled={!sender}
                 >
                     <ShieldOff className="size-3.5 shrink-0" aria-hidden />

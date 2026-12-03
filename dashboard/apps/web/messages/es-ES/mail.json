@@ -166,7 +166,10 @@
         "serverRefused": "El servidor de correo no lo aceptó.",
         "moveFailed": "No se pudieron mover.",
         "filesCarry": "No se pudieron traer esos archivos.",
-        "shortcutsSave": "No se pudieron guardar esos atajos."
+        "shortcutsSave": "No se pudieron guardar esos atajos.",
+        "notBlockable": "Escribe un correo o un dominio como example.com.",
+        "blockedList": "No se pudo cargar la lista de bloqueados.",
+        "blockedImport": "No se pudo importar esa lista."
     },
     "refusals": {
         "folderNotYours": "Esa carpeta no es tuya.",
@@ -244,7 +247,8 @@
         "forwardUnverified": "Reenvía solo a una dirección que hayas verificado en tu cuenta.",
         "filtersFull": "Este buzón ya tiene todos los filtros que puede tener.",
         "noLongerShared": "No enviado. Este buzón ya no se comparte contigo.",
-        "shareUnchecked": "Todavía no se ha enviado. Polaris no pudo comprobar que este buzón se sigue compartiendo y lo volverá a intentar."
+        "shareUnchecked": "Todavía no se ha enviado. Polaris no pudo comprobar que este buzón se sigue compartiendo y lo volverá a intentar.",
+        "blockedFull": "Este buzón ya tiene todos los bloqueados que admite."
     },
     "schema": {
         "matchOn": "Añade algo con lo que coincidir",
@@ -412,7 +416,8 @@
         "copy": "Copiar correo",
         "newMessage": "Nuevo mensaje",
         "findMail": "Buscar su correo",
-        "block": "Bloquear"
+        "block": "Bloquear",
+        "filterFrom": "Filtrar su correo"
     },
     "onboarding": {
         "title": "Lee tu correo aquí",

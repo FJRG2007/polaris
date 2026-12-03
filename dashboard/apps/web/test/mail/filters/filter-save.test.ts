@@ -322,9 +322,19 @@ describe("the headers a mailbox's filters look at", () => {
 
 describe("the mail already in the inbox", () => {
     it("gets a filter saved switched on applied to it once, and says how many it caught", async () => {
-        const saved = await rules.saveFilter("u1", MINE, null, input(DEFINITION));
+        const saved = await rules.saveFilter("u1", MINE, null, {
+            ...input(DEFINITION),
+            applyToExisting: true
+        });
         expect(saved.applied).toBe(0);
         expect(inboxLookup).toHaveBeenCalledTimes(1);
+        expect(rows.has(saved.id)).toBe(true);
+    });
+
+    it("is left alone when the editor's switch says not to touch it", async () => {
+        const saved = await rules.saveFilter("u1", MINE, null, input(DEFINITION));
+        expect(saved.applied).toBeNull();
+        expect(inboxLookup).not.toHaveBeenCalled();
         expect(rows.has(saved.id)).toBe(true);
     });
 

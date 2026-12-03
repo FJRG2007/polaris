@@ -13,7 +13,7 @@
 import { MessagesWrapper } from "../setup/i18n";
 import { filterLikeHref } from "@/app/(app)/mail/thread-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 let query = new URLSearchParams();
 vi.mock("next/navigation", () => ({
@@ -126,8 +126,17 @@ describe("filter messages like this", () => {
                 similar: SUBJECT
             })
         );
+        // A new filter also applies to what is already in the inbox, and says
+        // how much before it does.
+        expect(await screen.findByText("3 messages there match now.", {}, { timeout: 3000 })).toBeTruthy();
         await act(async () => {
             fireEvent.click(screen.getByRole("button", { name: "Save the filter" }));
+        });
+        expect(saveRuleAction).not.toHaveBeenCalled();
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText("Apply to 3 messages in the inbox?")).toBeTruthy();
+        await act(async () => {
+            fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
         });
         expect(saveRuleAction).toHaveBeenCalledWith(
             "acc-2",

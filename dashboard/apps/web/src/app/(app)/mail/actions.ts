@@ -37,6 +37,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { mailRefusalText } from "@/lib/mailbox/refusal-text";
 import * as blocking from "@/lib/mailbox/blocking";
+import { blockInputSchema } from "@/lib/mailbox/block-value";
 import * as accounts from "@/lib/mailbox/accounts";
 import * as mailImport from "@/lib/mailbox/import";
 import * as mailExport from "@/lib/mailbox/export";
@@ -103,6 +104,7 @@ async function failure(
     if (caught instanceof labels.MailLabelNameTaken) return { error: said(caught) };
     if (caught instanceof folders.MailFolderError) return { error: said(caught) };
     if (caught instanceof rules.MailRuleError) return { error: said(caught) };
+    if (caught instanceof blocking.MailBlockError) return { error: said(caught) };
     if (caught instanceof templates.MailTemplateNameTaken)
         return { error: said(caught), field: "name" };
     if (caught instanceof subscriptions.MailSubscriptionMissing) return { error: said(caught) };
@@ -922,9 +924,14 @@ const previewConditions = z
 
 /** Which mail already in the inbox a filter being written would catch. Read
  *  only: nothing is moved. */
-export async function previewFilterAction(accountId: string, conditions: unknown) {
+export async function previewFilterAction(
+    accountId: string,
+    conditions: unknown,
+    after: string | null = null
+) {
     const userId = await actorId();
-    if (!isUuid(accountId)) return { error: await errorText("errors.checkRule") };
+    if (!isUuid(accountId) || (after !== null && !isUuid(after)))
+        return { error: await errorText("errors.checkRule") };
     // The conditions alone: what a filter catches does not wait on its steps
     // being finished.
     const parsed = previewConditions.safeParse(conditions);
@@ -935,7 +942,7 @@ export async function previewFilterAction(accountId: string, conditions: unknown
         actions: []
     };
     try {
-        return { preview: await rules.previewFilter(userId, accountId, definition) };
+        return { preview: await rules.previewFilter(userId, accountId, definition, after) };
     } catch (caught) {
         return failure(caught, "errors.checkRule");
     }
@@ -1053,32 +1060,90 @@ export async function draftAttachmentsAction(input: unknown) {
  */
 export async function blockSenderAction(accountId: string, input: unknown) {
     const userId = await actorId();
-    const parsed = core.mailBlockSenderSchema.safeParse(input);
-    if (!parsed.success) return { error: await errorText("errors.notEmail") };
+    // `address` is what every screen sent before a domain could be blocked.
+    const raw =
+        typeof input === "object" && input !== null && !("value" in input) && "address" in input
+            ? { ...input, value: (input as { address: unknown }).address }
+            : input;
+    const parsed = blockInputSchema.safeParse(raw);
+    if (!parsed.success || !isUuid(accountId)) return { error: await errorText("errors.notBlockable") };
     try {
-        await ownedAccount(userId, accountId);
-        await blocking.blockSender(userId, accountId, parsed.data.address, parsed.data.as);
+        const blocked = await blocking.blockSender(userId, accountId, parsed.data);
         refresh();
-        return {};
+        return { blocked };
     } catch (caught) {
         return failure(caught, "errors.senderBlock");
     }
 }
 
-/** Take a block off. What was already thrown away stays in the trash, where it
- *  can be fetched back by hand. */
-export async function unblockSenderAction(accountId: string, ruleId: string) {
+const blockedListInput = z.object({
+    query: z.string().max(400).optional().default(""),
+    after: z.string().uuid().nullable().optional().default(null)
+});
+
+/** One page of a mailbox's blocked senders, searched by address, domain or
+ *  name. */
+export async function listBlockedAction(accountId: string, input: unknown) {
     const userId = await actorId();
+    const parsed = blockedListInput.safeParse(input);
+    if (!parsed.success || !isUuid(accountId)) return { error: await errorText("errors.blockedList") };
     try {
-        await ownedAccount(userId, accountId);
-        await blocking.unblockSender(userId, accountId, ruleId);
+        return {
+            page: await blocking.listBlockedSenders(userId, accountId, {
+                query: parsed.data.query,
+                after: parsed.data.after
+            })
+        };
+    } catch (caught) {
+        return failure(caught, "errors.blockedList");
+    }
+}
+
+const unblockInput = z.array(z.string().uuid()).min(1).max(blocking.UNBLOCK_BATCH);
+
+/** Take one or many blocks off. What was already thrown away stays in the
+ *  trash, where it can be fetched back by hand. */
+export async function unblockSendersAction(accountId: string, ids: unknown) {
+    const userId = await actorId();
+    const parsed = unblockInput.safeParse(ids);
+    if (!parsed.success || !isUuid(accountId)) return { error: await errorText("errors.blockRemove") };
+    try {
+        const removed = await blocking.unblockSenders(userId, accountId, parsed.data);
         refresh();
-        return {};
+        return { removed };
     } catch (caught) {
         return failure(caught, "errors.blockRemove");
     }
 }
 
+/** Take one block off - what older screens call. */
+export async function unblockSenderAction(accountId: string, id: string) {
+    return unblockSendersAction(accountId, [id]);
+}
+
+const importInput = z.array(z.unknown()).max(blocking.IMPORT_BATCH);
+
+/**
+ * Add a batch of rows from an imported list. Each row is checked on its own and
+ * the ones that are not an address or a domain are counted, not refused as a
+ * batch, so one typo in a file of thousands does not stop the rest.
+ */
+export async function importBlockedAction(accountId: string, rows: unknown) {
+    const userId = await actorId();
+    const parsed = importInput.safeParse(rows);
+    if (!parsed.success || !isUuid(accountId)) return { error: await errorText("errors.blockedImport") };
+    const valid = parsed.data.flatMap((row) => {
+        const one = blockInputSchema.safeParse(row);
+        return one.success ? [one.data] : [];
+    });
+    try {
+        const added = await blocking.importBlockedSenders(userId, accountId, valid);
+        refresh();
+        return { added, invalid: parsed.data.length - valid.length };
+    } catch (caught) {
+        return failure(caught, "errors.blockedImport");
+    }
+}
 /* -------------------------------------------------------------------------- */
 /* Subscriptions                                                               */
 /* -------------------------------------------------------------------------- */
