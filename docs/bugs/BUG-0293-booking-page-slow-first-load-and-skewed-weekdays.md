@@ -1,4 +1,4 @@
-# BUG-0291: a public booking page took seconds to show its times, and its weekday header sat beside the days
+# BUG-0293: a public booking page took seconds to show its times, and its weekday header sat beside the days
 
 - **Area:** Calendar (booking pages)
 - **Status:** Fixed, watching
