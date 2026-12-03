@@ -151,7 +151,7 @@ function ico(entries: { side: number; data: Uint8Array; }[]): Uint8Array {
     return out;
 }
 
-/** A 32-bit bitmap entry of one colour (BGRA), bottom row first, with its AND mask. */
+/** A 32-bit bitmap entry of one color (BGRA), bottom row first, with its AND mask. */
 function bitmap(side: number, bgra: [number, number, number, number]): Uint8Array {
     const pixels = side * side * 4;
     const mask = Math.ceil(side / 32) * 4 * side;

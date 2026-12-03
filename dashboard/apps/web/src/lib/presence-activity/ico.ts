@@ -37,7 +37,7 @@ function bitmapPixels(entry: Uint8Array, side: number): IconPicture | null {
     const view = new DataView(entry.buffer, entry.byteOffset, entry.byteLength);
     const headerSize = view.getUint32(0, true);
     const width = view.getInt32(4, true);
-    // The height counts the colour rows and the mask rows below them.
+    // The height counts the color rows and the mask rows below them.
     const height = view.getInt32(8, true) / 2;
     const bits = view.getUint16(14, true);
     const compression = view.getUint32(16, true);
