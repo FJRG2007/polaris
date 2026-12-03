@@ -264,6 +264,12 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ],
     ["Tuya refused the request.", "refusals.tuyaRefused"],
     [
+        "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period, and Polaris picks it up once Tuya approves it. The free trial is limited, so it has to be extended again each time it ends - or connect the Smart Life app instead, which needs no subscription.",
+        "refusals.tuyaLapsed"
+    ],
+    // The same refusal as it was worded before (`TUYA_LAPSED_BEFORE`), still
+    // stored on an account that lapsed under it until its next check.
+    [
         "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period (the trial lasts about six months, so this comes back) - or connect the Smart Life app instead, which needs no subscription.",
         "refusals.tuyaLapsed"
     ],

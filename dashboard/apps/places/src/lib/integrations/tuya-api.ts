@@ -66,8 +66,28 @@ const LAPSED_CODES = new Set([
     28841001, 28841002, 28841003, 28841004, 28841101, 28841102, 28841103, 28841104, 28841106
 ]);
 
-/** What a lapsed plan is called on screen, whatever their own words were. */
+/** Their words for a lapsed plan where the code is not one of the above: the
+ *  sentence they put on 28841002 ("No permissions. Your subscription to cloud
+ *  development plan has expired."), carried by whatever code they answer with. */
+const LAPSED_WORDS = /cloud development plan has expired|subscription[^.]*(?:expired|overdue)/i;
+
+/**
+ * What a lapsed plan is called on screen, whatever their own words were.
+ *
+ * No length is given for the trial: Tuya's own help pages disagree (one month,
+ * up to six months) and an owner was given one month after they said six. What
+ * holds is that it is limited, that it comes back, and that it only works again
+ * once Tuya approves the extension.
+ */
 export const TUYA_LAPSED =
+    "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period, and Polaris picks it up once Tuya approves it. The free trial is limited, so it has to be extended again each time it ends - or connect the Smart Life app instead, which needs no subscription.";
+
+/**
+ * The sentence `TUYA_LAPSED` was before, which is still stored on accounts that
+ * lapsed under it (`statusNote`) until their next check writes the new one.
+ * Kept so those are still shown in the reader's language.
+ */
+export const TUYA_LAPSED_BEFORE =
     "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period (the trial lasts about six months, so this comes back) - or connect the Smart Life app instead, which needs no subscription.";
 
 const envelopeSchema = z.object({
@@ -205,27 +225,46 @@ async function call(
     if (!parsed.success) throw new TuyaError("Tuya answered with something unexpected.", "refused");
 
     if (parsed.data.success === false) {
-        const code = parsed.data.code ?? 0;
-        // Their own sentence where there is one: "sign invalid" and "no
-        // permissions" are worth reading, and one Polaris invented in their place
-        // would be a guess about somebody else's console.
-        const detail = parsed.data.msg?.trim();
-        if (LAPSED_CODES.has(code)) throw new TuyaError(TUYA_LAPSED, "lapsed");
-        if (UNAUTHORIZED_CODES.has(code)) {
-            throw new TuyaError(
-                detail
-                    ? `Tuya refused the keys: ${detail}.`
-                    : "Tuya refused the keys. They may have been revoked, or the project may not cover these devices.",
-                "unauthorized"
-            );
+        const failure = tuyaFailure(parsed.data);
+        // A token fetched while the plan had lapsed, or one their side has
+        // already let go, is not used again: the next call - the background
+        // check, or somebody pressing "Check again" after extending the trial -
+        // asks for a fresh one instead of carrying the refusal on for the two
+        // hours a held token lasts.
+        if (failure.kind === "lapsed" || failure.kind === "unauthorized") {
+            forgetTuyaToken(credentials);
         }
-        throw new TuyaError(
-            detail ? `Tuya refused the request: ${detail}.` : "Tuya refused the request.",
-            "refused"
-        );
+        throw failure;
     }
 
     return parsed.data.result;
+}
+
+/**
+ * What a refusal from Tuya is, from its code and its own words. Pure, so their
+ * answers can be asserted as fixtures.
+ */
+export function tuyaFailure(envelope: { code?: number; msg?: string }): TuyaError {
+    const code = envelope.code ?? 0;
+    // Their own sentence where there is one: "sign invalid" and "no
+    // permissions" are worth reading, and one Polaris invented in their place
+    // would be a guess about somebody else's console.
+    const detail = envelope.msg?.trim();
+    if (LAPSED_CODES.has(code) || (detail && LAPSED_WORDS.test(detail))) {
+        return new TuyaError(TUYA_LAPSED, "lapsed");
+    }
+    if (UNAUTHORIZED_CODES.has(code)) {
+        return new TuyaError(
+            detail
+                ? `Tuya refused the keys: ${detail}.`
+                : "Tuya refused the keys. They may have been revoked, or the project may not cover these devices.",
+            "unauthorized"
+        );
+    }
+    return new TuyaError(
+        detail ? `Tuya refused the request: ${detail}.` : "Tuya refused the request.",
+        "refused"
+    );
 }
 
 // ---------------------------------------------------------------------------
