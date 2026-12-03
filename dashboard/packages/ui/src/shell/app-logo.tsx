@@ -268,7 +268,7 @@ const LOGOS: Readonly<Record<string, LogoDefinition>> = {
     },
     // A monitor on its stand, a desktop window open on it.
     "remote-desktops": {
-        palette: ["#93C5FD", "#2563EB", "#1E3A8A"],
+        palette: ["#BAE6FD", "#38BDF8", "#0369A1"],
         draw: ({ base, face }) => (
             <>
                 <rect x="3" y="5" width="26" height="17" rx="3" fill={base} />

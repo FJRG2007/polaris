@@ -15,7 +15,7 @@
  */
 
 import Link from "next/link";
-import { Button, Input } from "@polaris/ui";
+import { Button, clearWindowControls, Input } from "@polaris/ui";
 import { useRouter } from "next/navigation";
 import { unwrap, useRemoteT } from "./i18n";
 import * as actions from "../actions/computers";
@@ -151,7 +151,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     const live = phase.kind === "open";
 
     return (
-        <div ref={frame} className="fixed inset-0 z-50 flex flex-col bg-background">
+        <div ref={frame} className={clearWindowControls("fixed inset-0 z-50 flex flex-col bg-background")}>
             <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-2">
                 <Button asChild variant="ghost" size="sm">
                     <Link href="/remote-desktops" onClick={() => engine.current?.disconnect()}>
