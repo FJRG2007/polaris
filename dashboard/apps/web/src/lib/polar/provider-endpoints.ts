@@ -89,6 +89,9 @@ export const PROVIDER_ENDPOINTS: Readonly<Record<string, ProviderEndpoint>> = {
     zhipu: { api: "openai", baseUrl: "https://open.bigmodel.cn/api/paas/v4" },
     qianfan: { api: "openai", baseUrl: "https://qianfan.baidubce.com/v2" },
     xfyun: { api: "openai", baseUrl: "https://spark-api-open.xf-yun.com/v1" },
+    // The index names Venice's own SDK, but its API is the OpenAI one at this
+    // base URL (https://docs.venice.ai/llms.txt, read 2026-12-03).
+    venice: { api: "openai", baseUrl: "https://api.venice.ai/api/v1" },
     // The account is filled in from the key (`endpointForKey`); the template
     // is kept here so the table names every provider Polar can call.
     "cloudflare-workers-ai": {

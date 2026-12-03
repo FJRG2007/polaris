@@ -14,6 +14,7 @@
  * Server-only.
  */
 
+import * as core from "@polaris/core";
 import { copilotModel, gitlabModel, loginListsModel } from "@/lib/polar/login-models";
 import { copilotModelsFor, type CopilotModel } from "@/lib/polar/copilot-models";
 import { cloudLanguageModel, cloudListsModel } from "@/lib/polar/cloud-models";
@@ -84,6 +85,7 @@ import {
     anthropicWorkspaceHeaders
 } from "@/lib/agents/agent-providers";
 import {
+    getCatalogModel,
     latestCatalogModels,
     listCatalogModels,
     type CatalogModel
@@ -141,6 +143,24 @@ export function polarServesProvider(slug: string): boolean {
     );
 }
 
+/**
+ * Whether a provider is called with whatever model id it is handed: its own
+ * API, or an OpenAI-compatible endpoint, where the id goes on the wire as is
+ * and the provider itself answers for it. The subscription, the person's
+ * computers, Copilot, GitLab, the clouds, Azure and the gateway keep to the
+ * models they list - an id they were never offered has nowhere to go.
+ */
+export function takesTypedModels(slug: string): boolean {
+    return (
+        slug === "anthropic" ||
+        slug === "openai" ||
+        slug === "google-ai" ||
+        slug in OPENAI_COMPATIBLE_BASES ||
+        slug in PROVIDER_ENDPOINTS ||
+        catalogEndpoint(slug) !== null
+    );
+}
+
 /** One model as the picker lists it. */
 export interface PolarModelOption {
     provider: string;
@@ -173,6 +193,9 @@ export interface PolarProviderOption {
     models: PolarModelOption[];
     /** A line the picker shows under the provider's name. */
     note?: string;
+    /** Whether a model id typed by hand is sent to it as is
+     *  (`takesTypedModels`), so the picker may offer one it does not list. */
+    typedModels?: boolean;
 }
 
 /** The models Claude Code takes by alias on a subscription (Claude Code's
@@ -374,7 +397,9 @@ async function keyedModelOptions(
         // Only what is current: the picker and Automatic never offer a model
         // the field has moved past (`currentModels`).
         models = currentModels(models);
-        if (models.length > 0) options.push({ provider: slug, name, payers, models });
+        if (models.length > 0) {
+            options.push({ provider: slug, name, payers, models, ...(takesTypedModels(slug) ? { typedModels: true } : {}) });
+        }
     }
     return options;
 }
@@ -530,6 +555,24 @@ function gatewayOption(slug: string, providerName: string, model: string): Polar
         inputs: [],
         releaseDate: null
     };
+}
+
+/**
+ * A model id typed by hand, for a provider that takes one as is
+ * (`takesTypedModels`): the provider answers for it, and a wrong id comes back
+ * as its own refusal. Not one the index carries for that provider - a model
+ * the picker stopped offering (`currentModels`) is one the field moved past,
+ * and a thread still on it moves to a current one rather than staying.
+ */
+async function typedOption(provider: PolarProviderOption, model: string): Promise<PolarModelOption | null> {
+    if (!provider.typedModels || !core.SAFE_MODEL_ID.test(model)) return null;
+    const prefix = modelProviders().find((entry) => entry.slug === provider.provider)?.modelPrefix ?? provider.provider;
+    try {
+        if (await getCatalogModel(`${prefix}/${model}`)) return null;
+    } catch {
+        // The catalog could not be read: the id is taken as typed.
+    }
+    return gatewayOption(provider.provider, provider.name, model);
 }
 
 /** The AI SDK's provider-neutral reasoning level for each intelligence step. */
@@ -820,7 +863,9 @@ export async function resolvePolarModel(
     const provider = catalogue.find((entry) => entry.provider === choice.provider);
     if (!provider) return "no_key";
     if (choice.payer && !provider.payers.includes(choice.payer)) return "no_key";
-    const option = provider.models.find((model) => model.model === choice.model);
+    const option =
+        provider.models.find((model) => model.model === choice.model) ??
+        (await typedOption(provider, choice.model));
     if (!option) return "unknown_model";
     const needs = options.ask?.needs ?? NO_NEEDS;
     if (!fitsNeeds(option, needs)) return needsRefusal(needs, [option]);

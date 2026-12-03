@@ -55,49 +55,18 @@ describe("integration logos", () => {
  * vendor's own file, Simple Icons, svgl or an Iconify logo set). Everything else
  * in the seeded table and the agent catalog must draw its mark, so a mark that
  * stops being wired - or one added without leaving this list - fails here.
+ * Empty: every seeded provider's mark was found (`PROVIDER_FILES` in
+ * `components/logos.tsx` names where each came from).
  */
-const MONOGRAM_PROVIDERS = [
-    "coarena",
-    "venice",
-    "sarvam",
-    "chutes",
-    "tinfoil",
-    "gmicloud",
-    "io-net",
-    "berget",
-    "requesty",
-    "zenmux",
-    "nano-gpt",
-    "llmgateway",
-    "helicone",
-    "fastrouter",
-    "anyapi",
-    "unorouter",
-    "orcarouter",
-    "synthetic",
-    "cortecs",
-    "edenai",
-    // The free-tier providers added with the gateway's list; none publishes a
-    // mark that could be sourced.
-    "llm7",
-    "aihorde",
-    "pollinations",
-    "routeway",
-    "navy",
-    "sealion",
-    "agnes",
-    "aion",
-    "reka",
-    "qianfan",
-    "xfyun"
-];
+const MONOGRAM_PROVIDERS: string[] = [];
 // Every cataloged agent has a mark: Aider and Crush are drawn from the files
 // Agent Orchestrator ships for them, like the agents added from its catalog.
 const MONOGRAM_AGENTS: string[] = [];
 
-/** A monogram is the one logo drawn as a tinted span of letters. */
+/** A monogram is the one logo drawn as a tinted span of letters, marked as one
+ *  (a mark drawn from a file as a mask is a span too). */
 function isMonogram(markup: string): boolean {
-    return markup.startsWith("<span");
+    return markup.includes("data-monogram");
 }
 
 describe("provider and agent logos", () => {
@@ -125,6 +94,34 @@ describe("provider and agent logos", () => {
                 expect(existsSync(join(process.cwd(), "public", src ?? "")), `${cli.id}: ${src}`).toBe(true);
             }
         }
+        for (const seed of MODEL_PROVIDER_SEEDS) {
+            const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug: seed.slug, name: seed.name }));
+            const files = [...markup.matchAll(/src="(\/[^"]+)"|url\((\/[^)]+)\)/g)].map((match) => match[1] ?? match[2]);
+            for (const src of files) {
+                expect(existsSync(join(process.cwd(), "public", src ?? "")), `${seed.slug}: ${src}`).toBe(true);
+            }
+        }
+    });
+
+    it("draws an index provider filed under a vendor whose mark it already has", () => {
+        // The index lists regions and plans under slugs of their own; each is
+        // its vendor's, and a monogram beside the vendor's own mark reads as a
+        // different company.
+        const rows: [string, string][] = [
+            ["alibaba-cn", "Alibaba (China)"],
+            ["minimax-coding-plan", "MiniMax Token Plan"],
+            ["zhipuai", "Zhipu AI"],
+            ["stepfun", "StepFun (China)"],
+            ["kimi-code-plan-global", "Kimi For Coding"],
+            ["commandcode", "CommandCode"]
+        ];
+        for (const [slug, name] of rows) {
+            const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name }));
+            expect(isMonogram(markup), slug).toBe(false);
+        }
+        // One nothing is known of still draws its letters.
+        const unknown = renderToStaticMarkup(createElement(IntegrationLogo, { slug: "zzz-new", name: "Zzz" }));
+        expect(isMonogram(unknown)).toBe(true);
     });
 
     it("keeps the monogram for a slug nobody knows", () => {
