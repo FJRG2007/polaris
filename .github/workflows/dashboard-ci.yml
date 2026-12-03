@@ -476,6 +476,10 @@ jobs:
 
       - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
 
+      # readme-media's test bundles the app's own screens, which import the
+      # workspace packages through their dist/ (BUG-0289).
+      - run: npm run build:packages
+
       - run: |
           npm run test:scripts
           node --test ../.github/scripts/*.test.mjs
@@ -562,6 +566,10 @@ jobs:
             # vitest itself, not `npm run`: npm joins its arguments into one
             # `sh -c` string, and a few thousand paths pass Linux's 128 KiB cap on
             # a single argument. These are the test script's own flags.
+            # Run outside npm, the tests' global setup cannot rebuild a stale
+            # @polaris/core itself (it needs npm_execpath), so it is built here
+            # (BUG-0291).
+            npm run build -w @polaris/core
             cd apps/web && ../../node_modules/.bin/vitest run --passWithNoTests --shard="$SHARD" "${files[@]}"
           fi
 
