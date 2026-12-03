@@ -170,9 +170,46 @@ export function rowToProvider(row: Row): CatalogProvider | null {
     };
 }
 
-/** What the search matches: the name, the slug and the words people use. */
-export function searchTextOf(slug: string, name: string): string {
-    return [name, slug, ...(PROVIDER_ALIASES[slug] ?? [])].join(" ").toLowerCase();
+/** The prefixes a provider's own hosts carry in front of its name. */
+const HOST_PREFIX = /^(?:www|docs|api|app|platform|console|cloud|dashboard)\./;
+
+/** A word with its punctuation gone, so "venice.ai" meets "Venice AI". Pure. */
+function compactWord(text: string): string {
+    return text.replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/** A provider's site as people type it ("venice.ai"), from its links. Pure. */
+function siteOf(url: string | null | undefined): string | null {
+    if (!url) return null;
+    try {
+        return new URL(url).hostname.toLowerCase().replace(HOST_PREFIX, "");
+    } catch {
+        return null;
+    }
+}
+
+/** A typed search word cleaned of the address around it ("https://www.venice.ai/" -> "venice.ai"). Pure. */
+export function searchWord(word: string): string {
+    return word.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+}
+
+/** The forms a typed word matches by: as typed, and without its punctuation. Pure. */
+export function searchForms(word: string): string[] {
+    const typed = searchWord(word);
+    const compact = compactWord(typed);
+    return compact && compact !== typed ? [typed, compact] : [typed];
+}
+
+/**
+ * What the search matches: the name, the slug, the words people use and the
+ * provider's site, each also without its punctuation, so "venice.ai",
+ * "veniceai" and "open-router" find Venice AI and OpenRouter.
+ */
+export function searchTextOf(slug: string, name: string, urls: Array<string | null | undefined> = []): string {
+    const sites = [...new Set(urls.map(siteOf).filter((site): site is string => Boolean(site)))];
+    const parts = [name, slug, ...(PROVIDER_ALIASES[slug] ?? []), ...sites].map((part) => part.toLowerCase());
+    const compact = parts.map(compactWord).filter((part, index) => part && part !== parts[index]);
+    return [...parts, ...compact].join(" ");
 }
 
 /** A provider as the row written for it. */
@@ -200,7 +237,7 @@ export function providerToRow(
         defaultModelLabel: seed.defaultModel.label,
         freeKind: seed.free?.kind ?? null,
         freeNote: seed.free?.note ?? null,
-        searchText: searchTextOf(seed.slug, seed.name)
+        searchText: searchTextOf(seed.slug, seed.name, [seed.docsUrl, seed.keyUrl, seed.baseUrl])
     };
 }
 
@@ -560,7 +597,7 @@ export async function searchProviderCatalog(
     const words = search.query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5);
     const where = {
         AND: [
-            ...words.map((word) => ({ searchText: { contains: word } })),
+            ...words.map((word) => ({ OR: searchForms(word).map((form) => ({ searchText: { contains: form } })) })),
             ...(search.kind === "custom"
                 ? [{ source: "custom" }]
                 : search.kind
