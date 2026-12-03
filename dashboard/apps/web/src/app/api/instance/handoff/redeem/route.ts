@@ -20,6 +20,7 @@
 import { prisma } from "@polaris/db";
 import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
+import { setOwnedResponseCookie, stemmedHeaders, transportOf } from "@/lib/host-cookies";
 import {
     describeDevice,
     originUserAgent,
@@ -146,7 +147,7 @@ export async function POST(request: Request): Promise<Response> {
         const issued = await signInWithConnection(
             auth,
             { userId: grant.userId, provider: PROVIDER, challenge: false },
-            request.headers
+            stemmedHeaders(request.headers)
         );
         // A record that could not be written costs a label; it never costs the move.
         await recordMove(grant.userId, grant.sessionId, askerState).catch((error: unknown) =>
@@ -154,7 +155,8 @@ export async function POST(request: Request): Promise<Response> {
         );
         if (issued.sessionId) await markContinuation(issued.sessionId);
         const response = landOn(here, target);
-        for (const cookie of issued.cookies) response.cookies.set(cookie.name, cookie.value, cookie.options);
+        for (const cookie of issued.cookies)
+            setOwnedResponseCookie(response, transportOf(request), cookie.name, cookie.value, cookie.options);
         return response;
     } catch (caught) {
         console.error("[instance-handoff] redeem failed", caught);

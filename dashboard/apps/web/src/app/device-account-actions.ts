@@ -18,7 +18,8 @@
 
 import { z } from "zod";
 import { auth } from "@/lib/auth";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
+import { clearOwnedCookie, setOwnedCookie } from "@/lib/host-cookies";
 import { clientIp } from "@/lib/request-context";
 import { recordAudit } from "@/lib/audit-service";
 import { rateLimit } from "@/lib/rate-limit-service";
@@ -78,9 +79,9 @@ async function requestHeaders(): Promise<Headers> {
     return new Headers(await headers());
 }
 
+// Under the names this request's transport calls for (lib/host-cookies).
 async function apply(issued: readonly IssuedCookie[]): Promise<void> {
-    const store = await cookies();
-    for (const cookie of issued) store.set(cookie.name, cookie.value, cookie.options);
+    for (const cookie of issued) await setOwnedCookie(cookie.name, cookie.value, cookie.options);
 }
 
 /** Clear the browser's cookies for sessions that no longer exist. */
@@ -93,15 +94,7 @@ async function dropStale(request: Headers, accounts: readonly DeviceAccount[]): 
 }
 
 async function expire(names: readonly string[]): Promise<void> {
-    const store = await cookies();
-    for (const name of names) {
-        store.set(name, "", {
-            path: "/",
-            maxAge: 0,
-            secure: name.startsWith("__Secure-"),
-            httpOnly: true
-        });
-    }
+    for (const name of names) await clearOwnedCookie(name);
 }
 
 async function failure(): Promise<{ error: string }> {

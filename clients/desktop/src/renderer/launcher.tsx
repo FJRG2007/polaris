@@ -13,7 +13,8 @@ import { createRoot } from "react-dom/client";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { LauncherRowAction } from "@/shared/game-kinds";
 import type { LauncherRow, LauncherRowKind, PolarisLauncher } from "@/shared/launcher";
-import { highlightAfter } from "@/shared/launcher";
+import { highlightAfter, launcherKeyAction } from "@/shared/launcher";
+import { CalculationCard } from "../../../../dashboard/packages/ui/src/search/calculation-card";
 import { groupRows, searchTerms, stepActive } from "../../../../dashboard/packages/ui/src/search/search-match";
 import { AppWindow, Calculator, ClipboardList, Compass, Gamepad2, Globe, Link, Power, Search, Sparkles, type LucideIcon } from "lucide-react";
 import { SearchGroup, SearchItem, SearchMessage, SearchOption, SearchSheet } from "../../../../dashboard/packages/ui/src/search/search-panel";
@@ -25,18 +26,25 @@ const MOVE_KEYS: readonly HintKey[] = [
     { cap: KEY_GLYPHS.down, name: "Down arrow" }
 ];
 const OPEN_KEYS: readonly HintKey[] = [{ cap: KEY_GLYPHS.enter, name: "Enter" }];
+const TAB_KEYS: readonly HintKey[] = [{ cap: "Tab", name: "Tab" }];
 const CLOSE_KEYS: readonly HintKey[] = [{ cap: "Esc", name: "Escape" }];
 const IS_MAC = /Mac/i.test(navigator.userAgent);
 const ACTION_KEYS: readonly HintKey[] = [
     IS_MAC ? { cap: "\u2318", name: "Command" } : { cap: "Ctrl", name: "Control" },
     { cap: "K", name: "K" }
 ];
+const USE_KEYS: readonly HintKey[] = [IS_MAC ? { cap: "\u2318", name: "Command" } : { cap: "Ctrl", name: "Control" }, { cap: KEY_GLYPHS.enter, name: "Enter" }];
 
 /** The panel's words, in one place for a translation (Raycast's action names). */
 const TEXT = {
     actions: "Actions",
     open: "Open",
     back: "Back",
+    quickAi: "Quick AI",
+    quickAiLabel: "Ask Polar what you typed",
+    copyAnswer: "Copy Answer",
+    useAnswer: "Put Answer in Search",
+    cardLabel: (question: string, answer: string) => `${question} = ${answer}. Enter copies it.`,
     actionsOf: (title: string) => `Actions for ${title}`,
     action: { "treat-as-game": "Treat as Game", "treat-as-app": "Treat as Application" } satisfies Record<LauncherRowAction, string>
 } as const;
@@ -67,7 +75,7 @@ declare global {
 /** Each kind's heading and icon, in the order the main process ranks them. */
 const KINDS: Readonly<Record<LauncherRowKind, { label: string; icon: LucideIcon; }>> = {
     url: { label: "Link", icon: Link },
-    answer: { label: "Answer", icon: Calculator },
+    answer: { label: "Calculator", icon: Calculator },
     polaris: { label: "Polaris", icon: Search },
     page: { label: "Pages", icon: Compass },
     system: { label: "System", icon: Power },
@@ -95,6 +103,8 @@ function Launcher() {
     const [notice, setNotice] = useState<string | null>(null);
     const [active, setActive] = useState(0);
     const [answered, setAnswered] = useState(false);
+    /** The row that asks Polar, drawn as the "Quick AI" hint in the field (Tab) rather than in the list. */
+    const [polar, setPolar] = useState<string | null>(null);
     /** The row whose actions are listed instead of the results (Raycast's action panel), and the entry the keys are on. */
     const [panel, setPanel] = useState<{ row: LauncherRow; version: number; active: number; } | null>(null);
     /** The number of the answer the rows on screen came from, which an action names. */
@@ -116,9 +126,11 @@ function Launcher() {
         // keeps the highlight on the row the reader was looking at, wherever
         // it moved to; a new text starts at the top.
         const same = answeredText.current === text;
-        const at = highlightAfter(answer.rows, highlighted.current, same, keep);
+        const listed = answer.rows.filter((row) => row.kind !== "polar");
+        const at = highlightAfter(listed, highlighted.current, same, keep);
         answeredText.current = text;
-        setRows(answer.rows);
+        setRows(listed);
+        setPolar(answer.rows.find((row) => row.kind === "polar")?.id ?? null);
         setVersion(answer.version ?? null);
         setNotice(answer.notice);
         setActive(at);
@@ -189,11 +201,28 @@ function Launcher() {
             closePanel();
         }
     };
+    const quickAi = polar !== null && query.trim().length > 0;
+    /** Tab: Polar's window opens with what was typed, as Raycast's Tab opens Quick AI. */
+    const askPolar = () => {
+        if (polar) void window.polarisLauncher.run(polar);
+    };
     const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
         if (panel) return onPanelKey(event, panel);
         if (isActionsKey(event)) {
             event.preventDefault();
             openPanel();
+            return;
+        }
+        const keyAction = launcherKeyAction(event, { mac: IS_MAC, row: rows[active], quickAi });
+        if (keyAction === "quick-ai") {
+            event.preventDefault();
+            askPolar();
+            return;
+        }
+        if (keyAction === "use-answer") {
+            event.preventDefault();
+            change(rows[active]?.use ?? query);
+            field.current?.focus();
             return;
         }
         const next = stepActive(event.key, active, rows.length);
@@ -231,6 +260,19 @@ function Launcher() {
             listId={LIST_ID}
             listLabel="Results"
             listRef={list}
+            trail={
+                quickAi ? (
+                    <button
+                        type="button"
+                        title={TEXT.quickAiLabel}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={askPolar}
+                        className="flex min-w-0 shrink-0 items-center rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                        <KeyHint className="flex-row-reverse" keys={TAB_KEYS} label={TEXT.quickAi} />
+                    </button>
+                ) : null
+            }
             toolbar={
                 notice ? (
                     <p className="border-b border-border px-3 py-2 text-xs text-muted-foreground">{notice}</p>
@@ -242,7 +284,20 @@ function Launcher() {
                         <KeyHint keys={MOVE_KEYS} label="Move" />
                         <KeyHint keys={OPEN_KEYS} label={TEXT.open} />
                     </span>
-                    {panel ? (
+                    {!panel && activeRow?.kind === "answer" ? (
+                        activeRow.use ? (
+                            <span className="flex min-w-0 items-center gap-3">
+                                <button type="button" onClick={() => choose(active)} className={FOOTER_BUTTON}>
+                                    <KeyHint className="flex-row-reverse" keys={OPEN_KEYS} label={TEXT.copyAnswer} />
+                                </button>
+                                <button type="button" onClick={() => change(activeRow.use ?? query)} className={FOOTER_BUTTON}>
+                                    <KeyHint className="flex-row-reverse" keys={USE_KEYS} label={TEXT.useAnswer} />
+                                </button>
+                            </span>
+                        ) : (
+                            <KeyHint keys={CLOSE_KEYS} label="Close" />
+                        )
+                    ) : panel ? (
                         <button type="button" onClick={closePanel} className={FOOTER_BUTTON}>
                             <KeyHint keys={CLOSE_KEYS} label={TEXT.back} />
                         </button>
@@ -288,6 +343,23 @@ function Launcher() {
                 groups.map((group) => (
                     <SearchGroup key={`${group.label}-${group.rows[0]?.position}`} label={group.label}>
                         {group.rows.map(({ row, position }) => {
+                            if (row.kind === "answer" && row.card) {
+                                return (
+                                    <CalculationCard
+                                        key={row.id}
+                                        id={rowId(position)}
+                                        selected={position === active}
+                                        onSelect={() => choose(position)}
+                                        onHover={() => setActive(position)}
+                                        question={row.card.question}
+                                        answer={row.card.answer}
+                                        questionPill={row.card.questionPill}
+                                        answerPill={row.card.answerPill}
+                                        label={row.use ? TEXT.cardLabel(query.trim(), row.card.answer) : row.title}
+                                        unavailable={!row.use}
+                                    />
+                                );
+                            }
                             const Icon = row.game ? Gamepad2 : KINDS[row.kind].icon;
                             return (
                                 <SearchOption

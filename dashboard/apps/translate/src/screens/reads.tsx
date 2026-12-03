@@ -4,14 +4,15 @@
  * What the modes that read something other than typed text share: whether
  * this Polaris can read pictures and recordings, the line that says so when
  * it cannot (with the button that fixes it, for an administrator), and the
- * reading itself - the browser's own text detector first, the server's model
- * after.
+ * reading itself - the browser's own text detector first, the server's
+ * document reader after (both the core reader, `@polaris/core/document-reader`).
  */
 
 import Link from "next/link";
 import { Button } from "@polaris/ui";
 import { useTranslateT } from "./i18n";
 import { postFile } from "./server-engine";
+import { hasDeviceReader, inReadingOrder, readOnDevice, type ReadLine } from "@polaris/core/document-reader";
 import type { ImageLine } from "../model/media";
 
 export interface Reads {
@@ -46,64 +47,24 @@ export function ReadsNotice({ kind, manager }: { kind: "images" | "audio"; manag
     );
 }
 
-interface DetectedText {
-    rawValue: string;
-    boundingBox: { x: number; y: number; width: number; height: number };
-}
-
-interface TextDetectorApi {
-    detect(source: ImageBitmapSource): Promise<DetectedText[]>;
-}
-
-type TextDetectorClass = new () => TextDetectorApi;
-
-/**
- * The browser's own text detector (the Shape Detection API, wicg.github.io/
- * shape-detection-api/text.html), where it has one. Nothing leaves the device.
- */
-function textDetector(): TextDetectorClass | null {
-    const api = (globalThis as { TextDetector?: unknown }).TextDetector;
-    return typeof api === "function" ? (api as TextDetectorClass) : null;
-}
-
+/** Whether this browser reads text in a picture by itself. */
 export function hasLocalReader(): boolean {
-    return textDetector() !== null;
+    return hasDeviceReader();
+}
+
+/** A reader line in the shape the screens draw. */
+function toImageLine(line: ReadLine): ImageLine {
+    return { text: line.text, box: line.box ? [line.box[0], line.box[1], line.box[2], line.box[3]] : null };
 }
 
 /** Top to bottom, then left to right, as a page is read. */
-function inReadingOrder(lines: ImageLine[]): ImageLine[] {
-    return [...lines].sort((a, b) => {
-        if (!a.box || !b.box) return 0;
-        const sameRow = Math.abs(a.box[1] - b.box[1]) < Math.min(a.box[3], b.box[3]) / 2;
-        return sameRow ? a.box[0] - b.box[0] : a.box[1] - b.box[1];
-    });
+function ordered(lines: readonly ImageLine[]): ImageLine[] {
+    return inReadingOrder(lines.map((line) => ({ ...line, confidence: null }))).map(toImageLine);
 }
 
 async function readLocally(image: Blob): Promise<ImageLine[]> {
-    const Detector = textDetector();
-    if (!Detector) return [];
-    try {
-        const bitmap = await createImageBitmap(image);
-        const { width, height } = bitmap;
-        const found = await new Detector().detect(bitmap);
-        bitmap.close();
-        return inReadingOrder(
-            found
-                .filter((item) => item.rawValue.trim())
-                .map((item) => ({
-                    text: item.rawValue,
-                    box: [
-                        item.boundingBox.x / width,
-                        item.boundingBox.y / height,
-                        item.boundingBox.width / width,
-                        item.boundingBox.height / height
-                    ]
-                }))
-        );
-    } catch {
-        // The detector exists but could not run (an unsupported platform): the server reads it.
-        return [];
-    }
+    const read = await readOnDevice(image);
+    return read ? read.lines.map(toImageLine) : [];
 }
 
 /**
@@ -123,7 +84,7 @@ export async function readImageText(
         options.fallback,
         options.signal
     );
-    return inReadingOrder(answer.lines);
+    return ordered(answer.lines);
 }
 
 /** The translated lines drawn over a picture or a video, each where its original is. */

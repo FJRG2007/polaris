@@ -47,6 +47,12 @@ describe("translating a picture keeps no picture", () => {
             ),
             join(dashboard, "apps", "translate", "src", "lib", "media.ts"),
             join(dashboard, "apps", "web", "src", "lib", "translate", "server-media.ts"),
+            // The document reader the picture is read through, and the tools
+            // that hand it a Drive file or a Polar attachment.
+            join(dashboard, "apps", "web", "src", "lib", "documents", "reader.ts"),
+            join(dashboard, "apps", "web", "src", "lib", "documents", "pages.ts"),
+            join(dashboard, "apps", "web", "src", "lib", "documents", "polar-engine.ts"),
+            join(dashboard, "apps", "web", "src", "lib", "mcp", "tools", "documents.ts"),
             join(dashboard, "apps", "web", "src", "app", "api", "attachments", "fetch", "route.ts")
         ];
         for (const path of sources) {
