@@ -11,16 +11,28 @@ name: Chat E2EE in two browsers
 # On a pull request it is a job of Dashboard CI (dashboard-ci.yml calls this
 # workflow with `next_artifact`), which hands it the Next build that run already
 # made instead of this job spending twenty minutes making the same one again.
+# Dashboard CI calls it only when the change reaches the chat and the tree has
+# not passed here yet, so it hands over the tree and nothing is looked up twice.
 # On main and by hand it builds its own. Either way a pass is recorded by tree
 # (`ci-pass-chat-e2ee-<tree>`, .github/scripts/ci-tree-pass.mjs), and a run for a
 # tree that already passed - main after a squash merge of the pull request that
 # ran it - skips the browsers and says which run passed it.
+#
+# The paths are what the two browsers exercise: the chat's screens and code,
+# its crypto, the MLS store and the Rust MLS core under it, the sign-in both
+# accounts go through, and the scenarios. dashboard-ci.yml's CHAT_PATHS is the
+# same list for pull requests (a change to the Rust core alone does not start
+# Dashboard CI, so that one is caught here, on main).
 
 on:
   workflow_call:
     inputs:
       next_artifact:
         description: "The name of an artifact of this run holding apps/web/.next and apps/web/public, built with the Rust core's bindings."
+        type: string
+        default: ""
+      tree:
+        description: "`git rev-parse HEAD^{tree}` of this run, when the caller already checked it has no pass recorded."
         type: string
         default: ""
   # Only main: a pull request runs it through Dashboard CI.
@@ -30,6 +42,9 @@ on:
       - "dashboard/apps/web/src/lib/chat/**"
       - "dashboard/apps/web/src/app/(app)/chat/**"
       - "dashboard/packages/chat-crypto/**"
+      - "dashboard/packages/core-rs/src/mls-store.ts"
+      - "crates/polaris-core/src/mls/**"
+      - "dashboard/packages/auth/src/**"
       - "dashboard/apps/web/test/e2e/chat-e2ee/**"
       - ".github/workflows/chat-e2ee-e2e.yml"
   workflow_dispatch:
@@ -77,6 +92,7 @@ jobs:
   # Has this exact tree passed the browsers already?
   record:
     name: earlier pass
+    if: ${{ !inputs.tree }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -104,7 +120,8 @@ jobs:
   browsers:
     name: two browsers
     needs: record
-    if: ${{ needs.record.outputs.run == '' }}
+    # Called with a tree: the caller looked it up, and `record` is skipped.
+    if: ${{ !cancelled() && (inputs.tree != '' || (needs.record.result == 'success' && needs.record.outputs.run == '')) }}
     runs-on: ubuntu-latest
     # The build takes about 20 minutes and the scenarios about 15; a slow runner
     # took the build past an hour once (run 46411518435), so the build has a
@@ -264,10 +281,12 @@ jobs:
 
       # The pass, by tree, for the next run of the same content.
       - name: Record the pass
-        run: echo "${{ github.run_id }}" > "$RUNNER_TEMP/run-id"
+        run: echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/run-id"
+      # A record that did not upload only costs the next run of this tree a rerun.
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
-          name: ci-pass-chat-e2ee-${{ needs.record.outputs.tree }}
+          name: ci-pass-chat-e2ee-${{ inputs.tree || needs.record.outputs.tree }}
           path: ${{ runner.temp }}/run-id
           retention-days: 30
           overwrite: true

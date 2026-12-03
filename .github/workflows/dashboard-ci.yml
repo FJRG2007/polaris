@@ -203,6 +203,7 @@ jobs:
       shard_total: ${{ steps.select.outputs.shard_total }}
       mls: ${{ steps.select.outputs.mls }}
       chat_e2ee: ${{ steps.select.outputs.chat_e2ee }}
+      build_needed: ${{ steps.select.outputs.build_needed }}
     defaults:
       run:
         working-directory: .
@@ -236,11 +237,14 @@ jobs:
       - id: records
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node .github/scripts/ci-tree-pass.mjs find checks web apps build --base-scope web | tee -a "$GITHUB_OUTPUT"
+        run: node .github/scripts/ci-tree-pass.mjs find checks web apps build chat-e2ee --base-scope web | tee -a "$GITHUB_OUTPUT"
 
       # Only TypeScript, at the version the lockfile pins: the selector reads
       # imports with its parser, and a full install would cost a minute here.
+      # A failed install is not a failed run: without the parser the selection
+      # answers "full", which runs everything.
       - name: Install the parser
+        continue-on-error: true
         if: ${{ steps.scope.outputs.web == 'true' && steps.records.outputs.web_run == '' }}
         run: |
           version=$(node -p 'require("./dashboard/package-lock.json").packages["node_modules/typescript"].version')
@@ -249,12 +253,16 @@ jobs:
       - id: select
         env:
           RUN_WEB: ${{ steps.scope.outputs.web == 'true' && steps.records.outputs.web_run == '' }}
-          RUN_BUILD: ${{ steps.scope.outputs.build == 'true' && steps.records.outputs.build_run == '' }}
+          BUILD_SCOPE: ${{ steps.scope.outputs.build }}
+          BUILD_RUN: ${{ steps.records.outputs.build_run }}
+          CHAT_RUN: ${{ steps.records.outputs.chat-e2ee_run }}
+          SCOPE: ${{ inputs.scope }}
           BASE: ${{ steps.records.outputs.base }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           AFFECTED_TESTS_TYPESCRIPT: ${{ runner.temp }}/ts
-          # chat-e2ee-e2e.yml's own paths: what its two browsers exercise.
-          CHAT_PATHS: '^(dashboard/apps/web/src/lib/chat/|dashboard/apps/web/src/app/\(app\)/chat/|dashboard/packages/chat-crypto/|dashboard/apps/web/test/e2e/chat-e2ee/|\.github/workflows/chat-e2ee-e2e\.yml$)'
+          # chat-e2ee-e2e.yml's own paths: what its two browsers exercise - the
+          # chat, its crypto and MLS store, the sign-in both accounts go through.
+          CHAT_PATHS: '^(dashboard/apps/web/src/lib/chat/|dashboard/apps/web/src/app/\(app\)/chat/|dashboard/packages/chat-crypto/|dashboard/packages/core-rs/src/mls-store\.ts$|dashboard/packages/auth/src/|dashboard/apps/web/test/e2e/chat-e2ee/|\.github/workflows/chat-e2ee-e2e\.yml$)'
         run: |
           selection="$RUNNER_TEMP/affected-tests.json"
           if [ "$RUN_WEB" != true ]; then
@@ -265,13 +273,18 @@ jobs:
             echo '{"mode":"full","reason":"no commit before this one has a recorded pass of the web suite","tests":[],"total":0}' > "$selection"
           fi
           node .github/scripts/affected-tests.mjs plan "$selection" | tee -a "$GITHUB_OUTPUT"
-          # The two-browser chat run needs this run's build, so only where one is built.
+          # The two-browser chat run needs this run's build, so only in a run that
+          # may build, when the change reaches the chat and this tree has not
+          # passed the browsers already. It is what builds when the build alone
+          # was already recorded for this tree.
           chat=false
-          if [ "$RUN_BUILD" = true ] && [ -z "${{ inputs.scope }}" ]; then
+          if [ "$BUILD_SCOPE" = true ] && [ -z "$SCOPE" ] && [ -z "$CHAT_RUN" ]; then
             from=${PR_BASE:-$BASE}
             if [ -z "$from" ] || ! git diff --name-only "$from" HEAD > "$RUNNER_TEMP/changed.txt" || grep -qE "$CHAT_PATHS" "$RUNNER_TEMP/changed.txt"; then chat=true; fi
           fi
-          echo "chat_e2ee=$chat" | tee -a "$GITHUB_OUTPUT"
+          build=false
+          if [ "$BUILD_SCOPE" = true ] && { [ -z "$BUILD_RUN" ] || [ "$chat" = true ]; }; then build=true; fi
+          { echo "chat_e2ee=$chat"; echo "build_needed=$build"; } | tee -a "$GITHUB_OUTPUT"
 
       # The list the shards run, for them and for anyone reading the run.
       - if: ${{ steps.select.outputs.mode == 'selected' }}
@@ -493,7 +506,10 @@ jobs:
           else
             mapfile -t files < <(node -e 'for (const f of require(process.argv[1]).tests) console.log(f)' "$RUNNER_TEMP/affected-tests.json")
             echo "${#files[@]} selected test files; this job runs shard $SHARD of them."
-            npm run test -w @polaris/web -- --shard="$SHARD" "${files[@]}"
+            # vitest itself, not `npm run`: npm joins its arguments into one
+            # `sh -c` string, and a few thousand paths pass Linux's 128 KiB cap on
+            # a single argument. These are the test script's own flags.
+            cd apps/web && ../../node_modules/.bin/vitest run --passWithNoTests --shard="$SHARD" "${files[@]}"
           fi
 
   # The chat's MLS devices driven through the delivery route by real members -
@@ -563,7 +579,7 @@ jobs:
   app:
     name: build
     needs: plan
-    if: ${{ needs.plan.outputs.run_build == 'true' && needs.plan.outputs.build_run == '' }}
+    if: ${{ needs.plan.outputs.build_needed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -682,6 +698,7 @@ jobs:
     uses: ./.github/workflows/chat-e2ee-e2e.yml
     with:
       next_artifact: next-build-${{ github.run_attempt }}
+      tree: ${{ needs.plan.outputs.tree }}
 
   # Record what this tree passed, for the next run of the same tree. Only a scope
   # whose every job passed (or had nothing to run) is recorded, and only by a run
@@ -711,7 +728,7 @@ jobs:
           fresh() { [ "$(get "run_$1")" = true ] && [ -z "$(get "$1_run")" ]; }
           checks=false; fresh checks && [ "$CHECKS" = success ] && checks=true
           apps=false; fresh apps && [ "$APPS" = success ] && apps=true
-          build=false; fresh build && [ "$BUILD" = success ] && build=true
+          build=false; [ "$(get build_needed)" = true ] && [ "$BUILD" = success ] && build=true
           web=false; fresh web && ok "$WEB_TESTS" && ok "$WEB_MLS" && web=true
           printf 'checks=%s\napps=%s\nbuild=%s\nweb=%s\n' "$checks" "$apps" "$build" "$web" | tee -a "$GITHUB_OUTPUT"
           echo "${{ github.run_id }}" > "$RUNNER_TEMP/run-id"
@@ -722,6 +739,8 @@ jobs:
           path: ${{ runner.temp }}/run-id
           retention-days: 30
           overwrite: true
+        # A record that did not upload only costs the next run of this tree a rerun.
+        continue-on-error: true
       - if: ${{ steps.passed.outputs.web == 'true' }}
         uses: actions/upload-artifact@v4
         with:
@@ -729,6 +748,8 @@ jobs:
           path: ${{ runner.temp }}/run-id
           retention-days: 30
           overwrite: true
+        # A record that did not upload only costs the next run of this tree a rerun.
+        continue-on-error: true
       - if: ${{ steps.passed.outputs.apps == 'true' }}
         uses: actions/upload-artifact@v4
         with:
@@ -736,6 +757,8 @@ jobs:
           path: ${{ runner.temp }}/run-id
           retention-days: 30
           overwrite: true
+        # A record that did not upload only costs the next run of this tree a rerun.
+        continue-on-error: true
       - if: ${{ steps.passed.outputs.build == 'true' }}
         uses: actions/upload-artifact@v4
         with:
@@ -743,3 +766,5 @@ jobs:
           path: ${{ runner.temp }}/run-id
           retention-days: 30
           overwrite: true
+        # A record that did not upload only costs the next run of this tree a rerun.
+        continue-on-error: true

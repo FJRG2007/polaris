@@ -145,7 +145,8 @@ test("a test whose read cannot be tied to any path always runs", () => {
 });
 
 test("what every test loads runs the whole suite", () => {
-    for (const file of [`${WEB}/vitest.config.ts`, `${WEB}/test/setup/polls.ts`, `${WEB}/src/lib/boot.ts`, "dashboard/package.json", ".github/workflows/dashboard-ci.yml"]) {
+    for (const file of [`${WEB}/vitest.config.ts`, `${WEB}/test/setup/polls.ts`, `${WEB}/src/lib/boot.ts`, "dashboard/package.json", "dashboard/.npmrc",
+        ".github/workflows/dashboard-ci.yml", ".github/actions/workspace-packages/action.yml"]) {
         const result = select(index, [file]);
         assert.equal(result.mode, "full", file);
         assert.equal(result.tests.length, index.tests.length, file);
@@ -166,6 +167,10 @@ test("a change nothing reaches selects nothing but the tests that always run", (
     const result = select(index, ["dashboard/apps/extension/src/popup.ts"], { addedOrRemoved: [] });
     assert.equal(result.mode, "selected");
     assert.deepEqual(result.tests, index.unresolvedTests);
+});
+
+test("a changed snapshot selects the test it belongs to", () => {
+    assert.deepEqual(chosen([t("mail/__snapshots__/inbox.test.ts.snap")]).tests, [t("mail/inbox.test.ts")]);
 });
 
 test("a changed test file selects itself", () => {

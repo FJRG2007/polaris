@@ -26,7 +26,7 @@
 // The whole suite runs instead when a change reaches something every test loads:
 // the vitest config, the setup files and everything they import, the tsconfigs,
 // a dependency (the lockfile, as npm-lock-reaches.mjs decides, or a package.json),
-// the workflow, or this script. When the selection cannot be made at all - an
+// the workflow, the composite actions it runs, or this script. When the selection cannot be made at all - an
 // unreadable base, a parse failure - it answers "full" too: not knowing is a
 // reason to run.
 
@@ -63,12 +63,14 @@ export const GLOBAL_FILES = [
     `${WEB}/package.json`,
     "dashboard/tsconfig.base.json",
     "dashboard/package.json",
+    // How every dependency is installed.
+    "dashboard/.npmrc",
     ".github/workflows/dashboard-ci.yml",
     ".github/scripts/affected-tests.mjs",
     ".github/scripts/npm-lock-reaches.mjs"
 ];
 /** Folders whose every file every test loads. */
-export const GLOBAL_PREFIXES = [`${WEB}/test/setup/`, "dashboard/patches/"];
+export const GLOBAL_PREFIXES = [`${WEB}/test/setup/`, "dashboard/patches/", ".github/actions/"];
 
 const TEMP = Symbol("temp");
 const VROOT = "/repo";
@@ -846,6 +848,11 @@ export function select(index, changed, { lockReaches = false, addedOrRemoved, ve
         if (chosen.has(test)) continue;
         const result = index.perTest.get(test);
         if (changed.some((file) => file === test || reaches(result, file, isStructural, listingChanges))) chosen.add(test);
+    }
+    // A snapshot file is read by the runner for its test, never by an import.
+    for (const file of changed) {
+        const snapshot = /^(.*\/)__snapshots__\/([^/]+)\.snap$/.exec(file);
+        if (snapshot && index.perTest.has(snapshot[1] + snapshot[2])) chosen.add(snapshot[1] + snapshot[2]);
     }
     const tests = all.filter((test) => chosen.has(test));
     return {
