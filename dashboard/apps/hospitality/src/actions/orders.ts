@@ -17,7 +17,8 @@ import type { CallingBoard } from "../model/pickup";
 import { approver } from "../lib/approval";
 import { printKitchenInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { addLinesInput, allergiesInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, staffEditInput, staffInput, venueOnly, voidInput } from "../model/order-schemas";
+import { hospitalityT } from "../lib/i18n";
+import { addLinesInput, allergiesInput, buffetRoundInput, buffetWasteInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, staffEditInput, staffInput, venueOnly, voidInput } from "../model/order-schemas";
 import { takeOverInput } from "../model/staff-mode";
 
 export async function readServiceAction(raw: unknown): Promise<Outcome<{ service: orders.ServiceView }>> {
@@ -256,4 +257,26 @@ export async function collectOrderAction(raw: unknown): Promise<Outcome<object>>
     const input = collectInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => (await pickup.collectOrder(input.data.orderId, input.data.collected, user), {}), "pickup");
+}
+
+/** A buffet round: checked against the buffet's limits, fired at once, its station orders printed like a send's. */
+export async function buffetRoundAction(raw: unknown): Promise<Outcome<{ fired: string[]; printed: printing.KitchenPrint | null }>> {
+    const input = buffetRoundInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => {
+        const fired = await orders.addBuffetRound(input.data, user);
+        const printed = fired.length ? await printing.quietly("buffet round", () => printing.printKitchen(input.data.orderId, fired, user)) : {};
+        return { fired, printed };
+    }, "service");
+}
+
+/** Leftovers on a buffet, charged per piece. */
+export async function buffetWasteAction(raw: unknown): Promise<Outcome<object>> {
+    const input = buffetWasteInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => {
+        const t = await hospitalityT();
+        await orders.addBuffetWaste(input.data, (name) => t("buffet.wasteLine", { name }), user);
+        return {};
+    }, "service");
 }

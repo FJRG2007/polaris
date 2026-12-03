@@ -20451,6 +20451,20 @@ model HospitalityCategory {
     @@index([position])
 }
 
+// A shared option group set ("Burger extras", "Sauces"): products list it in
+// modifierSets instead of copying its groups, so one edit reaches all of them.
+model HospitalityModifierSet {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    name      String
+    // [{ id, name, min, max, options, repeat?, free?, when? }] (model/modifiers).
+    groups    Json
+    position  Float    @default(0)
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@index([position])
+}
+
 model HospitalityProduct {
     id          String   @id @default(uuid(7)) @db.Uuid
     // Set for a product only one area sells (its own menu); null is the shared catalog.
@@ -20485,6 +20499,14 @@ model HospitalityProduct {
     // "Price set at sale" ("Varios"): the till asks the amount each time it is
     // added; the stored price is not used.
     openPrice   Boolean  @default(false)
+    // Buffet libre (model/buffet): prices per person, time limit, rounds and leftovers; null for any other product.
+    buffet      Json?
+    // Prices by day and hour (model/menu-days): [{ days, from, to, price }]; null or [] is the price always.
+    dayPrices   Json?
+    // "Make it a meal": the combo (a set menu offering this product) the till offers in its place.
+    upsellId    String?  @db.Uuid
+    // Shared option groups it uses (HospitalityModifierSet ids), after its own.
+    modifierSets String[] @default([])
     position    Float    @default(0)
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
@@ -20659,6 +20681,8 @@ model HospitalityOrderLine {
     // When its stock was taken (sent, or its check closed unsent); null: not yet.
     // Taken once: a reopened or split line carries it, so nothing is taken twice.
     stockAt   DateTime?
+    // A buffet round the line was ordered in (1, 2...); 0 for any other line.
+    round     Int       @default(0)
     // A dish chosen in a set menu: the set menu's line, which carries the price.
     // The dish goes to its own station and course at no charge of its own.
     setOf     String?   @db.Uuid
@@ -21035,6 +21059,8 @@ model HospitalityVenue {
     // Dishes whose recipe the venue's stock can no longer make are sold out by
     // themselves, and back once it can; off until the venue turns it on.
     stockAutoSoldOut  Boolean @default(false)
+    // Option ids sold out ("86") at this venue: the till grays them and the server refuses them.
+    soldOutOptions    String[] @default([])
     // The venue whose customers and loyalty program this one shares (a group of
     // venues); null: its own. Only a venue with none of its own can be shared.
     loyaltyGroupId    String? @db.Uuid

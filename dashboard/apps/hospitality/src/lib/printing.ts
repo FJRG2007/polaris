@@ -406,6 +406,7 @@ export function ticketWords(t: HospitalityTranslator, tenders: readonly Tender[]
         seat: (seat) => t("seats.seat", { seat }),
         remake: t("remake.ticket"),
         inSet: (name) => t("setMenu.ticket", { name }),
+        without: (name) => t("extras.without", { name }),
         pickup: t("print.order.pickup"),
         takeaway: t("print.order.takeaway"),
         delivery: t("delivery.ticket.banner"),

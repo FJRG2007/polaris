@@ -9,6 +9,7 @@
  * Drawn as a dialog (the menu's "...") or as the Settings pages of the rail.
  */
 
+import { ExtrasPanel } from "./extras-panel";
 import { Fragment, useState, type ReactNode } from "react";
 import type { VenueView } from "../lib/catalog";
 import { useDetectedCountry, useHospitalityFormat } from "./format";
@@ -309,6 +310,8 @@ function VenueSettings(props: { venue: VenueView; onSaved: () => void; onClose?:
         ),
         // Steps and stations save on their own (switch by switch, station by station): no Save, and not in the dialog, whose station editor would stack a second dialog.
         stations: <ServicePanel venueId={v.id} />,
+        // Shared option groups and sold-out options save on their own, item by item.
+        extras: <ExtrasPanel venueId={v.id} />,
         printers: (
             <>
                 <PrintersPanel venueId={v.id} />

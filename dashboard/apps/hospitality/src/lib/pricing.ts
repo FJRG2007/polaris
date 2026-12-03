@@ -11,12 +11,16 @@ import { z } from "zod";
 import { readModifiers } from "./orders";
 import { Prisma, prisma } from "@polaris/db";
 import { areaItem, type AreaItem } from "../model/area-menu";
-import { channelOf, venueZone } from "../model/availability";
+import { channelOf, clockAt, venueZone } from "../model/availability";
 import { keepDeliveryFee } from "./delivery";
 import { lineTotal, unitWithModifiers, type PricedModifier } from "../model/pricing";
 import { applyPromotions, surchargeOf, type Promotion, type PromoLine } from "../model/promotions";
 import { SET_STATUS } from "../model/set-menus";
 import { voucherOnCheck } from "./voucher-pricing";
+import { sharedGroups } from "./modifier-sets";
+import { modifierGroupSchema } from "../model/schemas";
+import { priceAt, readDayPrices } from "../model/menu-days";
+import { repriceChosen, withShared } from "../model/modifiers";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -129,6 +133,8 @@ export interface RepriceChange {
     readonly surcharge: number;
     /** A set menu's own line, which is never "pending" (model/set-menus). */
     readonly set?: true;
+    /** Its options at the new area's prices, when any changed. */
+    readonly modifiers?: PricedModifier[];
 }
 
 export interface MovePreview {
@@ -159,9 +165,18 @@ export async function previewReprice(
     if (open.length === 0) return { changes: [], difference: 0, keptSent: sent };
     const products = await db.hospitalityProduct.findMany({
         where: { id: { in: [...new Set(open.map((l) => l.productId as string))] } },
-        select: { id: true, price: true, available: true, areaId: true, openPrice: true }
+        select: { id: true, price: true, available: true, areaId: true, openPrice: true, modifiers: true, modifierSets: true, dayPrices: true }
     });
-    const items = await itemsInArea(db, venueId, to, products);
+    // Today's price where a product has prices by day, as the line was charged (model/menu-days).
+    const venue = await Promise.resolve()
+        .then(() => db.hospitalityVenue.findUnique({ where: { id: venueId }, select: { timeZone: true, country: true } }))
+        .catch(() => null);
+    const clock = clockAt(Date.now(), venueZone(venue ?? {}));
+    const items = await itemsInArea(db, venueId, to, products.map((p) => ({ ...p, price: priceAt(p.price, readDayPrices(p.dayPrices), clock) })));
+    // Options with a price of their own in the new area (or the venue) are repriced with the dish.
+    const library = await sharedGroups(products.flatMap((p) => p.modifierSets ?? []));
+    const groupsOf = new Map(products.map((p) => [p.id, withShared(readGroups(p.modifiers), p.modifierSets ?? [], library)]));
+    const keys = [...(to ? [to.id] : []), venueId];
     // A product priced at sale keeps the amount typed for it; only the area's surcharge can change.
     const typed = new Set(products.filter((p) => p.openPrice).map((p) => p.id));
     const changes: RepriceChange[] = [];
@@ -169,13 +184,15 @@ export async function previewReprice(
         const item = items.get(line.productId as string);
         if (!item) continue;
         const unitPrice = typed.has(line.productId as string) ? line.unitPrice : item.price;
-        const modifiers: PricedModifier[] = readModifiers(line.modifiers);
+        const stored: PricedModifier[] = readModifiers(line.modifiers);
+        const modifiers = repriceChosen(stored, groupsOf.get(line.productId as string) ?? [], keys);
+        const optionsMoved = modifiers.some((m, i) => m.price !== stored[i]!.price);
         const priced = { unitPrice, quantity: line.quantity, taxRateBp: 0, modifiers };
         const surcharge = surchargeOf(unitWithModifiers(priced), line.quantity, to);
-        if (unitPrice === line.unitPrice && surcharge === line.surcharge) continue;
-        const was = { ...priced, unitPrice: line.unitPrice, surcharge: line.surcharge, discount: null };
+        if (unitPrice === line.unitPrice && surcharge === line.surcharge && !optionsMoved) continue;
+        const was = { ...priced, modifiers: stored, unitPrice: line.unitPrice, surcharge: line.surcharge, discount: null };
         const now = { ...priced, surcharge, discount: null };
-        changes.push({ lineId: line.id, name: line.name, quantity: line.quantity, before: lineTotal(was), after: lineTotal(now), unitPrice, surcharge, ...(line.status === SET_STATUS ? { set: true as const } : {}) });
+        changes.push({ lineId: line.id, name: line.name, quantity: line.quantity, before: lineTotal(was), after: lineTotal(now), unitPrice, surcharge, ...(line.status === SET_STATUS ? { set: true as const } : {}), ...(optionsMoved ? { modifiers } : {}) });
     }
     return { changes, difference: changes.reduce((s, c) => s + c.after - c.before, 0), keptSent: sent };
 }
@@ -184,7 +201,12 @@ export async function previewReprice(
 export async function applyReprice(tx: Prisma.TransactionClient, preview: MovePreview): Promise<void> {
     for (const c of preview.changes) {
         // Only while still unsent: a line fired between the preview and now keeps its price.
-        await tx.hospitalityOrderLine.updateMany({ where: { id: c.lineId, status: c.set ? SET_STATUS : "pending", sentAt: null }, data: { unitPrice: c.unitPrice, surcharge: c.surcharge } });
+        await tx.hospitalityOrderLine.updateMany({ where: { id: c.lineId, status: c.set ? SET_STATUS : "pending", sentAt: null }, data: { unitPrice: c.unitPrice, surcharge: c.surcharge, ...(c.modifiers ? { modifiers: c.modifiers as unknown as Prisma.InputJsonValue } : {}) } });
     }
 }
 
+/** A product's stored option groups read total: anything unreadable is none. */
+function readGroups(raw: unknown): z.infer<typeof modifierGroupSchema>[] {
+    const parsed = z.array(modifierGroupSchema).safeParse(raw ?? []);
+    return parsed.success ? parsed.data : [];
+}

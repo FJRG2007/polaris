@@ -5,7 +5,7 @@
  * Stations, which saves on its own and opens dialogs of its own.
  */
 
-export const SETTINGS_PAGES = ["venue", "device", "taxes", "service", "stations", "payments", "invoicing", "staff", "printers", "guests", "gifts"] as const;
+export const SETTINGS_PAGES = ["venue", "device", "taxes", "service", "stations", "extras", "payments", "invoicing", "staff", "printers", "guests", "gifts"] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 
 /** The page at `segment` (the part after `/hospitality/settings/`), the first one when there is none, null when it is no page. */

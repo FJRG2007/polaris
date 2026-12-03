@@ -22,6 +22,9 @@ import type { Allergen } from "../model/allergens";
 import { readSchedule, type Schedule } from "../model/availability";
 import { mergeTranslations, readTranslations, type MenuTranslations } from "../model/menu-translations";
 import { dishesOffered, readSetMenu, setMenusOffering, type SetMenu } from "../model/set-menus";
+import { readBuffet, type Buffet } from "../model/buffet";
+import { priceAt, readDayPrices, type DayPrice } from "../model/menu-days";
+import { clockAt, venueZone } from "../model/availability";
 import { findDuplicates } from "../model/duplicates";
 import { readCatalogCsv, writeCatalogCsv, type CsvProduct } from "../model/catalog-csv";
 import { readTenders, readTipPercents, type Tender } from "../model/tenders";
@@ -35,6 +38,7 @@ import {
     type CategoryInput,
     type ImportApplyInput,
     type ModifierGroup,
+    type ModifierSetInput,
     type ProductInput,
     type VenueInput
 } from "../model/schemas";
@@ -79,6 +83,8 @@ export interface VenueView {
     readonly tipPercents: number[];
     /** How the shift's tips are shared at close. Missing on a cached copy. */
     readonly tipPool?: TipPool;
+    /** Option ids sold out ("86") here; missing on a cached copy (none). */
+    readonly soldOutOptions?: string[];
 }
 
 /** What the till, the pay dialog and the bill need of a venue. */
@@ -135,6 +141,21 @@ export interface ProductView {
     readonly setMenu?: SetMenu | null;
     /** "Price set at sale": the till asks the amount when it is added; missing on a cached copy (a fixed price). */
     readonly openPrice?: boolean;
+    /** Buffet libre (model/buffet); null or missing for any other product. */
+    readonly buffet?: Buffet | null;
+    /** Prices by day and hour; missing on a cached copy (none). `price` is already today's. */
+    readonly dayPrices?: DayPrice[];
+    /** The combo "Make it a meal" opens; missing on a cached copy (none). */
+    readonly upsellId?: string | null;
+    /** Shared option groups it uses (MenuView.modifierSets), after its own `modifiers`; missing on a cached copy (none). */
+    readonly modifierSets?: string[];
+}
+
+/** A shared option group set, as products and the till read it. */
+export interface ModifierSetView {
+    readonly id: string;
+    readonly name: string;
+    readonly groups: ModifierGroup[];
 }
 
 const SALES_WINDOW_MS = 30 * 24 * 60 * 60_000;
@@ -161,6 +182,8 @@ export interface MenuView {
     readonly products: ProductView[];
     /** The chosen venue's stations, for a category's or product's route; missing on a cached copy. */
     readonly stations?: StationChoice[];
+    /** The shared option groups products use; missing on a cached copy (none). */
+    readonly modifierSets?: ModifierSetView[];
 }
 
 const groups = z.array(modifierGroupSchema);
@@ -197,7 +220,8 @@ const VENUE_SELECT = {
     tenders: true,
     tipsEnabled: true,
     tipPercents: true,
-    tipPool: true
+    tipPool: true,
+    soldOutOptions: true
 } as const;
 
 /**
@@ -233,7 +257,11 @@ const PRODUCT_SELECT = {
     schedule: true,
     translations: true,
     setMenu: true,
-    openPrice: true
+    openPrice: true,
+    buffet: true,
+    dayPrices: true,
+    upsellId: true,
+    modifierSets: true
 } as const;
 
 /**
@@ -245,7 +273,7 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
     const early = venueId ? venueExtras(venueId) : null;
     // Read only if the venue turns out to exist; never left to reject unobserved.
     early?.catch(() => undefined);
-    const [rows, categories, products] = await Promise.all([
+    const [rows, categories, products, sets] = await Promise.all([
         prisma.hospitalityVenue.findMany({ select: VENUE_SELECT, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 200 }),
         prisma.hospitalityCategory.findMany({
             select: { id: true, name: true, color: true, station: true, imageUrl: true, translations: true, handOrdered: true },
@@ -256,7 +284,14 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
             select: PRODUCT_SELECT,
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 5000
-        })
+        }),
+        // The shared groups never keep the menu from loading: unreadable, the products show their own options.
+        Promise.resolve()
+            .then(() => prisma.hospitalityModifierSet.findMany({ select: { id: true, name: true, groups: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 200 }))
+            .catch((caught: unknown) => {
+                console.error("hospitality: shared option groups could not be read:", caught);
+                return [];
+            })
     ]);
     const venues: VenueView[] = rows.map((v) => ({
         ...v,
@@ -266,7 +301,8 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
         tenders: readTenders(v.tenders),
         tipsEnabled: v.tipsEnabled === true,
         tipPercents: readTipPercents(v.tipPercents),
-        tipPool: readTipPool(v.tipPool)
+        tipPool: readTipPool(v.tipPool),
+        soldOutOptions: v.soldOutOptions ?? []
     }));
     const venue = venues.find((v) => v.id === venueId) ?? venues[0] ?? null;
     const [overrides, sales, stations] = !venue
@@ -275,12 +311,15 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
           ? await early
           : await venueExtras(venue.id);
     const byProduct = new Map(overrides.map((o) => [o.productId, o]));
+    // Today's price where a product has prices by day (model/menu-days), on the venue's clock.
+    const clock = clockAt(Date.now(), venueZone(venue ?? {}));
     const t = stations.length > 0 ? await hospitalityT() : null;
     return {
         venues,
         venueId: venue?.id ?? null,
         ...(t ? { stations: stations.map((s) => ({ key: s.key, kind: s.kind, label: stationLabel(s.key, stations, (kind) => t(`stations.${kind}`)) })) } : {}),
         categories: categories.map((c) => ({ ...c, translations: readTranslations(c.translations) })),
+        modifierSets: sets.map((set) => ({ id: set.id, name: set.name, groups: readModifiers(set.groups) })),
         products: products.map((p) => {
             const own = byProduct.get(p.id);
             return {
@@ -289,7 +328,7 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
                 categoryId: p.categoryId,
                 name: p.name,
                 description: p.description,
-                price: own?.price ?? p.price,
+                price: own?.price ?? priceAt(p.price, readDayPrices(p.dayPrices), clock),
                 menuPrice: p.price,
                 taxRateBp: effectiveRate(p, venue?.taxRates ?? null),
                 ownTaxRateBp: p.taxRateBp,
@@ -303,7 +342,11 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
                 schedule: readSchedule(p.schedule),
                 translations: readTranslations(p.translations),
                 setMenu: readSetMenu(p.setMenu),
-                openPrice: p.openPrice
+                openPrice: p.openPrice,
+                buffet: readBuffet(p.buffet),
+                dayPrices: readDayPrices(p.dayPrices),
+                upsellId: p.upsellId,
+                modifierSets: p.modifierSets
             };
         })
     };
@@ -398,7 +441,15 @@ async function refuseOfferedDishes(gone: ReadonlySet<string>): Promise<void> {
  * so a second device or an old screen cannot add the same product twice.
  */
 export async function saveProduct(input: ProductInput & { confirmDuplicate?: boolean }, actorId: string): Promise<string> {
-    const { id, modifiers, confirmDuplicate, translations, setMenu, openPrice, ...rest } = input;
+    const { id, modifiers, confirmDuplicate, translations, setMenu, openPrice, buffet, dayPrices, upsellId, modifierSets, ...rest } = input;
+    // A product is one of: a set menu, a buffet, an ordinary dish.
+    if (setMenu && buffet) throw new HospitalityRefusal("buffet.refused.setMenu");
+    // "Make it a meal" opens a combo that offers this product.
+    if (upsellId) {
+        const combo = await prisma.hospitalityProduct.findUnique({ where: { id: upsellId }, select: { setMenu: true } });
+        const menu = readSetMenu(combo?.setMenu ?? null);
+        if (!menu || !id || !menu.courses.some((c) => c.options.some((o) => o.productId === id))) throw new HospitalityRefusal("extras.upsellRefused");
+    }
     // A set menu offers dishes of this menu, never another set menu nor itself; its own options are its courses.
     if (setMenu) {
         const ids = [...new Set(setMenu.courses.flatMap((c) => c.options.map((o) => o.productId)))];
@@ -420,11 +471,16 @@ export async function saveProduct(input: ProductInput & { confirmDuplicate?: boo
     }
     const data = {
         ...rest,
-        modifiers: (setMenu ? [] : modifiers) as unknown as Prisma.InputJsonValue,
+        // A set menu's own options are add-ons on the whole menu (a wine pairing).
+        modifiers: modifiers as unknown as Prisma.InputJsonValue,
+        ...(buffet === undefined ? {} : { buffet: buffet === null ? Prisma.DbNull : (buffet as unknown as Prisma.InputJsonValue) }),
+        ...(dayPrices === undefined ? {} : { dayPrices: dayPrices as unknown as Prisma.InputJsonValue }),
+        ...(upsellId === undefined ? {} : { upsellId }),
+        ...(modifierSets === undefined ? {} : { modifierSets }),
         ...(translations !== undefined ? { translations: translations as Prisma.InputJsonValue } : {}),
         ...(setMenu === undefined ? {} : { setMenu: setMenu === null ? Prisma.DbNull : (setMenu as unknown as Prisma.InputJsonValue) }),
         // A set menu has its own price; only an ordinary product is priced at the till.
-        ...(setMenu ? { openPrice: false } : openPrice === undefined ? {} : { openPrice })
+        ...(setMenu || buffet ? { openPrice: false } : openPrice === undefined ? {} : { openPrice })
     };
     const saved = id
         ? await prisma.hospitalityProduct.update({ where: { id }, data, select: { id: true } })
@@ -447,7 +503,7 @@ export async function duplicateProduct(id: string, name: string, actorId: string
         orderBy: { position: "asc" },
         select: { position: true }
     });
-    const { id: _id, createdAt: _created, updatedAt: _updated, sku: _sku, position, schedule, translations, setMenu, modifiers, ...copied } = source;
+    const { id: _id, createdAt: _created, updatedAt: _updated, sku: _sku, position, schedule, translations, setMenu, modifiers, buffet, dayPrices, ...copied } = source;
     const json = (value: Prisma.JsonValue | null) => (value === null ? Prisma.DbNull : (value as Prisma.InputJsonValue));
     const made = await prisma.hospitalityProduct.create({
         data: {
@@ -458,6 +514,8 @@ export async function duplicateProduct(id: string, name: string, actorId: string
             translations: json(translations),
             setMenu: json(setMenu),
             modifiers: json(modifiers),
+            buffet: json(buffet),
+            dayPrices: json(dayPrices),
             position: next ? (position + next.position) / 2 : position + 1
         },
         select: { id: true }
@@ -851,4 +909,45 @@ export function listVenues(): Promise<{ id: string; name: string }[]> {
 export async function setMenuPrice(productId: string, seen: number, to: number, actor: Actor): Promise<{ changed: number; changeId: string | null }> {
     if (to === seen) return { changed: 0, changeId: null };
     return applyBulkPrice({ kind: "amount", value: to - seen, rule: "none", seen: [{ id: productId, price: seen }] }, actor);
+}
+
+/** Saves a shared option group set; every product using it takes the change. */
+export async function saveModifierSet(input: ModifierSetInput, actorId: string): Promise<string> {
+    const data = { name: input.name, groups: input.groups as unknown as Prisma.InputJsonValue };
+    const saved = input.id
+        ? await prisma.hospitalityModifierSet.update({ where: { id: input.id }, data, select: { id: true } })
+        : await prisma.hospitalityModifierSet.create({ data: { ...data, position: Date.now() }, select: { id: true } });
+    publishHospitalityChange({ venueId: null, actorId, topic: "menu" });
+    return saved.id;
+}
+
+/** Deletes a shared set and takes it off every product that used it, in one transaction. */
+export async function deleteModifierSet(id: string, actorId: string): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+        const users = await tx.hospitalityProduct.findMany({ where: { modifierSets: { has: id } }, select: { id: true, modifierSets: true }, take: 5000 });
+        for (const user of users) await tx.hospitalityProduct.update({ where: { id: user.id }, data: { modifierSets: user.modifierSets.filter((s) => s !== id) } });
+        await tx.hospitalityModifierSet.deleteMany({ where: { id } });
+    });
+    publishHospitalityChange({ venueId: null, actorId, topic: "menu" });
+}
+
+/** Marks an option sold out ("86") at a venue, or back; the same answer twice changes nothing. */
+export async function setOptionSoldOut(venueId: string, optionId: string, soldOut: boolean, actorId: string): Promise<void> {
+    const changed = await prisma.$transaction(async (tx) => {
+        // Read and written under the venue's row lock, so two taps at once keep both.
+        await tx.$executeRaw`SELECT 1 FROM "HospitalityVenue" WHERE "id" = ${venueId}::uuid FOR UPDATE`;
+        const venue = await tx.hospitalityVenue.findUnique({ where: { id: venueId }, select: { soldOutOptions: true } });
+        if (!venue) throw new HospitalityRefusal("extras.venueGone");
+        const has = venue.soldOutOptions.includes(optionId);
+        if (has === soldOut) return false;
+        const next = soldOut ? [...venue.soldOutOptions, optionId].slice(-2000) : venue.soldOutOptions.filter((o) => o !== optionId);
+        await tx.hospitalityVenue.update({ where: { id: venueId }, data: { soldOutOptions: next } });
+        return true;
+    });
+    if (changed) publishHospitalityChange({ venueId, actorId, topic: "menu" });
+}
+
+/** Every venue's areas, where an option can have a price of its own over its venue's (the product dialog). */
+export async function readOptionAreas(): Promise<Array<{ id: string; name: string; venueId: string }>> {
+    return prisma.hospitalityArea.findMany({ select: { id: true, name: true, venueId: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], take: 500 });
 }

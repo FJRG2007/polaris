@@ -21,6 +21,10 @@
  * Server-only.
  */
 
+import { readBuffet, tierGroup } from "../model/buffet";
+import { sharedGroups } from "./modifier-sets";
+import { guestGroups, withShared, type ChoiceContext, type ModifierChoiceGroup } from "../model/modifiers";
+import { priceAt, readDayPrices } from "../model/menu-days";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
@@ -184,12 +188,15 @@ async function orderMenu(place: Place, now: number): Promise<PublicMenu> {
             // The shared menu, and the table's own area's dishes.
             // A product priced at sale ("Varios") is typed at the till, never ordered by a guest.
             where: { openPrice: false, OR: [{ areaId: null }, ...(place.area ? [{ areaId: place.area.id }] : [])] },
-            select: { id: true, categoryId: true, areaId: true, name: true, description: true, price: true, imageUrl: true, allergens: true, available: true, schedule: true, translations: true, modifiers: true, setMenu: true },
+            select: { id: true, categoryId: true, areaId: true, name: true, description: true, price: true, imageUrl: true, allergens: true, available: true, schedule: true, translations: true, modifiers: true, setMenu: true, dayPrices: true, buffet: true, modifierSets: true },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 5000
         })
     ]);
-    const items = await itemsInArea(prisma, place.venue.id, place.area, products);
+    // Today's price where a product has prices by day, as the till charges it (model/menu-days).
+    const clock = clockAt(now, venueZone(place.venue));
+    const items = await itemsInArea(prisma, place.venue.id, place.area, products.map((p) => ({ ...p, price: priceAt(p.price, readDayPrices(p.dayPrices), clock) })));
+    const guest = await guestChoices(place, products);
     const slug = place.venue.menuEnabled ? place.venue.menuSlug : null;
     const menu = projectMenu(
         {
@@ -200,7 +207,8 @@ async function orderMenu(place: Place, now: number): Promise<PublicMenu> {
             picture: (url) => (slug ? guestPicture(slug, url) : null),
             item: (p) => items.get(p.id),
             channel: place.channel,
-            orderable: true
+            orderable: true,
+            groupsOf: (p, price) => guestGroups(guest.groupsOf(p.id, price), guest.context)
         },
         now
     );
@@ -242,19 +250,45 @@ export async function readTableMenu(token: string, now: number = Date.now()): Pr
 
 const groupsSchema = z.array(modifierGroupSchema).catch([]);
 
+/**
+ * A place's option groups the way the till has them (lib/orders `addLines`): a
+ * buffet's price per person, the product's own groups and the shared ones it
+ * uses, with the venue's sold-out options and the area's, then the venue's,
+ * option prices.
+ */
+async function guestChoices(place: Place, products: ReadonlyArray<{ id: string; modifiers: unknown; modifierSets?: string[] | null; buffet?: unknown }>) {
+    const [library, venue] = await Promise.all([
+        sharedGroups(products.flatMap((p) => p.modifierSets ?? [])),
+        prisma.hospitalityVenue.findUnique({ where: { id: place.venue.id }, select: { soldOutOptions: true } })
+    ]);
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const context: ChoiceContext = { soldOut: new Set(venue?.soldOutOptions ?? []), priceKeys: [...(place.area ? [place.area.id] : []), place.venue.id] };
+    const groupsOf = (id: string, price: number): ModifierChoiceGroup[] => {
+        const p = byId.get(id);
+        if (!p) return [];
+        const buffet = readBuffet(p.buffet);
+        const tiers = buffet ? tierGroup(buffet, price) : null;
+        return [...(tiers ? [tiers] : []), ...withShared(groupsSchema.parse(p.modifiers ?? []), p.modifierSets ?? [], library)];
+    };
+    return { context, groupsOf };
+}
+
 /** The products of a round as the place sells them now: one query per layer. */
 async function catalogFor(place: Place, productIds: readonly string[], now: number): Promise<Map<string, CatalogItem>> {
     const products = await prisma.hospitalityProduct.findMany({
         where: { id: { in: [...new Set(productIds)] } },
-        select: { id: true, name: true, price: true, available: true, areaId: true, schedule: true, modifiers: true, setMenu: true, openPrice: true }
+        select: { id: true, name: true, price: true, available: true, areaId: true, schedule: true, modifiers: true, setMenu: true, openPrice: true, buffet: true, dayPrices: true, modifierSets: true }
     });
-    const items = await itemsInArea(prisma, place.venue.id, place.area, products);
+    const guest = await guestChoices(place, products);
     const clock = clockAt(now, venueZone(place.venue));
+    // Today's price where it has prices by day, as the till charges it (model/menu-days).
+    const items = await itemsInArea(prisma, place.venue.id, place.area, products.map((p) => ({ ...p, price: priceAt(p.price, readDayPrices(p.dayPrices), clock) })));
     return new Map(
         products.map((p) => {
             const item = items.get(p.id);
             const onSale = Boolean(item?.listed) && soldNow(readSchedule(p.schedule), clock, place.channel) && selfOrderable(p);
-            return [p.id, { id: p.id, name: p.name, price: item?.price ?? p.price, available: item?.available ?? false, onSale, groups: groupsSchema.parse(p.modifiers ?? []) }];
+            const price = item?.price ?? p.price;
+            return [p.id, { id: p.id, name: p.name, price, available: item?.available ?? false, onSale, groups: guest.groupsOf(p.id, price), context: guest.context }];
         })
     );
 }
