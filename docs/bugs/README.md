@@ -271,3 +271,4 @@ Security findings are not kept here; they live in
 | BUG-0282 | Right after an update, the extension says the sign-in page's code was changed | Integrity | Fixed, watching | dashboard/packages/core/src/integrity.ts | 2026-12-03 |
 | BUG-0283 | The Code end-to-end test read the hook events before they were written | CI | Fixed, watching | dashboard/apps/web/test/e2e/polar-code/polar-code.e2e.ts | 2026-12-03 |
 | BUG-0284 | The Dashboard CI plan failed on its own summary, and the publish was held back | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-03 |
+| BUG-0288 | Searching "discord" in Comet lists Webhooks before the installed Discord app | Search | Fixed, watching | dashboard/apps/web/src/components/command-palette.tsx | 2026-12-03 |
