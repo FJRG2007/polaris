@@ -321,6 +321,7 @@
         "notFound": "Ya no está aquí."
     },
     "slowSubmit": {
+        "securing": "Protegiendo este equipo",
         "protecting": "Protegiendo tu cuenta con cifrado",
         "working": "Ya casi está..."
     }
