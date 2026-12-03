@@ -137,7 +137,7 @@ interface SentFrom {
 
 async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Response> {
     if (body.op === "register-device") {
-        await delivery.registerDevice(userId, body.device, bytes(body.signatureKey), body.e2eeVersion);
+        await delivery.registerDevice(userId, body.device, bytes(body.signatureKey), body.e2eeVersion, body.holdsAccountKey);
         return json({ ok: true, heldKeyPackages: await delivery.heldKeyPackages(userId, body.device, body.ciphersuite) });
     }
     if (body.op === "publish-key-packages") {
@@ -329,7 +329,8 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
                 ? await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })))
                 : 0;
             // A key somebody lacked reached them: their screens open what was waiting on it now, not at the next reload.
-            const given = accounts.filter((id) => id !== userId);
+            // The writer's own account too: its other devices may be the ones waiting (BUG-0259).
+            const given = [...new Set(accounts)];
             if (written > 0 && given.length) publishChatChange({ channelId: body.channelId, kind: "keys", actorId: userId, audience: given });
             return json({ ok: true });
         }
@@ -347,6 +348,11 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
                 const audience = ((await conversationAudience({ id: userId }, body.channelId)) ?? []).filter((id) => id !== userId);
                 if (audience.length) publishChatChange({ channelId: body.channelId, kind: "keys", actorId: userId, audience, wanted: true });
             }
+            return json({ ok: true });
+        }
+        case "report-stuck": {
+            // Only the caller's own device is reported; the conversation was checked above.
+            delivery.noteStuckDevice(userId, body.device, body.channelId, body.rows, body.holdsAccountKey);
             return json({ ok: true });
         }
         case "history-keys": {

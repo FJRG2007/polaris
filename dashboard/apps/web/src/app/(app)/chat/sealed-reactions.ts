@@ -9,6 +9,7 @@
  */
 
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
+import * as polls from "./chat-reads";
 import type { ChatMessageView } from "@/lib/chat/messages";
 import { countedFor, reactionKey, toggled, type OpenedReactions } from "./sealed-reaction-tally";
 
@@ -68,9 +69,10 @@ export async function loadSealedReactions(channelId: string, messageIds: readonl
     if (!messageIds.length) return;
     const found = new Map<string, { sets: OpenedReactions[]; own: string[] }>(messageIds.map((id) => [id, { sets: [], own: [] }]));
     let after: { messageId: string; userId: string } | null = null;
-    const actions = await serverActions();
     for (let page = 0; page < MAX_PAGES; page += 1) {
-        const result = await actions.sealedReactionsAction({ channelId, messageIds, after });
+        // Through a route: these are read again whenever the rows change, and as
+        // actions they queued ahead of everything the reader pressed.
+        const result = await polls.sealedReactionsPage({ channelId, messageIds, after });
         if (!result.page) throw new Error(result.error ?? "the reactions did not load");
         const emoji = await sealedChat.openReactions(channelId, result.page.rows);
         result.page.rows.forEach((row, at) => {

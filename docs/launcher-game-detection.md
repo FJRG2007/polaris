@@ -11,8 +11,8 @@ thread, kept in the listing cache (`launcher-index.json`, `INDEX_VERSION`):
 
 | Store | Where it keeps installed games | Code |
 |---|---|---|
-| Steam | `libraryfolders.vdf`, `steamapps/appmanifest_*.acf` | `steamGames` |
-| Epic | `%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests\*.item` | `epicGames` |
+| Steam | Steam found by `HKCU\Software\Valve\Steam` `SteamPath`, `HKLM\SOFTWARE\(WOW6432Node\)Valve\Steam` `InstallPath`, or `Program Files (x86)\Steam`; libraries from `config\libraryfolders.vdf` and `steamapps\libraryfolders.vdf` (both layouts), plus `<drive>:\SteamLibrary`, `<drive>:\Steam` and similar folders holding `steamapps`; `steamapps\appmanifest_*.acf` | `steamGames`, `steamLibraryPaths` |
+| Epic | `*.item` in the folder `HKCU\Software\Epic Games\EOS` `ModSdkMetadataDir` names and in `%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests`; a moved game's folder from `%ProgramData%\Epic\UnrealEngineLauncher\LauncherInstalled.dat` | `epicGames`, `epicManifestDirs` |
 | GOG | uninstall entries `<id>_is1` + `goggame-<id>.info` | `gogGames` |
 | Ubisoft Connect | `HKLM\SOFTWARE\(WOW6432Node\)Ubisoft\Launcher\Installs\<id>` `InstallDir` | `ubisoftGames` |
 | Rockstar | `HKLM\SOFTWARE\WOW6432Node\Rockstar Games\<title>` `InstallFolder` (+ `InstallFolderSteam`/`Epic`) | `rockstarFolders` |
@@ -56,3 +56,59 @@ still wins.
 | GOG | sourced doc: GOG's installers and Galaxy write `HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\<id>` (`gameID`, `gameName`, path). The reader uses the `_is1` uninstall entries and `goggame-<id>.info` instead; the `GOG.com\Games` key is a possible second source, not yet read | GameFinder wiki "GOG Galaxy"; gog.com forum "querying install path" |
 | EA app | the EA app's own data is encrypted (GameFinder's EA Desktop handler decrypts it), which is why `InstallData` folders plus the `EA Games\<title>` folder are used; verified here, no doc found | github.com/erri120/GameFinder |
 | Battle.net, Ubisoft Connect, Rockstar registry keys, Game Bar `GameConfigStore` | no documentation found by search; Rockstar verified on a real install, the rest unverified | - |
+
+## Reading leniently, and the diagnostics view
+
+A store file is read for the fields the launcher needs, each on its own: an
+Epic manifest with an empty `DisplayName`, an empty or `null` field, a field
+of another type or a byte order mark still lists its game (the folder's name
+stands in for a missing name). Only ids that would not make a safe launch
+link, a missing folder, or a store's own reason to hide an entry leave a game
+out. A `libraryfolders.vdf` the parser refuses still gives up its `path`
+values, so one unreadable list never costs the libraries on other drives.
+
+Every listing records, per store (Steam, Epic, GOG, Ubisoft), where the reader
+looked and whether each place was there, how many games it listed, and how
+many entries it left out by reason (`StoreReport` in `launcher-stores.ts`),
+kept with the listing in `launcher-index.json` (`INDEX_VERSION` 5, so a
+listing written before is read again). Settings > This app > Search shows it
+read-only (`launcherStores` in the app settings snapshot), paths and counts
+only, so somebody whose game is missing can send a screenshot.
+
+## Sources checked on the web (2026-11-30)
+
+| Source | What it settled | Reference |
+|---|---|---|
+| `libraryfolders.vdf` layouts | current layout (numbered blocks with `path`, `label`, `contentid`, `totalsize`, `apps`) and the pre-2021 one (numbered key -> path, beside `TimeNextStatsReport`, `ContentStatsID`) | github.com/WilliamVenner/steamlocate-rs `src/library.rs`; github.com/erri120/GameFinder `LibraryFoldersManifestParser.cs` |
+| Where Steam keeps its library list | GameFinder reads `config\libraryfolders.vdf`, steamlocate `steamapps\libraryfolders.vdf`; both are read | GameFinder `SteamLocationFinder.cs` (`GetLibraryFoldersFilePath`); steamlocate `src/lib.rs` |
+| Where Steam is installed | `HKCU\Software\Valve\Steam` `SteamPath` (GameFinder, Playnite), else the default `Program Files (x86)\Steam` | GameFinder `SteamLocationFinder.cs`; `HKLM\SOFTWARE\WOW6432Node\Valve\Steam` `InstallPath` verified on the owner's PC |
+| Epic manifests folder | `HKCU\Software\Epic Games\EOS` `ModSdkMetadataDir`, else `ProgramData\Epic\EpicGamesLauncher\Data\Manifests` | GameFinder `EGSHandler.cs` (`TryGetManifestDirFromRegistry`); the value verified on the owner's PC, written with forward slashes |
+| Epic `.item` fields | Legendary's `EGLManifest` template writes `DisplayName`, `CatalogItemId`, `MainGameAppName` and others as empty strings | github.com/derrod/legendary `legendary/models/egl.py` |
+| A moved Epic game | a manifest's `InstallLocation` can be stale; `LauncherInstalled.dat` `InstallationList[].InstallLocation` is used then | github.com/JosefNemec/PlayniteExtensions `EpicLibrary.cs` (`GetInstalledGames`) |
+
+## Playing, not only running (2026-12-03, BUG-0265)
+
+Finding a game's program running is not enough to say somebody is playing it.
+On Windows the watcher's one look (`READER_SOURCE` in
+`clients/desktop/src/main/game-detect.ts`, the same PowerShell read every 15 s)
+also lists which processes show a window: visible (`IsWindowVisible`), unowned
+(`GetWindow(GW_OWNER)` empty), not a tool window (`WS_EX_TOOLWINDOW`), not
+cloaked by its own app (`DWMWA_CLOAKED` 1 or 4; 2, another virtual desktop,
+still counts) and with an area. A process whose child shows one counts too, up
+to four parents, through a `CreateToolhelp32Snapshot` parent map checked
+against creation times so a reused id is never taken for a parent. A program
+left in the notification area has only a hidden window, so it is not played
+(`playable`). Where windows could not be read (macOS, Linux, a shell that only
+gave names) a program counts as before, and so does a Store app under
+`WindowsApps`, whose window `ApplicationFrameHost` owns.
+
+Launchers, tray apps and crash handlers are never a game being played
+(`NOT_PLAYING`), window or not.
+
+| Source | What it settled | Reference |
+|---|---|---|
+| Roblox's programs | `RobloxPlayerBeta.exe` is the player (and the Roblox app); `RobloxCrashHandler.exe` runs beside it and is closed with it; `RobloxStudioBeta.exe` is Studio | github.com/bloxstraplabs/bloxstrap `Bloxstrap/AppData/RobloxPlayerData.cs`, `RobloxStudioData.cs`, `Bootstrapper.cs` (`KillRobloxInstances`) |
+| Roblox lingering without a window | the player process keeps running after its window closes, for minutes or for good | devforum.roblox.com "Roblox client process carries on in background when closed after crash", "Roblox staying open after application is closed" |
+| Roblox launcher | `RobloxPlayerLauncher.exe -app` starts the Roblox app | devforum.roblox.com "Roblox launching as background process only" |
+| Store clients | `steam.exe`, `EpicGamesLauncher.exe`, `GalaxyClient.exe`, `Battle.net.exe`, `UbisoftConnect.exe` | github.com/JosefNemec/PlayniteExtensions `source/Libraries/*Library` (`Steam.cs`, `EpicLauncher.cs`, `Gog.cs`, `BattleNet.cs`, `Uplay.cs`) |
+| Discord | matches the process list against known executables; no window check is documented, and users report background programs flagged as games | community reports only (support.discord.com feature requests on excluding background processes) |

@@ -19,6 +19,7 @@ import { z } from "zod";
 import { APP_MCP_RESOURCE_TYPES } from "@polaris/core";
 import { appIcon } from "./bundled-apps";
 import type { AppCategory, AppManifest } from "./catalog";
+import type { AppNodeWords, AppTemplateDefinition } from "@polaris/core";
 import { HOST_API, hostApiVerdict } from "@polaris/app-host/version";
 
 /** Where the signed catalog is published: the same repository releases the device plugin catalog lives on. */
@@ -134,6 +135,10 @@ export const runtimeAppEntrySchema = z.object({
                 name: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/),
                 label: localized(80),
                 fields: z.record(z.enum(["string", "number", "boolean", "id"])).default({}),
+                /** Fields that may also be null; apart from `fields`, so an older host still reads the entry. */
+                nullable: z.array(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/)).max(32).default([]),
+                /** Fields read more strictly than their kind (`datetime`: an ISO-8601 string). */
+                formats: z.record(z.enum(["datetime"])).default({}),
                 /** What a person needs to pick it as a trigger: one of the app's own permissions. */
                 permission: z.string().regex(PERMISSION).optional()
             })
@@ -154,6 +159,29 @@ export const runtimeAppEntrySchema = z.object({
             consumes: z.array(z.string().regex(/^[a-z][a-z0-9-]{1,47}\/[1-9][0-9]{0,3}$/)).max(8).default([])
         })
         .default({}),
+    /**
+     * Prefixes besides its id its events are named under: the names automations
+     * stored before the app moved out of core (`game-server.started`), kept so
+     * nothing stored has to change. Never one Polaris itself or another app uses.
+     */
+    eventNamespaces: z.array(z.string().regex(/^[a-z][a-z0-9-]{1,47}$/)).max(4).default([]),
+    /** Ready-made automations on its own events, offered in the gallery while it is installed. */
+    automationTemplates: z
+        .array(
+            z.object({
+                key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9-]{0,47}$/),
+                event: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/),
+                step: z.enum(["notify", "message"]),
+                needs: z.array(z.enum(["chat"])).max(4).default([]),
+                params: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/)).default({}),
+                name: localized(80),
+                description: localized(200),
+                noticeTitle: localized(120),
+                noticeBody: localized(300)
+            })
+        )
+        .max(8)
+        .default([]),
     /** The automation steps it does, each `<id>.action.<name>`, with typed settings and answer. */
     automationSteps: z
         .array(
@@ -168,6 +196,37 @@ export const runtimeAppEntrySchema = z.object({
         )
         .max(32)
         .default([]),
+    /**
+     * How the screens word and draw the nodes its extension runs
+     * (`AppExtension.automationNodes`), each `<id>.<kind>.<name>`: listed in the
+     * editor's picker under the app while it is installed, and named on every
+     * screen while its manifest is listed. Apart from `automationSteps`, which
+     * the host itself runs from declared fields.
+     */
+    automationNodes: z
+        .array(
+            z.object({
+                type: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.(trigger|condition|action)\.[a-z][a-zA-Z0-9-]{0,47}$/),
+                kind: z.enum(["trigger", "condition", "action"]),
+                icon: SHELL_ICON.optional(),
+                label: localized(80),
+                hint: localized(200).optional(),
+                /** Its output is an automation notice's report. */
+                notice: z.boolean().default(false)
+            })
+        )
+        .max(32)
+        .default([]),
+    /** The run error codes its nodes store, in words. */
+    automationRunErrors: z
+        .record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,47}$/), localized(160))
+        .refine((errors) => Object.keys(errors).length <= 32)
+        .default({}),
+    /** What an automation it made acts on (its `originRef`), in words. */
+    automationOriginRefs: z
+        .record(z.string().regex(/^[a-z][a-zA-Z0-9-]{0,47}$/), localized(60))
+        .refine((refs) => Object.keys(refs).length <= 32)
+        .default({}),
     /**
      * The MCP tools it offers assistants, each `<id, "-" as "_">_<name>`, behind
      * one of its own permissions (the scope a key needs), with typed input and
@@ -474,12 +533,22 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
         name: string;
         label: string;
         fields: Readonly<Record<string, "string" | "number" | "boolean" | "id">>;
+        nullable?: readonly string[];
+        formats?: Readonly<Record<string, "datetime">>;
         permission?: string;
     }[];
     /** The data feeds it provides and consumes, as its manifest declares them. */
     readonly feeds?: AppFeeds;
+    /** The prefixes besides its id its events are named under. */
+    readonly eventNamespaces?: readonly string[];
+    /** Its ready-made automations, with their words in every language it has. */
+    readonly automationTemplates?: readonly AppTemplateDefinition[];
+    /** The permissions it asks for: an event may be gated by one of them. */
+    readonly eventPermissions?: readonly string[];
     /** Its automation steps, labeled in the reader's language. */
     readonly automationSteps?: readonly AppStepDefinition[];
+    /** How its extension's automation nodes, their run errors and its origins read, in the reader's language. */
+    readonly automationNodes?: AppNodeWords;
     /** Its screens, worded in the reader's language; only its own pages. */
     readonly sections?: readonly { label: string; href: string; permission?: string; keywords: readonly string[]; hidden: boolean; icon?: string; group?: string }[];
     /** What its bundle may add to the surfaces that are still code; set on every runnable entry. */
@@ -506,6 +575,30 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
         defaults?: { inapp: boolean; email: boolean };
     }[];
 };
+
+/** A template the manifest declares, its words kept in every language so a reader gets theirs. */
+function templateOf(template: z.infer<typeof runtimeAppEntrySchema>["automationTemplates"][number]): AppTemplateDefinition {
+    const locales = Object.keys(template.name);
+    const pick = (text: Record<string, string>, locale: string) => text[locale] ?? text["en-US"] ?? "";
+    return {
+        key: template.key,
+        event: template.event,
+        step: template.step,
+        needs: template.needs,
+        params: template.params,
+        words: Object.fromEntries(
+            locales.map((locale) => [
+                locale,
+                {
+                    name: pick(template.name, locale),
+                    description: pick(template.description, locale),
+                    noticeTitle: pick(template.noticeTitle, locale),
+                    noticeBody: pick(template.noticeBody, locale)
+                }
+            ])
+        )
+    };
+}
 
 /** Declared fields worded in the reader's language. */
 function fieldsIn(fields: z.infer<typeof declaredFields>, locale: string): AppStepField[] {
@@ -555,6 +648,8 @@ export function runtimeViews(
                 name: event.name,
                 label: entryText(event.label, locale),
                 fields: event.fields,
+                ...(event.nullable.length ? { nullable: event.nullable } : {}),
+                ...(Object.keys(event.formats).length ? { formats: event.formats } : {}),
                 ...(permission ? { permission } : {})
             };
         });
@@ -571,6 +666,24 @@ export function runtimeViews(
             output: step.output,
             fields: fieldsIn(step.fields, locale)
         }));
+        const localizedWords = (words: Record<string, Record<string, string>>) =>
+            Object.fromEntries(Object.entries(words).map(([key, text]) => [key, entryText(text, locale)]));
+        const automationNodes: AppNodeWords = {
+            nodes: entry.automationNodes.map((node) => ({
+                type: node.type,
+                kind: node.kind,
+                ...(node.icon ? { icon: node.icon } : {}),
+                label: entryText(node.label, locale),
+                ...(node.hint ? { hint: entryText(node.hint, locale) } : {}),
+                ...(node.notice ? { notice: true } : {})
+            })),
+            runErrors: localizedWords(entry.automationRunErrors),
+            originRefs: localizedWords(entry.automationOriginRefs)
+        };
+        const hasNodeWords =
+            automationNodes.nodes.length > 0 ||
+            Object.keys(automationNodes.runErrors).length > 0 ||
+            Object.keys(automationNodes.originRefs).length > 0;
         // Only its own pages, and only behind its own permissions.
         const own = `${RUNTIME_APP_BASE}/${entry.id}`;
         const sections = entry.sections
@@ -638,12 +751,15 @@ export function runtimeViews(
             ...(notificationKinds.length ? { notificationKinds } : {}),
             ...(automationSteps.length ? { automationSteps } : {}),
             ...(entry.feeds.provides.length || entry.feeds.consumes.length ? { feeds: entry.feeds } : {}),
+            ...(hasNodeWords ? { automationNodes } : {}),
             ...(mcpTools.length ? { mcpTools } : {}),
             ...(sections.length ? { sections } : {}),
             ...(chatCommands.length ? { chatCommands } : {}),
             ...(entry.nav ? { nav: entry.nav } : {}),
             ...(permissionDefs.length ? { permissionDefs } : {}),
-            ...(events.length ? { events } : {})
+            ...(events.length ? { events, eventPermissions: entry.permissions } : {}),
+            ...(events.length && entry.eventNamespaces.length ? { eventNamespaces: entry.eventNamespaces } : {}),
+            ...(entry.automationTemplates.length ? { automationTemplates: entry.automationTemplates.map(templateOf) } : {})
         });
     }
     return views;

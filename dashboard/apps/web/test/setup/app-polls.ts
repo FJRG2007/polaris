@@ -452,7 +452,15 @@ vi.mock("@/app/(app)/chat/chat-reads", () => ({
         "callsUnavailableAction",
         0
     ),
-    editHistory: forward(() => import("@/app/(app)/chat/actions"), "editHistoryAction", 2),
+    // The abort signal sits between the proof and the cursor here.
+    editHistory: async (messageId: unknown, proof: unknown, _signal: unknown, cursor: unknown) =>
+        (
+            (await loadOnce(() => import("@/app/(app)/chat/actions"))) as typeof import("@/app/(app)/chat/actions")
+        ).editHistoryAction(
+            messageId as string,
+            proof as string | null,
+            cursor as string | null
+        ),
     conversationsElsewhere: forward(
         () => import("@/app/(app)/chat/actions"),
         "conversationsElsewhereAction",
@@ -469,8 +477,22 @@ vi.mock("@/app/(app)/chat/chat-reads", () => ({
     messageDelivery: forward(() => import("@/app/(app)/chat/actions"), "messageDeliveryAction", 1),
     linkPreview: forward(() => import("@/app/(app)/chat/actions"), "linkPreviewAction", 2),
     chatProfile: forward(() => import("@/app/(app)/chat/actions"), "profileAction", 2),
-    meetingList: forward(() => import("@/app/(app)/chat/meeting-actions"), "listMeetingsAction", 0)
+    meetingList: forward(() => import("@/app/(app)/chat/meeting-actions"), "listMeetingsAction", 0),
+    channelList: forward(() => import("@/app/(app)/chat/actions"), "listChannelsAction", 0),
+    receipts: forward(() => import("@/app/(app)/chat/actions"), "receiptsAction", 1),
+    reread: forward(() => import("@/app/(app)/chat/actions"), "rereadAction", 1),
+    sealedReactionsPage: forward(() => import("@/app/(app)/chat/actions"), "sealedReactionsAction", 1)
 }));
+
+vi.mock("@/app/(app)/chat/chat-signals", () => {
+    const typing = forward(() => import("@/app/(app)/chat/actions"), "typingAction", 2);
+    return {
+        // Fire and forget, as the real one is: a test whose actions mock has no
+        // typing signal must not fail on it.
+        sendTyping: (...args: unknown[]) => void typing(...args).catch(() => undefined),
+        markChannelsRead: forward(() => import("@/app/(app)/chat/actions"), "markChannelsReadAction", 1)
+    };
+});
 
 vi.mock("@/app/(app)/admin/admin-polls", () => ({
     callServerSettings: forward(

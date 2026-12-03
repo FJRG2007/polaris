@@ -12,7 +12,9 @@ import { scriptedFetch, testContext } from "../helpers/context.js";
 const URL = "https://polaris.example.com";
 const TOKEN = "plk_TESTONLY.fixture-secret-value-0123456789";
 const clean: Probe = { exists: () => false, read: () => null };
-const env = { POLARIS_TOKEN: TOKEN, POLARIS_URL: URL };
+// A turn here that ends with nothing said does not wait for words that will
+// never come; the test that needs the wait passes its own.
+const env = { POLARIS_TOKEN: TOKEN, POLARIS_URL: URL, POLARIS_RUN_SETTLE_MS: "0" };
 const ID = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 const ROW = "0190a1b2-c3d4-7e5f-8a9b-000000000001";
 
@@ -134,6 +136,46 @@ describe("plr run", () => {
         expect(lines[4]).toMatchObject({ result: "Fixed.", session_id: ID, is_error: false, num_turns: 2 });
         // Nothing but JSON lines on stdout; no "Started" chatter either.
         expect(stderr()).toBe("");
+    });
+
+    it("waits for the answer when the end of the turn arrives before it", async () => {
+        // The server reads the turn's messages from the transcript a moment
+        // after the agent reports the end of the turn.
+        const { fetch } = server([
+            ["session", session("working")],
+            ["event", event("turn.end")],
+            ["message", message("agent", "Fixed.")]
+        ]);
+        const { context, stdout } = await testContext({ fetch, env: { POLARIS_TOKEN: TOKEN, POLARIS_URL: URL } });
+        await run(["run", "go", "--output-format", "stream-json"], context, clean);
+        const frames = stdout().trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
+        expect(frames.at(-1)).toMatchObject({ type: "result", subtype: "success", result: "Fixed.", num_turns: 1 });
+    });
+
+    it("lets go of the stream at the end of the turn, which the server keeps open on an idle session", async () => {
+        // The events route holds an idle session's stream for minutes; a body
+        // left open kept `plr run` alive after it printed its result.
+        let cancelled = false;
+        const encoder = new TextEncoder();
+        const frames = [["session", session("working")], ["message", message("agent", "Fixed.")], ["event", event("turn.end")]] as const;
+        const open = new ReadableStream<Uint8Array>({
+            start(controller) {
+                frames.forEach(([type, data], n) =>
+                    controller.enqueue(encoder.encode(`id: ${n + 1}.${ROW}~0\nevent: ${type}\ndata: ${JSON.stringify(data)}\n\n`))
+                );
+            },
+            cancel() {
+                cancelled = true;
+            }
+        });
+        const { fetch } = scriptedFetch({
+            "POST /api/v1/sessions": () => Response.json({ session: session("starting"), queuedAt: null }, { status: 201 }),
+            [`GET /api/v1/sessions/${ID}/events`]: () => new Response(open, { headers: { "content-type": "text/event-stream" } })
+        });
+        const { context, stdout } = await testContext({ fetch, env });
+        await run(["run", "go", "--output-format", "stream-json"], context, clean);
+        expect(stdout()).toContain('"subtype":"success"');
+        expect(cancelled).toBe(true);
     });
 
     it("prints one result object with --output-format json, also when the turn fails", async () => {

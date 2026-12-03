@@ -183,7 +183,11 @@ export function dialogFor(card: IntegrationCard): ComponentType<IntegrationDialo
     // the action; which one the picker asks is decided where the search is made.
     // Last.fm, Tailscale and the translation services are the same shape: a key,
     // and a switch for what it turns on.
-    if (["tenor", "giphy", "lastfm", "tailscale", "deepl", "google-translate"].includes(card.slug))
+    if (
+        ["tenor", "giphy", "myinstants", "lastfm", "tailscale", "deepl", "google-translate"].includes(
+            card.slug
+        )
+    )
         return TenorDialog;
     if (card.slug === "krisp") return LicensedFilterDialog;
     if (card.slug === "satellite-imagery") return SatelliteImageryDialog;
@@ -1479,7 +1483,7 @@ function TenorDialog({ card, onClose }: { card: IntegrationCard; onClose: () => 
     const unchanged = !isDirty(loaded, values);
     const [saving, startSave] = useTransition();
     const words =
-        card.slug === "lastfm" || card.slug === "tailscale"
+        card.slug === "lastfm" || card.slug === "tailscale" || card.slug === "myinstants"
             ? card.slug
             : card.slug === "deepl" || card.slug === "google-translate"
               ? "translation"

@@ -321,7 +321,8 @@
         "roomMentionAdminsOnly": "Only the admins of this space can use @everyone and @here",
         "moderationRulesRefused": "Those rules could not be saved. Check each rule and try again.",
         "moderationRulesUnsigned": "Those rules are not signed with your current encryption key. Reload this page and save again.",
-        "moderationRulesStale": "Somebody else changed these rules first. Close the editor and open it again."
+        "moderationRulesStale": "Somebody else changed these rules first. Close the editor and open it again.",
+        "historyPageInvalid": "That page of the history is no longer there. Open it again."
     },
     "media": {
         "refused": {
@@ -684,6 +685,8 @@
         "sealingOff": "Messages in this chat are no longer end-to-end encrypted",
         "sealedWaiting": "Waiting for this message. This may take a while.",
         "sealedUnopened": "This message could not be opened on this device.",
+        "sealedNoKey": "Your chat key is not on this device, so this message cannot open here yet.",
+        "sealedStuck": "This message has not opened here: nobody who can read it has passed its key to this device yet. It opens when the sender or another member opens this chat.",
         "thisMessageWasDeleted": "This message was deleted.",
         "seeWhatItSaidBefore": "See what it said before",
         "removeFromSaved": "Remove star",
@@ -1776,7 +1779,9 @@
         "nothingEarlierWasRecordedFor": "Nothing earlier was recorded for this one.",
         "earlierVersionsAreNotKept": "Earlier versions are not kept in this kind of conversation.",
         "until": "Until <time></time>",
-        "notOpenedHere": "This version could not be opened on this device."
+        "notOpenedHere": "This version could not be opened on this device.",
+        "tryAgain": "Try again",
+        "couldNotRead": "The history could not be read. Check your connection and try again."
     },
     "directProfile": {
         "more": "More",
@@ -2307,7 +2312,25 @@
         "volume": "Volume",
         "volumeHint": "How loud it plays for everybody.",
         "cancel": "Cancel",
-        "save": "Save"
+        "save": "Save",
+        "sourceLabel": "Where the sound comes from",
+        "sourceFile": "File",
+        "sourceMyInstants": "Search MyInstants",
+        "myInstantsSearch": "Search or paste a MyInstants link",
+        "myInstantsHint": "Type at least 2 letters, or paste a link to a sound.",
+        "myInstantsEmpty": "Nothing on MyInstants matches that.",
+        "myInstantsQuota": "MyInstants' search limit is used up for now. Paste a link to a sound instead.",
+        "myInstantsOffline": "This server can't reach the internet right now.",
+        "myInstantsUnavailable": "MyInstants didn't answer. Try again in a moment.",
+        "myInstantsNotFound": "That sound isn't on MyInstants anymore.",
+        "myInstantsNotAudio": "That link isn't a sound.",
+        "myInstantsBusy": "Too many searches in a row. Wait a few seconds.",
+        "myInstantsLink": "Sound from this link",
+        "myInstantsPreview": "Listen to {name}",
+        "myInstantsPick": "Use",
+        "myInstantsMore": "More results",
+        "myInstantsRetry": "Try again",
+        "fromMyInstants": "From MyInstants: {title}"
     },
     "cameraProblem": {
         "noCanvas": "{surface, select, app {This app has no canvas to draw on.} other {This browser has no canvas to draw on.}}",
@@ -3279,7 +3302,9 @@
     "recoveryKitNotice": {
         "body": "Save your recovery kit: it is the only way to get your encrypted chats back if you lose every device.",
         "action": "Save it now",
-        "later": "Not now"
+        "later": "Not now",
+        "missingBody": "Earlier encrypted messages cannot open on this device: your chat key is not on it. Enter your recovery code, or sign in here again by scanning the code with a device where they open.",
+        "missingAction": "Enter recovery code"
     },
     "spaceModeration": {
         "title": "Moderation rules",

@@ -21,7 +21,6 @@ import { chatStore } from "@/lib/chat/offline/chat-cache";
 import { configureSealedChat, prepareSealedDevice } from "@/lib/chat/e2ee/sealed-chat";
 import { useOutboxFlusher } from "./outbox";
 import * as core from "@polaris/core";
-import { listChannelsAction } from "./actions";
 import type { ChatCategoryView, ChatChannelView, ChatSpaceView } from "@/lib/chat/chat-service";
 import {
     createContext,
@@ -41,6 +40,7 @@ import { runAction } from "@/lib/run-action";
 import { ConversationList } from "@/lib/chat/conversation-list";
 import * as polls from "./chat-reads";
 import * as readMarks from "@/lib/chat/read-marks";
+import { keptList, keptSet } from "./kept-identity";
 
 /**
  * What this account may do in the chat beyond reading and writing in it.
@@ -320,10 +320,13 @@ export function ChatProvider({
             // previous one on screen, which is more use than an empty rail
             // and a red line.
             const fresh = result.channels ? receiveChannels(result.channels, ticket) : false;
-            if (result.spaces) setSpaces(result.spaces);
-            if (result.categories) setCategories(result.categories);
-            if (result.blocked) setBlocked(new Set(result.blocked));
-            if (result.friends) setFriends(new Set(result.friends));
+            // Kept when unchanged, so a read that found nothing new redraws
+            // nothing - see `kept-identity`.
+            const { spaces, categories, blocked, friends } = result;
+            if (spaces) setSpaces((current) => keptList(current, spaces));
+            if (categories) setCategories((current) => keptList(current, categories));
+            if (blocked) setBlocked((current) => keptSet(current, blocked));
+            if (friends) setFriends((current) => keptSet(current, friends));
             if (fresh && result.spaces && result.categories) {
                 keepLists({
                     channels: list.current!.server,
@@ -376,6 +379,8 @@ export function ChatProvider({
     /** Asked for while a read was on the wire or the tab was hidden: one more
      *  read is owed, and only one, however many frames asked. */
     const channelsOwed = useRef(false);
+    /** Lets go of the read on the wire when the screen goes away. */
+    const channelsRead = useRef<AbortController | null>(null);
     const refreshChannels = useCallback(() => {
         // Nobody can see the rail of a hidden tab, and every message, read and
         // delivery frame asking for it from every open tab was most of the
@@ -390,8 +395,17 @@ export function ChatProvider({
             channelsOwed.current = false;
             channelsAsking.current = true;
             const ticket = list.current!.ask();
-            void listChannelsAction()
+            // A request rather than a server action: these come after nearly
+            // every stream frame, and the router runs a tab's actions one at a
+            // time, so a press - opening another conversation - waited behind
+            // whichever one was out. Timed out, so one that never answers
+            // cannot hold the next read back for good.
+            const current = new AbortController();
+            channelsRead.current = current;
+            void polls
+                .channelList(AbortSignal.any([current.signal, AbortSignal.timeout(LISTS_TIMEOUT_MS)]))
                 .then((result) => {
+                    if (current.signal.aborted) return;
                     if (!receiveChannels(result.channels, ticket)) return;
                     if (keptLists.current) {
                         keepLists({ ...keptLists.current, channels: list.current!.server });
@@ -401,6 +415,8 @@ export function ChatProvider({
                     // The previous list stays, as it does for a full refresh.
                 })
                 .finally(() => {
+                    if (channelsRead.current === current) channelsRead.current = null;
+                    if (current.signal.aborted) return;
                     channelsAsking.current = false;
                     // What arrived while this read was running may not be in
                     // its answer: one more read for all of it.
@@ -481,6 +497,17 @@ export function ChatProvider({
             attempt.current = null;
         };
     }, [refresh]);
+    useEffect(
+        () => () => {
+            if (channelsTimer.current) clearTimeout(channelsTimer.current);
+            channelsTimer.current = null;
+            channelsRead.current?.abort();
+            channelsRead.current = null;
+            channelsAsking.current = false;
+            channelsOwed.current = false;
+        },
+        []
+    );
 
     // Back from the background: everything is read again. A phone puts a tab
     // to sleep and drops its stream, and whatever was said meanwhile reached

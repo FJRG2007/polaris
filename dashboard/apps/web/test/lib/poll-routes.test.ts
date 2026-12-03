@@ -94,6 +94,12 @@ const actions = vi.hoisted(() => {
         "messageDeliveryAction",
         "linkPreviewAction",
         "profileAction",
+        "listChannelsAction",
+        "receiptsAction",
+        "rereadAction",
+        "sealedReactionsAction",
+        "typingAction",
+        "markChannelsReadAction",
         "listMeetingsAction",
         "callServerSettingsAction",
         "listDnsZonesAction",
@@ -356,7 +362,13 @@ vi.mock("@/app/(app)/chat/actions", () => ({
     inviteCandidatesAction: actions.inviteCandidatesAction,
     messageDeliveryAction: actions.messageDeliveryAction,
     linkPreviewAction: actions.linkPreviewAction,
-    profileAction: actions.profileAction
+    profileAction: actions.profileAction,
+    listChannelsAction: actions.listChannelsAction,
+    receiptsAction: actions.receiptsAction,
+    rereadAction: actions.rereadAction,
+    sealedReactionsAction: actions.sealedReactionsAction,
+    typingAction: actions.typingAction,
+    markChannelsReadAction: actions.markChannelsReadAction
 }));
 vi.mock("@/app/(app)/admin/apps/[appId]/settings/_chat/actions", () => ({
     callServerSettingsAction: actions.callServerSettingsAction
@@ -573,6 +585,12 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/chat/link-preview": () => import("@/app/api/chat/link-preview/route"),
     "/api/chat/profile": () => import("@/app/api/chat/profile/route"),
     "/api/chat/meeting-list": () => import("@/app/api/chat/meeting-list/route"),
+    "/api/chat/channel-list": () => import("@/app/api/chat/channel-list/route"),
+    "/api/chat/receipts": () => import("@/app/api/chat/receipts/route"),
+    "/api/chat/reread": () => import("@/app/api/chat/reread/route"),
+    "/api/chat/sealed-reactions": () => import("@/app/api/chat/sealed-reactions/route"),
+    "/api/chat/typing": () => import("@/app/api/chat/typing/route"),
+    "/api/chat/channels-read": () => import("@/app/api/chat/channels-read/route"),
     "/api/admin/call-server": () => import("@/app/api/admin/call-server/route"),
     "/api/domains/zones": () => import("@/app/api/domains/zones/route"),
     "/api/admin/network-status": () => import("@/app/api/admin/network-status/route"),
@@ -1576,7 +1594,7 @@ const CASES: Case[] = [
                 )
             ).editHistory("messageId-1"),
         action: "editHistoryAction",
-        args: ["messageId-1", null]
+        args: ["messageId-1", null, null]
     },
     {
         name: "the conversations waiting in another workspace",
@@ -1637,6 +1655,78 @@ const CASES: Case[] = [
             ).inviteCandidates({ spaceId: "spaceId-1", query: "query-1" }),
         action: "inviteCandidatesAction",
         args: [{ spaceId: "spaceId-1", query: "query-1" }]
+    },
+    {
+        name: "the conversations alone, after a burst of frames",
+        path: "/api/chat/channel-list",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/chat/chat-reads")>(
+                    "@/app/(app)/chat/chat-reads"
+                )
+            ).channelList(),
+        action: "listChannelsAction",
+        args: []
+    },
+    {
+        name: "the ticks under the reader's own messages",
+        path: "/api/chat/receipts",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/chat/chat-reads")>(
+                    "@/app/(app)/chat/chat-reads"
+                )
+            ).receipts({ channelId: ID, messageIds: [OTHER] }),
+        action: "receiptsAction",
+        args: [{ channelId: ID, messageIds: [OTHER] }]
+    },
+    {
+        name: "messages on screen read again after a change",
+        path: "/api/chat/reread",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/chat/chat-reads")>(
+                    "@/app/(app)/chat/chat-reads"
+                )
+            ).reread({ channelId: ID, messageIds: [OTHER], proof: "proof-1" }),
+        action: "rereadAction",
+        args: [{ channelId: ID, messageIds: [OTHER], proof: "proof-1" }]
+    },
+    {
+        name: "a page of a sealed conversation's reactions",
+        path: "/api/chat/sealed-reactions",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/chat/chat-reads")>(
+                    "@/app/(app)/chat/chat-reads"
+                )
+            ).sealedReactionsPage({ channelId: ID, messageIds: [OTHER], after: null }),
+        action: "sealedReactionsAction",
+        args: [{ channelId: ID, messageIds: [OTHER], after: null }]
+    },
+    {
+        name: "the typing signal",
+        path: "/api/chat/typing",
+        // `sendTyping` answers nothing; the route under it is what is pinned.
+        ask: async () =>
+            (await actual<typeof import("@/lib/poll-fetch")>("@/lib/poll-fetch")).sendAction(
+                "/api/chat/typing",
+                { channelId: ID, activity: "recording" }
+            ),
+        action: "typingAction",
+        args: [ID, "recording"]
+    },
+    {
+        name: "a conversation caught up as it is left",
+        path: "/api/chat/channels-read",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/chat/chat-signals")>(
+                    "@/app/(app)/chat/chat-signals"
+                )
+            ).markChannelsRead({ channelIds: [ID] }),
+        action: "markChannelsReadAction",
+        args: [{ channelIds: [ID] }]
     },
     {
         name: "who a message reached",
@@ -2582,5 +2672,36 @@ describe("where a container's folder opens in Drive", () => {
         >("@/app/(app)/apps/containers/containers-polls");
         await expect(containerDriveLink(input)).resolves.toBe("/drive?c=host");
         expect(actions.containerDriveLinkAction).toHaveBeenCalledWith(input);
+    });
+});
+
+describe("the typing signal", () => {
+    it("goes out once while one is on its way, and refuses a conversation that is not an id", async () => {
+        let release: () => void = () => undefined;
+        actions.typingAction.mockImplementation(
+            () => new Promise<void>((resolve) => (release = resolve))
+        );
+        const { sendTyping } = await actual<typeof import("@/app/(app)/chat/chat-signals")>(
+            "@/app/(app)/chat/chat-signals"
+        );
+        sendTyping(ID);
+        sendTyping(ID);
+        await vi.waitFor(() => expect(actions.typingAction).toHaveBeenCalledTimes(1));
+        release();
+        await vi.waitFor(() => {
+            sendTyping(ID, "recording");
+            expect(actions.typingAction).toHaveBeenCalledTimes(2);
+        });
+        expect(actions.typingAction).toHaveBeenLastCalledWith(ID, "recording");
+        const { POST } = (await ROUTES["/api/chat/typing"]!()) as { POST: Handler };
+        const refused = await POST(
+            new Request("http://polaris.test/api/chat/typing", {
+                method: "POST",
+                body: JSON.stringify({ channelId: "not-an-id" }),
+                headers: { "sec-fetch-site": "same-origin", origin: "http://polaris.test", host: "polaris.test" }
+            })
+        );
+        expect(refused.status).toBe(400);
+        expect(actions.typingAction).toHaveBeenCalledTimes(2);
     });
 });

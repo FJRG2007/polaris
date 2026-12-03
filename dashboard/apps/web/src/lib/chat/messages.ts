@@ -21,6 +21,7 @@ import {
     type ChatGroupInviteCard
 } from "./invite-cards";
 import { prisma, Prisma } from "@polaris/db";
+import { z } from "zod";
 import { conversationSealed, sealedConversations } from "@/lib/chat/e2ee/sealed-conversation";
 import * as core from "@polaris/core";
 import { rateLimit } from "@/lib/rate-limit-service";
@@ -408,6 +409,20 @@ export interface ChatNewerPage {
 const PAGE = 50;
 
 /**
+ * The age gate and the chat lock, both checked, and both before anything is
+ * answered: run side by side, but a refusal is the one the age gate gives when
+ * both refuse, as it was when they ran one after the other.
+ */
+async function mayRead(actor: ChatActor, channelId: string, proof?: string | null): Promise<void> {
+    const [age, lock] = await Promise.allSettled([
+        requireAgeCleared(actor, channelId),
+        requireUnlocked(actor, channelId, proof)
+    ]);
+    if (age.status === "rejected") throw age.reason;
+    if (lock.status === "rejected") throw lock.reason;
+}
+
+/**
  * A page of a channel, newest last.
  *
  * `before` walks upwards: pass the id of the oldest message currently drawn.
@@ -422,17 +437,23 @@ export async function readChannel(
     proof?: string | null
 ): Promise<ChatPage> {
     const access = await requireChannel(actor, channelId);
-    await requireAgeCleared(actor, channelId);
-    await requireUnlocked(actor, channelId, proof);
-    await markDelivered(actor, access);
-    const floor = await history.readableSince(actor, channelId);
-
-    const cursor = before
-        ? await prisma.chatMessage.findFirst({
-              where: { id: before, channelId },
-              select: { createdAt: true, id: true }
-          })
-        : null;
+    // The rest of what a read needs, asked at once rather than one round trip
+    // after another: each was its own wait in front of every page, and loading
+    // the page above stacked all of them on every scroll.
+    const [, floor, cursor] = await Promise.all([
+        mayRead(actor, channelId, proof),
+        history.readableSince(actor, channelId),
+        before
+            ? prisma.chatMessage.findFirst({
+                  where: { id: before, channelId },
+                  select: { createdAt: true, id: true }
+              })
+            : Promise.resolve(null)
+    ]);
+    // Only the newest page moves the delivery mark - an older one is somebody
+    // scrolling a conversation whose newest page this client already has -
+    // and only once every check above has passed.
+    if (!before) await markDelivered(actor, access);
 
     // Ordered by the id after the instant, and walked past both, so two
     // messages sent in one millisecond on either side of a page edge are each
@@ -1421,6 +1442,9 @@ export async function sealedLinkCard(actor: ChatActor, channelId: string, addres
 
 /** One version of a message, as the history dialog draws it. */
 export interface ChatMessageVersion {
+    /** The stored row, so a list can key on it: two edits can share a
+     *  millisecond, and `replacedAt` alone would not tell them apart. */
+    readonly id: string;
     readonly body: string;
     /** When this text stopped being the current one. */
     readonly replacedAt: string;
@@ -1451,6 +1475,43 @@ export interface ChatEditHistory {
     /** Newest replacement first, so the version above the current text is at the
      *  top where somebody comparing the two is already looking. */
     readonly versions: readonly ChatMessageVersion[];
+    /** Where the next, older page starts; absent once this one reached the
+     *  first version. A message can be edited without limit, so the history is
+     *  read a page at a time and never whole. */
+    readonly nextCursor?: string;
+}
+
+/** How many versions one page of a history holds. */
+export const EDIT_HISTORY_PAGE = 30;
+
+/** A position in a history: the last version a page ended on. */
+export interface EditHistoryCursor {
+    readonly replacedAt: Date;
+    readonly id: string;
+}
+
+/**
+ * The cursor as it travels: `<replacedAt ISO>_<id>`. Both halves, because two
+ * edits in the same millisecond would otherwise be one position and a page
+ * boundary between them would skip or repeat one. Opaque to the screen.
+ */
+export const editHistoryCursorSchema = z
+    .string()
+    .trim()
+    .max(80)
+    .transform((value, ctx): EditHistoryCursor => {
+        const at = value.indexOf("_");
+        const replacedAt = z.string().datetime().safeParse(value.slice(0, at));
+        const id = z.string().uuid().safeParse(value.slice(at + 1));
+        if (at < 0 || !replacedAt.success || !id.success) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "errors.historyPageInvalid" });
+            return z.NEVER;
+        }
+        return { replacedAt: new Date(replacedAt.data), id: id.data };
+    });
+
+function editHistoryCursor(row: { replacedAt: Date; id: string }): string {
+    return `${row.replacedAt.toISOString()}_${row.id}`;
 }
 
 /**
@@ -1523,11 +1584,16 @@ export async function readMessage(
 export async function editHistory(
     actor: ChatActor,
     messageId: string,
-    proof?: string | null
+    proof?: string | null,
+    /** Where to carry on from; none for the newest page. */
+    cursor?: EditHistoryCursor | null
 ): Promise<ChatEditHistory> {
+    // Every page is authorized on its own: a cursor is only a position, and
+    // holding one from yesterday is no proof of being able to read the room
+    // today.
     const message = await prisma.chatMessage.findUnique({
         where: { id: messageId },
-        select: { channelId: true, deletedAt: true }
+        select: { channelId: true, deletedAt: true, clientKey: true }
     });
     if (!message) throw new ChatAccessError({ key: "errors.messageGone" });
     await requireChannel(actor, message.channelId);
@@ -1540,32 +1606,46 @@ export async function editHistory(
     // used to say would undo the deletion for anybody who asked.
     if (!rules.keepEditHistory || message.deletedAt) return { kept: false, versions: [] };
 
-    const [rows, sealed] = await Promise.all([
-        prisma.chatMessageEdit.findMany({
-            where: { messageId },
-            orderBy: { replacedAt: "desc" },
-            select: {
-                body: true,
-                replacedAt: true,
-                e2eeCiphertext: true,
-                e2eeEpoch: true,
-                e2eeSenderLeaf: true,
-                e2eeDevice: true,
-                e2eeSignature: true,
-                e2eeSignatureKey: true,
-                e2eeRevision: true
-            }
-        }),
-        prisma.chatMessage.findUnique({ where: { id: messageId }, select: { clientKey: true } })
-    ]);
+    // Newest first, a page at a time, keyed on (replacedAt, id) so equal
+    // timestamps neither repeat nor drop across a boundary. The `lte` half lets
+    // the (messageId, replacedAt, id) index bound the scan; the OR settles ties.
+    const rows = await prisma.chatMessageEdit.findMany({
+        where: {
+            messageId,
+            ...(cursor
+                ? {
+                      replacedAt: { lte: cursor.replacedAt },
+                      OR: [{ replacedAt: { lt: cursor.replacedAt } }, { id: { lt: cursor.id } }]
+                  }
+                : {})
+        },
+        orderBy: [{ replacedAt: "desc" }, { id: "desc" }],
+        take: EDIT_HISTORY_PAGE + 1,
+        select: {
+            id: true,
+            body: true,
+            replacedAt: true,
+            e2eeCiphertext: true,
+            e2eeEpoch: true,
+            e2eeSenderLeaf: true,
+            e2eeDevice: true,
+            e2eeSignature: true,
+            e2eeSignatureKey: true,
+            e2eeRevision: true
+        }
+    });
+    const page = rows.slice(0, EDIT_HISTORY_PAGE);
+    const last = page.at(-1);
     const text = (value: Uint8Array) => Buffer.from(value).toString("base64url");
+    const clientKey = message.clientKey;
     return {
         kept: true,
-        versions: rows.map((row) => {
+        ...(rows.length > EDIT_HISTORY_PAGE && last ? { nextCursor: editHistoryCursor(last) } : {}),
+        versions: page.map((row) => {
             const { e2eeCiphertext, e2eeEpoch, e2eeSenderLeaf, e2eeDevice, e2eeSignature, e2eeSignatureKey } = row;
-            const clientKey = sealed?.clientKey;
             const opens = clientKey && e2eeCiphertext && e2eeEpoch != null && e2eeSenderLeaf != null && e2eeDevice && e2eeSignature && e2eeSignatureKey;
             return {
+                id: row.id,
                 body: row.body,
                 replacedAt: row.replacedAt.toISOString(),
                 ...(opens
@@ -2615,6 +2695,45 @@ export function translatedView(
 }
 
 /**
+ * The reactions on a page of messages, already counted by the database.
+ *
+ * One row per emoji per message plus the reader's own presses, never one row per
+ * person: a message a million people reacted to costs what one with a single
+ * reaction does.
+ */
+async function reactionTallies(
+    readerId: string,
+    messageIds: readonly string[]
+): Promise<{
+    tallies: { messageId: string; emoji: string; count: number; lastAt: Date | null }[];
+    mine: Set<string>;
+}> {
+    if (messageIds.length === 0) return { tallies: [], mine: new Set() };
+    const where = { messageId: { in: [...messageIds] } };
+    const [groups, own] = await Promise.all([
+        prisma.chatReaction.groupBy({
+            by: ["messageId", "emoji"],
+            where,
+            _count: { _all: true },
+            _max: { createdAt: true }
+        }),
+        prisma.chatReaction.findMany({
+            where: { ...where, userId: readerId },
+            select: { messageId: true, emoji: true }
+        })
+    ]);
+    return {
+        tallies: groups.map((group) => ({
+            messageId: group.messageId,
+            emoji: group.emoji,
+            count: group._count._all,
+            lastAt: group._max.createdAt
+        })),
+        mine: new Set(own.map((row) => `${row.messageId}/${row.emoji}`))
+    };
+}
+
+/**
  * Fill in the two things a message row does not carry: who wrote it and what is
  * on it.
  *
@@ -2658,7 +2777,33 @@ export async function decorateMessages(
     // body written before Chat knew its own links, or sent through the API,
     // does - and a page with no absolute address in it does not ask at all,
     // which is nearly every page.
-    const origin = await polarisOrigin(anyAbsolute(rows.map((row) => row.body)));
+    //
+    // The lookups below that need nothing but the rows are asked together with
+    // it: one after another they were a round trip each in front of every page
+    // somebody opened or scrolled up into.
+    const [origin, receipts, sealedChannels, mayForward, shielded, autoLoads, keeps, shut] = await Promise.all([
+        polarisOrigin(anyAbsolute(rows.map((row) => row.body))),
+        // How far the reader's own messages got, in a one-to-one conversation where
+        // both sides allow it. Worked out once for the page rather than per message:
+        // it is one other person and two timestamps.
+        receiptStateFor(actor, rows),
+        // In a sealed conversation the reactions are sealed sets the reader's browser opens and adds in.
+        sealedConversations(rows.map((row) => row.channelId)),
+        // Who lets this reader pass their messages on. Not an administrator question
+        // and deliberately not given one: chat has no instance-wide override, and a
+        // setting about your own words is the last place to introduce the first.
+        allowedBy({ id: actor.id, isAdmin: false }, "forwarding", authorIds),
+        // Conversations with advanced chat privacy on, whose messages go nowhere.
+        shieldedAmong(rows.map((row) => row.channelId)),
+        // Whose pictures load on their own for this reader (ledger row 5).
+        // A lookup that fails draws pictures as before rather than failing the page.
+        autoLoadAuthors(actor.id, authorIds).catch((): "all" => "all"),
+        // Disappearing messages somebody keeps, and whether this reader may.
+        keepStates(actor, rows.map((row) => ({ ...row, expiresAt: row.expiresAt ?? null, audience: row.audience ?? [] }))),
+        // One query for the page, the same shape as the nicknames below: a block is
+        // per reader, so it cannot be answered where the messages are.
+        blockedBy(actor.id, authorIds)
+    ]);
 
     const links = new Map<string, string>();
     for (const row of rows) {
@@ -2676,11 +2821,6 @@ export async function decorateMessages(
         const withheld = await previewsWithheld(rows.filter((row) => links.has(row.id)));
         for (const id of withheld) links.delete(id);
     }
-
-    // How far the reader's own messages got, in a one-to-one conversation where
-    // both sides allow it. Worked out once for the page rather than per message:
-    // it is one other person and two timestamps.
-    const receipts = await receiptStateFor(actor, rows);
 
     // The polls on this page, with their answers and their tallies. Only the
     // rows that are one and are still there: a deleted poll is a tombstone like
@@ -2700,9 +2840,6 @@ export async function decorateMessages(
         .filter((row) => row.deletedAt === null && row.body.includes("://"))
         .map((row) => row.id);
 
-    // In a sealed conversation the reactions are sealed sets the reader's browser opens and adds in.
-    const sealedChannels = await sealedConversations(rows.map((row) => row.channelId));
-
     const [authors, reactions, files, stars, quoted, previews, polls, flags, places] = await Promise.all([
         authorIds.length || noticeIds.length
             ? prisma.user.findMany({
@@ -2710,10 +2847,7 @@ export async function decorateMessages(
                   select: { id: true, name: true }
               })
             : Promise.resolve([]),
-        prisma.chatReaction.findMany({
-            where: { messageId: { in: rows.map((row) => row.id) } },
-            select: { messageId: true, emoji: true, userId: true }
-        }),
+        reactionTallies(actor.id, rows.map((row) => row.id)),
         prisma.chatAttachment.findMany({
             where: { messageId: { in: rows.map((row) => row.id) } },
             orderBy: { createdAt: "asc" },
@@ -2790,20 +2924,6 @@ export async function decorateMessages(
     // One query for the page: a nickname is per reader, so it cannot be resolved
     // where the names are, and a lookup per message would be fifty of them.
     const called = await nicknamesFor(actor.id, [...authorIds, ...quoteAuthorIds, ...noticeIds]);
-    // Who lets this reader pass their messages on. Not an administrator question
-    // and deliberately not given one: chat has no instance-wide override, and a
-    // setting about your own words is the last place to introduce the first.
-    const mayForward = await allowedBy({ id: actor.id, isAdmin: false }, "forwarding", authorIds);
-    // Conversations with advanced chat privacy on, whose messages go nowhere.
-    const shielded = await shieldedAmong(rows.map((row) => row.channelId));
-    // Whose pictures load on their own for this reader (ledger row 5).
-    // A lookup that fails draws pictures as before rather than failing the page.
-    const autoLoads = await autoLoadAuthors(actor.id, authorIds).catch((): "all" => "all");
-    // Disappearing messages somebody keeps, and whether this reader may.
-    const keeps = await keepStates(actor, rows.map((row) => ({ ...row, expiresAt: row.expiresAt ?? null, audience: row.audience ?? [] })));
-    // One query for the page, the same shape as the nicknames above: a block is
-    // per reader, so it cannot be answered where the messages are.
-    const shut = await blockedBy(actor.id, authorIds);
 
     const pointedAt = new Map<string, string[]>();
     for (const row of rows) {
@@ -2942,15 +3062,20 @@ export async function decorateMessages(
         string,
         Map<string, { emoji: string; count: number; mine: boolean }>
     >();
-    for (const reaction of reactions) {
+    const newest = new Map<string, number>();
+    for (const reaction of reactions.tallies) {
         const bucket = onMessage.get(reaction.messageId) ?? new Map();
         // A space's emoji is counted by its id, so two presses either side of a
-        // rename are one reaction. The text kept is the newest one seen.
+        // rename are one reaction. The text kept is the newest one pressed.
         const key = core.parseCustomEmojiToken(reaction.emoji)?.id ?? reaction.emoji;
         const tally = bucket.get(key) ?? { emoji: reaction.emoji, count: 0, mine: false };
-        tally.count += 1;
-        tally.emoji = reaction.emoji;
-        if (reaction.userId === actor.id) tally.mine = true;
+        tally.count += reaction.count;
+        const at = reaction.lastAt?.getTime() ?? 0;
+        if (at >= (newest.get(`${reaction.messageId}/${key}`) ?? -1)) {
+            newest.set(`${reaction.messageId}/${key}`, at);
+            tally.emoji = reaction.emoji;
+        }
+        if (reactions.mine.has(`${reaction.messageId}/${reaction.emoji}`)) tally.mine = true;
         bucket.set(key, tally);
         onMessage.set(reaction.messageId, bucket);
     }

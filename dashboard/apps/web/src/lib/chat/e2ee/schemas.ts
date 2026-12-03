@@ -201,6 +201,8 @@ const mlsBytes = base64Url(1, 1024 * 1024);
 export const TREE_PART_BYTES = 512 * 1024;
 export const MAX_TREE_PARTS = 64;
 const treeParts = z.number().int().min(1).max(MAX_TREE_PARTS);
+/** The most stuck rows one `report-stuck` names; a larger count is said as this. */
+export const MAX_STUCK_ROWS = 100_000;
 /** The two suites polaris_core::mls speaks: hybrid 0x004F and RFC 9420's 0x0001. */
 const ciphersuite = z.union([z.literal(0x004f), z.literal(0x0001)]);
 /** A device id: what the device made for itself, never an address or a path. */
@@ -219,7 +221,9 @@ export const mlsBody = z.discriminatedUnion("op", [
         signatureKey: base64Url(32, 2048),
         e2eeVersion: z.number().int().min(1).max(1000),
         // The suite whose unclaimed key packages the answer counts; older callers sent none.
-        ciphersuite: ciphersuite.default(0x004f)
+        ciphersuite: ciphersuite.default(0x004f),
+        // Whether the device holds the account's chat key (BUG-0232); only words the new-device alert, older callers sent none.
+        holdsAccountKey: z.boolean().optional()
     }),
     z.object({
         op: z.literal("publish-key-packages"),
@@ -244,6 +248,15 @@ export const mlsBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("history-key-gaps"), channelId }),
     // The caller is waiting for the keys of these epochs: the members holding them are told at once.
     z.object({ op: z.literal("request-history-keys"), channelId, epochs: z.array(epoch).min(1).max(20) }),
+    // Sealed rows that waited on the caller's device past the bound and still did not open (BUG-0232): how many,
+    // and whether the device holds the account key. Logged per account and conversation; never content or keys.
+    z.object({
+        op: z.literal("report-stuck"),
+        channelId,
+        device: deviceId,
+        rows: z.number().int().min(1).max(MAX_STUCK_ROWS),
+        holdsAccountKey: z.boolean()
+    }),
     // The accounts holding a leaf in the caller's copy of the group: which have left, and who is in but has no leaf.
     // `devices`: the leaves of those accounts other than the caller's own (older callers sent none): which are retired.
     z.object({

@@ -14,6 +14,7 @@
  * Server-only.
  */
 
+import { appSetChanged } from "./app-set-changes";
 import { prisma } from "@polaris/db";
 import { isNativeApp } from "@/lib/apps/native-apps";
 import { GAMES, GAME_SERVERS_APP_ID } from "@/lib/apps/games-catalog";
@@ -80,4 +81,6 @@ export async function isAppInstalled(catalogId: string): Promise<boolean> {
  *  than at the end of the TTL. Called with no argument it forgets everything. */
 export function invalidateInstallPresence(catalogId?: string): void {
     presence.forget(catalogId || undefined);
+    // What the apps bring (MCP tools, triggers, scopes) changed with it.
+    appSetChanged();
 }

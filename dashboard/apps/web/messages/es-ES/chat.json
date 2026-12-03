@@ -321,7 +321,8 @@
         "roomMentionAdminsOnly": "Solo los administradores de este espacio pueden usar @everyone y @here",
         "moderationRulesRefused": "No se pudieron guardar esas reglas. Revisa cada regla y vuelve a intentarlo.",
         "moderationRulesUnsigned": "Esas reglas no están firmadas con tu clave de cifrado actual. Recarga la página y guarda de nuevo.",
-        "moderationRulesStale": "Otra persona cambió estas reglas antes. Cierra el editor y vuelve a abrirlo."
+        "moderationRulesStale": "Otra persona cambió estas reglas antes. Cierra el editor y vuelve a abrirlo.",
+        "historyPageInvalid": "Esa página del historial ya no está. Vuelve a abrirlo."
     },
     "media": {
         "refused": {
@@ -684,6 +685,8 @@
         "sealingOff": "Los mensajes de este chat ya no tienen cifrado de extremo a extremo",
         "sealedWaiting": "Esperando este mensaje. Puede tardar un poco.",
         "sealedUnopened": "Este mensaje no se pudo abrir en este dispositivo.",
+        "sealedNoKey": "Tu clave de chat no está en este dispositivo, así que este mensaje aún no puede abrirse aquí.",
+        "sealedStuck": "Este mensaje no se ha abierto aquí: nadie que pueda leerlo ha pasado su clave a este dispositivo. Se abrirá cuando quien lo envió u otro miembro abra este chat.",
         "thisMessageWasDeleted": "Este mensaje se borró.",
         "seeWhatItSaidBefore": "Ver lo que decía antes",
         "removeFromSaved": "No destacar",
@@ -1776,7 +1779,9 @@
         "nothingEarlierWasRecordedFor": "No se registró nada anterior de este.",
         "earlierVersionsAreNotKept": "En este tipo de conversación no se guardan versiones anteriores.",
         "until": "Hasta <time></time>",
-        "notOpenedHere": "Esta versión no se pudo abrir en este dispositivo."
+        "notOpenedHere": "Esta versión no se pudo abrir en este dispositivo.",
+        "tryAgain": "Reintentar",
+        "couldNotRead": "No se pudo leer el historial. Revisa tu conexión y vuelve a intentarlo."
     },
     "directProfile": {
         "more": "Más",
@@ -2307,7 +2312,25 @@
         "volume": "Volumen",
         "volumeHint": "Lo fuerte que suena para todos.",
         "cancel": "Cancelar",
-        "save": "Guardar"
+        "save": "Guardar",
+        "sourceLabel": "De dónde sale el sonido",
+        "sourceFile": "Archivo",
+        "sourceMyInstants": "Buscar en MyInstants",
+        "myInstantsSearch": "Busca o pega un enlace de MyInstants",
+        "myInstantsHint": "Escribe al menos 2 letras o pega el enlace a un sonido.",
+        "myInstantsEmpty": "Nada en MyInstants coincide con eso.",
+        "myInstantsQuota": "Se agotó por ahora el límite de búsquedas de MyInstants. Pega el enlace a un sonido.",
+        "myInstantsOffline": "Este servidor no llega a internet ahora mismo.",
+        "myInstantsUnavailable": "MyInstants no respondió. Prueba otra vez en un rato.",
+        "myInstantsNotFound": "Ese sonido ya no está en MyInstants.",
+        "myInstantsNotAudio": "Ese enlace no es un sonido.",
+        "myInstantsBusy": "Demasiadas búsquedas seguidas. Espera unos segundos.",
+        "myInstantsLink": "Sonido de este enlace",
+        "myInstantsPreview": "Escuchar {name}",
+        "myInstantsPick": "Usar",
+        "myInstantsMore": "Más resultados",
+        "myInstantsRetry": "Reintentar",
+        "fromMyInstants": "De MyInstants: {title}"
     },
     "cameraProblem": {
         "noCanvas": "{surface, select, app {Esta app no tiene un lienzo en el que dibujar.} other {Este navegador no tiene un lienzo en el que dibujar.}}",
@@ -3279,7 +3302,9 @@
     "recoveryKitNotice": {
         "body": "Guarda tu kit de recuperación: es la única forma de recuperar tus chats cifrados si pierdes todos tus dispositivos.",
         "action": "Guardarlo ya",
-        "later": "Ahora no"
+        "later": "Ahora no",
+        "missingBody": "Los mensajes cifrados anteriores no pueden abrirse en este dispositivo: tu clave de chat no está en él. Introduce tu código de recuperación o vuelve a iniciar sesión aquí escaneando el código con un dispositivo donde sí se abren.",
+        "missingAction": "Introducir código"
     },
     "spaceModeration": {
         "title": "Reglas de moderación",

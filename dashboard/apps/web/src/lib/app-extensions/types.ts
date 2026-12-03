@@ -262,6 +262,17 @@ export interface AppExtension {
     /** When one of its installs is started by hand. */
     readonly afterStart?: (installedAppId: string) => Promise<void>;
 
+    /** After an install was started or stopped from its screen: tell what listens
+     *  (its automation events). Each app checks the install is one of its own. */
+    /**
+     * The routes of its own REST API that answer a Polaris API key (host API
+     * 1.5), for the API reference and the OpenAPI document. Listed only while it
+     * is installed; each path must be under `/api/<its id>/`.
+     */
+    readonly apiRoutes?: () => Promise<readonly AppApiRoute[]>;
+
+    readonly afterPowerSwitched?: (ownerId: string, installedAppId: string, running: boolean) => Promise<void>;
+
     /** Before an install's data is purged: remove the files it wrote outside the
      *  database (recordings, pictures), while the rows that find them still exist.
      *  Throws when any file could not be removed, so those rows are kept. */
@@ -965,4 +976,16 @@ export interface AppExtension {
         readonly label: Readonly<Record<string, string>>;
         readonly description: Readonly<Record<string, string>>;
     };
+}
+
+/** One route of an app's REST API, as the Polaris API reference lists it. */
+export interface AppApiRoute {
+    readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+    /** OpenAPI path template, `{name}` for a segment, under `/api/<app id>/`. */
+    readonly path: string;
+    readonly summary: string;
+    /** The permission a key needs: one of the app's own. */
+    readonly scope: string;
+    /** Changes something. */
+    readonly changes: boolean;
 }

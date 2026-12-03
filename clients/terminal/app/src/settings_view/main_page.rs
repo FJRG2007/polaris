@@ -129,6 +129,15 @@ pub enum MainPageAction {
     PolarisCancelSignIn,
     #[cfg(feature = "local_fs")]
     PolarisSignOut,
+    /// Makes another signed-in Polaris the active one, by host id.
+    #[cfg(feature = "local_fs")]
+    PolarisSwitchHost(String),
+    /// Signs out of one Polaris, by host id.
+    #[cfg(feature = "local_fs")]
+    PolarisRemoveHost(String),
+    /// Names a host with what the name field holds, by host id.
+    #[cfg(feature = "local_fs")]
+    PolarisRenameHost(String),
     #[cfg(feature = "local_fs")]
     TogglePolarisControl,
     /// Runs the signed-in instance's install line for the Polaris CLI in a new tab.
@@ -171,6 +180,9 @@ pub struct MainSettingsPageView {
     /// The Polaris address the person signs in with.
     #[cfg(feature = "local_fs")]
     polaris_address: ViewHandle<EditorView>,
+    /// The new name for the active Polaris.
+    #[cfg(feature = "local_fs")]
+    polaris_host_label: ViewHandle<EditorView>,
 }
 
 impl Entity for MainSettingsPageView {
@@ -261,6 +273,22 @@ impl TypedActionView for MainSettingsPageView {
                 PolarisSignIn::handle(ctx).update(ctx, |sign_in, ctx| sign_in.sign_out(ctx));
             }
             #[cfg(feature = "local_fs")]
+            MainPageAction::PolarisSwitchHost(id) => {
+                PolarisSignIn::handle(ctx).update(ctx, |sign_in, ctx| sign_in.switch_host(id, ctx));
+            }
+            #[cfg(feature = "local_fs")]
+            MainPageAction::PolarisRemoveHost(id) => {
+                PolarisSignIn::handle(ctx).update(ctx, |sign_in, ctx| sign_in.remove_host(id, ctx));
+            }
+            #[cfg(feature = "local_fs")]
+            MainPageAction::PolarisRenameHost(id) => {
+                let label = self.polaris_host_label.as_ref(ctx).buffer_text(ctx);
+                PolarisSignIn::handle(ctx)
+                    .update(ctx, |sign_in, ctx| sign_in.rename_host(id, &label, ctx));
+                self.polaris_host_label
+                    .update(ctx, |editor, ctx| editor.set_buffer_text("", ctx));
+            }
+            #[cfg(feature = "local_fs")]
             MainPageAction::TogglePolarisControl => {
                 PolarisControlSettings::handle(ctx).update(ctx, |settings, ctx| {
                     let allowed = settings.allows_changes();
@@ -320,6 +348,8 @@ impl MainSettingsPageView {
 
         #[cfg(feature = "local_fs")]
         let polaris_address = Self::polaris_address_input(ctx);
+        #[cfg(feature = "local_fs")]
+        let polaris_host_label = Self::single_line_input("Home, Work...", ctx);
 
         // The account is the Polaris one below. The vendor's account card (sign
         // up, plans, billing) never had a server to talk to in this build.
@@ -359,7 +389,31 @@ impl MainSettingsPageView {
             page,
             #[cfg(feature = "local_fs")]
             polaris_address,
+            #[cfg(feature = "local_fs")]
+            polaris_host_label,
         }
+    }
+
+    #[cfg(feature = "local_fs")]
+    fn single_line_input(placeholder: &str, ctx: &mut ViewContext<Self>) -> ViewHandle<EditorView> {
+        let placeholder = placeholder.to_owned();
+        ctx.add_typed_action_view(move |ctx| {
+            let appearance = Appearance::as_ref(ctx);
+            let mut editor = EditorView::single_line(
+                SingleLineEditorOptions {
+                    text: TextOptions {
+                        font_size_override: Some(REGULAR_TEXT_FONT_SIZE),
+                        font_family_override: Some(appearance.ui_font_family()),
+                        ..Default::default()
+                    },
+                    soft_wrap: false,
+                    ..Default::default()
+                },
+                ctx,
+            );
+            editor.set_placeholder_text(&placeholder, ctx);
+            editor
+        })
     }
 
     #[cfg(feature = "local_fs")]
@@ -383,11 +437,6 @@ impl MainSettingsPageView {
         });
         if !ctx.has_singleton_model::<PolarisSignIn>() {
             return input;
-        }
-        if let Some(account) = PolarisSignIn::account(ctx) {
-            input.update(ctx, |editor, ctx| {
-                editor.set_buffer_text(&account.origin, ctx)
-            });
         }
         ctx.subscribe_to_view(&input, |me, _, event, ctx| {
             if matches!(event, crate::editor::Event::Enter) {
@@ -1160,17 +1209,116 @@ impl SettingsWidget for PolarisAccountWidget {
             .finish()
         };
 
-        let state = PolarisSignIn::as_ref(app).state();
-        let (description, child) = if let Some(account) = PolarisSignIn::account(app) {
-            (
-                signed_in_words(&account.origin, app),
+        let label_input = || {
+            ConstrainedBox::new(
+                appearance
+                    .ui_builder()
+                    .text_input(view.polaris_host_label.clone())
+                    .with_style(UiComponentStyles {
+                        padding: Some(Coords::uniform(6.)),
+                        ..Default::default()
+                    })
+                    .build()
+                    .finish(),
+            )
+            .with_width(240.)
+            .finish()
+        };
+
+        let sign_in = PolarisSignIn::as_ref(app);
+        let state = sign_in.state();
+        let hosts = PolarisSignIn::hosts(app);
+        let signing_in = matches!(state, SignInState::Checking | SignInState::Waiting { .. });
+        let (description, child) = if let (Some(account), false) =
+            (PolarisSignIn::account(app), signing_in)
+        {
+            let text_color = appearance.theme().active_ui_text_color().into_solid();
+            let mut list = Flex::column();
+            for host in &hosts.hosts {
+                let active = hosts.active.as_deref() == Some(host.id.as_str());
+                let words = format!(
+                    "{}{} - {}",
+                    host.display_name(),
+                    if active { " (in use)" } else { "" },
+                    crate::polaris_sign_in::host_summary(&sign_in.status(&host.id)),
+                );
+                let mut buttons = Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
+                if !active {
+                    buttons.add_child(
+                        Container::new(self.button(
+                            appearance,
+                            false,
+                            "Switch",
+                            Some(MainPageAction::PolarisSwitchHost(host.id.clone())),
+                        ))
+                        .with_margin_left(8.)
+                        .finish(),
+                    );
+                }
+                buttons.add_child(
+                    Container::new(self.button(
+                        appearance,
+                        false,
+                        "Sign out",
+                        Some(MainPageAction::PolarisRemoveHost(host.id.clone())),
+                    ))
+                    .with_margin_left(8.)
+                    .finish(),
+                );
+                list.add_child(
+                    Container::new(
+                        Flex::row()
+                            .with_cross_axis_alignment(CrossAxisAlignment::Center)
+                            .with_child(
+                                Shrinkable::new(
+                                    1.,
+                                    Text::new(
+                                        words,
+                                        appearance.ui_font_family(),
+                                        REGULAR_TEXT_FONT_SIZE,
+                                    )
+                                    .with_color(text_color)
+                                    .soft_wrap(true)
+                                    .finish(),
+                                )
+                                .finish(),
+                            )
+                            .with_child(buttons.finish())
+                            .finish(),
+                    )
+                    .with_margin_bottom(8.)
+                    .finish(),
+                );
+            }
+            if let Some(active) = hosts.active.clone() {
+                list.add_child(
+                    Container::new(row(
+                        label_input(),
+                        self.button(
+                            appearance,
+                            false,
+                            "Rename",
+                            Some(MainPageAction::PolarisRenameHost(active)),
+                        ),
+                    ))
+                    .with_margin_bottom(8.)
+                    .finish(),
+                );
+            }
+            list.add_child(row(
+                address_input(),
                 self.button(
                     appearance,
-                    false,
-                    "Sign out",
-                    Some(MainPageAction::PolarisSignOut),
+                    true,
+                    "Add host",
+                    Some(MainPageAction::PolarisSignIn),
                 ),
-            )
+            ));
+            let mut words = signed_in_words(&account.origin, app);
+            if let SignInState::Failed(reason) = state {
+                words = format!("{reason} {words}");
+            }
+            (words, list.finish())
         } else {
             match state {
                 SignInState::Checking => (

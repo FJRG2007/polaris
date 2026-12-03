@@ -35,8 +35,14 @@ let holding = false;
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/app/(app)/chat/actions", () => ({
-    listChannelsAction: async () => ({ channels: answers[0] ?? [] }),
     chatRulesAction: async () => ({ rules: null })
+}));
+// The conversations-only read is a request (`/api/chat/channel-list`), so the
+// real browser half runs against the stubbed fetch below.
+vi.mock("@/app/(app)/chat/chat-reads", async (original) => ({
+    ...(await original<typeof import("@/app/(app)/chat/chat-reads")>()),
+    chatRules: async () => ({ rules: null }),
+    callsUnavailable: async () => null
 }));
 vi.mock("@/app/(app)/chat/meeting-actions", () => ({ callsUnavailableAction: async () => null }));
 
@@ -86,7 +92,12 @@ beforeEach(() => {
     holding = false;
     sessionStorage.clear();
     answers = [[row("ada", NOW), row("grace", EVENING)]];
-    vi.stubGlobal("fetch", async () => {
+    vi.stubGlobal("fetch", async (url: string) => {
+        // The conversations alone answer at once from the newest rows, as
+        // `pollRoute` does, and are not a full read.
+        if (String(url).startsWith("/api/chat/channel-list")) {
+            return new Response(JSON.stringify({ value: { channels: answers[0] ?? [] } }));
+        }
         full += 1;
         const rows = answers.length > 1 ? answers.shift()! : answers[0]!;
         const body = (channels: Row[]) =>

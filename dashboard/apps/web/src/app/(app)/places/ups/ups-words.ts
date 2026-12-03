@@ -94,9 +94,9 @@ export interface UpsAnalyticsAnswer {
 }
 
 /** An amount in a currency, in the reader's own number format. */
-export function formatMoney(amount: number, currency: string): string {
+export function formatMoney(numberLocale: string, amount: number, currency: string): string {
     try {
-        return new Intl.NumberFormat(undefined, {
+        return new Intl.NumberFormat(numberLocale, {
             style: "currency",
             currency,
             maximumFractionDigits: 2

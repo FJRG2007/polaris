@@ -18,6 +18,7 @@
  * of the phone per row, and its servers are changed on its own screen.
  */
 
+import { LauncherItemsSection } from "@/components/launcher-items-section";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import * as core from "@polaris/core/app-settings";
@@ -28,6 +29,7 @@ import { phoneAppSettings, phoneHosts, type PhoneAppSettings } from "@/lib/mobil
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { PolarisDesktop } from "@/lib/desktop-bridge";
+import { LauncherStores } from "./launcher-stores";
 import { MaxUsersRow, OverlayGames, ResetOverlay, VoiceWidgetPreview } from "./voice-widget-preview";
 import { useAppSettingsValues } from "@/components/this-app/app-settings-values";
 import {
@@ -70,6 +72,8 @@ export function AppSettingsScreen({ category }: { category: core.AppSettingCateg
             {/* The app's version and its updates, first thing under General. */}
             {category === "general" && <ThisDeviceApp />}
             <AppSettingsView category={category} />
+            {/* Comet's favorites, aliases and hotkeys belong to the account, so the web shows them too. */}
+            {category === "search" && <LauncherItemsSection />}
         </div>
     );
 }
@@ -173,6 +177,7 @@ function InApp({
                 <OverlayGames snapshot={snapshot} settings={settings} onSnapshot={keep} />
             )}
             {category === "voice" && <ResetOverlay settings={settings} onSnapshot={keep} />}
+            {category === "search" && <LauncherStores snapshot={snapshot} />}
             {category === "clipboard" && <ClearClipboard settings={settings} />}
             {category === "advanced" && snapshot.restartPending && (
                 <Card>

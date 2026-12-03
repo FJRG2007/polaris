@@ -596,6 +596,28 @@
             "domain": "Dominio",
             "cancel": "Cancelar"
         },
+        "api": {
+            "title": "Dirección de la API",
+            "description": "Un nombre propio para la API pública, como api.example.com. Solo responde la API.",
+            "field": "Dominio API",
+            "hint": "Vacío: la API solo responde en la dirección del panel, que sigue funcionando igual.",
+            "remove": "Quitar",
+            "invalid": "Usa un nombre público como api.example.com, sin ruta.",
+            "taken": "El panel ya responde en ese nombre. Elige otro.",
+            "saveFailed": "No se pudo guardar la API",
+            "readFailed": "No se pudo comprobar la API",
+            "recordTitle": "Registro",
+            "check": "Comprobar",
+            "noAddress": "Aún no se conoce la IP pública del servidor",
+            "propagating": "Propagando",
+            "done": "{host} apunta aquí. Su certificado se emite en la primera llamada.",
+            "conflict": "El nombre responde con {answers}, no con este servidor. Cambia el registro en tu DNS.",
+            "propagatingHint": "Registro correcto. Los resolutores se ponen al día en {minutes} min.",
+            "waiting": "Crea este registro en tu proveedor DNS. Se comprueba cada 30 segundos.",
+            "created": "Polaris creó el registro en Cloudflare.",
+            "notOverwritten": "Ya hay un registro que apunta a otro sitio; Polaris no lo tocó.",
+            "reference": "Ver la referencia API"
+        },
         "certificate": {
             "title": "Confiar en este dispositivo ({name})",
             "body": "Los nombres de la red local no pueden tener un certificado público, así que Polaris firma el suyo. Instala este certificado raíz una vez en tus dispositivos para que <code>https://{name}</code> sea de confianza sin avisos del navegador. macOS/iOS: ábrelo y confía en él en Llavero / Perfiles. Windows: impórtalo en \"Entidades de certificación raíz de confianza\". Firefox: impórtalo en Autoridades.",
@@ -2600,6 +2622,18 @@
                         "help": "Una cuenta de ArcGIS Location Platform y una clave de API con el privilegio de mapas base. Los primeros 2 millones de teselas al mes son gratis."
                     }
                 }
+            },
+            "myinstants": {
+                "summary": "Más búsquedas para la pestaña MyInstants del panel de sonidos.",
+                "description": "La búsqueda de MyInstants del panel de sonidos funciona sin clave, con 100 búsquedas al día para este servidor. Una clave lo sube a 100 por hora. Se busca desde este servidor, nunca desde un navegador, y el sonido elegido se guarda aquí como cualquier subida.",
+                "apiKeyLabel": "Clave API",
+                "apiKeyHelp": "La clave de producción que te envió MyInstants.",
+                "links": {
+                    "0": {
+                        "label": "Pedir una clave",
+                        "help": "MyInstants da claves de producción a quien las pide; la página de la API explica cómo."
+                    }
+                }
             }
         },
         "applePush": {
@@ -2637,6 +2671,10 @@
             "works": "{provider} dibujó una tesela de prueba. Los mapas la usan desde ahora.",
             "testAndSave": "Probar y guardar",
             "done": "Hecho"
+        },
+        "myinstants": {
+            "switch": "Usar la clave al buscar en MyInstants",
+            "hint": "Sin clave se puede buscar igual, 100 veces al día. Con una, el panel de sonidos tiene 100 por hora."
         }
     },
     "organizations": {
@@ -4136,6 +4174,12 @@
             "blockedHere": "bloqueado aquí",
             "lastChecked": "Última prueba",
             "never": "nunca",
+            "installedAt": "Instalada",
+            "installedFrom": "<time></time>, desde {build}",
+            "installedFromUnknown": "<time></time>, versión anterior sin registrar",
+            "notRecorded": "sin registrar",
+            "builtAt": "Generada",
+            "buildPublished": "{build}, publicada <time></time>",
             "viewChanges": "<link>Mira los cambios</link> antes de instalar, o actualiza ya: el panel sigue funcionando durante el relevo.",
             "updateNow": "Actualizar",
             "ownVulns": "Los últimos análisis de las imágenes de Polaris ({images}) hallaron {critical} críticas y {high} altas.",

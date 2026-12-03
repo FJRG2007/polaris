@@ -68,6 +68,11 @@ export async function registerNode(): Promise<void> {
     const { loadEnv: envForWarmup } = await import("@polaris/config");
     void warmAppReleases(envForWarmup().POLARIS_REPO).catch(() => undefined);
     void androidStores().catch(() => undefined);
+    // When this build arrived: noted now, at the restart an update is, so the
+    // Updates screen can say when this deployment was last updated. A database
+    // not answering yet is noted on the first read instead, with this same time.
+    const { noteRunningBuild } = await import("./lib/update-running");
+    void noteRunningBuild(envForWarmup().POLARIS_BUILD_SHA).catch(() => undefined);
 
     const { afterPredecessor, whenAlone } = await import("./lib/deploy/dashboard-peers");
     const { startMetricsCollector } = await import("./lib/metrics-collector-service");
@@ -235,6 +240,16 @@ export async function registerNode(): Promise<void> {
     await ensureVpnAccessCarried().catch((error) =>
         console.error("polaris: could not carry the VPN's access into roles:", error)
     );
+
+    // A live card an older desktop app left under a folder's or a runtime's
+    // name ("bin", "java") is deleted. Its playtime is kept and left out
+    // wherever it is read (`purgeGenericGames`).
+    const { purgeGenericGames } = await import("./lib/presence-activity/service");
+    void purgeGenericGames()
+        .then(({ activities }) => {
+            if (activities > 0) console.log(`polaris: removed ${activities} game card(s) named after a folder or a runtime`);
+        })
+        .catch((error) => console.error("polaris: could not remove the games named after a folder:", error));
 
     // A password kept under any id but its account's is refused at sign-in with
     // the right password; whatever wrote it (an old install, a transfer from

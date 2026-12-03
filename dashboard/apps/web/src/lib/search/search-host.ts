@@ -94,6 +94,8 @@ export interface SearchHost {
      *  (Raycast's "Paste to active app"); false when it could not. Absent from
      *  a host too old to do it, where an answer is copied instead. */
     readonly paste?: (text: string) => Promise<boolean>;
+    /** Hold the account's per-row keys system-wide, each opening its page. Absent on desktops that predate it. */
+    readonly hotkeys?: (keys: readonly { binding: string; href: string }[]) => Promise<number>;
 }
 
 /** A path of this instance, and nothing that leaves it. */

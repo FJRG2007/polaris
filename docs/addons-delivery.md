@@ -76,7 +76,13 @@ key in the repository. The app catalog says `"kind": "apps"` and has no
 - **Listing.** Each entry is merged into the app catalog every screen reads
   (`setRuntimeApps` in `lib/apps/catalog.ts`) and its nav entry into the rail,
   on the server and in the browser (`RuntimeAppsRegistrar` in the app layout).
-  An id the image already carries stays the image's.
+  For an app the image also carries, the published entry wins when its version
+  is at least the image's and this dashboard runs it (`publishedWins` in
+  `runtime-catalog.ts`); otherwise - offline, an older catalog, a host API not
+  met - the image's copy is listed. An app with `coreTables` never moves past
+  the image's version, since only the image carries those migrations. How the
+  app is drawn and named stays the image's; its version and store page follow
+  the listed entry.
 - **Installing.** Installing records the app as a builtin; its bundle is fetched
   by `ensureBundle` from the image's own registry by the digest the catalog
   pins (the catalog never names where to fetch from) and refused unless it
@@ -144,8 +150,8 @@ grants nothing for it, not even to the wildcard, until the app is back.
   does not know, needs a newer dashboard.
 - Hospitality is the first app with a `polaris.catalog` section. It keeps tables
   in the core schema, so a host without it is told to update rather than offered
-  an install; every current image carries it anyway, and an id the image carries
-  stays the image's.
+  an install; every current image carries it anyway, and its published entry
+  never moves it past the version that image carries.
 
 ## App-owned data
 

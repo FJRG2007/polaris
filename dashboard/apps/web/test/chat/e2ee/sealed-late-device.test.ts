@@ -107,6 +107,21 @@ describe("a sealed row with no words is never an empty bubble (BUG-0126)", () =>
         expect(sealedRowShell(row, undefined, false)).toBe("unopened");
     });
 
+    it("says the chat key is missing on a device without it, instead of a wait that never ends (BUG-0232)", () => {
+        expect(sealedRowShell(row, undefined, true, true)).toBe("noKey");
+        // Tried and failed, or opened, reads as before.
+        expect(sealedRowShell(row, null, true, true)).toBe("unopened");
+        expect(sealedRowShell(row, { body: "" }, true, true)).toBeNull();
+    });
+
+    it("says why it has not opened once it waited past the bound, instead of waiting in silence (BUG-0232)", () => {
+        expect(sealedRowShell(row, undefined, true, false, true)).toBe("stuck");
+        // A missing key is the reason that matters more, and a row that opened is itself.
+        expect(sealedRowShell(row, undefined, true, true, true)).toBe("noKey");
+        expect(sealedRowShell(row, { body: "" }, true, false, true)).toBeNull();
+        expect(sealedRowShell(row, null, true, false, true)).toBe("unopened");
+    });
+
     it("draws an opened message as itself, even with an empty body (only files or a poll)", () => {
         expect(sealedRowShell(row, { body: "" }, true)).toBeNull();
         expect(sealedRowShell({ sealed: true, body: "hello" }, undefined, true)).toBeNull();

@@ -25,9 +25,9 @@ vi.mock("@/lib/chat/e2ee/mls-browser", () => ({
         throw Object.assign(new Error("this build ships without the MLS WebAssembly binding"), { name: "MlsUnavailable" });
     }
 }));
-vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false }));
+vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false, onAccountKeyKept: () => () => undefined }));
 
-import { configureSealedChat, sealedSendFailure, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { configureSealedChat, sealedSendFailure, sealingChanging, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 
 afterEach(() => {
     configureSealedChat(null, { held: false });
@@ -115,5 +115,29 @@ describe("sealsSendsIn", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it("holds a send made while the pilot switch is on its way, and asks again once it lands", async () => {
+        configureSealedChat("viewer-1", { held: false });
+        // Not chosen yet: the page is told "plain" and keeps that answer.
+        device.sealingOf.mockImplementationOnce(async () => ({ sealed: false, seals: false, open: false }));
+        expect(await sealsSendsIn("switching")).toBe(false);
+        let land: () => void = () => undefined;
+        sealingChanging("switching", new Promise<void>((resolve) => (land = resolve)));
+        let answered: boolean | null = null;
+        const send = sealsSendsIn("switching").then((seals) => (answered = seals));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        // Nothing is decided on the answer from before the switch.
+        expect(answered).toBeNull();
+        device.sealingOf.mockImplementationOnce(async () => ({ sealed: true, seals: true, open: false }));
+        land();
+        expect(await send).toBe(true);
+    });
+
+    it("lets sends go on after a switch the server refused", async () => {
+        configureSealedChat("viewer-1", { held: false });
+        sealingChanging("refused", Promise.reject(new Error("not allowed")));
+        device.sealingOf.mockImplementationOnce(async () => ({ sealed: false, seals: false, open: false }));
+        expect(await sealsSendsIn("refused")).toBe(false);
     });
 });

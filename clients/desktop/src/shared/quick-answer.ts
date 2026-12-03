@@ -9,6 +9,7 @@
  */
 
 import * as calc from "@polaris/core/calculate";
+import { CALCULATION_CARD_WORDS_EN, calculationCardView, calculationWords } from "@polaris/core/calculation-card";
 
 /** The launcher's own panel is English-only. */
 const LOCALE = "en-US";
@@ -26,6 +27,16 @@ export interface QuickAnswer {
     /** It needs an exchange rate there is none of right now: `value` says
      *  which, and there is nothing to copy. */
     readonly unavailable?: true;
+    /** The card the panel draws it on, as the dashboard's palette draws it. */
+    readonly card?: QuickAnswerCard;
+}
+
+/** Raycast's calculator card: what was typed on the left, the answer on the right, a pill under each. */
+export interface QuickAnswerCard {
+    readonly question: readonly { readonly text: string; readonly dim: boolean }[];
+    readonly answer: string;
+    readonly questionPill: string;
+    readonly answerPill: string;
 }
 
 /** What a question is answered with besides what is typed: the moment it is
@@ -54,8 +65,10 @@ export function quickAnswer(text: string, context: QuickAnswerContext = {}): Qui
     const label = text.trim();
     const result = calc.calculation(label, { locale: LOCALE, ...context });
     if (result === null) return null;
-    if (result.unavailable) return { value: `No ${result.from ?? ""} -> ${result.currency ?? ""} rate right now`, label, money: true, unavailable: true };
+    const view = calculationCardView(result, label, { locale: LOCALE, now: context.now ?? Date.now(), readerZone: undefined, words: CALCULATION_CARD_WORDS_EN });
+    const card: QuickAnswerCard = { question: calculationWords(label), ...view };
+    if (result.unavailable) return { value: `No ${result.from ?? ""} -> ${result.currency ?? ""} rate right now`, label, money: true, unavailable: true, card };
     const value = calc.formatCalculation(result, LOCALE);
     const copy = calc.calculationCopy(result, LOCALE);
-    return { value, label, ...(copy === value ? {} : { copy }), ...(result.currency === null ? {} : { money: true as const }) };
+    return { value, label, card, ...(copy === value ? {} : { copy }), ...(result.currency === null ? {} : { money: true as const }) };
 }

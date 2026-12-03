@@ -54,6 +54,11 @@
             "hint": "Every time on screen is written in it. Automatic follows the device you are on.",
             "automatic": "Automatic"
         },
+        "region": {
+            "label": "Number format",
+            "hint": "How numbers and amounts are written. Automatic follows where your device is.",
+            "automatic": "Automatic ({region})"
+        },
         "temperature": {
             "label": "Temperature",
             "c": "Celsius",
@@ -459,6 +464,9 @@
             "download": "OpenAPI file",
             "auth": "Authentication",
             "authBody": "Send the key in the Authorization header as a bearer token. The examples use a placeholder; put your own key in its place.",
+            "address": "Base URL",
+            "addressOwn": "The API's own address. {dashboard} serves the same paths for existing integrations.",
+            "addressShared": "The API answers on the dashboard's address. An admin can give it one of its own in Domains.",
             "changes": "Changes data",
             "parameters": "Parameters",
             "body": "Request body",
@@ -486,6 +494,14 @@
                 "201": "Created",
                 "202": "Accepted"
             },
+            "needsScope": "Needs the {scope} scope.",
+            "commonErrors": {
+                "400": "The request did not match the schema; the message names the field",
+                "401": "The key is missing, invalid, revoked, expired, or not allowed from here",
+                "403": "The key or its owner lacks the permission this needs",
+                "404": "Not found, or not visible to this key",
+                "429": "Too many calls with this key; wait the seconds in Retry-After"
+            },
             "params": {
                 "format": "text answers in plain text instead of JSON",
                 "id": "A service id, or project/service, or project/environment/service",
@@ -498,6 +514,15 @@
                 "getMe": {
                     "summary": "Who this key acts as",
                     "description": "Needs no scope. Use it to check that a key works."
+                },
+                "getMeAvatar": {
+                    "summary": "The photo of the account this key acts as",
+                    "description": "Needs no scope. Answers the image bytes; `Accept: image/png` gets a PNG. Honors `If-None-Match`.",
+                    "responses": {
+                        "200": "The photo, as an image",
+                        "204": "No photo; draw the initials instead",
+                        "304": "Not modified"
+                    }
                 },
                 "deleteCliSession": {
                     "summary": "End a CLI sign-in",
@@ -1922,7 +1947,8 @@
             "app": "Installers",
             "signIn": "Sign in",
             "signInHint": "In Polaris Terminal, open Settings > Account, enter this address and press Sign in. You approve it here, or in the desktop app if it is open.",
-            "unsigned": "Windows and macOS warn the first time you open it, because it is not code-signed yet."
+            "unsigned": "Windows and macOS warn the first time you open it, because it is not code-signed yet.",
+            "updateOnce": "Polaris Terminal says a new version is out but never installs it? Download it here once. Earlier versions cannot install updates; this one updates itself."
         },
         "cards": {
             "install": "Install",
@@ -1989,6 +2015,35 @@
                     "install": "Follow the installer until it says it is done.",
                     "use": "Start Polaris Terminal and sign in from Settings > Account."
                 }
+            },
+            "auto": {
+                "title": "Installing {app}",
+                "installed": "{app} is installed",
+                "openedTitle": "{app} is ready to finish",
+                "failed": "{app} did not install",
+                "steps": {
+                    "download": "Downloading {file}",
+                    "verify": "Checking the file against the release",
+                    "install": "Installing {app}"
+                },
+                "received": "{received} of {total}",
+                "opened": {
+                    "diskImage": "Drag {app} into Applications in the window that opened.",
+                    "appImage": "{app} is open. Keep {file} where it is to start it again."
+                },
+                "reasons": {
+                    "refused": "The app turned this download down.",
+                    "unsupported": "The app cannot install this file here.",
+                    "busy": "Another install is still running. Try again when it ends.",
+                    "offline": "The download did not get through. Check the connection.",
+                    "checksum": "The file did not match the release and was deleted.",
+                    "disk": "There is not enough free space in Downloads.",
+                    "blocked": "Something on this computer, often an antivirus, held the file.",
+                    "cancelled": "The install was canceled before it finished.",
+                    "install": "The installer stopped before it finished."
+                },
+                "retry": "Try again",
+                "manual": "Download it instead"
             }
         },
         "tv": {

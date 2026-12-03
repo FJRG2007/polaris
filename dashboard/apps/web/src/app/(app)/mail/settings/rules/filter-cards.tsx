@@ -77,13 +77,23 @@ export function GroupCard({
                 {!disabled && (
                     <button
                         type="button"
-                        className={cn(settingType.body, "h-7 shrink-0 rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground")}
+                        className={cn(
+                            settingType.body,
+                            "h-7 shrink-0 rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        )}
                         onClick={onRemove}
                     >
                         {t("rules.editor.removeGroup")}
                     </button>
                 )}
             </div>
+            {group.items.length > 1 ? (
+                <p className={cn(settingType.hint, "min-w-0")}>
+                    {group.match === "all"
+                        ? t("rules.editor.allOfHint")
+                        : t("rules.editor.anyOfHint")}
+                </p>
+            ) : null}
             <flow.SortableList
                 items={group.items}
                 label={t("rules.editor.conditionsList")}
@@ -179,18 +189,21 @@ export function ConditionCard({
     const changeKind = (kind: core.MailRuleField) => {
         const blank = words.blankCondition(kind);
         const keep = core.mailOperatorsFor(kind).includes(condition.operator);
-        const sameSort =
-            kind !== "size" &&
-            kind !== "attachment" &&
-            condition.kind !== "size" &&
-            condition.kind !== "attachment";
+        const sameSort = words.comparesText(kind) && words.comparesText(condition.kind);
+        const people =
+            core.MAIL_ADDRESS_FIELDS.includes(kind) &&
+            core.MAIL_ADDRESS_FIELDS.includes(condition.kind);
         onChange({
             ...blank,
             id: condition.id,
             operator: keep ? condition.operator : blank.operator,
-            value: sameSort ? condition.value : blank.value
+            value: sameSort ? condition.value : blank.value,
+            ...(people && condition.part ? { part: condition.part } : {})
         });
     };
+    const needsValue = core.mailNeedsValue(condition.operator);
+    const yesNo = core.MAIL_YES_NO_FIELDS.includes(condition.kind);
+    const hint = words.kindHint(condition.kind, t);
     return (
         <flow.NodeCard
             handle={handle}
@@ -233,16 +246,50 @@ export function ConditionCard({
                     )}
                 </flow.Field>
             )}
-            {condition.kind === "attachment" ? (
-                <flow.Field label={t("rules.editor.attachments")} path={[...path, "value"]}>
+            {core.MAIL_ADDRESS_FIELDS.includes(condition.kind) && (
+                <flow.Field label={t("rules.editor.part")} path={[...path, "part"]}>
+                    {(id) => (
+                        <Select
+                            id={id}
+                            value={condition.part ?? "any"}
+                            disabled={disabled}
+                            options={[
+                                { value: "any", label: t("rules.editor.parts.any") },
+                                { value: "name", label: t("rules.editor.parts.name") },
+                                { value: "address", label: t("rules.editor.parts.address") },
+                                { value: "domain", label: t("rules.editor.parts.domain") }
+                            ]}
+                            onValueChange={(value) => {
+                                const { part: _part, ...rest } = condition;
+                                onChange(
+                                    value === "any"
+                                        ? rest
+                                        : { ...rest, part: value as core.MailAddressPart }
+                                );
+                            }}
+                        />
+                    )}
+                </flow.Field>
+            )}
+            {yesNo ? (
+                <flow.Field
+                    label={words.conditionKindText(condition.kind, t)}
+                    path={[...path, "value"]}
+                >
                     {(id) => (
                         <Select
                             id={id}
                             value={condition.value === "no" ? "no" : "yes"}
                             disabled={disabled}
                             options={[
-                                { value: "yes", label: t("rules.editor.hasAttachments") },
-                                { value: "no", label: t("rules.editor.noAttachments") }
+                                {
+                                    value: "yes",
+                                    label: words.yesNoText(condition.kind, true, t)
+                                },
+                                {
+                                    value: "no",
+                                    label: words.yesNoText(condition.kind, false, t)
+                                }
                             ]}
                             onValueChange={(value) =>
                                 onChange({ ...condition, operator: "is", value })
@@ -294,7 +341,48 @@ export function ConditionCard({
                                 />
                             )}
                         </flow.Field>
-                    ) : (
+                    ) : condition.kind === "addressed" ? (
+                        <flow.Field label={t("rules.editor.addressedAs")} path={[...path, "value"]}>
+                            {(id) => (
+                                <Select
+                                    id={id}
+                                    value={condition.value}
+                                    disabled={disabled}
+                                    options={core.MAIL_ADDRESSED_VALUES.map((value) => ({
+                                        value,
+                                        label: t(`rules.editor.addressed.${value}`)
+                                    }))}
+                                    onValueChange={(value) => onChange({ ...condition, value })}
+                                />
+                            )}
+                        </flow.Field>
+                    ) : condition.kind === "age" || condition.kind === "spam-score" ? (
+                        <flow.Field
+                            label={
+                                condition.kind === "age"
+                                    ? t("rules.editor.days")
+                                    : t("rules.editor.score")
+                            }
+                            path={[...path, "value"]}
+                            required
+                        >
+                            {(id, invalid) => (
+                                <Input
+                                    id={id}
+                                    type="number"
+                                    inputMode={condition.kind === "age" ? "numeric" : "decimal"}
+                                    min={condition.kind === "age" ? 0 : undefined}
+                                    step={condition.kind === "age" ? 1 : 0.1}
+                                    value={condition.value}
+                                    disabled={disabled}
+                                    aria-invalid={invalid || undefined}
+                                    onChange={(event) =>
+                                        onChange({ ...condition, value: event.target.value.trim() })
+                                    }
+                                />
+                            )}
+                        </flow.Field>
+                    ) : !needsValue ? null : (
                         <flow.Field
                             label={t("rules.valueLabel")}
                             path={[...path, "value"]}
@@ -383,7 +471,10 @@ export function ConditionCard({
                             {more.length < core.MAIL_FILTER_LIMITS.alternatives ? (
                                 <button
                                     type="button"
-                                    className={cn(settingType.body, "inline-flex h-7 items-center gap-1 rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground")}
+                                    className={cn(
+                                        settingType.body,
+                                        "inline-flex h-7 items-center gap-1 rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                    )}
                                     onClick={() => setMore([...more, ""])}
                                 >
                                     <Plus className="size-3.5" />
@@ -391,7 +482,10 @@ export function ConditionCard({
                                 </button>
                             ) : null}
                             {core.mailTellsCapitals(condition.operator, condition.kind) ? (
-                                <label className={cn(settingType.hint, "flex items-center gap-2")}>
+                                <label
+                                    className={cn(settingType.hint, "flex items-center gap-2")}
+                                    title={t("rules.editor.caseSensitiveHint")}
+                                >
                                     <Checkbox
                                         checked={condition.caseSensitive === true}
                                         onChange={(event) =>
@@ -408,10 +502,17 @@ export function ConditionCard({
                     ) : null}
                 </>
             )}
+            {/* What the field holds, so "Sender" or "Message text" is not a guess. */}
+            {hint ? <p className={cn(settingType.hint, "min-w-0 sm:col-span-2")}>{hint}</p> : null}
             {/* What "similar" and a pattern will actually do, so the condition
                 can be judged before it is saved. */}
             {condition.operator === "similar" && condition.value.trim() ? (
-                <p className={cn(settingType.hint, "min-w-0 break-words [overflow-wrap:anywhere] sm:col-span-2")}>
+                <p
+                    className={cn(
+                        settingType.hint,
+                        "min-w-0 break-words [overflow-wrap:anywhere] sm:col-span-2"
+                    )}
+                >
                     {shape ? t("rules.similarShape", { shape }) : t("rules.similarNothing")}
                 </p>
             ) : condition.operator === "matches" ? (
@@ -551,7 +652,10 @@ export function StepCard({
                             )}
                             <Link
                                 href="/account/details"
-                                className={cn(settingType.small, "self-start text-muted-foreground underline-offset-2 hover:text-foreground hover:underline")}
+                                className={cn(
+                                    settingType.small,
+                                    "self-start text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                                )}
                             >
                                 {t("rules.editor.verifyAddress")}
                             </Link>
@@ -560,9 +664,7 @@ export function StepCard({
                 </flow.Field>
             )}
             {step.kind === "forward" && (
-                <p className={cn(settingType.hint, "sm:col-span-2")}>
-                    {t("rules.forwardHint")}
-                </p>
+                <p className={cn(settingType.hint, "sm:col-span-2")}>{t("rules.forwardHint")}</p>
             )}
             {step.kind === "stop" && (
                 <p className={cn(settingType.hint, "sm:col-span-2")}>

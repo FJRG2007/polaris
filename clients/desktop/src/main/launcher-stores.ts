@@ -22,6 +22,7 @@ import { execFile } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { win32 } from "node:path";
 import * as icons from "./launcher-icons";
+import { isGenericGameName } from "@polaris/core/generic-game-names";
 
 /** Every path here is a Windows path from a store or the registry, whatever machine runs the code. */
 const { basename, isAbsolute, join, normalize, sep } = win32;
@@ -61,6 +62,8 @@ export interface StoreApp {
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_PER_STORE = 1000;
 const MAX_LIBRARIES = 32;
+/** The drive letters looked through for game folders a store keeps no list of. */
+const DRIVES = "CDEFGHIJKLMNOPQRSTUVWXYZ";
 /** The longest a registry or PowerShell read may take, and how much it may print. */
 const COMMAND_MS = 15_000;
 const COMMAND_BYTES = 4 * 1024 * 1024;
@@ -91,7 +94,8 @@ async function readBounded(path: string): Promise<string | null> {
     try {
         const info = await stat(path);
         if (!info.isFile() || info.size > MAX_FILE_BYTES) return null;
-        return await readFile(path, "utf8");
+        // Some tools write these files with a byte order mark, which no format here allows for.
+        return (await readFile(path, "utf8")).replace(/^﻿/, "");
     } catch {
         return null;
     }
@@ -101,11 +105,73 @@ async function readJson<T>(path: string, schema: z.ZodType<T>): Promise<T | null
     const text = await readBounded(path);
     if (text === null) return null;
     try {
-        const parsed = schema.safeParse(JSON.parse(text.replace(/^\uFEFF/, "")));
+        const parsed = schema.safeParse(JSON.parse(text));
         return parsed.success ? parsed.data : null;
     } catch {
         return null;
     }
+}
+
+/** Why a store's reader left something out, counted for the launcher's diagnostics. */
+export type SkipReason =
+    /** A store file that could not be read or is not in the store's format. */
+    | "unreadable"
+    /** Ids that would not make a safe launch link. */
+    | "badId"
+    /** A first install that never finished. */
+    | "notInstalled"
+    | "uninstalling"
+    /** The folder the store names is not on disk. */
+    | "missingFolder"
+    /** The store's own tools and runtimes. */
+    | "tool"
+    | "soundtrack"
+    /** Downloadable content, an add-on or a mode installed inside another game. */
+    | "addon"
+    /** An engine plugin, or an entry the store itself hides. */
+    | "notGame"
+    /** Nothing in its folder that can be started without arguments. */
+    | "noLaunch"
+    | "limit";
+
+/**
+ * What one store's reader saw: where it looked (and whether each place was
+ * there), how many games it listed, and how many entries it left out, by
+ * reason. Paths and counts only - never a file's contents - so a person can
+ * show it when a game is missing.
+ */
+export interface StoreReport {
+    readonly store: "steam" | "epic" | "gog" | "ubisoft";
+    readonly places: readonly { readonly path: string; readonly found: boolean; }[];
+    readonly found: number;
+    readonly skipped: readonly { readonly reason: SkipReason; readonly count: number; }[];
+}
+
+/** Collects a `StoreReport` while a reader runs. */
+export interface StoreTally {
+    look(path: string, found: boolean): void;
+    skip(reason: SkipReason): void;
+    report(found: number): StoreReport;
+}
+
+const MAX_PLACES = 40;
+
+export function storeTally(store: StoreReport["store"]): StoreTally {
+    const places: { path: string; found: boolean; }[] = [];
+    const skipped = new Map<SkipReason, number>();
+    return {
+        look(path, found) {
+            const known = places.find((place) => place.path.toLowerCase() === path.toLowerCase());
+            if (known) known.found ||= found;
+            else if (places.length < MAX_PLACES) places.push({ path, found });
+        },
+        skip(reason) {
+            skipped.set(reason, (skipped.get(reason) ?? 0) + 1);
+        },
+        report(found) {
+            return { store, places: [...places], found, skipped: [...skipped].map(([reason, count]) => ({ reason, count })) };
+        }
+    };
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -300,58 +366,132 @@ export async function packagedApps(): Promise<StoreApp[]> {
 
 // --- Epic Games --------------------------------------------------------------
 
+/** A field read on its own: a value of another type, or too long, reads as absent rather than losing the manifest. */
+const loose = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined);
+const looseStrings = z
+    .array(z.unknown())
+    .max(500)
+    .optional()
+    .catch(undefined)
+    .transform((list) => (list ?? []).filter((item): item is string => typeof item === "string"));
+
+/**
+ * The fields of an Epic `.item` manifest the launcher uses, each read
+ * leniently: Epic, and tools that write these files (Legendary, Heroic), leave
+ * fields empty or out (`"DisplayName": ""`, `"CatalogItemId": ""`), and one
+ * odd field must never hide the game. Ids are checked where the launch link
+ * is built, the folder where it is used.
+ */
 const epicManifestSchema = z.object({
-    DisplayName: label.optional(),
-    AppName: z.string().regex(ID),
-    CatalogNamespace: z.string().regex(ID),
-    CatalogItemId: z.string().regex(ID),
-    InstallLocation: folder,
-    LaunchExecutable: z.string().max(500).optional(),
-    bIsIncompleteInstall: z.boolean().optional(),
-    AppCategories: z.array(z.string().max(100)).max(50).optional(),
-    TechnicalType: z.string().max(200).optional(),
-    MainGameAppName: z.string().max(200).optional(),
-    bIsApplication: z.boolean().optional()
+    DisplayName: loose(z.string().max(300)),
+    AppName: loose(z.string().max(200)),
+    CatalogNamespace: loose(z.string().max(200)),
+    CatalogItemId: loose(z.string().max(200)),
+    InstallLocation: loose(z.string().max(1000)),
+    LaunchExecutable: loose(z.string().max(500)),
+    bIsIncompleteInstall: loose(z.boolean()),
+    AppCategories: looseStrings,
+    TechnicalType: loose(z.string().max(500)),
+    MainGameAppName: loose(z.string().max(200)),
+    bIsApplication: loose(z.boolean())
 });
+
+/** `LauncherInstalled.dat`: each install's `AppName` and the folder the launcher has it in now. */
+const epicInstalledSchema = z.object({
+    InstallationList: z
+        .array(z.object({ AppName: loose(z.string().max(200)), InstallLocation: loose(z.string().max(1000)) }).catch({}))
+        .max(MAX_PER_STORE * 2)
+        .catch([])
+});
+
+/** The folders Epic keeps its manifests in: where its own EOS key says (`ModSdkMetadataDir`, as GameFinder reads it), then the default under ProgramData. */
+export async function epicManifestDirs(programData: string): Promise<string[]> {
+    const [key] = await registry(["HKCU\\Software\\Epic Games\\EOS", "/v", "ModSdkMetadataDir"]);
+    const dirs = [folderValue(key?.values.get("modsdkmetadatadir")), join(programData, "Epic", "EpicGamesLauncher", "Data", "Manifests")];
+    return dirs.filter((dir, at): dir is string => dir !== null && dirs.findIndex((other) => other?.toLowerCase() === dir.toLowerCase()) === at);
+}
 
 /**
  * The Epic Games Launcher's installed games: one `.item` JSON per install in
- * `%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests`, launched with the
- * launcher's own link (Playnite's `EpicLauncher.GameLaunchUrlMask`). Add-ons
- * that cannot be launched and engine plugins are left out, as Playnite does,
- * and so is content installed inside another game (`MainGameAppName` names that
- * game, as Fortnite's "Save the World" and "LEGO Fortnite" content do): it is
- * part of the game, not something of its own to open.
+ * its manifests folder, launched with the launcher's own link (Playnite's
+ * `EpicLauncher.GameLaunchUrlMask`). Add-ons that cannot be launched and
+ * engine plugins are left out, as Playnite does, and so is content installed
+ * inside another game (`MainGameAppName` names that game, as Fortnite's "Save
+ * the World" and "LEGO Fortnite" content do): it is part of the game, not
+ * something of its own to open. A manifest whose folder is gone - a game moved
+ * to another drive - takes the folder `LauncherInstalled.dat` has for it, as
+ * Playnite's `EpicLibrary` does.
  */
-export async function epicGames(programData: string): Promise<StoreApp[]> {
-    const dir = join(programData, "Epic", "EpicGamesLauncher", "Data", "Manifests");
-    const names = (await readdir(dir).catch(() => [] as string[])).filter((name) => /\.item$/i.test(name)).slice(0, MAX_PER_STORE);
+export async function epicGames(programData: string, tally: StoreTally = storeTally("epic")): Promise<StoreApp[]> {
+    const installedFile = join(programData, "Epic", "UnrealEngineLauncher", "LauncherInstalled.dat");
+    const installed = await readJson(installedFile, epicInstalledSchema);
+    const moved = new Map<string, string>();
+    for (const entry of installed?.InstallationList ?? []) {
+        const dir = folderValue(entry.AppName ? entry.InstallLocation : undefined);
+        if (entry.AppName && dir) moved.set(entry.AppName.toLowerCase(), dir);
+    }
     const out: StoreApp[] = [];
-    for (const name of names) {
-        const manifest = await readJson(join(dir, name), epicManifestSchema);
-        if (!manifest) continue;
-        const categories = manifest.AppCategories ?? [];
-        if (categories.includes("addons") && !categories.includes("addons/launchable")) continue;
-        if (categories.some((category) => category === "plugins" || category === "plugins/engine")) continue;
-        if (manifest.TechnicalType?.includes("plugins/engine")) continue;
-        if (manifest.MainGameAppName && manifest.MainGameAppName !== manifest.AppName) continue;
-        if (manifest.bIsApplication === false) continue;
-        if (!(await exists(manifest.InstallLocation))) continue;
-        const exe = manifest.LaunchExecutable && /\.exe$/i.test(manifest.LaunchExecutable) ? inside(manifest.InstallLocation, manifest.LaunchExecutable) : null;
-        // Epic marks a game incomplete for the whole of an update as well as
-        // a first install: one whose executable is already there is installed.
-        if (manifest.bIsIncompleteInstall && !(exe && (await exists(exe)))) continue;
-        const uri = `com.epicgames.launcher://apps/${manifest.CatalogNamespace}%3A${manifest.CatalogItemId}%3A${manifest.AppName}?action=launch&silent=true`;
-        out.push({
-            label: manifest.DisplayName ?? basename(manifest.InstallLocation),
-            path: `epic:${manifest.AppName}`,
-            launch: { kind: "uri", uri },
-            store: `epic:${manifest.CatalogNamespace}:${manifest.CatalogItemId}`,
-            ...(exe ? { icon: exe } : {}),
-            ...(manifest.bIsIncompleteInstall ? { updating: true as const } : {}),
-            // An engine (`UE_5.3`) is not a game somebody is playing.
-            ...(/^UE_/i.test(manifest.AppName) ? {} : { folder: manifest.InstallLocation })
-        });
+    const seen = new Set<string>();
+    for (const dir of await epicManifestDirs(programData)) {
+        const all = await readdir(dir).catch(() => null);
+        tally.look(dir, all !== null);
+        for (const name of (all ?? []).filter((entry) => /\.item$/i.test(entry))) {
+            if (out.length >= MAX_PER_STORE) {
+                tally.skip("limit");
+                continue;
+            }
+            const manifest = await readJson(join(dir, name), epicManifestSchema);
+            if (!manifest) {
+                tally.skip("unreadable");
+                continue;
+            }
+            const { AppName: app, CatalogNamespace: namespace, CatalogItemId: item } = manifest;
+            if (!app || !namespace || !item || !ID.test(app) || !ID.test(namespace) || !ID.test(item)) {
+                tally.skip("badId");
+                continue;
+            }
+            if (seen.has(app.toLowerCase())) continue;
+            const categories = manifest.AppCategories;
+            if (categories.includes("addons") && !categories.includes("addons/launchable")) {
+                tally.skip("addon");
+                continue;
+            }
+            if (manifest.MainGameAppName && manifest.MainGameAppName.toLowerCase() !== app.toLowerCase()) {
+                tally.skip("addon");
+                continue;
+            }
+            const plugin = categories.some((category) => category === "plugins" || category === "plugins/engine") || manifest.TechnicalType?.includes("plugins/engine");
+            if (plugin || manifest.bIsApplication === false) {
+                tally.skip("notGame");
+                continue;
+            }
+            const listed = folderValue(manifest.InstallLocation);
+            const elsewhere = moved.get(app.toLowerCase());
+            const home = listed && (await exists(listed)) ? listed : elsewhere && (await exists(elsewhere)) ? elsewhere : null;
+            if (!home) {
+                tally.skip("missingFolder");
+                continue;
+            }
+            const exe = manifest.LaunchExecutable && /\.exe$/i.test(manifest.LaunchExecutable) ? inside(home, manifest.LaunchExecutable) : null;
+            // Epic marks a game incomplete for the whole of an update as well as
+            // a first install: one whose executable is already there is installed.
+            if (manifest.bIsIncompleteInstall && !(exe && (await exists(exe)))) {
+                tally.skip("notInstalled");
+                continue;
+            }
+            seen.add(app.toLowerCase());
+            const uri = `com.epicgames.launcher://apps/${namespace}%3A${item}%3A${app}?action=launch&silent=true`;
+            out.push({
+                label: label.safeParse(manifest.DisplayName).data ?? basename(home),
+                path: `epic:${app}`,
+                launch: { kind: "uri", uri },
+                store: `epic:${namespace}:${item}`,
+                ...(exe ? { icon: exe } : {}),
+                ...(manifest.bIsIncompleteInstall ? { updating: true as const } : {}),
+                // An engine (`UE_5.3`) is not a game somebody is playing.
+                ...(/^UE_/i.test(app) ? {} : { folder: home })
+            });
+        }
     }
     return out;
 }
@@ -372,11 +512,22 @@ async function hasFiles(dir: string): Promise<boolean> {
     return (await readdir(dir).catch(() => [] as string[])).length > 0;
 }
 
+/**
+ * Where Steam is installed, each once: the folder its client records for this
+ * user (`HKCU\...\Valve\Steam` `SteamPath`, as Playnite and GameFinder read
+ * it), the one its installer records for the machine (`HKLM\...\Valve\Steam`
+ * `InstallPath`, as steamlocate reads it), and the default folder. Any of them
+ * can be missing - the per-user value is written only once Steam has run for
+ * this account - so every one is tried.
+ */
 async function steamRoots(programFilesX86: string | undefined): Promise<string[]> {
     const roots: string[] = [];
-    const [key] = await registry(["HKCU\\Software\\Valve\\Steam", "/v", "SteamPath"]);
-    const fromRegistry = key?.values.get("steampath");
-    if (fromRegistry) roots.push(normalize(fromRegistry));
+    const [user] = await registry(["HKCU\\Software\\Valve\\Steam", "/v", "SteamPath"]);
+    const machine = await Promise.all(["HKLM\\SOFTWARE\\WOW6432Node\\Valve\\Steam", "HKLM\\SOFTWARE\\Valve\\Steam"].map((key) => registry([key, "/v", "InstallPath"])));
+    for (const value of [user?.values.get("steampath"), ...machine.map(([key]) => key?.values.get("installpath"))]) {
+        const dir = folderValue(value);
+        if (dir) roots.push(normalize(dir));
+    }
     if (programFilesX86) roots.push(join(programFilesX86, "Steam"));
     return roots.filter((root, at) => roots.findIndex((other) => other.toLowerCase() === root.toLowerCase()) === at);
 }
@@ -420,63 +571,135 @@ async function steamIcon(root: string, id: string, uninstall: () => Promise<Map<
     return name ? join(cache, id, name) : null;
 }
 
+/** An absolute Windows folder: a drive (`D:\`) or a share (`\\server\share`). */
+const ABSOLUTE_FOLDER = /^(?:[A-Za-z]:[\\/]|\\\\[^\\])/;
+
 /**
- * Steam's installed games: every library folder `steamapps\libraryfolders.vdf`
- * lists, and an `appmanifest_<id>.acf` per game in each, launched with
- * `steam://rungameid/<id>` (Playnite's `SteamLibrary`). A first download is
- * left out until its manifest says it is fully installed; a game being updated
- * - no longer flagged fully installed, but with a build already installed in
- * its folder - stays listed as `updating`. A
- * soundtrack - installed under `steamapps\music` rather than `common` - is
- * music that belongs to a game, not a program.
+ * The library folders a `libraryfolders.vdf` lists. Both of Steam's layouts:
+ * the current one, a numbered block per library with its `path` (and its
+ * `contentid`, `totalsize` and `apps`), and the one before 2021, a numbered
+ * key whose value is the path itself, beside non-library keys such as
+ * `TimeNextStatsReport` and `ContentStatsID`. A file the parser refuses still
+ * gives up its paths: one unreadable list must not cost every library on the
+ * other drives. Pure, for the tests.
  */
-export async function steamGames(programFilesX86: string | undefined): Promise<StoreApp[]> {
+export function steamLibraryPaths(text: string): string[] {
+    const paths: string[] = [];
+    const folders = vdfGet(parseVdf(text) ?? undefined, "libraryfolders");
+    if (folders && typeof folders === "object") {
+        for (const [key, entry] of Object.entries(folders)) {
+            if (!/^\d+$/.test(key)) continue;
+            const path = typeof entry === "object" ? vdfGet(entry, "path") : entry;
+            if (typeof path === "string") paths.push(path);
+        }
+    } else {
+        const unescape = (value: string) => value.replace(/\\(.)/g, "$1");
+        for (const match of text.matchAll(/"path"\s+"((?:[^"\\\r\n]|\\.)*)"/gi)) paths.push(unescape(match[1] as string));
+        for (const match of text.matchAll(/^\s*"\d+"\s+"((?:[^"\\\r\n]|\\.)*)"\s*$/gm)) paths.push(unescape(match[1] as string));
+    }
+    return paths.filter((path) => ABSOLUTE_FOLDER.test(path) && folder.safeParse(path).success).map((path) => normalize(path));
+}
+
+/** Library folder names people and Steam give a library on a drive of its own, looked for on every drive. */
+const STEAM_LIBRARY_NAMES = ["SteamLibrary", "Steam", "Program Files (x86)\\Steam", "Program Files\\Steam", "Games\\Steam", "Games\\SteamLibrary", "SteamGames"];
+
+/** The `<drive>:\<name>` folders that hold a `steamapps` folder: libraries whatever Steam's own lists say. */
+async function steamDriveLibraries(drives: string): Promise<string[]> {
+    const candidates = [...drives].flatMap((letter) => STEAM_LIBRARY_NAMES.map((name) => `${letter}:\\${name}`));
+    const found = await Promise.all(candidates.map(async (dir) => ((await exists(join(dir, "steamapps"))) ? dir : null)));
+    return found.filter((dir): dir is string => dir !== null);
+}
+
+/**
+ * Steam's installed games: every library folder Steam lists in
+ * `libraryfolders.vdf` - both copies, `config\` (the one Steam keeps current,
+ * which GameFinder reads) and `steamapps\` (steamlocate's) - plus any library
+ * found on a drive, and an `appmanifest_<id>.acf` per game in each, launched
+ * with `steam://rungameid/<id>` (Playnite's `SteamLibrary`). A first download
+ * is left out until its manifest says it is fully installed; a game being
+ * updated - no longer flagged fully installed, but with a build already
+ * installed in its folder - stays listed as `updating`. A soundtrack -
+ * installed under `steamapps\music` rather than `common` - is music that
+ * belongs to a game, not a program.
+ */
+export async function steamGames(programFilesX86: string | undefined, tally: StoreTally = storeTally("steam"), drives = DRIVES): Promise<StoreApp[]> {
     const out: StoreApp[] = [];
     const seen = new Set<string>();
     let uninstallIcons: Promise<Map<string, string>> | null = null;
     const uninstallIconsOnce = () => (uninstallIcons ??= steamUninstallIcons());
-    for (const root of await steamRoots(programFilesX86)) {
-        const libraries = [root];
-        const listed = parseVdf((await readBounded(join(root, "steamapps", "libraryfolders.vdf"))) ?? "");
-        const folders = vdfGet(listed ?? undefined, "libraryfolders");
-        if (folders && typeof folders === "object") {
-            for (const entry of Object.values(folders)) {
-                const path = typeof entry === "object" ? vdfGet(entry, "path") : entry;
-                if (typeof path === "string" && folder.safeParse(path).success) libraries.push(normalize(path));
-            }
+    const roots = await steamRoots(programFilesX86);
+    const libraries: { library: string; root: string; }[] = [];
+    const add = (library: string, root: string) => {
+        if (!libraries.some((known) => known.library.toLowerCase() === library.toLowerCase())) libraries.push({ library, root });
+    };
+    for (const root of roots) {
+        const home = await exists(join(root, "steamapps"));
+        tally.look(root, home);
+        if (!home) continue;
+        add(root, root);
+        for (const list of [join(root, "config", "libraryfolders.vdf"), join(root, "steamapps", "libraryfolders.vdf")]) {
+            const text = await readBounded(list);
+            if (text === null) continue;
+            const paths = steamLibraryPaths(text);
+            if (paths.length === 0 && text.trim()) tally.skip("unreadable");
+            for (const path of paths) add(path, root);
         }
-        for (const library of [...new Set(libraries)].slice(0, MAX_LIBRARIES)) {
-            const apps = join(library, "steamapps");
-            const names = (await readdir(apps).catch(() => [] as string[])).filter((name) => /^appmanifest_\d+\.acf$/i.test(name));
-            for (const name of names) {
-                if (out.length >= MAX_PER_STORE) return out;
-                const state = vdfGet(parseVdf((await readBounded(join(apps, name))) ?? "") ?? undefined, "AppState");
-                if (!state || typeof state !== "object") continue;
-                const id = vdfGet(state, "appid");
-                const title = label.safeParse(vdfGet(state, "name"));
-                const flags = Number(vdfGet(state, "StateFlags"));
-                if (typeof id !== "string" || !/^\d{1,10}$/.test(id) || !title.success || STEAM_TOOLS.has(id) || seen.has(id)) continue;
-                if (!Number.isFinite(flags) || (flags & STEAM_UNINSTALLING) !== 0) continue;
-                if (/^(Steamworks|Steam Linux Runtime|Proton )/i.test(title.data)) continue;
-                const installdir = vdfGet(state, "installdir");
-                const home = typeof installdir === "string" ? inside(join(apps, "common"), installdir) : null;
-                const music = typeof installdir === "string" ? inside(join(apps, "music"), installdir) : null;
-                const installed = (flags & STEAM_FULLY_INSTALLED) !== 0;
-                if (!installed && !(Number(vdfGet(state, "buildid")) > 0 && home && (await hasFiles(home)))) continue;
-                const updating = !installed || (flags & STEAM_UPDATING) !== 0;
-                seen.add(id);
-                const icon = await steamIcon(root, id, uninstallIconsOnce);
-                if (music && !(home && (await exists(home))) && (await exists(music))) continue;
-                out.push({
-                    label: title.data,
-                    path: `steam:${id}`,
-                    launch: { kind: "uri", uri: `steam://rungameid/${id}` },
-                    store: `steam:${id}`,
-                    ...(icon ? { icon } : {}),
-                    ...(home ? { folder: home } : {}),
-                    ...(updating ? { updating: true as const } : {})
-                });
+    }
+    for (const library of await steamDriveLibraries(drives)) add(library, roots[0] ?? library);
+    for (const { library, root } of libraries.slice(0, MAX_LIBRARIES)) {
+        const apps = join(library, "steamapps");
+        const all = await readdir(apps).catch(() => null);
+        tally.look(library, all !== null);
+        for (const name of (all ?? []).filter((entry) => /^appmanifest_\d+\.acf$/i.test(entry))) {
+            if (out.length >= MAX_PER_STORE) {
+                tally.skip("limit");
+                continue;
             }
+            const state = vdfGet(parseVdf((await readBounded(join(apps, name))) ?? "") ?? undefined, "AppState");
+            const id = state && typeof state === "object" ? vdfGet(state, "appid") : undefined;
+            const title = label.safeParse(state && typeof state === "object" ? vdfGet(state, "name") : undefined);
+            if (!state || typeof state !== "object" || typeof id !== "string" || !/^\d{1,10}$/.test(id) || !title.success) {
+                tally.skip("unreadable");
+                continue;
+            }
+            if (seen.has(id)) continue;
+            if (STEAM_TOOLS.has(id) || /^(Steamworks|Steam Linux Runtime|Proton )/i.test(title.data)) {
+                tally.skip("tool");
+                continue;
+            }
+            const flags = Number(vdfGet(state, "StateFlags"));
+            if (!Number.isFinite(flags)) {
+                tally.skip("unreadable");
+                continue;
+            }
+            if ((flags & STEAM_UNINSTALLING) !== 0) {
+                tally.skip("uninstalling");
+                continue;
+            }
+            const installdir = vdfGet(state, "installdir");
+            const home = typeof installdir === "string" ? inside(join(apps, "common"), installdir) : null;
+            const music = typeof installdir === "string" ? inside(join(apps, "music"), installdir) : null;
+            const installed = (flags & STEAM_FULLY_INSTALLED) !== 0;
+            if (!installed && !(Number(vdfGet(state, "buildid")) > 0 && home && (await hasFiles(home)))) {
+                tally.skip("notInstalled");
+                continue;
+            }
+            const updating = !installed || (flags & STEAM_UPDATING) !== 0;
+            seen.add(id);
+            if (music && !(home && (await exists(home))) && (await exists(music))) {
+                tally.skip("soundtrack");
+                continue;
+            }
+            const icon = await steamIcon(root, id, uninstallIconsOnce);
+            out.push({
+                label: title.data,
+                path: `steam:${id}`,
+                launch: { kind: "uri", uri: `steam://rungameid/${id}` },
+                store: `steam:${id}`,
+                ...(icon ? { icon } : {}),
+                ...(home ? { folder: home } : {}),
+                ...(updating ? { updating: true as const } : {})
+            });
         }
     }
     return out;
@@ -511,11 +734,13 @@ const UNINSTALL = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
  * when it is an executable inside that folder that takes no arguments. A DLC,
  * whose info names another game as its root, is part of that game.
  */
-export async function gogGames(): Promise<StoreApp[]> {
+export async function gogGames(tally: StoreTally = storeTally("gog")): Promise<StoreApp[]> {
     const out: StoreApp[] = [];
     const ids = new Set<string>();
     for (const hive of ["HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall", `HKLM\\${UNINSTALL}`]) {
-        for (const found of await registry([hive, "/s", "/f", "GOG.com", "/d", "/e"])) {
+        const keys = await registry([hive, "/s", "/f", "GOG.com", "/d", "/e"]);
+        tally.look(hive, keys.length > 0);
+        for (const found of keys) {
             const id = /\\(\d{1,12})_is1$/i.exec(found.key)?.[1];
             if (id && found.values.get("publisher") === "GOG.com") ids.add(`${hive}\\${id}_is1`);
         }
@@ -523,17 +748,24 @@ export async function gogGames(): Promise<StoreApp[]> {
     for (const key of [...ids].slice(0, MAX_PER_STORE)) {
         const [entry] = await registry([key]);
         const id = /\\(\d{1,12})_is1$/i.exec(key)?.[1] as string;
-        const dir = entry?.values.get("installlocation");
-        if (!dir || !folder.safeParse(dir).success || !(await exists(dir))) continue;
+        const dir = folderValue(entry?.values.get("installlocation"));
+        if (!dir || !(await exists(dir))) {
+            tally.skip("missingFolder");
+            continue;
+        }
         const info = await readJson(join(dir, `goggame-${id}.info`), gogInfoSchema);
-        if (info?.rootGameId && info.rootGameId !== (info.gameId ?? id)) continue;
+        if (info?.rootGameId && info.rootGameId !== (info.gameId ?? id)) {
+            tally.skip("addon");
+            continue;
+        }
         const task = info?.playTasks?.find((candidate) => candidate.isPrimary);
-        if (!task || (task.type && task.type !== "FileTask") || task.arguments?.trim() || !task.path || !/\.exe$/i.test(task.path)) continue;
-        const exe = inside(dir, task.path);
-        const cwd = task.workingDir ? inside(dir, task.workingDir) : dir;
-        if (!exe || !cwd) continue;
+        const exe = task?.path && /\.exe$/i.test(task.path) ? inside(dir, task.path) : null;
+        const cwd = task?.workingDir ? inside(dir, task.workingDir) : dir;
         const title = info?.name ?? entry?.values.get("displayname");
-        if (!title) continue;
+        if (!task || (task.type && task.type !== "FileTask") || task.arguments?.trim() || !exe || !cwd || !title) {
+            tally.skip(info ? "noLaunch" : "unreadable");
+            continue;
+        }
         out.push({ label: title, path: `gog:${id}`, launch: { kind: "exe", path: exe, cwd }, icon: exe, folder: dir, store: `gog:${id}` });
     }
     return out;
@@ -547,14 +779,19 @@ export async function gogGames(): Promise<StoreApp[]> {
  * with `uplay://launch/<id>` (Playnite's `UplayLibrary`). The folder's name is
  * the game's name, as Ubisoft names it on disk.
  */
-export async function ubisoftGames(): Promise<StoreApp[]> {
+export async function ubisoftGames(tally: StoreTally = storeTally("ubisoft")): Promise<StoreApp[]> {
     const out: StoreApp[] = [];
     for (const hive of ["HKLM\\SOFTWARE\\WOW6432Node\\Ubisoft\\Launcher\\Installs", "HKLM\\SOFTWARE\\Ubisoft\\Launcher\\Installs"]) {
-        for (const found of await registry([hive, "/s"])) {
+        const keys = await registry([hive, "/s"]);
+        tally.look(hive, keys.length > 0);
+        for (const found of keys) {
             const id = /\\Installs\\(\d{1,10})$/i.exec(found.key)?.[1];
-            const dir = found.values.get("installdir")?.replace(/\//g, "\\").replace(/\\+$/, "");
-            if (!id || !dir || !folder.safeParse(dir).success || out.some((app) => app.path === `ubisoft:${id}`)) continue;
-            if (!(await exists(dir))) continue;
+            const dir = folderValue(found.values.get("installdir"));
+            if (!id || out.some((app) => app.path === `ubisoft:${id}`)) continue;
+            if (!dir || !(await exists(dir))) {
+                tally.skip("missingFolder");
+                continue;
+            }
             out.push({ label: basename(dir), path: `ubisoft:${id}`, launch: { kind: "uri", uri: `uplay://launch/${id}` }, folder: dir, store: `ubisoft:${id}` });
             if (out.length >= MAX_PER_STORE) return out;
         }
@@ -607,7 +844,7 @@ const ROCKSTAR_NOT_GAMES = /^(rockstar games|launcher|social club|rockstar games
 /** A game's title from its install folder's name, or null when that folder is a build or library folder. */
 function folderTitle(dir: string): string | null {
     const name = basename(dir).trim();
-    return name && !BUILD_FOLDER.test(name) && !LIBRARY_FOLDER.test(name) && label.safeParse(name).success ? name : null;
+    return name && !isGenericGameName(name) && !LIBRARY_FOLDER.test(name) && label.safeParse(name).success ? name : null;
 }
 
 /**
@@ -665,24 +902,25 @@ export function battleNetFolders(keys: readonly RegistryKey[]): GameFolder[] {
     return out;
 }
 
-/** Folders a game keeps its executable in, named for the build rather than the game. */
-const BUILD_FOLDER = /^(bin|bin32|bin64|binaries|win32|win64|x86|x64|x86_64|amd64|windows|windowsnoeditor|release|retail|shipping|game|client|launcher)$/i;
-
 /** Folders that hold many games, so never the name of one. */
 const LIBRARY_FOLDER = /^(program files|program files \(x86\)|games|steamapps|common|steamlibrary|epic games|gog galaxy|xboxgames|content)$/i;
 
 /**
  * A game's name from its executable's path: the nearest folder above it that is
- * neither a build folder (`bin`, `x64`, `Binaries\Win64`) nor a library folder,
- * else the executable's own name.
+ * neither a build folder (`bin`, `x64`, `Binaries\Win64`), a runtime (`jdk-21`,
+ * `Java`) nor a library folder, else the executable's own name - and empty when
+ * that is a runtime too (`java.exe`): such a program is not a game, and "bin" or
+ * "java" beside somebody's name is false. The words are the ones the server
+ * drops (`isGenericGameName`), so the two never disagree.
  */
 export function gameNameFromExe(exe: string): string {
     const parts = win32.dirname(exe).split(/[\\/]+/).filter(Boolean).slice(1);
     for (const part of parts.reverse()) {
         if (LIBRARY_FOLDER.test(part)) break;
-        if (!BUILD_FOLDER.test(part)) return part;
+        if (!isGenericGameName(part)) return part;
     }
-    return win32.basename(exe, win32.extname(exe));
+    const own = win32.basename(exe, win32.extname(exe));
+    return isGenericGameName(own) ? "" : own;
 }
 
 /** Windows' Game Bar matches: the folder of each `MatchedExeFullPath`, never a system one. */
@@ -693,7 +931,8 @@ export function gameConfigFolders(keys: readonly RegistryKey[], windowsDir: stri
         if (!exe || !/\.exe$/i.test(exe) || !folder.safeParse(exe).success) continue;
         const dir = win32.dirname(exe);
         if (dir.toLowerCase().startsWith(windowsDir.toLowerCase())) continue;
-        out.push({ name: gameNameFromExe(exe), folder: dir, store: "windows:gamebar" });
+        const name = gameNameFromExe(exe);
+        if (name) out.push({ name, folder: dir, store: "windows:gamebar" });
     }
     return out;
 }
@@ -763,14 +1002,32 @@ export async function gameFolders(env: NodeJS.ProcessEnv = process.env): Promise
     ].map((list) => list.catch(() => [] as GameFolder[])));
     return lists.flat().slice(0, MAX_PER_STORE * 2);
 }
+/**
+ * Every store above, each failing on its own - one unreadable store never
+ * hides the others - with what each game store's reader saw.
+ */
+export async function storeAppsReport(env: NodeJS.ProcessEnv = process.env): Promise<{ apps: StoreApp[]; reports: StoreReport[]; }> {
+    const tallies = { epic: storeTally("epic"), steam: storeTally("steam"), gog: storeTally("gog"), ubisoft: storeTally("ubisoft") };
+    const counted = async (tally: StoreTally, list: Promise<StoreApp[]>): Promise<[StoreApp[], StoreReport]> => {
+        const apps = await list.catch(() => {
+            tally.skip("unreadable");
+            return [] as StoreApp[];
+        });
+        return [apps, tally.report(apps.length)];
+    };
+    const [packaged, ...games] = await Promise.all([
+        packagedApps().catch(() => [] as StoreApp[]),
+        counted(tallies.steam, steamGames(env["ProgramFiles(x86)"], tallies.steam)),
+        counted(tallies.epic, epicGames(env.ProgramData ?? "C:\\ProgramData", tallies.epic)),
+        counted(tallies.gog, gogGames(tallies.gog)),
+        counted(tallies.ubisoft, ubisoftGames(tallies.ubisoft))
+    ]);
+    // Store apps first, then the games in the order they were always listed.
+    const [steam, epic, gog, ubisoft] = games;
+    return { apps: [...packaged, ...epic[0], ...steam[0], ...gog[0], ...ubisoft[0]], reports: games.map(([, report]) => report) };
+}
+
 /** Every store above, each failing on its own: one unreadable store never hides the others. */
 export async function storeApps(env: NodeJS.ProcessEnv = process.env): Promise<StoreApp[]> {
-    const lists = await Promise.all([
-        packagedApps(),
-        epicGames(env.ProgramData ?? "C:\\ProgramData"),
-        steamGames(env["ProgramFiles(x86)"]),
-        gogGames(),
-        ubisoftGames()
-    ].map((list) => list.catch(() => [] as StoreApp[])));
-    return lists.flat();
+    return (await storeAppsReport(env)).apps;
 }

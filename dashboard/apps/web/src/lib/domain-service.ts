@@ -17,7 +17,8 @@ import { getHostLanIp, isLanAddress } from "./host-address";
 import { getPolarisPublicUrl } from "./polaris-tunnel-service";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { polarisZoneHost, zoneReachable } from "./domain-zones";
-import { publicHostname, syncDashboardRoute } from "./domain-edge";
+import { API_DOMAIN_KEY, apiHostname, syncApiHostRoute } from "./api-host-edge";
+import { dashboardHosts, publicHostname, syncDashboardRoute } from "./domain-edge";
 import { magicDomain, DEFAULT_SUBDOMAIN_BASE } from "@polaris/deploy";
 
 const KEYS = {
@@ -279,6 +280,43 @@ export async function appBaseUrl(): Promise<string> {
 export async function publicAppUrl(): Promise<string | null> {
     const url = await appBaseUrl();
     return publicHostname(url) ? url.replace(/\/+$/, "") : null;
+}
+
+/**
+ * Give the developer API a hostname of its own, or take it away (an empty value).
+ * The name has to be a public one, and not one the dashboard already answers on:
+ * the API host serves nothing but the API, so sharing a name with the dashboard
+ * would take the dashboard off it. Published to the edge before returning.
+ */
+export async function setApiDomain(
+    input: string
+): Promise<{ ok: true; host: string | null } | { ok: false; reason: "invalid" | "taken" }> {
+    const typed = input.trim();
+    if (!typed) {
+        await setSetting(API_DOMAIN_KEY, null);
+        await syncApiHostRoute();
+        return { ok: true, host: null };
+    }
+    const host = publicHostname(typed);
+    if (!host) return { ok: false, reason: "invalid" };
+    if ((await dashboardHosts()).includes(host)) return { ok: false, reason: "taken" };
+    await setSetting(API_DOMAIN_KEY, host);
+    await syncApiHostRoute();
+    return { ok: true, host };
+}
+
+/** The developer API's own base URL, or null when it has no hostname of its own. */
+export async function apiHostUrl(): Promise<string | null> {
+    const host = await apiHostname();
+    return host ? `https://${host}` : null;
+}
+
+/**
+ * Where a developer reaches the public API: its own hostname when the owner chose
+ * one, otherwise the dashboard's address, where the same paths keep answering.
+ */
+export async function apiBaseUrl(): Promise<string> {
+    return (await apiHostUrl()) ?? (await appBaseUrl());
 }
 
 /**

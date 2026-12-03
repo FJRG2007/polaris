@@ -36,6 +36,7 @@ import * as backupsSourcesTypes from "@/lib/backups/sources/types";
 import { readInstallConfig } from "@/lib/apps/install-config-value";
 import type { InstalledSlotHost } from "@/components/app-extensions/installed-client";
 import type {
+    AppApiRoute,
     AppAutomationsFilter,
     AppDeckAction,
     AppExtension,
@@ -200,6 +201,7 @@ const load = {
     storageTarget: once(() => import("@/lib/storage-target")),
     translateEngines: once(() => import("@/lib/translate/server-engines")),
     translateMedia: once(() => import("@/lib/translate/server-media")),
+    documentReader: once(() => import("@/lib/documents/reader")),
     wafService: once(() => import("@/lib/waf-service"))
 };
 
@@ -207,6 +209,14 @@ export const serverHost = {
     // Who holds a permission now, for an app's alert to the people who can act on it.
     accessHolders: {
         usersWithPermission: later(load.accessHolders, "usersWithPermission")
+    },
+    // Host API 1.8: the one document reader - a PDF's text layer, what the
+    // person's device already read, then Polar's vision model - for the lines
+    // of a picture or a PDF, or a receipt's checked fields.
+    documents: {
+        documentReaderStatus: later(load.documentReader, "documentReaderStatus"),
+        readDocument: later(load.documentReader, "readDocument"),
+        readReceipt: later(load.documentReader, "readReceipt")
     },
     receiptPrinters: {
         listPrinters: later(load.receiptPrinters, "listPrinters"),
@@ -752,6 +762,7 @@ declare module "@polaris/app-host" {
         AppWidgetDefinition: AppWidgetDefinition;
         AppStepHandler: AppStepHandler;
         AppFeedHandler: AppFeedHandler;
+        AppApiRoute: AppApiRoute;
         AppMcpToolHandler: AppMcpToolHandler;
         AppMcpSearchHandler: AppMcpSearchHandler;
         AppMcpResourceHandler: AppMcpResourceHandler;

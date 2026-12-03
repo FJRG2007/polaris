@@ -147,6 +147,19 @@ let viewer: string | null = null;
 let held = false;
 /** While held, which conversations are sealed already; nothing new becomes sealed then, so an answer stays true. */
 let opening: Promise<MlsDevice> | null = null;
+/**
+ * Whether this page's device holds the account's chat key (BUG-0232): null
+ * until the device opened. Without it, what is sealed to the account never
+ * opens here, however long a row waits, so the screen says so instead.
+ */
+let keyHere: boolean | null = null;
+const keyHereListeners = new Set<() => void>();
+/** When this page last looked for an account key that reached the browser after its device opened. */
+let keyCheckedAt = 0;
+/** How often a device opened without the account key looks for it again. */
+const KEY_RECHECK_MS = 30_000;
+/** Stops listening for an account key kept on this browser (`onAccountKeyKept`). */
+let stopKeyWatch: (() => void) | null = null;
 let indexing: Promise<SealedSearchIndex> | null = null;
 let sharing: Promise<SegmentReader> | null = null;
 /** When each conversation's epoch was last put through a segment build on this page. */
@@ -159,6 +172,8 @@ const BUILD_DELAY_MS = 5_000;
 const SEGMENT_WAIT_MS = 2_000;
 /** Message id (and last edit) -> its opened content, or null when it did not open here. */
 const opened = new Map<string, SealedContent | null>();
+/** Conversations this page already had its device join (or find itself in) on opening them. */
+const joinedOnOpen = new Map<string, Promise<void>>();
 
 /** One sealed row to open: its id, and when it was last edited (absent if never). */
 export type SealedRef = string | { readonly id: string; readonly editedAt?: string };
@@ -180,14 +195,20 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
     sealing.clear();
     viewer = viewerId;
     opening = null;
+    setKeyHere(null);
+    keyCheckedAt = 0;
+    stopKeyWatch?.();
+    stopKeyWatch = null;
     void indexing?.then((index) => index.close()).catch(() => undefined);
     indexing = null;
     void sharing?.then((reader) => reader.clear()).catch(() => undefined);
     sharing = null;
     builtAt.clear();
     opened.clear();
+    joinedOnOpen.clear();
     waitingRows.clear();
     askedAt.clear();
+    forgetStuck();
 }
 
 export function sealedChatActive(): boolean {
@@ -216,6 +237,9 @@ const sealing = new Map<string, { readonly at: number; readonly answer: Promise<
 const sealsBy = (answer: Sealing | undefined): answer is Sealing => (answer ? (held ? answer.sealed : answer.seals) : false);
 
 function sealingIn(channelId: string): Promise<Sealing> {
+    // A switch still on its way to the server decides what this send is: asked before it lands, the answer is the old one.
+    const switching = changing.get(channelId);
+    if (switching) return switching.then(() => sealingIn(channelId));
     const kept = sealing.get(channelId);
     if (kept && Date.now() - kept.at < SEALING_TTL_MS) return sealsBy(kept.settled) ? Promise.resolve(kept.settled) : kept.answer;
     const entry: { at: number; answer: Promise<Sealing>; settled?: Sealing } = { at: Date.now(), answer: import("./mls-client").then((client) => client.askSealing(channelId)), ...(kept?.settled ? { settled: kept.settled } : {}) };
@@ -239,6 +263,26 @@ function sealingIn(channelId: string): Promise<Sealing> {
  */
 export function forgetSealing(channelId: string): void {
     sealing.delete(channelId);
+}
+
+/** Switches of a conversation's sealing this page sent and the server has not answered yet. */
+const changing = new Map<string, Promise<void>>();
+
+/**
+ * Hold every send into `channelId` until `change` (the pilot switch) is
+ * answered, then ask again: the screen shows the switch at once, so a message
+ * typed right after it must not be sent on what the server said before it.
+ */
+export function sealingChanging(channelId: string, change: Promise<unknown>): void {
+    sealing.delete(channelId);
+    const settled: Promise<void> = change.then(
+        () => undefined,
+        () => undefined
+    ).finally(() => {
+        if (changing.get(channelId) === settled) changing.delete(channelId);
+        sealing.delete(channelId);
+    });
+    changing.set(channelId, settled);
 }
 
 /**
@@ -288,17 +332,96 @@ export function prepareSealedDevice(): void {
     void device().catch(() => undefined);
 }
 
+/**
+ * Have this device join a sealed conversation's group as it is opened, so it
+ * receives what is sent from then on (BUG-0232, `MlsDevice.joinOnOpen`). Once
+ * per conversation and page; a failure is let go and tried at the next open.
+ * When it joined, rows waiting on keys are opened again.
+ */
+export function joinSealedOnOpen(channelId: string): Promise<void> {
+    if (viewer === null) return Promise.resolve();
+    const known = joinedOnOpen.get(channelId);
+    if (known) return known;
+    const joining = device()
+        .then((mls) => mls.joinOnOpen(channelId))
+        .then((joined) => {
+            if (joined) keysArrived(channelId);
+        })
+        .catch((caught: unknown) => {
+            joinedOnOpen.delete(channelId);
+            console.warn("polaris: this device could not join the encrypted conversation it opened:", caught);
+        });
+    joinedOnOpen.set(channelId, joining);
+    return joining;
+}
+
 function device(): Promise<MlsDevice> {
     const userId = viewer;
     if (!userId) return Promise.reject(new Error("sealed chat is off"));
     // Imported on first use, so a page with sealed chat off never loads them.
     opening ??= Promise.all([import("./mls-browser"), import("./account-key-client")])
-        .then(async ([browser, keys]) => browser.openBrowserDevice(userId, (await accountHpkeFor(keys)) ?? undefined))
+        .then(async ([browser, keys]) => {
+            const mls = await browser.openBrowserDevice(userId, (await accountHpkeFor(keys)) ?? undefined);
+            keyCheckedAt = Date.now();
+            stopKeyWatch ??= keys.onAccountKeyKept(accountKeyKept);
+            setKeyHere(mls.holdsAccountKey);
+            return mls;
+        })
         .catch((caught: unknown) => {
             opening = null;
             throw caught;
         });
-    return opening;
+    const current = opening;
+    void current.then((mls) => lookForLateKey(mls)).catch(() => undefined);
+    return current;
+}
+
+function setKeyHere(next: boolean | null): void {
+    if (keyHere === next) return;
+    keyHere = next;
+    for (const listener of keyHereListeners) listener();
+}
+
+/**
+ * A device opened before the account key reached this browser - the page was
+ * open when it was signed in elsewhere, handed over or restored - kept no
+ * account key for the rest of the page (BUG-0232). Looked for again at most
+ * every `KEY_RECHECK_MS`; once found the device takes it, and every row that
+ * waited on the account's envelopes is opened again.
+ */
+function lookForLateKey(mls: MlsDevice, now = Date.now()): void {
+    if (mls.holdsAccountKey || now - keyCheckedAt < KEY_RECHECK_MS) return;
+    keyCheckedAt = now;
+    void import("./account-key-client")
+        .then((keys) => keys.deviceAccountHpke())
+        .then((account) => {
+            if (!account || mls.holdsAccountKey) return;
+            mls.adoptAccount(account);
+            setKeyHere(true);
+            for (const channelId of new Set([...waitingRows.values()].map((row) => row.channelId))) keysArrived(channelId);
+        })
+        .catch(() => undefined);
+}
+
+/**
+ * An account key was just kept on this browser (a recovery code, a sign-in, a
+ * QR hand-over on this same page): the device looks for it now rather than at
+ * its next look `KEY_RECHECK_MS` on, and what waited on it opens (BUG-0259).
+ */
+function accountKeyKept(): void {
+    keyCheckedAt = 0;
+    void opening?.then((mls) => lookForLateKey(mls)).catch(() => undefined);
+}
+
+/** Whether this device is known not to hold the account's chat key, so sealed rows waiting here never open by themselves. */
+export function sealedKeyMissingHere(): boolean {
+    return keyHere === false;
+}
+
+/** Told whenever `sealedKeyMissingHere` changes. */
+export function onSealedKeyHere(listener: () => void): () => void {
+    keyHereListeners.add(listener);
+    return () => void keyHereListeners.delete(listener);
 }
 
 function searchIndex(): Promise<SealedSearchIndex> {
@@ -431,11 +554,31 @@ function keep(id: string, content: SealedContent | null): void {
  * opened again when keys arrive (`keysArrived`), never kept as did-not-open.
  */
 const waitingRows = new Map<string, { readonly channelId: string; readonly epoch: bigint }>();
-/** When this page last asked for each conversation's waiting keys. */
+/** When this page last asked for each waiting epoch's key, by `channelId/epoch`. */
 const askedAt = new Map<string, number>();
-/** A page asks the holders again for the same conversation's keys no sooner than this. */
+/**
+ * A page asks the holders again for the same epoch's key no sooner than this.
+ * Per epoch, never per conversation (BUG-0259): a row of a new epoch waited out
+ * the rest of an ask made for an earlier one, and nothing asked for it after.
+ */
 const ASK_AGAIN_MS = 20_000;
 const keyListeners = new Set<(channelId: string) => void>();
+
+/**
+ * How long a sealed row may wait on this device before it stops saying it is
+ * on its way (BUG-0232): past this it reads as stuck, with why and what opens
+ * it, and the server is told once per conversation and page, so a device that
+ * never opens what it is sent is seen instead of waiting in silence.
+ */
+export const STUCK_AFTER_MS = 60_000;
+/** When this page first found each waiting row waiting, by version key. */
+const waitingSince = new Map<string, number>();
+/** Waiting rows that passed `STUCK_AFTER_MS`, by version key. */
+const stuckRows = new Set<string>();
+/** Conversations whose stuck rows this page already reported. */
+const reportedStuck = new Set<string>();
+const stuckListeners = new Set<() => void>();
+let stuckTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
  * Whether this version of a sealed row has not been read on this device: it is
@@ -445,6 +588,86 @@ const keyListeners = new Set<(channelId: string) => void>();
 export function sealedUnreadHere(id: string, editedAt?: string): boolean {
     const key = versionKey(id, editedAt);
     return waitingRows.has(key) || !opened.get(key);
+}
+
+/** Whether this version of a sealed row has waited past `STUCK_AFTER_MS` on this device and still has not opened. */
+export function sealedStuckHere(id: string, editedAt?: string): boolean {
+    return stuckRows.has(versionKey(id, editedAt));
+}
+
+/** Told whenever a row starts or stops being stuck; answers the unsubscribe. */
+export function onSealedStuck(listener: () => void): () => void {
+    stuckListeners.add(listener);
+    return () => void stuckListeners.delete(listener);
+}
+
+function noteWaiting(key: string, channelId: string, epoch: bigint, now = Date.now()): void {
+    waitingRows.set(key, { channelId, epoch });
+    if (waitingSince.has(key)) return;
+    waitingSince.set(key, now);
+    stuckTimer ??= setTimeout(checkStuck, STUCK_AFTER_MS);
+}
+
+function noteNotWaiting(key: string): void {
+    waitingRows.delete(key);
+    waitingSince.delete(key);
+    if (stuckRows.delete(key)) for (const listener of stuckListeners) listener();
+}
+
+function forgetStuck(): void {
+    if (stuckTimer) clearTimeout(stuckTimer);
+    stuckTimer = null;
+    waitingSince.clear();
+    reportedStuck.clear();
+    if (stuckRows.size) {
+        stuckRows.clear();
+        for (const listener of stuckListeners) listener();
+    }
+}
+
+/**
+ * Mark the rows that waited past `STUCK_AFTER_MS`, tell the server about each
+ * conversation once, and look again when the next one is due. What is reported
+ * is how many rows and whether this device holds the account key - never what
+ * a row says, or any key.
+ */
+function checkStuck(now = Date.now()): void {
+    stuckTimer = null;
+    let next = Infinity;
+    let changed = false;
+    const counts = new Map<string, number>();
+    for (const [key, since] of waitingSince) {
+        const row = waitingRows.get(key);
+        if (!row) {
+            waitingSince.delete(key);
+            continue;
+        }
+        const due = since + STUCK_AFTER_MS;
+        if (due > now) {
+            next = Math.min(next, due);
+            continue;
+        }
+        if (!stuckRows.has(key)) {
+            stuckRows.add(key);
+            changed = true;
+        }
+        counts.set(row.channelId, (counts.get(row.channelId) ?? 0) + 1);
+    }
+    if (changed) for (const listener of stuckListeners) listener();
+    if (next !== Infinity) stuckTimer = setTimeout(checkStuck, Math.max(next - now, 1_000));
+    const fresh = [...counts].filter(([channelId]) => !reportedStuck.has(channelId));
+    if (!fresh.length || viewer === null) return;
+    for (const [channelId] of fresh) reportedStuck.add(channelId);
+    void device()
+        .then(async (mls) => {
+            for (const [channelId, rows] of fresh) {
+                // Asked again as well: a holder who came online since the last ask passes the key over.
+                forgetAsked(channelId);
+                askForWaiting(mls, channelId);
+                await mls.reportStuck(channelId, rows);
+            }
+        })
+        .catch(() => undefined);
 }
 
 /** Told when keys may have reached this account in a conversation; answers the unsubscribe. */
@@ -639,7 +862,7 @@ export async function openSealed(channelId: string, refs: readonly SealedRef[]):
 const handed = new Map<string, SealedWire>();
 const MOST_HANDED = 500;
 
-/** Keep the sealed rows a page read brought (`readSinceAction`), so opening them asks nothing more. */
+/** Keep the sealed rows a page read brought (`readSinceAction`, or the history route's `?after=`), so opening them asks nothing more. */
 export function handSealed(channelId: string, rows: readonly SealedWire[] | undefined): void {
     for (const row of rows ?? []) {
         handed.set(`${channelId}/${row.id}`, row);
@@ -695,11 +918,11 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
             const editedAt = row ? row.editedAt : typeof ref === "string" ? undefined : ref.editedAt;
             // Waiting for its key: not kept as did-not-open, so it is opened again once the key arrives.
             if (row?.waiting && !content) {
-                waitingRows.set(versionKey(id, editedAt), { channelId, epoch: row.epoch });
+                noteWaiting(versionKey(id, editedAt), channelId, row.epoch);
                 out.set(id, { content: null, ...(editedAt ? { editedAt } : {}) });
                 continue;
             }
-            waitingRows.delete(versionKey(id, editedAt));
+            noteNotWaiting(versionKey(id, editedAt));
             keep(row ? versionKey(id, editedAt) : refKey(ref), content);
             index(channelId, id, editedAt, content);
             out.set(id, { content, ...(editedAt ? { editedAt } : {}) });
@@ -713,12 +936,16 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
 
 /** Tell the conversation's people this page waits for keys (at most every `ASK_AGAIN_MS`), so their devices seal them over. */
 function askForWaiting(mls: MlsDevice, channelId: string, now = Date.now()): void {
-    const epochs = [...waitingRows.values()].filter((row) => row.channelId === channelId).map((row) => row.epoch);
-    if (!epochs.length) return;
-    const last = askedAt.get(channelId);
-    if (last !== undefined && now - last < ASK_AGAIN_MS) return;
-    askedAt.set(channelId, now);
-    void mls.askForEpochKeys(channelId, epochs).catch(() => undefined);
+    const epochs = new Set([...waitingRows.values()].filter((row) => row.channelId === channelId).map((row) => row.epoch));
+    const due = [...epochs].filter((epoch) => now - (askedAt.get(`${channelId}/${epoch}`) ?? -Infinity) >= ASK_AGAIN_MS);
+    if (!due.length) return;
+    for (const epoch of due) askedAt.set(`${channelId}/${epoch}`, now);
+    void mls.askForEpochKeys(channelId, due).catch(() => undefined);
+}
+
+/** Let the next `askForWaiting` in this conversation ask for every epoch again. */
+function forgetAsked(channelId: string): void {
+    for (const slot of [...askedAt.keys()]) if (slot.startsWith(`${channelId}/`)) askedAt.delete(slot);
 }
 
 /**

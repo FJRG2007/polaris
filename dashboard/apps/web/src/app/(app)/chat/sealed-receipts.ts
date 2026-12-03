@@ -25,12 +25,24 @@ export function unreadSealed<T extends { readonly id: string; readonly authorId:
  * once this device tried and could not open it (or cannot open sealed rows at
  * all), and null for a row that has its content - an opened message whose body
  * is empty (only files, a poll) is not a waiting one.
+ *
+ * "noKey" (BUG-0232) is a waiting row on a device that does not hold the
+ * account's chat key: nothing will ever arrive for it there by itself, so it
+ * says what is missing instead of promising that it is on its way.
+ *
+ * "stuck" (BUG-0232) is a waiting row on a device that holds the key but has
+ * waited past `STUCK_AFTER_MS`: it says why it has not opened and what opens
+ * it, instead of a wait that may never end.
  */
 export function sealedRowShell(
     message: { readonly sealed?: boolean; readonly body: string; readonly changeWaiting?: boolean; readonly sealedUnopened?: boolean },
     content: unknown,
-    active: boolean
-): "waiting" | "unopened" | null {
+    active: boolean,
+    keyMissingHere = false,
+    stuckHere = false
+): "waiting" | "unopened" | "noKey" | "stuck" | null {
     if (message.sealed !== true || message.body || message.changeWaiting || content) return null;
-    return message.sealedUnopened || content === null || !active ? "unopened" : "waiting";
+    if (message.sealedUnopened || content === null || !active) return "unopened";
+    if (keyMissingHere) return "noKey";
+    return stuckHere ? "stuck" : "waiting";
 }

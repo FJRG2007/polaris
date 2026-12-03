@@ -63,12 +63,26 @@ export interface Calculation {
     readonly ratesDate?: string;
     /** Written as a fraction, numerator over denominator: [7, 4] is "7/4". */
     readonly fraction?: readonly [number, number];
+    /** What a conversion started from: "100 usd in gbp" is 100 in USD, "5 km
+     *  in mi" is 5 in km. Only a conversion carries it. */
+    readonly source?: CalculationSource;
+}
+
+/** The amount a conversion converted, in what it was measured in. */
+export interface CalculationSource {
+    readonly value: number;
+    readonly currency: string | null;
+    readonly unit?: string;
 }
 
 /** What a question is answered with, besides what is typed. */
 export interface CalculatorContext {
-    /** The reader's locale: it settles "1.234.567" and the order of "5/12". */
+    /** The reader's locale: it settles the order of "5/12", and "1.234.567"
+     *  when `numberLocale` is left out. */
     readonly locale?: string;
+    /** The locale the reader's region writes numbers in (`DisplayFormat.numberLocale`):
+     *  it settles whether "1,5" is one and a half. */
+    readonly numberLocale?: string;
     /** The moment it is, in epoch milliseconds. Without it, no time or date is answered. */
     readonly now?: number;
     /** The reader's IANA time zone; the platform's when left out. */
@@ -729,6 +743,7 @@ type Answer = {
     readonly asPercent?: boolean;
     readonly base?: number;
     readonly fraction?: readonly [number, number];
+    readonly source?: Part;
 };
 
 /** "nearest hundredth", "nearest whole number": the step a rounding phrase rounds to. */
@@ -938,7 +953,7 @@ function answerOf(tokens: readonly Token[], context: CalculatorContext): Answer 
             throw error;
         }
         const ratesDate = evaluator.ratesDate ?? worked.ratesDate;
-        return { part: { ...converted, base: undefined }, ...(ratesDate ? { ratesDate } : {}) };
+        return { part: { ...converted, base: undefined }, source: worked.part, ...(ratesDate ? { ratesDate } : {}) };
     }
 
     const worked = run(tokens);
@@ -1004,12 +1019,12 @@ export function calculation(input: string, context: CalculatorContext = {}): Cal
     if (!/\d|\bpi\b|\be\b|\btau\b|\bphi\b|π/i.test(text)) return null;
     if (looksLikeAnId(withoutCurrency(text))) return null;
     try {
-        const answer = answerOf(tokenize(text, decimalComma(context.locale)), context);
+        const answer = answerOf(tokenize(text, decimalComma(context.numberLocale ?? context.locale)), context);
         if (answer === null) return null;
         const { part } = answer;
         if (!Number.isFinite(part.value)) return null;
         const value = tidy(part.value);
-        const extra = answer.ratesDate ? { ratesDate: answer.ratesDate } : {};
+        const extra = { ...(answer.ratesDate ? { ratesDate: answer.ratesDate } : {}), ...sourceOf(answer.source) };
         if (answer.fraction) return { value, currency: null, fraction: answer.fraction };
         if (answer.asPercent) return { value, currency: null, unit: "%" };
         const base = answer.base ?? part.base;
@@ -1018,12 +1033,20 @@ export function calculation(input: string, context: CalculatorContext = {}): Cal
         }
         if (part.measure === null) return { value, currency: null, ...extra };
         if ("money" in part.measure) return { value, currency: part.measure.money, ...extra };
-        return { value, currency: null, unit: part.measure.unit.id };
+        return { value, currency: null, unit: part.measure.unit.id, ...extra };
     } catch (error) {
         if (error instanceof RateMissing && error.asked) return { value: 0, currency: error.to, unavailable: "rates", from: error.from };
         if (error instanceof NotArithmetic || error instanceof RateMissing) return null;
         throw error;
     }
+}
+
+/** A conversion's starting amount, as `Calculation.source`, when it was measured in something. */
+function sourceOf(part: Part | undefined): { source?: CalculationSource } {
+    if (!part || part.measure === null || !Number.isFinite(part.value)) return {};
+    const value = tidy(part.value);
+    if ("money" in part.measure) return { source: { value, currency: part.measure.money } };
+    return { source: { value, currency: null, unit: part.measure.unit.id } };
 }
 
 /** Floating point noise off the end: 0.1 + 0.2 is 0.3. */
@@ -1051,6 +1074,8 @@ export function calculationDigits(value: number): number {
  *  ticker `Intl` does not know is written with up to 8. */
 function currencyDigits(currency: string): number | null {
     try {
+        // Only the digit count is read, which is the currency's and the same in
+        // every locale - so a fixed one, never the reader's region.
         return new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
     } catch {
         return null;
@@ -1064,6 +1089,8 @@ const CRYPTO: ReadonlySet<string> = new Set(["BTC", "ETH", "XRP", "LTC", "DOGE",
  *  never "1e+21" or a currency sign, so it reads back as the same number here
  *  and in a sheet. An amount of money keeps its currency's decimals: "652.19". */
 export function calculationText(value: number, currency: string | null = null): string {
+    // Fixed "en-US" on purpose: copied digits are read back by a calculator or a
+    // sheet, which expect a decimal point whatever the reader's region.
     if (currency !== null && !CRYPTO.has(currency)) {
         const digits = currencyDigits(currency);
         if (digits !== null) {
@@ -1106,35 +1133,40 @@ function timeText(result: Calculation & { time: time.CalculatedTime }, locale?: 
 /** The answer as it is shown, in the reader's locale: "652,19 €" in Spain,
  *  "€652.19" in the US, "1.234,5" for a plain number in Germany, "3,11 mi",
  *  "26 días", "12,5 %", "0xFF", "Tue 9:00". An answer waiting on a rate shows
- *  the two currencies, "USD -> GBP", for the caller to put words around. */
-export function formatCalculation(result: Calculation, locale?: string): string {
+ *  the two currencies, "USD -> GBP", for the caller to put words around.
+ *
+ *  `numberLocale` is how the reader's region writes numbers, which may not be
+ *  their language's (`DisplayFormat.numberLocale`). Anything with words in it -
+ *  a weekday, a unit spelled out - stays in `locale`. */
+export function formatCalculation(result: Calculation, locale?: string, numberLocale: string | undefined = locale): string {
     const digits = calculationDigits(result.value);
     if (result.unavailable) return `${result.from ?? ""} -> ${result.currency ?? ""}`;
     if (result.time) return timeText(result as Calculation & { time: time.CalculatedTime }, locale);
     if (result.base) return basedText(result.value, result.base);
     if (result.fraction) return fractionText(result.fraction);
     if (result.unit === "%") {
-        return new Intl.NumberFormat(locale, { style: "percent", maximumSignificantDigits: digits }).format(result.value / 100);
+        return new Intl.NumberFormat(numberLocale, { style: "percent", maximumSignificantDigits: digits }).format(result.value / 100);
     }
     if (result.unit) {
         const unit = units.unitById(result.unit);
         if (unit?.intl) {
-            return new Intl.NumberFormat(locale, {
+            // A unit spelled out is words, and words are the language's.
+            return new Intl.NumberFormat(unit.long ? locale : numberLocale, {
                 style: "unit",
                 unit: unit.intl,
                 unitDisplay: unit.long ? "long" : "short",
                 maximumSignificantDigits: digits
             }).format(result.value);
         }
-        return `${new Intl.NumberFormat(locale, { maximumSignificantDigits: digits }).format(result.value)} ${result.unit}`;
+        return `${new Intl.NumberFormat(numberLocale, { maximumSignificantDigits: digits }).format(result.value)} ${result.unit}`;
     }
     if (result.currency !== null) {
         if (CRYPTO.has(result.currency) || currencyDigits(result.currency) === null) {
-            return `${new Intl.NumberFormat(locale, { maximumSignificantDigits: digits }).format(result.value)} ${result.currency}`;
+            return `${new Intl.NumberFormat(numberLocale, { maximumSignificantDigits: digits }).format(result.value)} ${result.currency}`;
         }
-        return new Intl.NumberFormat(locale, { style: "currency", currency: result.currency }).format(result.value);
+        return new Intl.NumberFormat(numberLocale, { style: "currency", currency: result.currency }).format(result.value);
     }
-    return new Intl.NumberFormat(locale, { maximumSignificantDigits: digits }).format(result.value);
+    return new Intl.NumberFormat(numberLocale, { maximumSignificantDigits: digits }).format(result.value);
 }
 
 /** What copying an answer puts on the clipboard: plain digits for a number or
@@ -1154,3 +1186,4 @@ export function calculationCopy(result: Calculation, locale?: string): string {
 export type { CurrencyRates } from "./calculator-rates.js";
 export type { FeedFetch, RateSource } from "./calculator-rates.js";
 export { parseCurrencyRates, parseRateFeed, RATE_FEED_URL, RATES_FRESH_MS, rateSource } from "./calculator-rates.js";
+export { unitById } from "./calculator-units.js";
