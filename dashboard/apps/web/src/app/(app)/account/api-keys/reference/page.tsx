@@ -2,8 +2,8 @@
  * API reference (/account/api-keys/reference): every route a key can call, read
  * from the same lists the OpenAPI document is built from - Polaris's own, known
  * at build time, and those of each installed app (`appApiRoutes`, read from the
- * cached install presence). The instance's address comes from the app-URL
- * provider in the browser, so the page paints whole.
+ * cached install presence). The other read is the API's own hostname, one
+ * setting, so the examples name the address a key is meant to be used on.
  */
 
 import type { ZodTypeAny } from "zod";
@@ -11,6 +11,7 @@ import { getLocale, getTranslations } from "@/lib/i18n/request";
 import { requireUser } from "@/lib/session";
 import { isOptional, toJsonSchema } from "@/lib/api-docs/json-schema";
 import { DOCUMENTED_ROUTES } from "@/lib/api-docs/routes";
+import { apiHostUrl } from "@/lib/domain-service";
 import { referenceCopy } from "@/lib/api-docs/reference-copy";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { ApiReferenceView, type ReferenceEntry } from "./api-reference-view";
@@ -91,16 +92,20 @@ function describeType(schema: Record<string, unknown>): string {
 
 export default async function ApiReferencePage() {
     await requireUser();
-    const [t, locale, { appApiRoutes }, { heldRuntimeAppViews }] = await Promise.all([
+    // The API's own hostname is read beside the rest: the examples are built on
+    // it when there is one, and drawing them on the dashboard's first would hand
+    // out the wrong address for a moment.
+    const [t, locale, { appApiRoutes }, { heldRuntimeAppViews }, apiBase] = await Promise.all([
         getTranslations("account"),
         getLocale(),
         import("@/lib/app-extensions/registry"),
-        import("@/lib/apps/runtime-catalog")
+        import("@/lib/apps/runtime-catalog"),
+        apiHostUrl().catch(() => null)
     ]);
     // The installed apps' own routes, each under the app's name in the reader's language.
     const apps = await appApiRoutes().catch(() => []);
     const names = new Map(heldRuntimeAppViews(locale).map((view) => [view.id, view.name]));
     const own = entries(t);
     const fromApps = appReferenceEntries(t, apps, (app) => names.get(app) ?? app, DOCUMENTED_ROUTES);
-    return <ApiReferenceView entries={[...own, ...fromApps]} placeholder={PLACEHOLDER_KEY} />;
+    return <ApiReferenceView entries={[...own, ...fromApps]} placeholder={PLACEHOLDER_KEY} apiBase={apiBase} />;
 }

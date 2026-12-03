@@ -22,11 +22,12 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 /** better-auth's own name for the cookie, prefixed the way this app configures it. */
 const COOKIE_NAME = "two_factor";
 
-/** Both spellings: the __Secure- prefix is added when secure cookies are on, and
- *  which one is live depends on deployment configuration rather than the request. */
+/** Every spelling, strongest first: `__Host-` over HTTPS (lib/host-cookies), the
+ *  stem the middleware translates it to, and `__Secure-` where
+ *  POLARIS_SECURE_COOKIES asks for it. */
 function cookieNames(): string[] {
     const name = `polaris.${COOKIE_NAME}`;
-    return [name, `__Secure-${name}`];
+    return [`__Host-${name}`, name, `__Secure-${name}`];
 }
 
 /**

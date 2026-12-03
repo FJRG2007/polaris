@@ -21,7 +21,7 @@ import type { SignInBody } from "@/lib/chat/e2ee/schemas";
 import { captchaProof } from "@/lib/captcha/client";
 import { CAPTCHA_HEADER } from "@/lib/captcha/shared";
 import type { PasswordKsfVersion } from "@polaris/chat-crypto/password-lock";
-import { settleAfterPassword } from "@/lib/chat/e2ee/account-key-client";
+import { preloadPasswordLock, settleAfterPassword } from "@/lib/chat/e2ee/account-key-client";
 import * as passwordLock from "@/lib/chat/e2ee/password-worker-client";
 
 const ROUTE = "/api/e2ee/sign-in";
@@ -139,6 +139,8 @@ export async function signInWithOpaque(
     onStretching?: () => void
 ): Promise<{ challenged: boolean } | null> {
     checkRefusedAt = 0;
+    // The key is opened with it after the session exists, while the page moves on.
+    preloadPasswordLock();
     try {
         const started = await passwordLock.startPasswordLogin(password);
         const step = await post<Started>({
@@ -193,6 +195,7 @@ export async function adoptOpaque(email: string, password: string, fullSession =
 
 /** `adoptOpaque` queued behind the sign-in, so the redirect never waits for it. */
 export function adoptInBackground(email: string, password: string, fullSession: boolean): Promise<void> {
+    preloadPasswordLock();
     return inBackground(() => adoptOpaque(email, password, fullSession));
 }
 
@@ -201,6 +204,7 @@ export function adoptInBackground(email: string, password: string, fullSession: 
  * password, once any adoption queued by the sign-in has finished.
  */
 export function settleInBackground(password: string): Promise<void> {
+    preloadPasswordLock();
     return inBackground(() => settleAfterPassword(password, null));
 }
 

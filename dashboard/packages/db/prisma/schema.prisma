@@ -425,6 +425,7 @@ model User {
     safetyCasesHandled  SafetyCase[]         @relation("SafetyCasesHandled")
     stepUpGrants        StepUpGrant[]
     searches            SearchHistory[]
+    launcherItems       LauncherItem[]
     backupDestinations  BackupDestination[]
     backupPlans         BackupPlan[]
     protectedResources  ProtectedResource[]
@@ -555,6 +556,34 @@ model SearchHistory {
 
     @@unique([userId, key])
     @@index([userId, usedAt])
+}
+
+// What somebody made of one launcher row: pinned on top of an empty search,
+// a short word that finds it first, a key that opens it from anywhere on their
+// computer. Keyed by where the row opens (a path inside Polaris), the same key
+// the recent searches use, so a favorite is drawn from what is stored here
+// even when the page it points at is not loaded.
+model LauncherItem {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    userId    String   @db.Uuid
+    href      String
+    // What the row said when it was pinned, so it reads as itself without
+    // asking anything.
+    label     String
+    favorite  Boolean  @default(false)
+    // Order among the favorites, lowest first.
+    position  Int      @default(0)
+    alias     String?
+    // A desktop accelerator in the launcher's own notation ("Mod+Shift+D").
+    hotkey    String?
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, href])
+    @@unique([userId, alias])
+    @@index([userId, favorite, position])
 }
 
 // Something somebody wrote down for themselves.
@@ -12395,6 +12424,9 @@ model ChatMessageEdit {
     message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
 
     @@index([messageId, replacedAt])
+    // The history dialog's page order, (replacedAt, id) newest first, read
+    // straight off the index however many versions a message has.
+    @@index([messageId, replacedAt, id])
 }
 
 // What a link posted in a conversation turned out to be.

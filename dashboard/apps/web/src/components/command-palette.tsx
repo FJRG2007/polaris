@@ -20,7 +20,8 @@
  */
 
 import * as core from "@polaris/core";
-import { Compass, CornerDownRight, Loader2, Search, X } from "lucide-react";
+import { ArrowLeft, Compass, CornerDownRight, Loader2, Search, Star, Tag, X } from "lucide-react";
+import { useLauncherItems } from "@/lib/search/use-launcher-items";
 import { launcherCommandEntries } from "@/lib/search/launcher-commands";
 import { launcherParsersOf } from "@/lib/apps/app-integrations";
 import { useTourEntries } from "@/components/tours/guided-tours";
@@ -29,6 +30,8 @@ import { dropSnapshots } from "@/lib/snapshot-cache";
 import { PlainNames } from "@/components/person-name";
 import { usePathname, useRouter } from "next/navigation";
 import type { SearchHit } from "@/lib/search/lookup-service";
+import { FileDetailPanel } from "@/components/search-file-details";
+import { fileDownloadUrl, fileOpenUrl, fileShareHref, fileToHit, type FileHit } from "@/lib/search/file-hits";
 import { sealedChatActive } from "@/lib/chat/e2ee/sealed-chat";
 import { commandSuggestions, detectCommand } from "@/lib/search/parse";
 import {
@@ -58,21 +61,29 @@ import {
 import { useNavLabel } from "@/components/i18n/use-nav-label";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import {
-    CalculationRow,
     ClockRow,
+    EmojiCommandRow,
     clockCommandText,
     CommandRow,
     EntryRow,
     HitRow,
     hostGroup,
     HostActionRow,
+    RowActionRow,
     hostActionEntries,
     HostResultRow,
     RecentRow,
-    AskRow,
     type HostActionEntry
 } from "@/components/search-rows";
 import { QuickAiFooter, QuickAiView, useQuickAi } from "@/components/polar/quick-ai";
+import * as emojiView from "@/components/emoji-symbols";
+import {
+    CALCULATION_ACTIONS,
+    CalculationActionRow,
+    CalculationCard,
+    calculationCardView,
+    type CalculationAction
+} from "@/components/calculation-card";
 import { useToast } from "@polaris/ui";
 import { groupRows, stepActive } from "@polaris/ui/search-match";
 import {
@@ -167,7 +178,7 @@ function HostPalette({ open, onOpenChange, title, ...panel }: SearchPaletteProps
  *  spent searching would otherwise keep every distinct query it ever ran, and
  *  a sign-out without a reload would leave one account's names in the next
  *  account's memory. */
-const lookupCache = new Map<string, { at: number; hits: SearchHit[] }>();
+const lookupCache = new Map<string, { at: number; hits: SearchHit[]; next?: number | null }>();
 
 /** This device's sealed messages for one lookup, with the module that merges them in. */
 interface SealedLookup {
@@ -176,13 +187,13 @@ interface SealedLookup {
 }
 const MAX_LOOKUP_CACHE = 40;
 
-function rememberLookup(key: string, hits: SearchHit[]): void {
+function rememberLookup(key: string, hits: SearchHit[], next?: number | null): void {
     // Insertion order, so the first key is the one held longest.
     if (lookupCache.size >= MAX_LOOKUP_CACHE) {
         const oldest = lookupCache.keys().next().value;
         if (oldest !== undefined) lookupCache.delete(oldest);
     }
-    lookupCache.set(key, { at: Date.now(), hits });
+    lookupCache.set(key, { at: Date.now(), hits, next });
 }
 
 /** One line of the panel. Everything the arrow keys move through is one of these. */
@@ -195,7 +206,56 @@ type Row =
     | { kind: "recent"; id: string; group: string; entry: core.RecentSearch }
     | { kind: "host"; id: string; group: string; row: HostRow }
     | { kind: "link"; id: string; group: string; link: core.TypedUrl }
-    | { kind: "ask"; id: string; group: string; question: string };
+    | { kind: "emoji"; id: string; group: string };
+
+/** What finds the Emoji & Symbols command whatever the reader's language: the
+ *  English and Spanish names, beside the reader's own from the catalog. */
+const EMOJI_COMMAND_WORDS = "emoji emojis symbols emoticon smiley unicode character símbolos emoticono carácter";
+
+/** What Ctrl+K offers on a row (Raycast's action panel): open it, then the rest. */
+export type RowAction =
+    | "open"
+    | "openNewTab"
+    | "copyLink"
+    | "copyName"
+    | "openInDrive"
+    | "download"
+    | "share"
+    | "favorite"
+    | "unfavorite"
+    | "moveUp"
+    | "moveDown"
+    | "alias"
+    | "hotkey"
+    | "copyDeeplink"
+    | "resetRanking";
+
+/** A page, an app or a record has actions; a host's window cannot open a tab, so it is not offered there. */
+function rowActionsOf(row: Row, hosted: boolean, items: readonly core.LauncherItem[] = []): RowAction[] {
+    const named = row.kind === "entry" || row.kind === "hit" || (row.kind === "recent" && Boolean(row.entry.href));
+    if (!named) return [];
+    const href = row.kind === "entry" ? row.entry.href : row.kind === "hit" ? row.hit.href : row.entry.href!;
+    const item = items.find((one) => one.href === href);
+    const favorites = core.launcherFavorites(items);
+    const at = item?.favorite ? favorites.findIndex((one) => one.href === href) : -1;
+    const pin: RowAction[] = item?.favorite
+        ? ["unfavorite", ...(at > 0 ? (["moveUp"] as const) : []), ...(at >= 0 && at < favorites.length - 1 ? (["moveDown"] as const) : [])]
+        : ["favorite"];
+    const own: RowAction[] = [
+        ...pin,
+        "alias",
+        // A key held system-wide is the desktop's to hold.
+        ...(hosted ? (["hotkey"] as const) : []),
+        "copyDeeplink",
+        "resetRanking"
+    ];
+    if (row.kind === "hit" && row.hit.file) {
+        // A folder opens in Drive; a file opens on its own, then everything else.
+        if (row.hit.file.kind === "dir") return ["openInDrive", "copyLink", "share", ...own];
+        return [...(hosted ? (["openInDrive", "copyLink", "share"] as const) : (["open", "openInDrive", "copyLink", "download", "share"] as const)), ...own];
+    }
+    return [...(hosted ? (["open", "copyLink", "copyName"] as const) : (["open", "openNewTab", "copyLink", "copyName"] as const)), ...own];
+}
 
 /** The row's id in the document, for `aria-activedescendant` to point at. */
 function rowElementId(row: Row): string {
@@ -205,6 +265,11 @@ function rowElementId(row: Row): string {
 /** An entry of a host row's action panel, for `aria-activedescendant`. */
 function hostEntryId(position: number): string {
     return `polaris-search-action-${position}`;
+}
+
+/** An entry of the calculator answer's action panel, for `aria-activedescendant`. */
+function calcEntryId(position: number): string {
+    return `polaris-search-answer-action-${position}`;
 }
 
 /** A list the palette was handed, back from the joined key its memo is keyed
@@ -256,6 +321,12 @@ export function CommandPalette({
     const [hostVersion, setHostVersion] = useState<number | null>(null);
     /** A host row whose actions are listed instead of the results (Raycast's action panel), and the entry the keys are on. */
     const [hostPanel, setHostPanel] = useState<{ row: HostRow; version: number; active: number } | null>(null);
+    /** The calculator card's action panel (Ctrl+K), and the entry the keys are on. */
+    const [calcPanel, setCalcPanel] = useState<number | null>(null);
+    /** A page's or a record's actions (Ctrl+K), listed instead of the results: the row and the entry the keys are on. */
+    const [rowPanel, setRowPanel] = useState<{ row: Row; active: number } | null>(null);
+    /** The row whose alias or hotkey the field is taking, with what the field held before. */
+    const [editing, setEditing] = useState<{ kind: "alias" | "hotkey"; href: string; label: string; query: string } | null>(null);
     /** Bumped after an action, so the host's rows are asked for again with the change in them. */
     const [hostAsked, setHostAsked] = useState(0);
     /** The host's rows for an empty field, which the next open starts from
@@ -273,6 +344,9 @@ export function CommandPalette({
     const [resources, setResources] = useState<SearchResource[]>(indexCache?.resources ?? []);
     const [loading, setLoading] = useState(false);
     const [hits, setHits] = useState<SearchHit[]>([]);
+    /** The Files command's next page, or null when the last one is in. */
+    const [fileNext, setFileNext] = useState<number | null>(null);
+    const [fileMore, setFileMore] = useState(false);
     const [searching, setSearching] = useState(false);
     /** The chat lock code's length when the reader hid the "Locked chats" entry
      *  (the list then opens by typing the code here); null when they did not,
@@ -298,6 +372,18 @@ export function CommandPalette({
 
     /** Polar is one of this person's apps: Quick AI is offered (the route asks again). */
     const polarOn = appIds.includes("polar");
+    const launcherItems = useLauncherItems(open);
+    const items = launcherItems.items;
+    // The desktop holds the per-row keys system-wide; a desktop that predates it has no `hotkeys`.
+    const hotkeyList = useMemo(
+        () => items.filter((item) => item.hotkey).map((item) => ({ binding: item.hotkey!, href: item.href })),
+        [items]
+    );
+    const hotkeyKey = JSON.stringify(hotkeyList);
+    useEffect(() => {
+        if (host?.hotkeys) void host.hotkeys(hotkeyList);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the list's contents
+    }, [host, hotkeyKey]);
     const quick = useQuickAi(
         useMemo(
             () => ({
@@ -312,6 +398,40 @@ export function CommandPalette({
             [host, navigate, toast]
         )
     );
+    // Comet's Emoji & Symbols command, drawn in this panel in place of the results.
+    const emoji = emojiView.useEmojiSymbols(
+        query,
+        useMemo(
+            () => ({
+                paste: host?.paste,
+                notify: (title: string) => toast.show({ key: "search-emoji", title }),
+                locale
+            }),
+            [host, toast, locale]
+        )
+    );
+    const emojiActive = emoji.active;
+    const emojiEscape = emoji.escape;
+    const emojiExitRef = useRef(emoji.exit);
+    emojiExitRef.current = emoji.exit;
+    useEffect(() => {
+        if (!open) emojiExitRef.current();
+    }, [open]);
+    // Escape inside the command closes its actions, then clears the search,
+    // then goes back to the root search; it never closes the panel.
+    useEffect(() => {
+        if (!open || !emojiActive) return;
+        function onKeyDown(event: KeyboardEvent) {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            emojiEscape(() => setQuery(""));
+            fieldRef.current?.focus();
+        }
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => window.removeEventListener("keydown", onKeyDown, true);
+    }, [open, emojiActive, emojiEscape]);
+
     const quickActive = quick.active;
     const quickEscape = quick.escape;
     const quickResetRef = useRef(quick.reset);
@@ -336,6 +456,22 @@ export function CommandPalette({
         window.addEventListener("keydown", onKeyDown, true);
         return () => window.removeEventListener("keydown", onKeyDown, true);
     }, [open, quickActive, quickEscape]);
+
+    // Escape in a row's actions closes them, not the panel: taken before the
+    // dialog's own Escape (a capture listener) can see it, as Quick AI's is.
+    const rowPanelOpen = rowPanel !== null;
+    useEffect(() => {
+        if (!open || !rowPanelOpen) return;
+        function onKeyDown(event: KeyboardEvent) {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            setRowPanel(null);
+            fieldRef.current?.focus();
+        }
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => window.removeEventListener("keydown", onKeyDown, true);
+    }, [open, rowPanelOpen]);
 
     /** Ask what was typed, here in the panel. */
     function startQuick(question: string): void {
@@ -544,6 +680,7 @@ export function CommandPalette({
         // Asked again next time: the reader may change the setting in between.
         if (!next) setSecretCode(undefined);
         if (!next) setHostPanel(null);
+        if (!next) setRowPanel(null);
         setOpen(next);
     }
 
@@ -564,6 +701,7 @@ export function CommandPalette({
             }
         }
         setHostPanel(null);
+        setRowPanel(null);
         setQuery(value);
         setActive(0);
     }
@@ -664,10 +802,21 @@ export function CommandPalette({
             setSearching(false);
             return;
         }
+        const files = scope.id === "files";
+        if (files && !term) {
+            // Every drive walked for nothing typed is a lot of work to list
+            // everything; the field asks for a name instead.
+            setHits([]);
+            setFileNext(null);
+            setFailure(null);
+            setSearching(false);
+            return;
+        }
         const key = `${scope.id}:${term.toLowerCase()}`;
         const cached = lookupCache.get(key);
         if (cached && Date.now() - cached.at < LOOKUP_TTL_MS) {
             setHits(cached.hits);
+            setFileNext(cached.next ?? null);
             setFailure(null);
             setSearching(false);
             return;
@@ -690,19 +839,28 @@ export function CommandPalette({
                               return null;
                           })
                         : Promise.resolve(null);
-                void fetch(`/api/search/lookup?scope=${scope.id}&q=${encodeURIComponent(term)}`, {
+                const address = files
+                    ? `/api/search/files?q=${encodeURIComponent(term)}`
+                    : `/api/search/lookup?scope=${scope.id}&q=${encodeURIComponent(term)}`;
+                void fetch(address, {
                     cache: "no-store",
                     signal: controller.signal
                 })
                     .then(async (response) => {
-                        const body: { hits?: SearchHit[]; error?: string } = await response.json();
+                        const body: { hits?: (SearchHit | FileHit)[]; next?: number | null; error?: string } =
+                            await response.json();
                         if (!response.ok)
                             throw new Error(body.error ?? "That search could not be run");
                         const extra = await sealed;
-                        const found = extra ? extra.lookup.withSealedHits(scope.id, body.hits ?? [], extra.hits) : (body.hits ?? []);
+                        const page = files
+                            ? (body.hits as FileHit[] | undefined ?? []).map(fileToHit)
+                            : ((body.hits ?? []) as SearchHit[]);
+                        const found = extra ? extra.lookup.withSealedHits(scope.id, page, extra.hits) : page;
                         if (controller.signal.aborted) return;
-                        rememberLookup(key, found);
+                        const next = files ? (body.next ?? null) : null;
+                        rememberLookup(key, found, next);
                         setHits(found);
+                        setFileNext(next);
                         setFailure(null);
                     })
                     .catch((caught: unknown) => {
@@ -731,6 +889,31 @@ export function CommandPalette({
             setSearching(false);
         };
     }, [open, scope, trimmed, codeShaped]);
+
+    /** The Files command's next page, appended under what is already listed. */
+    const loadMoreFiles = useCallback(() => {
+        if (scope?.id !== "files" || fileNext === null || fileMore || searching) return;
+        const term = trimmed;
+        const key = `files:${term.toLowerCase()}`;
+        setFileMore(true);
+        fetch(`/api/search/files?q=${encodeURIComponent(term)}&cursor=${fileNext}`, { cache: "no-store" })
+            .then(async (response) => {
+                const body: { hits?: FileHit[]; next?: number | null } = await response.json();
+                if (!response.ok) throw new Error("page failed");
+                setHits((current) => {
+                    const seen = new Set(current.map((hit) => hit.id));
+                    const merged = [...current, ...(body.hits ?? []).map(fileToHit).filter((hit) => !seen.has(hit.id))];
+                    rememberLookup(key, merged, body.next ?? null);
+                    return merged;
+                });
+                setFileNext(body.next ?? null);
+            })
+            .catch((caught: unknown) => {
+                console.error(caught);
+                setFileNext(null);
+            })
+            .finally(() => setFileMore(false));
+    }, [scope, fileNext, fileMore, searching, trimmed]);
 
     // Keyed on the joined ids: the array is rebuilt on every render of the layout
     // above, so identity alone would rebuild the index for nothing.
@@ -829,31 +1012,20 @@ export function CommandPalette({
     useEffect(() => {
         if (calculation !== null && (calculation.currency !== null || calculation.unavailable)) setWantsRates(true);
     }, [calculation]);
-    const answer = useMemo(() => {
-        if (calculation === null) return null;
-        if (calculation.unavailable) {
-            return t("search.calculationRateMissing", {
-                from: calculation.from ?? "",
-                to: calculation.currency ?? ""
-            });
-        }
-        return core.formatCalculation(calculation, locale, display.numberLocale);
-    }, [calculation, locale, display.numberLocale, t]);
-
-    // The answer drawn after what is typed, in the field itself. It is hidden,
-    // not removed, when it does not fit, so measuring it never flips it back.
-    const ghostRef = useRef<HTMLDivElement>(null);
-    const [ghostFits, setGhostFits] = useState(true);
-    useLayoutEffect(() => {
-        const box = ghostRef.current;
-        if (!box) return;
-        const measure = () => setGhostFits(box.scrollWidth <= box.clientWidth);
-        measure();
-        if (typeof ResizeObserver === "undefined") return;
-        const observer = new ResizeObserver(measure);
-        observer.observe(box);
-        return () => observer.disconnect();
-    }, [answer, query]);
+    // The card's two sides, worked out once per answer.
+    const calculationView = useMemo(
+        () =>
+            calculation === null
+                ? null
+                : calculationCardView(calculation, trimmed, {
+                      locale,
+                      numberLocale: display.numberLocale,
+                      now: Date.now(),
+                      readerZone,
+                      t
+                  }),
+        [calculation, trimmed, locale, display.numberLocale, readerZone, t]
+    );
 
     /** Earlier searches, narrowed to the command in hand and to what is typed. */
     const recentRows = useMemo(() => {
@@ -865,6 +1037,7 @@ export function CommandPalette({
         return trimmed ? matching.slice(0, MAX_RECENT_SUGGESTIONS) : matching;
     }, [recent, scope, trimmed]);
 
+    const emojiCommandWords = `${t("search.emoji.command")} ${t("search.emoji.keywords")} ${EMOJI_COMMAND_WORDS}`;
     const rows = useMemo(() => {
         const commands: Row[] = suggestions.map((definition) => ({
             kind: "command",
@@ -973,10 +1146,6 @@ export function CommandPalette({
               ? [{ kind: "link", id: "link", group: hostGroup(t, "url"), link: typed }]
               : [];
         const others = hosted.filter((row) => !hostLinks.includes(row));
-        const ask: Row[] =
-            polarOn && trimmed && !scope
-                ? [{ kind: "ask", id: "ask", group: hostGroup(t, "polar"), question: trimmed }]
-                : [];
 
         // "table 4": an app's command that takes a value leads, under the app's name.
         const opened: Row[] = scope
@@ -989,12 +1158,40 @@ export function CommandPalette({
               }));
 
         // What the text names comes first - an app, a game, a file, a command -
-        // and asking Polar about it is a fallback after them, then the web,
-        // as in Raycast's root search. Typing "fortnite" means open Fortnite;
-        // Tab still asks Polar from anywhere in the list.
-        const web = others.filter((row) => row.kind === "host" && row.row.kind === "web");
-        const named = others.filter((row) => !web.includes(row));
-        return [...links, ...sum, ...clock, ...opened, ...remembered, ...commands, ...found, ...named, ...ask, ...web];
+        // then the web, as in Raycast's root search. Typing "fortnite" means
+        // open Fortnite; Tab asks Polar from anywhere in the list (the hint in
+        // the field). Under a calculator answer the web searches are Raycast's
+        // fallback commands: 'Use "12pm in london" with...'.
+        const web = others
+            .filter((row) => row.kind === "host" && row.row.kind === "web")
+            .map((row) => (calculation !== null ? { ...row, group: t("search.card.useWith", { query: trimmed }) } : row));
+        const named = others.filter((row) => !(row.kind === "host" && row.row.kind === "web"));
+        // Comet's own commands, found by name in every language the dashboard has.
+        const tools: Row[] =
+            !scope && trimmed && !writingCommand && core.searchItems([emojiCommandWords], trimmed, [{ text: (words: string) => words }]).length > 0
+                ? [{ kind: "emoji", id: "emoji", group: t("search.commands") }]
+                : [];
+        // Raycast's favorites on top of an empty search, and an alias typed
+        // whole (or begun) above any ranking.
+        const pinnedItems = !scope && !trimmed ? core.launcherFavorites(items) : !scope && trimmed ? core.launcherAliasMatches(items, trimmed) : [];
+        const pinned: Row[] = pinnedItems.map((item) => ({
+            kind: "entry",
+            id: `pinned:${item.href}`,
+            group: trimmed ? t("search.items.aliasGroup") : t("search.items.favorites"),
+            entry: {
+                id: `pinned:${item.href}`,
+                label: item.label,
+                group: "",
+                href: item.href,
+                icon: trimmed ? Tag : Star,
+                context: item.alias ?? undefined
+            }
+        }));
+        const pinnedHrefs = new Set(pinnedItems.map((item) => item.href));
+        const unpinned = (row: Row) =>
+            !(row.kind === "recent" && row.entry.href && pinnedHrefs.has(row.entry.href)) &&
+            !(row.kind === "entry" && !trimmed && pinnedHrefs.has(row.entry.href));
+        return [...pinned, ...links, ...sum, ...clock, ...opened, ...tools, ...remembered.filter(unpinned), ...commands, ...found.filter(unpinned), ...named, ...web];
     }, [
         host,
         hostRows,
@@ -1009,9 +1206,28 @@ export function CommandPalette({
         navigation,
         t,
         navLabel,
+        emojiCommandWords,
         clockCommand,
-        polarOn
+        polarOn,
+        items
     ]);
+    // A new answer, or none, closes the answer's action panel.
+    useEffect(() => setCalcPanel(null), [calculation]);
+    // Escape closes the answer's actions, not the panel: taken before the
+    // dialog's own Escape (a capture listener on the document) can see it.
+    const calcPanelOpen = calcPanel !== null;
+    useEffect(() => {
+        if (!open || !calcPanelOpen) return;
+        function onKeyDown(event: KeyboardEvent) {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            setCalcPanel(null);
+            fieldRef.current?.focus();
+        }
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => window.removeEventListener("keydown", onKeyDown, true);
+    }, [open, calcPanelOpen]);
 
     const groups = useMemo(() => groupRows(rows, (row) => row.group), [rows]);
     /** Rows that are an answer rather than a memory or a command. */
@@ -1098,11 +1314,7 @@ export function CommandPalette({
      *  with it. The field keeps focus, so a phone keeps its keyboard up. */
     function applyCalculation(result: core.Calculation): void {
         // Nothing to go on working with: a missing rate, or a moment, which is copied instead.
-        if (result.unavailable) return;
-        if (result.time) {
-            copyCalculation(result);
-            return;
-        }
+        if (result.unavailable || result.time) return;
         // Money stays money, so "652.19 EUR - 10%" goes on in euros; "3.1 mi" stays miles.
         const digits = core.calculationCopy(result, locale);
         const text = result.currency === null ? digits : `${digits} ${result.currency}`;
@@ -1115,9 +1327,13 @@ export function CommandPalette({
 
     /** Put the answer on the clipboard, and say so - or that it could not be. The
      *  panel stays open: copying is a side step, not the end of the sum. */
-    function copyCalculation(result: core.Calculation): void {
-        const text = core.calculationCopy(result, locale);
-        if (!text) return;
+    function copyCalculation(result: core.Calculation, withQuestion = false): void {
+        const answerText = core.calculationCopy(result, locale);
+        if (!answerText) return;
+        // Raycast's "Copy Question and Answer": "5 km in mi = 3.11 mi".
+        const text = withQuestion
+            ? `${trimmed} = ${core.formatCalculation(result, locale, display.numberLocale)}`
+            : answerText;
         // A copied answer joins the recent searches, with its result, so it can
         // be found again and worked out anew (Raycast's calculator history).
         if (trimmed) {
@@ -1145,15 +1361,13 @@ export function CommandPalette({
     function go(row: Row | undefined): void {
         if (!row) return;
         if (row.kind === "calculation") {
-            applyCalculation(row.value);
+            // Enter copies the answer (Raycast's "Copy Answer"); Ctrl+Enter and
+            // the action panel put it in the search to go on working with it.
+            copyCalculation(row.value);
             return;
         }
         if (row.kind === "clock") {
             runClock(row.command);
-            return;
-        }
-        if (row.kind === "ask") {
-            startQuick(row.question);
             return;
         }
         if (row.kind === "host") {
@@ -1169,11 +1383,29 @@ export function CommandPalette({
             setOpen(false);
             return;
         }
+        if (row.kind === "emoji") {
+            setHostPanel(null);
+            setCalcPanel(null);
+            emoji.open();
+            setQuery("");
+            fieldRef.current?.focus();
+            return;
+        }
         if (row.kind === "command") {
             setScope(row.scope);
             setQuery("");
             setActive(0);
             fieldRef.current?.focus();
+            return;
+        }
+
+        if (row.kind === "hit" && row.hit.file && row.hit.file.kind === "file" && !host) {
+            // A file opens on its own, the way the browser shows it; a folder
+            // falls through to Drive at that folder.
+            openedRef.current = true;
+            remember({ kind: "result", scope: "files", term: trimmed, label: row.hit.label, href: row.hit.href });
+            window.open(fileOpenUrl(row.hit.file), "_blank", "noopener");
+            setOpen(false);
             return;
         }
 
@@ -1214,10 +1446,33 @@ export function CommandPalette({
     }
 
     const activeRow = rows[active];
+    /** The Drive file the keys are on, for the detail panel beside the list. */
+    const activeFile = activeRow?.kind === "hit" ? (activeRow.hit.file ?? null) : null;
+
+    // The next page of files once the keys come near the end of the list, or
+    // the list is scrolled there.
+    useEffect(() => {
+        if (scope?.id === "files" && fileNext !== null && rows.length > 0 && active >= rows.length - 4) loadMoreFiles();
+    }, [scope, fileNext, rows.length, active, loadMoreFiles]);
+    useEffect(() => {
+        const list = listRef.current;
+        if (!list || scope?.id !== "files") return;
+        const onScroll = () => {
+            if (list.scrollTop + list.clientHeight >= list.scrollHeight - 48) loadMoreFiles();
+        };
+        list.addEventListener("scroll", onScroll, { passive: true });
+        return () => list.removeEventListener("scroll", onScroll);
+    }, [scope, loadMoreFiles]);
     /** The host row the keys are on, when it has actions the host can do. */
     const actionable =
         host?.act && hostVersion !== null && activeRow?.kind === "host" && activeRow.row.actions?.length ? activeRow.row : null;
     const mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
+    /** What Ctrl+K offers on the row the keys are on, when it is a page, an app or a record. */
+    const activeRowActions = activeRow ? rowActionsOf(activeRow, Boolean(host), items) : [];
+    /** The keys are on the calculator's card. */
+    const onCalculation = activeRow?.kind === "calculation";
+    /** Tab opens Quick AI: something typed, Polar is this person's, and no command is being spelled out. */
+    const quickAiOffered = polarOn && Boolean(trimmed) && !scope && suggestions.length === 0 && !emoji.active;
 
     /** Ctrl+K, or Cmd+K on a Mac: the key Raycast opens a row's actions with. */
     function isActionsKey(event: ReactKeyboardEvent<HTMLInputElement>): boolean {
@@ -1269,15 +1524,229 @@ export function CommandPalette({
         }
     }
 
+    /** The answer's actions as offered: nothing to copy without a rate, nothing to work on with a moment. */
+    const calcActions = CALCULATION_ACTIONS.filter(
+        (action) => !(calculation?.unavailable || (action === "use" && calculation?.time))
+    );
+
+    /** Run one of the answer's actions, and close its panel. */
+    function runCalculationAction(action: CalculationAction): void {
+        setCalcPanel(null);
+        fieldRef.current?.focus();
+        if (calculation === null) return;
+        if (action === "copy") copyCalculation(calculation);
+        else if (action === "use") applyCalculation(calculation);
+        else copyCalculation(calculation, true);
+    }
+
+    function onCalcPanelKeyDown(event: ReactKeyboardEvent<HTMLInputElement>, at: number) {
+        const next = stepActive(event.key, at, calcActions.length);
+        if (next !== null) {
+            event.preventDefault();
+            setCalcPanel(next);
+        } else if (event.key === "Enter") {
+            event.preventDefault();
+            const action = calcActions[at];
+            if (action) runCalculationAction(action);
+        } else if (event.key === "Escape" || isActionsKey(event)) {
+            // The panel closes, not the palette behind it.
+            event.preventDefault();
+            event.stopPropagation();
+            setCalcPanel(null);
+        }
+    }
+
+    /** The link of a row's destination, whole, for the clipboard. */
+    function rowTarget(row: Row): { label: string; href: string } | null {
+        if (row.kind === "entry") return { label: row.entry.label, href: row.entry.href };
+        if (row.kind === "hit") return { label: row.hit.label, href: row.hit.href };
+        if (row.kind === "recent" && row.entry.href) return { label: row.entry.label, href: row.entry.href };
+        return null;
+    }
+
+    function openRowPanel(): void {
+        if (activeRow && activeRowActions.length > 0) setRowPanel({ row: activeRow, active: 0 });
+        fieldRef.current?.focus();
+    }
+
+    function closeRowPanel(): void {
+        setRowPanel(null);
+        fieldRef.current?.focus();
+    }
+
+    function copyText(text: string): void {
+        void navigator.clipboard.writeText(text).then(
+            () => toast.show({ key: "search-row-action", title: t("search.rowActions.copied") }),
+            () => toast.show({ key: "search-row-action", title: t("search.rowActions.copyFailed") })
+        );
+    }
+
+    /** Run one of a row's actions, and close its panel. */
+    function runRowAction(action: RowAction): void {
+        if (!rowPanel) return;
+        const row = rowPanel.row;
+        setRowPanel(null);
+        fieldRef.current?.focus();
+        const target = rowTarget(row);
+        if (action === "open") return go(row);
+        if (!target) return;
+        const file = row.kind === "hit" ? row.hit.file : undefined;
+        if (action === "openInDrive") {
+            openedRef.current = true;
+            navigate(target.href);
+            setOpen(false);
+            return;
+        }
+        if (action === "download" && file) {
+            const anchor = document.createElement("a");
+            anchor.href = fileDownloadUrl(file);
+            anchor.download = file.name;
+            anchor.rel = "noopener";
+            document.body.append(anchor);
+            anchor.click();
+            anchor.remove();
+            return;
+        }
+        if (action === "share" && file) {
+            // Drive's own Share dialog, opened on the item in its folder: one
+            // dialog at a time, and the one people already know.
+            openedRef.current = true;
+            navigate(fileShareHref(file));
+            setOpen(false);
+            return;
+        }
+        const report = (error: string | null, done: string) =>
+            toast.show({ key: "search-row-action", title: error ?? t(done as never) });
+        if (action === "favorite" || action === "unfavorite") {
+            void launcherItems
+                .save({ href: target.href, label: target.label, favorite: action === "favorite" })
+                .then((error) => report(error, action === "favorite" ? "search.items.favorited" : "search.items.unfavorited"));
+            return;
+        }
+        if (action === "moveUp" || action === "moveDown") {
+            const order = core.launcherFavorites(items).map((item) => item.href);
+            const at = order.indexOf(target.href);
+            const to = action === "moveUp" ? at - 1 : at + 1;
+            if (at < 0 || to < 0 || to >= order.length) return;
+            [order[at], order[to]] = [order[to]!, order[at]!];
+            void launcherItems.order(order).then((error) => error && report(error, ""));
+            return;
+        }
+        if (action === "alias" || action === "hotkey") {
+            const item = items.find((one) => one.href === target.href);
+            setEditing({ kind: action, href: target.href, label: target.label, query });
+            setQuery(action === "alias" ? (item?.alias ?? "") : "");
+            return;
+        }
+        if (action === "copyDeeplink") {
+            copyText(`polaris://open?server=${encodeURIComponent(window.location.origin)}&path=${encodeURIComponent(target.href)}`);
+            return;
+        }
+        if (action === "resetRanking") {
+            void launcherItems.resetRanking(target.href).then((ok) => {
+                if (ok) setRecent((current) => current.filter((entry) => entry.href !== target.href));
+                toast.show({ key: "search-row-action", title: t(ok ? "search.items.rankingReset" : "search.items.errors.failed") });
+            });
+            return;
+        }
+        if (action === "openNewTab") {
+            openedRef.current = true;
+            window.open(target.href, "_blank", "noopener");
+            setOpen(false);
+        } else if (action === "copyLink") copyText(new URL(target.href, window.location.origin).toString());
+        else copyText(target.label);
+    }
+
+    function onRowPanelKeyDown(event: ReactKeyboardEvent<HTMLInputElement>, panel: { row: Row; active: number }) {
+        const actions = rowActionsOf(panel.row, Boolean(host), items);
+        const next = stepActive(event.key, panel.active, actions.length);
+        if (next !== null) {
+            event.preventDefault();
+            setRowPanel({ ...panel, active: next });
+        } else if (event.key === "Enter") {
+            event.preventDefault();
+            const action = actions[panel.active];
+            if (action) runRowAction(action);
+        } else if (event.key === "Escape" || isActionsKey(event)) {
+            // The panel closes, not the palette behind it.
+            event.preventDefault();
+            event.stopPropagation();
+            closeRowPanel();
+        }
+    }
+
+    /** Leave the alias or hotkey field, putting back what the search held. */
+    function stopEditing(): void {
+        if (editing) setQuery(editing.query);
+        setEditing(null);
+        fieldRef.current?.focus();
+    }
+
+    function saveEdit(patch: { alias?: string | null; hotkey?: string | null }): void {
+        if (!editing) return;
+        const target = editing;
+        void launcherItems.save({ href: target.href, label: target.label, ...patch }).then((error) => {
+            toast.show({ key: "search-row-action", title: error ?? t("search.items.saved") });
+            if (!error) stopEditing();
+        });
+    }
+
+    function onEditKeyDown(event: ReactKeyboardEvent<HTMLInputElement>): void {
+        if (!editing) return;
+        if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            stopEditing();
+            return;
+        }
+        if (editing.kind === "alias") {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            const typed = query.trim();
+            saveEdit({ alias: typed ? typed : null });
+            return;
+        }
+        // The hotkey is the next combination pressed; Backspace alone clears it.
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Backspace" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            saveEdit({ hotkey: null });
+            return;
+        }
+        const binding = core.bindingOfEvent(event);
+        if (binding && (event.ctrlKey || event.metaKey || event.altKey)) saveEdit({ hotkey: binding });
+    }
+
     function onFieldKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+        if (editing) return onEditKeyDown(event);
         if (quick.active) {
             quick.onKey(event, query, () => setQuery(""));
             return;
         }
+        if (emoji.active) {
+            emoji.onKey(event, mac);
+            return;
+        }
         if (hostPanel) return onHostPanelKeyDown(event, hostPanel);
+        if (calcPanel !== null) return onCalcPanelKeyDown(event, calcPanel);
+        if (rowPanel) return onRowPanelKeyDown(event, rowPanel);
         if (actionable && isActionsKey(event)) {
             event.preventDefault();
             openHostPanel();
+            return;
+        }
+        if (activeRowActions.length > 0 && isActionsKey(event)) {
+            // The row's actions, not the page's Ctrl+K that would close the panel.
+            event.preventDefault();
+            event.stopPropagation();
+            openRowPanel();
+            return;
+        }
+        if (onCalculation && calcActions.length > 0 && isActionsKey(event)) {
+            // The answer's actions, not the page's Ctrl+K that would close the panel.
+            event.preventDefault();
+            event.stopPropagation();
+            setCalcPanel(0);
             return;
         }
         const next = stepActive(event.key, active, rows.length);
@@ -1288,11 +1757,9 @@ export function CommandPalette({
             // Enter that confirms an IME candidate is not a command to run.
             if (event.nativeEvent.isComposing) return;
             event.preventDefault();
-            go(rows[active]);
-        } else if (event.key === "Tab" && calculation !== null && !event.shiftKey) {
-            // Enter's twin for the answer, wherever the highlight is.
-            event.preventDefault();
-            applyCalculation(calculation);
+            // Ctrl+Enter (Cmd+Enter) on the answer puts it in the search, to go on with it.
+            if (onCalculation && calculation !== null && (mac ? event.metaKey : event.ctrlKey)) applyCalculation(calculation);
+            else go(rows[active]);
         } else if (
             event.key.toLowerCase() === "c" &&
             (event.ctrlKey || event.metaKey) &&
@@ -1308,8 +1775,9 @@ export function CommandPalette({
             setScope(suggestions[0]!);
             setQuery("");
             setActive(0);
-        } else if (event.key === "Tab" && !event.shiftKey && polarOn && trimmed && !scope) {
-            // Tab asks Polar what was typed, as Raycast's Tab opens Quick AI.
+        } else if (event.key === "Tab" && !event.shiftKey && quickAiOffered) {
+            // Tab asks Polar what was typed, as Raycast's Tab opens Quick AI
+            // (the "Quick AI" hint at the end of the field says so).
             event.preventDefault();
             startQuick(trimmed);
         } else if (event.key === "Backspace" && scope && !query) {
@@ -1362,16 +1830,53 @@ export function CommandPalette({
                 query={query}
                 onQueryChange={onFieldChange}
                 onFieldKeyDown={onFieldKeyDown}
-                placeholder={quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.placeholder")}
-                fieldLabel={quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.label")}
+                placeholder={
+                    editing
+                        ? t(editing.kind === "alias" ? "search.items.aliasFor" : "search.items.hotkeyFor", { title: editing.label })
+                        : emoji.active
+                          ? t("search.emoji.placeholder")
+                          : quick.active
+                            ? t("search.quickAi.followUp")
+                            : scope
+                              ? scopeWords(t, scope.id).placeholder
+                              : t("search.placeholder")
+                }
+                fieldLabel={emoji.active ? t("search.emoji.placeholder") : quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.label")}
                 fieldRef={fieldRef}
                 fieldProps={{ enterKeyHint: "go" }}
-                activeId={quick.active ? undefined : hostPanel ? hostEntryId(hostPanel.active) : rows[active] ? rowElementId(rows[active]!) : undefined}
+                activeId={emoji.active ? emoji.activeId : quick.active ? undefined : rowPanel ? hostEntryId(rowPanel.active) : hostPanel ? hostEntryId(hostPanel.active) : calcPanel !== null ? calcEntryId(calcPanel) : rows[active] ? rowElementId(rows[active]!) : undefined}
                 listId="polaris-search-results"
-                listLabel={quick.active ? t("search.quickAi.label") : t("search.results")}
+                listLabel={emoji.active ? t("search.emoji.title") : quick.active ? t("search.quickAi.label") : t("search.results")}
                 listRef={listRef}
+                aside={
+                    // Raycast's list with detail: the selected file beside the list.
+                    scope?.id === "files" && !quick.active ? (
+                        (() => {
+                            const shown = rowPanel?.row.kind === "hit" ? (rowPanel.row.hit.file ?? null) : activeFile;
+                            return shown ? (
+                                <FileDetailPanel file={shown} />
+                            ) : (
+                                <p className="p-3 text-xs text-muted-foreground">{t("search.files.noSelection")}</p>
+                            );
+                        })()
+                    ) : undefined
+                }
                 lead={
-                    scope && ScopeIcon ? (
+                    emoji.active ? (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                emoji.exit();
+                                setQuery("");
+                                fieldRef.current?.focus();
+                            }}
+                            title={t("search.emoji.back")}
+                            aria-label={t("search.emoji.back")}
+                            className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                            <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
+                        </button>
+                    ) : scope && ScopeIcon ? (
                         <span className="flex shrink-0 items-center gap-1 rounded-md bg-muted py-1 ps-2 pe-1 text-xs font-medium">
                             <ScopeIcon className="size-3.5" aria-hidden="true" />
                             {scopeWords(t, scope.id).label}
@@ -1389,30 +1894,33 @@ export function CommandPalette({
                         </span>
                     ) : null
                 }
-                overlay={
-                    answer !== null && !calculation?.unavailable ? (
-                        <div
-                            ref={ghostRef}
-                            aria-hidden="true"
-                            data-testid="search-calculation-ghost"
-                            className="pointer-events-none absolute inset-0 flex select-none items-center overflow-hidden whitespace-pre text-[0.8125rem]"
-                        >
-                            <span className="invisible">{query}</span>
-                            <span
-                                className={cn("text-muted-foreground", !ghostFits && "invisible")}
-                            >
-                                {` = ${answer}`}
-                            </span>
-                        </div>
-                    ) : null
-                }
                 trail={
-                    loading || searching ? (
-                        <Loader2
-                            className="size-4 shrink-0 animate-spin text-muted-foreground"
-                            aria-hidden="true"
-                        />
-                    ) : null
+                    <>
+                        {loading || searching ? (
+                            <Loader2
+                                className="size-4 shrink-0 animate-spin text-muted-foreground"
+                                aria-hidden="true"
+                            />
+                        ) : null}
+                        {emoji.active ? <emojiView.EmojiCategorySelect emoji={emoji} onPicked={() => fieldRef.current?.focus()} /> : null}
+                        {/* Raycast's fixed "Quick AI [Tab]" at the end of the field. */}
+                        {quickAiOffered && !quick.active ? (
+                            <button
+                                type="button"
+                                data-testid="search-quick-ai-hint"
+                                title={t("search.quickAi.fieldHintLabel")}
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => startQuick(trimmed)}
+                                className="flex min-w-0 shrink-0 items-center rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground"
+                            >
+                                <KeyHint
+                                    className="flex-row-reverse"
+                                    keys={[{ cap: "Tab", name: t("search.keyTab") }]}
+                                    label={t("search.quickAi.fieldHint")}
+                                />
+                            </button>
+                        ) : null}
+                    </>
                 }
                 toolbar={
                     // Chat's filters, one kind or all of them, keeping what was                         typed - the way a chat app's quick switcher narrows.
@@ -1439,7 +1947,9 @@ export function CommandPalette({
                     ) : null
                 }
                 footer={
-                    quick.active ? (
+                    emoji.active ? (
+                        <emojiView.EmojiSymbolsFooter emoji={emoji} mac={mac} />
+                    ) : quick.active ? (
                         <QuickAiFooter quick={quick} />
                     ) : (
                     <>
@@ -1457,7 +1967,49 @@ export function CommandPalette({
                             />
                         </span>
                         <span className="flex min-w-0 items-center gap-3">
-                            {hostPanel ? (
+                            {calcPanel !== null ? (
+                                <button type="button" onClick={() => setCalcPanel(null)} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
+                                    <KeyHint keys={[{ cap: "Esc", name: t("search.rowActions.keyEscape") }]} label={t("search.rowActions.back")} />
+                                </button>
+                            ) : onCalculation ? (
+                                <>
+                                    {calculation?.unavailable ? null : (
+                                        <KeyHint
+                                            keys={[{ cap: KEY_GLYPHS.enter, name: t("search.keyEnter") }]}
+                                            label={t("search.hintCalculation")}
+                                        />
+                                    )}
+                                    {calcActions.length > 0 ? (
+                                        <button type="button" onClick={() => setCalcPanel(0)} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
+                                            <KeyHint
+                                                keys={[
+                                                    mac
+                                                        ? { cap: "\u2318", name: t("search.rowActions.keyCommand") }
+                                                        : { cap: "Ctrl", name: t("search.rowActions.keyControl") },
+                                                    { cap: "K", name: "K" }
+                                                ]}
+                                                label={t("search.rowActions.label")}
+                                            />
+                                        </button>
+                                    ) : null}
+                                </>
+                            ) : rowPanel ? (
+                                <button type="button" onClick={closeRowPanel} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
+                                    <KeyHint keys={[{ cap: "Esc", name: t("search.rowActions.keyEscape") }]} label={t("search.rowActions.back")} />
+                                </button>
+                            ) : activeRowActions.length > 0 ? (
+                                <button type="button" onClick={openRowPanel} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
+                                    <KeyHint
+                                        keys={[
+                                            mac
+                                                ? { cap: "\u2318", name: t("search.rowActions.keyCommand") }
+                                                : { cap: "Ctrl", name: t("search.rowActions.keyControl") },
+                                            { cap: "K", name: "K" }
+                                        ]}
+                                        label={t("search.rowActions.label")}
+                                    />
+                                </button>
+                            ) : hostPanel ? (
                                 <button type="button" onClick={closeHostPanel} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
                                     <KeyHint keys={[{ cap: "Esc", name: t("search.rowActions.keyEscape") }]} label={t("search.rowActions.back")} />
                                 </button>
@@ -1478,19 +2030,8 @@ export function CommandPalette({
                                     keys={[{ cap: KEY_GLYPHS.backspace, name: t("search.keyBackspace") }]}
                                     label={t("search.hintClear")}
                                 />
-                            ) : calculation !== null ? (
-                                <KeyHint
-                                    keys={[
-                                        { cap: KEY_GLYPHS.enter, name: t("search.keyEnter") },
-                                        { cap: "Tab", name: t("search.keyTab") }
-                                    ]}
-                                    label={t("search.hintCalculation")}
-                                />
                             ) : (
                                 <>
-                                    {polarOn && trimmed ? (
-                                        <KeyHint keys={[{ cap: "Tab", name: t("search.keyTab") }]} label={t("search.quickAi.hint")} />
-                                    ) : null}
                                     <KeyHint keys={[{ cap: "/", name: t("search.keySlash") }]} label={t("search.hintCommands")} />
                                     <KeyHint keys={[{ cap: "@", name: t("search.keyAt") }]} label={t("search.hintPeople")} />
                                 </>
@@ -1506,8 +2047,44 @@ export function CommandPalette({
                     their own names - somebody searching for a person
                     types the name that account is under. */}
                 <PlainNames>
-                    {quick.active ? (
+                    {editing ? (
+                        <SearchMessage>
+                            {t(editing.kind === "alias" ? "search.items.aliasHint" : "search.items.hotkeyHint")}
+                        </SearchMessage>
+                    ) : emoji.active ? (
+                        emoji.panel !== null ? (
+                            <emojiView.EmojiActionsList emoji={emoji} />
+                        ) : (
+                            <emojiView.EmojiSymbolsGrid emoji={emoji} scrollRef={listRef} />
+                        )
+                    ) : quick.active ? (
                         <QuickAiView quick={quick} onSettings={quick.navigateTo} />
+                    ) : calcPanel !== null ? (
+                        <SearchGroup label={t("search.card.actions")}>
+                            {calcActions.map((action, position) => (
+                                <CalculationActionRow
+                                    key={action}
+                                    id={calcEntryId(position)}
+                                    action={action}
+                                    selected={position === calcPanel}
+                                    onSelect={() => runCalculationAction(action)}
+                                    onHover={() => setCalcPanel(position)}
+                                />
+                            ))}
+                        </SearchGroup>
+                    ) : rowPanel ? (
+                        <SearchGroup label={t("search.rowActions.of", { title: rowTarget(rowPanel.row)?.label ?? "" })}>
+                            {rowActionsOf(rowPanel.row, Boolean(host), items).map((action, position) => (
+                                <RowActionRow
+                                    key={action}
+                                    id={hostEntryId(position)}
+                                    action={action}
+                                    selected={position === rowPanel.active}
+                                    onSelect={() => runRowAction(action)}
+                                    onHover={() => setRowPanel({ ...rowPanel, active: position })}
+                                />
+                            ))}
+                        </SearchGroup>
                     ) : hostPanel ? (
                         <SearchGroup label={t("search.rowActions.of", { title: hostPanel.row.title })}>
                             {hostActionEntries(hostPanel.row).map((entry, position) => (
@@ -1527,7 +2104,9 @@ export function CommandPalette({
                         <SearchSkeleton />
                     ) : rows.length === 0 ? (
                         <SearchMessage>
-                            {scope
+                            {scope?.id === "files" && !trimmed
+                                ? t("search.files.typeName")
+                                : scope
                                 ? trimmed
                                     ? t("search.noScopeMatch", {
                                           scope: scopeWords(t, scope.id).label.toLowerCase(),
@@ -1560,20 +2139,18 @@ export function CommandPalette({
                                     const select = () => go(row);
                                     const hover = () => setActive(position);
                                     if (row.kind === "calculation") {
+                                        if (!calculationView) return null;
                                         return (
-                                            <CalculationRow
+                                            <CalculationCard
                                                 key={row.id}
                                                 id={rowElementId(row)}
-                                                expression={trimmed}
-                                                answer={answer ?? ""}
+                                                query={trimmed}
+                                                view={calculationView}
+                                                unavailable={Boolean(row.value.unavailable)}
                                                 label={t("search.calculationUse", {
-                                                    value: answer ?? ""
+                                                    question: trimmed,
+                                                    value: calculationView.answer
                                                 })}
-                                                copyLabel={t("search.calculationLabel", {
-                                                    value: answer ?? ""
-                                                })}
-                                                copyTitle={t("search.calculationCopy")}
-                                                onCopy={() => copyCalculation(row.value)}
                                                 selected={selected}
                                                 onSelect={select}
                                                 onHover={hover}
@@ -1592,6 +2169,9 @@ export function CommandPalette({
                                                 onHover={hover}
                                             />
                                         );
+                                    }
+                                    if (row.kind === "emoji") {
+                                        return <EmojiCommandRow key={row.id} id={rowElementId(row)} selected={selected} onSelect={select} onHover={hover} />;
                                     }
                                     if (row.kind === "command") {
                                         return (
@@ -1624,18 +2204,6 @@ export function CommandPalette({
                                                 id={rowElementId(row)}
                                                 row={{ id: row.id, kind: "url", title: row.link.host, subtitle: row.link.url }}
                                                 query={trimmed}
-                                                selected={selected}
-                                                onSelect={select}
-                                                onHover={hover}
-                                            />
-                                        );
-                                    }
-                                    if (row.kind === "ask") {
-                                        return (
-                                            <AskRow
-                                                key={row.id}
-                                                id={rowElementId(row)}
-                                                question={row.question}
                                                 selected={selected}
                                                 onSelect={select}
                                                 onHover={hover}

@@ -17,6 +17,12 @@ const late = vi.hoisted(() => ({
     resolve: null as null | ((body: { recent: unknown[] }) => void)
 }));
 
+vi.mock("@/app/(app)/launcher-item-actions", () => ({
+    listLauncherItemsAction: async () => ({ items: [] }),
+    saveLauncherItemAction: async () => ({ items: [] }),
+    orderLauncherFavoritesAction: async () => ({ items: [] }),
+    resetLauncherRankingAction: async () => ({ ok: true })
+}));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push }),
     usePathname: () => "/home"

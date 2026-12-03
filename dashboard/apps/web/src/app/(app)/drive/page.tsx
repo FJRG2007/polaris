@@ -152,6 +152,8 @@ export default async function DrivePage({
 
     const connectionId = requested ?? connections[0]?.id ?? null;
     const path = pick(params.p) ?? "";
+    // An item in this folder to open Share on, as the launcher's Share asks.
+    const share = pick(params.share) ?? undefined;
 
     // What this reader may do here, decided once for the folder they are in.
     // Nothing on the screen is allowed to be the thing that permits a write - the
@@ -178,6 +180,7 @@ export default async function DrivePage({
                 abilities={abilities}
                 confirmTrash={preferences.confirmTrash}
                 serverFolders={serverFolders}
+                share={share}
             />
         </>
     );

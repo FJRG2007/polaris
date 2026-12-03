@@ -291,6 +291,19 @@ async function serve(id: string, dir: string): Promise<UpdateOutcome | null> {
     return null;
 }
 
+/** Apply what the build in `dir` ships of the app's own migrations; false when they could not be. */
+async function migrated(id: string, dir: string): Promise<boolean> {
+    try {
+        const { applyAppMigrations, bundleMigrations, hostMigrationDb } = await import("./migrations");
+        const migrations = await bundleMigrations(dir);
+        if (migrations.length > 0) await applyAppMigrations(await hostMigrationDb(), id, migrations);
+        return true;
+    } catch (error) {
+        console.error(`polaris: ${id}'s data could not be brought to the new build:`, error);
+        return false;
+    }
+}
+
 async function guarded(id: string, work: () => Promise<UpdateOutcome>): Promise<UpdateOutcome> {
     // A native app updates with Polaris, never alone.
     if (!APP_ID.test(id) || !knownApps().includes(id) || isNativeApp(id))
@@ -351,6 +364,13 @@ export function updateApp(id: string): Promise<UpdateOutcome> {
             fresh = true;
         }
         state.updating.set(id, { phase: "starting", received: release.size, total: release.size });
+        // The new build's own tables before a line of it runs. They apply in one
+        // transaction under the app's lock, so a failure keeps nothing and the
+        // build serving now goes on serving on the tables it had.
+        if (!(await migrated(id, target))) {
+            if (fresh) await rm(target, { recursive: true, force: true }).catch(() => undefined);
+            return { ok: false, code: "failed" };
+        }
         const refused = await serve(id, target);
         if (refused) {
             if (fresh) await rm(target, { recursive: true, force: true }).catch(() => undefined);

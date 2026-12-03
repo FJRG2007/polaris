@@ -126,7 +126,15 @@ describe("units", () => {
         ["round(5.44 km, 1)", 5.4, "km"],
         ["5 km en millas", 3.106855961, "mi"]
     ])("%s = %d %s", (input, value, unit) => {
-        expect(calculation(input)).toEqual({ value, currency: null, unit });
+        const { source: _source, ...answer } = calculation(input)!;
+        expect(answer).toEqual({ value, currency: null, unit });
+    });
+
+    it("says what a conversion started from, and only a conversion", () => {
+        expect(calculation("5 km to mi")?.source).toEqual({ value: 5, currency: null, unit: "km" });
+        expect(calculation("100 f in c")?.source).toEqual({ value: 100, currency: null, unit: "°F" });
+        expect(calculation("5 km + 3")?.source).toBeUndefined();
+        expect(calculation("2 * 3")?.source).toBeUndefined();
     });
 
     it("works out a ratio of one kind of thing as a plain number", () => {

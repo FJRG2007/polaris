@@ -15,7 +15,7 @@ import type { FilteredMic, MicFilter } from "./mic-filter";
 import type { BackgroundScene, CameraBackground } from "./camera-background";
 import type { CameraLook } from "./camera-look";
 import type { CameraProblem } from "./camera-problem";
-import type { CallLevel, CallQuality } from "./call-quality";
+import type { CallLevel, CallQuality, QualityLadder } from "./call-quality";
 import type { Reaction, ShownReaction } from "./call-signals";
 import type { AudioRole, CombineRequest } from "./call-combine";
 import type { SeatRestriction } from "@/lib/chat/voice-moderation";
@@ -147,6 +147,9 @@ export interface CallState {
      *  showing, because "automatic" with no number is a shrug. */
     readonly cameraLevel: CallLevel;
     readonly screenLevel: CallLevel;
+    /** The ladder `screenLevel` is a rung of, once a share has been seen
+     *  moving on auto; absent means the ordinary screen ladder. */
+    readonly screenLadder?: QualityLadder;
     setCameraQuality: (value: CallQuality) => void;
     setScreenQuality: (value: CallQuality) => void;
     /** How much is being done to what the microphone hears. */
