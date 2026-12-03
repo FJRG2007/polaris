@@ -25,6 +25,12 @@ vi.mock("@/app/(app)/launcher-item-actions", () => ({
     orderLauncherFavoritesAction: async () => ({ items: [] }),
     resetLauncherRankingAction: async () => ({ ok: true })
 }));
+vi.mock("@/app/(app)/quicklink-actions", () => ({
+    listQuicklinksAction: async () => ({ quicklinks: [], orgs: [] }),
+    saveQuicklinkAction: async () => ({ quicklinks: [] }),
+    deleteQuicklinkAction: async () => ({ quicklinks: [] }),
+    importQuicklinksAction: async () => ({ quicklinks: [], added: 0, skipped: 0, rejected: 0 })
+}));
 
 // A store of this test's own: the runtime's may be missing or shared between files.
 const kept = new Map<string, string>();

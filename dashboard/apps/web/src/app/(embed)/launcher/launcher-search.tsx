@@ -21,6 +21,8 @@ interface DesktopLauncherBridge {
     paste(text: string): Promise<boolean>;
     /** Hold the account's per-row keys system-wide (desktop 0.1.165). */
     hotkeys(keys: readonly { binding: string; href: string }[]): Promise<unknown>;
+    /** Open a quicklink's address in the browser it names (desktop 0.1.167). */
+    openLink(url: string, browser: string): Promise<unknown>;
 }
 
 declare global {
@@ -53,6 +55,7 @@ export function LauncherSearch({
         const act = bridge?.act;
         const paste = bridge?.paste;
         const hotkeys = bridge?.hotkeys;
+        const openLink = bridge?.openLink;
         // Feature-detected call by call: a desktop build that predates one of
         // them still gets everything else.
         return {
@@ -75,7 +78,8 @@ export function LauncherSearch({
             hotkeys:
                 typeof hotkeys === "function"
                     ? (keys) => hotkeys(keys).then((held) => (typeof held === "number" ? held : 0))
-                    : undefined
+                    : undefined,
+            openLink: typeof openLink === "function" ? (url, browser) => openLink(url, browser).then((done) => done === true) : undefined
         };
     }, []);
     return <CommandPalette host={host} isAdmin={isAdmin} appIds={appIds} held={held} installed={installed} />;
