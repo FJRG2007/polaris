@@ -28,6 +28,7 @@ import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
 import { refundable, refundedLines, refundProblem, type Refundable } from "../model/refunds";
 import { tenderRules, venueTenders } from "./tenders";
 import { takeStock } from "./stock";
+import { creditGiftCards } from "./gift-cards";
 import { reverseOnRefund, undoOnReopen } from "./loyalty";
 import { SET_STATUS } from "../model/set-menus";
 import type { RefundInput, ReopenInput, WalkOutInput } from "../model/till-schemas";
@@ -194,6 +195,8 @@ async function refundPaid(input: RefundInput, venueId: string, actor: Actor, app
         await tx.hospitalityRefund.create({
             data: { id: input.id, orderId: order.id, shiftId: shift.id, kind: "refund", method: input.method, accountId: input.accountId, amount: input.amount, tip: input.tip, lineIds: input.lineIds, reason: input.reason, ...by(approval, actor, input.offlineAt) }
         });
+        // Money paid with a gift card goes back onto the card.
+        if (input.method === "giftCard") await creditGiftCards(tx, order.id, input.amount, input.id, actor);
         // A check with a full invoice gets its rectifying invoice with the refund, never one without the other.
         await rectifyRefund(tx, { orderId: order.id, refundId: input.id, given: input.amount, lineIds: input.lineIds, lines: linesOf(order) }, actor);
         await audit(tx, actor, {
@@ -249,6 +252,7 @@ async function reopenPaid(input: ReopenInput, venueId: string, actor: Actor, app
         if (back.length > 0) {
             const rows = back.map((r) => ({ id: randomUUID(), orderId: order.id, shiftId: shift.id, kind: "reopen", method: r.method, accountId: r.accountId, amount: Math.max(0, r.amount), tip: Math.max(0, r.tip), lineIds: [], reason: input.reason, ...by(approval, actor, input.offlineAt) }));
             await tx.hospitalityRefund.createMany({ data: rows });
+            for (const r of rows) if (r.method === "giftCard") await creditGiftCards(tx, order.id, r.amount, r.id, actor);
             // Everything left goes back: a full invoice on the check is rectified for all of it at once.
             const [first] = rows;
             if (first) await rectifyRefund(tx, { orderId: order.id, refundId: first.id, given: rows.reduce((s, r) => s + r.amount, 0), lineIds: [], lines: linesOf(order) }, actor);

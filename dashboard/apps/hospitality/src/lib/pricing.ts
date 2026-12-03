@@ -16,6 +16,7 @@ import { keepDeliveryFee } from "./delivery";
 import { lineTotal, unitWithModifiers, type PricedModifier } from "../model/pricing";
 import { applyPromotions, surchargeOf, type Promotion, type PromoLine } from "../model/promotions";
 import { SET_STATUS } from "../model/set-menus";
+import { voucherOnCheck } from "./voucher-pricing";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -72,7 +73,7 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
     const order = await tx.hospitalityOrder.findUnique({
         where: { id: orderId },
         select: {
-            venueId: true, tableId: true, promoCode: true, promoIds: true, status: true, channel: true,
+            venueId: true, tableId: true, promoCode: true, promoIds: true, status: true, channel: true, voucherId: true, covers: true,
             payments: { select: { id: true }, take: 1 },
             lines: { select: { id: true, productId: true, unitPrice: true, quantity: true, modifiers: true, discount: true, status: true, createdAt: true, promoOff: true, promoName: true, setOf: true } }
         }
@@ -105,8 +106,12 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
         manualIds: order.promoIds,
         stacking: venue?.promoStacking
     });
+    // The check's voucher takes its discount off what the promotions left alone (lib/voucher-pricing).
+    const voucher = await voucherOnCheck(tx, { id: orderId, voucherId: order.voucherId, covers: order.covers }, lines, new Set(result.lines.keys()), { channel: channelOf(order), zone: venueZone(venue ?? {}) });
+    const byLine = new Map(result.lines);
+    for (const [id, off] of voucher?.lines ?? []) byLine.set(id, { off, name: voucher!.name });
     for (const line of order.lines) {
-        const next = result.lines.get(line.id) ?? { off: 0, name: "" };
+        const next = byLine.get(line.id) ?? { off: 0, name: "" };
         if (next.off === line.promoOff && next.name === line.promoName) continue;
         await tx.hospitalityOrderLine.update({ where: { id: line.id }, data: { promoOff: next.off, promoName: next.name } });
     }

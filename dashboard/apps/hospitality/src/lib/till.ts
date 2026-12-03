@@ -30,6 +30,7 @@ import { briefsOf, kitchenMoves, type DeliveryBrief } from "./delivery";
 import { channelOf } from "../model/availability";
 import { tellGuestsReady } from "./pickup-push";
 import { repriceOrder } from "./pricing";
+import { shiftGiftSales, spendGiftCard, spendVoucher } from "./gift-cards";
 import { takeStock } from "./stock";
 import { passStepOf } from "./stations";
 import { cashSettlement, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
@@ -297,6 +298,8 @@ export async function pay(input: PayInput, actor: Actor, extra: { readonly drive
         if (fresh.some((p) => p.lineIds.some((id) => paidLines.has(id)))) throw new HospitalityRefusal("orders.changed");
         // A charge to a tab: the account must be this venue's, open and within its limit.
         for (const p of fresh) if (p.method === "account" && p.accountId) await chargeable(tx, p.accountId, order.venueId, p.amount);
+        // A gift card pays only what it holds, and its balance comes down with the payment, or neither happens.
+        for (const p of taken) if (p.method === "giftCard" && p.giftCode) await spendGiftCard(tx, { code: p.giftCode, amount: p.amount, paymentId: p.id, orderId: order.id, venueId: order.venueId, shiftId: shift.id }, actor);
         const closes = paidBefore + paidNow === totals.total;
         await tx.hospitalityPayment.createMany({
             data: taken.map((p) => ({
@@ -337,6 +340,8 @@ export async function pay(input: PayInput, actor: Actor, extra: { readonly drive
             await audit(tx, actor, { venueId: order.venueId, orderId: order.id, shiftId: shift.id, kind: "order.paid", payload: { ticketNo, total: totals.total } });
             // The customer's card: the reward it held is spent, and what it paid earns.
             await settleLoyalty(tx, order, totals, actor);
+            // The voucher on the check is spent with it.
+            await spendVoucher(tx, order, actor);
             // The guests leave: the table shows it needs cleaning until someone marks it,
             // unless the venue frees a paid table at once (a bar).
             if (order.tableId && !venue?.freeAfterPaying) await tx.hospitalityTable.updateMany({ where: { id: order.tableId }, data: { dirtySince: new Date() } });
@@ -488,7 +493,7 @@ export async function poolMembers(shift: { venueId: string; openedAt: Date; clos
 }
 
 async function reportOf(shift: { id: string; float: number; venueId: string; openedAt?: Date; closedAt?: Date | null }): Promise<ShiftReport> {
-    const [orders, payments, moves, settlements, refunds, offlineRefused, tenders, rule] = await Promise.all([
+    const [orders, payments, moves, settlements, refunds, offlineRefused, tenders, rule, giftSales] = await Promise.all([
         prisma.hospitalityOrder.findMany({ where: { shiftId: shift.id }, include: { lines: true, payments: { select: { amount: true, rounding: true } } }, take: 10_000 }),
         prisma.hospitalityPayment.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, rounding: true, tendered: true, byName: true, driverId: true, order: { select: { waiterName: true } } } }),
         prisma.hospitalityCashMove.findMany({ where: { shiftId: shift.id }, select: { kind: true, amount: true } }),
@@ -496,7 +501,8 @@ async function reportOf(shift: { id: string; float: number; venueId: string; ope
         prisma.hospitalityRefund.findMany({ where: { shiftId: shift.id }, select: { method: true, amount: true, tip: true, confirmation: true } }),
         prisma.hospitalityAuditEvent.count({ where: { shiftId: shift.id, kind: "offline.refused" } }),
         venueTenders(shift.venueId),
-        venuePool(shift.venueId)
+        venuePool(shift.venueId),
+        shiftGiftSales(shift.id)
     ]);
     const named = [...orders.map((o) => o.waiterName ?? ""), ...payments.map((p) => p.order?.waiterName || p.byName)];
     const pool = rule.mode === "none" ? undefined : { rule, members: await poolMembers({ venueId: shift.venueId, openedAt: shift.openedAt ?? new Date(0), closedAt: shift.closedAt }, named) };
@@ -519,6 +525,7 @@ async function reportOf(shift: { id: string; float: number; venueId: string; ope
         })),
         moves,
         settlements,
+        giftSales,
         refunds,
         offlineRefused,
         orders: orders.map((o) => {

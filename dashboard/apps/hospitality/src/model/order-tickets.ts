@@ -484,6 +484,8 @@ export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
         ...(report.deliveryFees ? [{ label: say("till.deliveryFees"), amount: report.deliveryFees }] : []),
         ...(report.drivers ?? []).map((d) => ({ label: say("till.driverCash", { name: d.name, count: d.deliveries }), amount: d.cash, bold: true })),
         ...report.settled.map((s) => ({ label: say("till.settled", { method: method(s.method) }), amount: s.amount })),
+        // A report from before gift cards has none.
+        ...(report.giftSales ?? []).map((s) => ({ label: say("till.giftSales", { method: method(s.method) }), amount: s.amount })),
         ...report.refunds.map((r) => ({ label: say("till.refunds", { method: method(r.method) }), amount: -r.amount })),
         ...(report.refunded ? [{ label: say("till.net"), amount: report.net, bold: true }] : []),
         ...(report.walkouts.count ? [{ label: say("till.walkouts", { count: report.walkouts.count }), amount: report.walkouts.lost }] : []),

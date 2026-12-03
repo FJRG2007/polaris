@@ -184,6 +184,8 @@ export interface ShiftReport {
     readonly drops: { count: number; amount: number };
     /** Tabs paid off this shift, per method (not sales: the sale was the check charged to the tab). */
     readonly settled: ReadonlyArray<{ method: string; amount: number }>;
+    /** Gift cards sold and topped up this shift, per method: money in, not sales (the sale is the check a card pays). */
+    readonly giftSales: ReadonlyArray<{ method: string; amount: number }>;
     /** Money given back this shift, per method (also for checks paid in an earlier shift). */
     readonly refunds: ReadonlyArray<{ method: string; amount: number; count: number }>;
     readonly refunded: number;
@@ -272,6 +274,8 @@ export function shiftReport(input: {
     payments: readonly ShiftPayment[];
     moves: readonly ShiftMove[];
     settlements?: readonly ShiftSettlement[];
+    /** Gift cards sold or topped up this shift (lib/gift-cards shiftGiftSales). */
+    giftSales?: readonly ShiftSettlement[];
     refunds?: readonly ShiftRefund[];
     offlineRefused?: number;
     /** Which methods sit in the drawer: cash alone unless the venue has tenders that do. */
@@ -385,13 +389,14 @@ export function shiftReport(input: {
         cashOut,
         drops: { count: dropped.length, amount: dropped.reduce((s, m) => s + m.amount, 0) },
         settled: [...settled.entries()].map(([method, amount]) => ({ method, amount })),
+        giftSales: input.giftSales ?? [],
         refunds: [...back.entries()].map(([method, row]) => ({ method, ...row })),
         refunded,
         net: sales - refunded,
         unconfirmed: refunds.filter((r) => r.confirmation === "unconfirmed").reduce((u, r) => ({ count: u.count + 1, amount: u.amount + r.amount }), { count: 0, amount: 0 }),
         offlineRefused: input.offlineRefused ?? 0,
         walkouts: { count: walkouts.length, lost: walkouts.reduce((s, o) => s + Math.max(0, o.total - (o.paid ?? 0)), 0) },
-        expected: expectedCash(input.float, input.payments, input.moves, settlements, refunds, input.drawer),
+        expected: expectedCash(input.float, input.payments, input.moves, [...settlements, ...(input.giftSales ?? [])], refunds, input.drawer),
         channels: channelSales(input.orders),
         deliveryFees: paid.reduce((s, o) => s + (o.deliveryFee ?? 0), 0),
         drivers: driverTakings(input.payments, input.drawer)

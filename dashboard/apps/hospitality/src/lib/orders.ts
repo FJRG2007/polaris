@@ -125,6 +125,8 @@ export interface OrderView {
     readonly serviceBp?: number;
     readonly promoCode?: string;
     readonly promoIds?: string[];
+    /** The voucher on the check (lib/gift-cards); absent on a cached copy from before vouchers. */
+    readonly voucherId?: string | null;
     /** Where it is eaten; absent on a cached copy from before delivery, read as the table says. */
     readonly channel?: Channel;
     /** A delivery's customer, address and terms; null for any other check. */
@@ -318,6 +320,7 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 serviceBp: order.serviceBp,
                 promoCode: order.promoCode,
                 promoIds: order.promoIds,
+                voucherId: order.voucherId,
                 // A cash rounding settles its part of the check like money does.
                 paid: order.payments.reduce((sum, p) => sum + p.amount + p.rounding, 0),
                 paidLineIds: order.payments.flatMap((p) => p.lineIds),
