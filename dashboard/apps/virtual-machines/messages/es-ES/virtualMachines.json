@@ -1,0 +1,192 @@
+{
+    "title": "Máquinas virtuales",
+    "subtitle": "Máquinas y contenedores en tus hipervisores",
+    "refresh": "Actualizar",
+    "close": "Cerrar",
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "connections": {
+        "pick": "Hipervisor",
+        "menu": "Opciones",
+        "add": "Conectar hipervisor",
+        "forget": "Desconectar",
+        "forgetTitle": "¿Desconectar {name}?",
+        "forgetDescription": "Sus máquinas siguen en marcha. Polaris deja de mostrarlas hasta que lo conectes de nuevo.",
+        "empty": "Ningún hipervisor conectado",
+        "emptyHint": "Instala Incus en uno de tus servidores o conecta uno que ya tengas.",
+        "emptyAskAdmin": "Un administrador aún no ha conectado ningún hipervisor."
+    },
+    "machines": {
+        "empty": "Aún no hay máquinas",
+        "emptyHint": "Crea una desde una imagen Linux o tu propia ISO de Windows.",
+        "emptyReadOnly": "Nadie ha creado una máquina aquí todavía.",
+        "name": "Nombre",
+        "kind": "Tipo",
+        "status": "Estado",
+        "size": "Tamaño",
+        "sizeValue": "{cpus} CPU, {memory} GiB",
+        "vm": "Máquina virtual",
+        "container": "Contenedor",
+        "actions": "Acciones de {name}",
+        "open": "Abrir"
+    },
+    "power": {
+        "start": "Encender",
+        "stop": "Apagar",
+        "restart": "Reiniciar",
+        "busy": {
+            "start": "Encendiendo",
+            "stop": "Apagando",
+            "restart": "Reiniciando"
+        }
+    },
+    "delete": {
+        "open": "Borrar",
+        "title": "¿Borrar {name}?",
+        "description": "Se borran la máquina, su disco y sus instantáneas. No se puede deshacer.",
+        "confirm": "Borrar"
+    },
+    "status": {
+        "running": "Encendida",
+        "stopped": "Apagada",
+        "frozen": "En pausa",
+        "error": "Error",
+        "starting": "Arrancando",
+        "stopping": "Apagando"
+    },
+    "connect": {
+        "title": "Conectar un hipervisor",
+        "description": "Polaris habla con Incus con un certificado propio, guardado cifrado.",
+        "way": "Cómo conectar",
+        "server": "Un servidor mío",
+        "token": "Un Incus que ya uso",
+        "name": "Nombre",
+        "namePlaceholder": "Rack oficina",
+        "noServers": "Aún no tienes servidores en Polaris. Añade uno en Servidores primero.",
+        "needsSudo": "Polaris entra en este servidor sin permisos de administrador, así que no puede preparar Incus. Vuelve a añadirlo con acceso de administrador.",
+        "install": "Instalar Incus si falta",
+        "installHint": "Ubuntu 24.04 o posterior, Debian 13, Fedora y Arch. Incus solo escucha en el propio servidor.",
+        "tokenHint": "Crea un token de confianza en ese servidor y pégalo aquí:",
+        "installing": "Instalando",
+        "working": "Conectando",
+        "submit": "Conectar"
+    },
+    "create": {
+        "open": "Nueva máquina",
+        "title": "Nueva máquina",
+        "on": "En {name}",
+        "image": "Sistema",
+        "needsMac": "{name} (requiere un Mac)",
+        "name": "Nombre",
+        "nameRule": "Minúsculas, cifras y guiones, empezando por una letra.",
+        "kind": "Tipo",
+        "cpus": "CPU",
+        "memory": "Memoria (MiB)",
+        "disk": "Disco (GiB)",
+        "sizeRule": "De 1 a 64 CPU, al menos 256 MiB de memoria y 2 GiB de disco.",
+        "productKeyRule": "Cinco grupos de cinco letras o cifras, con guiones.",
+        "kmsRule": "Un nombre de host o dirección, con puerto opcional.",
+        "working": "Creando",
+        "submit": "Crear"
+    },
+    "windows": {
+        "title": "Windows",
+        "hint": "Windows se instala desde tu propia ISO. Polaris arranca la máquina desde ella; tú instalas Windows en su pantalla.",
+        "iso": "ISO de instalación",
+        "noIso": "Aún no hay ninguna ISO en este hipervisor. Tráela desde un enlace abajo.",
+        "importName": "Nombre de la ISO",
+        "importUrl": "Enlace de la ISO",
+        "import": "Traer",
+        "importing": "Trayendo {name}",
+        "importFailed": "No se pudo traer {name}",
+        "imported": "{name} está lista",
+        "tpm": "Añadir TPM (Windows 11 lo pide)",
+        "productKey": "Tu clave de producto",
+        "kmsHost": "Tu servidor KMS",
+        "activation": "Windows queda sin activar salvo que lo actives con tu propia licencia. La clave se guarda cifrada.",
+        "licenceHint": "Tu propia licencia de esta máquina, guardada aquí para tenerla a mano."
+    },
+    "panel": {
+        "usage": "Uso",
+        "snapshots": "Instantáneas",
+        "screen": "Pantalla",
+        "log": "Registro",
+        "terminal": "Consola",
+        "licence": "Licencia",
+        "consoleOwnerOnly": "La consola interactiva se abre para quien añadió este servidor a Polaris.",
+        "consoleNeedsServer": "La consola interactiva necesita Incus en uno de tus servidores de Polaris."
+    },
+    "usage": {
+        "cpu": "CPU",
+        "cpuValue": "{percent}% de una CPU",
+        "memory": "Memoria",
+        "disk": "Disco",
+        "processes": "Procesos",
+        "addresses": "Direcciones"
+    },
+    "snapshots": {
+        "name": "Nombre",
+        "namePlaceholder": "antes-de-actualizar",
+        "create": "Instantánea",
+        "restore": "Restaurar",
+        "delete": "Borrar",
+        "restoreTitle": "¿Restaurar {name}?",
+        "restoreDescription": "La máquina vuelve a esta instantánea. Se pierde todo lo cambiado desde entonces.",
+        "deleteTitle": "¿Borrar {name}?",
+        "deleteDescription": "Se borra la instantánea. La máquina no cambia.",
+        "empty": "Aún no hay instantáneas."
+    },
+    "console": {
+        "notRunning": "Enciende la máquina para ver su pantalla.",
+        "noScreen": "Esta máquina no tiene pantalla que mostrar.",
+        "screenAlt": "Pantalla de {name}",
+        "screenHint": "Se actualiza cada dos segundos mientras está abierta.",
+        "emptyLog": "La consola aún no ha mostrado nada.",
+        "connecting": "Conectando",
+        "connected": "Conectada",
+        "closed": "Cerrada",
+        "terminalHint": "La consola serie de la máquina. Pulsa Ctrl+A y luego Q para salir."
+    },
+    "errors": {
+        "generic": "Algo ha fallado. Inténtalo de nuevo.",
+        "checkInput": "Revisa los campos e inténtalo de nuevo.",
+        "serverGone": "Ese servidor ya no está en Polaris.",
+        "keyLost": "Polaris ya no puede leer el certificado de este hipervisor. Desconéctalo y conéctalo de nuevo.",
+        "connectionGone": "Ese hipervisor ya no está conectado.",
+        "badToken": "Eso no es un token de confianza de Incus.",
+        "unreachable": "Ninguna de las direcciones del token ha respondido.",
+        "needsSudo": "Polaris entra en este servidor sin permisos de administrador. Vuelve a añadirlo con acceso de administrador.",
+        "sshFailed": "Polaris no ha podido entrar en ese servidor.",
+        "notInstalled": "Incus no está instalado en ese servidor. Activa la opción de instalar para que Polaris lo instale.",
+        "unsupportedOs": "Polaris instala Incus en Ubuntu 24.04 o posterior, Debian 13, Fedora y Arch. Instálalo de otra forma en este servidor y luego conéctalo.",
+        "installFailed": "La instalación de Incus no terminó en ese servidor.",
+        "incusDown": "Incus está instalado pero no funciona en ese servidor.",
+        "initFailed": "No se pudo preparar Incus en ese servidor.",
+        "trustFailed": "Incus no aceptó el certificado de Polaris.",
+        "imageUnavailable": "Ese sistema no se puede crear aquí.",
+        "consoleNeedsServer": "La consola interactiva necesita Incus en uno de tus servidores de Polaris.",
+        "consoleNotYours": "Solo quien añadió este servidor a Polaris puede abrir su consola.",
+        "badLink": "Ese enlace no se puede usar."
+    },
+    "engine": {
+        "unreachable": "El hipervisor no ha respondido.",
+        "untrusted": "El hipervisor ya no confía en Polaris. Desconéctalo y conéctalo de nuevo.",
+        "notFound": "Esa máquina ya no está.",
+        "conflict": "Ese nombre ya existe o la máquina está ocupada.",
+        "refused": "El hipervisor lo ha rechazado.",
+        "timeout": "El hipervisor sigue en ello. Actualiza en un momento.",
+        "pinMismatch": "El hipervisor respondió con otro certificado. Polaris se detuvo sin enviar nada."
+    },
+    "tools": {
+        "noConnections": "No hay ningún hipervisor conectado."
+    },
+    "widget": {
+        "label": "Máquinas virtuales",
+        "hint": "Cuántas máquinas funcionan en cada hipervisor.",
+        "engine": "Incus",
+        "running": "{count} encendidas",
+        "total": "Máquinas",
+        "stopped": "Apagadas",
+        "unreachable": "No responde"
+    }
+}

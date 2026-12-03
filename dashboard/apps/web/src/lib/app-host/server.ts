@@ -130,6 +130,7 @@ const load = {
     appsInstallDuplicate: once(() => import("@/lib/apps/install-duplicate")),
     appsInstallPresence: once(() => import("@/lib/apps/install-presence")),
     appsInstallSecret: once(() => import("@/lib/apps/install-secret")),
+    appSecretBox: once(() => import("@/lib/app-secret-box")),
     appsInstallService: once(() => import("@/lib/apps/install-service")),
     appsInstallSharing: once(() => import("@/lib/apps/install-sharing")),
     appsPortBlockStore: once(() => import("@/lib/apps/port-block-store")),
@@ -236,6 +237,12 @@ export const serverHost = {
     // (`app_<id>`), with parameters bound and the search path pinned to it.
     appData: {
         openAppDatabase: later(load.appBundleMigrations, "openAppDatabase")
+    },
+    // Host API 1.12: a secret an app keeps in its own tables, sealed under the
+    // instance's master key as one opaque string.
+    secretBox: {
+        sealAppSecret: later(load.appSecretBox, "sealAppSecret"),
+        openAppSecret: later(load.appSecretBox, "openAppSecret")
     },
     apiSession: {
         apiUser: later(load.apiSession, "apiUser")
@@ -468,7 +475,9 @@ export const serverHost = {
         setApplicationRunning: later(load.deployService, "setApplicationRunning")
     },
     terminalService: {
-        mintConsoleTicket: later(load.terminalService, "mintConsoleTicket")
+        mintConsoleTicket: later(load.terminalService, "mintConsoleTicket"),
+        // Host API 1.12: one program run as root on a registered server, in the terminal.
+        mintHostCommandTicket: later(load.terminalService, "mintHostCommandTicket")
     },
     domainDns: {
         provisionHostnameDns: later(load.domainDns, "provisionHostnameDns")

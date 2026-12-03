@@ -23,6 +23,7 @@ import { HostdClient } from "@polaris/hostd-client";
 import {
     clampDim,
     classifySshFailure,
+    openCommandPty,
     openRootShell,
     openShell,
     openSshClient
@@ -224,7 +225,7 @@ wss.on("connection", async (ws, req) => {
         });
         return;
     }
-    const interactive = ["terminal", "ssh", "ssh-root", "docker", "agent", "agent-shell"];
+    const interactive = ["terminal", "ssh", "ssh-root", "docker", "agent", "agent-shell", "host-command"];
     if (!ticket || !interactive.includes(ticket.mode)) {
         console.error(
             `polaris ws: rejecting connection - ${token ? "ticket redeem failed / wrong mode" : "no ticket"}`
@@ -249,7 +250,9 @@ wss.on("connection", async (ws, req) => {
     // An agent session on a pool server is reached over that server's engine,
     // which the ticket names; one on this box goes through the daemon.
     const session =
-        ticket.mode === "docker"
+        ticket.mode === "host-command"
+            ? await openSshSession(ticket, ws)
+            : ticket.mode === "docker"
             ? await openDockerSession(ticket, ws)
             : ticket.mode === "agent" && ticket.docker
               ? await openDockerSession(ticket, ws, ATTACH_TO_AGENT)
@@ -567,7 +570,14 @@ async function openSshSession(ticket, ws) {
         // web app already refused a root ticket for a server that was never granted
         // sudo, and that decision is not one to re-take here on weaker information.
         const asRoot = ticket.mode === "ssh-root";
-        const channel = asRoot ? await openRootShell(client) : await openShell(client);
+        // One program the web app named in the ticket (a virtual machine's
+        // console), each word quoted, run as root: through sudo unless the login is root.
+        const channel =
+            ticket.mode === "host-command"
+                ? await openCommandPty(client, ticket.argv ?? [], { root: target.username !== "root" })
+                : asRoot
+                  ? await openRootShell(client)
+                  : await openShell(client);
         console.error(
             `polaris ws: ${asRoot ? "root shell" : "shell"} open on ${target.username}@${target.host}`
         );

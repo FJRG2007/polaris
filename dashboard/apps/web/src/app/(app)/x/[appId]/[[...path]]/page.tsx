@@ -1,5 +1,6 @@
-// The screens of an app published after this image was built: one route serves
-// every such app, so a new app needs no new route (see lib/apps/runtime-catalog).
+// The screens of an app published after this image was built, or of one the
+// image carries that lives here: one route serves every such app, so a new app
+// needs no new route (see lib/apps/runtime-catalog).
 import "@/lib/app-host/server";
 import { notFound } from "next/navigation";
 import { findApp } from "@/lib/apps/catalog";
@@ -15,8 +16,10 @@ interface Props {
 
 export default async function Page({ params, searchParams }: Props) {
     const { appId, path } = await params;
-    // Only an app the published catalog registered; an image's own apps keep their own addresses.
-    if (!findApp(appId)?.runtime) notFound();
+    // An app the published catalog registered, or one the image carries whose
+    // home is here too; an image app with an address of its own keeps that one.
+    const app = findApp(appId);
+    if (!app || (!app.runtime && app.opensAt !== `${RUNTIME_APP_BASE}/${appId}`)) notFound();
     return renderAppPage(`${RUNTIME_APP_BASE}/${appId}`, appId, {
         params: Promise.resolve(path ? { path } : {}),
         searchParams
