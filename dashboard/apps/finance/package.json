@@ -1,0 +1,920 @@
+{
+    "name": "@polaris-app/finance",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Finance: accounts, movements, invoices, subscriptions and budgets, personal or for a business. An installable Polaris app.",
+    "polaris": {
+        "id": "finance",
+        "extension": "src/lib/finance-extension.ts#financeExtension",
+        "assets": {
+            "migrations": "migrations"
+        },
+        "catalog": {
+            "minPolaris": "0.4.5",
+            "name": {
+                "en-US": "Finance",
+                "es-ES": "Finanzas"
+            },
+            "summary": {
+                "en-US": "Your money or your business's, in one place.",
+                "es-ES": "Tu dinero o el de tu negocio, en un solo sitio."
+            },
+            "description": {
+                "en-US": "Keep every account and card, import bank statements, and let rules sort the movements by category and by who you paid. Personal on your own shelf, or a business with cost centers on an organization's, where its roles decide who sees and who changes what. Installing it runs nothing; uninstalling keeps every record for when it comes back.",
+                "es-ES": "Guarda cada cuenta y tarjeta, importa extractos del banco y deja que las reglas ordenen los movimientos por categoría y por a quién pagaste. Personal en tu espacio, o un negocio con centros de coste en el de una organización, donde sus roles deciden quién ve y quién cambia qué. Instalarla no ejecuta nada; desinstalarla conserva cada registro para cuando vuelva."
+            },
+            "category": "Productivity",
+            "settingsAt": "/finance/admin",
+            "nav": {
+                "category": "work",
+                "permission": "finance.view",
+                "after": "hospitality",
+                "description": {
+                    "en-US": "Accounts, movements, invoices and budgets",
+                    "es-ES": "Cuentas, movimientos, facturas y presupuestos"
+                }
+            },
+            "permissions": [
+                "finance.view",
+                "finance.manage",
+                "finance.purchases"
+            ],
+            "permissionDefs": [
+                {
+                    "key": "finance.view",
+                    "label": {
+                        "en-US": "See finances",
+                        "es-ES": "Ver las finanzas"
+                    },
+                    "hint": {
+                        "en-US": "Open Finance and read accounts, movements and reports.",
+                        "es-ES": "Abrir Finanzas y leer cuentas, movimientos e informes."
+                    }
+                },
+                {
+                    "key": "finance.manage",
+                    "label": {
+                        "en-US": "Manage finances",
+                        "es-ES": "Gestionar las finanzas"
+                    },
+                    "hint": {
+                        "en-US": "Add and change accounts, movements, categories, rules and contacts.",
+                        "es-ES": "Añadir y cambiar cuentas, movimientos, categorías, reglas y contactos."
+                    },
+                    "implies": [
+                        "finance.view"
+                    ],
+                    "writes": true
+                },
+                {
+                    "key": "finance.purchases",
+                    "label": {
+                        "en-US": "Record purchases",
+                        "es-ES": "Registrar compras"
+                    },
+                    "hint": {
+                        "en-US": "Add supplier invoices and receipts, without changing anything else.",
+                        "es-ES": "Añadir facturas y tickets de proveedores, sin cambiar nada más."
+                    },
+                    "implies": [
+                        "finance.view"
+                    ],
+                    "writes": true
+                }
+            ],
+            "events": [
+                {
+                    "name": "finance.transaction-created",
+                    "label": {
+                        "en-US": "A movement was recorded",
+                        "es-ES": "Se registró un movimiento"
+                    },
+                    "permission": "finance.view",
+                    "fields": {
+                        "transactionId": "id",
+                        "amountCents": "number",
+                        "currency": "string",
+                        "description": "string"
+                    }
+                },
+                {
+                    "name": "finance.import-finished",
+                    "label": {
+                        "en-US": "A statement was imported",
+                        "es-ES": "Se importó un extracto"
+                    },
+                    "permission": "finance.view",
+                    "fields": {
+                        "accountId": "id",
+                        "added": "number",
+                        "skipped": "number"
+                    }
+                }
+            ],
+            "notificationKinds": [
+                {
+                    "id": "finance.price-rise",
+                    "label": {
+                        "en-US": "A supplier raised a price",
+                        "es-ES": "Un proveedor subió un precio"
+                    },
+                    "description": {
+                        "en-US": "The same article from the same supplier costs more per kg, litre or unit than your alert threshold allows.",
+                        "es-ES": "El mismo artículo del mismo proveedor cuesta más por kg, litro o unidad de lo que permite tu umbral de aviso."
+                    },
+                    "level": "warning",
+                    "target": "/finance/prices",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "finance.import-finished",
+                    "label": {
+                        "en-US": "A bank statement was imported",
+                        "es-ES": "Se importó un extracto bancario"
+                    },
+                    "description": {
+                        "en-US": "The movements a statement added, and how many were already there.",
+                        "es-ES": "Los movimientos que añadió un extracto y cuántos ya estaban."
+                    },
+                    "level": "success",
+                    "target": "/finance/transactions",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "finance.budget-over",
+                    "label": {
+                        "en-US": "A budget was exceeded",
+                        "es-ES": "Se superó un presupuesto"
+                    },
+                    "description": {
+                        "en-US": "This month's spending in a category went past its budget. Once per budget and month.",
+                        "es-ES": "El gasto de este mes en una categoría pasó su presupuesto. Una vez por presupuesto y mes."
+                    },
+                    "level": "warning",
+                    "target": "/finance/plan",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                }
+            ],
+            "feeds": {
+                "provides": [],
+                "consumes": [
+                    "venue-ledger/1"
+                ]
+            },
+            "automationSteps": [
+                {
+                    "type": "finance.action.recordMovement",
+                    "label": {
+                        "en-US": "Record income or an expense",
+                        "es-ES": "Registrar un ingreso o un gasto"
+                    },
+                    "description": {
+                        "en-US": "Book an amount on one of your accounts: a closed till's cash, a paid bill, anything another app reports.",
+                        "es-ES": "Apunta un importe en una de tus cuentas: el efectivo de un cierre de caja, una cuenta cobrada, lo que informe otra app."
+                    },
+                    "permission": "finance.manage",
+                    "fields": [
+                        {
+                            "key": "accountId",
+                            "kind": "id",
+                            "label": {
+                                "en-US": "Account",
+                                "es-ES": "Cuenta"
+                            },
+                            "hint": {
+                                "en-US": "Its id, from Finance > Accounts.",
+                                "es-ES": "Su id, en Finanzas > Cuentas."
+                            },
+                            "required": true
+                        },
+                        {
+                            "key": "type",
+                            "kind": "choice",
+                            "label": {
+                                "en-US": "Type",
+                                "es-ES": "Tipo"
+                            },
+                            "required": true,
+                            "options": [
+                                {
+                                    "value": "income",
+                                    "label": {
+                                        "en-US": "Income",
+                                        "es-ES": "Ingreso"
+                                    }
+                                },
+                                {
+                                    "value": "expense",
+                                    "label": {
+                                        "en-US": "Expense",
+                                        "es-ES": "Gasto"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "key": "amount",
+                            "kind": "number",
+                            "label": {
+                                "en-US": "Amount in cents",
+                                "es-ES": "Importe en céntimos"
+                            },
+                            "hint": {
+                                "en-US": "Empty to take it from what started the automation.",
+                                "es-ES": "Vacío para tomarlo de lo que inició la automatización."
+                            },
+                            "min": 1,
+                            "max": 10000000000000
+                        },
+                        {
+                            "key": "amountFrom",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "Amount from",
+                                "es-ES": "Importe desde"
+                            },
+                            "hint": {
+                                "en-US": "The trigger's field with the amount in cents, such as counted or due.",
+                                "es-ES": "El campo del disparador con el importe en céntimos, como counted o due."
+                            },
+                            "max": 40
+                        },
+                        {
+                            "key": "concept",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "Concept",
+                                "es-ES": "Concepto"
+                            },
+                            "max": 300
+                        },
+                        {
+                            "key": "categoryId",
+                            "kind": "id",
+                            "label": {
+                                "en-US": "Category",
+                                "es-ES": "Categoría"
+                            }
+                        }
+                    ],
+                    "output": {
+                        "movementId": "id",
+                        "amountCents": "number"
+                    }
+                }
+            ],
+            "mcpTools": [
+                {
+                    "name": "finance_accounts",
+                    "title": {
+                        "en-US": "Finance accounts",
+                        "es-ES": "Cuentas de Finanzas"
+                    },
+                    "description": {
+                        "en-US": "The accounts and cards on the open shelf, with their balance in cents and currency.",
+                        "es-ES": "Las cuentas y tarjetas del espacio abierto, con su saldo en céntimos y su moneda."
+                    },
+                    "permission": "finance.view",
+                    "readOnly": true,
+                    "fields": [],
+                    "output": {
+                        "count": "number"
+                    },
+                    "items": {
+                        "id": "id",
+                        "name": "string",
+                        "kind": "string",
+                        "currency": "string",
+                        "balanceCents": "number"
+                    }
+                },
+                {
+                    "name": "finance_transactions",
+                    "title": {
+                        "en-US": "Finance movements",
+                        "es-ES": "Movimientos de Finanzas"
+                    },
+                    "description": {
+                        "en-US": "Recent movements on the open shelf, newest first. Amounts are signed cents: negative is money out.",
+                        "es-ES": "Movimientos recientes del espacio abierto, los más nuevos primero. Los importes son céntimos con signo: negativo es dinero que sale."
+                    },
+                    "permission": "finance.view",
+                    "readOnly": true,
+                    "fields": [
+                        {
+                            "key": "search",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "Search",
+                                "es-ES": "Buscar"
+                            },
+                            "required": false
+                        },
+                        {
+                            "key": "limit",
+                            "kind": "number",
+                            "label": {
+                                "en-US": "How many",
+                                "es-ES": "Cuántos"
+                            },
+                            "required": false,
+                            "min": 1,
+                            "max": 100
+                        }
+                    ],
+                    "output": {
+                        "count": "number"
+                    },
+                    "items": {
+                        "id": "id",
+                        "date": "string",
+                        "description": "string",
+                        "amountCents": "number",
+                        "currency": "string",
+                        "category": "string",
+                        "contact": "string"
+                    }
+                },
+                {
+                    "name": "finance_budgets",
+                    "title": {
+                        "en-US": "Finance budgets",
+                        "es-ES": "Presupuestos de Finanzas"
+                    },
+                    "description": {
+                        "en-US": "This month's budgets on your own books, per category and per group of categories: the limit, what was spent and whether it is near or over. Amounts in cents.",
+                        "es-ES": "Los presupuestos de este mes de tus propias cuentas, por categoría y por grupo de categorías: el límite, lo gastado y si está cerca o pasado. Importes en céntimos."
+                    },
+                    "permission": "finance.view",
+                    "readOnly": true,
+                    "fields": [],
+                    "output": {
+                        "count": "number"
+                    },
+                    "items": {
+                        "name": "string",
+                        "kind": "string",
+                        "limitCents": "number",
+                        "spentCents": "number",
+                        "currency": "string",
+                        "status": "string"
+                    }
+                },
+                {
+                    "name": "finance_forecast",
+                    "title": {
+                        "en-US": "Finance forecast",
+                        "es-ES": "Previsión de Finanzas"
+                    },
+                    "description": {
+                        "en-US": "What is scheduled to come in and go out of your own books in the next days: subscriptions, confirmed recurring movements and debt payments. Signed cents: negative is money out.",
+                        "es-ES": "Lo previsto que entre y salga de tus propias cuentas en los próximos días: suscripciones, movimientos recurrentes confirmados y pagos de deudas. Céntimos con signo: negativo es dinero que sale."
+                    },
+                    "permission": "finance.view",
+                    "readOnly": true,
+                    "fields": [
+                        {
+                            "key": "days",
+                            "kind": "number",
+                            "label": {
+                                "en-US": "Days ahead",
+                                "es-ES": "Días por delante"
+                            },
+                            "required": false,
+                            "min": 1,
+                            "max": 180
+                        }
+                    ],
+                    "output": {
+                        "count": "number",
+                        "totalCents": "number",
+                        "currency": "string"
+                    },
+                    "items": {
+                        "date": "string",
+                        "description": "string",
+                        "amountCents": "number",
+                        "currency": "string"
+                    }
+                },
+                {
+                    "name": "finance_pending_payments",
+                    "title": {
+                        "en-US": "Finance pending payments",
+                        "es-ES": "Pagos pendientes de Finanzas"
+                    },
+                    "description": {
+                        "en-US": "Money still to pay or to collect on your own books: what is left of each, when it is due and with whom. Direction out is to pay, in is to collect.",
+                        "es-ES": "Dinero aún por pagar o por cobrar en tus propias cuentas: lo que queda de cada uno, cuándo vence y con quién. Dirección out es por pagar, in es por cobrar."
+                    },
+                    "permission": "finance.view",
+                    "readOnly": true,
+                    "fields": [],
+                    "output": {
+                        "count": "number"
+                    },
+                    "items": {
+                        "id": "id",
+                        "description": "string",
+                        "direction": "string",
+                        "leftCents": "number",
+                        "currency": "string",
+                        "dueOn": "string",
+                        "contact": "string"
+                    }
+                },
+                {
+                    "name": "finance_categorize",
+                    "title": {
+                        "en-US": "File a Finance movement",
+                        "es-ES": "Clasificar un movimiento de Finanzas"
+                    },
+                    "description": {
+                        "en-US": "Files one of your own movements under a category, by the movement's id from finance_transactions and the category's name.",
+                        "es-ES": "Clasifica uno de tus propios movimientos en una categoría, por el id del movimiento de finance_transactions y el nombre de la categoría."
+                    },
+                    "permission": "finance.manage",
+                    "readOnly": false,
+                    "destructive": false,
+                    "fields": [
+                        {
+                            "key": "movementId",
+                            "kind": "id",
+                            "label": {
+                                "en-US": "Movement",
+                                "es-ES": "Movimiento"
+                            },
+                            "required": true
+                        },
+                        {
+                            "key": "category",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "Category",
+                                "es-ES": "Categoría"
+                            },
+                            "required": true,
+                            "max": 120
+                        }
+                    ],
+                    "output": {
+                        "movementId": "id",
+                        "category": "string"
+                    }
+                }
+            ],
+            "mcpSearch": [
+                {
+                    "id": "finance.movements",
+                    "kind": {
+                        "en-US": "movement",
+                        "es-ES": "movimiento"
+                    },
+                    "permission": "finance.view"
+                },
+                {
+                    "id": "finance.accounts",
+                    "kind": {
+                        "en-US": "account",
+                        "es-ES": "cuenta"
+                    },
+                    "permission": "finance.view"
+                }
+            ],
+            "sections": [
+                {
+                    "label": {
+                        "en-US": "Overview",
+                        "es-ES": "Resumen"
+                    },
+                    "path": "/finance",
+                    "icon": "LayoutDashboard",
+                    "group": "Money",
+                    "keywords": [
+                        {
+                            "en-US": "balance"
+                        },
+                        {
+                            "en-US": "net worth"
+                        },
+                        {
+                            "en-US": "dashboard"
+                        },
+                        {
+                            "en-US": "summary"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Movements",
+                        "es-ES": "Movimientos"
+                    },
+                    "path": "/finance/transactions",
+                    "icon": "ArrowLeftRight",
+                    "group": "Money",
+                    "keywords": [
+                        {
+                            "en-US": "transactions"
+                        },
+                        {
+                            "en-US": "expenses"
+                        },
+                        {
+                            "en-US": "income"
+                        },
+                        {
+                            "en-US": "bank statement"
+                        },
+                        {
+                            "en-US": "import"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Accounts",
+                        "es-ES": "Cuentas"
+                    },
+                    "path": "/finance/accounts",
+                    "icon": "Landmark",
+                    "group": "Money",
+                    "keywords": [
+                        {
+                            "en-US": "bank"
+                        },
+                        {
+                            "en-US": "cards"
+                        },
+                        {
+                            "en-US": "cash"
+                        },
+                        {
+                            "en-US": "balance"
+                        },
+                        {
+                            "en-US": "wallet"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Contacts",
+                        "es-ES": "Contactos"
+                    },
+                    "path": "/finance/contacts",
+                    "icon": "Contact",
+                    "group": "Money",
+                    "keywords": [
+                        {
+                            "en-US": "payees"
+                        },
+                        {
+                            "en-US": "suppliers"
+                        },
+                        {
+                            "en-US": "merchants"
+                        },
+                        {
+                            "en-US": "aliases"
+                        },
+                        {
+                            "en-US": "bizum"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Categories",
+                        "es-ES": "Categorías"
+                    },
+                    "path": "/finance/categories",
+                    "icon": "Tags",
+                    "group": "Setup",
+                    "keywords": [
+                        {
+                            "en-US": "rules"
+                        },
+                        {
+                            "en-US": "categorize"
+                        },
+                        {
+                            "en-US": "groups"
+                        }
+                    ],
+                    "permission": "finance.manage"
+                },
+                {
+                    "label": {
+                        "en-US": "Bank connections",
+                        "es-ES": "Conexiones bancarias"
+                    },
+                    "path": "/finance/banking",
+                    "icon": "Link2",
+                    "group": "Setup",
+                    "keywords": [
+                        {
+                            "en-US": "bank sync"
+                        },
+                        {
+                            "en-US": "simplefin"
+                        },
+                        {
+                            "en-US": "open banking"
+                        },
+                        {
+                            "en-US": "connect bank"
+                        }
+                    ],
+                    "permission": "finance.manage"
+                },
+                {
+                    "label": {
+                        "en-US": "Subscriptions",
+                        "es-ES": "Suscripciones"
+                    },
+                    "path": "/finance/subscriptions",
+                    "icon": "CalendarClock",
+                    "group": "Plan",
+                    "keywords": [
+                        {
+                            "en-US": "recurring"
+                        },
+                        {
+                            "en-US": "netflix"
+                        },
+                        {
+                            "en-US": "shared"
+                        },
+                        {
+                            "en-US": "free trial"
+                        },
+                        {
+                            "en-US": "bills"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Payments",
+                        "es-ES": "Pagos"
+                    },
+                    "path": "/finance/payments",
+                    "icon": "HandCoins",
+                    "group": "Plan",
+                    "keywords": [
+                        {
+                            "en-US": "pending payments"
+                        },
+                        {
+                            "en-US": "owed"
+                        },
+                        {
+                            "en-US": "installments"
+                        },
+                        {
+                            "en-US": "buy now pay later"
+                        },
+                        {
+                            "en-US": "payment methods"
+                        },
+                        {
+                            "en-US": "iban"
+                        },
+                        {
+                            "en-US": "bizum"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Plan",
+                        "es-ES": "Plan"
+                    },
+                    "path": "/finance/plan",
+                    "icon": "Target",
+                    "group": "Plan",
+                    "keywords": [
+                        {
+                            "en-US": "budgets"
+                        },
+                        {
+                            "en-US": "savings goals"
+                        },
+                        {
+                            "en-US": "debts"
+                        },
+                        {
+                            "en-US": "loans"
+                        },
+                        {
+                            "en-US": "mortgage"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Insights",
+                        "es-ES": "Análisis"
+                    },
+                    "path": "/finance/insights",
+                    "icon": "TrendingUp",
+                    "group": "Money",
+                    "keywords": [
+                        {
+                            "en-US": "health"
+                        },
+                        {
+                            "en-US": "net worth"
+                        },
+                        {
+                            "en-US": "forecast"
+                        },
+                        {
+                            "en-US": "safe to spend"
+                        },
+                        {
+                            "en-US": "analytics"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Supplier prices",
+                        "es-ES": "Precios de proveedores"
+                    },
+                    "path": "/finance/prices",
+                    "icon": "Package",
+                    "group": "Plan",
+                    "keywords": [
+                        {
+                            "en-US": "unit price"
+                        },
+                        {
+                            "en-US": "price per kg"
+                        },
+                        {
+                            "en-US": "price increase"
+                        },
+                        {
+                            "en-US": "purchases"
+                        },
+                        {
+                            "en-US": "suppliers"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Venues",
+                        "es-ES": "Locales"
+                    },
+                    "path": "/finance/venues",
+                    "icon": "UtensilsCrossed",
+                    "group": "Money",
+                    "keywords": [
+                        {
+                            "en-US": "hospitality"
+                        },
+                        {
+                            "en-US": "restaurant"
+                        },
+                        {
+                            "en-US": "bar"
+                        },
+                        {
+                            "en-US": "food cost"
+                        },
+                        {
+                            "en-US": "margin"
+                        },
+                        {
+                            "en-US": "sales by day"
+                        },
+                        {
+                            "en-US": "z report"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Settings",
+                        "es-ES": "Ajustes"
+                    },
+                    "path": "/finance/settings",
+                    "icon": "Settings",
+                    "group": "Setup",
+                    "keywords": [
+                        {
+                            "en-US": "mode"
+                        },
+                        {
+                            "en-US": "business"
+                        },
+                        {
+                            "en-US": "personal"
+                        },
+                        {
+                            "en-US": "cost centers"
+                        },
+                        {
+                            "en-US": "currency"
+                        }
+                    ],
+                    "permission": "finance.manage"
+                },
+                {
+                    "label": {
+                        "en-US": "New movement",
+                        "es-ES": "Nuevo movimiento"
+                    },
+                    "path": "/finance/transactions?new=1",
+                    "icon": "Plus",
+                    "group": "Money",
+                    "keywords": [
+                        {
+                            "en-US": "add"
+                        },
+                        {
+                            "en-US": "create"
+                        },
+                        {
+                            "en-US": "expense"
+                        },
+                        {
+                            "en-US": "income"
+                        }
+                    ],
+                    "hidden": true,
+                    "permission": "finance.manage"
+                }
+            ],
+            "provides": {
+                "overviewCards": [
+                    "money"
+                ],
+                "searchRecords": true
+            },
+            "icon": "Wallet",
+            "opensAt": "/finance",
+            "store": {
+                "released": "2026-12-02",
+                "rank": 9
+            }
+        },
+        "orgPermissionDefs": [
+            {
+                "key": "finance.manage",
+                "label": {
+                    "en-US": "Manage the organization's finances",
+                    "es-ES": "Gestionar las finanzas de la organización"
+                },
+                "area": {
+                    "en-US": "Finance",
+                    "es-ES": "Finanzas"
+                }
+            },
+            {
+                "key": "finance.purchases",
+                "label": {
+                    "en-US": "Record the organization's purchases",
+                    "es-ES": "Registrar las compras de la organización"
+                },
+                "area": {
+                    "en-US": "Finance",
+                    "es-ES": "Finanzas"
+                }
+            }
+        ],
+        "integrations": {
+            "screenKinds": [
+                {
+                    "route": "/finance/[[...path]]",
+                    "kind": null
+                }
+            ]
+        }
+    },
+    "dependencies": {
+        "@polaris/app-host": "0.1.0",
+        "@polaris/core": "0.1.0",
+        "@polaris/ui": "0.1.0",
+        "lucide-react": "0.469.0",
+        "zod": "3.25.76"
+    },
+    "peerDependencies": {
+        "next": "*",
+        "react": "^19",
+        "react-dom": "^19"
+    }
+}

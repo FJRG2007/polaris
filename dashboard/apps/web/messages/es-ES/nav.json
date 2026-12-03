@@ -224,6 +224,9 @@
         "hospitality": {
             "description": "Carta, comandas y caja de bar o restaurante"
         },
+        "finance": {
+            "description": "Cuentas, movimientos, facturas y presupuestos"
+        },
         "remote-desktops": {
             "description": "Abre los equipos de la oficina en el navegador"
         }
@@ -495,6 +498,19 @@
         "General settings": "Ajustes generales",
         "Seasonal themes": "Temas de temporada",
         "Chat settings": "Ajustes del chat",
+        "Finance": "Finanzas",
+        "Money": "Dinero",
+        "Movements": "Movimientos",
+        "Contacts": "Contactos",
+        "Categories": "Categorías",
+        "Setup": "Ajustes",
+        "Bank connections": "Conexiones bancarias",
+        "Subscriptions": "Suscripciones",
+        "Plan": "Plan",
+        "Supplier prices": "Precios de compra",
+        "Venues": "Locales",
+        "Payments": "Pagos",
+        "New movement": "Nuevo movimiento",
         "Venue and ticket": "Local y ticket",
         "This device": "Este equipo",
         "Taxes and rounding": "Impuestos y redondeo",

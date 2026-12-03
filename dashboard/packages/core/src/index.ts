@@ -97,6 +97,7 @@ export * from "./automation-canvas.js";
 export * from "./automation-validate.js";
 export * from "./automation-app-events.js";
 export * from "./automation-app-steps.js";
+export * from "./app-feeds.js";
 export * from "./automation-app-nodes.js";
 export * from "./app-mcp-tools.js";
 export * from "./app-mcp-search.js";
