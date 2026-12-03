@@ -427,6 +427,7 @@ model User {
     searches            SearchHistory[]
     launcherItems       LauncherItem[]
     quicklinks          Quicklink[]
+    launcherSnippets    LauncherSnippet[]
     backupDestinations  BackupDestination[]
     backupPlans         BackupPlan[]
     protectedResources  ProtectedResource[]
@@ -603,6 +604,26 @@ model Quicklink {
     // One of QUICKLINK_BROWSERS.
     openWith  String   @default("default")
     alias     String?
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+    organization Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+    @@index([userId, orgId])
+    @@index([orgId])
+}
+
+// Text Comet inserts by name or keyword, placeholders filled in when it runs
+// (`@polaris/core` `launcher-snippets`). Not Drive's `Snippet`, which is a shared
+// code file. Kept by the account, or shared with an organization through `orgId`.
+model LauncherSnippet {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    userId    String   @db.Uuid
+    orgId     String?  @db.Uuid
+    name      String
+    text      String
+    keyword   String?
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
 
@@ -7135,6 +7156,7 @@ model Organization {
     owner       User                     @relation("OrganizationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
     members     OrganizationMember[]
     quicklinks  Quicklink[]
+    launcherSnippets LauncherSnippet[]
     nameTagChoices NameTagChoice[]
     invitations OrganizationInvitation[]
     teams    Team[]

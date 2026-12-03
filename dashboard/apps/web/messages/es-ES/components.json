@@ -653,6 +653,39 @@
                 "failed": "No se pudo guardar",
                 "notOpenable": "Con esos valores el enlace no es una dirección web ni de correo"
             }
+        },
+        "snippets": {
+            "group": "Fragmentos",
+            "title": "Textos de Comet",
+            "intro": "Texto que Comet inserta por nombre o palabra clave. En el escritorio se pega donde escribías.",
+            "add": "Añadir",
+            "addTitle": "Nuevo texto",
+            "editTitle": "Editar texto",
+            "kind": "fragmento",
+            "text": "Texto",
+            "keyword": "Clave",
+            "keywordHint": "Se escribe en Comet para encontrarlo, como ;firma",
+            "placeholderHint": "Marcadores: '{clipboard}', '{date}', '{time}', '{uuid}', '{argument name=\"x\"}'.",
+            "emptyTitle": "Sin fragmentos",
+            "emptyBody": "Añade uno o importa un archivo exportado de Raycast.",
+            "exportHint": "Tus fragmentos, en un JSON que Raycast también lee",
+            "copied": "Copiado, listo para pegar",
+            "importTitle": "Importar fragmentos",
+            "importIntro": "Un JSON de Raycast o de Exportar. Los que ya están se omiten.",
+            "importFile": "Elige un archivo JSON",
+            "importDrop": "Suelta el archivo aquí o haz clic para elegirlo",
+            "imported": "{added} añadidos, {skipped} ya estaban, {rejected} ilegibles",
+            "errors": {
+                "keywordTaken": "Otro fragmento ya tiene esa palabra clave",
+                "tooMany": "Demasiados fragmentos; elimina alguno",
+                "notFound": "Ese texto ya no existe",
+                "notAllowed": "Solo quien gestiona esa organización puede cambiar sus fragmentos",
+                "keyword": "Sin espacios ni comillas",
+                "text": "Escribe el texto a insertar",
+                "invalid": "Revisa el nombre y el texto",
+                "file": "Ese archivo no es una lista de fragmentos",
+                "failed": "No se pudo guardar"
+            }
         }
     },
     "editor": {

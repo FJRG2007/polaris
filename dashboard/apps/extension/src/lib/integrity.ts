@@ -17,7 +17,7 @@ const BUILDS_SERVERS = 8;
 /**
  * The builds each server answered lately, in session storage: the worker is
  * stopped between pages, and the build an update is replacing has to outlive it
- * for a page that mixes the two to be recognised (docs/bugs/BUG-0282).
+ * for a page that mixes the two to be recognized (docs/bugs/BUG-0282).
  */
 export const sessionBuilds: BuildMemory = {
     async read(origin) {

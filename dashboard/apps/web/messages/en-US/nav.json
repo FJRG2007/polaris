@@ -224,6 +224,9 @@
         "hospitality": {
             "description": "Menu, orders and register for a bar or restaurant"
         },
+        "finance": {
+            "description": "Accounts, movements, invoices and budgets"
+        },
         "remote-desktops": {
             "description": "Open your office computers in the browser"
         }
@@ -495,6 +498,19 @@
         "General settings": "General settings",
         "Seasonal themes": "Seasonal themes",
         "Chat settings": "Chat settings",
+        "Finance": "Finance",
+        "Money": "Money",
+        "Movements": "Movements",
+        "Contacts": "Contacts",
+        "Categories": "Categories",
+        "Setup": "Setup",
+        "Bank connections": "Bank connections",
+        "Subscriptions": "Subscriptions",
+        "Plan": "Plan",
+        "Supplier prices": "Supplier prices",
+        "Venues": "Venues",
+        "Payments": "Payments",
+        "New movement": "New movement",
         "Venue and ticket": "Venue and ticket",
         "This device": "This device",
         "Taxes and rounding": "Taxes and rounding",

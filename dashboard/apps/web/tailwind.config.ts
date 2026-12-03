@@ -29,6 +29,7 @@ const config: Config = {
         "../calendar/src/**/*.{ts,tsx}",
         "../crm/src/**/*.{ts,tsx}",
         "../status-pages/src/**/*.{ts,tsx}",
+        "../finance/src/**/*.{ts,tsx}",
         "../hospitality/src/**/*.{ts,tsx}",
         "../translate/src/**/*.{ts,tsx}",
         "../security-scans/src/**/*.{ts,tsx}",

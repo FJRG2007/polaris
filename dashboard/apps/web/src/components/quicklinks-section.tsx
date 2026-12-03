@@ -32,7 +32,16 @@ import {
     useToast
 } from "@polaris/ui";
 
-const PERSONAL = "personal";
+export const PERSONAL = "personal";
+
+/** What the import dialog needs of a list: where it may share, and how to bring a file in. */
+export interface ImportTarget {
+    readonly orgs: readonly { id: string; name: string }[];
+    readonly importFile: (entries: unknown, orgId: string | null) => Promise<{ added: number; skipped: number; rejected: number } | { error: string }>;
+}
+
+/** The i18n block a list's import dialog speaks from. */
+export type ImportWords = "search.quicklinks" | "search.snippets";
 
 export function QuicklinksSection() {
     const t = useTranslations("components");
@@ -161,12 +170,12 @@ export function QuicklinksSection() {
                     if (target) void store.remove(target.id).then((error) => error && toast.show({ key: "quicklinks", title: error }));
                 }}
             />
-            {importing ? <ImportDialog store={store} onClose={() => setImporting(false)} /> : null}
+            {importing ? <ImportDialog store={store} words="search.quicklinks" onClose={() => setImporting(false)} /> : null}
         </Card>
     );
 }
 
-function useShareOptions(store: Quicklinks) {
+export function useShareOptions(store: Pick<ImportTarget, "orgs">) {
     const t = useTranslations("components");
     return useMemo(
         () => [{ value: PERSONAL, label: t("search.quicklinks.justMe") }, ...store.orgs.map((org) => ({ value: org.id, label: org.name }))],
@@ -307,7 +316,7 @@ function QuicklinkDialog({ store, quicklink, onClose }: { store: Quicklinks; qui
     );
 }
 
-function ImportDialog({ store, onClose }: { store: Quicklinks; onClose: () => void }) {
+export function ImportDialog({ store, words, onClose }: { store: ImportTarget; words: ImportWords; onClose: () => void }) {
     const t = useTranslations("components");
     const toast = useToast();
     const share = useShareOptions(store);
@@ -324,18 +333,18 @@ function ImportDialog({ store, onClose }: { store: Quicklinks; onClose: () => vo
             entries = JSON.parse(await file.text());
         } catch {
             setBusy(false);
-            setRefused(t("search.quicklinks.errors.file"));
+            setRefused(t(`${words}.errors.file`));
             return;
         }
         const answer = await store.importFile(entries, orgId === PERSONAL ? null : orgId);
         setBusy(false);
         if ("error" in answer) {
-            setRefused(answer.error || t("search.quicklinks.errors.failed"));
+            setRefused(answer.error || t(`${words}.errors.failed`));
             return;
         }
         toast.show({
             key: "quicklinks-import",
-            title: t("search.quicklinks.imported", { added: answer.added, skipped: answer.skipped, rejected: answer.rejected })
+            title: t(`${words}.imported`, { added: answer.added, skipped: answer.skipped, rejected: answer.rejected })
         });
         onClose();
     };
@@ -344,8 +353,8 @@ function ImportDialog({ store, onClose }: { store: Quicklinks; onClose: () => vo
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent className="max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{t("search.quicklinks.importTitle")}</DialogTitle>
-                    <DialogDescription>{t("search.quicklinks.importIntro")}</DialogDescription>
+                    <DialogTitle>{t(`${words}.importTitle`)}</DialogTitle>
+                    <DialogDescription>{t(`${words}.importIntro`)}</DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
                     {share.length > 1 ? (
@@ -355,11 +364,11 @@ function ImportDialog({ store, onClose }: { store: Quicklinks; onClose: () => vo
                     ) : null}
                     <DropZone
                         disabled={busy}
-                        label={t("search.quicklinks.importFile")}
+                        label={t(`${words}.importFile`)}
                         onChoose={async () => {
                             const [file] = await chooseFiles({
                                 accept: "application/json,.json",
-                                title: t("search.quicklinks.importFile"),
+                                title: t(`${words}.importFile`),
                                 onFailed: setRefused
                             });
                             if (file) void read(file);
@@ -371,7 +380,7 @@ function ImportDialog({ store, onClose }: { store: Quicklinks; onClose: () => vo
                         className="flex flex-col items-center gap-2 rounded-lg px-4 py-5 text-center"
                     >
                         <FileUp className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-                        <span className="text-sm text-muted-foreground">{t("search.quicklinks.importDrop")}</span>
+                        <span className="text-sm text-muted-foreground">{t(`${words}.importDrop`)}</span>
                     </DropZone>
                     {chooser}
                     {refused ? (
@@ -385,7 +394,7 @@ function ImportDialog({ store, onClose }: { store: Quicklinks; onClose: () => vo
     );
 }
 
-function Labeled({
+export function Labeled({
     label,
     htmlFor,
     hint,

@@ -14,7 +14,7 @@
  * newer Polaris"; it never takes the rest of the catalog down with it.
  */
 
-import type { AppChatCommandDefinition, AppMcpPromptDefinition, AppMcpResourceDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppProvides, AppStepDefinition, AppStepField } from "@polaris/core";
+import type { AppChatCommandDefinition, AppMcpPromptDefinition, AppMcpResourceDefinition, AppMcpSearchDefinition, AppMcpToolDefinition, AppProvides, AppStepDefinition, AppStepField, AppFeeds } from "@polaris/core";
 import { z } from "zod";
 import { APP_MCP_RESOURCE_TYPES } from "@polaris/core";
 import { appIcon } from "./bundled-apps";
@@ -145,6 +145,20 @@ export const runtimeAppEntrySchema = z.object({
         )
         .max(32)
         .default([]),
+    /**
+     * The data feeds it provides to other apps, each a versioned contract behind
+     * one of its own permissions, and the ones it consumes. Core names neither
+     * side; the bundle's `AppExtension.feedHandlers` answers what it provides.
+     */
+    feeds: z
+        .object({
+            provides: z
+                .array(z.object({ contract: z.string().regex(/^[a-z][a-z0-9-]{1,47}\/[1-9][0-9]{0,3}$/), permission: z.string().regex(/^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/) }))
+                .max(8)
+                .default([]),
+            consumes: z.array(z.string().regex(/^[a-z][a-z0-9-]{1,47}\/[1-9][0-9]{0,3}$/)).max(8).default([])
+        })
+        .default({}),
     /**
      * Prefixes besides its id its events are named under: the names automations
      * stored before the app moved out of core (`game-server.started`), kept so
@@ -523,6 +537,8 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
         formats?: Readonly<Record<string, "datetime">>;
         permission?: string;
     }[];
+    /** The data feeds it provides and consumes, as its manifest declares them. */
+    readonly feeds?: AppFeeds;
     /** The prefixes besides its id its events are named under. */
     readonly eventNamespaces?: readonly string[];
     /** Its ready-made automations, with their words in every language it has. */
@@ -734,6 +750,7 @@ export function runtimeViews(
             ...(mcpPrompts.length ? { mcpPrompts } : {}),
             ...(notificationKinds.length ? { notificationKinds } : {}),
             ...(automationSteps.length ? { automationSteps } : {}),
+            ...(entry.feeds.provides.length || entry.feeds.consumes.length ? { feeds: entry.feeds } : {}),
             ...(hasNodeWords ? { automationNodes } : {}),
             ...(mcpTools.length ? { mcpTools } : {}),
             ...(sections.length ? { sections } : {}),

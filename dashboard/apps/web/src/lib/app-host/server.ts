@@ -43,6 +43,7 @@ import type {
     AppJob,
     AppWidgetDefinition,
     AppStepHandler,
+    AppFeedHandler,
     AppMcpToolHandler,
     AppMcpSearchHandler,
     AppMcpResourceHandler,
@@ -140,6 +141,9 @@ const load = {
     backupsManage: once(() => import("@/lib/backups/manage")),
     calendarHost: once(() => import("@/lib/calendar-host")),
     crmHost: once(() => import("@/lib/crm-host")),
+    workspaceHost: once(() => import("@/lib/workspace-host")),
+    appFeedsHost: once(() => import("@/lib/app-feeds-host")),
+    notesHost: once(() => import("@/lib/notes-host")),
     cloudServersHost: once(() => import("@/lib/cloud-servers-host")),
     remoteDesktopsHost: once(() => import("@/lib/remote-desktops-host")),
     chatGameLinks: once(() => import("@/lib/chat/game-links")),
@@ -246,6 +250,37 @@ export const serverHost = {
     // (`app_<id>`), with parameters bound and the search path pinned to it.
     appData: {
         openAppDatabase: later(load.appBundleMigrations, "openAppDatabase")
+    },
+    // Host API 1.12: the shelf the reader works from (theirs or an
+    // organization's) and what their role there holds, for any app that keeps both.
+    workspaceScope: {
+        currentShelf: later(load.workspaceHost, "currentShelf"),
+        orgAccess: later(load.workspaceHost, "orgAccess"),
+        activeAccount: later(load.workspaceHost, "activeAccount")
+    },
+    // Host API 1.12: a credential an app keeps in its own tables, sealed with the
+    // master key so a database dump holds nothing usable. The same sealing Cloud
+    // servers uses; `open` answers null when the key it was sealed under is gone.
+    appSecrets: {
+        seal: later(load.cloudServersHost, "sealCloudSecret"),
+        open: later(load.cloudServersHost, "openCloudSecret")
+    },
+    // Host API 1.12: one app reading another's data feed, a contract declared in
+    // both manifests (`feeds`); core names neither app. The consumer passes its
+    // own id; the provider's permission is checked for the person every read.
+    appFeeds: {
+        providers: later(load.appFeedsHost, "feedProviders"),
+        read: later(load.appFeedsHost, "readFeed")
+    },
+    // Host API 1.12: Notes as any app links to it - notes by id, a search by
+    // title, where one can be written, and writing one - each as far as the
+    // account may use Notes itself. The app keeps only the note's id.
+    notes: {
+        mayUse: later(load.notesHost, "mayUseNotes"),
+        byIds: later(load.notesHost, "notesByIds"),
+        search: later(load.notesHost, "searchNotes"),
+        shelves: later(load.notesHost, "noteShelves"),
+        create: later(load.notesHost, "createNote")
     },
     apiSession: {
         apiUser: later(load.apiSession, "apiUser")
@@ -734,6 +769,7 @@ declare module "@polaris/app-host" {
         AppJob: AppJob;
         AppWidgetDefinition: AppWidgetDefinition;
         AppStepHandler: AppStepHandler;
+        AppFeedHandler: AppFeedHandler;
         AppApiRoute: AppApiRoute;
         AppMcpToolHandler: AppMcpToolHandler;
         AppMcpSearchHandler: AppMcpSearchHandler;

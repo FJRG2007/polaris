@@ -29,6 +29,8 @@ import {
     retainAppChatCommands,
     registerAppNotificationKinds,
     registerAppSteps,
+    registerAppFeeds,
+    retainAppFeeds,
     registerAppNodes,
     retainAppNodes,
     registerAppPermissions,
@@ -55,7 +57,7 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     if (key === last) return;
     const first = last === "";
     last = key;
-    setRuntimeApps(views.map(({ nav: _nav, permissionDefs: _permissions, events: _events, eventNamespaces: _namespaces, eventPermissions: _asked, automationTemplates: _templates, notificationKinds: _kinds, automationSteps: _steps, automationNodes: _nodes, mcpTools: _tools, mcpSearch: _search, mcpResources: _resources, mcpPrompts: _prompts, launcherCommands: _launcher, provides: _provides, sections: _sections, chatCommands: _commands, iconName, ...view }) => ({ ...view, icon: appIcon(iconName) })));
+    setRuntimeApps(views.map(({ nav: _nav, permissionDefs: _permissions, events: _events, eventNamespaces: _namespaces, eventPermissions: _asked, automationTemplates: _templates, notificationKinds: _kinds, automationSteps: _steps, automationNodes: _nodes, feeds: _feeds, mcpTools: _tools, mcpSearch: _search, mcpResources: _resources, mcpPrompts: _prompts, launcherCommands: _launcher, provides: _provides, sections: _sections, chatCommands: _commands, iconName, ...view }) => ({ ...view, icon: appIcon(iconName) })));
     // Its automation triggers: a withdrawn app's go with it, and a trigger naming one is refused with the reason.
     retainAppEvents(views.filter((view) => view.events).map((view) => view.id));
     for (const view of views) {
@@ -80,6 +82,9 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
         registerAppMcpResources(view.id, view.mcpResources ?? []);
         registerAppMcpPrompts(view.id, view.mcpPrompts ?? []);
     }
+    // The data feeds each provides and consumes: a withdrawn app does neither.
+    retainAppFeeds(views.filter((view) => view.feeds).map((view) => view.id));
+    for (const view of views) if (view.feeds) registerAppFeeds(view.id, view.name, view.feeds);
     retainAppSteps(views.filter((view) => view.automationSteps).map((view) => view.id));
     for (const view of views) if (view.automationSteps) registerAppSteps(view.id, view.name, view.automationSteps);
     // How its extension's nodes read and look, on every screen while its manifest is listed.

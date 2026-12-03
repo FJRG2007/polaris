@@ -119,7 +119,7 @@ export type IntegrityFetch = (url: string, init: RequestInit) => Promise<Respons
  * with, newest first. An update starts the new dashboard next to the old one and
  * the edge serves both until the old one retires (scripts/update.sh), so one page
  * can be handed files of both builds; remembering the old build is what lets its
- * files be recognised as genuine. The extension keeps this in session storage,
+ * files be recognized as genuine. The extension keeps this in session storage,
  * because its worker is stopped between pages (docs/bugs/BUG-0282).
  */
 export interface BuildMemory {
