@@ -271,4 +271,8 @@ Security findings are not kept here; they live in
 | BUG-0282 | Right after an update, the extension says the sign-in page's code was changed | Integrity | Fixed, watching | dashboard/packages/core/src/integrity.ts | 2026-12-03 |
 | BUG-0283 | The Code end-to-end test read the hook events before they were written | CI | Fixed, watching | dashboard/apps/web/test/e2e/polar-code/polar-code.e2e.ts | 2026-12-03 |
 | BUG-0284 | The Dashboard CI plan failed on its own summary, and the publish was held back | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-03 |
+| BUG-0285 | A Stream 100 knob turned down is back at 100% the next day | Device plugins | Fixed, watching | crates/polaris-stream100/src/remember.rs, crates/polaris-stream100/src/engine.rs, crates/polaris-stream100-node/src/lib.rs, clients/device-plugins/hercules-stream100/any/main.cjs | 2026-12-03 |
+| BUG-0286 | The device plugins were never published, because the Mac Intel job never started | CI; Plugins | Fixed, watching | .github/workflows/device-plugins.yml | 2026-12-03 |
+| BUG-0287 | A terminal release listed every pull request in the repository | CI; Terminal | Fixed, watching | .github/workflows/terminal-release.yml | 2026-12-03 |
 | BUG-0288 | Searching "discord" in Comet lists Webhooks before the installed Discord app | Search | Fixed, watching | dashboard/apps/web/src/components/command-palette.tsx | 2026-12-03 |
+| BUG-0289 | The script tests failed on every push to main, because the packages were never built | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-03 |
