@@ -335,3 +335,14 @@ jobs:
           gh release edit "$TAG" --draft=false --latest=false
           gh release view "$TAG" --json isDraft,publishedAt,assets \
             --jq '"published \(.publishedAt), draft: \(.isDraft), assets: \([.assets[].name] | join(", "))"'
+
+  # Once this release is out, the older terminal releases nothing reads any
+  # more go, with their tags (docs/release-retention.md). Never gating.
+  prune:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/prune-releases.yml
+    with:
+      product: terminal
