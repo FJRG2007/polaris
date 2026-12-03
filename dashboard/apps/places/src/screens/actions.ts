@@ -1646,10 +1646,12 @@ export async function syncDevicesAction(options: { probe?: boolean } = {}): Prom
     // about the ones it did not. The account comes back with them because when
     // it was last checked is the one thing on that screen that says whether any
     // of the rest is current.
+    const failed = result.value?.outcome.error;
     return {
         devices: result.value?.list,
         accounts: result.value?.connected,
-        error: result.value?.outcome.error ?? undefined
+        // In the reader's language, as the banner beside it already is.
+        error: failed ? placesRefusalText(await placesT(), failed) : undefined
     };
 }
 
