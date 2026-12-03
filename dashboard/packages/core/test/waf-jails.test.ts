@@ -87,7 +87,7 @@ describe("detectWafBans", () => {
     // dashboard prefetches every route in the nav at once, so the dead ones arrive
     // as a burst of 404s from the person the firewall exists to protect.
     it("does not count the app's own navigation asking for a route that is gone", () => {
-        const prefetch = hits("203.0.113.7", 12, { path: "/apps/runners/secrets?_rsc=yqrV8C" });
+        const prefetch = hits("203.0.113.7", 12, { path: "/code/runners/secrets?_rsc=yqrV8C" });
         expect(detectWafBans({ entries: prefetch, jails: [NOT_FOUND], now: NOW })).toEqual([]);
     });
 

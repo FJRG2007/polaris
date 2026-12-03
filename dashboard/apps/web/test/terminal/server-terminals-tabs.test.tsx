@@ -35,7 +35,7 @@ vi.mock("../../src/app/(app)/apps/deploy/terminal-panel", () => ({
     }
 }));
 
-const { ServerTerminals } = await import("../../src/app/(app)/apps/servers/server-terminals");
+const { ServerTerminals } = await import("../../src/app/(app)/servers/server-terminals");
 
 const SESSIONS = [
     { id: "A", name: "alpha", number: 1, mode: "ssh" },

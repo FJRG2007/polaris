@@ -221,39 +221,39 @@ vi.mock("@/app/(app)/apps/deploy/deploy-polls", () => {
     };
 });
 
-vi.mock("@/app/(app)/apps/servers/servers-polls", () => ({
-    serverEdge: forward(() => import("@/app/(app)/apps/servers/actions"), "serverEdgeAction", 1),
+vi.mock("@/app/(app)/servers/servers-polls", () => ({
+    serverEdge: forward(() => import("@/app/(app)/servers/actions"), "serverEdgeAction", 1),
     enrollmentStatus: forward(
-        () => import("@/app/(app)/apps/servers/actions"),
+        () => import("@/app/(app)/servers/actions"),
         "enrollmentStatusAction",
         1
     ),
     removalPlan: forward(
-        () => import("@/app/(app)/apps/servers/actions"),
+        () => import("@/app/(app)/servers/actions"),
         "serverRemovalPlanAction",
         1
     ),
     hostGroups: forward(
-        () => import("@/app/(app)/apps/servers/actions"),
+        () => import("@/app/(app)/servers/actions"),
         "listHostGroupsAction",
         0
     ),
     followState: forward(
-        () => import("@/app/(app)/apps/servers/actions"),
+        () => import("@/app/(app)/servers/actions"),
         "serverFollowStateAction",
         1
     ),
     githubKeys: forward(
-        () => import("@/app/(app)/apps/servers/ssh-key-actions"),
+        () => import("@/app/(app)/servers/ssh-key-actions"),
         "githubKeysAction",
         0
     ),
     leftoverAutoRemove: forward(
-        () => import("@/app/(app)/apps/servers/actions"),
+        () => import("@/app/(app)/servers/actions"),
         "leftoverAutoRemoveAction",
         0
     ),
-    sharedHost: forward(() => import("@/app/(app)/apps/servers/actions"), "sharedHostAction", 1)
+    sharedHost: forward(() => import("@/app/(app)/servers/actions"), "sharedHostAction", 1)
 }));
 
 vi.mock("@/components/agents/sessions/sessions-polls", () => ({
@@ -293,10 +293,10 @@ vi.mock("@/app/(app)/network-filter/dns-blocker-polls", () => {
     };
 });
 
-vi.mock("@/app/(app)/apps/tunnels/tunnels-polls", () => ({
+vi.mock("@/app/(app)/network/tunnels/tunnels-polls", () => ({
     // The action takes `{ ids }`; the poll takes the ids.
     tunnelStatuses: async (ids: readonly string[]) => {
-        const actions = await import("@/app/(app)/apps/tunnels/actions");
+        const actions = await import("@/app/(app)/network/tunnels/actions");
         return actions.tunnelStatusesAction({ ids: [...ids] });
     }
 }));
@@ -498,7 +498,7 @@ vi.mock("@/app/(app)/admin/admin-polls", () => ({
         0
     ),
     networkStatus: forward(
-        () => import("@/app/(app)/admin/domains/actions"),
+        () => import("@/app/(app)/network/domains/actions"),
         "networkStatusAction",
         0
     ),
@@ -618,12 +618,12 @@ vi.mock("@/app/(app)/analytics/analytics-polls", () => ({
     )
 }));
 
-vi.mock("@/app/(app)/apps/backups/backups-polls", () => ({
-    backupKeys: forward(() => import("@/app/(app)/apps/backups/actions"), "listBackupKeysAction", 0)
+vi.mock("@/app/(app)/backups/backups-polls", () => ({
+    backupKeys: forward(() => import("@/app/(app)/backups/actions"), "listBackupKeysAction", 0)
 }));
 
-vi.mock("@/app/(app)/apps/code/code-polls", () => ({
-    codeWork: forward(() => import("@/app/(app)/apps/code/actions"), "listWorkAction", 1)
+vi.mock("@/app/(app)/code/code-polls", () => ({
+    codeWork: forward(() => import("@/app/(app)/code/actions"), "listWorkAction", 1)
 }));
 
 vi.mock("@/app/(app)/apps/containers/containers-polls", () => ({
@@ -634,31 +634,31 @@ vi.mock("@/app/(app)/apps/containers/containers-polls", () => ({
     )
 }));
 
-vi.mock("@/app/(app)/apps/databases/databases-polls", () => ({
+vi.mock("@/app/(app)/databases/databases-polls", () => ({
     engineOptions: forward(
-        () => import("@/app/(app)/apps/databases/actions"),
+        () => import("@/app/(app)/databases/actions"),
         "engineOptionsAction",
         0
     ),
     managedDatabases: forward(
-        () => import("@/app/(app)/apps/databases/actions"),
+        () => import("@/app/(app)/databases/actions"),
         "listManagedAction",
         0
     ),
     tunnelServers: forward(
-        () => import("@/app/(app)/apps/databases/actions"),
+        () => import("@/app/(app)/databases/actions"),
         "listTunnelServersAction",
         0
     )
 }));
 
-vi.mock("@/app/(app)/apps/firewall/firewall-polls", () => ({
+vi.mock("@/app/(app)/network/firewall/firewall-polls", () => ({
     addressActivity: forward(
-        () => import("@/app/(app)/apps/firewall/actions"),
+        () => import("@/app/(app)/network/firewall/actions"),
         "getWafAddressActivityAction",
         2
     ),
-    wafRule: forward(() => import("@/app/(app)/apps/firewall/actions"), "getWafRuleAction", 1)
+    wafRule: forward(() => import("@/app/(app)/network/firewall/actions"), "getWafRuleAction", 1)
 }));
 
 vi.mock("@/app/(app)/apps/installed/[id]/installed-polls", () => ({
@@ -677,18 +677,18 @@ vi.mock("@/app/(app)/apps/marketplace/marketplace-polls", () => ({
     )
 }));
 
-vi.mock("@/app/(app)/apps/runners/runners-polls", () => ({
+vi.mock("@/app/(app)/code/runners/runners-polls", () => ({
     runnerHost: forward(
-        () => import("@/app/(app)/apps/runners/actions"),
+        () => import("@/app/(app)/code/runners/actions"),
         "probeRunnerHostAction",
         1
     ),
     runnerPrincipals: forward(
-        () => import("@/app/(app)/apps/runners/actions"),
+        () => import("@/app/(app)/code/runners/actions"),
         "runnerPrincipalsAction",
         0
     ),
-    scopePreview: forward(() => import("@/app/(app)/apps/runners/actions"), "previewScopeAction", 1)
+    scopePreview: forward(() => import("@/app/(app)/code/runners/actions"), "previewScopeAction", 1)
 }));
 
 vi.mock("@/app/(app)/telemetry/telemetry-polls", () => ({

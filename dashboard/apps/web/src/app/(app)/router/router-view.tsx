@@ -163,7 +163,7 @@ export function RouterSection() {
                     description={t("noMachinesBody")}
                     action={
                         <ui.Button asChild size="sm">
-                            <Link href="/apps/servers">{t("addMachine")}</Link>
+                            <Link href="/servers">{t("addMachine")}</Link>
                         </ui.Button>
                     }
                 />

@@ -92,7 +92,7 @@ vi.mock("@/app/(app)/apps/deploy/deploy-view", () => ({
 // that needs real environment secrets. The Deploy Database tab never calls
 // it - it hands the workbench `managedSource` instead - so it only needs to
 // exist, not to do anything.
-vi.mock("@/app/(app)/apps/databases/actions", () => ({
+vi.mock("@/app/(app)/databases/actions", () => ({
     browseAction: vi.fn(),
     rowsAction: vi.fn(),
     runAction: vi.fn(),

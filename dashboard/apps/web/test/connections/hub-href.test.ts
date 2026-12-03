@@ -13,8 +13,8 @@ describe("linking to Connected accounts", () => {
     });
 
     it("names the service and the screen to come back to", () => {
-        expect(connectionsHref("github", "/apps/servers/host-1")).toBe(
-            "/account/connections?provider=github&return=%2Fapps%2Fservers%2Fhost-1"
+        expect(connectionsHref("github", "/servers/host-1")).toBe(
+            "/account/connections?provider=github&return=%2Fservers%2Fhost-1"
         );
         expect(connectionsHref(null, "/account/notifications")).toBe(
             "/account/connections?return=%2Faccount%2Fnotifications"

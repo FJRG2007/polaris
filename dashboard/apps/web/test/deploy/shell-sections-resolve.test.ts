@@ -46,7 +46,7 @@ describe("the project rail", () => {
     it("keeps those paths relative to the project", () => {
         for (const section of SECTIONS) {
             // The bug in one assertion. A path that reads like a route of its own
-            // - `/admin/settings`, `/apps/firewall` - is not one here: it is
+            // - `/admin/settings`, `/network/firewall` - is not one here: it is
             // appended, so it becomes a segment under the project and lands
             // nowhere. Anything with a second slash in it is that mistake.
             expect(section.path.split("/").filter(Boolean).length, section.label).toBeLessThan(2);

@@ -33,7 +33,7 @@ describe("an evidence area", () => {
 
     it("opens each listed record and writes its dates in the reader's format", () => {
         const html = render(area("backups"));
-        expect(html).toContain('href="/apps/backups/00000000-0000-4000-8000-0000000000b1"');
+        expect(html).toContain('href="/backups/00000000-0000-4000-8000-0000000000b1"');
         expect(html).toContain("[2026-09-10]");
     });
 

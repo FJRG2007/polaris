@@ -55,9 +55,9 @@ describe("deep links from producers", () => {
 
     it("a failed backup opens the resource it was protecting", async () => {
         const { backupFailureHref } = await import("@/lib/backups/service");
-        expect(backupFailureHref("res-1")).toBe("/apps/backups/res-1");
+        expect(backupFailureHref("res-1")).toBe("/backups/res-1");
         const service = await readFile(`${SRC}lib/backups/service.ts`, "utf8");
-        expect(service).not.toContain('href: "/apps/backups",');
+        expect(service).not.toContain('href: "/backups",');
     });
 
     it("a switched-off webhook opens the list with that hook marked", async () => {

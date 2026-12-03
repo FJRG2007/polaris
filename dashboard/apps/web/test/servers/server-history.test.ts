@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { ActivityLine } from "../../src/lib/activity/activity";
 import { translatorFor } from "../../src/lib/i18n/translate";
-import { describeServerEvent as describeIn } from "../../src/app/(app)/apps/servers/server-history";
+import { describeServerEvent as describeIn } from "../../src/app/(app)/servers/server-history";
 
 const english = translatorFor("en-US", "servers");
 const describeServerEvent = (entry: ActivityLine) => describeIn(entry, english);

@@ -68,7 +68,7 @@ const closeDirectPorts = vi.fn(async () => ({ closed: [SERVICE], failed: [], def
 vi.mock("@/lib/deploy/direct-port-close", () => ({ closeDirectPorts }));
 
 const { closeDirectAccessAction, getDirectAccessAction } = await import(
-    "../../src/app/(app)/apps/firewall/actions"
+    "../../src/app/(app)/network/firewall/actions"
 );
 
 const SCOPE = { scopeType: "project" as const, scopeId: PROJECT };

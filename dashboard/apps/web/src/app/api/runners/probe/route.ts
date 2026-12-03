@@ -1,7 +1,7 @@
 // what a machine can offer as a runner. A route, not an action: see lib/poll-route.
 import { z } from "zod";
 import { pollRoute } from "@/lib/poll-route";
-import { probeRunnerHostAction } from "@/app/(app)/apps/runners/actions";
+import { probeRunnerHostAction } from "@/app/(app)/code/runners/actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

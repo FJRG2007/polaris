@@ -257,15 +257,92 @@ const CORE_APPS: AppEntry[] = [
         notificationGroups: ["deploy"],
         category: "infrastructure",
         label: "Apps", // i18n-ignore
-        description: "Install & run apps: deploys, servers, assistants", // i18n-ignore
+        description: "Projects, services, containers and templates", // i18n-ignore
         icon: LayoutGrid,
         // Deploy is the primary surface, so the app lands there rather than on the
         // marketplace.
         href: "/apps/deploy",
-        // Owns the whole /apps subtree: the marketplace, installed-app dashboards,
-        // and the built-in Deploy / Servers / Containers / Backups rails.
+        // Owns the whole /apps subtree: projects and services, containers, the
+        // deploy templates and what was installed from them. Only that - the
+        // machines, the network, code, databases and backups are apps of their own.
         match: ["/apps"],
         permission: "deploy.read"
+    },
+    {
+        // The machines things run on: enrolled servers, the ones at cloud
+        // providers, and later virtual machines. Every screen asks system.manage.
+        id: "servers",
+        category: "infrastructure",
+        label: "Servers", // i18n-ignore
+        description: "Your machines, at home and at cloud providers", // i18n-ignore
+        icon: Server,
+        href: "/servers",
+        permission: "system.manage"
+    },
+    {
+        // What sits in front of the machines. The VPN and the router are apps
+        // of their own beside it in the switcher, at the addresses they had.
+        id: "network",
+        category: "infrastructure",
+        label: "Network", // i18n-ignore
+        description: "Domains, tunnels and the firewall", // i18n-ignore
+        icon: Network,
+        // Opens on Tunnels, the first screen a non-administrator can use; the
+        // Domains screens below it are for administrators.
+        href: "/network/tunnels",
+        match: ["/network"],
+        permission: "deploy.manage"
+    },
+    {
+        /**
+         * The network's own services: apps of their own, beside Game servers,
+         * rather than screens in Apps. The old /apps addresses redirect, which is
+         * what a device already signed in to the VPN still follows.
+         */
+        id: "vpn",
+        category: "infrastructure",
+        label: "VPN", // i18n-ignore
+        description: "Reach your own devices from anywhere", // i18n-ignore
+        icon: Waypoints,
+        href: "/vpn",
+        requiresApp: "vpn"
+    },
+    {
+        id: "router",
+        notificationGroups: ["network"],
+        category: "infrastructure",
+        label: "Router", // i18n-ignore
+        description: "Run a Linux machine as your network's router", // i18n-ignore
+        icon: Router,
+        href: "/router",
+        adminOnly: true
+    },
+    {
+        id: "code",
+        category: "infrastructure",
+        label: "Code", // i18n-ignore
+        description: "Pull requests, issues and the runners that build them", // i18n-ignore
+        icon: GitPullRequest,
+        href: "/code",
+        permission: "agents.read"
+    },
+    {
+        id: "databases",
+        category: "infrastructure",
+        label: "Databases", // i18n-ignore
+        description: "Connect to any database and browse it", // i18n-ignore
+        icon: Database,
+        href: "/databases",
+        permission: "deploy.read"
+    },
+    {
+        id: "backups",
+        category: "infrastructure",
+        label: "Backups", // i18n-ignore
+        description: "Backups of everything, and putting them back", // i18n-ignore
+        icon: Archive,
+        href: "/backups",
+        adminOnly: true
     },
     {
         /**
@@ -288,20 +365,6 @@ const CORE_APPS: AppEntry[] = [
         requiresApp: "tools"
     },
     {
-        /**
-         * The network's own services: apps of their own, beside Game servers,
-         * rather than screens in Apps. The old /apps addresses redirect, which is
-         * what a device already signed in to the VPN still follows.
-         */
-        id: "vpn",
-        category: "infrastructure",
-        label: "VPN", // i18n-ignore
-        description: "Reach your own devices from anywhere", // i18n-ignore
-        icon: Waypoints,
-        href: "/vpn",
-        requiresApp: "vpn"
-    },
-    {
         id: "mail-server",
         category: "infrastructure",
         label: "Mail server", // i18n-ignore
@@ -310,16 +373,6 @@ const CORE_APPS: AppEntry[] = [
         href: "/mail-server",
         permission: "mailserver.manage",
         requiresApp: "mail-server"
-    },
-    {
-        id: "router",
-        notificationGroups: ["network"],
-        category: "infrastructure",
-        label: "Router", // i18n-ignore
-        description: "Run a Linux machine as your network's router", // i18n-ignore
-        icon: Router,
-        href: "/router",
-        adminOnly: true
     },
     {
         /**
@@ -648,21 +701,11 @@ export function guestFace(
  * Apps with no entry render no rail.
  */
 /**
- * The headings the Apps rail is read under.
- *
- * Twenty entries under three headings left nine under Machines and seven under
- * Operations - each a list to read through, not a place the eye lands. Grouped
- * the way infrastructure consoles split theirs: what you build with, the machines,
- * the network in front of them, the data and services on them, and how they are
- * watched. Deploy and the Marketplace stay ungrouped at the top, because they are
- * where most visits start. No heading holds more than seven entries
- * (`test/navigation/rail-group-sizes.test.ts`).
+ * The heading Automations' code-review screens are read under. The Apps rail
+ * has no headings any more: its machines, network, code, databases and backups
+ * each became an app of their own, and what is left is three screens.
  */
-const DEVELOPMENT_GROUP = "Development";
 const CODE_REVIEW_GROUP = "Code review";
-const MACHINES_GROUP = "Machines";
-const NETWORK_GROUP = "Network";
-const DATA_GROUP = "Data & services";
 
 /** What people call the Network filter when they search for it: the rail and the
  *  store both find it by these. */
@@ -714,10 +757,10 @@ const THIS_APP_GROUP = "This app";
 const ADMIN_AREAS_GROUP = "Areas";
 
 /**
- * Platform's Domains heading. Domains grew past one page - the tunnels, the ports
- * and the certificates each answer a different question, and on one page they
- * were a long scroll - so its screens sit under a heading of their own in the
- * Platform rail, at the addresses below /admin/domains.
+ * The Domains heading in the Network rail. Domains grew past one page - the
+ * tunnels, the ports and the certificates each answer a different question, and
+ * on one page they were a long scroll - so its screens sit under a heading of
+ * their own, at the addresses below /network/domains. Administrators only.
  */
 const DOMAINS_GROUP = "Domains";
 
@@ -908,8 +951,7 @@ const ADMIN_AREAS: AppSubapp[] = [
             "/admin/seasonal-themes",
             "/admin/apps",
             "/admin/setup",
-            "/admin/display",
-            "/admin/domains"
+            "/admin/display"
         ],
         parent: { label: "Management", href: "/admin" }, // i18n-ignore
         parentAppId: "admin",
@@ -1031,53 +1073,6 @@ const ADMIN_AREAS: AppSubapp[] = [
                 adminOnly: true,
                 icon: SlidersHorizontal,
                 keywords: ["units", "formats"]
-            },
-            {
-                label: "Domains", // i18n-ignore
-                href: "/admin/domains",
-                adminOnly: true,
-                group: DOMAINS_GROUP,
-                icon: Globe,
-                keywords: ["dns", "dns records", "setup", "app domain", "sharing domain", "duckdns"]
-            },
-            {
-                label: "Remote access", // i18n-ignore
-                href: "/admin/domains/remote-access",
-                adminOnly: true,
-                group: DOMAINS_GROUP,
-                icon: Waypoints,
-                keywords: [
-                    "tunnels",
-                    "cloudflare tunnel",
-                    "tailscale",
-                    "relay",
-                    "cgnat",
-                    "backup access"
-                ]
-            },
-            {
-                label: "Ports", // i18n-ignore
-                href: "/admin/domains/ports",
-                adminOnly: true,
-                group: DOMAINS_GROUP,
-                icon: EthernetPort,
-                keywords: ["port forwarding", "router", "game ports", "call ports", "nat"]
-            },
-            {
-                label: "Certificates", // i18n-ignore
-                href: "/admin/domains/certificates",
-                adminOnly: true,
-                group: DOMAINS_GROUP,
-                icon: FileBadge,
-                keywords: ["https", "tls", "ssl", "root certificate", "polaris.local", "acme"]
-            },
-            {
-                label: "Domain security", // i18n-ignore
-                href: "/admin/domains/security",
-                adminOnly: true,
-                group: DOMAINS_GROUP,
-                icon: ShieldCheck,
-                keywords: ["spoofing", "dmarc", "spf", "dkim", "registration", "expiry"]
             }
         ]
     },
@@ -1408,67 +1403,46 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             keywords: ["install", "catalog"]
         },
         {
-            label: "Code", // i18n-ignore
-            href: "/apps/code",
-            needs: "agents.read",
-            icon: GitPullRequest,
-            keywords: [
-                "pull requests",
-                "prs",
-                "issues",
-                "review",
-                "merge",
-                "github",
-                "waiting on me",
-                "assigned to me"
-            ],
-            group: DEVELOPMENT_GROUP
-        },
-        {
-            label: "Runners", // i18n-ignore
-            href: "/apps/runners",
-            needs: "system.manage",
-            icon: Workflow,
-            keywords: ["github actions", "ci"],
-            group: DEVELOPMENT_GROUP
-        },
+            label: "Containers", // i18n-ignore
+            href: "/apps/containers",
+            icon: Container,
+            keywords: ["docker"]
+        }
+    ],
+    servers: [
         {
             label: "Servers", // i18n-ignore
-            href: "/apps/servers",
+            href: "/servers",
             needs: "system.manage",
             icon: Server,
-            keywords: ["hosts", "machines", "ssh"],
-            group: MACHINES_GROUP
+            keywords: ["hosts", "machines", "ssh"]
         },
         {
             label: "Compare", // i18n-ignore
-            href: "/apps/servers/compare",
+            href: "/servers/compare",
             needs: "system.manage",
             icon: GitCompareArrows,
-            keywords: ["side by side", "cpu", "memory", "disk", "network", "load"],
-            group: MACHINES_GROUP
+            keywords: ["side by side", "cpu", "memory", "disk", "network", "load"]
         },
         {
             label: "Insights", // i18n-ignore
-            href: "/apps/servers/insights",
+            href: "/servers/insights",
             needs: "system.manage",
             icon: ChartLine,
-            keywords: ["anomalies", "unusual", "forecast", "disk full", "capacity", "trend"],
-            group: MACHINES_GROUP
+            keywords: ["anomalies", "unusual", "forecast", "disk full", "capacity", "trend"]
         },
         {
             label: "Rollouts", // i18n-ignore
-            href: "/apps/servers/rollouts",
+            href: "/servers/rollouts",
             needs: "system.manage",
             icon: Rocket,
-            keywords: ["agent", "update", "waves", "canary", "pin", "queue", "offline commands"],
-            group: MACHINES_GROUP
+            keywords: ["agent", "update", "waves", "canary", "pin", "queue", "offline commands"]
         },
         {
             // Part of Servers on every Polaris (see `native-apps`); the same
             // permission its screen and every one of its actions asks.
             label: "Security scans", // i18n-ignore
-            href: "/apps/servers/security",
+            href: "/servers/security",
             needs: "system.manage",
             icon: ScanSearch,
             keywords: [
@@ -1481,12 +1455,11 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "vulnerabilities",
                 "cve",
                 "sbom"
-            ],
-            group: MACHINES_GROUP
+            ]
         },
         {
             label: "Cloud servers", // i18n-ignore
-            href: "/apps/servers/cloud",
+            href: "/servers/cloud",
             needs: "system.manage",
             icon: Cloud,
             keywords: [
@@ -1501,35 +1474,101 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "ionos",
                 "vps",
                 "cost"
-            ],
-            group: MACHINES_GROUP
-        },
-        {
-            label: "Containers", // i18n-ignore
-            href: "/apps/containers",
-            icon: Container,
-            keywords: ["docker"],
-            group: MACHINES_GROUP
-        },
+            ]
+        }
+    ],
+    network: [
         {
             label: "Tunnels", // i18n-ignore
-            href: "/apps/tunnels",
+            href: "/network/tunnels",
             needs: "deploy.manage",
             icon: Network,
-            keywords: ["wireguard", "nat", "cgnat", "expose", "public address", "vpn"],
-            group: NETWORK_GROUP
+            keywords: ["wireguard", "nat", "cgnat", "expose", "public address", "vpn"]
         },
         {
             label: "Firewall", // i18n-ignore
-            href: "/apps/firewall",
+            href: "/network/firewall",
             needs: "deploy.manage",
             icon: ShieldCheck,
-            keywords: ["waf", "ip", "allowlist", "denylist", "block", "access"],
-            group: NETWORK_GROUP
+            keywords: ["waf", "ip", "allowlist", "denylist", "block", "access"]
         },
         {
+            label: "Domains", // i18n-ignore
+            href: "/network/domains",
+            adminOnly: true,
+            group: DOMAINS_GROUP,
+            icon: Globe,
+            keywords: ["dns", "dns records", "setup", "app domain", "sharing domain", "duckdns"]
+        },
+        {
+            label: "Remote access", // i18n-ignore
+            href: "/network/domains/remote-access",
+            adminOnly: true,
+            group: DOMAINS_GROUP,
+            icon: Waypoints,
+            keywords: [
+                "tunnels",
+                "cloudflare tunnel",
+                "tailscale",
+                "relay",
+                "cgnat",
+                "backup access"
+            ]
+        },
+        {
+            label: "Ports", // i18n-ignore
+            href: "/network/domains/ports",
+            adminOnly: true,
+            group: DOMAINS_GROUP,
+            icon: EthernetPort,
+            keywords: ["port forwarding", "router", "game ports", "call ports", "nat"]
+        },
+        {
+            label: "Certificates", // i18n-ignore
+            href: "/network/domains/certificates",
+            adminOnly: true,
+            group: DOMAINS_GROUP,
+            icon: FileBadge,
+            keywords: ["https", "tls", "ssl", "root certificate", "polaris.local", "acme"]
+        },
+        {
+            label: "Domain security", // i18n-ignore
+            href: "/network/domains/security",
+            adminOnly: true,
+            group: DOMAINS_GROUP,
+            icon: ShieldCheck,
+            keywords: ["spoofing", "dmarc", "spf", "dkim", "registration", "expiry"]
+        }
+    ],
+    code: [
+        {
+            label: "Code", // i18n-ignore
+            href: "/code",
+            needs: "agents.read",
+            icon: GitPullRequest,
+            keywords: [
+                "pull requests",
+                "prs",
+                "issues",
+                "review",
+                "merge",
+                "github",
+                "waiting on me",
+                "assigned to me"
+            ]
+        },
+        {
+            label: "Runners", // i18n-ignore
+            href: "/code/runners",
+            needs: "system.manage",
+            icon: Workflow,
+            keywords: ["github actions", "ci"]
+        }
+    ],
+    databases: [
+        {
             label: "Databases", // i18n-ignore
-            href: "/apps/databases",
+            href: "/databases",
             icon: Database,
             keywords: [
                 "sql",
@@ -1545,16 +1584,16 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "rows",
                 "browse",
                 "client"
-            ],
-            group: DATA_GROUP
-        },
+            ]
+        }
+    ],
+    backups: [
         {
             label: "Backups", // i18n-ignore
-            href: "/apps/backups",
+            href: "/backups",
             adminOnly: true,
             icon: Archive,
-            keywords: ["restore", "snapshots"],
-            group: DATA_GROUP
+            keywords: ["restore", "snapshots"]
         }
     ],
     watch: [
@@ -2805,18 +2844,19 @@ export const APP_SUBAPPS: AppSubapp[] = [
         id: "runners",
         label: "Runners", // i18n-ignore
         icon: Workflow,
-        base: "/apps/runners",
-        parent: { label: "Apps", href: "/apps/deploy" }, // i18n-ignore
+        base: "/code/runners",
+        parent: { label: "Code", href: "/code" }, // i18n-ignore
+        parentAppId: "code",
         sections: [
             {
                 label: "Pools", // i18n-ignore
-                href: "/apps/runners",
+                href: "/code/runners",
                 icon: Workflow,
                 keywords: ["runners", "github actions", "ci", "machines", "self-hosted"]
             },
             {
                 label: "Repositories", // i18n-ignore
-                href: "/apps/runners/repos",
+                href: "/code/runners/repos",
                 needs: "system.manage",
                 icon: FolderGit2,
                 keywords: [
@@ -2831,21 +2871,21 @@ export const APP_SUBAPPS: AppSubapp[] = [
             },
             {
                 label: "Runs", // i18n-ignore
-                href: "/apps/runners/runs",
+                href: "/code/runners/runs",
                 needs: "system.manage",
                 icon: History,
                 keywords: ["history", "jobs", "workflow runs", "builds", "logs", "failed"]
             },
             {
                 label: "Secrets", // i18n-ignore
-                href: "/apps/runners/secrets",
+                href: "/code/runners/secrets",
                 needs: "system.manage",
                 icon: KeyRound,
                 keywords: ["variables", "env", "credentials", "tokens", "passwords"]
             },
             {
                 label: "How it works", // i18n-ignore
-                href: "/apps/runners/guide",
+                href: "/code/runners/guide",
                 needs: "system.manage",
                 icon: BookOpen,
                 keywords: ["help", "setup", "runs-on", "getting started", "guide", "docs"]

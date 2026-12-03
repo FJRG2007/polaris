@@ -9,7 +9,7 @@ import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BackupView } from "@/lib/backup-access/service";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { RelayFirewallGuide } from "@/app/(app)/admin/domains/relay-firewall-guide";
+import { RelayFirewallGuide } from "@/app/(app)/network/domains/relay-firewall-guide";
 
 afterEach(cleanup);
 

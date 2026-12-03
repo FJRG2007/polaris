@@ -124,7 +124,7 @@ export function certificateVerdict(
     cert: { validTo: Date | null; trusted: boolean } | null,
     now = Date.now()
 ): Verdict {
-    const link: CheckFix = { kind: "link", href: "/admin/domains/certificates" };
+    const link: CheckFix = { kind: "link", href: "/network/domains/certificates" };
     if (!cert || !cert.validTo) return verdict("unknown", "unreachable", { host });
     const days = Math.floor((cert.validTo.getTime() - now) / DAY_MS);
     if (days < 0) return verdict("fail", "expired", { host, days: -days }, link);
@@ -271,7 +271,7 @@ const RUNNERS: Record<CheckId, () => Promise<Verdict>> = {
                 "fail",
                 "unresolved",
                 { host },
-                { kind: "link", href: "/admin/domains" }
+                { kind: "link", href: "/network/domains" }
             );
         return verdict("pass", "ok", { host, address: found });
     },

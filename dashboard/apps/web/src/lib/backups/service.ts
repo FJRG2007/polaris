@@ -355,7 +355,7 @@ function summarize(failures: readonly { destination: string; reason: string }[])
 
 /** Where a failed backup's notice opens: the resource it was protecting. */
 export function backupFailureHref(resourceId: string): string {
-    return `/apps/backups/${encodeURIComponent(resourceId)}`;
+    return `/backups/${encodeURIComponent(resourceId)}`;
 }
 
 /** Tell somebody a scheduled backup did not land, when the plan asks for it. */

@@ -365,6 +365,65 @@ const LOGOS: Readonly<Record<string, LogoDefinition>> = {
             </>
         )
     },
+    // Servers: two machines in a rack, their lights on.
+    servers: {
+        palette: ["#CBD5E1", "#475569", "#1E293B"],
+        draw: ({ base, face }) => (
+            <>
+                <rect x="4" y="5" width="24" height="10" rx="3" fill={base} />
+                <rect x="4" y="17" width="24" height="10" rx="3" fill={face} />
+                <circle cx="9.5" cy="10" r="1.8" fill={WHITE} />
+                <circle cx="9.5" cy="22" r="1.8" fill={WHITE} />
+                <path d="M15 10h8M15 22h8" {...LINE} strokeWidth={2.4} />
+            </>
+        )
+    },
+    // Network: a globe, its meridian and equator drawn in.
+    network: {
+        palette: ["#67E8F9", "#0891B2", "#155E75"],
+        draw: ({ base, face }) => (
+            <>
+                <circle cx="16" cy="16" r="12.5" fill={base} />
+                <ellipse cx="16" cy="16" rx="5.5" ry="12.5" fill={face} />
+                <path d="M4.5 16h23" {...LINE} strokeWidth={2.4} />
+                <path d="M16 3.5v25" {...LINE} strokeWidth={2.4} />
+            </>
+        )
+    },
+    // Code: a pair of angle brackets on a panel.
+    code: {
+        palette: ["#A5B4FC", "#4338CA", "#312E81"],
+        draw: ({ base, face }) => (
+            <>
+                <rect x="4" y="4" width="24" height="24" rx="6" fill={base} />
+                <rect x="4" y="4" width="24" height="9" rx="6" fill={face} />
+                <path d="M12.5 12.5L8.5 17l4 4.5M19.5 12.5l4 4.5-4 4.5" {...LINE} strokeWidth={2.6} />
+            </>
+        )
+    },
+    // Databases: a cylinder, its lid lighter than its sides.
+    databases: {
+        palette: ["#FDE68A", "#CA8A04", "#854D0E"],
+        draw: ({ base, face }) => (
+            <>
+                <path d="M6 8.5v15c0 2.8 4.5 4.5 10 4.5s10-1.7 10-4.5v-15z" fill={base} />
+                <ellipse cx="16" cy="8.5" rx="10" ry="4.5" fill={face} />
+                <path d="M6.5 16.5c1.5 2 5 3 9.5 3s8-1 9.5-3" {...LINE} strokeWidth={2.2} />
+            </>
+        )
+    },
+    // Backups: a box with an arrow turning back into it.
+    backups: {
+        palette: ["#86EFAC", "#16A34A", "#14532D"],
+        draw: ({ base, face }) => (
+            <>
+                <rect x="4" y="5" width="24" height="7" rx="2.5" fill={face} />
+                <rect x="6" y="13" width="20" height="15" rx="3" fill={base} />
+                <path d="M19.5 20.5a3.5 3.5 0 1 1-1-2.5" {...LINE} strokeWidth={2.4} />
+                <path d="M19 15.5v2.8h-2.8" {...LINE} strokeWidth={2.4} />
+            </>
+        )
+    },
     // A server box in front of a cloud.
     "cloud-servers": {
         palette: ["#D8B4FE", "#A855F7", "#6B21A8"],

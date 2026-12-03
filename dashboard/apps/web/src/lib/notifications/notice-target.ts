@@ -66,7 +66,7 @@ const RULES: ReadonlyArray<readonly [RegExp, NoticeTargetKind]> = [
     [/^\/apps\/servers\/(?:security|insights)(?:[/?#]|$)/, "servers"],
     [/^\/apps\/servers\/[^/?#]+/, "server"],
     [/^\/apps\/servers(?:[/?#]|$)/, "servers"],
-    [/^\/apps\/backups(?:[/?#]|$)/, "backup"],
+    [/^\/backups(?:[/?#]|$)/, "backup"],
     [/^\/game-servers\/[^/?#]+/, "gameServer"],
     [/^\/chat\/meetings\/[^/?#]+/, "meeting"],
     [/^\/chat\/c\/[^/?#]+\/[^/?#]+/, "message"],

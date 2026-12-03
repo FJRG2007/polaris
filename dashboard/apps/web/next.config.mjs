@@ -298,16 +298,16 @@ const nextConfig = {
         { source: "/favorites", destination: "/drive/favorites", permanent: false },
         // Security scans and Cloud servers were marketplace apps at the top
         // level; they are sections of Servers now, on every Polaris.
-        { source: "/security", destination: "/apps/servers/security", permanent: false },
+        { source: "/security", destination: "/servers/security", permanent: false },
         {
             source: "/security/:path*",
-            destination: "/apps/servers/security/:path*",
+            destination: "/servers/security/:path*",
             permanent: false
         },
-        { source: "/cloud-servers", destination: "/apps/servers/cloud", permanent: false },
+        { source: "/cloud-servers", destination: "/servers/cloud", permanent: false },
         {
             source: "/cloud-servers/:path*",
-            destination: "/apps/servers/cloud/:path*",
+            destination: "/servers/cloud/:path*",
             permanent: false
         },
         { source: "/trash", destination: "/drive/trash", permanent: false },
@@ -355,7 +355,7 @@ const nextConfig = {
         // forwarding blindly says nothing about whether the project exists.
         {
             source: "/apps/deploy/:projectId/firewall",
-            destination: "/apps/firewall?scope=project&id=:projectId",
+            destination: "/network/firewall?scope=project&id=:projectId",
             permanent: false
         }
     ],

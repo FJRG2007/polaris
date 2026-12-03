@@ -19,7 +19,7 @@ let assignments: { ok: true; value: AssignmentView[] } | { ok: false; error: str
 };
 let templates: TemplateView[] = [];
 
-vi.mock("../../src/app/(app)/apps/servers/template-actions", () => ({
+vi.mock("../../src/app/(app)/servers/template-actions", () => ({
     hostAssignmentsAction: async () => assignments,
     listTemplatesAction: async () => ({ ok: true, value: templates }),
     assignTemplateAction: async () => ({ ok: false, error: "failed" }),
@@ -28,12 +28,12 @@ vi.mock("../../src/app/(app)/apps/servers/template-actions", () => ({
     setAutoFixAction: async () => ({ ok: true, value: undefined }),
     unassignTemplateAction: async () => ({ ok: true, value: undefined })
 }));
-vi.mock("../../src/app/(app)/apps/servers/[serverId]/templates-dialog", () => ({
+vi.mock("../../src/app/(app)/servers/[serverId]/templates-dialog", () => ({
     TemplatesDialog: () => null
 }));
 
 const { ServerTemplatesPanel } = await import(
-    "../../src/app/(app)/apps/servers/[serverId]/server-templates-panel"
+    "../../src/app/(app)/servers/[serverId]/server-templates-panel"
 );
 
 function assignment(patch: Partial<AssignmentView>): AssignmentView {

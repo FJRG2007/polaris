@@ -18,13 +18,13 @@ describe("alertHref", () => {
             ids: ["GO-2026-6612", "CVE-2026-1"]
         });
         expect(href).toBe(
-            `/apps/servers/security?target=${TARGET}&scan=${SCAN}&ids=GO-2026-6612%2CCVE-2026-1`
+            `/servers/security?target=${TARGET}&scan=${SCAN}&ids=GO-2026-6612%2CCVE-2026-1`
         );
     });
 
     it("leaves out the advisories when there are none", () => {
         expect(landing.alertHref({ targetId: TARGET, scanId: SCAN })).toBe(
-            `/apps/servers/security?target=${TARGET}&scan=${SCAN}`
+            `/servers/security?target=${TARGET}&scan=${SCAN}`
         );
     });
 

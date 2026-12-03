@@ -49,7 +49,7 @@ vi.mock("@/lib/deploy/wireguard/tunnel-service", async () => {
     };
 });
 
-const actions = await import("../../../src/app/(app)/apps/tunnels/actions");
+const actions = await import("../../../src/app/(app)/network/tunnels/actions");
 const service = await import("@/lib/deploy/wireguard/tunnel-service");
 const session = await import("@/lib/session");
 

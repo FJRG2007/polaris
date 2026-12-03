@@ -213,9 +213,9 @@ const LOOK_FOR_IT: Omit<RouterBrandGuide, "id" | "label" | "topics" | "forwardSo
         path: "the DHCP or LAN settings, under a name like Address Reservation, DHCP Binding or Static Lease",
         add: "the button that adds an entry",
         fields: [
-            // i18n-ignore said in the reader's words by admin/domains/router-words.ts
+            // i18n-ignore said in the reader's words by network/domains/router-words.ts
             { label: "MAC address", value: "mac" },
-            // i18n-ignore said in the reader's words by admin/domains/router-words.ts
+            // i18n-ignore said in the reader's words by network/domains/router-words.ts
             { label: "IP address", value: "ip" }
         ],
         save: "Save"
@@ -731,9 +731,9 @@ export const ROUTER_BRANDS: readonly RouterBrandGuide[] = [
             path: "the advanced settings (Configuración avanzada) > Advanced Setup > LAN > Static IP Lease List",
             add: "Add Entries",
             fields: [
-                // i18n-ignore said in the reader's words by admin/domains/router-words.ts
+                // i18n-ignore said in the reader's words by network/domains/router-words.ts
                 { label: "MAC address", value: "mac" },
-                // i18n-ignore said in the reader's words by admin/domains/router-words.ts
+                // i18n-ignore said in the reader's words by network/domains/router-words.ts
                 { label: "IP address", value: "ip" }
             ],
             save: "the save button at the bottom of the page"
@@ -789,9 +789,9 @@ export const ROUTER_BRANDS: readonly RouterBrandGuide[] = [
             path: "Configuración > LAN, with Modo Experto selected",
             add: "the button that adds an entry",
             fields: [
-                // i18n-ignore said in the reader's words by admin/domains/router-words.ts
+                // i18n-ignore said in the reader's words by network/domains/router-words.ts
                 { label: "MAC address", value: "mac" },
-                // i18n-ignore said in the reader's words by admin/domains/router-words.ts
+                // i18n-ignore said in the reader's words by network/domains/router-words.ts
                 { label: "IP address", value: "ip" }
             ],
             save: "Aplicar"
@@ -924,9 +924,9 @@ export const ROUTER_BRANDS: readonly RouterBrandGuide[] = [
             path: "Advanced > Network > DHCP Server > Address Reservation",
             add: "Add",
             fields: [
-                // i18n-ignore said in the reader's words by admin/domains/router-words.ts
+                // i18n-ignore said in the reader's words by network/domains/router-words.ts
                 { label: "MAC address", value: "mac" },
-                // i18n-ignore said in the reader's words by admin/domains/router-words.ts
+                // i18n-ignore said in the reader's words by network/domains/router-words.ts
                 { label: "IP address", value: "ip" }
             ],
             save: "Save"
@@ -1046,7 +1046,7 @@ export const ROUTER_BRANDS: readonly RouterBrandGuide[] = [
     },
     {
         id: "other",
-        // i18n-ignore said in the reader's words by admin/domains/router-words.ts
+        // i18n-ignore said in the reader's words by network/domains/router-words.ts
         label: "Another brand",
         topics: ["forward", "dns"],
         forwardSource: null,

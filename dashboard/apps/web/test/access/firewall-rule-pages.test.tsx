@@ -14,10 +14,10 @@
 
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ruleDescription } from "../../src/app/(app)/apps/firewall/rule-language";
+import { ruleDescription } from "../../src/app/(app)/network/firewall/rule-language";
 import { translatorFor } from "../../src/lib/i18n/translate";
-import { ManagedRulePage } from "../../src/app/(app)/apps/firewall/managed-rule-page";
-import { PredefinedRuleList } from "../../src/app/(app)/apps/firewall/predefined-list";
+import { ManagedRulePage } from "../../src/app/(app)/network/firewall/managed-rule-page";
+import { PredefinedRuleList } from "../../src/app/(app)/network/firewall/predefined-list";
 import { renderWafExpression, wafManagedRule, WAF_MANAGED_RULES, type WafCustomRule } from "@polaris/core";
 import { withMessages } from "../setup/i18n";
 

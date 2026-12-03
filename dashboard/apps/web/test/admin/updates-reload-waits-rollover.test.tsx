@@ -35,7 +35,7 @@ vi.mock("@/app/(app)/admin/settings/transfer-actions", () => ({
     exportInstanceAction: async () => ({}),
     previewImportAction: async () => ({})
 }));
-vi.mock("@/app/(app)/admin/domains/actions", () => ({ removeAddressAction: async () => ({}) }));
+vi.mock("@/app/(app)/network/domains/actions", () => ({ removeAddressAction: async () => ({}) }));
 vi.mock("@/lib/use-password-safety", () => ({ usePasswordSafety: () => null }));
 vi.mock("@/lib/new-build", () => ({ checkForNewBuild: async () => false }));
 /** The call this page is in, or null. */

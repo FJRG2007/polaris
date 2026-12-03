@@ -7,7 +7,7 @@ cwe: CWE-943
 stride: Tampering
 cvss: "4.9"
 cvss_vector: CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:N/I:H/A:N
-location: dashboard/apps/web/src/app/(app)/apps/servers/actions.ts
+location: dashboard/apps/web/src/app/(app)/servers/actions.ts
 component: servers
 reachability: AUTHENTICATED
 exploitability: EASY
@@ -37,4 +37,4 @@ UUID validation on the group id and on each server id.
 
 ## History
 - 2026-09-28: discovered by Helio (source audit), status open.
-- 2026-09-28: fixed in dashboard/apps/web/src/app/(app)/apps/servers/actions.ts.
+- 2026-09-28: fixed in dashboard/apps/web/src/app/(app)/servers/actions.ts.

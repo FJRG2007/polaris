@@ -53,7 +53,7 @@ vi.mock("../../src/app/(app)/drive/conflict-actions", () => ({
     nameClashesAction: (...args: unknown[]) => nameClashesAction(...args),
     reserveFolderAction: (...args: unknown[]) => reserveFolderAction(...args)
 }));
-vi.mock("../../src/app/(app)/apps/servers/actions", () => ({
+vi.mock("../../src/app/(app)/servers/actions", () => ({
     recoverServerAddressAction: () => new Promise(() => {})
 }));
 // The file view stands in as one button that deletes a subfolder.

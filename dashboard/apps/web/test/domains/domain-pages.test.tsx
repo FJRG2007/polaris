@@ -3,11 +3,11 @@
 /**
  * Domains, split into pages.
  *
- * /admin/domains was one long page; its tunnels, ports, certificates and security
+ * /network/domains was one long page; its tunnels, ports, certificates and security
  * inventory now each have a page under the same rail. What has to hold: every
  * page exists, is an administrator's alone, and draws the cards it was given -
  * and every anchor the old page had still lands on the card it named, because
- * notifications already stored point at `/admin/domains#that-anchor`.
+ * notifications already stored point at `/network/domains#that-anchor`.
  *
  * The cards are stood in for: what is under test is which page holds which card,
  * not the cards themselves (each has its own test).
@@ -56,56 +56,56 @@ function portCard(name: string, which: "game" | "call") {
     };
 }
 
-const DOMAINS = "src/app/(app)/admin/domains";
+const DOMAINS = "src/app/(app)/network/domains";
 
-vi.mock("@/app/(app)/admin/domains/domains-view", () => ({
+vi.mock("@/app/(app)/network/domains/domains-view", () => ({
     DomainsView: stub("DomainsView"),
     LocalCertificate: stub("LocalCertificate")
 }));
-vi.mock("@/app/(app)/admin/domains/backup-access-card", () => ({
+vi.mock("@/app/(app)/network/domains/backup-access-card", () => ({
     BackupAccessCard: stub("BackupAccessCard")
 }));
-vi.mock("@/app/(app)/admin/domains/tailscale-card", () => ({
+vi.mock("@/app/(app)/network/domains/tailscale-card", () => ({
     TailscaleCard: stub("TailscaleCard")
 }));
-vi.mock("@/app/(app)/admin/domains/game-ports-card", () => ({
+vi.mock("@/app/(app)/network/domains/game-ports-card", () => ({
     GamePortsCard: portCard("GamePortsCard", "game")
 }));
-vi.mock("@/app/(app)/admin/domains/call-ports-card", () => ({
+vi.mock("@/app/(app)/network/domains/call-ports-card", () => ({
     CallPortsCard: portCard("CallPortsCard", "call")
 }));
-vi.mock("@/app/(app)/admin/domains/certificate-contact-card", () => ({
+vi.mock("@/app/(app)/network/domains/certificate-contact-card", () => ({
     CertificateContactCard: stub("CertificateContactCard")
 }));
-vi.mock("@/app/(app)/admin/domains/wildcard-certificate-card", () => ({
+vi.mock("@/app/(app)/network/domains/wildcard-certificate-card", () => ({
     WildcardCertificateCard: stub("WildcardCertificateCard")
 }));
 vi.mock("@/components/domain-security/security-inventory", () => ({
     SecurityInventory: stub("SecurityInventory")
 }));
 
-import { APP_SUBAPPS, resolveSubapp } from "@/lib/apps";
-import DomainsPage from "@/app/(app)/admin/domains/page";
-import PortsPage from "@/app/(app)/admin/domains/ports/page";
-import SecurityPage from "@/app/(app)/admin/domains/security/page";
-import CertificatesPage from "@/app/(app)/admin/domains/certificates/page";
-import RemoteAccessPage from "@/app/(app)/admin/domains/remote-access/page";
-import { MovedAnchorRedirect } from "@/app/(app)/admin/domains/moved-anchor-redirect";
-import { MOVED_ANCHORS, movedAnchorHref } from "@/app/(app)/admin/domains/moved-anchors";
+import { APP_SECTIONS, resolveActiveApp, resolveSubapp } from "@/lib/apps";
+import DomainsPage from "@/app/(app)/network/domains/page";
+import PortsPage from "@/app/(app)/network/domains/ports/page";
+import SecurityPage from "@/app/(app)/network/domains/security/page";
+import CertificatesPage from "@/app/(app)/network/domains/certificates/page";
+import RemoteAccessPage from "@/app/(app)/network/domains/remote-access/page";
+import { MovedAnchorRedirect } from "@/app/(app)/network/domains/moved-anchor-redirect";
+import { MOVED_ANCHORS, movedAnchorHref } from "@/app/(app)/network/domains/moved-anchors";
 
 /** Each page, by address, and the cards it must draw. */
 const PAGES: Record<string, { page: () => Promise<React.ReactElement>; cards: string[] }> = {
-    "/admin/domains": { page: DomainsPage, cards: ["DomainsView"] },
-    "/admin/domains/remote-access": {
+    "/network/domains": { page: DomainsPage, cards: ["DomainsView"] },
+    "/network/domains/remote-access": {
         page: RemoteAccessPage,
         cards: ["BackupAccessCard", "TailscaleCard"]
     },
-    "/admin/domains/ports": { page: PortsPage, cards: ["GamePortsCard", "CallPortsCard"] },
-    "/admin/domains/certificates": {
+    "/network/domains/ports": { page: PortsPage, cards: ["GamePortsCard", "CallPortsCard"] },
+    "/network/domains/certificates": {
         page: CertificatesPage,
         cards: ["LocalCertificate", "CertificateContactCard"]
     },
-    "/admin/domains/security": { page: SecurityPage, cards: ["SecurityInventory"] }
+    "/network/domains/security": { page: SecurityPage, cards: ["SecurityInventory"] }
 };
 
 /** Every anchor the single Domains page had, before it was split. */
@@ -162,19 +162,18 @@ describe("the Domains pages", () => {
             await expect(page()).rejects.toThrow("NEXT_REDIRECT");
         });
 
-        it(`${href} sits under the Domains heading of the Platform rail`, () => {
-            const subapp = resolveSubapp(href);
-            const section = subapp?.sections.find((entry) => entry.href === href);
+        it(`${href} sits under the Domains heading of the Network rail`, () => {
+            const section = APP_SECTIONS.network?.find((entry) => entry.href === href);
 
-            expect(subapp?.id).toBe("admin-platform");
+            expect(resolveSubapp(href)).toBeNull();
+            expect(resolveActiveApp(href).id).toBe("network");
             expect(section?.group).toBe("Domains");
             expect(section?.adminOnly).toBe(true);
         });
     }
 
     it("lists no page under the Domains heading that does not exist", () => {
-        const rail = APP_SUBAPPS.find((subapp) => subapp.id === "admin-platform");
-        const listed = rail?.sections.filter((section) => section.group === "Domains");
+        const listed = APP_SECTIONS.network?.filter((section) => section.group === "Domains");
 
         expect(listed?.map((section) => section.href).sort()).toEqual(Object.keys(PAGES).sort());
     });
@@ -190,7 +189,7 @@ describe("the Domains pages", () => {
     });
 });
 
-describe("an old link to /admin/domains#anchor", () => {
+describe("an old link to /network/domains#anchor", () => {
     it("knows where every anchor of the old page lives now", () => {
         expect(Object.keys(ANCHOR_OWNERS).sort()).toEqual([...OLD_ANCHORS].sort());
         for (const id of Object.keys(MOVED_ANCHORS)) expect(OLD_ANCHORS).toContain(id);
@@ -206,7 +205,7 @@ describe("an old link to /admin/domains#anchor", () => {
             expect(declared).toBe(true);
 
             const moved = movedAnchorHref(`#${id}`);
-            const href = moved ? moved.split("#")[0]! : "/admin/domains";
+            const href = moved ? moved.split("#")[0]! : "/network/domains";
             if (moved) expect(moved).toBe(`${href}#${id}`);
             const markup = renderToStaticMarkup(withMessages(await PAGES[href]!.page()));
 
@@ -222,14 +221,14 @@ describe("an old link to /admin/domains#anchor", () => {
     });
 
     it("is sent on by the Domains page itself", () => {
-        window.history.replaceState(null, "", "/admin/domains#backup-access");
+        window.history.replaceState(null, "", "/network/domains#backup-access");
         render(<MovedAnchorRedirect />);
 
-        expect(router.replace).toHaveBeenCalledWith("/admin/domains/remote-access#backup-access");
+        expect(router.replace).toHaveBeenCalledWith("/network/domains/remote-access#backup-access");
     });
 
     it("follows a hash changed on the open page too", () => {
-        window.history.replaceState(null, "", "/admin/domains");
+        window.history.replaceState(null, "", "/network/domains");
         render(<MovedAnchorRedirect />);
         expect(router.replace).not.toHaveBeenCalled();
 
@@ -237,7 +236,7 @@ describe("an old link to /admin/domains#anchor", () => {
         window.dispatchEvent(new HashChangeEvent("hashchange"));
 
         expect(router.replace).toHaveBeenCalledWith(
-            "/admin/domains/certificates#certificate-contact"
+            "/network/domains/certificates#certificate-contact"
         );
     });
 });

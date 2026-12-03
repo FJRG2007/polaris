@@ -19,10 +19,10 @@ vi.mock("@/lib/i18n/request", () => ({
     getTranslations: async () => (key: string, values?: Record<string, unknown>) =>
         values ? `${key} ${JSON.stringify(values)}` : key
 }));
-vi.mock("../../src/app/(app)/apps/servers/server-rows", () => ({
+vi.mock("../../src/app/(app)/servers/server-rows", () => ({
     listServerRows: async () => rows
 }));
-vi.mock("../../src/app/(app)/apps/servers/insights/server-insights-panel", () => ({
+vi.mock("../../src/app/(app)/servers/insights/server-insights-panel", () => ({
     ServerInsightsPanel: (props: { servers: { id: string }[]; initialFilter: string | null }) => {
         shown.push(props);
         return null;
@@ -30,7 +30,7 @@ vi.mock("../../src/app/(app)/apps/servers/insights/server-insights-panel", () =>
 }));
 
 const { default: ServerInsightsPage } = await import(
-    "../../src/app/(app)/apps/servers/insights/page"
+    "../../src/app/(app)/servers/insights/page"
 );
 
 async function open(params: Record<string, string>) {

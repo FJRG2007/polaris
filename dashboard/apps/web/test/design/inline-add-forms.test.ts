@@ -29,7 +29,7 @@ const ROOTS = [join(APPS, "web", "src"), join(APPS, "..", "packages", "ui", "src
 
 /** Sites that are not inline add forms, by path under `apps/`, with the exact count. */
 const KNOWN: Record<string, { count: number; why: string }> = {
-    "web/src/app/(app)/admin/domains/setup-wizard.tsx": { count: 1, why: "a setup wizard step, not a list screen" },
+    "web/src/app/(app)/network/domains/setup-wizard.tsx": { count: 1, why: "a setup wizard step, not a list screen" },
     "web/src/app/(app)/polar/settings/polar-environments.tsx": {
         count: 2,
         why: "the secret variables and the network secrets of the one environment being edited, multi-value fields of that record; environments themselves are added from the header button"

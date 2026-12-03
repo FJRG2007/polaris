@@ -12,14 +12,14 @@ import type { TailscaleView } from "@/lib/tailscale/tailscale-service";
 import { cleanup, fireEvent, render as draw, screen, waitFor } from "@testing-library/react";
 
 const setTailnetAppPublicAction = vi.fn();
-vi.mock("@/app/(app)/admin/domains/tailscale-actions", () => ({
+vi.mock("@/app/(app)/network/domains/tailscale-actions", () => ({
     connectTailscaleAction: vi.fn(),
     disconnectTailscaleAction: vi.fn(),
     setTailscaleTogglesAction: vi.fn(),
     setTailnetAppPublicAction
 }));
 
-const { TailscaleCard } = await import("@/app/(app)/admin/domains/tailscale-card");
+const { TailscaleCard } = await import("@/app/(app)/network/domains/tailscale-card");
 
 const render = (ui: ReactElement) => draw(ui, { wrapper: MessagesWrapper });
 

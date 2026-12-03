@@ -49,7 +49,7 @@ vi.mock("@/lib/data/connections", () => ({
     deleteConnection: mocks.remove
 }));
 
-const actions = await import("@/app/(app)/apps/databases/actions");
+const actions = await import("@/app/(app)/databases/actions");
 
 beforeEach(() => {
     mocks.allowed = true;

@@ -36,7 +36,7 @@ app's target server.
   file providers, Let's Encrypt httpchallenge, accesslog), a `/dynamic` dir, the
   `polaris-proxy` network, and the guard's `EDGE_INTEL_DIR` volume (below). Idempotent
   (skip if up). A server with nothing deployed to it any more is handed an empty
-  route set (`remoteClearScript()`), and `EdgePanel` (`apps/servers/edge-panel.tsx`)
+  route set (`remoteClearScript()`), and `EdgePanel` (`servers/edge-panel.tsx`)
   reports whether that server's Traefik and guard are reachable and current.
 
 ## DNS and certificates follow the serving server, not Polaris

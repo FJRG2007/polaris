@@ -14,10 +14,10 @@ import { ChevronDown } from "lucide-react";
 import * as actions from "./connect-actions";
 import * as reach from "@/lib/vpn/node-reach";
 import { useCallback, useEffect, useState } from "react";
-import { Value } from "@/app/(app)/admin/domains/guide-parts";
+import { Value } from "@/app/(app)/network/domains/guide-parts";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { RouterSteps } from "@/app/(app)/admin/domains/router-steps";
-import { CloudFirewallSteps } from "@/app/(app)/admin/domains/cloud-firewall-steps";
+import { RouterSteps } from "@/app/(app)/network/domains/router-steps";
+import { CloudFirewallSteps } from "@/app/(app)/network/domains/cloud-firewall-steps";
 
 type NodeRow = actions.NodesAnswer["nodes"][number];
 

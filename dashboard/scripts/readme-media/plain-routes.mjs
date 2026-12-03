@@ -8,7 +8,7 @@
  * fails when one gains or loses `PlainNames` and this list was not told.
  */
 
-export const PLAIN_ROUTES = ["/admin", "/tasks"];
+export const PLAIN_ROUTES = ["/admin", "/network/domains", "/tasks"];
 
 /** Whether a scene's path sits under a layout that draws people plainly. */
 export function drawsPlainly(path) {

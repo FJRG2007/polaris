@@ -7,12 +7,12 @@
 import { withMessages } from "../setup/i18n";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { DestinationSummary } from "@/app/(app)/apps/backups/types";
+import type { DestinationSummary } from "@/app/(app)/backups/types";
 
 vi.mock("@/app/(app)/server-options-actions", () => ({
     listServerOptionsAction: async () => ({ items: [], next: null })
 }));
-vi.mock("@/app/(app)/apps/backups/actions", () => ({
+vi.mock("@/app/(app)/backups/actions", () => ({
     createDestinationAction: vi.fn(),
     deleteDestinationAction: vi.fn(),
     moveCopiesAction: vi.fn(),
@@ -20,7 +20,7 @@ vi.mock("@/app/(app)/apps/backups/actions", () => ({
     testDestinationAction: vi.fn()
 }));
 
-import { DestinationsPanel } from "@/app/(app)/apps/backups/destinations-panel";
+import { DestinationsPanel } from "@/app/(app)/backups/destinations-panel";
 
 const destination = (extra: Partial<DestinationSummary>): DestinationSummary => ({
     id: "local",

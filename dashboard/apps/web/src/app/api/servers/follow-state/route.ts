@@ -1,7 +1,7 @@
 // whether the reader follows a server. A route, not an action: see lib/poll-route.
 import { z } from "zod";
 import { pollRoute } from "@/lib/poll-route";
-import { serverFollowStateAction } from "@/app/(app)/apps/servers/actions";
+import { serverFollowStateAction } from "@/app/(app)/servers/actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

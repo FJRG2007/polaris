@@ -13,7 +13,7 @@ import { DnsHistoryCard } from "./history-card";
 import { routerBrandsFor } from "@/lib/router-guide";
 import { getTranslations } from "@/lib/i18n/request";
 import { DnsOverviewSection } from "./overview-section";
-import { routerGuideIn } from "@/app/(app)/admin/domains/router-words";
+import { routerGuideIn } from "@/app/(app)/network/domains/router-words";
 
 export const dynamic = "force-dynamic";
 

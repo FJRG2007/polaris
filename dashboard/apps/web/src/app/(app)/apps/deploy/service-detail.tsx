@@ -188,7 +188,7 @@ const LINKED_TABS = [
         label: "tabs.security",
         title: "tabs.openSecurity",
         icon: ShieldCheck,
-        href: (id: string) => `/apps/firewall?scope=application&id=${id}`
+        href: (id: string) => `/network/firewall?scope=application&id=${id}`
     },
     {
         label: "tabs.analytics",

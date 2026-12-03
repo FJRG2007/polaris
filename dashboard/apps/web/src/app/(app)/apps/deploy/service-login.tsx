@@ -19,20 +19,20 @@ import { Switch, useToast } from "@polaris/ui";
 import type { WafPrincipalGrant } from "@polaris/core";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { LoginPrincipals, type LoginPrincipalsPatch } from "@/app/(app)/apps/firewall/login-principals";
+import { LoginPrincipals, type LoginPrincipalsPatch } from "@/app/(app)/network/firewall/login-principals";
 import {
     getServiceLoginAction,
     serviceLoginAccessAction,
     setServiceLoginAction,
     type ServiceLoginRefusal,
     type ServiceLoginView
-} from "@/app/(app)/apps/firewall/actions";
+} from "@/app/(app)/network/firewall/actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { CardError, CardSkeleton, SettingsCard } from "./settings-kit";
 
 /** Where the firewall opens straight on this service's login rule. */
 export function serviceLoginRuleHref(applicationId: string): string {
-    return `/apps/firewall?scope=application&id=${encodeURIComponent(applicationId)}&rule=login`;
+    return `/network/firewall?scope=application&id=${encodeURIComponent(applicationId)}&rule=login`;
 }
 
 type Loaded = { login?: ServiceLoginView; refusal?: ServiceLoginRefusal };

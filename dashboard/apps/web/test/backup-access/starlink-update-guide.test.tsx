@@ -17,7 +17,7 @@ vi.mock("@/components/display-format", () => ({
     useDisplayFormat: () => ({ time: (value: string) => `time(${value})` })
 }));
 
-import { StarlinkUpdateGuide } from "@/app/(app)/admin/domains/starlink-update-guide";
+import { StarlinkUpdateGuide } from "@/app/(app)/network/domains/starlink-update-guide";
 import type { BackupView } from "@/lib/backup-access/service";
 
 const QUIET_AT = "2026-11-22T03:00:00.000Z";

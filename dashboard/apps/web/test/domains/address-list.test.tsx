@@ -19,7 +19,7 @@ import { withMessages } from "../setup/i18n";
 vi.mock("@/components/display-format", () => ({
     useDisplayFormat: () => ({ dateTime: (value: Date) => value.toISOString() })
 }));
-vi.mock("@/app/(app)/admin/domains/actions", () => ({
+vi.mock("@/app/(app)/network/domains/actions", () => ({
     removeAddressAction: async () => ({ addresses: [] })
 }));
 

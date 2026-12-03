@@ -17,7 +17,7 @@ import {
     strategiesFor,
     type ExposureApproach
 } from "@/lib/domain-strategies";
-import { approachWords, strategyNote, strategyWords } from "@/app/(app)/admin/domains/strategy-words";
+import { approachWords, strategyNote, strategyWords } from "@/app/(app)/network/domains/strategy-words";
 
 const english = translatorFor("en-US", "admin");
 const spanish = translatorFor("es-ES", "admin");

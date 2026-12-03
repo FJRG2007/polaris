@@ -60,7 +60,7 @@ const testConnectionAction = vi.fn(async (_id: string) => ({
     version: "PostgreSQL 17.2 (Debian 17.2-1.pgdg120+1) on x86_64-pc-linux-gnu"
 }));
 
-vi.mock("@/app/(app)/apps/databases/actions", () => ({
+vi.mock("@/app/(app)/databases/actions", () => ({
     listDatabasesAction: async () => ({ connections: CONNECTIONS }),
     testConnectionAction: (id: string) => testConnectionAction(id),
     deleteConnectionAction: (id: string) => deleteConnectionAction(id)
@@ -69,10 +69,10 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ push, replace: () => undefined }),
     useSearchParams: () => new URLSearchParams()
 }));
-vi.mock("@/app/(app)/apps/databases/workbench", () => ({ Workbench: () => null }));
-vi.mock("@/app/(app)/apps/databases/connection-dialog", () => ({ ConnectionDialog: () => null }));
+vi.mock("@/app/(app)/databases/workbench", () => ({ Workbench: () => null }));
+vi.mock("@/app/(app)/databases/connection-dialog", () => ({ ConnectionDialog: () => null }));
 
-const { DatabasesView } = await import("@/app/(app)/apps/databases/databases-view");
+const { DatabasesView } = await import("@/app/(app)/databases/databases-view");
 
 beforeAll(() => {
     // What Radix's listbox and dialog reach for and jsdom does not have.
@@ -160,7 +160,7 @@ describe("opening one", () => {
 
         await user.click(within(rowOf("Cache")).getByText("Redis"));
 
-        expect(push).toHaveBeenCalledWith("/apps/databases?c=managed%3Acache");
+        expect(push).toHaveBeenCalledWith("/databases?c=managed%3Acache");
     });
 
     it("opens from the name, which is what a keyboard reaches", async () => {
@@ -170,7 +170,7 @@ describe("opening one", () => {
         await user.click(screen.getByRole("button", { name: "Shop" }));
 
         expect(push).toHaveBeenCalledTimes(1);
-        expect(push).toHaveBeenCalledWith("/apps/databases?c=conn-shop");
+        expect(push).toHaveBeenCalledWith("/databases?c=conn-shop");
     });
 });
 

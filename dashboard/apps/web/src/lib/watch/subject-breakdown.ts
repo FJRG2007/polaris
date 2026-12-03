@@ -325,7 +325,7 @@ async function memoryOutside(
     const used = Number(sample.memUsedBytes);
     const inContainers = parts.reduce((sum, part) => sum + part.value, 0);
     const outside = Math.max(0, used - inContainers);
-    const href = `/apps/servers/${serverId}`;
+    const href = `/servers/${serverId}`;
     const hostId = serverId === LOCAL_SERVER_ID ? await getLocalHostId() : serverId;
     const programs: BreakdownPart[] = [];
     let named = 0;
@@ -555,7 +555,7 @@ function targetOn(serverId: string): Prisma.DeployTargetWhereInput {
  *  the Servers screen already puts them in. */
 /** Where a machine's storage is looked at and the regenerable half of it handed
  *  back. Every storage row leads here when it leads nowhere better. */
-const STORAGE_SCREEN = `/apps/servers/${LOCAL_SERVER_ID}?tab=storage`;
+const STORAGE_SCREEN = `/servers/${LOCAL_SERVER_ID}?tab=storage`;
 
 const STORE_ROWS: { key: "images" | "buildCache" | "containers"; label: string; detail: string }[] =
     [

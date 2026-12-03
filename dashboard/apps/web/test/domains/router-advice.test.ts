@@ -371,7 +371,7 @@ describe("telling the administrators", () => {
             "admin-1",
             "admin-2"
         ]);
-        expect(create.mock.calls[0][0].data.href).toBe("/admin/domains");
+        expect(create.mock.calls[0][0].data.href).toBe("/network/domains");
     });
 
     it("stays quiet while the same thing goes on being true", async () => {

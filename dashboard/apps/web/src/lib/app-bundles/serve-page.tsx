@@ -48,19 +48,28 @@ type PageComponent = ComponentType<{
  * not installed, or not here yet, is simply not found there: sending a visitor
  * to the marketplace or naming the app's state would be a page about this
  * Polaris that nobody outside it should be shown.
+ *
+ * `formerly` is the surface the app's screens answered at before they moved,
+ * tried when the release installed here has no page at `surface` yet.
  */
 export async function renderAppPage(
     surface: string,
     app: string,
     { params, searchParams }: AppPageProps,
-    options: { readonly public?: boolean } = {}
+    options: { readonly public?: boolean; readonly formerly?: string } = {}
 ) {
     const { path = [] } = await params;
-    const url = [surface, ...path.map((part) => encodeURIComponent(part))].join("/");
+    const tail = path.map((part) => encodeURIComponent(part));
+    const url = [surface, ...tail].join("/");
     // An app's administrator settings have one address,
     // `/admin/apps/<app>/settings`, which draws them (`renderAppSettings`).
     if (findApp(app)?.settingsAt === url) notFound();
-    const hit = findAppRoute("page", url);
+    // An app updates on its own, so a release made before its screens moved can
+    // still be the one installed here: it answers at the old address, asked for
+    // without the browser ever being sent there.
+    const hit =
+        findAppRoute("page", url) ??
+        (options.formerly ? findAppRoute("page", [options.formerly, ...tail].join("/")) : undefined);
     if (hit) {
         const Page = (await hit.load()).default as PageComponent | undefined;
         if (!Page) notFound();

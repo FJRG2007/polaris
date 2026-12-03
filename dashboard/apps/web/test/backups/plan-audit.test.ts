@@ -16,7 +16,7 @@ vi.mock("@/lib/backups/keyring", () => ({}));
 vi.mock("@/lib/audit-service", () => ({ recordAudit }));
 vi.mock("@/lib/backups/service", () => ({ runBackup: async () => undefined }));
 
-const { savePlanAction } = await import("@/app/(app)/apps/backups/actions");
+const { savePlanAction } = await import("@/app/(app)/backups/actions");
 
 const DESTINATIONS = ["00000000-0000-4000-8000-0000000000d1", "00000000-0000-4000-8000-0000000000d2"];
 const PLAN = {

@@ -96,7 +96,7 @@ describe("a server that is not answering", () => {
         reachability = [{ id: HOST, state: "down", detail: "No route to that address" }];
         const markup = render(`host:${HOST}`);
         expect(markup).toContain("node-2 is not answering");
-        expect(markup).toContain(`/apps/servers/${HOST}`);
+        expect(markup).toContain(`/servers/${HOST}`);
         expect(snapshotRequested).toEqual([false]);
     });
 });

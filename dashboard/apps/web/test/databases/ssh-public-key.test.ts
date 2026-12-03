@@ -52,7 +52,7 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
-const { sshPublicKeyAction } = await import("@/app/(app)/apps/databases/actions");
+const { sshPublicKeyAction } = await import("@/app/(app)/databases/actions");
 
 /** A saved connection reached over SSH with its own login. */
 function savedRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {

@@ -47,7 +47,7 @@ vi.mock("../../src/app/(app)/apps/deploy/restore-actions", () => ({
     listHistoryAction: async () => ({ points: [] }),
     restoreHistoryAction: async () => ({})
 }));
-vi.mock("../../src/app/(app)/apps/firewall/actions", () => ({
+vi.mock("../../src/app/(app)/network/firewall/actions", () => ({
     getWafRuleAction,
     setWafRuleAction,
     getWafRuleMatchesAction: async () => ({ matches: {} }),
@@ -58,7 +58,7 @@ vi.mock("../../src/app/(app)/apps/firewall/actions", () => ({
     closeDirectAccessAction: async () => ({ closed: 0, failed: 0 })
 }));
 
-const { WafEditor } = await import("../../src/app/(app)/apps/firewall/waf-editor");
+const { WafEditor } = await import("../../src/app/(app)/network/firewall/waf-editor");
 
 async function open() {
     render(

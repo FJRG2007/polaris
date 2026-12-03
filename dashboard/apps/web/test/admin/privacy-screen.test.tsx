@@ -115,7 +115,7 @@ describe("privacy screen", () => {
             for (const section of subapp.sections) {
                 // Setup opens itself; Domains' own screens hang off its card; a
                 // hidden entry is there for search only, opened from another card.
-                if (section.href === "/admin/setup" || section.href.startsWith("/admin/domains/")) continue;
+                if (section.href === "/admin/setup" || section.href.startsWith("/network/domains/")) continue;
                 if ("hidden" in section && section.hidden) continue;
                 expect(html, section.href).toContain(`href="${section.href}"`);
             }

@@ -724,7 +724,7 @@ export function ConnectMailboxDialog({
                                         <span className="mb-2 block rounded-md border border-border bg-card px-3 py-2 text-[12px] text-muted-foreground">
                                             {t("connect.nowhereBack", { service: discovery.serviceName })}{" "}
                                             {canSetDomain ? (
-                                                <Link href="/admin/domains" className="underline">
+                                                <Link href="/network/domains" className="underline">
                                                     {t("connect.givePublic")}
                                                 </Link>
                                             ) : (

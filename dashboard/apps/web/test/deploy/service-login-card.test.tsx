@@ -24,7 +24,7 @@ const LOGIN = {
 let answer: Record<string, unknown> = {};
 const setServiceLoginAction = vi.fn(async (_input: unknown) => ({}) as { error?: string });
 
-vi.mock("../../src/app/(app)/apps/firewall/actions", () => ({
+vi.mock("../../src/app/(app)/network/firewall/actions", () => ({
     getServiceLoginAction: async () => answer,
     setServiceLoginAction: (input: unknown) => setServiceLoginAction(input),
     serviceLoginAccessAction: async () => ({}),
@@ -92,7 +92,7 @@ describe("the service login card", () => {
 
     it("links at the firewall's Service scope on its login rule", () => {
         expect(serviceLoginRuleHref(APP)).toBe(
-            `/apps/firewall?scope=application&id=${APP}&rule=login`
+            `/network/firewall?scope=application&id=${APP}&rule=login`
         );
     });
 });

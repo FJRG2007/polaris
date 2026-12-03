@@ -43,8 +43,8 @@ const BADGE: Record<CheckStatus, "success" | "warning" | "danger" | "neutral"> =
 const LINK_LABEL: Partial<Record<string, Key>> = {
     "/admin/settings": "fix.openSettings",
     "/admin/updates": "fix.openUpdates",
-    "/admin/domains": "fix.openDomains",
-    "/admin/domains/certificates": "fix.openCertificates"
+    "/network/domains": "fix.openDomains",
+    "/network/domains/certificates": "fix.openCertificates"
 };
 
 const BUNDLE_FILES: ReadonlyArray<{ name: string; key: Key }> = [

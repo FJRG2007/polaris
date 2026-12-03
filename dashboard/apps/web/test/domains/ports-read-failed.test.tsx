@@ -24,12 +24,12 @@ const live = vi.hoisted(() => ({
 vi.mock("@/components/use-live-resource", () => ({
     useLiveResource: () => ({ ...live.state, refresh: live.refresh, replace: vi.fn() })
 }));
-vi.mock("@/app/(app)/admin/domains/actions", () => ({}));
-vi.mock("@/app/(app)/admin/domains/port-policy-form", () => ({ PortPolicyForm: () => null }));
+vi.mock("@/app/(app)/network/domains/actions", () => ({}));
+vi.mock("@/app/(app)/network/domains/port-policy-form", () => ({ PortPolicyForm: () => null }));
 
-import { PortsView } from "@/app/(app)/admin/domains/ports-view";
-import { CallPortsCard } from "@/app/(app)/admin/domains/call-ports-card";
-import { GamePortsCard } from "@/app/(app)/admin/domains/game-ports-card";
+import { PortsView } from "@/app/(app)/network/domains/ports-view";
+import { CallPortsCard } from "@/app/(app)/network/domains/call-ports-card";
+import { GamePortsCard } from "@/app/(app)/network/domains/game-ports-card";
 
 const FAILED = "These ports could not be read just now.";
 const EMPTY = "Nothing on this server needs an open port right now.";

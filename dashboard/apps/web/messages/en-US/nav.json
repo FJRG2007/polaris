@@ -146,7 +146,22 @@
             "description": "Passwords, keys and secrets, encrypted in your browser"
         },
         "apps": {
-            "description": "Install & run apps: deploys, servers, assistants"
+            "description": "Projects, services, containers and templates"
+        },
+        "servers": {
+            "description": "Your machines, at home and at cloud providers"
+        },
+        "network": {
+            "description": "Domains, tunnels and the firewall"
+        },
+        "code": {
+            "description": "Pull requests, issues and the runners that build them"
+        },
+        "databases": {
+            "description": "Connect to any database and browse it"
+        },
+        "backups": {
+            "description": "Backups of everything, and putting them back"
         },
         "home": {
             "description": "Your places, the cameras in them and the doors of them - what they saw, and what to do about it"

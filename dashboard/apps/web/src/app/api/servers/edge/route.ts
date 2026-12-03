@@ -1,7 +1,7 @@
 // A server's edge, asked again while it is not answering from here. A route, not an action: see lib/poll-route.
 import { z } from "zod";
 import { pollRoute } from "@/lib/poll-route";
-import { serverEdgeAction } from "@/app/(app)/apps/servers/actions";
+import { serverEdgeAction } from "@/app/(app)/servers/actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

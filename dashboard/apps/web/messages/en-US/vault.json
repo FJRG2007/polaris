@@ -146,7 +146,7 @@
         "serverAddress": "Your server address",
         "serverAddressCopy": "the server address",
         "signInHint": "On the app's sign-in screen, choose self-hosted and paste this in. Sign in with the address on your Polaris account and your master password.",
-        "insecure": "This address is not HTTPS. Most clients refuse to sign in over a plain connection, and they are right to - set up a certificate under Management > Domains first.",
+        "insecure": "This address is not HTTPS. Most clients refuse to sign in over a plain connection, and they are right to - set up a certificate under Network > Domains first.",
         "whereTitle": "Where to put it",
         "extension": "Browser extension",
         "extensionHint": "Open it, press the settings cog on the sign-in screen, pick \"Self-hosted\" and paste the address into Server URL.",

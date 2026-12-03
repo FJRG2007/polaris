@@ -4,7 +4,7 @@
  * Plain values, shared by the server page and the browser screens.
  */
 
-export const CLOUD_PAGE = "/apps/servers/cloud";
+export const CLOUD_PAGE = "/servers/cloud";
 
 export const CONNECT_HREF = `/account/connections?${new URLSearchParams({
     provider: "cloud-servers",

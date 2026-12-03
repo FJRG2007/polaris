@@ -77,7 +77,7 @@ vi.mock("@polaris/db", () => {
     };
 });
 
-const actions = await import("../../src/app/(app)/apps/servers/template-actions");
+const actions = await import("../../src/app/(app)/servers/template-actions");
 const service = await import("@/lib/server-templates/service");
 
 beforeEach(() => {

@@ -488,7 +488,7 @@ Chat (talking to the people here):
 
 Code (pull requests and issues):
 
-- [x] `/apps/code`: pull requests and issues across every GitHub account the
+- [x] `/code`: pull requests and issues across every GitHub account the
       reader has linked, filtered by the questions people arrive with - waiting
       on my review, assigned to me, opened by me, I was mentioned
 - [x] One of them opened: description, the conversation with reviews and

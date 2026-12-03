@@ -237,7 +237,7 @@
         "category": "Tools",
         "keywords": [],
         "icon": "Cloud",
-        "opensAt": "/apps/servers/cloud",
+        "opensAt": "/servers/cloud",
         "store": {
             "rank": 11,
             "screenshots": [
@@ -1595,7 +1595,7 @@
         "category": "Tools",
         "keywords": [],
         "icon": "ShieldCheck",
-        "opensAt": "/apps/servers/security",
+        "opensAt": "/servers/security",
         "store": {
             "rank": 12,
             "screenshots": [

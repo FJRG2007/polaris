@@ -112,7 +112,7 @@ export function recommendExecution(input: ExecutionAdviceInput): ExecutionAdvice
         unavailable.server = "This Polaris instance cannot start containers, so it cannot run an agent itself.";
     }
     if (!input.servingPool) {
-        unavailable.runners = "No runner pool covers this repository yet. Add one under Apps > Runners.";
+        unavailable.runners = "No runner pool covers this repository yet. Add one under Code > Runners.";
     }
 
     // A public repository costs nothing on GitHub's own machines, and running it

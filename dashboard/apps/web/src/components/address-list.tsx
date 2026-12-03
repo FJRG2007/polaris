@@ -20,7 +20,7 @@ import type { DisplayFormat } from "@polaris/core";
 import { CopyButton } from "@/components/copy-button";
 import type { CheckedAddress } from "@/lib/address-health";
 import { useDisplayFormat } from "@/components/display-format";
-import { removeAddressAction } from "@/app/(app)/admin/domains/actions";
+import { removeAddressAction } from "@/app/(app)/network/domains/actions";
 /** What each kind of address is, said once next to it. */
 /** What removing an address actually costs, said before it happens. */
 /** Why an address is marked down, and how long ago that was found out. */

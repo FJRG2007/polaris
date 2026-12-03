@@ -37,8 +37,8 @@ const IDS = ["security-scans", "cloud-servers"] as const;
 describe("native apps", () => {
     it("are exactly Security scans and Cloud servers, each at its Servers section", () => {
         expect(native.NATIVE_APPS).toEqual({
-            "security-scans": "/apps/servers/security",
-            "cloud-servers": "/apps/servers/cloud"
+            "security-scans": "/servers/security",
+            "cloud-servers": "/servers/cloud"
         });
         expect(native.NATIVE_APP_IDS).toEqual([...IDS]);
         expect(native.isNativeApp("calendar")).toBe(false);

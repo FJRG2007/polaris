@@ -55,7 +55,7 @@ const ALLOWED: readonly { file: string; token: string; reason: string }[] = [
     },
     {
         file: "packages/core/src/schemas/notifications.ts",
-        token: "/apps/servers/security",
+        token: "/servers/security",
         reason: "Security alerts (a vulnerable image, security updates) are core's cross-app `security` group; only the page they open is the security app's, and it moves with the alert kinds."
     },
     { file: "apps/web/src/lib/overview/catalog.ts", token: "\"calendar\"", reason: OVERVIEW },

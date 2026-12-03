@@ -64,6 +64,7 @@ describe("reachableAppIds", () => {
             "overview",
             "apps",
             "vpn",
+            "databases",
             "polar",
             "watch"
         ]);

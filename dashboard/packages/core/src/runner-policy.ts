@@ -290,7 +290,7 @@ refuse() {
     record "\$1"
     echo "Polaris did not let this job run on \${GITHUB_REPOSITORY:-this repository}."
     echo "\$1"
-    echo "Change what is allowed under Apps > Runners > Repositories."
+    echo "Change what is allowed under Code > Runners > Repositories."
     exit 1
 }
 

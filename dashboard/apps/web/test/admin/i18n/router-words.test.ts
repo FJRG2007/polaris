@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { translatorFor } from "@/lib/i18n/translate";
 import { ROUTER_BRANDS, routerGuide } from "@/lib/router-guide";
-import { routerGuideIn } from "@/app/(app)/admin/domains/router-words";
+import { routerGuideIn } from "@/app/(app)/network/domains/router-words";
 
 const english = translatorFor("en-US", "admin");
 const spanish = translatorFor("es-ES", "admin");

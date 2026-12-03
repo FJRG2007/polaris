@@ -8,7 +8,7 @@
 import { readPoll } from "@/lib/poll-fetch";
 import type * as settingsActionsModule from "@/app/(app)/admin/updates/actions";
 import type * as retentionActionsModule from "@/app/(app)/admin/retention/actions";
-import type * as domainsActionsModule from "@/app/(app)/admin/domains/actions";
+import type * as domainsActionsModule from "@/app/(app)/network/domains/actions";
 import type * as chatActionsModule from "@/app/(app)/admin/apps/[appId]/settings/_chat/actions";
 import type * as dnsActionsModule from "@/app/(app)/account/domains/dns-actions";
 

@@ -11,8 +11,8 @@ import { MessagesWrapper } from "../setup/i18n";
 import type { MetricPoint } from "@/lib/metrics-shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { CompareView, latestOf } from "../../src/app/(app)/apps/servers/compare/compare-view";
-import { ServerInsightsPanel } from "../../src/app/(app)/apps/servers/insights/server-insights-panel";
+import { CompareView, latestOf } from "../../src/app/(app)/servers/compare/compare-view";
+import { ServerInsightsPanel } from "../../src/app/(app)/servers/insights/server-insights-panel";
 
 const SERVERS = [
     { id: "local", name: "polaris-box" },

@@ -15,7 +15,7 @@ import type { AcmeContactStatus } from "@/lib/tls/acme-edge";
 
 let status: AcmeContactStatus | null = null;
 
-vi.mock("../../src/app/(app)/admin/domains/actions", () => ({}));
+vi.mock("../../src/app/(app)/network/domains/actions", () => ({}));
 vi.mock("@/components/use-live-resource", () => ({
     useLiveResource: () => ({
         data: status,
@@ -30,7 +30,7 @@ vi.mock("@/components/use-live-resource", () => ({
     })
 }));
 
-const { CertificateContactCard } = await import("../../src/app/(app)/admin/domains/certificate-contact-card");
+const { CertificateContactCard } = await import("../../src/app/(app)/network/domains/certificate-contact-card");
 
 function render(next: AcmeContactStatus | null, locale: Locale = "en-US"): string {
     status = next;

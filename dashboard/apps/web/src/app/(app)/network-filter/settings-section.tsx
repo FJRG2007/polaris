@@ -290,7 +290,7 @@ export function DnsSettingsSection() {
                     {dot?.blocker === "noCertificate" ? (
                         <p className="text-xs text-muted-foreground">
                             {t("encrypted.noCertificate")}{" "}
-                            <Link href="/admin/domains" className="text-primary underline">
+                            <Link href="/network/domains" className="text-primary underline">
                                 {t("encrypted.openDomains")}
                             </Link>
                         </p>

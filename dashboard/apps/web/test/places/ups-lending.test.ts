@@ -34,7 +34,7 @@ vi.mock("@/lib/ups/ups-service", () => ({
     runUpsCommand,
     setUpsVar
 }));
-vi.mock("@/app/(app)/apps/servers/server-rows", () => ({ listServerRows: async () => [] }));
+vi.mock("@/app/(app)/servers/server-rows", () => ({ listServerRows: async () => [] }));
 
 const { upsStanding, visitorResult, visitorView } = await import("@/lib/ups/ups-access");
 const actions = await import("@/app/(app)/places/ups/actions");

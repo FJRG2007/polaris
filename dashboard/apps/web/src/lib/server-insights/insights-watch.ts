@@ -169,7 +169,7 @@ async function tell(
             }),
             level: anomaly.severity,
             audience: subject === LOCAL_HOST_SUBJECT ? "admins" : "you",
-            href: `/apps/servers/insights?server=${encodeURIComponent(hostRouteId(subject))}`,
+            href: `/servers/insights?server=${encodeURIComponent(hostRouteId(subject))}`,
             metadata: { subject, metric: anomaly.metric, start: anomaly.start }
         }).catch((error: unknown) =>
             console.error("polaris: could not report a server anomaly:", error)
@@ -193,7 +193,7 @@ async function tell(
         level: forecast.kind === "full" ? "danger" : "warning",
         audience: subject === LOCAL_HOST_SUBJECT ? "admins" : "you",
         actionRequired: true,
-        href: `/apps/servers/${encodeURIComponent(hostRouteId(subject))}`
+        href: `/servers/${encodeURIComponent(hostRouteId(subject))}`
     }).catch((error: unknown) =>
         console.error("polaris: could not report a disk forecast:", error)
     );

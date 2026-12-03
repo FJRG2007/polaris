@@ -71,7 +71,7 @@ export async function turnOffSidecar(
         }
         case "share-tunnel": {
             const { getPolarisPublicUrl } = await import("@/lib/polaris-tunnel-service");
-            const { removeAddressAction } = await import("@/app/(app)/admin/domains/actions");
+            const { removeAddressAction } = await import("@/app/(app)/network/domains/actions");
             const url = await getPolarisPublicUrl();
             if (!url) return { ok: false };
             const result = await removeAddressAction(new URL(url).hostname);
@@ -79,7 +79,7 @@ export async function turnOffSidecar(
         }
         case "backup-tunnel": {
             const { readConfig } = await import("@/lib/backup-access/service");
-            const { saveBackupAccessAction } = await import("@/app/(app)/admin/domains/actions");
+            const { saveBackupAccessAction } = await import("@/app/(app)/network/domains/actions");
             await saveBackupAccessAction({ ...(await readConfig()), path: null });
             return { ok: true };
         }

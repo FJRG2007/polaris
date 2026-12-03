@@ -184,7 +184,7 @@ export function AccountsView({
                         provider: outcomeProvider === "microsoft" ? "Microsoft" : "Google"
                     })}{" "}
                     {canSetDomain ? (
-                        <Link href="/admin/domains" className="underline">
+                        <Link href="/network/domains" className="underline">
                             {t("accounts.givePublic")}
                         </Link>
                     ) : (

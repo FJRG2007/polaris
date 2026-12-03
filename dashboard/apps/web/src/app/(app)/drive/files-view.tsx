@@ -2896,7 +2896,7 @@ export function FilesView({
                                     }
                                     serverHref={
                                         connectionId.startsWith("host:")
-                                            ? `/apps/servers/${connectionId.slice("host:".length)}`
+                                            ? `/servers/${connectionId.slice("host:".length)}`
                                             : null
                                     }
                                 />

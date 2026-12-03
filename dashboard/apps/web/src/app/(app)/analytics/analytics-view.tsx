@@ -896,7 +896,7 @@ function IpRow({ ip }: { ip: string }) {
         <span className="inline-flex min-w-0 items-center gap-1.5">
             <span className="truncate font-mono text-xs">{ip}</span>
             <Link
-                href="/apps/firewall"
+                href="/network/firewall"
                 title={t("breakdowns.firewall", { ip })}
                 className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
             >

@@ -26,7 +26,7 @@ describe("an app's rail under Polaris apps", () => {
         ]) {
             const rail = resolveSubapp(path);
             expect(rail?.id.startsWith("admin-app:"), path).toBe(true);
-            expect(rail?.sections.map((section) => section.href)).not.toContain("/admin/domains");
+            expect(rail?.sections.map((section) => section.href)).not.toContain("/network/domains");
             expect(rail?.parent).toEqual({ label: "Polaris apps", href: "/admin/apps" });
         }
     });

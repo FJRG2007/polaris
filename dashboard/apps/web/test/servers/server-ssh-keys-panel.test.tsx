@@ -19,7 +19,7 @@ vi.mock("next/link", () => ({
         <a href={href}>{children}</a>
     )
 }));
-vi.mock("../../src/app/(app)/apps/servers/ssh-key-actions", () => ({
+vi.mock("../../src/app/(app)/servers/ssh-key-actions", () => ({
     serverKeysAction: async () => ({
         view: {
             logins: [{ name: "polaris", self: true }],
@@ -52,7 +52,7 @@ vi.mock("../../src/app/(app)/apps/servers/ssh-key-actions", () => ({
     githubKeysAction: async () => ({ linked: false, accounts: [] })
 }));
 
-const { ServerSshKeys } = await import("../../src/app/(app)/apps/servers/server-ssh-keys");
+const { ServerSshKeys } = await import("../../src/app/(app)/servers/server-ssh-keys");
 
 beforeEach(() => {
     removed = [];

@@ -31,7 +31,7 @@ const history = vi.fn(async (_serverId: string) => ({
     ]
 }));
 
-vi.mock("../../../src/app/(app)/apps/servers/rollouts/actions", () => ({
+vi.mock("../../../src/app/(app)/servers/rollouts/actions", () => ({
     rolloutScreenAction: () => answer,
     startRolloutAction: async () => ({ ok: true, value: undefined }),
     rolloutControlAction: (action: string) => control(action),
@@ -42,7 +42,7 @@ vi.mock("../../../src/app/(app)/apps/servers/rollouts/actions", () => ({
 }));
 
 const { RolloutsView, parseWaveInput } = await import(
-    "../../../src/app/(app)/apps/servers/rollouts/rollouts-view"
+    "../../../src/app/(app)/servers/rollouts/rollouts-view"
 );
 
 const data: RolloutScreen = {

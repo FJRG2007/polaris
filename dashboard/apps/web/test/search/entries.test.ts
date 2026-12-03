@@ -60,7 +60,7 @@ describe("navigationEntries", () => {
         expect(hrefs).not.toContain("/tasks");
         expect(hrefs).not.toContain("/apps/deploy");
         // Runners lives inside Apps, so it goes with it.
-        expect(hrefs).not.toContain("/apps/runners/runs");
+        expect(hrefs).not.toContain("/code/runners/runs");
     });
 
     it("keeps a person's own account findable even when their role opens nothing", () => {

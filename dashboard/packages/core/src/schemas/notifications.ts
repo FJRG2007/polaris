@@ -233,7 +233,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A domain stopped serving",
         description: "A domain pointed at one of your services stopped answering.",
         level: "danger",
-        target: "/admin/domains",
+        target: "/network/domains",
         // Mail on by default, and deliberately so: this one is noticed by whoever is
         // looking at the site, and the owner is usually not.
         defaults: { inapp: true, email: true }
@@ -244,7 +244,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A domain started serving again",
         description: "A domain that had stopped answering is reachable again.",
         level: "success",
-        target: "/admin/domains",
+        target: "/network/domains",
         defaults: { inapp: true, email: false }
     },
     {
@@ -409,7 +409,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "A daily check found a domain you manage open to spoofing, about to expire, or newly misconfigured.",
         level: "warning",
-        target: "/admin/domains/security",
+        target: "/network/domains/security",
         // Mail on: the whole point is that nobody is looking at the domain when it
         // changes, and the bell is only seen by whoever opens Polaris.
         defaults: { inapp: true, email: true }
@@ -421,7 +421,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "A scan found a new critical or high vulnerability in an image one of your servers runs.",
         level: "danger",
-        target: "/apps/servers/security",
+        target: "/servers/security",
         // The bell only: each finding rings once, on the scan that first finds it.
         defaults: { inapp: true, email: false }
     },
@@ -432,7 +432,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "Polaris turned automatic security updates on for a server, or a server needs a restart to finish them.",
         level: "warning",
-        target: "/apps/servers/security",
+        target: "/servers/security",
         defaults: { inapp: true, email: false }
     },
     {
@@ -441,7 +441,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A server without a firewall",
         description: "A server has no firewall on, and the review of what turning it on would close waits on you.",
         level: "warning",
-        target: "/apps/servers/security",
+        target: "/servers/security",
         defaults: { inapp: true, email: false }
     },
     {
@@ -450,7 +450,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A server that takes passwords",
         description: "A server still lets anyone try a password over SSH, and turning that off waits on you.",
         level: "warning",
-        target: "/apps/servers/security",
+        target: "/servers/security",
         defaults: { inapp: true, email: false }
     },
     {
@@ -705,7 +705,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "Polaris freed everything nothing was using and the disk is still nearly full.",
         level: "warning",
-        target: "/apps/servers/[serverId]",
+        target: "/servers/[serverId]",
         // On, and it means it. By the time this is raised the automatic
         // housekeeping has already run and not been enough, so what is left is
         // data only a person can decide about - and the next thing that happens
@@ -718,7 +718,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A server is behaving unusually",
         description: "A server's CPU, memory, disk or traffic moved far from what it usually is.",
         level: "warning",
-        target: "/apps/servers/insights",
+        target: "/servers/insights",
         // In the bell only: an unusual hour is worth a look, not a mail, and a
         // busy machine can have several of them in a day.
         defaults: { inapp: true, email: false }
@@ -729,7 +729,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A server's disk will fill soon",
         description: "At the rate it has been growing, a server's disk fills within two weeks.",
         level: "warning",
-        target: "/apps/servers/insights",
+        target: "/servers/insights",
         defaults: { inapp: true, email: false }
     },
     {
@@ -917,7 +917,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Network needs attention",
         description: "Something outside Polaris is stopping your services being reached.",
         level: "warning",
-        target: "/admin/domains",
+        target: "/network/domains",
         defaults: { inapp: true, email: false }
     },
     {
@@ -926,7 +926,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "An address stopped answering",
         description: "One of the addresses this Polaris is reachable at went down, or came back.",
         level: "warning",
-        target: "/admin/domains",
+        target: "/network/domains",
         defaults: { inapp: true, email: false }
     },
     {
@@ -962,7 +962,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Polaris is unreachable from outside",
         description: "The public name no longer points at your connection.",
         level: "warning",
-        target: "/admin/domains/remote-access",
+        target: "/network/domains/remote-access",
         defaults: { inapp: true, email: false }
     },
     {

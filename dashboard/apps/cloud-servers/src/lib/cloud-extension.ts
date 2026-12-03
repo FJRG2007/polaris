@@ -1,6 +1,6 @@
 /**
  * Cloud servers as the dashboard sees it: its screen is a section of Servers,
- * `/apps/servers/cloud`, and it runs one job - an hourly read of what each
+ * `/servers/cloud`, and it runs one job - an hourly read of what each
  * server is doing and costs. Every Polaris has it; the job reads nothing until
  * a server was created at a connected account, and loads the service only
  * when it runs.

@@ -36,7 +36,7 @@ vi.mock("../../src/app/(app)/apps/deploy/restore-actions", () => ({
     listHistoryAction: async () => ({ points: [] }),
     restoreHistoryAction: async () => ({})
 }));
-vi.mock("../../src/app/(app)/apps/firewall/actions", () => ({
+vi.mock("../../src/app/(app)/network/firewall/actions", () => ({
     getWafRuleAction: async () => ({
         rule: RULE,
         inherited: null,
@@ -52,7 +52,7 @@ vi.mock("../../src/app/(app)/apps/firewall/actions", () => ({
     closeDirectAccessAction: async () => ({ closed: 0, failed: 0 })
 }));
 
-const { WafEditor } = await import("../../src/app/(app)/apps/firewall/waf-editor");
+const { WafEditor } = await import("../../src/app/(app)/network/firewall/waf-editor");
 
 async function loginRow() {
     render(
@@ -89,7 +89,7 @@ describe("the login row over services that already require one", () => {
         const row = await loginRow();
         fireEvent.click(within(row).getByRole("button", { name: "Require Polaris login" }));
         const link = await screen.findByRole("link", { name: "web" });
-        expect(link.getAttribute("href")).toBe(`/apps/firewall?scope=application&id=${SERVICE}`);
+        expect(link.getAttribute("href")).toBe(`/network/firewall?scope=application&id=${SERVICE}`);
         expect(screen.getByText("Its environment")).toBeTruthy();
     });
 

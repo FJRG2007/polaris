@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(join(process.cwd(), "src/app/(app)/apps/backups/actions.ts"), "utf8");
+const source = readFileSync(join(process.cwd(), "src/app/(app)/backups/actions.ts"), "utf8");
 
 /** The body of each exported action, by name. */
 function actionBodies(): { name: string; body: string }[] {

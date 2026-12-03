@@ -44,7 +44,7 @@ const CONNECTIONS = Array.from({ length: 24 }, (_, index) => ({
     managedDatabaseId: null
 }));
 
-vi.mock("@/app/(app)/apps/databases/actions", () => ({
+vi.mock("@/app/(app)/databases/actions", () => ({
     listDatabasesAction: async () => ({ connections: CONNECTIONS }),
     testConnectionAction: async () => ({ version: "17" }),
     deleteConnectionAction: async () => ({})
@@ -55,10 +55,10 @@ vi.mock("next/navigation", () => ({
 }));
 // The workbench is the other branch of this screen and pulls the whole browser
 // with it; nothing here opens a connection.
-vi.mock("@/app/(app)/apps/databases/workbench", () => ({ Workbench: () => null }));
-vi.mock("@/app/(app)/apps/databases/connection-dialog", () => ({ ConnectionDialog: () => null }));
+vi.mock("@/app/(app)/databases/workbench", () => ({ Workbench: () => null }));
+vi.mock("@/app/(app)/databases/connection-dialog", () => ({ ConnectionDialog: () => null }));
 
-const { DatabasesView } = await import("@/app/(app)/apps/databases/databases-view");
+const { DatabasesView } = await import("@/app/(app)/databases/databases-view");
 
 // A render keeps the list it read for the next visit; each test starts cold.
 beforeEach(() => sessionStorage.clear());

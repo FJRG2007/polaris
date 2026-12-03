@@ -70,7 +70,7 @@ describe("where Open goes", () => {
         expect(noticeTargetKind("/automations/webhooks?webhook=w1")).toBe("webhook");
         expect(noticeTargetKind("/automations/webhooks")).toBe("webhooks");
         expect(noticeTargetKind("/automations/code-review/runs?run=r1")).toBe("run");
-        expect(noticeTargetKind("/apps/backups/res-1")).toBe("backup");
+        expect(noticeTargetKind("/backups/res-1")).toBe("backup");
         expect(noticeTargetKind("/account/connections?provider=github")).toBe("connections");
         expect(noticeTargetKind("/chat/c/c1/m1")).toBe("message");
         expect(noticeTargetKind("/somewhere/new")).toBe("page");

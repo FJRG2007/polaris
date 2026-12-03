@@ -87,7 +87,7 @@ describe("recommendExecution", () => {
 
     it("explains a missing pool rather than silently ranking it last", () => {
         const advice = recommendExecution({ ...ABLE, servingPool: false });
-        expect(advice.unavailable.runners).toContain("Apps > Runners");
+        expect(advice.unavailable.runners).toContain("Code > Runners");
     });
 });
 

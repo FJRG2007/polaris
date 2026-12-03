@@ -493,7 +493,7 @@ function ServerName({ server }: { server: ServerView }) {
         <>
             {server.hostId ? (
                 <Link
-                    href={`/apps/servers/${server.hostId}`}
+                    href={`/servers/${server.hostId}`}
                     className="block truncate font-medium hover:underline"
                     title={t("servers.openInServers")}
                 >
@@ -962,7 +962,7 @@ function Progress({ server }: { server: ServerView }) {
             ) : server.hostId ? (
                 <p className="text-sm">
                     {t("create.done")}{" "}
-                    <Link href={`/apps/servers/${server.hostId}`} className="underline">
+                    <Link href={`/servers/${server.hostId}`} className="underline">
                         {t("servers.openInServers")}
                     </Link>
                 </p>

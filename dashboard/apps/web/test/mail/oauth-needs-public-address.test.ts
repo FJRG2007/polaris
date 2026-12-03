@@ -63,7 +63,7 @@ describe("the flow refuses a trip it cannot finish", () => {
     it("says why, where the button would have been", async () => {
         const dialog = await readFile(`${SRC}app/(app)/mail/connect-dialog.tsx`, "utf8");
         expect(dialog).toContain("discovery.oauth && !publicAddress");
-        expect(dialog).toContain("/admin/domains");
+        expect(dialog).toContain("/network/domains");
         // And for somebody who cannot set it themself, who to ask.
         expect(dialog).toContain('t("connect.askAdmin")');
         expect(mail.connect.askAdmin).toBe(
