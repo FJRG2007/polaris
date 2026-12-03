@@ -45,18 +45,39 @@ const courseSchema = z
         /** False: the guest may skip it (no coffee), up to `picks` otherwise. */
         required: z.boolean().default(true),
         options: z
-            .array(z.object({ productId: z.string().uuid(), supplement: z.number().int().min(0).max(MAX_SUPPLEMENT).default(0) }))
+            .array(
+                z.object({
+                    productId: z.string().uuid(),
+                    supplement: z.number().int().min(0).max(MAX_SUPPLEMENT).default(0),
+                    /** The days it is offered (0 Sunday .. 6 Saturday), for a menu that changes dishes by day; absent or empty: every day. */
+                    days: z.array(z.number().int().min(0).max(6)).max(7).optional()
+                })
+            )
             .min(1)
             .max(MAX_SET_DISHES)
     })
     .refine((c) => c.picks <= c.options.length, { path: ["picks"] })
     .refine((c) => new Set(c.options.map((o) => o.productId)).size === c.options.length, { path: ["options"] });
 
+/** What kind of set menu it is: only how the editor starts it and how the till labels it. */
+export const SET_KINDS = ["daily", "combo", "kids", "tasting", "group"] as const;
+export type SetKind = (typeof SET_KINDS)[number];
+
 export const setMenuSchema = z
-    .object({ courses: z.array(courseSchema).min(1).max(MAX_SET_COURSES) })
+    .object({
+        courses: z.array(courseSchema).min(1).max(MAX_SET_COURSES),
+        kind: z.enum(SET_KINDS).optional(),
+        /** The fewest sold at once (a group menu "from 10 people"); absent: 1. */
+        minQuantity: z.number().int().min(1).max(500).optional()
+    })
     .refine((m) => new Set(m.courses.map((c) => c.id)).size === m.courses.length, { path: ["courses"] });
 export type SetMenu = z.infer<typeof setMenuSchema>;
 export type SetCourse = SetMenu["courses"][number];
+
+/** Whether a dish of a set menu is offered on `day` (no days: every day). */
+export function offeredOn(days: readonly number[] | null | undefined, day: number): boolean {
+    return !days || days.length === 0 || days.includes(day);
+}
 
 /** A stored set menu, or null for an ordinary product (or one that cannot be read). */
 export function readSetMenu(raw: unknown): SetMenu | null {
@@ -112,14 +133,16 @@ export type SetChoice =
  * up to that many). The supplements come from the set menu, never from the
  * device.
  */
-export function chooseSet(menu: SetMenu, picks: readonly SetPick[], dishOf: (productId: string) => SetDish | undefined): SetChoice {
+export function chooseSet(menu: SetMenu, picks: readonly SetPick[], dishOf: (productId: string) => SetDish | undefined, day?: number): SetChoice {
     if (new Set(picks.map((p) => p.id)).size !== picks.length) return { ok: false, problem: "dish", courseId: null };
     const seen = new Set<string>();
     for (const pick of picks) {
         const course = menu.courses.find((c) => c.id === pick.courseId);
         if (!course) return { ok: false, problem: "course", courseId: pick.courseId };
         const key = `${course.id}:${pick.productId}`;
-        if (seen.has(key) || !course.options.some((o) => o.productId === pick.productId)) return { ok: false, problem: "dish", courseId: course.id };
+        // A dish of another day (the menu changes dishes by day) is not on today's menu.
+        const offered = course.options.find((o) => o.productId === pick.productId);
+        if (seen.has(key) || !offered || (day !== undefined && !offeredOn(offered.days, day))) return { ok: false, problem: "dish", courseId: course.id };
         seen.add(key);
         const dish = dishOf(pick.productId);
         if (!dish) return { ok: false, problem: "dish", courseId: course.id };
@@ -235,6 +258,8 @@ export interface SetOptionDraft {
     readonly productId: string;
     /** As typed: "3", "3,50", or empty for none. */
     readonly supplement: string;
+    /** The days it is offered; empty: every day. */
+    readonly days?: readonly number[];
 }
 
 export interface SetCourseDraft {
@@ -282,7 +307,7 @@ export function toSetMenu(drafts: readonly SetCourseDraft[]): SetMenu {
                 course: Math.min(Math.max(Math.trunc(c.course), 0), 9),
                 picks: Math.min(Math.max(c.picks, 1), Math.max(options.length, 1), MAX_SET_PICKS),
                 required: c.required,
-                options: options.map((o) => ({ productId: o.productId, supplement: parseSupplement(o.supplement) ?? 0 }))
+                options: options.map((o) => ({ productId: o.productId, supplement: parseSupplement(o.supplement) ?? 0, ...(o.days && o.days.length > 0 && o.days.length < 7 ? { days: [...o.days].sort() } : {}) }))
             };
         })
     };
@@ -296,6 +321,6 @@ export function toSetDrafts(menu: SetMenu, typed: (cents: number) => string): Se
         course: c.course,
         picks: c.picks,
         required: c.required,
-        options: c.options.map((o) => ({ productId: o.productId, supplement: o.supplement === 0 ? "" : typed(o.supplement) }))
+        options: c.options.map((o) => ({ productId: o.productId, supplement: o.supplement === 0 ? "" : typed(o.supplement), days: o.days ?? [] }))
     }));
 }

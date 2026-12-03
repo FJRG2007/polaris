@@ -29,7 +29,9 @@ const WORKFLOW = join(
  *  excludes, then the rest of what it names. */
 function workflowWebFilter(): string {
     const text = readFileSync(WORKFLOW, "utf8");
-    const rest = text.match(/ships '([^']+)' && web=true/);
+    // Read from the variable the tag step names it with (it is reused to tell
+    // an app-only push apart), or inline where an older workflow wrote it.
+    const rest = text.match(/WEB_CORE='([^']+)'/) ?? text.match(/ships '([^']+)' && web=true/);
     const excluded = text.match(/grep -qvE '\^dashboard\/apps\/\(([\w|-]+)\)\/' && web=true/);
     if (!rest || !excluded) throw new Error("the web filter was not found in dashboard-publish.yml");
     return `^dashboard/apps/(?!(?:${excluded[1]})/)|${rest[1]}`;
@@ -78,6 +80,18 @@ describe("WEB_IMAGE_PATHS", () => {
             expect(gate).not.toContain("Cargo\\.lock");
             expect(gate).toMatch(/lock_reaches polaris-(hostd|tunnel)/);
         }
+    });
+
+    it("rebuilds for a package-lock.json change only when the installed packages changed", () => {
+        // A workspace's own version is recorded in the lockfile too, and the
+        // extension's moves on nearly every merge.
+        expect(WEB_IMAGE_PATHS.test("dashboard/package-lock.json")).toBe(false);
+        const text = readFileSync(WORKFLOW, "utf8");
+        expect(text).not.toContain("package(-lock)?");
+        expect(text).toMatch(/npm_lock && web=true/);
+        const gates = text.split("\n").filter((line) => /&& out (guard|vision) true/.test(line));
+        expect(gates).toHaveLength(2);
+        for (const gate of gates) expect(gate).toMatch(/\|\| npm_lock; \}/);
     });
 });
 

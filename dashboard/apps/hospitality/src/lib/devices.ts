@@ -11,6 +11,7 @@
  * Server-only.
  */
 
+import { worksAt } from "../model/staff-venues";
 import { asksWho, readStaffMode } from "../model/staff-mode";
 import { prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
@@ -57,8 +58,9 @@ export async function startLink(): Promise<{ deviceCode: string; userCode: strin
 export async function approveLink(input: { userCode: string; venueId: string; name: string; role: DeviceRole }, actorId: string): Promise<void> {
     const userCode = normalizeUserCode(input.userCode);
     if (!userCode) throw new HospitalityRefusal("devices.badCode");
-    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: input.venueId }, select: { id: true } });
+    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: input.venueId }, select: { id: true, archivedAt: true } });
     if (!venue) throw new HospitalityRefusal("devices.badCode");
+    if (venue.archivedAt) throw new HospitalityRefusal("venues.archived");
     const approved = await prisma.hospitalityDeviceLink.updateMany({
         where: { userCode, approvedAt: null, deviceId: null, expiresAt: { gt: new Date() } },
         data: { approvedAt: new Date(), approvedById: actorId, venueId: venue.id, name: input.name, role: input.role }
@@ -120,7 +122,7 @@ async function onDuty(venueId: string, staffId: string | null): Promise<{ id: st
     if (!staffId) return null;
     const [venue, person] = await Promise.all([
         prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { staffMode: true } }),
-        prisma.hospitalityStaff.findFirst({ where: { id: staffId, venueId, active: true }, select: { id: true, name: true } })
+        prisma.hospitalityStaff.findFirst({ where: { id: staffId, ...worksAt(venueId), active: true }, select: { id: true, name: true } })
     ]);
     return venue && asksWho(readStaffMode(venue.staffMode)) ? person : null;
 }

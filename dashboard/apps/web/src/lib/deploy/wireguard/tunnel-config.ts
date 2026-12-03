@@ -240,6 +240,11 @@ export interface EndSpecInput {
     readonly networks: string[];
     /** The UDP port published on the public end. */
     readonly listenPort?: number;
+    /** More ports published on the public end: a TCP or UDP port share's public port. */
+    readonly extraPorts?: readonly { host: number; container: number; protocol: "tcp" | "udp" }[];
+    /** Host entries for the helper, such as Docker's host gateway for a share of a
+     *  port on the server itself. */
+    readonly extraHosts?: readonly string[];
     /** More files the helper writes beside the config, for a container that joins
      *  the same namespace. Root-owned and readable by root only. */
     readonly extraFiles?: readonly { name: string; content: string }[];
@@ -309,12 +314,16 @@ export function endSpec(input: EndSpecInput): ComposeSpec {
                     WG_CONFIG: Buffer.from(input.config, "utf8").toString("base64"),
                     ...extraEnv
                 },
-                ports: input.listenPort
-                    ? [{ host: input.listenPort, container: input.listenPort, protocol: "udp" }]
-                    : [],
+                ports: [
+                    ...(input.listenPort
+                        ? [{ host: input.listenPort, container: input.listenPort, protocol: "udp" as const }]
+                        : []),
+                    ...(input.extraPorts ?? [])
+                ],
                 volumes: [{ kind: "volume", source: volume, target: CONFIG_DIR }],
                 labels: {},
                 command: ["sh", "-c", script],
+                ...(input.extraHosts?.length ? { extraHosts: [...input.extraHosts] } : {}),
                 networks: input.networks,
                 restart: "unless-stopped"
             },

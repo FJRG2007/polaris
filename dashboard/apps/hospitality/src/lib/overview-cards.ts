@@ -18,6 +18,7 @@ const MAX_VENUES = 12;
 
 export async function targets() {
     const venues = await prisma.hospitalityVenue.findMany({
+        where: { archivedAt: null },
         select: { id: true, name: true },
         orderBy: { name: "asc" },
         take: 100

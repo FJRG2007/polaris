@@ -169,6 +169,12 @@ pub struct Screen {
     /// Which page the buttons and presses are on, marked on the knobs page
     /// once there is more than one.
     pub page: PageMark,
+    /// What each knob's channel plays now, 0-100, for the look's meter
+    /// (`meterStyle`); `None` for silence or no meter.
+    pub levels: [Option<u8>; 4],
+    /// The highest of each channel's recent levels, held a moment (the
+    /// `peak` meter's line).
+    pub peaks: [Option<u8>; 4],
 }
 
 /// The page shown (`index`, from 0) out of `count`; a count under 2 marks nothing.
@@ -182,6 +188,29 @@ impl Screen {
     fn is_off(&self) -> bool {
         self.mode == DisplayMode::Off
     }
+
+    /// The page with everything the palette carries taken out: two pages
+    /// with the same drawing differ only in their palettes ([`render`]).
+    fn drawing(&self) -> Screen {
+        let mut drawing = self.clone();
+        drawing.levels = [None; 4];
+        drawing.peaks = [None; 4];
+        if self.idle.is_none() && !self.shows_call_or_playing() {
+            for (index, knob) in drawing.knobs.iter_mut().enumerate() {
+                knob.volume = None;
+                // A muted knob draws another picture only when it has one.
+                knob.muted = knob.muted && self.theme.knob_off_images[index].is_some();
+            }
+        }
+        drawing
+    }
+
+    fn shows_call_or_playing(&self) -> bool {
+        matches!(
+            (self.mode, &self.call, &self.playing),
+            (DisplayMode::Call, Some(_), _) | (DisplayMode::NowPlaying, _, Some(_))
+        )
+    }
 }
 
 static LATEST: Mutex<Option<Screen>> = Mutex::new(None);
@@ -191,7 +220,17 @@ static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 /// Hands the newest page to whichever session draws it.
 pub fn post(screen: Screen) {
     if let Ok(mut latest) = LATEST.lock() {
-        if latest.as_ref() != Some(&screen) {
+        // A channel's meter moves 25 times a second; the page has its own
+        // feed of levels, so only the rest counts as another page.
+        let same = latest.as_ref().is_some_and(|latest| {
+            latest.knobs == screen.knobs
+                && (Screen {
+                    levels: screen.levels,
+                    peaks: screen.peaks,
+                    ..latest.clone()
+                }) == screen
+        });
+        if !same {
             GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         *latest = Some(screen);
@@ -487,8 +526,13 @@ fn printable(text: &str) -> Vec<char> {
 /// the palette ([`Canvas::finish`]).
 struct Canvas<'a> {
     pixels: Vec<(u8, u8, u8)>,
+    /// A palette slot a pixel is drawn in whatever its color, for what the
+    /// page's palette animates (`NO_SLOT` for none).
+    slots: Vec<u16>,
     theme: &'a Theme,
 }
+
+const NO_SLOT: u16 = u16::MAX;
 
 impl<'a> Canvas<'a> {
     /// A page of the theme's background color, or its picture.
@@ -501,7 +545,19 @@ impl<'a> Canvas<'a> {
                 .collect(),
             None => vec![theme.colors[usize::from(BACKGROUND)]; WIDTH * HEIGHT],
         };
-        Self { pixels, theme }
+        Self {
+            pixels,
+            slots: vec![NO_SLOT; WIDTH * HEIGHT],
+            theme,
+        }
+    }
+
+    /// A rectangle drawn in palette slot `slot`, clipped to the screen.
+    fn slot_rect(&mut self, x: usize, y: usize, width: usize, height: usize, slot: u8) {
+        for row in y.min(HEIGHT)..(y + height).min(HEIGHT) {
+            let start = row * WIDTH;
+            self.slots[start + x.min(WIDTH)..start + (x + width).min(WIDTH)].fill(u16::from(slot));
+        }
     }
 
     fn color(&self, role: u8) -> (u8, u8, u8) {
@@ -510,13 +566,6 @@ impl<'a> Canvas<'a> {
 
     fn rect(&mut self, x: usize, y: usize, width: usize, height: usize, role: u8) {
         let color = self.color(role);
-        for row in y.min(HEIGHT)..(y + height).min(HEIGHT) {
-            let start = row * WIDTH;
-            self.pixels[start + x.min(WIDTH)..start + (x + width).min(WIDTH)].fill(color);
-        }
-    }
-
-    fn rgb_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: (u8, u8, u8)) {
         for row in y.min(HEIGHT)..(y + height).min(HEIGHT) {
             let start = row * WIDTH;
             self.pixels[start + x.min(WIDTH)..start + (x + width).min(WIDTH)].fill(color);
@@ -537,7 +586,8 @@ impl<'a> Canvas<'a> {
         }
     }
 
-    /// `chars` cut to `max` (the last becomes `.` when cut).
+    /// `chars` cut to `max` (the last becomes `.` when cut). Only a bound on
+    /// what is laid out; [`fit_width`] is what keeps text inside its room.
     fn fit(text: &str, max: usize) -> Vec<char> {
         let mut chars = printable(text);
         if chars.len() > max {
@@ -635,7 +685,8 @@ impl<'a> Canvas<'a> {
         }
     }
 
-    /// An action's name centered on `center`, after its icon when it has one.
+    /// An action's name centered on `center`, after its icon when it has
+    /// one, the two inside `room` pixels ([`fit_width`]).
     fn action(
         &mut self,
         name: &str,
@@ -643,35 +694,60 @@ impl<'a> Canvas<'a> {
         center: usize,
         y: usize,
         cap: usize,
-        max: usize,
+        room: usize,
     ) {
-        let Some(icon) = icon else {
-            self.text_cap(name, center, y, cap, max, TEXT);
-            return;
+        let side = if icon.is_some() { cap + 6 } else { 0 };
+        let gap = if icon.is_some() && !name.trim().is_empty() {
+            4
+        } else {
+            0
         };
-        let side = cap + 6;
-        let gap = 4;
-        let text = if name.is_empty() {
+        let (chars, fitted) = fit_width(name, cap, room.saturating_sub(side + gap));
+        let text = if chars.is_empty() {
             0
         } else {
-            Self::layout(&Self::fit(name, max), cap).1.ceil() as usize
+            Self::layout(&chars, fitted).1.ceil() as usize
         };
-        let whole = side + if text == 0 { 0 } else { gap + text };
-        let left = center.saturating_sub(whole / 2);
-        self.glyph(icon, left, y.saturating_sub(3), side, TEXT);
+        let left = center.saturating_sub((side + gap + text) / 2);
+        if let Some(icon) = icon {
+            self.glyph(icon, left, y.saturating_sub(3), side, TEXT);
+        }
         if text > 0 {
-            self.draw_text(name, left + side + gap, y, cap, max, TEXT);
+            let line: String = chars.iter().collect();
+            let top = y + (cap - fitted) / 2;
+            self.draw_text(&line, left + side + gap, top, fitted, chars.len(), TEXT);
         }
     }
 
-    fn text_cap(&mut self, text: &str, center: usize, y: usize, cap: usize, max: usize, role: u8) {
-        let width = Self::layout(&Self::fit(text, max), cap).1.ceil() as usize;
-        self.draw_text(text, center.saturating_sub(width / 2), y, cap, max, role);
+    /// Text centered on `center` that never runs past `room` pixels: drawn
+    /// smaller, down to [`MIN_FIT`] of `cap`, and past that cut with an
+    /// ellipsis. Its capitals stay centered on the line they were placed on.
+    fn text_fit(&mut self, text: &str, center: usize, y: usize, cap: usize, room: usize, role: u8) {
+        let (chars, fitted) = fit_width(text, cap, room);
+        let width = Self::layout(&chars, fitted).1.ceil() as usize;
+        let top = y + (cap - fitted) / 2;
+        let line: String = chars.iter().collect();
+        self.draw_text(
+            &line,
+            center.saturating_sub(width / 2),
+            top,
+            fitted,
+            chars.len(),
+            role,
+        );
     }
 
     /// Text centered on `center`, otherwise as [`Canvas::text_at`].
     fn text(&mut self, text: &str, center: usize, y: usize, scale: usize, max: usize, role: u8) {
-        self.text_cap(text, center, y, 7 * scale, max, role);
+        // `max` bounds the characters; the room each side of `center` bounds the width.
+        let mut bounded = printable(text);
+        if bounded.len() > max {
+            bounded.truncate(max.saturating_sub(1));
+            bounded.push(ELLIPSIS);
+        }
+        let bounded: String = bounded.into_iter().collect();
+        let room = (2 * center.min(WIDTH - center)).saturating_sub(2 * MARGIN);
+        self.text_fit(&bounded, center, y, 7 * scale, room, role);
     }
 
     /// The page in the theme's palette.
@@ -682,9 +758,262 @@ impl<'a> Canvas<'a> {
             pixels: self
                 .pixels
                 .iter()
-                .map(|color| theme.index_of(*color))
+                .zip(&self.slots)
+                .map(|(color, slot)| match *slot {
+                    NO_SLOT => theme.index_of(*color),
+                    slot => slot as u8,
+                })
                 .collect(),
         }
+    }
+}
+/// The smallest a fitted text is drawn, as a share of the size asked for.
+const MIN_FIT: f32 = 0.7;
+/// What a text cut short ends with.
+const ELLIPSIS: char = '\u{2026}';
+
+/// `text` as it fits in `room` pixels: its characters (cut short with an
+/// ellipsis when even the smallest size is too wide) and the cap height to
+/// draw them at, from `cap` down to [`MIN_FIT`] of it.
+fn fit_width(text: &str, cap: usize, room: usize) -> (Vec<char>, usize) {
+    use ab_glyph::Font;
+    let chars = printable(text.trim());
+    let width = |chars: &[char], cap: usize| Canvas::layout(chars, cap).1.ceil() as usize;
+    let smallest = ((cap as f32 * MIN_FIT).round() as usize).clamp(1, cap.max(1));
+    for size in (smallest..=cap).rev() {
+        if width(&chars, size) <= room {
+            return (chars, size);
+        }
+    }
+    let ellipsis = if font().glyph_id(ELLIPSIS).0 == 0 {
+        '.'
+    } else {
+        ELLIPSIS
+    };
+    let mut cut = chars;
+    while !cut.is_empty() {
+        cut.pop();
+        while cut.last().is_some_and(|c| c.is_whitespace()) {
+            cut.pop();
+        }
+        let mut line = cut.clone();
+        line.push(ellipsis);
+        if width(&line, smallest) <= room {
+            return (line, smallest);
+        }
+    }
+    (Vec::new(), smallest)
+}
+
+/// The room a knob's name has: its column, less a gap on each side.
+const LABEL_ROOM: usize = COLUMN - 10;
+
+/// Where each segment of a volume figure digit sits, `(x, y, width, height)`
+/// from its top-left corner: a, b, c, d, e, f, g, as on a seven-segment display.
+const SEGMENTS: [(usize, usize, usize, usize); 7] = [
+    (4, 0, 8, 4),
+    (12, 4, 4, 10),
+    (12, 14, 4, 10),
+    (4, 24, 8, 4),
+    (0, 14, 4, 10),
+    (0, 4, 4, 10),
+    (4, 12, 8, 4),
+];
+/// The segments each digit lights, bit 0 for a.
+const DIGIT_SEGMENTS: [u8; 10] = [
+    0b011_1111, 0b000_0110, 0b101_1011, 0b100_1111, 0b110_0110, 0b110_1101, 0b111_1101, 0b000_0111,
+    0b111_1111, 0b110_1111,
+];
+const DIGIT_WIDTH: usize = 16;
+const DIGIT_HEIGHT: usize = 28;
+const DIGIT_GAP: usize = 4;
+/// The hundreds digit is only ever a 1: its two right segments, 4 wide.
+const HUNDREDS_WIDTH: usize = 4;
+const PERCENT_WIDTH: usize = 14;
+/// The whole figure, `100%` wide whatever it shows, so no pixel moves.
+const FIGURE_WIDTH: usize =
+    HUNDREDS_WIDTH + DIGIT_GAP + DIGIT_WIDTH + DIGIT_GAP + DIGIT_WIDTH + DIGIT_GAP + PERCENT_WIDTH;
+/// The percent sign's part in [`Theme::digit_slot`] order (the hundreds' b
+/// and c come first, then the tens' a-g and the units' a-g).
+const PART_PERCENT: usize = 16;
+
+/// A knob's volume figure, every segment in its own palette slot: the
+/// figure the page shows is set by [`animate`], never by a pixel.
+fn figure(canvas: &mut Canvas<'_>, knob: usize, center: usize, top: usize) {
+    let theme = canvas.theme;
+    let left = center.saturating_sub(FIGURE_WIDTH / 2);
+    if theme.background.is_some() {
+        // Over a picture an unlit segment would be a patch of plain color:
+        // the figure gets a plate of the background color instead.
+        canvas.rect(
+            left - 4,
+            top - 4,
+            FIGURE_WIDTH + 8,
+            DIGIT_HEIGHT + 8,
+            BACKGROUND,
+        );
+    }
+    for (part, segment) in [1usize, 2].into_iter().enumerate() {
+        let (_, y, _, height) = SEGMENTS[segment];
+        canvas.slot_rect(
+            left,
+            top + y,
+            HUNDREDS_WIDTH,
+            height,
+            theme.digit_slot(knob, part),
+        );
+    }
+    for digit in 0..2 {
+        let x = left + HUNDREDS_WIDTH + DIGIT_GAP + digit * (DIGIT_WIDTH + DIGIT_GAP);
+        for (segment, (dx, dy, width, height)) in SEGMENTS.iter().enumerate() {
+            let slot = theme.digit_slot(knob, 2 + digit * 7 + segment);
+            canvas.slot_rect(x + dx, top + dy, *width, *height, slot);
+        }
+    }
+    // The percent sign: two squares and the stroke between them.
+    let x = left + FIGURE_WIDTH - PERCENT_WIDTH;
+    let slot = theme.digit_slot(knob, PART_PERCENT);
+    canvas.slot_rect(x, top + 2, 5, 5, slot);
+    canvas.slot_rect(x + PERCENT_WIDTH - 5, top + DIGIT_HEIGHT - 7, 5, 5, slot);
+    for step in 0..7 {
+        canvas.slot_rect(
+            x + PERCENT_WIDTH - 4 - step * 2,
+            top + 1 + step * 4,
+            3,
+            4,
+            slot,
+        );
+    }
+}
+
+/// A knob's volume bar: bands of rows, bottom first, each in its own
+/// palette slot, lit by [`animate`].
+fn bar(canvas: &mut Canvas<'_>, knob: usize, left: usize, height: usize) {
+    let theme = canvas.theme;
+    for row in 0..height {
+        let level = row * theme.bar_levels / height.max(1);
+        let slot = theme.bar_slot(knob, level);
+        canvas.slot_rect(left, BAR_TOP + height - 1 - row, BAR_WIDTH, 1, slot);
+    }
+}
+
+/// Space between a knob's bar and its meter, and the meter's width.
+const METER_GAP: usize = 5;
+const METER_WIDTH: usize = 6;
+
+/// A channel's meter beside its bar, in [`Theme::meter_slot`]s; segments
+/// leave a row of the background between levels.
+fn meter(canvas: &mut Canvas<'_>, knob: usize, left: usize, height: usize) {
+    let theme = canvas.theme;
+    let levels = theme.meter_levels;
+    if levels == 0 {
+        return;
+    }
+    let segments = theme.look().meter_style == crate::theme::MeterStyle::Segments;
+    for row in 0..height {
+        let level = row * levels / height.max(1);
+        let edge = (level + 1) * height / levels;
+        if segments && row + 1 == edge && level + 1 < levels {
+            continue;
+        }
+        let slot = theme.meter_slot(knob, level);
+        canvas.slot_rect(left, BAR_TOP + height - 1 - row, METER_WIDTH, 1, slot);
+    }
+}
+
+/// How many of `levels` a 0-100 value lights: any sound at all lights one.
+fn lit(value: u8, levels: usize) -> usize {
+    (usize::from(value.min(100)) * levels).div_ceil(100)
+}
+
+/// The colors of the page's animated slots ([`Theme::animated_from`] on):
+/// each knob's bar, figure and meter as `screen` has them.
+fn animate(screen: &Screen, palette: &mut [u16; PALETTE_COLORS]) {
+    use crate::theme::MeterStyle;
+    // Only the knobs page draws these slots: another page's palette stays
+    // as it is, so a meter read on the call page sends nothing.
+    if screen.is_off() || screen.idle.is_some() || screen.shows_call_or_playing() {
+        return;
+    }
+    let theme = &screen.theme;
+    let rgb = |color: (u8, u8, u8)| display::rgb565(color.0, color.1, color.2);
+    let role = |role: u8| rgb(theme.colors[usize::from(role)]);
+    for (index, knob) in screen.knobs.iter().enumerate() {
+        let on = knob
+            .volume
+            .map_or(0, |volume| lit(volume, theme.bar_levels));
+        for level in 0..theme.bar_levels {
+            let color = if level >= on {
+                role(TRACK)
+            } else if knob.muted {
+                role(MUTED)
+            } else if theme.gradient.is_empty() {
+                role(FILL)
+            } else {
+                let step = level * theme.gradient.len() / theme.bar_levels;
+                rgb(theme.gradient[step.min(theme.gradient.len() - 1)])
+            };
+            palette[usize::from(theme.bar_slot(index, level))] = color;
+        }
+        // Unlit segments take the background, so only the figure shows.
+        let off = role(BACKGROUND);
+        let ink = if knob.muted { role(MUTED) } else { role(TEXT) };
+        let mut parts = [off; crate::theme::DIGIT_SLOTS];
+        match knob.volume {
+            None => parts[2 + 7 + 6] = role(DIM),
+            Some(volume) => {
+                let volume = volume.min(100);
+                if volume == 100 {
+                    parts[0] = ink;
+                    parts[1] = ink;
+                }
+                let digits = [(volume / 10 % 10, volume >= 10), (volume % 10, true)];
+                for (digit, (value, shown)) in digits.into_iter().enumerate() {
+                    if !shown {
+                        continue;
+                    }
+                    for segment in 0..7 {
+                        if DIGIT_SEGMENTS[usize::from(value)] & (1 << segment) != 0 {
+                            parts[2 + digit * 7 + segment] = ink;
+                        }
+                    }
+                }
+                parts[PART_PERCENT] = ink;
+            }
+        }
+        for (part, color) in parts.into_iter().enumerate() {
+            palette[usize::from(theme.digit_slot(index, part))] = color;
+        }
+        let levels = theme.meter_levels;
+        if levels == 0 {
+            continue;
+        }
+        let on = screen.levels[index].map_or(0, |level| lit(level, levels));
+        let peak = screen.peaks[index]
+            .filter(|peak| *peak > 0)
+            .map(|peak| lit(peak, levels) - 1);
+        let style = theme.look().meter_style;
+        for level in 0..levels {
+            let color = if style == MeterStyle::Peak && peak == Some(level) {
+                role(TEXT)
+            } else if level >= on {
+                role(TRACK)
+            } else if style == MeterStyle::Segments {
+                rgb(segment_color(level, levels))
+            } else {
+                role(FILL)
+            };
+            palette[usize::from(theme.meter_slot(index, level))] = color;
+        }
+    }
+}
+
+/// A segment meter's color at `level`: green, then amber, then red at the top.
+fn segment_color(level: usize, levels: usize) -> (u8, u8, u8) {
+    match level * 10 / levels.max(1) {
+        0..=5 => (70, 200, 90),
+        6..=7 => (240, 190, 60),
+        _ => (235, 64, 52),
     }
 }
 /// Column width: one column under each knob.
@@ -722,6 +1051,9 @@ pub fn render(screen: &Screen) -> Option<IndexedFrame> {
                 &screen.button_icons,
             );
             page_mark(&mut canvas, screen.page);
+            let mut frame = canvas.finish();
+            animate(screen, &mut frame.palette);
+            return Some(frame);
         }
     }
     Some(canvas.finish())
@@ -768,42 +1100,16 @@ fn mixer_page(
             }
             None => (LABEL_Y + 7).saturating_sub(cap / 2),
         };
-        canvas.text_cap(&knob.label, center, label_top, cap, 9, TEXT);
-        let (value, color) = match knob.volume {
-            None => ("-".to_owned(), DIM),
-            Some(volume) if knob.muted => (format!("{volume}%"), MUTED),
-            Some(volume) => (format!("{volume}%"), TEXT),
+        canvas.text_fit(&knob.label, center, label_top, cap, LABEL_ROOM, TEXT);
+        figure(canvas, index, center, VALUE_Y);
+        let meter_room = if theme.meter_levels > 0 {
+            METER_GAP + METER_WIDTH
+        } else {
+            0
         };
-        canvas.text(&value, center, VALUE_Y, 4, 4, color);
-        let bar_left = center - BAR_WIDTH / 2;
-        canvas.rect(bar_left, BAR_TOP, BAR_WIDTH, bar_height, TRACK);
-        if let Some(volume) = knob.volume {
-            let filled = bar_height * usize::from(volume.min(100)) / 100;
-            if knob.muted || theme.gradient.is_empty() {
-                let fill = if knob.muted { MUTED } else { FILL };
-                canvas.rect(
-                    bar_left,
-                    BAR_TOP + bar_height - filled,
-                    BAR_WIDTH,
-                    filled,
-                    fill,
-                );
-            } else {
-                // Each row takes the color of its height on the whole bar, so a
-                // low volume stays the bar color and only a high one turns red.
-                for row in 0..filled {
-                    let step = row * theme.gradient.len() / bar_height.max(1);
-                    let color = theme.gradient[step.min(theme.gradient.len() - 1)];
-                    canvas.rgb_rect(
-                        bar_left,
-                        BAR_TOP + bar_height - 1 - row,
-                        BAR_WIDTH,
-                        1,
-                        color,
-                    );
-                }
-            }
-        }
+        let bar_left = center - (BAR_WIDTH + meter_room) / 2;
+        bar(canvas, index, bar_left, bar_height);
+        meter(canvas, index, bar_left + BAR_WIDTH + METER_GAP, bar_height);
         if zone {
             let zone_top = BAR_TOP + bar_height + 4;
             let name = buttons[index].trim();
@@ -818,7 +1124,7 @@ fn mixer_page(
                 _ => {}
             }
             let top = BAR_TOP + bar_height + (ACTION_ZONE - ACTION_CAP) / 2 + 2;
-            canvas.action(name, icons[index], center, top, ACTION_CAP, 12);
+            canvas.action(name, icons[index], center, top, ACTION_CAP, COLUMN - 8);
         }
     }
 }
@@ -1054,6 +1360,9 @@ pub struct Painter {
     last_sent: Option<Instant>,
     /// The tile the pass in flight goes on from; 0 when none is.
     cursor: usize,
+    /// [`Painter::next_tile`] as last worked out (it compares every sample of
+    /// every tile), until the page or the panel changes.
+    next_cache: std::cell::Cell<Option<Option<usize>>>,
 }
 
 impl Default for Painter {
@@ -1076,6 +1385,7 @@ impl Default for Painter {
             last_tile: None,
             last_sent: None,
             cursor: 0,
+            next_cache: std::cell::Cell::new(None),
         }
     }
 }
@@ -1121,6 +1431,21 @@ impl Painter {
 
     fn apply(&mut self, screen: &Screen) {
         let previous = self.shown.replace(screen.clone());
+        if let (Some(previous), Some(target)) = (previous.as_ref(), self.target.as_mut()) {
+            if self.set_up && previous.drawing() == screen.drawing() {
+                // The same drawing with other volumes, mutes or levels: those
+                // are palette slots ([`animate`]), so no pixel changes and no
+                // tile goes out; the new palette rides on the next transfer.
+                let mut palette = target.palette;
+                animate(screen, &mut palette);
+                if palette != target.palette {
+                    target.palette = palette;
+                    self.palette_due = !self.setup_due;
+                }
+                return;
+            }
+        }
+        self.next_cache.set(None);
         let Some(frame) = render(screen) else {
             if self.set_up || previous.is_none() {
                 self.queue.push_back([&SCREEN_OFF[..], &[END]].concat());
@@ -1139,12 +1464,17 @@ impl Painter {
             self.brightness_due = true;
         }
         if !self.setup_due && self.palette != Some(frame.palette) {
-            // Another look: every index on the panel means another color
-            // now, so the new palette goes first and the page is drawn whole.
             self.palette_due = true;
-            self.cursor = 0;
-            self.filled.fill(UNKNOWN);
-            self.sampled.fill(UNKNOWN);
+            let same_look = previous
+                .as_ref()
+                .is_some_and(|previous| previous.theme == screen.theme);
+            if !same_look {
+                // Another look: every index on the panel means another color
+                // now, so the new palette goes first and the page is drawn whole.
+                self.cursor = 0;
+                self.filled.fill(UNKNOWN);
+                self.sampled.fill(UNKNOWN);
+            }
         }
         let other_page = previous
             .as_ref()
@@ -1156,6 +1486,7 @@ impl Painter {
             self.cursor = 0;
         }
         self.target = Some(frame);
+        self.next_cache.set(None);
     }
 
     /// Starts the waiting idle page once the panel has shown the last one,
@@ -1171,6 +1502,7 @@ impl Painter {
 
     /// The screen went off: what it shows next is set up and drawn whole.
     fn forget_panel(&mut self) {
+        self.next_cache.set(None);
         self.set_up = false;
         self.setup_due = false;
         self.brightness_due = false;
@@ -1192,6 +1524,15 @@ impl Painter {
     /// model: the rest of the pass in flight first, then a new pass from the
     /// coarsest.
     fn next_tile(&self) -> Option<usize> {
+        if let Some(next) = self.next_cache.get() {
+            return next;
+        }
+        let next = self.find_next_tile();
+        self.next_cache.set(Some(next));
+        next
+    }
+
+    fn find_next_tile(&self) -> Option<usize> {
         let target = self.target.as_ref()?;
         let owed = |tile: &usize| {
             samples(*tile).any(|at| {
@@ -1206,6 +1547,7 @@ impl Painter {
 
     /// The panel after `tile` of the newest page went out.
     fn sent_tile(&mut self, tile: usize) {
+        self.next_cache.set(None);
         let Some(target) = self.target.as_ref() else {
             return;
         };

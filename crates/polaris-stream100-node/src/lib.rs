@@ -233,6 +233,27 @@ impl Controller {
         json(&self.engine.levels(&sessions, &peaks, output))
     }
 
+    /// [`Controller::levels_json`], also handed to the device's meter at
+    /// `nowMs` (the look's `meterStyle`): the screen follows when a level
+    /// or a held peak moved, through its palette alone.
+    #[napi(catch_unwind)]
+    pub fn meter_json(&mut self, now_ms: f64) -> napi::Result<String> {
+        let now = if now_ms.is_finite() && now_ms > 0.0 {
+            now_ms as u64
+        } else {
+            0
+        };
+        let mixer = self.mixer()?;
+        let sessions = mixer.sessions().map_err(audio_error)?;
+        let peaks = mixer.peaks().map_err(audio_error)?;
+        let output = mixer.output_peak().map_err(audio_error)?;
+        let levels = self.engine.levels(&sessions, &peaks, output);
+        if self.engine.set_meter(levels, now) {
+            self.repaint();
+        }
+        json(&levels)
+    }
+
     /// The apps playing audio now, as `Session[]` JSON.
     #[napi(catch_unwind)]
     pub fn sessions_json(&mut self) -> napi::Result<String> {
