@@ -334,7 +334,7 @@ enum InstallerStart {
 }
 
 fn wait_for_installer_start(installer: &mut std::process::Child, marker: &Path) -> InstallerStart {
-    let deadline = std::time::Instant::now() + INSTALLER_START_TIMEOUT;
+    let deadline = instant::Instant::now() + INSTALLER_START_TIMEOUT;
     loop {
         if marker.exists() {
             return InstallerStart::Started;
@@ -354,7 +354,7 @@ fn wait_for_installer_start(installer: &mut std::process::Child, marker: &Path) 
                 return InstallerStart::Exited(None);
             }
         }
-        if std::time::Instant::now() >= deadline {
+        if instant::Instant::now() >= deadline {
             return InstallerStart::TimedOut;
         }
         std::thread::sleep(INSTALLER_START_POLL);
