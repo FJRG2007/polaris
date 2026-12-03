@@ -20,6 +20,15 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogH
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ESCAPES[char]!);
 
+/**
+ * The kit's file name, with the account's username so kits saved from several
+ * accounts are told apart. Only characters safe in any file system survive.
+ */
+export function kitFileName(username: string): string {
+    const name = username.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "").slice(0, 64);
+    return name ? `polaris-recovery-kit-${name}.html` : "polaris-recovery-kit.html";
+}
+
 /** The printable page of a kit: self-contained, nothing loaded from anywhere. */
 export function kitPage(words: { title: string; account: string; created: string; instructions: string }, code: string, qrSvg: string): string {
     return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(words.title)}</title><style>
@@ -31,7 +40,7 @@ svg{width:180px;height:180px}</style></head><body>
 <div class="code">${escapeHtml(code)}</div><div>${qrSvg}</div><p>${escapeHtml(words.instructions)}</p></body></html>`;
 }
 
-export function ChatRecoveryCard() {
+export function ChatRecoveryCard({ username }: { username: string }) {
     const t = useTranslations("accountSecurity");
     const [status, setStatus] = useState<kit.KitStatus | null>(null);
     const [shown, setShown] = useState<string | null>(null);
@@ -113,7 +122,7 @@ export function ChatRecoveryCard() {
         const url = URL.createObjectURL(new Blob([page()], { type: "text/html" }));
         const link = document.createElement("a");
         link.href = url;
-        link.download = "polaris-recovery-kit.html";
+        link.download = kitFileName(username);
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     };

@@ -456,7 +456,7 @@ export function SecurityView({
             {part === "recovery" ? <SuccessorCard successor={successor} lock={lock} /> : null}
             {/* Last, because it is the end of the page: the emergency switch and
                 the two ways out, with nothing under them. */}
-            {signIn ? <ChatRecoveryCard /> : null}
+            {signIn ? <ChatRecoveryCard username={username} /> : null}
             {signIn ? <KeyRotationCard /> : null}
 
             {signIn ? <LockdownCard standing={standing} lock={lock} /> : null}
