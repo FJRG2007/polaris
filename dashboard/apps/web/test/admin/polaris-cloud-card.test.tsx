@@ -105,7 +105,7 @@ describe("Polaris Cloud card", () => {
         expect(screen.getByText("Active")).toBeTruthy();
         expect(screen.getByText("203.0.113.7")).toBeTruthy();
         expect(screen.getByText("survival.mc.myhome.onpolaris.app")).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Unlink" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Unlink server" })).toBeTruthy();
     });
 
     it("says when the account unlinked this server, and offers to link again", async () => {

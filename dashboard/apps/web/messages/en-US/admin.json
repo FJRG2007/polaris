@@ -1031,7 +1031,7 @@
             "gamesHint": "Minecraft Java servers on this machine get an address players type without a port. Forward each server's port on your router.",
             "gamesEmpty": "No Minecraft Java servers on this machine yet.",
             "refresh": "Check now",
-            "unlink": "Unlink",
+            "unlink": "Unlink server",
             "unlinkTitle": "Unlink from Polaris Cloud?",
             "unlinkBody": "The address stops pointing here and its certificate is removed. Your account keeps the name for 30 days, so linking again within that time gets it back.",
             "failed": "Polaris Cloud did not answer as expected. Try again in a moment.",
