@@ -1039,6 +1039,28 @@
                         },
                         {
                             "label": {
+                                "en-US": "Rooms",
+                                "es-ES": "Salas"
+                            },
+                            "path": "/hospitality/settings/rooms",
+                            "icon": "LayoutGrid",
+                            "permission": "hospitality.manage",
+                            "keywords": [
+                                {
+                                    "en-US": "dining room",
+                                    "es-ES": "comedor"
+                                },
+                                {
+                                    "en-US": "terrace",
+                                    "es-ES": "terraza"
+                                },
+                                {
+                                    "en-US": "bar"
+                                }
+                            ]
+                        },
+                        {
+                            "label": {
                                 "en-US": "Stations and steps",
                                 "es-ES": "Puestos y pasos"
                             },
@@ -1051,6 +1073,29 @@
                                 },
                                 {
                                     "en-US": "steps"
+                                }
+                            ]
+                        },
+                        {
+                            "label": {
+                                "en-US": "Menus and extras",
+                                "es-ES": "Menús y extras"
+                            },
+                            "path": "/hospitality/settings/extras",
+                            "icon": "Layers",
+                            "permission": "hospitality.manage",
+                            "keywords": [
+                                {
+                                    "en-US": "modifiers",
+                                    "es-ES": "modificadores"
+                                },
+                                {
+                                    "en-US": "option groups",
+                                    "es-ES": "grupos de opciones"
+                                },
+                                {
+                                    "en-US": "sold out",
+                                    "es-ES": "agotado"
                                 }
                             ]
                         },
@@ -1153,6 +1198,29 @@
                                 {
                                     "en-US": "digital menu",
                                     "es-ES": "carta digital"
+                                }
+                            ]
+                        },
+                        {
+                            "label": {
+                                "en-US": "Gift cards and vouchers",
+                                "es-ES": "Tarjetas regalo y vales"
+                            },
+                            "path": "/hospitality/settings/gifts",
+                            "icon": "Gift",
+                            "permission": "hospitality.manage",
+                            "keywords": [
+                                {
+                                    "en-US": "gift card",
+                                    "es-ES": "tarjeta regalo"
+                                },
+                                {
+                                    "en-US": "voucher",
+                                    "es-ES": "vale"
+                                },
+                                {
+                                    "en-US": "balance",
+                                    "es-ES": "saldo"
                                 }
                             ]
                         }

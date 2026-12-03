@@ -35,12 +35,15 @@ const SHAPES: Readonly<Record<SettingsPage, readonly Bone[]>> = {
     device: [{ kind: "segments" }, { kind: "segments" }],
     taxes: [legend, grid(3), toggle, field],
     service: [legend, rows(2), field, legend, rows(2), field, legend, grid(3)],
+    rooms: [legend, rows(2), legend, rows(3)],
     stations: [legend, rows(4), legend, toggle, toggle, toggle],
+    extras: [legend, rows(3), legend, rows(2)],
     payments: [legend, rows(4), toggle, field, legend, field],
     invoicing: [legend, field, grid(2), field, field],
     staff: [legend, field, rows(3), legend, rows(2)],
     printers: [legend, rows(3), field],
-    guests: [legend, toggle, { kind: "qr" }, legend, toggle, toggle, field]
+    guests: [legend, toggle, { kind: "qr" }, legend, toggle, toggle, field],
+    gifts: [{ kind: "segments" }, field, rows(4)]
 };
 
 /** A label above its control, at the label's and the input's own heights. */

@@ -499,7 +499,10 @@
         "Invoices": "Facturas",
         "Staff": "Personal",
         "Printers": "Impresoras",
-        "Guest menu and ordering": "Carta y pedidos de clientes"
+        "Guest menu and ordering": "Carta y pedidos de clientes",
+        "Rooms": "Salas",
+        "Menus and extras": "Menús y extras",
+        "Gift cards and vouchers": "Tarjetas regalo y vales"
     },
     "errors": {
         "favoritesNotSaved": "No se han podido guardar esos favoritos.",

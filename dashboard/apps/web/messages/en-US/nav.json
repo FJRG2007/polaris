@@ -499,7 +499,10 @@
         "Invoices": "Invoices",
         "Staff": "Staff",
         "Printers": "Printers",
-        "Guest menu and ordering": "Guest menu and ordering"
+        "Guest menu and ordering": "Guest menu and ordering",
+        "Rooms": "Rooms",
+        "Menus and extras": "Menus and extras",
+        "Gift cards and vouchers": "Gift cards and vouchers"
     },
     "errors": {
         "favoritesNotSaved": "Those favorites could not be saved.",
