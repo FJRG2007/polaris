@@ -864,6 +864,7 @@
         "learned": "Its wording matches what you have marked as junk",
         "blocked": "You blocked this sender",
         "marked": "You marked this as junk",
+        "dymoSpam": "Dymo API lists this sender as spam",
         "linkSays": "A link says {said} and goes to {target}",
         "subjectAddress": "The subject has an email address in it ({address})",
         "subjectUrgent": "The subject pushes for a decision (\"{words}\")",
