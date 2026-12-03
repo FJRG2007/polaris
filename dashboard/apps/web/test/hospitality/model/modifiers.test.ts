@@ -12,7 +12,7 @@ const groups: ModifierChoiceGroup[] = [
 
 describe("chooseModifiers", () => {
     it("prices the chosen options from the product", () => {
-        expect(chooseModifiers(groups, ["jarra", "shot"])).toEqual({ ok: true, modifiers: [{ name: "Jarra", price: 150 }, { name: "Shot", price: 200 }] });
+        expect(chooseModifiers(groups, ["jarra", "shot"])).toEqual({ ok: true, modifiers: [{ id: "jarra", name: "Jarra", price: 150 }, { id: "shot", name: "Shot", price: 200 }] });
     });
 
     it("refuses a required group left empty", () => {
@@ -22,7 +22,8 @@ describe("chooseModifiers", () => {
     it("refuses more than a group's max, an unknown option and a repeat", () => {
         expect(chooseModifiers(groups, ["cana", "lemon", "ice", "shot"])).toEqual({ ok: false, groupId: "extras" });
         expect(chooseModifiers(groups, ["cana", "forged"])).toEqual({ ok: false, groupId: null });
-        expect(chooseModifiers(groups, ["cana", "cana"])).toEqual({ ok: false, groupId: null });
+        // A repeat in a group that does not take one twice is refused on that group.
+        expect(chooseModifiers(groups, ["cana", "cana"])).toEqual({ ok: false, groupId: "size" });
     });
 
     it("accepts no options on a product with no groups", () => {

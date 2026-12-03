@@ -24,6 +24,8 @@ export interface AreaView {
     readonly surchargeValue: number;
     readonly minimumSpend: number;
     readonly roomIds: string[];
+    /** A delivery-only brand (no rooms). */
+    readonly brand?: boolean;
     /** Product id -> the area's own price (cents). Products not here inherit the venue's. */
     readonly prices: Record<string, number>;
 }
@@ -49,7 +51,7 @@ export async function readPricing(venueId: string): Promise<PricingView> {
             where: { venueId },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 100,
-            select: { id: true, name: true, floorLabel: true, surchargeKind: true, surchargeValue: true, minimumSpend: true, overrides: { where: { price: { not: null } }, select: { productId: true, price: true }, take: 5000 } }
+            select: { id: true, name: true, floorLabel: true, surchargeKind: true, surchargeValue: true, minimumSpend: true, brand: true, overrides: { where: { price: { not: null } }, select: { productId: true, price: true }, take: 5000 } }
         }),
         prisma.hospitalityRoom.findMany({ where: { venueId }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true, name: true, areaId: true }, take: 100 }),
         prisma.hospitalityPromotion.findMany({ where: { venueId }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { ...PROMOTION_SELECT, roles: true }, take: 200 })

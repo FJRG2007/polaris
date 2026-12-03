@@ -406,6 +406,7 @@ export function ticketWords(t: HospitalityTranslator, tenders: readonly Tender[]
         seat: (seat) => t("seats.seat", { seat }),
         remake: t("remake.ticket"),
         inSet: (name) => t("setMenu.ticket", { name }),
+        without: (name) => t("extras.without", { name }),
         pickup: t("print.order.pickup"),
         takeaway: t("print.order.takeaway"),
         delivery: t("delivery.ticket.banner"),
@@ -473,7 +474,7 @@ export async function printableOrder(orderId: string) {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
         select: {
-            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, serviceBp: true, version: true, closedAt: true, channel: true,
+            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, serviceBp: true, version: true, closedAt: true, channel: true, areaId: true,
             lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true, promoOff: true, promoName: true, surcharge: true, setOf: true, setName: true }, orderBy: { createdAt: "asc" } },
             payments: { select: { method: true, amount: true, rounding: true, tip: true, tendered: true }, orderBy: { createdAt: "asc" } }
         }
@@ -483,6 +484,8 @@ export async function printableOrder(orderId: string) {
         prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: order.venueId }, select: VENUE_HEADER }),
         order.tableId ? prisma.hospitalityTable.findUnique({ where: { id: order.tableId }, select: { name: true } }) : null
     ]);
+    // A takeaway or delivery sold as a delivery-only brand prints the brand's name.
+    const brand = !order.tableId && order.areaId ? await prisma.hospitalityArea.findFirst({ where: { id: order.areaId, brand: true }, select: { name: true } }) : null;
     const lines: PrintLine[] = order.lines.map((l) => ({ ...l, modifiers: readModifiers(l.modifiers), discount: readDiscount(l.discount) }));
     const allergies = allergenList(order.allergies ?? []);
     const named = allergies.length > 0 ? await hospitalityT().then((t) => allergies.map((key) => t(`allergens.${key}`))) : [];
@@ -491,6 +494,7 @@ export async function printableOrder(orderId: string) {
         allergies: named,
         ticketNo: order.ticketNo,
         place: table?.name ?? order.label,
+        brand: brand?.name ?? null,
         pickupNo: order.pickupNo,
         covers: order.covers,
         waiterName: order.waiterName,

@@ -18,7 +18,7 @@
  */
 
 import { z } from "zod";
-import { chooseModifiers, type ModifierChoiceGroup } from "./modifiers";
+import { chooseModifiers, type ChoiceContext, type ModifierChoiceGroup } from "./modifiers";
 
 export const MAX_ROUND_LINES = 30;
 export const MAX_LINE_QUANTITY = 20;
@@ -138,6 +138,9 @@ export function setBasketNote(basket: readonly BasketLine[], key: string, note: 
 export function basketUnit(line: Pick<BasketLine, "productId" | "modifierIds">, products: ReadonlyMap<string, BasketProduct>): number | null {
     const product = products.get(line.productId);
     if (!product) return null;
+    // Free picks and repeats priced as the server will; a choice that no longer fits adds up its options.
+    const choice = chooseModifiers(product.groups ?? [], line.modifierIds);
+    if (choice.ok) return product.price + choice.modifiers.reduce((sum, m) => sum + m.price, 0);
     const options = new Map((product.groups ?? []).flatMap((g) => g.options.map((o) => [o.id, o.price] as const)));
     return product.price + line.modifierIds.reduce((sum, id) => sum + (options.get(id) ?? 0), 0);
 }
@@ -181,6 +184,8 @@ export interface CatalogItem {
     /** On this area's menu, on this channel, at this hour, and of a kind ordered from here. */
     readonly onSale: boolean;
     readonly groups: readonly ModifierChoiceGroup[];
+    /** Options sold out at the venue and their prices where the table is; absent: none, their own prices. */
+    readonly context?: ChoiceContext;
 }
 
 export interface PricedGuestLine {
@@ -221,7 +226,7 @@ export function checkRound(lines: readonly GuestLineInput[], catalog: ReadonlyMa
             soldOut.add(line.productId);
             continue;
         }
-        const choice = chooseModifiers(item.groups, line.modifierIds);
+        const choice = chooseModifiers(item.groups, line.modifierIds, item.context);
         if (!choice.ok) {
             invalid.add(line.productId);
             continue;
