@@ -14970,6 +14970,7 @@ model MailAccount {
     spamTokens     MailSpamToken[]
     spamReputation MailSpamReputation[]
     spamFeedback   MailSpamFeedback[]
+    spamFiled      MailSpamFiled[]
     subscriptions  MailSubscription[]
     trashOrigins   MailTrashOrigin[]
     templates      MailTemplate[]
@@ -15080,6 +15081,25 @@ model MailSpamFeedback {
 
     @@unique([accountId, messageKey])
     @@index([accountId])
+}
+
+// A message Dymo API's spam check filed into Junk, by Message-Id. Seen back
+// outside Junk afterwards means somebody moved it out: that message is never
+// filed again, and neither is anything else from its sender in this mailbox.
+model MailSpamFiled {
+    accountId  String    @db.Uuid
+    messageKey String
+    /// The sending address, lower case.
+    sender     String
+    /// When it was seen back outside Junk, or null while it is still there.
+    returnedAt DateTime?
+    createdAt  DateTime  @default(now())
+
+    account MailAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+    @@id([accountId, messageKey])
+    @@index([accountId, sender])
+    @@index([createdAt])
 }
 
 model MailFolder {
