@@ -25,13 +25,36 @@ import * as generations from "@polaris/chat-crypto/generations";
 import * as deviceLock from "@polaris/chat-crypto/device-lock";
 import * as passkeyLock from "@polaris/chat-crypto/passkey-lock";
 import { LOCK_ENVELOPE_BYTES } from "@polaris/chat-crypto/locks";
-import * as passwordLock from "@polaris/chat-crypto/password-lock";
+import type * as passwordLock from "@polaris/chat-crypto/password-lock";
 import * as safety from "@polaris/chat-crypto/safety-number";
 import * as peerKeys from "@/lib/chat/e2ee/peer-keys";
 import * as keyLog from "@/lib/chat/e2ee/key-log-client";
 import * as passwordWorker from "@/lib/chat/e2ee/password-worker-client";
 import { platformSealedStore } from "@polaris/chat-crypto/platform-store";
 import { platformKeyWrap } from "@/lib/chat/e2ee/platform-key-wrap";
+
+/**
+ * The password lock, loaded the first time a password opens or seals the key.
+ * It carries the OPAQUE library (~400 KiB minified), and this module is in the
+ * graph of every conversation screen, which needs none of it to open: a static
+ * import put it in the JavaScript a phone downloads and parses before the first
+ * message is drawn (BUG-0238).
+ */
+function openPasswordLock(): Promise<typeof import("@polaris/chat-crypto/password-lock")> {
+    return import("@polaris/chat-crypto/password-lock");
+}
+
+/**
+ * Fetch the password lock now, for a sign-in that is about to open or seal the
+ * key with it. That work runs in the background after the sign-in, on a page
+ * that is about to move on, and leaving the move to fetch it cut the work off:
+ * a new device signed in with the password and never received the key. Fetched
+ * while the password is stretched instead, it is ready by the time the key
+ * needs it. Never throws.
+ */
+export function preloadPasswordLock(): void {
+    void openPasswordLock().catch(() => undefined);
+}
 
 const ROUTE = "/api/e2ee/keys";
 /** The first key version of an account; rotation moves it on (`key-rotation-client.ts`). */
@@ -651,7 +674,7 @@ async function openReleased(state: KeyState, lockKey: CryptoKey, lock: ReleasedL
     try {
         const envelope = fromText(lock.envelope);
         if (envelope.length !== LOCK_ENVELOPE_BYTES) return null;
-        const accountKey = await passwordLock.openWithPassword(envelope, lockKey, state.userId, lock.akVersion);
+        const accountKey = await (await openPasswordLock()).openWithPassword(envelope, lockKey, state.userId, lock.akVersion);
         const held = { accountKey, akVersion: lock.akVersion };
         if (await isPublished(state, held)) return held;
         accountKey.fill(0);
@@ -685,7 +708,7 @@ export async function sealPasswordLock(password: string, held: HeldKey): Promise
         userId: step.data.userId,
         ksfVersion: step.data.ksfVersion
     });
-    const envelope = await passwordLock.sealWithPassword(
+    const envelope = await (await openPasswordLock()).sealWithPassword(
         held.accountKey,
         finished.lockKey,
         step.data.userId,
