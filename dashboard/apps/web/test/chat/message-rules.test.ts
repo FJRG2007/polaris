@@ -145,6 +145,7 @@ vi.mock("@polaris/db", () => {
         },
         chatReaction: {
             findMany: async () => [],
+            groupBy: async () => [],
             deleteMany: async ({ where }: { where: { messageId: string } }) => {
                 written.cleared.push(where.messageId);
                 return { count: 0 };

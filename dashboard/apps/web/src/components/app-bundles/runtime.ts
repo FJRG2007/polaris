@@ -33,6 +33,7 @@ import * as hostClient from "@polaris/app-host/client";
 import { fromWire, toWire } from "@/lib/app-bundles/wire";
 import { probe, retryAddress, withRetry, reportPartFailure } from "@/components/app-bundles/part-retry";
 import * as receiptPrint from "@polaris/core/receipt-print";
+import * as documentReader from "@polaris/core/document-reader";
 import * as catalogSearch from "@polaris/core/catalog-search";
 import * as instanceFallback from "@polaris/core/instance-fallback";
 
@@ -42,6 +43,7 @@ const MODULES: Record<string, object> = {
     "@polaris/app-host/client": hostClient,
     "@polaris/core": core,
     "@polaris/core/catalog-search": catalogSearch,
+    "@polaris/core/document-reader": documentReader,
     "@polaris/core/instance-fallback": instanceFallback,
     "@polaris/core/receipt-print": receiptPrint,
     "@polaris/ui": ui,

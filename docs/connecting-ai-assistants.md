@@ -433,6 +433,7 @@ assistant is told both and asked for the one it means; it never picks.
 | `chat_conversations`, `chat_messages`                                                                                                           | `chat.use`                 | read                         |
 | `chat_send`                                                                                                                                     | `chat.use`                 | adds                         |
 | `drive_sources`, `drive_list`, `drive_stat`                                                                                                     | `drive.read`               | read                         |
+| `read_document`, `read_receipt`                                                                                                                 | `drive.read`               | read                         |
 | `drive_share_create`                                                                                                                            | `shares.create`            | changes (publishes a file)   |
 | `mail_mailboxes`                                                                                                                                | `mail.read` or `mail.send` | read                         |
 | `mail_list`, `mail_read`                                                                                                                        | `mail.read`                | read                         |

@@ -15,6 +15,7 @@
 import { randomBytes } from "node:crypto";
 import { apiAdmin } from "@/lib/api-session";
 import { NextResponse } from "next/server";
+import { setOwnedResponseCookie, transportOf } from "@/lib/host-cookies";
 
 import { probeEdge } from "@/lib/network-advice";
 import { publicHostname } from "@/lib/domain-edge";
@@ -100,7 +101,8 @@ export async function GET(request: Request): Promise<Response> {
 </html>`;
 
     const response = new NextResponse(html, { headers: { "content-type": "text/html; charset=utf-8" } });
-    response.cookies.set("gh_manifest_state", state, {
+    // `__Host-` over HTTPS, like every cookie Polaris sets (lib/host-cookies).
+    setOwnedResponseCookie(response, transportOf(request), "gh_manifest_state", state, {
         httpOnly: true,
         sameSite: "lax",
         // The scheme this request arrived on, not the canonical one: a proxy that

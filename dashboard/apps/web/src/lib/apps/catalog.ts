@@ -1507,15 +1507,24 @@ const runtime = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.app
 }) as { apps: readonly AppManifest[]; all: readonly AppManifest[] | null };
 
 /**
- * Apps from the published catalog, beside the ones this image carries. An id
- * this image already has stays the image's, so an app baked in keeps working
- * exactly as it did. Called on the server when the catalog is read and in the
- * browser by `RuntimeAppsRegistrar`.
+ * Apps from the published catalog, beside the ones this image carries. An app
+ * the image carries keeps the image's manifest for how it is drawn and named,
+ * and takes from the listed entry - the published one when it is newer and runs
+ * here, see `listedCatalog` - the version and store page it is on. Called on
+ * the server when the catalog is read and in the browser by
+ * `RuntimeAppsRegistrar`.
  */
 export function setRuntimeApps(apps: readonly AppManifest[]): void {
-    const baked = new Set(POLARIS_APP_CATALOG.map((app) => app.id));
-    runtime.apps = apps.filter((app) => !baked.has(app.id));
-    runtime.all = runtime.apps.length ? [...POLARIS_APP_CATALOG, ...runtime.apps] : null;
+    const listed = new Map(apps.map((app) => [app.id, app]));
+    const baked = POLARIS_APP_CATALOG.map((app) => {
+        const entry = listed.get(app.id);
+        if (!entry?.runtime || entry.needsPolaris) return app;
+        return { ...app, runtime: entry.runtime, ...(entry.store ? { store: { ...app.store, ...entry.store } } : {}) };
+    });
+    const bakedIds = new Set(POLARIS_APP_CATALOG.map((app) => app.id));
+    runtime.apps = apps.filter((app) => !bakedIds.has(app.id));
+    const changed = baked.some((app, index) => app !== POLARIS_APP_CATALOG[index]);
+    runtime.all = runtime.apps.length || changed ? [...baked, ...runtime.apps] : null;
 }
 
 /** The apps registered from the published catalog. */

@@ -151,12 +151,14 @@ const store = {
             where,
             take
         }: {
-            where: { optionId: string | { in: string[] } };
+            where: { optionId: string | { in: string[] }; userId?: string };
             take?: number;
         }) => {
             const wanted = where.optionId;
-            const found = votes.filter((vote) =>
-                typeof wanted === "string" ? vote.optionId === wanted : wanted.in.includes(vote.optionId)
+            const found = votes.filter(
+                (vote) =>
+                    (typeof wanted === "string" ? vote.optionId === wanted : wanted.in.includes(vote.optionId)) &&
+                    (where.userId === undefined || vote.userId === where.userId)
             );
             // The voters list asks for whose votes they are; the tallies do not.
             return typeof wanted === "string"
@@ -165,6 +167,12 @@ const store = {
         },
         count: async ({ where }: { where: { optionId: string } }) =>
             votes.filter((vote) => vote.optionId === where.optionId).length,
+        // The tallies: one row per answer, counted, never the votes themselves.
+        groupBy: async ({ where }: { where: { optionId: { in: string[] } } }) =>
+            where.optionId.in.flatMap((optionId) => {
+                const all = votes.filter((vote) => vote.optionId === optionId).length;
+                return all ? [{ optionId, _count: { _all: all } }] : [];
+            }),
         deleteMany: async ({
             where
         }: {
@@ -186,6 +194,14 @@ const store = {
 vi.mock("@polaris/db", () => ({
     prisma: {
         ...store,
+        // How many different people answered each poll (`pollsFor`): the first
+        // value is the polls asked about.
+        $queryRaw: async (_sql: TemplateStringsArray, pollIds: string[]) =>
+            pollIds.flatMap((pollId) => {
+                const answers = new Set(polls.find((poll) => poll.messageId === pollId)?.options.map((option) => option.id));
+                const people = new Set(votes.filter((vote) => answers.has(vote.optionId)).map((vote) => vote.userId));
+                return people.size ? [{ pollId, voters: people.size }] : [];
+            }),
         $transaction: async (run: (tx: typeof store) => Promise<unknown>) => run(store)
     }
 }));
