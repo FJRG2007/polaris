@@ -11,6 +11,7 @@ use crate::audio::{resolve, Session, Target};
 use crate::device_actions::DeviceAction;
 use crate::encoder::{apply, Encoder};
 use crate::plugin::{action_name, knob_value, screen_name, Locale};
+use crate::remember::Remembered;
 use crate::report::{Decoder, Event, KnobMap, Report};
 use crate::screen::{Call, Idle, Knob, NowPlaying, Screen};
 use crate::settings::Settings;
@@ -78,6 +79,8 @@ pub struct Engine {
     meter: [Option<u8>; 4],
     /// Each channel's held peak and when it was reached (ms, the host's clock).
     peaks: [(u8, u64); 4],
+    /// The level each knob was last set to, for apps that start later.
+    remembered: Remembered,
 }
 
 /// How long a meter's peak line stays before it falls to the level.
@@ -100,6 +103,7 @@ impl Engine {
             holding: [None; 8],
             meter: [None; 4],
             peaks: [(0, 0); 4],
+            remembered: Remembered::default(),
         }
     }
 
@@ -138,8 +142,39 @@ impl Engine {
         if settings.look != *self.theme.look() {
             self.theme = std::sync::Arc::new(crate::theme::Theme::new(&settings.look));
         }
+        self.remembered.retarget(&settings.knobs);
         self.settings = settings;
         self.encoders.iter_mut().for_each(Encoder::discard);
+    }
+
+    /// The levels read back from the stored file (`Remembered::from_json`);
+    /// a knob whose target changed since is forgotten.
+    pub fn set_remembered(&mut self, mut remembered: Remembered) {
+        remembered.retarget(&self.settings.knobs);
+        // Read back is not a change to store again.
+        let _ = remembered.take_changed();
+        self.remembered = remembered;
+    }
+
+    /// The file to store when a knob was set to another level since the last
+    /// call, else `None`.
+    pub fn take_remembered(&mut self) -> Option<String> {
+        self.remembered.take_changed()
+    }
+
+    /// What brings the sessions that appeared since the last call to the
+    /// level their knob was last set to (see [`crate::remember`]). Nothing
+    /// while the controller is switched off.
+    pub fn restore(&mut self, sessions: &[Session]) -> Vec<Command> {
+        let games = &self.games;
+        let commands = self
+            .remembered
+            .restore(&self.settings.knobs, sessions, |key| games.contains(key));
+        if self.settings.enabled {
+            commands
+        } else {
+            Vec::new()
+        }
     }
 
     /// The running programs the desktop's game detection recognizes, by
@@ -453,7 +488,42 @@ impl Engine {
                 _ => {}
             }
         }
+        self.remember(sessions, &commands);
         commands
+    }
+
+    /// Keeps what each knob shows once `commands` apply, for every knob
+    /// whose sessions they changed: what the screen shows is what is kept.
+    fn remember(&mut self, sessions: &[Session], commands: &[Command]) {
+        let changed: Vec<&str> = commands
+            .iter()
+            .filter_map(|command| match command {
+                Command::SetVolume { id, .. } | Command::SetMuted { id, .. } => Some(id.as_str()),
+                _ => None,
+            })
+            .collect();
+        if changed.is_empty() {
+            return;
+        }
+        let sessions = applied(sessions, commands);
+        for knob in 0..4 {
+            let Some(ids) = self.targets(knob, &sessions) else {
+                continue;
+            };
+            if !ids.iter().any(|id| changed.contains(id)) {
+                continue;
+            }
+            let followed: Vec<&Session> = sessions
+                .iter()
+                .filter(|s| ids.contains(&s.id.as_str()))
+                .collect();
+            let Some(volume) = followed.iter().map(|s| s.volume).max() else {
+                continue;
+            };
+            let muted = followed.iter().all(|s| s.muted);
+            let target = self.settings.knobs[knob].clone();
+            self.remembered.record(knob, &target, volume, muted);
+        }
     }
 
     /// What each knob's channel plays now, 0-100: the loudest of the sessions
@@ -524,22 +594,12 @@ impl Engine {
     /// whether all of that is muted.
     pub fn screen(&self, sessions: &[Session], output: Output, commands: &[Command]) -> Screen {
         let mut output = output;
-        let mut sessions = sessions.to_vec();
+        let sessions = applied(sessions, commands);
         for command in commands {
             match command {
-                Command::SetVolume { id, volume } => {
-                    for session in sessions.iter_mut().filter(|s| &s.id == id) {
-                        session.volume = *volume;
-                    }
-                }
-                Command::SetMuted { id, muted } => {
-                    for session in sessions.iter_mut().filter(|s| &s.id == id) {
-                        session.muted = *muted;
-                    }
-                }
                 Command::SetOutputVolume { volume } => output.volume = *volume,
                 Command::SetOutputMuted { muted } => output.muted = *muted,
-                Command::Action { .. } | Command::Media { .. } => {}
+                _ => {}
             }
         }
         let knobs = std::array::from_fn(|knob| {
@@ -642,6 +702,27 @@ impl Engine {
             }
         }
     }
+}
+
+/// `sessions` as they stand once `commands` apply.
+fn applied(sessions: &[Session], commands: &[Command]) -> Vec<Session> {
+    let mut sessions = sessions.to_vec();
+    for command in commands {
+        match command {
+            Command::SetVolume { id, volume } => {
+                for session in sessions.iter_mut().filter(|s| &s.id == id) {
+                    session.volume = *volume;
+                }
+            }
+            Command::SetMuted { id, muted } => {
+                for session in sessions.iter_mut().filter(|s| &s.id == id) {
+                    session.muted = *muted;
+                }
+            }
+            _ => {}
+        }
+    }
+    sessions
 }
 
 /// A knob's name on the screen, in `locale`: its category or `Output` (the
@@ -1120,5 +1201,100 @@ mod tests {
                 volume: 82
             }]
         );
+    }
+
+    #[test]
+    fn a_turned_knob_is_remembered_and_given_back_to_the_app_after_a_restart() {
+        let mut engine = engine();
+        let sessions = [
+            session("a", "Spotify.exe", 50, false),
+            session("b", "Discord.exe", 40, false),
+        ];
+        // Both already playing when it starts: they are now seen.
+        assert!(engine.restore(&sessions).is_empty());
+        let commands = engine.feed(
+            &report(0, [-(DETENT_COUNTS as i16), 0, 0, 0]),
+            1_000,
+            &sessions,
+            Output::default(),
+        );
+        assert_eq!(
+            commands,
+            vec![Command::SetVolume {
+                id: "b".into(),
+                volume: 38
+            }]
+        );
+        let stored = engine.take_remembered().expect("the Calls knob changed");
+        assert_eq!(engine.take_remembered(), None);
+        // The output knob is never remembered.
+        engine.feed(
+            &report(0, [-(DETENT_COUNTS as i16), 0, 0, DETENT_COUNTS as i16]),
+            2_000,
+            &sessions,
+            Output {
+                volume: 30,
+                muted: false,
+            },
+        );
+        assert_eq!(engine.take_remembered(), None);
+
+        // The next day: a new engine, the file read back, Discord at 100%.
+        let mut next = Engine::new(Settings::default(), KnobMap::default());
+        next.set_remembered(crate::remember::Remembered::from_json(&stored));
+        let booted = [
+            session("b2", "Discord.exe", 100, false),
+            session("a2", "Spotify.exe", 100, false),
+        ];
+        assert_eq!(
+            next.restore(&booted),
+            vec![Command::SetVolume {
+                id: "b2".into(),
+                volume: 38
+            }]
+        );
+        // Turned up in the system mixer afterwards: left alone.
+        let raised = [
+            session("b2", "Discord.exe", 70, false),
+            session("a2", "Spotify.exe", 100, false),
+        ];
+        assert!(next.restore(&raised).is_empty());
+    }
+
+    #[test]
+    fn a_remembered_level_waits_while_the_controller_is_off_and_after_a_retarget() {
+        let mut stored = crate::remember::Remembered::default();
+        stored.record(
+            0,
+            &Target::Category {
+                category: Category::Calls,
+            },
+            3,
+            false,
+        );
+        let mut engine = Engine::new(
+            Settings {
+                enabled: false,
+                ..Default::default()
+            },
+            KnobMap::default(),
+        );
+        engine.set_remembered(crate::remember::Remembered::from_json(&stored.to_json()));
+        let booted = [session("b", "Discord.exe", 100, false)];
+        assert!(engine.restore(&booted).is_empty());
+
+        let mut knobs = crate::audio::default_targets();
+        knobs[0] = Target::Program {
+            program: "Discord.exe".into(),
+        };
+        let mut engine = Engine::new(Settings::default(), KnobMap::default());
+        engine.set_remembered(crate::remember::Remembered::from_json(&stored.to_json()));
+        engine.set_settings(Settings {
+            knobs,
+            ..Default::default()
+        });
+        assert!(engine.take_remembered().is_some());
+        let booted = [session("b", "Discord.exe", 100, false)];
+        assert!(engine.restore(&booted).is_empty());
     }
 }

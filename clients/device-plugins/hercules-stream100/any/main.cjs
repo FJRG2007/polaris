@@ -21,6 +21,12 @@
  * from the one before), the screen shows the clock and this computer's
  * figures (`createStats`), read every WATCH_MS only while it shows; the first
  * touch brings the chosen page back. Off by default (0).
+ *
+ * Each knob remembers the level it was last set to, in `levelsFile`, and every
+ * WATCH_MS an app of its target that started playing since is brought to that
+ * level once (`keep()`): a reboot or an app update otherwise opens it at the
+ * system's 100%. The file sits beside the plugin's version folders, which an
+ * update replaces and uninstalling removes along with it.
  */
 
 "use strict";
@@ -273,7 +279,7 @@ function systemStats() {
  * Runs the plugin against `port` (the utility process's parentPort) and the
  * native module. Everything it touches is passed in, so it is tested with fakes.
  */
-function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), exit = (code) => process.exit(code), every = (tick, ms) => setInterval(tick, ms), stopEvery = (timer) => clearInterval(timer), stats = null, clock = () => new Date(), streamControl = null }) {
+function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), exit = (code) => process.exit(code), every = (tick, ms) => setInterval(tick, ms), stopEvery = (timer) => clearInterval(timer), stats = null, clock = () => new Date(), streamControl = null, levelsFile = null }) {
     let values = {};
     let controller = null;
     let reader = null;
@@ -284,6 +290,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     let accessAt = -Infinity;
     let warnedFeed = false;
     let warnedPlaying = false;
+    let warnedKeep = false;
     let locale = "en-US";
     let watcher = null;
     /** The meters' timer (while the page is watched, or the device draws a meter), and the last levels sent. */
@@ -363,8 +370,21 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         if (!controller) {
             controller = new native.Controller(settingsJson());
             controller.setLocale(locale);
+            if (levelsFile && typeof controller.remember === "function") controller.remember(levelsFile);
         }
         return controller;
+    }
+
+    /** Gives apps that started playing the level their knob was last set to, and stores a changed one. */
+    function keepLevels() {
+        if (!running || typeof controller?.keep !== "function") return;
+        try {
+            controller.keep();
+            warnedKeep = false;
+        } catch (error) {
+            if (!warnedKeep) log("warn", `could not give the apps their knob's level: ${error?.message ?? error}`);
+            warnedKeep = true;
+        }
     }
 
     /** The streaming app's connection; its status line rides on the live values, for the stream group. */
@@ -577,9 +597,11 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             watcher = every(() => {
                 void watch();
                 idleTick(loopConnected);
+                keepLevels();
             }, WATCH_MS);
             watcher?.unref?.();
             void watch();
+            keepLevels();
             syncLevels();
             // A host that follows live values says so; an older one would only log each as the wrong shape.
             if (message.live === true && typeof native.latestScreenJson === "function") {
@@ -662,7 +684,20 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     });
 }
 
-module.exports = { run, describe, connectedStatus, systemLocale, gamesOf, actionNamesOf, holdsOwnAction, RENAMED, idleAfterMs, sameReport, parseNetDev, createStats, formatIdle };
+/**
+ * Where the knobs' levels are kept for a plugin installed at `dir`
+ * (`<plugins>/packages/<id>/<version>`): `<plugins>/packages/<id>/.state`,
+ * which an update keeps (it prunes version folders only, never a dot-named
+ * entry) and uninstalling removes. Null anywhere else, such as a checkout:
+ * the levels then last until the plugin stops.
+ */
+function levelsFileFor(dir, path = require("node:path")) {
+    const plugin = path.dirname(dir);
+    if (path.basename(path.dirname(plugin)) !== "packages") return null;
+    return path.join(plugin, ".state", "knob-levels.json");
+}
+
+module.exports = { run, levelsFileFor, describe, connectedStatus, systemLocale, gamesOf, actionNamesOf, holdsOwnAction, RENAMED, idleAfterMs, sameReport, parseNetDev, createStats, formatIdle };
 
 /** Started by the plugin host: load the native module, or say plainly that it did not load. */
 function main(port) {
@@ -681,7 +716,7 @@ function main(port) {
         });
         return;
     }
-    run({ port, native });
+    run({ port, native, levelsFile: levelsFileFor(__dirname) });
 }
 
 if (process.parentPort) main(process.parentPort);
