@@ -38,7 +38,9 @@ import { join } from "node:path";
 import { renameSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { CLIPBOARD_KEEP, ClipboardStore } from "@/shared/clipboard-store";
 import * as settings from "./settings";
-import { openExternal } from "./open-external";
+import { openExternal, outsideAddress } from "./open-external";
+import { launchDetached } from "./default-browser";
+import { browserLaunch } from "./quicklink-browser";
 import { holdGlobalKey } from "./call-hotkeys";
 import { listedGame, runningPrograms, storeGameFolders, type StoreGame } from "./game-detect";
 import { answerWithRates } from "./currency-rates";
@@ -1010,6 +1012,26 @@ export function startLauncher(given: LauncherHost): void {
         hide();
         await new Promise((done) => setTimeout(done, FOCUS_BACK_MS));
         return pressPaste();
+    });
+    // A quicklink, from the instance's palette: a web or mail address only, in a
+    // browser named from a fixed list (never a program the page names).
+    ipcMain.handle(LAUNCHER_CHANNELS.openLink, async (event, rawUrl: unknown, rawBrowser: unknown) => {
+        const url = z.string().max(4096).safeParse(rawUrl);
+        const browser = z.string().max(20).safeParse(rawBrowser);
+        const address = url.success ? outsideAddress(url.data) : null;
+        if (!fromLauncher(event) || !remote || !address) return false;
+        hide();
+        const launch = browser.success ? browserLaunch(browser.data, address) : null;
+        if (launch) {
+            try {
+                await launchDetached(launch.file, launch.args);
+                return true;
+            } catch (caught) {
+                console.warn("[launcher] quicklink browser", caught);
+            }
+        }
+        openExternal(address);
+        return true;
     });
     holdKey();
     watchClipboard();

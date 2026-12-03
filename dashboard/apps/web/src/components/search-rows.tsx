@@ -16,8 +16,9 @@
 import { AppLogo, Badge, cn } from "@polaris/ui";
 import { SearchItem } from "@polaris/ui/search-panel";
 import { Avatar } from "@/components/avatar";
+import { QuicklinkIcon } from "@/components/quicklink-icon";
 import type { LucideIcon } from "lucide-react";
-import type { ClockCommand, RecentSearch } from "@polaris/core";
+import type { ClockCommand, Quicklink, RecentSearch } from "@polaris/core";
 import { LAUNCHER_COMMANDS, typedUrl } from "@polaris/core";
 import { AlarmClock, AppWindow, ArrowDown, ArrowUp, Calculator, Clipboard, Clock, Copy, CornerDownLeft, Download, ExternalLink, Folder, FolderOpen, Gamepad2, Globe, Keyboard, Link, Link2, Power, RotateCcw, Share2, Smile, Star, StarOff, Tag, Timer, Watch, X } from "lucide-react";
 import { fileIconFor } from "@/app/(app)/drive/file-icons";
@@ -149,6 +150,23 @@ export function EntryRow({ entry, ...row }: RowProps & { entry: CommandEntry }) 
                 label={entry.label}
                 context={entry.context}
                 trail={<RowKind kind={entryKind(entry)} />}
+            />
+        </Row>
+    );
+}
+
+/**
+ * A quicklink: its name, and what it opens with - what was typed after the
+ * name, or the alias that finds it.
+ */
+export function QuicklinkRow({ quicklink, rest, ...row }: RowProps & { quicklink: Quicklink; rest: string }) {
+    const t = useTranslations("components");
+    return (
+        <Row {...row} label={quicklink.name}>
+            <SearchItem
+                icon={<QuicklinkIcon quicklink={quicklink} size={16} />}
+                label={quicklink.name}
+                context={rest ? t("search.quicklinks.with", { value: rest }) : (quicklink.alias ?? quicklink.orgName ?? undefined)}
             />
         </Row>
     );

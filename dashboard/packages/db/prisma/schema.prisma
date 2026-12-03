@@ -426,6 +426,7 @@ model User {
     stepUpGrants        StepUpGrant[]
     searches            SearchHistory[]
     launcherItems       LauncherItem[]
+    quicklinks          Quicklink[]
     backupDestinations  BackupDestination[]
     backupPlans         BackupPlan[]
     protectedResources  ProtectedResource[]
@@ -584,6 +585,32 @@ model LauncherItem {
     @@unique([userId, href])
     @@unique([userId, alias])
     @@index([userId, favorite, position])
+}
+
+// A named link the launcher opens, with placeholders filled in when it runs
+// (`@polaris/core` `placeholders`). Kept by the account that wrote it, or, with
+// `orgId`, shared with everybody in that organization and changed by the people
+// who run its work.
+model Quicklink {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    userId    String   @db.Uuid
+    orgId     String?  @db.Uuid
+    name      String
+    // The link as written, placeholders and all; a web or mail address.
+    link      String
+    // One of QUICKLINK_ICONS, or null for the site's own icon.
+    icon      String?
+    // One of QUICKLINK_BROWSERS.
+    openWith  String   @default("default")
+    alias     String?
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+    organization Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+    @@index([userId, orgId])
+    @@index([orgId])
 }
 
 // Something somebody wrote down for themselves.
@@ -7107,6 +7134,7 @@ model Organization {
 
     owner       User                     @relation("OrganizationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
     members     OrganizationMember[]
+    quicklinks  Quicklink[]
     nameTagChoices NameTagChoice[]
     invitations OrganizationInvitation[]
     teams    Team[]
