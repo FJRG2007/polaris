@@ -18,6 +18,7 @@ import { readRelaunch } from "@/shared/relaunch";
 import { readUpdateReady } from "@/shared/update-ready";
 import { readUpdateCheck } from "@/shared/update-check";
 import type { CallHotkey } from "@/shared/call-hotkeys";
+import type { ReleaseInstallProgress } from "@/shared/release-install";
 import type { CallPageAction, VoiceAction } from "@/shared/voice-widget";
 import {
     CHANNELS,
@@ -131,6 +132,14 @@ const bridge: PolarisDesktop = {
     setCustomGames: (games) => ipcRenderer.invoke(CHANNELS.gameCustom, games),
     runningPrograms: () => ipcRenderer.invoke(CHANNELS.gamePrograms),
     installTool: (input) => ipcRenderer.invoke(CHANNELS.installTool, input),
+    installRelease: (input) => ipcRenderer.invoke(CHANNELS.installRelease, input),
+    onReleaseInstall: (listener) => {
+        const heard = (_event: unknown, progress: ReleaseInstallProgress) => listener(progress);
+        ipcRenderer.on(CHANNELS.releaseInstallEvent, heard);
+        return () => {
+            ipcRenderer.removeListener(CHANNELS.releaseInstallEvent, heard);
+        };
+    },
     openTvInstall: () => ipcRenderer.invoke(CHANNELS.tvOpen),
     showLauncher: (query) => ipcRenderer.invoke(CHANNELS.launcherShow, query ?? ""),
     tv: {
