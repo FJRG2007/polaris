@@ -193,6 +193,10 @@ interface ChecksResult {
     readonly verdict: ChecksVerdict;
     /** The failing run, when one failed. */
     readonly url: string | null;
+    /** The publish run for this commit decided no dashboard image comes of it:
+     *  its `web` job was skipped, as it is for a push that changed only apps
+     *  shipped as bundles (those update on their own, never through this card). */
+    readonly noImage: boolean;
 }
 
 /**
@@ -225,13 +229,17 @@ async function checksFor(repo: string, ref: string, gates?: RegExp): Promise<Che
         const all = data.check_runs ?? [];
         const runs = gates ? all.filter((run) => gates.test(run.name ?? "")) : all;
         if (runs.length === 0) return null;
+        const noImage = all.some(
+            (run) => run.name === "web" && run.status === "completed" && run.conclusion === "skipped"
+        );
         const failed = runs.find(
             (run) => run.conclusion === "failure" || run.conclusion === "timed_out"
         );
-        if (failed) return { verdict: "failed", url: failed.html_url ?? null };
+        if (failed) return { verdict: "failed", url: failed.html_url ?? null, noImage };
         return {
             verdict: runs.some((run) => run.status !== "completed") ? "running" : "passed",
-            url: null
+            url: null,
+            noImage
         };
     } catch {
         // Best-effort: an unanswered check leaves the phase where it was.
@@ -359,12 +367,17 @@ async function query(): Promise<UpdateStatus> {
         // Already in flight: `running` and `target` are the same commit here.
         const pending = await pendingFromRunning;
         const rebuilds = pending?.files.some(rebuildsWebImage) ?? false;
-        const building = (pending?.aheadBy ?? 0) > 0 && rebuilds;
         // A commit that failed its suites is not a build on its way: publishing
         // waits on them, so no image is coming and "still building" would be a
-        // wait with nothing at the end of it.
-        const checks = building ? await checksFor(repo, branch, WEB_IMAGE_CHECKS) : null;
+        // wait with nothing at the end of it. Nor is one whose publish skipped
+        // the image: it changed only apps, which update by themselves.
+        const checks =
+            (pending?.aheadBy ?? 0) > 0 && rebuilds
+                ? await checksFor(repo, branch, WEB_IMAGE_CHECKS)
+                : null;
         const blocked = checks?.verdict === "failed";
+        const building =
+            (pending?.aheadBy ?? 0) > 0 && rebuilds && (blocked || !checks?.noImage);
         return {
             ...base,
             phase: blocked ? "blocked" : building ? "building" : "up-to-date",

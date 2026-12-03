@@ -3,6 +3,7 @@
  * Write and sign the published app catalogue (docs/addons-delivery.md).
  *
  *   node scripts/app-catalog.mjs <bundles-index.json> <out-dir> [<app-dir>...]
+ *   node scripts/app-catalog.mjs <bundles-index.json> <out-dir> --merge <published-dir> <app-dir>...
  *   node scripts/app-catalog.mjs --bundled
  *
  * The second form writes the module the dashboard image carries every bundled
@@ -21,8 +22,8 @@
  */
 
 import { join, resolve, dirname } from "node:path";
-import { createPrivateKey, sign } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const KEY_ID = "addons-2026-11";
@@ -189,6 +190,35 @@ export function signatureFile(bytes, pem, keyId = KEY_ID) {
     return JSON.stringify({ keyId, signature: sign(null, bytes, createPrivateKey(pem)).toString("base64") });
 }
 
+/**
+ * The catalogue an app-only publish puts out: the one already published, with the
+ * entries of `fresh` (the apps this run rebuilt) put in its place and every other
+ * app's entry kept exactly as it was. The published copy is taken only when its
+ * signature checks out against the key this run signs with, so nothing that was
+ * put on the release by any other hand is signed over again.
+ */
+export function mergeCatalog(published, signature, fresh, pem, issued) {
+    let sig;
+    try {
+        sig = JSON.parse(signature);
+    } catch {
+        throw new Error("the published catalogue's signature is not readable");
+    }
+    const key = createPublicKey(createPrivateKey(pem));
+    if (sig?.keyId !== KEY_ID || typeof sig.signature !== "string" || !verify(null, published, key, Buffer.from(sig.signature, "base64"))) {
+        throw new Error("the published catalogue is not signed with this key");
+    }
+    const before = JSON.parse(published.toString("utf8"));
+    if (before?.schema !== 1 || before.kind !== "apps" || !Array.isArray(before.apps)) {
+        throw new Error("the published catalogue is not an app catalogue");
+    }
+    const replacing = JSON.parse(fresh.toString("utf8")).apps;
+    if (!Array.isArray(replacing) || replacing.length === 0) throw new Error("no rebuilt app to put in the catalogue");
+    const ids = new Set(replacing.map((app) => app.id));
+    const apps = [...before.apps.filter((app) => !ids.has(app.id)), ...replacing].sort((left, right) => left.id.localeCompare(right.id));
+    return Buffer.from(`${JSON.stringify({ schema: 1, kind: "apps", issued, apps }, null, 2)}\n`);
+}
+
 async function main() {
     const dashboard = resolve(dirname(fileURLToPath(import.meta.url)), "..");
     if (process.argv[2] === "--bundled") {
@@ -196,15 +226,25 @@ async function main() {
         process.stdout.write(`[app-catalog] wrote ${bundledModulePath(dashboard)}\n`);
         return;
     }
-    const [indexPath, out, ...dirs] = process.argv.slice(2);
-    if (!indexPath || !out) throw new Error("usage: app-catalog.mjs <bundles-index.json> <out-dir> [<app-dir>...]");
+    const args = process.argv.slice(2);
+    // `--merge <dir>`: an app-only publish, which lists the app dirs it rebuilt
+    // and keeps every other entry of the catalogue published in <dir>.
+    const at = args.indexOf("--merge");
+    const merge = at >= 0 ? args.splice(at, 2)[1] : null;
+    const [indexPath, out, ...dirs] = args;
+    if (!indexPath || !out || (at >= 0 && (!merge || dirs.length === 0)))
+        throw new Error("usage: app-catalog.mjs <bundles-index.json> <out-dir> [--merge <published-dir>] [<app-dir>...]");
     const pem = process.env.DEVICE_ADDONS_SIGNING_KEY;
     if (!pem) throw new Error("DEVICE_ADDONS_SIGNING_KEY is not set");
     const index = JSON.parse(readFileSync(indexPath, "utf8"));
     const packages = (dirs.length > 0 ? dirs.map((dir) => resolve(dir)) : appPackages(dashboard)).map((dir) =>
         JSON.parse(readFileSync(join(dir, "package.json"), "utf8"))
     );
-    const bytes = buildCatalog(packages, index, defaultHostApi(dashboard), new Date().toISOString());
+    const issued = new Date().toISOString();
+    const built = buildCatalog(packages, index, defaultHostApi(dashboard), issued);
+    const bytes = merge
+        ? mergeCatalog(readFileSync(join(merge, "catalog.json")), readFileSync(join(merge, "catalog.json.sig"), "utf8"), built, pem, issued)
+        : built;
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, "catalog.json"), bytes);
     writeFileSync(join(out, "catalog.json.sig"), signatureFile(bytes, pem));
