@@ -272,3 +272,4 @@ Security findings are not kept here; they live in
 | BUG-0283 | The Code end-to-end test read the hook events before they were written | CI | Fixed, watching | dashboard/apps/web/test/e2e/polar-code/polar-code.e2e.ts | 2026-12-03 |
 | BUG-0284 | The Dashboard CI plan failed on its own summary, and the publish was held back | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-03 |
 | BUG-0286 | The device plugins were never published, because the Mac Intel job never started | CI; Plugins | Fixed, watching | .github/workflows/device-plugins.yml | 2026-12-03 |
+| BUG-0287 | A terminal release listed every pull request in the repository | CI; Terminal | Fixed, watching | .github/workflows/terminal-release.yml | 2026-12-03 |

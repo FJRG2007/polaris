@@ -68,6 +68,32 @@ jobs:
           esac
           echo "value=$TAG" >> "$GITHUB_OUTPUT"
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.tag.outputs.value }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      # The notes name only what changed the terminal since its last release:
+      # GitHub's generated notes start from the newest tag of any product and
+      # listed every pull request in the repository (docs/bugs/BUG-0287).
+      - name: Write the release notes
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          previous=$(git describe --tags --abbrev=0 --match 'terminal-v*' "$TAG^" 2>/dev/null || true)
+          range=${previous:+$previous..}$TAG
+          git log --first-parent --format='%s' "$range" -- clients/terminal .github/workflows/terminal.yml .github/workflows/terminal-release.yml '.github/actions/terminal-*' \
+            | sed -E 's/^🔧 chore\(merge\): //' | { grep -vE '^Merge |chore\(merge\): main into' || true; } | sed 's/^/- /' > "$RUNNER_TEMP/changes.md"
+          {
+            echo "## What's changed"
+            if [ -s "$RUNNER_TEMP/changes.md" ]; then cat "$RUNNER_TEMP/changes.md"; else echo "- A rebuild with no change to the terminal itself."; fi
+            if [ -n "$previous" ]; then echo; echo "**Full changelog:** https://github.com/$REPO/compare/$previous...$TAG"; fi
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
       # A draft is visible only to the repository's editors: the Downloads page
       # and the in-app updater never see it until the publish job below says so.
       # A release that already exists (a re-run) is left as it is.
@@ -81,7 +107,7 @@ jobs:
           if gh release view "$TAG" --json isDraft --jq '"exists, draft: \(.isDraft)"'; then
             exit 0
           fi
-          gh release create "$TAG" --draft --verify-tag --generate-notes \
+          gh release create "$TAG" --draft --verify-tag --notes-file "$RUNNER_TEMP/notes.md" \
             --title "$TAG" --latest=false
 
   build:
