@@ -15,6 +15,7 @@ import { cn, Skeleton } from "@polaris/ui";
 import { formatElapsed } from "@polaris/core";
 import { unlockProofFor } from "./lock-session";
 import { attachmentImageUrl } from "./message-gallery";
+import { previewUrl } from "@/lib/chat/picture-preview";
 import { placeholderUrl } from "@/lib/chat/media-shape";
 import { useOpenedSealed } from "./opened-sealed";
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
@@ -130,7 +131,9 @@ function sealedState(): SealedState {
 /** The address a tile draws: the picture, or a video's still. */
 function tileUrl(item: SharedTile): string | null {
     if (item.sealed) return (item.video ? item.openedPosterUrl : item.openedUrl) ?? null;
-    if (!item.video) return attachmentImageUrl(item.id);
+    // A tile is a few dozen pixels: the preview, which the route answers with the
+    // original for a type it does not make one of (BUG-0236).
+    if (!item.video) return previewUrl(item.id);
     return item.hasPoster ? `${attachmentImageUrl(item.id)}?poster=1` : null;
 }
 

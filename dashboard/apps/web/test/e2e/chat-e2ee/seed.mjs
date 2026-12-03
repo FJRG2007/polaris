@@ -12,6 +12,10 @@
  *   demo    has keys: signs in before the timing and reload scenarios
  *   nova    never opens chat until Javier has already written to them
  *   iris    the same, for the read receipt scenario
+ *   ada/ben   late-device.e2e.ts: Ada seals before her account has a key; their
+ *             phones, signed in before either key existed, open it later
+ *   cleo/dax  late-device.e2e.ts: Dax's phone session predates his key
+ *   eli/fay   late-device.e2e.ts: two of Fay's devices open the chat at once
  *
  * Fixture data only. Reads POLARIS_* from the environment and E2E_PASSWORD for
  * every account; writes the ids to E2E_SEED_FILE.
@@ -33,7 +37,13 @@ const PEOPLE = [
     { key: "javier", name: "Javier", admin: true },
     { key: "demo", name: "Demo", admin: false },
     { key: "nova", name: "Nova", admin: false },
-    { key: "iris", name: "Iris", admin: false }
+    { key: "iris", name: "Iris", admin: false },
+    { key: "ada", name: "Ada", admin: false },
+    { key: "ben", name: "Ben", admin: false },
+    { key: "cleo", name: "Cleo", admin: false },
+    { key: "dax", name: "Dax", admin: false },
+    { key: "eli", name: "Eli", admin: false },
+    { key: "fay", name: "Fay", admin: false }
 ];
 
 const auth = createAuth();
@@ -101,13 +111,25 @@ const channels = {
     // Put into the pilot by the test itself, through the switch on its details.
     switched: await group("Switch test", ids.javier, [ids.demo]),
     // Sealed from the start, with a third member: what a sealed group carries.
-    sealedGroup: await group("Sealed group", ids.javier, [ids.demo, ids.iris])
+    sealedGroup: await group("Sealed group", ids.javier, [ids.demo, ids.iris]),
+    // Sealed from the start, each with accounts of its own (late-device.e2e.ts, BUG-0232).
+    keyLater: await directMessage(ids.ada, ids.ben),
+    oldSession: await directMessage(ids.cleo, ids.dax),
+    together: await directMessage(ids.eli, ids.fay)
 };
 
 // The rollout in "Test in chosen chats", and the chats chosen (pilot.ts, flag.ts).
 const settings = {
     "chat.e2ee.rollout": "pilot",
-    "chat.e2ee.pilotChannels": JSON.stringify([channels.sealed, channels.late, channels.receipts, channels.sealedGroup]),
+    "chat.e2ee.pilotChannels": JSON.stringify([
+        channels.sealed,
+        channels.late,
+        channels.receipts,
+        channels.sealedGroup,
+        channels.keyLater,
+        channels.oldSession,
+        channels.together
+    ]),
     // A fresh instance asks every account to arm a second factor before it can
     // use Polaris (INSTANCE_SECURITY_DEFAULTS), so a seeded account would stop at
     // that enrollment screen and never reach Chat. The second step is not what

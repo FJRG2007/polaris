@@ -56,6 +56,10 @@ export interface SoundView {
     readonly durationMs: number;
     readonly uploaderName: string | null;
     readonly createdAt: string;
+    /** Where an imported sound came from and the title it had there, shown
+     *  with it; null for a file somebody chose themselves. */
+    readonly sourceUrl: string | null;
+    readonly sourceTitle: string | null;
 }
 
 const VIEW_SELECT = {
@@ -66,6 +70,8 @@ const VIEW_SELECT = {
     volume: true,
     durationMs: true,
     createdAt: true,
+    sourceUrl: true,
+    sourceTitle: true,
     uploader: { select: { name: true } }
 } satisfies Prisma.ChatSpaceSoundSelect;
 
@@ -80,7 +86,9 @@ function view(row: ViewRow): SoundView {
         volume: row.volume,
         durationMs: row.durationMs,
         uploaderName: row.uploader?.name ?? null,
-        createdAt: row.createdAt.toISOString()
+        createdAt: row.createdAt.toISOString(),
+        sourceUrl: row.sourceUrl ?? null,
+        sourceTitle: row.sourceTitle ?? null
     };
 }
 
@@ -719,6 +727,8 @@ export async function uploadSound(
         readonly emoji: string;
         readonly volume: number;
         readonly bytes: Uint8Array;
+        /** Where an imported sound came from, already checked by the caller. */
+        readonly source?: { readonly sourceUrl: string; readonly sourceTitle: string } | null;
     }
 ): Promise<SoundView> {
     await requireSpace(actor, input.spaceId, "admin");
@@ -746,7 +756,10 @@ export async function uploadSound(
                 size: file.canonical.length,
                 durationMs: file.durationMs,
                 data: Buffer.from(file.canonical),
-                uploaderId: actor.id
+                uploaderId: actor.id,
+                ...(input.source
+                    ? { sourceUrl: input.source.sourceUrl, sourceTitle: input.source.sourceTitle }
+                    : {})
             },
             select: VIEW_SELECT
         });

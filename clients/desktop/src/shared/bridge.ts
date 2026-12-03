@@ -20,6 +20,7 @@ import type { MarkInput, StrokeInput } from "./annotate";
 import type { ServerRow } from "./servers";
 import type { HostPageOutcome, LocalSettingsState } from "./settings-route";
 import type { InstallRequest, InstallResult } from "./install-tools";
+import type { ReleaseInstallProgress, ReleaseInstallRequest, ReleaseInstallResult } from "./release-install";
 import type { Relaunch } from "./relaunch";
 import type { UpdateReady } from "./update-ready";
 import type { UpdateCheck } from "./update-check";
@@ -139,6 +140,12 @@ export interface PolarisDesktop {
     /** Install a tool on this computer, after the app has asked in a dialog of
      *  its own. A canceled confirmation is a failure with no sentence. */
     installTool(input: InstallRequest): Promise<InstallResult>;
+    /** Download a file from one of Polaris's own releases, check it and start
+     *  it (`release-install.ts`). Absent from an app older than it: the page
+     *  feature-detects it and shows the browser's install guide instead. */
+    installRelease?(input: ReleaseInstallRequest): Promise<ReleaseInstallResult>;
+    /** Hear where an `installRelease` asked from this page has got to. Answers the way to stop. */
+    onReleaseInstall?(listener: (progress: ReleaseInstallProgress) => void): () => void;
     /** Opens the window that installs Polaris TV on a set on this network. */
     openTvInstall(): Promise<boolean>;
     /** Brings up the launcher (the Alt+Space window) with `query` typed in it.
@@ -839,6 +846,8 @@ export const CHANNELS = {
     gameCustom: "desktop:game-custom",
     gamePrograms: "desktop:game-programs",
     installTool: "desktop:install-tool",
+    installRelease: "desktop:install-release",
+    releaseInstallEvent: "desktop:release-install-event",
     computerState: "desktop:computer-state",
     computerPair: "desktop:computer-pair",
     computerForget: "desktop:computer-forget",

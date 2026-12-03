@@ -165,7 +165,8 @@ export function DriveExplorer({
     notice,
     abilities,
     confirmTrash: askBeforeTrash,
-    serverFolders = false
+    serverFolders = false,
+    share
 }: {
     connections: ConnectionSummary[];
     connectionId: string | null;
@@ -182,6 +183,8 @@ export function DriveExplorer({
     /** Whether "Local folder" is offered: a folder of the server's own disk is
      *  only for somebody who manages servers. */
     serverFolders?: boolean;
+    /** The name of an item in this folder to open Share on once it is listed. */
+    share?: string;
 }) {
     const router = useRouter();
     const t = useTranslations("drive");
@@ -233,6 +236,15 @@ export function DriveExplorer({
     const [editConn, setEditConn] = useState<ConnectionSummary | null>(null);
     const [shareTargets, setShareTargets] = useState<ShareTarget[] | null>(null);
     const [peopleTarget, setPeopleTarget] = useState<PeopleShareTarget | null>(null);
+    // Share asked for from the launcher: opened once, when the item is listed.
+    const shareAsked = useRef<string | null>(null);
+    useEffect(() => {
+        if (!share || !connectionId || shareAsked.current === `${connectionId}:${path}:${share}`) return;
+        const entry = entries.find((one) => one.name === share);
+        if (!entry) return;
+        shareAsked.current = `${connectionId}:${path}:${share}`;
+        setPeopleTarget({ connectionId, path: entry.path, name: entry.name, isDir: entry.kind === "dir" });
+    }, [share, connectionId, path, entries]);
     // What is being handed over, if anything. One item, because the dialog
     // names it and an offer of "seven things" is not something to answer.
     const [sending, setSending] = useState<{ path: string; name: string } | null>(null);

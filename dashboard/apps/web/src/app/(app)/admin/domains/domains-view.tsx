@@ -24,6 +24,7 @@
 
 import { readJson } from "@/lib/read-json";
 import { DomainSetupWizard } from "./setup-wizard";
+import { ApiHostCard } from "./api-host-card";
 import { DnsRecordsCard } from "./dns-records-card";
 import { AddressFollowCard } from "./address-follow-card";
 import { LanSignInCard } from "./lan-sign-in-card";
@@ -190,6 +191,8 @@ export function DomainsView() {
                     </div>
                 </PendingCard>
             )}
+
+            <ApiHostCard />
 
             <LanSignInCard
                 view={overview?.lanSignIn}
