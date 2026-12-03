@@ -62,12 +62,13 @@ on:
       - "!dashboard/docs/**"
       - "!dashboard/*.md"
       - "!dashboard/experiments/**"
-      - ".github/workflows/dashboard-ci.yml"
-      - ".github/scripts/ci-workspaces.mjs"
-      - ".github/scripts/npm-lock-reaches*"
-      - ".github/scripts/affected-tests*"
-      - ".github/scripts/ci-tree-pass*"
-      - ".github/workflows/chat-e2ee-e2e.yml"
+      # What the script tests read (dashboard/scripts/test reads the workflows,
+      # the actions and dependabot.yml); a change to CI files alone runs only
+      # those tests (BUG-0277) - see the plan job.
+      - ".github/workflows/**"
+      - ".github/scripts/**"
+      - ".github/actions/**"
+      - ".github/dependabot.yml"
   # Main only, and only the `apps` jobs (see the scopes above).
   push:
     branches: [main]
@@ -76,12 +77,13 @@ on:
       - "!dashboard/docs/**"
       - "!dashboard/*.md"
       - "!dashboard/experiments/**"
-      - ".github/workflows/dashboard-ci.yml"
-      - ".github/scripts/ci-workspaces.mjs"
-      - ".github/scripts/npm-lock-reaches*"
-      - ".github/scripts/affected-tests*"
-      - ".github/scripts/ci-tree-pass*"
-      - ".github/workflows/chat-e2ee-e2e.yml"
+      # What the script tests read (dashboard/scripts/test reads the workflows,
+      # the actions and dependabot.yml); a change to CI files alone runs only
+      # those tests (BUG-0277) - see the plan job.
+      - ".github/workflows/**"
+      - ".github/scripts/**"
+      - ".github/actions/**"
+      - ".github/dependabot.yml"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -195,6 +197,7 @@ jobs:
       apps_run: ${{ steps.records.outputs.apps_run }}
       build_run: ${{ steps.records.outputs.build_run }}
       run_checks: ${{ steps.scope.outputs.checks }}
+      scripts: ${{ steps.scripts.outputs.scripts }}
       run_web: ${{ steps.scope.outputs.web }}
       run_apps: ${{ steps.scope.outputs.apps }}
       run_build: ${{ steps.scope.outputs.build }}
@@ -220,24 +223,48 @@ jobs:
         with:
           node-version: "22"
 
-      # Which scopes this run is for, before any of them is looked up.
+      # Which scopes this run is for, before any of them is looked up. A change
+      # to CI files only (none that these jobs run) leaves typecheck, lint, the
+      # packages' tests, the standalone apps and the build nothing to check: it
+      # runs the script tests that read those files instead (`scripts` below),
+      # plus whatever web tests reach it. Measured against the pull request's
+      # base or the push's previous commit; with neither, or a diff that cannot
+      # be read, everything runs.
       - id: scope
         env:
           SCOPE: ${{ inputs.scope }}
           EVENT: ${{ github.event_name }}
           SKIP_APP: ${{ inputs.skip_app }}
+          FROM: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
+          node .github/scripts/affected-tests.mjs scopes "$FROM" HEAD | tee "$RUNNER_TEMP/scopes.txt" | tee -a "$GITHUB_OUTPUT"
+          ci_only=$(sed -n 's/^ci_only=//p' "$RUNNER_TEMP/scopes.txt")
           all=false; [ -z "$SCOPE" ] && [ "$EVENT" != push ] && all=true
           checks=$all; [ "$SCOPE" = checks ] && checks=true
           web=$all; [ "$SCOPE" = web ] && web=true
           apps=false; { [ "$SCOPE" = apps ] || [ -z "$SCOPE" ]; } && apps=true
           build=$web; [ "$SKIP_APP" = true ] && build=false
+          if [ -z "$SCOPE" ] && [ "$ci_only" = true ]; then checks=false; apps=false; build=false; fi
           printf 'checks=%s\nweb=%s\napps=%s\nbuild=%s\n' "$checks" "$web" "$apps" "$build" | tee -a "$GITHUB_OUTPUT"
 
       - id: records
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node .github/scripts/ci-tree-pass.mjs find checks web apps build chat-e2ee --base-scope web | tee -a "$GITHUB_OUTPUT"
+        run: node .github/scripts/ci-tree-pass.mjs find checks web apps build chat-e2ee scripts --base-scope web | tee -a "$GITHUB_OUTPUT"
+
+      # The script tests on their own, where `checks` (which runs them too) does
+      # not run: a change to CI files only, or a push to main, which runs only
+      # the standalone apps. A tree that passed either already passed them.
+      - id: scripts
+        env:
+          SCOPE: ${{ inputs.scope }}
+          REACHED: ${{ steps.scope.outputs.scripts }}
+          CHECKS: ${{ steps.scope.outputs.checks == 'true' }}
+          PASSED: ${{ steps.records.outputs.checks_run }}${{ steps.records.outputs.scripts_run }}
+        run: |
+          scripts=false
+          [ -z "$SCOPE" ] && [ "$REACHED" = true ] && [ "$CHECKS" != true ] && [ -z "$PASSED" ] && scripts=true
+          echo "scripts=$scripts" | tee -a "$GITHUB_OUTPUT"
 
       # Only TypeScript, at the version the lockfile pins: the selector reads
       # imports with its parser, and a full install would cost a minute here.
@@ -424,8 +451,34 @@ jobs:
           [ -n "$workspaces" ] || { echo "::error::No workspace with tests was found."; exit 1; }
           npm run test $workspaces
           npm run test:scripts
-          node --test ../.github/scripts/ci-workspaces.test.mjs ../.github/scripts/npm-lock-reaches.test.mjs \
-            ../.github/scripts/affected-tests.test.mjs ../.github/scripts/ci-tree-pass.test.mjs
+          node --test ../.github/scripts/*.test.mjs
+
+  # The script tests alone (BUG-0277): dashboard/scripts/test reads the
+  # workflows, the actions and dependabot.yml as text, and the .github/scripts
+  # tests test the CI's own scripts. `checks` runs both; this runs them where
+  # `checks` does not - a change to CI files only, or a push to main.
+  scripts:
+    name: script tests
+    needs: plan
+    if: ${{ needs.plan.outputs.scripts == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
+
+      - run: |
+          npm run test:scripts
+          node --test ../.github/scripts/*.test.mjs
 
   # The apps that ship on their own, each released by its own workflow and none in
   # an image: typecheck, lint and tests, the same as `checks` runs for the rest.
@@ -705,7 +758,7 @@ jobs:
   # of this repository: a fork's records are ignored when read.
   record:
     name: record
-    needs: [plan, checks, apps, web-tests, web-mls-native, app]
+    needs: [plan, checks, scripts, apps, web-tests, web-mls-native, app]
     if: ${{ always() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -722,6 +775,7 @@ jobs:
           WEB_TESTS: ${{ needs.web-tests.result }}
           WEB_MLS: ${{ needs.web-mls-native.result }}
           BUILD: ${{ needs.app.result }}
+          SCRIPTS: ${{ needs.scripts.result }}
         run: |
           get() { node -e 'console.log(JSON.parse(process.env.PLAN)[process.argv[1]] ?? "")' "$1"; }
           ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
@@ -730,7 +784,8 @@ jobs:
           apps=false; fresh apps && [ "$APPS" = success ] && apps=true
           build=false; [ "$(get build_needed)" = true ] && [ "$BUILD" = success ] && build=true
           web=false; fresh web && ok "$WEB_TESTS" && ok "$WEB_MLS" && web=true
-          printf 'checks=%s\napps=%s\nbuild=%s\nweb=%s\n' "$checks" "$apps" "$build" "$web" | tee -a "$GITHUB_OUTPUT"
+          scripts=false; [ "$(get scripts)" = true ] && [ "$SCRIPTS" = success ] && scripts=true
+          printf 'checks=%s\napps=%s\nbuild=%s\nweb=%s\nscripts=%s\n' "$checks" "$apps" "$build" "$web" "$scripts" | tee -a "$GITHUB_OUTPUT"
           echo "${{ github.run_id }}" > "$RUNNER_TEMP/run-id"
       - if: ${{ steps.passed.outputs.checks == 'true' }}
         uses: actions/upload-artifact@v4
@@ -763,6 +818,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ci-pass-build-${{ needs.plan.outputs.tree }}
+          path: ${{ runner.temp }}/run-id
+          retention-days: 30
+          overwrite: true
+        # A record that did not upload only costs the next run of this tree a rerun.
+        continue-on-error: true
+      - if: ${{ steps.passed.outputs.scripts == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-pass-scripts-${{ needs.plan.outputs.tree }}
           path: ${{ runner.temp }}/run-id
           retention-days: 30
           overwrite: true

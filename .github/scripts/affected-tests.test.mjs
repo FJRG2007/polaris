@@ -13,7 +13,7 @@ import * as assert from "node:assert/strict";
 const here = path.dirname(fileURLToPath(import.meta.url));
 // The dashboard's own TypeScript, as CI installs it.
 process.env.AFFECTED_TESTS_TYPESCRIPT ??= path.resolve(here, "../../dashboard");
-const { buildIndex, select, plan } = await import("./affected-tests.mjs");
+const { buildIndex, select, plan, scopes } = await import("./affected-tests.mjs");
 
 const WEB = "dashboard/apps/web";
 const FILES = {
@@ -185,4 +185,25 @@ test("a small selection is one job, a large one up to eight, most of the suite i
     assert.equal(plan({ mode: "full", reason: "r", tests: [], total: 4000 }).shard_total, "8");
     assert.equal(plan({ mode: "none", reason: "r", tests: [], total: 4000 }).shard_total, "0");
     assert.equal(plan({ mode: "selected", reason: "r", tests: tests(1, "test/chat/e2ee/"), total: 4000 }).mls, "true");
+});
+
+// BUG-0277: a change to a release workflow and its script alone skipped the
+// script tests that read the workflows, and main went red.
+test("a change to any workflow, CI script, action or dependabot.yml runs the script tests", () => {
+    for (const file of [".github/workflows/terminal-release.yml", ".github/scripts/terminal-publish.sh", ".github/actions/workspace-packages/action.yml",
+        ".github/dependabot.yml", "dashboard/scripts/release-version.mjs", "dashboard/scripts/test/release-publish-order.test.mjs"]) {
+        assert.equal(scopes([file]).scripts, true, file);
+    }
+    assert.equal(scopes(["dashboard/apps/web/src/lib/chat/send.ts", "docs/bugs/README.md"]).scripts, false);
+    assert.deepEqual(scopes(null), { ci_only: false, scripts: true });
+});
+
+test("only CI files skip the dashboard's own jobs, unless they are what those jobs run", () => {
+    assert.deepEqual(scopes([".github/workflows/terminal-release.yml", ".github/scripts/terminal-publish.sh"]), { ci_only: true, scripts: true });
+    for (const file of [".github/workflows/dashboard-ci.yml", ".github/workflows/chat-e2ee-e2e.yml", ".github/actions/workspace-packages/action.yml",
+        ".github/scripts/ci-workspaces.mjs", ".github/scripts/npm-lock-reaches.mjs", ".github/scripts/affected-tests.mjs", ".github/scripts/ci-tree-pass.mjs"]) {
+        assert.equal(scopes([".github/workflows/terminal-release.yml", file]).ci_only, false, file);
+    }
+    assert.equal(scopes([".github/workflows/terminal-release.yml", "dashboard/package.json"]).ci_only, false);
+    assert.equal(scopes([]).ci_only, false);
 });

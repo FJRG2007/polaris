@@ -4,6 +4,7 @@
 //   node .github/scripts/affected-tests.mjs select <base> [head]   # JSON on stdout
 //   node .github/scripts/affected-tests.mjs plan <selection.json>  # shards, as GitHub output
 //   node .github/scripts/affected-tests.mjs map                    # what each test reads, JSON
+//   node .github/scripts/affected-tests.mjs scopes <base> [head]   # ci_only / scripts, as GitHub output
 //
 // A test is affected when a changed file is the test itself, is in its import
 // graph, or is a file or folder the test (or code it imports) reads by path -
@@ -900,6 +901,36 @@ const FULL_SHARE = 0.7;
 const MLS_TESTS = /^test\/chat\/e2ee\/|^test\/design\/list-table-layout\.test\.tsx$/;
 
 /**
+ * What the script tests read: dashboard/scripts/test (`npm run test:scripts`)
+ * reads the workflows, the composite actions and dependabot.yml as text, and the
+ * .github/scripts tests test those scripts. A change to any of them runs both
+ * (BUG-0277: a change to a release workflow alone skipped them, and main went red).
+ */
+const SCRIPT_TEST_INPUTS = /^(\.github\/(workflows|scripts|actions)\/|\.github\/dependabot\.yml$|dashboard\/scripts\/)/;
+/**
+ * The .github files Dashboard CI's own jobs run or read: a change to one of these
+ * is a change to how every job runs, so it never counts as "only CI files".
+ */
+const DASHBOARD_CI_INPUTS = /^\.github\/(workflows\/(dashboard-ci|chat-e2ee-e2e)\.yml$|actions\/|scripts\/(ci-workspaces|npm-lock-reaches|affected-tests|ci-tree-pass)\.mjs$)/;
+
+/**
+ * Which jobs a change needs beyond the web selection.
+ *   ci_only: every changed path is under .github/ and none is something Dashboard
+ *            CI's jobs run, so typecheck, lint, the packages' tests, the
+ *            standalone apps and the build have nothing to check.
+ *   scripts: the script tests' inputs changed.
+ * Unknown changes (`changed` null) answer the conservative way: not CI only, scripts reached.
+ * @param {string[] | null} changed
+ */
+export function scopes(changed) {
+    if (!changed) return { ci_only: false, scripts: true };
+    return {
+        ci_only: changed.length > 0 && changed.every((file) => file.startsWith(".github/") && !DASHBOARD_CI_INPUTS.test(file)),
+        scripts: changed.some((file) => SCRIPT_TEST_INPUTS.test(file))
+    };
+}
+
+/**
  * How the web suite is laid out for a selection: GitHub output lines.
  * @param {{ mode: string, reason: string, tests: string[], total: number }} selection
  */
@@ -930,6 +961,14 @@ function main() {
         const selection = JSON.parse(fs.readFileSync(base, "utf8"));
         const lines = Object.entries(plan(selection)).map(([key, value]) => `${key}=${String(value).replace(/\n/g, " ")}`);
         process.stdout.write(`${lines.join("\n")}\n`);
+        return;
+    }
+    if (command === "scopes") {
+        let changed = null;
+        try {
+            if (base) changed = changedFiles(root, base, head).changed;
+        } catch {}
+        process.stdout.write(Object.entries(scopes(changed)).map(([key, value]) => `${key}=${value}\n`).join(""));
         return;
     }
     if (command === "map") {
