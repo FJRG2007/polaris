@@ -74,7 +74,14 @@ pub struct Engine {
     page: usize,
     /// The knob a held control mutes until it is let go: buttons 0-3, knob presses 4-7.
     holding: [Option<usize>; 8],
+    /// What each knob's channel played at the last meter read, for the look's meter.
+    meter: [Option<u8>; 4],
+    /// Each channel's held peak and when it was reached (ms, the host's clock).
+    peaks: [(u8, u64); 4],
 }
+
+/// How long a meter's peak line stays before it falls to the level.
+pub const PEAK_HOLD_MS: u64 = 1_000;
 
 impl Engine {
     pub fn new(settings: Settings, knobs: KnobMap) -> Self {
@@ -91,6 +98,8 @@ impl Engine {
             action_names: HashMap::new(),
             page: 0,
             holding: [None; 8],
+            meter: [None; 4],
+            peaks: [(0, 0); 4],
         }
     }
 
@@ -179,6 +188,29 @@ impl Engine {
         }
         self.idle = idle;
         true
+    }
+
+    /// What each knob's channel plays now ([`Engine::levels`]) at `now_ms`,
+    /// for the look's meter: each peak is held [`PEAK_HOLD_MS`]. Answers
+    /// whether the screen changes (never with the meter off).
+    pub fn set_meter(&mut self, levels: [Option<u8>; 4], now_ms: u64) -> bool {
+        if self.theme.meter_levels == 0 {
+            let changed = self.meter != [None; 4];
+            self.meter = [None; 4];
+            self.peaks = [(0, 0); 4];
+            return changed;
+        }
+        let before = (self.meter, self.peaks);
+        for (knob, level) in levels.iter().enumerate() {
+            let value = level.unwrap_or(0).min(100);
+            let (peak, at) = self.peaks[knob];
+            if value >= peak || now_ms.saturating_sub(at) >= PEAK_HOLD_MS {
+                self.peaks[knob] = (value, now_ms);
+            }
+        }
+        self.meter = levels.map(|level| level.map(|value| value.min(100)));
+        let shown = |peaks: [(u8, u64); 4]| peaks.map(|(value, _)| value);
+        before.0 != self.meter || shown(before.1) != shown(self.peaks)
     }
 
     /// The names of the app's own actions, by the id a button holds
@@ -553,6 +585,10 @@ impl Engine {
                 index: self.page as u8,
                 count: self.pages(),
             },
+            levels: self.meter,
+            peaks: self
+                .peaks
+                .map(|(value, _)| (self.theme.meter_levels > 0).then_some(value)),
         }
     }
 
@@ -911,6 +947,31 @@ mod tests {
                 id: "device:stream.record".into()
             }]
         );
+    }
+
+    #[test]
+    fn the_meter_holds_each_peak_a_moment_and_is_nothing_with_the_meter_off() {
+        let mut engine = engine();
+        let output = Output::default();
+        assert!(engine.set_meter([Some(80), None, Some(5), Some(130)], 1_000));
+        let screen = engine.screen(&[], output, &[]);
+        assert_eq!(screen.levels, [Some(80), None, Some(5), Some(100)]);
+        assert_eq!(screen.peaks, [Some(80), Some(0), Some(5), Some(100)]);
+        // Quieter within the hold: the peak stays; the same levels change nothing.
+        assert!(engine.set_meter([Some(20), None, Some(5), Some(100)], 1_500));
+        assert_eq!(engine.screen(&[], output, &[]).peaks[0], Some(80));
+        assert!(!engine.set_meter([Some(20), None, Some(5), Some(100)], 1_600));
+        // Past the hold it falls to the level.
+        assert!(engine.set_meter([Some(20), None, Some(5), Some(100)], 1_000 + PEAK_HOLD_MS));
+        assert_eq!(engine.screen(&[], output, &[]).peaks[0], Some(20));
+
+        let mut settings = engine.settings().clone();
+        settings.look.meter_style = crate::theme::MeterStyle::Off;
+        engine.set_settings(settings);
+        assert!(engine.set_meter([Some(90); 4], 3_000));
+        assert!(!engine.set_meter([Some(90); 4], 3_100));
+        let screen = engine.screen(&[], output, &[]);
+        assert_eq!((screen.levels, screen.peaks), ([None; 4], [None; 4]));
     }
 
     #[test]

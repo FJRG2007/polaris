@@ -158,6 +158,13 @@ export async function registerNode(): Promise<void> {
         }
     }).catch((error) => console.error("polaris: could not close direct host ports:", error));
 
+    // Port shares that expired, or whose sharing end stopped calling in, come down.
+    // One process only, so two dashboards never stop the same share at once.
+    void whenAlone(async () => {
+        const { startShareSweep } = await import("./lib/deploy/wireguard/share-service");
+        startShareSweep();
+    }).catch((error) => console.error("polaris: could not start the share sweep:", error));
+
     // A file that arrived while VirusTotal had no requests left is still owed its scan.
     void whenAlone(async () => {
         const { startPendingScans } = await import("./lib/scan-service");

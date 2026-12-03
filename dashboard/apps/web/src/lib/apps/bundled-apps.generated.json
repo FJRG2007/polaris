@@ -1570,11 +1570,328 @@
                 ]
             }
         ],
+        "subapps": [
+            {
+                "id": "hospitality-settings",
+                "label": {
+                    "en-US": "Settings",
+                    "es-ES": "Ajustes"
+                },
+                "icon": "SlidersHorizontal",
+                "base": "/hospitality/settings",
+                "sections": [
+                    {
+                        "label": {
+                            "en-US": "Venue and ticket",
+                            "es-ES": "Local y ticket"
+                        },
+                        "path": "/hospitality/settings",
+                        "icon": "Store",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "name",
+                                "es-ES": "nombre"
+                            },
+                            {
+                                "en-US": "ticket"
+                            },
+                            {
+                                "en-US": "footer"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "This device",
+                            "es-ES": "Este equipo"
+                        },
+                        "path": "/hospitality/settings/device",
+                        "icon": "MonitorSmartphone",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "view",
+                                "es-ES": "vista"
+                            },
+                            {
+                                "en-US": "screen",
+                                "es-ES": "pantalla"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Taxes and rounding",
+                            "es-ES": "Impuestos y redondeo"
+                        },
+                        "path": "/hospitality/settings/taxes",
+                        "icon": "Percent",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "tax",
+                                "es-ES": "impuestos"
+                            },
+                            {
+                                "en-US": "vat",
+                                "es-ES": "iva"
+                            },
+                            {
+                                "en-US": "rounding",
+                                "es-ES": "redondeo"
+                            },
+                            {
+                                "en-US": "currency",
+                                "es-ES": "moneda"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Service",
+                            "es-ES": "Servicio"
+                        },
+                        "path": "/hospitality/settings/service",
+                        "icon": "ConciergeBell",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "void reasons"
+                            },
+                            {
+                                "en-US": "discount limits"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Rooms",
+                            "es-ES": "Salas"
+                        },
+                        "path": "/hospitality/settings/rooms",
+                        "icon": "LayoutGrid",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "dining room",
+                                "es-ES": "comedor"
+                            },
+                            {
+                                "en-US": "terrace",
+                                "es-ES": "terraza"
+                            },
+                            {
+                                "en-US": "bar"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Stations and steps",
+                            "es-ES": "Puestos y pasos"
+                        },
+                        "path": "/hospitality/settings/stations",
+                        "icon": "ChefHat",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "kitchen stations"
+                            },
+                            {
+                                "en-US": "steps"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Menus and extras",
+                            "es-ES": "Menús y extras"
+                        },
+                        "path": "/hospitality/settings/extras",
+                        "icon": "Layers",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "modifiers",
+                                "es-ES": "modificadores"
+                            },
+                            {
+                                "en-US": "option groups",
+                                "es-ES": "grupos de opciones"
+                            },
+                            {
+                                "en-US": "sold out",
+                                "es-ES": "agotado"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Payments and tips",
+                            "es-ES": "Cobros y propinas"
+                        },
+                        "path": "/hospitality/settings/payments",
+                        "icon": "CreditCard",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "tips",
+                                "es-ES": "propinas"
+                            },
+                            {
+                                "en-US": "tenders"
+                            },
+                            {
+                                "en-US": "card",
+                                "es-ES": "tarjeta"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Invoices",
+                            "es-ES": "Facturas"
+                        },
+                        "path": "/hospitality/settings/invoicing",
+                        "icon": "FileText",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "invoice",
+                                "es-ES": "factura"
+                            },
+                            {
+                                "en-US": "billing"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Staff",
+                            "es-ES": "Personal"
+                        },
+                        "path": "/hospitality/settings/staff",
+                        "icon": "Users",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "waiters",
+                                "es-ES": "camareros"
+                            },
+                            {
+                                "en-US": "managers"
+                            },
+                            {
+                                "en-US": "pin"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Printers",
+                            "es-ES": "Impresoras"
+                        },
+                        "path": "/hospitality/settings/printers",
+                        "icon": "Printer",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "receipt printer"
+                            },
+                            {
+                                "en-US": "kitchen printer"
+                            },
+                            {
+                                "en-US": "esc/pos"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Guest menu and ordering",
+                            "es-ES": "Carta y pedidos de clientes"
+                        },
+                        "path": "/hospitality/settings/guests",
+                        "icon": "QrCode",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "qr"
+                            },
+                            {
+                                "en-US": "self order"
+                            },
+                            {
+                                "en-US": "digital menu",
+                                "es-ES": "carta digital"
+                            }
+                        ]
+                    },
+                    {
+                        "label": {
+                            "en-US": "Gift cards and vouchers",
+                            "es-ES": "Tarjetas regalo y vales"
+                        },
+                        "path": "/hospitality/settings/gifts",
+                        "icon": "Gift",
+                        "permission": "hospitality.manage",
+                        "keywords": [
+                            {
+                                "en-US": "gift card",
+                                "es-ES": "tarjeta regalo"
+                            },
+                            {
+                                "en-US": "voucher",
+                                "es-ES": "vale"
+                            },
+                            {
+                                "en-US": "balance",
+                                "es-ES": "saldo"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
         "icon": "UtensilsCrossed",
         "opensAt": "/hospitality",
         "store": {
             "released": "2026-11-28",
             "rank": 8
+        }
+    },
+    {
+        "id": "remote-desktops",
+        "version": "0.1.0",
+        "name": {
+            "en-US": "Remote desktops",
+            "es-ES": "Escritorios remotos"
+        },
+        "summary": {
+            "en-US": "Open your office computers from the browser, in one click.",
+            "es-ES": "Abre los equipos de la oficina desde el navegador, con un clic."
+        },
+        "description": {
+            "en-US": "Administrators add the office computers once and choose who may use each one. Everybody else sees the computers they may use and opens one with a click, in a full window that follows its size, with copy and paste. Works over RDP and VNC, and opens a Polaris server's terminal over SSH. Every connection is logged with who opened it and when.",
+            "es-ES": "Los administradores añaden los equipos de la oficina una vez y eligen quién puede usar cada uno. Los demás ven sus equipos y abren uno con un clic, en una ventana completa que sigue su tamaño, con copiar y pegar. Funciona con RDP y VNC, y abre la terminal de un servidor de Polaris por SSH. Cada conexión queda registrada con quién y cuándo."
+        },
+        "category": "Productivity",
+        "keywords": [],
+        "nav": {
+            "category": "work",
+            "permission": "remote-desktops.use",
+            "after": "translate",
+            "description": {
+                "en-US": "Open your office computers in the browser",
+                "es-ES": "Abre los equipos de la oficina en el navegador"
+            }
+        },
+        "icon": "Monitor",
+        "opensAt": "/remote-desktops",
+        "store": {
+            "released": "2026-12-02",
+            "rank": 14
         }
     },
     {

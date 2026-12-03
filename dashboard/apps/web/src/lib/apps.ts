@@ -129,7 +129,7 @@ import {
     Laptop,
     type LucideIcon
 } from "lucide-react";
-import { bundledNavEntries, bundledSections, placeNavEntries } from "@/lib/apps/bundled-apps";
+import { bundledNavEntries, bundledSections, bundledSubapps, placeNavEntries } from "@/lib/apps/bundled-apps";
 
 /**
  * What each app is for. The app menu draws one grid with no headings, so these
@@ -2851,7 +2851,9 @@ export const APP_SUBAPPS: AppSubapp[] = [
                 keywords: ["help", "setup", "runs-on", "getting started", "guide", "docs"]
             }
         ]
-    }
+    },
+    // Each bundled app's own (its settings), from its manifest.
+    ...bundledSubapps()
 ];
 
 /** Where an installed app's own screens live. */

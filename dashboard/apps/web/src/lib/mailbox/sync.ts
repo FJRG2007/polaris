@@ -46,6 +46,7 @@ import { getSetting } from "@/lib/setting-store";
 import { recordCredentialRefusal } from "./refused";
 import { recordSubscription } from "./subscriptions";
 import { fileJudgedJunk, judgeArrival } from "./spam";
+import { importingNow, isLiveArrival } from "./dymo-spam";
 import { MailUnreachableError, withImap } from "./imap";
 import { readShape, type MessageShape } from "./structure";
 import { reconcileAttachments } from "./attachment-rows";
@@ -713,7 +714,10 @@ async function syncFolder(
         const arrived = known
             ? await fetchSince(client, known, extraHeaders)
             : await fetchNewest(client, mailbox.exists, extraHeaders);
-        if (arrived.length > 0) await storeMessages(client, account, folder, arrived);
+        // `known` is null on a folder's first sync and after its uids were
+        // reissued: what that stores arrived long ago, so it is never "live".
+        if (arrived.length > 0)
+            await storeMessages(client, account, folder, arrived, true, known !== null);
         const cursor = nextCursor(
             seenNext,
             arrived.map((message) => message.uid)
@@ -890,7 +894,10 @@ async function storeMessages(
     fetched: readonly Fetched[],
     /** False for mail put back into the window (`refillWindow`): it is not
      *  arriving, so no rule, junk filter or away reply may act on it. */
-    arrivals = true
+    arrivals = true,
+    /** True only when the folder already had a cursor before this pass, so
+     *  what it stores is mail that arrived since (see `isLiveArrival`). */
+    hadCursor = false
 ): Promise<number> {
     // A uid Polaris moved or deleted out of this folder while the pass was
     // reading it is gone for good - uids are never reused - however stale this
@@ -1066,9 +1073,15 @@ async function storeMessages(
                 // With the part that was already read for the preview: the
                 // filter's links and its account wording are in the body, and a
                 // row has no body until somebody opens the message.
+                const live = isLiveArrival({
+                    hadCursor,
+                    seen: message.flags.has("\\Seen"),
+                    receivedAt: message.internalDate ?? null,
+                    importing: importingNow(account.id)
+                });
                 if (
                     !neverSpam &&
-                    (await judgeArrival(account.id, row.id, snippets.get(message.uid) ?? ""))
+                    (await judgeArrival(account.id, row.id, snippets.get(message.uid) ?? "", live))
                 )
                     judged.push(row.id);
                 // The away reply reads the folder itself, so a message about to

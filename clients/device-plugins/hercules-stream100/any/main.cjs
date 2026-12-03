@@ -286,9 +286,10 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     let warnedPlaying = false;
     let locale = "en-US";
     let watcher = null;
-    /** The meters' timer while the page is watched, and the last levels sent. */
+    /** The meters' timer (while the page is watched, or the device draws a meter), and the last levels sent. */
     let levelsTimer = null;
     let lastLevels = "";
+    let watched = false;
     /** The preview's timer while the page is watched (only by an app that asks for frames), and the last frame sent. */
     let frameTimer = null;
     let lastGeneration = -1;
@@ -509,6 +510,43 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         loopConnected = false;
     }
 
+    /** The device draws each channel's meter unless the look turns it off (`meterStyle`, "bar" by default). */
+    function deviceMeter() {
+        return (values.meterStyle ?? "bar") !== "off" && values.display !== "off";
+    }
+
+    /**
+     * One timer reads the meters, 25 times a second, while somebody watches the page or the device
+     * draws them; nothing is read otherwise. On the device a meter moves the palette only, never a tile.
+     */
+    function syncLevels() {
+        const want = running && typeof controller?.levelsJson === "function" && (watched || deviceMeter());
+        if (!want) {
+            if (levelsTimer !== null) stopEvery(levelsTimer);
+            levelsTimer = null;
+            return;
+        }
+        if (levelsTimer !== null) return;
+        levelsTimer = every(() => {
+            // Nobody at the page and no device to draw on (or its idle page up): nothing to read.
+            if (!watched && (!loopConnected || idle)) return;
+            let read;
+            try {
+                read = typeof controller.meterJson === "function" ? controller.meterJson(now()) : controller.levelsJson();
+            } catch {
+                return;
+            }
+            if (!watched || read === lastLevels) return;
+            lastLevels = read;
+            try {
+                send({ type: "levels", levels: JSON.parse(read) });
+            } catch {
+                // Skipped; the next read goes.
+            }
+        }, LEVELS_MS);
+        levelsTimer?.unref?.();
+    }
+
     function stop() {
         running = false;
         stream.close();
@@ -542,6 +580,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             }, WATCH_MS);
             watcher?.unref?.();
             void watch();
+            syncLevels();
             // A host that follows live values says so; an older one would only log each as the wrong shape.
             if (message.live === true && typeof native.latestScreenJson === "function") {
                 let lastLive = "";
@@ -575,28 +614,10 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             }
             stream.configure(values, locale);
         } else if (message.type === "watch") {
-            // The page is open and seen: meter each channel until it is not. Nobody watching, nothing is read.
-            if (levelsTimer !== null) stopEvery(levelsTimer);
-            levelsTimer = null;
+            // The page is open and seen: meter each channel until it is not.
+            watched = message.on === true;
             lastLevels = "";
-            if (message.on === true && running && typeof controller?.levelsJson === "function") {
-                levelsTimer = every(() => {
-                    let read;
-                    try {
-                        read = controller.levelsJson();
-                    } catch {
-                        return;
-                    }
-                    if (read === lastLevels) return;
-                    lastLevels = read;
-                    try {
-                        send({ type: "levels", levels: JSON.parse(read) });
-                    } catch {
-                        // Skipped; the next read goes.
-                    }
-                }, LEVELS_MS);
-                levelsTimer?.unref?.();
-            }
+            syncLevels();
             if (frameTimer !== null) stopEvery(frameTimer);
             frameTimer = null;
             lastGeneration = -1;
@@ -627,6 +648,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             values = message.settings ?? {};
             controller?.setSettings(settingsJson());
             stream.configure(values, locale);
+            syncLevels();
             // A button just given one of the app's actions shows its name now, not in ten seconds.
             namesAt = -Infinity;
             // A changed setting is somebody at the page: the chosen page comes back, and the wait starts again.

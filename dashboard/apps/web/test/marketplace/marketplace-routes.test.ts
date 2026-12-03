@@ -48,6 +48,7 @@ vi.mock("@/app/(app)/admin/apps/[appId]/settings/app-services-panel", () => ({
 vi.mock("@/app/(app)/admin/apps/[appId]/settings/_chat/chat-settings", () => ({
     ChatAdminSettings: () => null
 }));
+vi.mock("@/app/(app)/admin/apps/[appId]/settings/_mail/mail-screen", () => ({ MailSettingsPage: () => null }));
 vi.mock("@/app/(app)/admin/apps/[appId]/settings/_polar/polar-settings", () => ({
     PolarAdminSettings: () => null
 }));

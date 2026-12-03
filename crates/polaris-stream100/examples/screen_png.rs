@@ -39,6 +39,8 @@ fn main() {
         idle: None,
         theme: Default::default(),
         page: Default::default(),
+        levels: [None; 4],
+        peaks: [None; 4],
     };
     let frame = render(&screen).expect("the mixer page draws");
     image::RgbImage::from_raw(WIDTH as u32, HEIGHT as u32, frame.rgb())

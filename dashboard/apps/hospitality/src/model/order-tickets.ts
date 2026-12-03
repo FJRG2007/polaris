@@ -10,6 +10,7 @@
  * the paper never disagrees with the till.
  */
 
+import { modifierLabel } from "./modifiers";
 import { splitBasisKey, type ShiftReport } from "./cash";
 import type { Discount, PricedModifier } from "./pricing";
 import type { TicketDocumentInput } from "./print-contract";
@@ -57,6 +58,8 @@ export interface PrintOrder {
     readonly place: string;
     /** A takeaway's number, the one the customer is called by; null at a table. */
     readonly pickupNo?: number | null;
+    /** The delivery-only brand a takeaway or delivery was sold as; absent or null for none. */
+    readonly brand?: string | null;
     readonly covers: number;
     readonly waiterName: string;
     readonly note: string;
@@ -116,6 +119,8 @@ export interface TicketWords {
     readonly remake?: string;
     /** "Menú del día", under a dish chosen in that set menu; left out, nothing is printed. */
     readonly inSet?: (name: string) => string;
+    /** "No onion": an option that takes something off; left out, "- onion". */
+    readonly without?: (name: string) => string;
     /** "Order", the label of a takeaway's number; left out, it prints as the table. */
     readonly pickup?: string;
     /** "TAKEAWAY", printed over the number on a station order. */
@@ -151,6 +156,11 @@ function deliveryMeta(order: PrintOrder, words: TicketWords): Array<{ label: str
         ...(d.wanted && words.wanted ? [{ label: words.wanted, value: d.wanted }] : []),
         ...(d.notes && words.deliveryNote ? [{ label: words.deliveryNote, value: d.notes.slice(0, 300) }] : [])
     ];
+}
+
+/** The brand a takeaway or delivery was sold as, on its own line under the venue (empty for none). */
+function brandBanner(order: PrintOrder): NonNullable<TicketDocumentInput["header"]> {
+    return order.brand ? [{ text: order.brand.slice(0, 120), bold: true, large: true, align: "center" }] : [];
 }
 
 /** The number a takeaway is called by, large on its own line (empty at a table). */
@@ -204,7 +214,8 @@ function pricedLines(lines: readonly PrintLine[], words?: TicketWords): NonNulla
             name: l.name,
             unitPrice: l.unitPrice,
             total: lineTotal(l),
-            modifiers: [...l.modifiers.map((m) => ({ label: m.name, amount: m.price })), ...(surcharge > 0 ? [{ label: words?.surcharge ?? "+", amount: surcharge }] : [])],
+            // A removal costs nothing and is the kitchen's business: the guest's paper leaves it out.
+            modifiers: [...l.modifiers.filter((m) => !m.remove).map((m) => ({ label: modifierLabel(m, (name) => name), amount: m.price })), ...(surcharge > 0 ? [{ label: words?.surcharge ?? "+", amount: surcharge }] : [])],
             ...(discount > 0 ? { discount: { label: (discount > own && l.promoName) || l.discount?.reason || "-", amount: -discount } } : {})
         };
     });
@@ -270,7 +281,7 @@ export function billTicket(input: OrderTicketInput): TicketDocumentInput {
         kind: "bill",
         currency: venue.currency,
         locale,
-        header: header(venue, words.billTitle),
+        header: [...header(venue, words.billTitle), ...brandBanner(order)],
         meta: [{ label: words.date, value: when(locale, input.at) }, ...placeMeta(order, words)],
         lines: pricedLines(billed(order), words),
         totals: printed,
@@ -303,7 +314,7 @@ export function receiptTicket(input: OrderTicketInput & { readonly kickDrawer: b
         kind: "receipt",
         currency: venue.currency,
         locale,
-        header: [...header(venue, words.receiptTitle), ...pickupBanner(order)],
+        header: [...header(venue, words.receiptTitle), ...brandBanner(order), ...pickupBanner(order)],
         meta: [
             ...(order.ticketNo ? [{ label: words.ticket, value: order.ticketNo }] : []),
             { label: words.date, value: when(locale, input.at) },
@@ -338,6 +349,7 @@ export function deliverySlip(input: Omit<OrderTicketInput, "words"> & { readonly
         locale,
         header: [
             ...header(venue, words.slipTitle),
+            ...brandBanner(order),
             ...(words.delivery ? [{ text: words.delivery, bold: true, align: "center" as const }] : []),
             { text: (order.place || "-").slice(0, 500), bold: true, large: true, align: "center" as const }
         ],
@@ -386,6 +398,8 @@ export function kitchenTicket(input: KitchenTicketInput): TicketDocumentInput {
         locale,
         header: [
             { text: input.stationName, bold: true, align: "center" },
+            // The kitchen packs each brand in its own bag.
+            ...brandBanner(order),
             ...(order.pickupNo && words.takeaway ? [{ text: words.takeaway, bold: true, align: "center" as const }] : []),
             ...(order.delivery && words.delivery ? [{ text: words.delivery, bold: true, large: true, align: "center" as const }] : []),
             { text: order.place || "-", bold: true, large: true, align: "center" },
@@ -406,7 +420,8 @@ export function kitchenTicket(input: KitchenTicketInput): TicketDocumentInput {
             total: 0,
             modifiers: [
                 ...(l.setOf && l.setName && words.inSet ? [{ label: words.inSet(l.setName).slice(0, 200), amount: 0 }] : []),
-                ...l.modifiers.map((m) => ({ label: m.name, amount: 0 }))
+                // "2x Bacon", "No onion"; an option made at another station prints on that station's own line.
+                ...l.modifiers.filter((m) => !m.station || m.remove).map((m) => ({ label: modifierLabel(m, words.without ?? ((name) => `- ${name}`)).slice(0, 200), amount: 0 }))
             ],
             course: words.course(l.course),
             ...(l.note ? { note: l.note.slice(0, 200) } : {})
@@ -484,6 +499,8 @@ export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
         ...(report.deliveryFees ? [{ label: say("till.deliveryFees"), amount: report.deliveryFees }] : []),
         ...(report.drivers ?? []).map((d) => ({ label: say("till.driverCash", { name: d.name, count: d.deliveries }), amount: d.cash, bold: true })),
         ...report.settled.map((s) => ({ label: say("till.settled", { method: method(s.method) }), amount: s.amount })),
+        // A report from before gift cards has none.
+        ...(report.giftSales ?? []).map((s) => ({ label: say("till.giftSales", { method: method(s.method) }), amount: s.amount })),
         ...report.refunds.map((r) => ({ label: say("till.refunds", { method: method(r.method) }), amount: -r.amount })),
         ...(report.refunded ? [{ label: say("till.net"), amount: report.net, bold: true }] : []),
         ...(report.walkouts.count ? [{ label: say("till.walkouts", { count: report.walkouts.count }), amount: report.walkouts.lost }] : []),
