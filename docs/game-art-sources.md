@@ -4,11 +4,11 @@ The picture beside "Playing <game>" is fetched by the Polaris server from a
 store's own public catalog, re-encoded to a 128px WebP, kept in the database and
 served to readers from the Polaris host. No computer ever supplies an image. This
 page records which sources were weighed, what each allows, and why the chain is
-the one it is. Researched 2026-11-24.
+the one it is. Researched 2026-11-24; which picture is taken, 2026-12-03.
 
 Code: `dashboard/apps/web/src/lib/presence-activity/game-art-sources.ts` (asking a
 store by id), `game-art-lookup.ts` (finding the id by name), `game-art.ts`
-(caching). Fixture: `dashboard/apps/web/test/presence/fixtures/top-pc-games.json`.
+(caching), `ico.ts` (reading Steam's `.ico` client icons). Fixture: `dashboard/apps/web/test/presence/fixtures/top-pc-games.json`.
 
 ## How Discord does it
 
@@ -31,12 +31,49 @@ with the stores' own catalogs as the registry.
 - Community notes on the detectable JSON: https://github.com/markterence/discord-quest-completer/issues/48
 - Discord application resource docs (no detectable endpoint documented): https://docs.discord.com/developers/resources/application
 
+## Which picture
+
+The game's own square icon, then its logo, then its box art - the way Discord
+draws an activity with the application's icon. Never a header, banner, hero or
+screenshot: those are wide pictures, and cropped to a square they read as a
+thumbnail of the game (BUG-0266). An icon or logo is fitted whole on a clear
+square; box art fills it.
+
+| Store | Icon | Logo | Box art |
+| --- | --- | --- | --- |
+| Steam | client icon `common.clienticon` (`.ico`, up to 256px, from the PICS info), then `community_icon` (32px JPEG, from `GetItems`) | library logo (`library_assets_full.library_logo`, PICS info) | library capsule (600x900) |
+| Microsoft Store | square `Logo` (300px), then the largest square `Tile` | - | `BoxArt`, then `Poster` |
+| GOG | `images.icon` (128px) | - | - |
+
+Checked 2026-12-03: Roblox's catalog entry has a 300px `Logo` (its mark) and a
+`BoxArt` that is key art (a crowd of avatars); Fortnite's has only `BoxArt` and
+`Poster`. Steam's client icons are served at
+`shared.akamai.steamstatic.com/community_assets/images/apps/<appid>/<hash>.ico`
+(the older `cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/` path
+404s for newer icons); Counter-Strike 2 and Dota 2 carry a 256px PNG inside,
+Terraria a 128px 32-bit bitmap.
+
+The Steam client icon's hash is only in an app's PICS info, which Steam serves
+to its own client over its network protocol, not over HTTP. `api.steamcmd.net`
+(open source, https://github.com/steamcmd/api) serves that info as JSON without a
+key, "made available for free". It is a volunteer service, so it is asked beside
+Steam's own `GetItems`, never instead of it: when it does not answer, the game
+gets Steam's 32px community icon. Desktop apps are not asked for an icon: the
+rule that no computer supplies a picture stands, and the desktop sends only the
+store id.
+
+Retroactive: a picture kept from before `ART_SINCE` is fetched again the next
+time it is shown, at most 30 store fetches a minute per server, and kept while a
+store does not answer; the address carries `?v=ART_VERSION` so browsers drop
+the copy they cached.
+
 ## Sources weighed
 
 Ranked by: no key needed, license allows display, coverage, rate limits, stability.
 
 | Source | Key | Display allowed | Coverage outside Steam | Limits | Stability | Used |
 | --- | --- | --- | --- | --- | --- | --- |
+| SteamCMD API (`api.steamcmd.net/v1/info/<appid>`) | none | serves Valve's PICS info; the icon itself comes from Steam's CDN | Steam only | not published; one call per game per 30 days per server | medium; volunteer-run, open source | yes, for the client icon and library logo |
 | Steam store (`storesearch`, `IStoreBrowseService/GetItems`) | none | publisher store assets, shown to identify the game (Steam Web API Terms) | Steam only | 100,000 Web API calls/day | high; Valve's own clients use them | yes, by id and by name |
 | Microsoft Store catalog (`displaycatalog.mp.microsoft.com`) | none | no terms published for the catalog; the publisher's store art, shown only to identify the game, as with Steam | Fortnite, Valorant, League of Legends, Genshin Impact, Minecraft, Roblox, Fall Guys, Xbox PC catalog | not published; one lookup per name per server | high; the Windows Store client reads it, undocumented | yes, by name and Wikidata id |
 | Wikidata (`query.wikidata.org`) | none | data CC0; ids only, no images taken | cross-store ids: Steam P1733, GOG P2725, Microsoft Store P5885, Epic P6278 | 60 s of query time per minute per client, 5 parallel per IP, 429 with Retry-After; a descriptive User-Agent required | high; documented public service | yes, for ids |
