@@ -68,6 +68,9 @@ vi.mock("@/app/(app)/admin/domains/backup-access-card", () => ({
 vi.mock("@/app/(app)/admin/domains/tailscale-card", () => ({
     TailscaleCard: stub("TailscaleCard")
 }));
+vi.mock("@/app/(app)/admin/domains/cloud-card", () => ({
+    CloudCard: stub("CloudCard")
+}));
 vi.mock("@/app/(app)/admin/domains/game-ports-card", () => ({
     GamePortsCard: portCard("GamePortsCard", "game")
 }));
@@ -98,7 +101,7 @@ const PAGES: Record<string, { page: () => Promise<React.ReactElement>; cards: st
     "/admin/domains": { page: DomainsPage, cards: ["DomainsView"] },
     "/admin/domains/remote-access": {
         page: RemoteAccessPage,
-        cards: ["BackupAccessCard", "TailscaleCard"]
+        cards: ["CloudCard", "BackupAccessCard", "TailscaleCard"]
     },
     "/admin/domains/ports": { page: PortsPage, cards: ["GamePortsCard", "CallPortsCard"] },
     "/admin/domains/certificates": {
