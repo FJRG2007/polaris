@@ -1,0 +1,42 @@
+name: Workflow guards
+
+# The tests that read the workflow files themselves: that every trigger is
+# filtered by path and no bug report starts anything (BUG-0278), and that the
+# terminal release is published in order (BUG-0135, BUG-0277). They need no
+# install - plain node:test over the YAML - so they run in seconds, and only
+# when a workflow, a CI script or one of these tests changed.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - ".github/scripts/**"
+      - "dashboard/scripts/test/release-publish-order.test.mjs"
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - ".github/scripts/**"
+      - "dashboard/scripts/test/release-publish-order.test.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workflow-guards-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guards:
+    name: workflow guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            dashboard/scripts/test/release-publish-order.test.mjs
+      - run: node --test .github/scripts/*.test.mjs dashboard/scripts/test/release-publish-order.test.mjs
