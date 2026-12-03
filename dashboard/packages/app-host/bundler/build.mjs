@@ -36,6 +36,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { catalogEntry } from "../../../scripts/app-catalog.mjs";
+import { assertManifest } from "../../../scripts/app-manifest-rules.mjs";
 import {
     existsSync,
     mkdirSync,
@@ -307,6 +308,9 @@ async function exportsOf(file) {
 /** Build one app. Writes `<out>/<id>/...` and `<out>/<id>.zip`, returns the manifest. */
 export async function buildAppBundle(dir, out, build = "") {
     const app = readApp(dir);
+    // Every surface declared in its manifest, its API routes held to the ones it
+    // serves; a missing key stops the build and names the guide's section.
+    assertManifest(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")), dir);
     // What the app stages for its bundle besides code (its icons, say).
     if (app.prepare) execFileSync(process.execPath, [app.prepare], { cwd: dir, stdio: "inherit" });
     const src = join(dir, "src");

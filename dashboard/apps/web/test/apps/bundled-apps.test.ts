@@ -15,7 +15,8 @@ import { localizeApp } from "@/lib/apps/app-words";
 import { APP_REPLACES } from "@/lib/apps/replaces";
 import { HOST_API } from "@polaris/app-host/version";
 import { appScreenshots } from "@/lib/apps/app-screenshots";
-import { readAppCatalog } from "@/lib/apps/runtime-catalog-schema";
+import { PERMISSIONS } from "@polaris/core";
+import { appEntryFit, readAppCatalog } from "@/lib/apps/runtime-catalog-schema";
 import { APP_SECTIONS, POLARIS_APPS } from "@/lib/apps";
 import { ADDED_ON, FEATURED, STORE_RANK } from "@/lib/apps/marketplace-store";
 import { APP_ICONS, BUNDLED_APPS, placeNavEntries } from "@/lib/apps/bundled-apps";
@@ -61,6 +62,9 @@ describe("the bundled apps' manifests", () => {
         };
         const read = readAppCatalog(JSON.parse(buildCatalog(packages, index, HOST_API, "2026-12-01T00:00:00.000Z").toString("utf8")));
         expect(read?.apps.map((app) => app.id).sort()).toEqual(BUNDLED_APPS.map((app) => app.id).sort());
+        // Shapes are the reader's own schema's; and an image that carries them runs every one.
+        const carried = new Set(read!.apps.map((app) => app.id));
+        for (const entry of read!.apps) expect(appEntryFit(entry, new Set<string>(PERMISSIONS), HOST_API, carried), entry.id).toEqual({ ok: true });
     });
 });
 

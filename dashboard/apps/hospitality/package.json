@@ -597,7 +597,12 @@
             "provides": {
                 "overviewCards": [
                     "service"
-                ]
+                ],
+                "deckActions": [],
+                "automationNodes": [],
+                "backupSources": [],
+                "favorites": false,
+                "searchRecords": false
             },
             "launcherCommands": [
                 {
@@ -962,7 +967,18 @@
             "store": {
                 "released": "2026-11-28",
                 "rank": 8
-            }
+            },
+            "keywords": [],
+            "automationNodes": [],
+            "polarTools": [],
+            "chatComponents": [],
+            "deepLinks": [],
+            "auditTypes": [],
+            "settingsAt": null,
+            "userSettingsAt": null,
+            "apiRoutes": [
+                "/api/hospitality"
+            ]
         },
         "integrations": {
             "opens": [

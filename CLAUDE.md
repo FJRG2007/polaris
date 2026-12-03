@@ -363,6 +363,18 @@ own daily screen, its own access decision and real weight. Settings only, a
 capability that produces another app's object, or something Polar answers is not
 an app - the doc's table says where each goes.
 
+## An app brings everything through its manifest
+
+Creating or changing an app under `dashboard/apps/*`: follow
+`docs/building-apps.md` (the `polaris-app` skill points at it). Every surface -
+permissions, automations, MCP tools, API routes, launcher, chat, settings,
+widgets, export sections, words in en-US and es-ES - is a required key in the
+app's `polaris.catalog`, empty when unused; the bundler fails on a missing one.
+Core (`apps/web/src`, `packages/*` except `app-host`) never names an optional
+app: `test/build/app-boundaries.test.ts` fails on its id, route prefix,
+permission or i18n namespace. Move the thing into the manifest; never grow the
+allowlist.
+
 ## Every app is a permission
 
 Who may open an app is managed in one place: roles, group policies and one

@@ -24,6 +24,7 @@ import { join, resolve, dirname } from "node:path";
 import { createPrivateKey, sign } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { assertManifest } from "./app-manifest-rules.mjs";
 
 const KEY_ID = "addons-2026-11";
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,6}$/;
@@ -64,6 +65,8 @@ export function catalogEntry(pkg, bundle, hostApi, published) {
     const fail = (why) => {
         throw new Error(`${pkg.name}: polaris.catalog ${why}`);
     };
+    // Every surface declared, even as an empty list (docs/building-apps.md).
+    assertManifest(pkg);
     if (!bundle) fail(`names app "${app.id}", which the bundle index does not carry`);
     if (!VERSION.test(pkg.version ?? "")) fail(`needs a MAJOR.MINOR.PATCH version, not "${pkg.version}"`);
     const api = app.hostApi ?? hostApi;
@@ -134,9 +137,7 @@ export function bundledEntry(pkg) {
     const app = pkg.polaris ?? {};
     const about = app.catalog;
     if (!about) return null;
-    for (const field of ["name", "summary", "description"]) {
-        if (typeof about[field]?.["en-US"] !== "string") throw new Error(`${pkg.name}: polaris.catalog needs ${field}["en-US"]`);
-    }
+    assertManifest(pkg);
     const optional = ["settingsAt", "capabilities", "instanceWide", "consent", "nav", "sections", "uninstallWarning", "uninstallWarningWhenDeleting"];
     return {
         id: app.id,
@@ -146,7 +147,9 @@ export function bundledEntry(pkg) {
         description: about.description,
         category: about.category ?? "Tools",
         keywords: about.keywords ?? [],
-        ...Object.fromEntries(optional.filter((field) => about[field] !== undefined).map((field) => [field, about[field]])),
+        // An empty list or a null says "nothing here" (every surface is declared,
+        // docs/building-apps.md); the image's copy leaves it out, as before.
+        ...Object.fromEntries(optional.filter((field) => about[field] != null && !(Array.isArray(about[field]) && about[field].length === 0)).map((field) => [field, about[field]])),
         ...shellFields(about)
     };
 }

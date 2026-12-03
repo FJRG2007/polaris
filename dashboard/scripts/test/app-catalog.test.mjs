@@ -8,11 +8,28 @@ import { buildCatalog, catalogEntry, signatureFile } from "../app-catalog.mjs";
 const bundle = { file: "bakery.zip", digest: `sha256:${"b".repeat(64)}`, size: 2048, manifest: `sha256:${"c".repeat(64)}` };
 const about = {
     minPolaris: "0.1.140",
-    name: { "en-US": "Bakery" },
-    summary: { "en-US": "Run a bakery." },
-    description: { "en-US": "Orders and ovens." }
+    name: { "en-US": "Bakery", "es-ES": "Panaderia" },
+    summary: { "en-US": "Run a bakery.", "es-ES": "Lleva una panaderia." },
+    description: { "en-US": "Orders and ovens.", "es-ES": "Pedidos y hornos." },
+    ...emptySurfaces()
 };
-const pkg = (catalog = about, extra = {}) => ({ name: "@polaris-app/bakery", version: "1.2.3", polaris: { id: "bakery", ...extra, catalog } });
+
+/** Every surface the rules require, declared empty (docs/building-apps.md). */
+function emptySurfaces() {
+    const lists = ["keywords", "sections", "permissions", "permissionDefs", "events", "automationSteps", "automationNodes", "notificationKinds", "mcpTools", "mcpSearch", "mcpResources", "mcpPrompts", "polarTools", "apiRoutes", "launcherCommands", "chatCommands", "chatComponents", "deepLinks", "auditTypes"];
+    return {
+        ...Object.fromEntries(lists.map((key) => [key, []])),
+        category: "Tools",
+        icon: "Package",
+        opensAt: "/x/bakery",
+        store: {},
+        nav: null,
+        settingsAt: null,
+        userSettingsAt: null,
+        provides: { overviewCards: [], deckActions: [], automationNodes: [], backupSources: [], favorites: false, searchRecords: false }
+    };
+}
+const pkg = (catalog = about, extra = {}) => ({ name: "@polaris-app/bakery", version: "1.2.3", polaris: { id: "bakery", integrations: {}, ...extra, catalog } });
 const ISSUED = "2026-11-28T00:00:00.000Z";
 
 test("lists only the apps that opt in, with the bundle the build published", () => {

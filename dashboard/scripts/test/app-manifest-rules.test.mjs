@@ -1,0 +1,105 @@
+// Every surface an app's manifest has to declare (scripts/app-manifest-rules.mjs,
+// docs/building-apps.md): a missing key stops the build and names the app, the
+// key and the guide's section; an empty list is fine.
+import test from "node:test";
+import { tmpdir } from "node:os";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { join, dirname } from "node:path";
+import { catalogEntry } from "../app-catalog.mjs";
+import { SURFACES, assertManifest, manifestProblems } from "../app-manifest-rules.mjs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, existsSync } from "node:fs";
+
+const dashboard = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+function complete() {
+    const catalog = {
+        name: { "en-US": "Bakery", "es-ES": "Panaderia" },
+        summary: { "en-US": "Run a bakery.", "es-ES": "Lleva una panaderia." },
+        description: { "en-US": "Orders and ovens.", "es-ES": "Pedidos y hornos." },
+        category: "Tools",
+        keywords: [],
+        icon: "Package",
+        opensAt: "/x/bakery",
+        store: {},
+        nav: null,
+        settingsAt: null,
+        userSettingsAt: null,
+        provides: { overviewCards: [], deckActions: [], automationNodes: [], backupSources: [], favorites: false, searchRecords: false }
+    };
+    for (const surface of SURFACES) if (!(surface.key in catalog)) catalog[surface.key] = [];
+    return { name: "@polaris-app/bakery", version: "1.0.0", polaris: { id: "bakery", integrations: {}, catalog } };
+}
+
+test("a manifest declaring every surface, all of them empty, passes", () => {
+    assert.deepEqual(manifestProblems(complete()), []);
+});
+
+test("each missing surface fails, naming the app, the key and the guide's section", () => {
+    for (const surface of SURFACES) {
+        const pkg = complete();
+        delete pkg.polaris.catalog[surface.key];
+        const problems = manifestProblems(pkg);
+        assert.equal(problems.length, 1, surface.key);
+        assert.match(problems[0], /@polaris-app\/bakery \(bakery\)/);
+        assert.match(problems[0], new RegExp(`polaris\\.catalog\\.${surface.key} is missing`));
+        assert.match(problems[0], new RegExp(`docs/building-apps\\.md#${surface.section}`));
+    }
+});
+
+test("a missing integrations block or catalog fails", () => {
+    const pkg = complete();
+    delete pkg.polaris.integrations;
+    assert.match(manifestProblems(pkg)[0], /polaris\.integrations is missing/);
+    assert.match(manifestProblems({ name: "x", polaris: { id: "x" } })[0], /no polaris\.catalog/);
+});
+
+test("a surface with no host reader must stay empty, so nothing declared is ignored", () => {
+    for (const surface of SURFACES.filter((one) => one.empty)) {
+        const pkg = complete();
+        pkg.polaris.catalog[surface.key] = surface.key === "userSettingsAt" ? "/x/bakery/me" : [{ id: "something" }];
+        assert.match(manifestProblems(pkg)[0], new RegExp(`polaris\\.catalog\\.${surface.key} must be`), surface.key);
+    }
+});
+
+test("shapes are checked: provides needs every list and flag", () => {
+    const pkg = complete();
+    pkg.polaris.catalog.provides = { overviewCards: [] };
+    assert.match(manifestProblems(pkg)[0], /provides must be/);
+});
+
+test("every shown word needs en-US and es-ES; search keywords are exempt", () => {
+    const pkg = complete();
+    pkg.polaris.catalog.permissionDefs = [{ key: "bakery.use", label: { "en-US": "Take orders" } }];
+    pkg.polaris.catalog.sections = [{ label: { "en-US": "Ovens", "es-ES": "Hornos" }, path: "/x/bakery/ovens", keywords: [{ "en-US": "bread" }] }];
+    assert.deepEqual(manifestProblems(pkg).map((problem) => problem.replace(/ - .*/, "")), [
+        "@polaris-app/bakery (bakery): polaris.catalog.permissionDefs[0].label.es-ES is missing"
+    ]);
+});
+
+test("apiRoutes is held to the folders under src/routes/api", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bakery-"));
+    mkdirSync(join(dir, "src", "routes", "api", "bakery"), { recursive: true });
+    const pkg = complete();
+    assert.match(manifestProblems(pkg, dir)[0], /apiRoutes is \[\], but src\/routes\/api serves \["\/api\/bakery"\]/);
+    pkg.polaris.catalog.apiRoutes = ["/api/bakery"];
+    assert.deepEqual(manifestProblems(pkg, dir), []);
+});
+
+test("the build and the catalogue refuse an incomplete manifest", () => {
+    const pkg = complete();
+    delete pkg.polaris.catalog.mcpTools;
+    assert.throws(() => assertManifest(pkg), /polaris\.catalog\.mcpTools is missing/);
+    assert.throws(() => catalogEntry(pkg, { file: "bakery.zip", digest: "sha256:x", size: 1 }, "1.0", "2026-12-02T00:00:00.000Z"), /mcpTools is missing/);
+});
+
+test("every app under dashboard/apps declares every surface", () => {
+    const apps = join(dashboard, "apps");
+    for (const name of readdirSync(apps)) {
+        const file = join(apps, name, "package.json");
+        if (!existsSync(file)) continue;
+        const pkg = JSON.parse(readFileSync(file, "utf8"));
+        if (!pkg.polaris) continue;
+        assert.deepEqual(manifestProblems(pkg, join(apps, name)), [], name);
+    }
+});
