@@ -8,6 +8,7 @@
  */
 
 import { ArrowLeftRight, Pencil, Plus, Upload } from "lucide-react";
+import { ListSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Checkbox, EmptyState, Input, Select, Skeleton, Switch, cn, settingType, useToast } from "@polaris/ui";
 import { TOUCH } from "./touch";
@@ -128,7 +129,7 @@ export function ItemsSection({ venueId }: { venueId: string | null }) {
             </div>
 
             {view === undefined ? (
-                <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
+                <ListSkeleton count={3} framed />
             ) : view.items.length === 0 ? (
                 <EmptyState title={q || category || low ? t("stock.items.noMatch") : t("stock.items.empty")} description={q || category || low ? undefined : t("stock.items.emptyHint")} />
             ) : (

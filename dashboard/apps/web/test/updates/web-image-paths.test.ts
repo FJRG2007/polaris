@@ -29,7 +29,9 @@ const WORKFLOW = join(
  *  excludes, then the rest of what it names. */
 function workflowWebFilter(): string {
     const text = readFileSync(WORKFLOW, "utf8");
-    const rest = text.match(/ships '([^']+)' && web=true/);
+    // Read from the variable the tag step names it with (it is reused to tell
+    // an app-only push apart), or inline where an older workflow wrote it.
+    const rest = text.match(/WEB_CORE='([^']+)'/) ?? text.match(/ships '([^']+)' && web=true/);
     const excluded = text.match(/grep -qvE '\^dashboard\/apps\/\(([\w|-]+)\)\/' && web=true/);
     if (!rest || !excluded) throw new Error("the web filter was not found in dashboard-publish.yml");
     return `^dashboard/apps/(?!(?:${excluded[1]})/)|${rest[1]}`;

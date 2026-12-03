@@ -25,6 +25,7 @@
  * Server-only.
  */
 
+import { worksAt } from "../model/staff-venues";
 import { randomUUID } from "node:crypto";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
@@ -308,7 +309,7 @@ export async function readDeliveryBoard(venueId: string, now = Date.now()): Prom
             orderBy: { receivedAt: "asc" },
             take: 200
         }),
-        prisma.hospitalityStaff.findMany({ where: { venueId, active: true }, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 200 })
+        prisma.hospitalityStaff.findMany({ where: { ...worksAt(venueId), active: true }, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 200 })
     ]);
     const orders = rows.length
         ? await prisma.hospitalityOrder.findMany({
@@ -422,7 +423,7 @@ export async function assignDriver(orderId: string, driverId: string | null, act
     const status = deliveryStatus(row.status);
     if (deliveryDone(status) || status === "out") throw new HospitalityRefusal("delivery.driverLocked");
     if (row.driverId === driverId) return;
-    const driver = driverId ? await prisma.hospitalityStaff.findFirst({ where: { id: driverId, venueId: row.venueId, active: true }, select: { id: true, name: true } }) : null;
+    const driver = driverId ? await prisma.hospitalityStaff.findFirst({ where: { id: driverId, ...worksAt(row.venueId), active: true }, select: { id: true, name: true } }) : null;
     if (driverId && !driver) throw new HospitalityRefusal("delivery.noSuchDriver");
     await prisma.$transaction(async (tx) => {
         await tx.hospitalityDelivery.update({ where: { orderId }, data: { driverId: driver?.id ?? null, driverName: driver?.name ?? "" } });

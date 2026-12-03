@@ -1195,6 +1195,7 @@
             "notReady": "Aún no disponible",
             "cannotServe": "No ejecuta este modelo",
             "notInstalled": "No instalado",
+            "nativeOnly": "Las claves usan native",
             "yourSetting": "Tu ajuste",
             "yourSettingHint": "El motor elegido en los ajustes de Polar.",
             "search": "Buscar motores",

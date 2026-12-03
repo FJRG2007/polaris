@@ -27,6 +27,7 @@ vi.mock("@/lib/app-bundles/serve-page", () => ({ renderAppSettings }));
 vi.mock("@/app/(app)/vpn/vpn-admin-settings", () => ({ VpnAdminSettings: () => null }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/app/(app)/admin/apps/[appId]/settings/_chat/chat-screen", () => ({ ChatSettingsPage: () => null }));
+vi.mock("@/app/(app)/admin/apps/[appId]/settings/_mail/mail-screen", () => ({ MailSettingsPage: () => null }));
 vi.mock("@/app/(app)/admin/apps/[appId]/settings/_polar/polar-settings", () => ({
     PolarAdminSettings: () => null,
     PolarAgentSettings: () => null,

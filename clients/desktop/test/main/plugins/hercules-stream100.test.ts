@@ -278,6 +278,43 @@ describe("Hercules Stream 100 plugin", () => {
         expect(fake.feed).toHaveBeenCalledTimes(1);
     });
 
+    it("feeds the device's level meter while it is plugged in, and the page's only while it is watched", async () => {
+        const fake = fakeNative([{ report: new Uint8Array(11) }]);
+        const meterJson = vi.fn(() => "[42,null,7,80]");
+        const levelsJson = vi.fn(() => "[42,null,7,80]");
+        Object.assign(fake.native.Controller.prototype, { meterJson, levelsJson });
+        const timers: { tick: () => void; ms: number; stopped: boolean; }[] = [];
+        const every = (tick: () => void, ms: number) => {
+            const timer = { tick, ms, stopped: false };
+            timers.push(timer);
+            return timer;
+        };
+        const stopEvery = (timer: { stopped: boolean; }) => {
+            timer.stopped = true;
+        };
+        const { port, sent, deliver } = fakePort();
+        entry.run({ port, native: fake.native, now: () => 7_000, sleep: () => Promise.resolve(), exit: vi.fn(), every, stopEvery });
+        deliver({ type: "start", id: "hercules-stream100", version: "0.1.0", permissions: [], devices: [], settings: {} });
+        await flush();
+        const meter = () => timers.filter((timer) => timer.ms === 40 && !timer.stopped);
+        // The default look draws a meter: read for the device, nothing sent to a page nobody watches.
+        expect(meter()).toHaveLength(1);
+        meter()[0]!.tick();
+        expect(meterJson).toHaveBeenCalledWith(7_000);
+        expect(sent.some((message) => (message as { type: string; }).type === "levels")).toBe(false);
+
+        deliver({ type: "watch", on: true });
+        meter()[0]!.tick();
+        expect(sent).toContainEqual({ type: "levels", levels: [42, null, 7, 80] });
+        expect(meter()).toHaveLength(1);
+
+        // Meter off and the page closed: nothing is read at all.
+        deliver({ type: "watch", on: false });
+        deliver({ type: "settings", settings: { meterStyle: "off" } });
+        expect(meter()).toHaveLength(0);
+        deliver({ type: "stop" });
+    });
+
     it("forgets the knobs' baseline when the controller goes away", async () => {
         const fake = fakeNative([{ report: new Uint8Array(11) }, { error: "io" }]);
         const { port, deliver } = fakePort();

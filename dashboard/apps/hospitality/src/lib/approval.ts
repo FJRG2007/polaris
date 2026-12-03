@@ -13,6 +13,7 @@
  * Server-only.
  */
 
+import { worksAt } from "../model/staff-venues";
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import { verifyLinkPassword } from "@polaris/core/link-password";
@@ -55,7 +56,7 @@ async function byPin(actor: Actor, venueId: string, pin: string, allows: (role: 
     });
     if (failures >= MAX_FAILURES) throw new HospitalityRefusal("approval.locked");
     const staff = await prisma.hospitalityStaff.findMany({
-        where: { venueId, active: true, role: { in: [...PIN_ROLES] }, pinHash: { not: null } },
+        where: { ...worksAt(venueId), active: true, role: { in: [...PIN_ROLES] }, pinHash: { not: null } },
         select: { id: true, name: true, role: true, pinHash: true },
         take: 100
     });

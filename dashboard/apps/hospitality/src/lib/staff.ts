@@ -8,6 +8,7 @@
  * Server-only.
  */
 
+import { otherVenues, worksAt, type StaffVenuesInput } from "../model/staff-venues";
 import { prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { audit, type Actor } from "./audit";
@@ -24,7 +25,7 @@ export interface ManagerView {
 
 export async function readManagers(venueId: string): Promise<ManagerView[]> {
     const rows = await prisma.hospitalityStaff.findMany({
-        where: { venueId, active: true, role: { in: [...PIN_ROLES] }, pinHash: { not: null } },
+        where: { ...worksAt(venueId), active: true, role: { in: [...PIN_ROLES] }, pinHash: { not: null } },
         orderBy: { createdAt: "asc" },
         select: { id: true, name: true, role: true },
         take: 100
@@ -35,7 +36,7 @@ export async function readManagers(venueId: string): Promise<ManagerView[]> {
 /** Refused when anyone else active at the venue already has this PIN: the trail must name one person. */
 async function refuseTakenPin(venueId: string, pin: string, except: string | null): Promise<void> {
     const others = await prisma.hospitalityStaff.findMany({
-        where: { venueId, active: true, pinHash: { not: null }, ...(except ? { NOT: { id: except } } : {}) },
+        where: { ...worksAt(venueId), active: true, pinHash: { not: null }, ...(except ? { NOT: { id: except } } : {}) },
         select: { pinHash: true },
         take: 200
     });
@@ -69,16 +70,20 @@ export interface ServerView {
     readonly color: string;
     readonly role: string;
     readonly hasPin: boolean;
+    /** Their own venue: a person of another venue who also works here is edited there. */
+    readonly homeVenueId?: string;
+    /** The other venues they also work at. */
+    readonly alsoVenueIds?: string[];
 }
 
 export async function readServers(venueId: string): Promise<ServerView[]> {
     const rows = await prisma.hospitalityStaff.findMany({
-        where: { venueId, active: true, role: { not: "kitchen" } },
+        where: { ...worksAt(venueId), active: true, role: { not: "kitchen" } },
         orderBy: { name: "asc" },
-        select: { id: true, name: true, color: true, role: true, pinHash: true },
+        select: { id: true, name: true, color: true, role: true, pinHash: true, venueId: true, alsoVenueIds: true },
         take: 200
     });
-    return rows.map(({ pinHash, ...r }) => ({ ...r, hasPin: pinHash !== null }));
+    return rows.map(({ pinHash, venueId: homeVenueId, ...r }) => ({ ...r, homeVenueId, hasPin: pinHash !== null }));
 }
 
 /** A person who serves, with or without a PIN; a PIN is never shared with anyone else at the venue. */
@@ -99,9 +104,10 @@ export async function addServer(input: StaffInput, actor: Actor): Promise<string
  * trail, only that it changed.
  */
 export async function editStaff(input: StaffEditInput, actor: Actor): Promise<void> {
-    const person = await prisma.hospitalityStaff.findFirst({ where: { id: input.id, venueId: input.venueId, active: true }, select: { id: true, name: true, role: true } });
+    const person = await prisma.hospitalityStaff.findFirst({ where: { id: input.id, venueId: input.venueId, active: true }, select: { id: true, name: true, role: true, alsoVenueIds: true } });
     if (!person) throw new HospitalityRefusal("staff.gone");
-    if (input.pin !== undefined) await refuseTakenPin(input.venueId, input.pin, person.id);
+    // A new PIN is no one else's at any venue they work at.
+    if (input.pin !== undefined) for (const venueId of [input.venueId, ...person.alsoVenueIds]) await refuseTakenPin(venueId, input.pin, person.id);
     const pinHash = input.pin !== undefined ? await hashLinkPassword(input.pin) : input.clearPin ? null : undefined;
     await prisma.$transaction(async (tx) => {
         await tx.hospitalityStaff.update({ where: { id: person.id }, data: { name: input.name, role: input.role, ...(pinHash !== undefined ? { pinHash } : {}) } });
@@ -115,6 +121,16 @@ export async function editStaff(input: StaffEditInput, actor: Actor): Promise<vo
 }
 
 export async function removeServer(venueId: string, id: string, actor: Actor): Promise<void> {
+    // A person of another venue who also worked here stops working here; their own venue keeps them.
+    const guest = await prisma.hospitalityStaff.findFirst({ where: { id, alsoVenueIds: { has: venueId }, NOT: { venueId } }, select: { alsoVenueIds: true } });
+    if (guest) {
+        await prisma.$transaction(async (tx) => {
+            await tx.hospitalityStaff.update({ where: { id }, data: { alsoVenueIds: guest.alsoVenueIds.filter((v) => v !== venueId) } });
+            await tx.hospitalityDevice.updateMany({ where: { venueId, staffId: id }, data: { staffId: null, staffSince: null } });
+            await audit(tx, actor, { venueId, subjectId: id, kind: "staff.leaveVenue" });
+        });
+        return;
+    }
     await prisma.$transaction(async (tx) => {
         const done = await tx.hospitalityStaff.updateMany({ where: { id, venueId, active: true }, data: { active: false } });
         if (done.count === 0) return;
@@ -166,7 +182,7 @@ export async function takeOver(input: TakeOverInput, actor: Actor): Promise<{ na
     const mode = readStaffMode(venue?.staffMode);
     if (!asksWho(mode)) throw new HospitalityRefusal("staff.off");
     const person = await prisma.hospitalityStaff.findFirst({
-        where: { id: input.staffId, venueId, active: true, role: { not: "kitchen" } },
+        where: { id: input.staffId, ...worksAt(venueId), active: true, role: { not: "kitchen" } },
         select: { id: true, name: true, pinHash: true }
     });
     if (!person) throw new HospitalityRefusal("staff.gone");
@@ -185,4 +201,34 @@ export async function takeOver(input: TakeOverInput, actor: Actor): Promise<{ na
 export async function goOffDuty(actor: Actor): Promise<void> {
     if (!actor.device) return;
     await prisma.hospitalityDevice.updateMany({ where: { id: actor.id, staffId: { not: null } }, data: { staffId: null, staffSince: null } });
+}
+
+/**
+ * The other venues a person of `input.venueId` also works at. A venue added
+ * must exist and not be archived; when they have a PIN it is asked, checked as
+ * theirs, and refused if someone already working there has it - an approval
+ * by PIN must name one person. A venue left loses them from its devices.
+ */
+export async function setStaffVenues(input: StaffVenuesInput, actor: Actor): Promise<string[]> {
+    const person = await prisma.hospitalityStaff.findFirst({ where: { id: input.staffId, venueId: input.venueId, active: true }, select: { id: true, name: true, pinHash: true, alsoVenueIds: true } });
+    if (!person) throw new HospitalityRefusal("staff.gone");
+    const next = otherVenues(input.venueId, input.alsoVenueIds);
+    const added = next.filter((v) => !person.alsoVenueIds.includes(v));
+    const left = person.alsoVenueIds.filter((v) => !next.includes(v));
+    if (added.length === 0 && left.length === 0) return person.alsoVenueIds;
+    if (added.length > 0) {
+        const found = await prisma.hospitalityVenue.count({ where: { id: { in: added }, archivedAt: null } });
+        if (found !== added.length) throw new HospitalityRefusal("moves.venueGone");
+        if (person.pinHash) {
+            if (!input.pin) throw new HospitalityRefusal("staff.pinToShare", { name: person.name });
+            if (!(await verifyLinkPassword(input.pin, person.pinHash))) throw new HospitalityRefusal("staff.wrongPin");
+            for (const venueId of added) await refuseTakenPin(venueId, input.pin, person.id);
+        }
+    }
+    await prisma.$transaction(async (tx) => {
+        await tx.hospitalityStaff.update({ where: { id: person.id }, data: { alsoVenueIds: next } });
+        if (left.length) await tx.hospitalityDevice.updateMany({ where: { venueId: { in: left }, staffId: person.id }, data: { staffId: null, staffSince: null } });
+        await audit(tx, actor, { venueId: input.venueId, subjectId: person.id, kind: "staff.venues", payload: { added, left } });
+    });
+    return next;
 }

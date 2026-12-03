@@ -338,6 +338,18 @@ const SMOOTHED: [usize; 4] = [TEXT, DIM, FILL, MUTED];
 /// The first slot a picture's colors take.
 pub const PICTURE_SLOTS_FROM: usize = ROLES + SMOOTHED.len() * SHADES;
 
+/// Slots each knob's volume figure takes: the hundreds' two segments, the
+/// tens' and units' seven, and the percent sign.
+pub const DIGIT_SLOTS: usize = 17;
+/// Levels a channel's meter is drawn in.
+pub const METER_LEVELS: usize = 10;
+/// The finest a volume bar is cut: one level every 4 rows of the tallest bar.
+pub const MAX_BAR_LEVELS: usize = 37;
+/// The coarsest a volume bar is cut.
+pub const MIN_BAR_LEVELS: usize = 8;
+/// Slots kept for a picture's colors when the look has one.
+pub const PICTURE_RESERVE: usize = 48;
+
 /// Today's colors, by role.
 pub const DEFAULT_COLORS: [(u8, u8, u8); ROLES] = [
     (16, 18, 22),
@@ -361,7 +373,18 @@ pub struct Theme {
     pub knob_off_images: [Option<Picture>; 4],
     /// A gradient bar's colors, bottom to top; empty for a solid bar.
     pub gradient: Vec<(u8, u8, u8)>,
+    /// The fixed part of the palette; the slots from [`Theme::animated_from`]
+    /// on are each page's own ([`Theme::bar_slot`], [`Theme::digit_slot`],
+    /// [`Theme::meter_slot`]) and left 0 here.
     pub palette: [u16; PALETTE_COLORS],
+    /// Levels each knob's volume bar is drawn in.
+    pub bar_levels: usize,
+    /// Levels each channel's meter is drawn in; 0 with no meter.
+    pub meter_levels: usize,
+    /// The first slot whose color a page sets instead of the look: what
+    /// changes while a knob turns or a channel plays changes only the
+    /// palette, never a pixel, so the panel follows without a redraw.
+    pub animated_from: usize,
     /// The RGB each palette slot shows.
     shown: Vec<(u8, u8, u8)>,
     /// Nearest palette slot per RGB565 color, filled as colors come up.
@@ -480,7 +503,21 @@ impl Theme {
                 slots.push(mix(colors[BACKGROUND], colors[role], amount));
             }
         }
-        slots.extend(gradient.iter().copied());
+        let pictures = background.is_some()
+            || knob_images.iter().any(Option::is_some)
+            || knob_off_images.iter().any(Option::is_some);
+        let meter_levels = if look.meter_style == MeterStyle::Off {
+            0
+        } else {
+            METER_LEVELS
+        };
+        let budget = PALETTE_COLORS
+            .saturating_sub(slots.len())
+            .saturating_sub(4 * DIGIT_SLOTS)
+            .saturating_sub(4 * meter_levels)
+            .saturating_sub(if pictures { PICTURE_RESERVE } else { 0 });
+        let bar_levels = (budget / 4).clamp(MIN_BAR_LEVELS, MAX_BAR_LEVELS);
+        let animated_from = PALETTE_COLORS - 4 * (bar_levels + DIGIT_SLOTS + meter_levels);
         let mut samples = Vec::new();
         for picture in background
             .iter()
@@ -489,7 +526,7 @@ impl Theme {
         {
             samples.extend(opaque_samples(picture));
         }
-        let free = PALETTE_COLORS - slots.len();
+        let free = animated_from.saturating_sub(slots.len());
         slots.extend(median_cut(&mut samples, free));
         let mut palette = [0u16; PALETTE_COLORS];
         for (entry, (red, green, blue)) in palette.iter_mut().zip(&slots) {
@@ -507,10 +544,33 @@ impl Theme {
             knob_off_images,
             gradient,
             palette,
+            bar_levels,
+            meter_levels,
+            animated_from,
             shown,
             nearest: Mutex::new(vec![u16::MAX; 1 << 16]),
             look,
         }
+    }
+
+    /// The palette slot of `knob`'s bar at `level` (0 the bottom).
+    pub fn bar_slot(&self, knob: usize, level: usize) -> u8 {
+        (self.animated_from + knob * self.bar_levels + level.min(self.bar_levels - 1)) as u8
+    }
+
+    /// The palette slot of `knob`'s volume figure part `part` (`0..DIGIT_SLOTS`).
+    pub fn digit_slot(&self, knob: usize, part: usize) -> u8 {
+        (self.animated_from + 4 * self.bar_levels + knob * DIGIT_SLOTS + part.min(DIGIT_SLOTS - 1))
+            as u8
+    }
+
+    /// The palette slot of `knob`'s meter at `level` (0 the bottom); only
+    /// with a meter ([`Theme::meter_levels`] above 0).
+    pub fn meter_slot(&self, knob: usize, level: usize) -> u8 {
+        (self.animated_from
+            + 4 * (self.bar_levels + DIGIT_SLOTS)
+            + knob * self.meter_levels
+            + level.min(self.meter_levels.saturating_sub(1))) as u8
     }
 
     /// The look this theme was built from.

@@ -108,6 +108,8 @@ secrets.*
 *.key
 # Public test certificates only (no keys): the TV's local CA pin fixtures.
 !tv/launcher/app/src/test/resources/polaris-local-ca/*.pem
+# A throwaway key the remote desktops gateway test serves TLS with (CN test-computer.invalid).
+!dashboard/apps/web/test/remote-desktops/fixtures/test-computer.key
 
 # Browser extension build output
 #

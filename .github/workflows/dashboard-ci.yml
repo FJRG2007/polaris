@@ -634,7 +634,9 @@ jobs:
     needs: plan
     if: ${{ needs.plan.outputs.build_needed == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # A green build takes 21-36 min, so 40 cut the slower runners off before
+    # the build step ended and the whole run had to go again (BUG-0280).
+    timeout-minutes: 60
     steps:
       # The same build that ran Dashboard cache's runner out of disk. The
       # preinstalled SDKs below are never used here and hold over 20 GB.

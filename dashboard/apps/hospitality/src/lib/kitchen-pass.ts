@@ -14,6 +14,8 @@
  */
 
 import { prisma } from "@polaris/db";
+import { hospitalityT } from "./i18n";
+import { stationLabels } from "../model/modifiers";
 import { publishHospitalityChange } from "./live";
 import { audit, LIVE, ownVenue, type Actor } from "./audit";
 import { allergenList, type Allergen } from "../model/allergens";
@@ -49,9 +51,7 @@ export interface PassTicket {
     readonly lines: PassLine[];
 }
 
-function modifierNames(value: unknown): string[] {
-    return Array.isArray(value) ? (value as Array<{ name?: unknown }>).flatMap((m) => (typeof m?.name === "string" ? [m.name] : [])) : [];
-}
+
 
 /**
  * Every live check with a line at a station or waiting at the pass. A check
@@ -59,6 +59,8 @@ function modifierNames(value: unknown): string[] {
  * the rest by how long ago their first line was sent.
  */
 export async function readPass(venueId: string): Promise<PassTicket[]> {
+    const t = await hospitalityT();
+    const without = (name: string) => t("extras.without", { name });
     const lines = await prisma.hospitalityOrderLine.findMany({
         where: { status: { in: ["sent", "ready"] }, order: { venueId, status: { in: LIVE } } },
         orderBy: { sentAt: "asc" },
@@ -85,7 +87,7 @@ export async function readPass(venueId: string): Promise<PassTicket[]> {
             id: line.id,
             name: line.name,
             quantity: line.quantity,
-            modifiers: modifierNames(line.modifiers),
+            modifiers: stationLabels(line.modifiers, without),
             note: line.note,
             course: line.course,
             seat: line.seat,

@@ -18,6 +18,13 @@ export interface OptionDraft {
     readonly name: string;
     /** As typed: "0,50", "-1", or empty for no change in price. */
     readonly price: string;
+    /** A removal ("No onion"): free, printed as one. */
+    readonly remove?: boolean;
+    /** Made at another station; null or absent: with the dish. */
+    readonly station?: string | null;
+    readonly allergens?: readonly string[];
+    /** Its price in an area or venue, as typed, keyed by its id; empty is the price above. */
+    readonly prices?: Readonly<Record<string, string>>;
 }
 
 export interface GroupDraft {
@@ -28,6 +35,12 @@ export interface GroupDraft {
     /** How many options the line may take. */
     readonly max: number;
     readonly options: readonly OptionDraft[];
+    /** The same option may be chosen more than once ("double meat"). */
+    readonly repeat?: boolean;
+    /** How many picks are free before the rest are charged. */
+    readonly free?: number;
+    /** Open only once this option (of another group) is chosen. */
+    readonly when?: string | null;
 }
 
 /** The limits the schema accepts, so the dialog cannot offer more. */
@@ -37,7 +50,7 @@ export const MAX_PICKS = 20;
 const MAX_DELTA = 100_000;
 
 export type GroupProblem = "name" | "options";
-export type OptionProblem = "name" | "price" | "repeated";
+export type OptionProblem = "name" | "price" | "repeated" | "placePrice";
 
 export interface DraftCheck {
     readonly groups: ReadonlyArray<{ readonly group: GroupProblem | null; readonly options: ReadonlyArray<OptionProblem | null> }>;
@@ -61,8 +74,23 @@ export function toDrafts(groups: readonly ModifierGroup[], typed: (cents: number
         name: g.name,
         required: g.min > 0,
         max: g.max,
-        options: g.options.map((o) => ({ id: o.id, name: o.name, price: o.price === 0 ? "" : o.price < 0 ? `-${typed(-o.price)}` : typed(o.price) }))
+        options: g.options.map((o) => ({
+            id: o.id,
+            name: o.name,
+            price: signed(o.price, typed),
+            ...(o.remove ? { remove: true } : {}),
+            ...(o.station ? { station: o.station } : {}),
+            ...(o.allergens?.length ? { allergens: [...o.allergens] } : {}),
+            ...(o.prices && Object.keys(o.prices).length > 0 ? { prices: Object.fromEntries(Object.entries(o.prices).map(([k, v]) => [k, signed(v, typed) || "0"])) } : {})
+        })),
+        ...(g.repeat ? { repeat: true } : {}),
+        ...(g.free ? { free: g.free } : {}),
+        ...(g.when ? { when: g.when } : {})
     }));
+}
+
+function signed(cents: number, typed: (cents: number) => string): string {
+    return cents === 0 ? "" : cents < 0 ? `-${typed(-cents)}` : typed(cents);
 }
 
 /** Every field's problem, or null; `ok` only when every group can be saved. */
@@ -76,6 +104,7 @@ export function checkDrafts(drafts: readonly GroupDraft[]): DraftCheck {
             if (folded === "") problem = "name";
             else if (seen.has(folded)) problem = "repeated";
             else if (parseDelta(o.price) === null) problem = "price";
+            else if (Object.values(o.prices ?? {}).some((v) => v.trim() !== "" && parseDelta(v) === null)) problem = "placePrice";
             seen.add(folded);
             return problem;
         });
@@ -94,13 +123,30 @@ export function checkDrafts(drafts: readonly GroupDraft[]): DraftCheck {
 export function toGroups(drafts: readonly GroupDraft[]): ModifierGroup[] {
     return drafts.map((g) => {
         const min = g.required ? 1 : 0;
-        const max = Math.min(Math.max(g.max, min, 1), g.options.length, MAX_PICKS);
+        // A group that repeats may take one option many times; any other at most one of each.
+        const max = Math.min(Math.max(g.max, min, 1), g.repeat ? MAX_PICKS : g.options.length, MAX_PICKS);
         return {
             id: g.id,
             name: g.name.trim(),
             min,
             max,
-            options: g.options.map((o) => ({ id: o.id, name: o.name.trim(), price: parseDelta(o.price) ?? 0 }))
+            options: g.options.map((o) => {
+                const prices = Object.entries(o.prices ?? {}).flatMap(([key, v]) => (v.trim() === "" ? [] : [[key, parseDelta(v) ?? 0] as const]));
+                return {
+                    id: o.id,
+                    name: o.name.trim(),
+                    // A removal never costs anything.
+                    price: o.remove ? 0 : (parseDelta(o.price) ?? 0),
+                    ...(o.remove ? { remove: true } : {}),
+                    ...(o.station ? { station: o.station } : {}),
+                    ...(o.allergens?.length ? { allergens: [...o.allergens] as ModifierGroup["options"][number]["allergens"] } : {}),
+                    ...(prices.length > 0 && !o.remove ? { prices: Object.fromEntries(prices) } : {})
+                };
+            }),
+            ...(g.repeat ? { repeat: true } : {}),
+            ...(g.free && g.free > 0 ? { free: Math.min(g.free, MAX_PICKS) } : {}),
+            // A group opens after an option of another group, never one of its own.
+            ...(g.when && !g.options.some((o) => o.id === g.when) && drafts.some((d) => d.options.some((o) => o.id === g.when)) ? { when: g.when } : {})
         };
     });
 }
