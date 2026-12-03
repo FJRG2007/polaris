@@ -6,7 +6,14 @@
 //! - Mute all, mute the selected knobs, solo a knob, push-to-mute (held),
 //!   set a knob to the preset volume: volume and mute commands the engine
 //!   answers itself.
-//! - The second page: the buttons and knob presses switch to page 2's.
+//! - The pages: the buttons, knob presses and knobs switch to page 2's
+//!   (`device:page` the other page, `device:page.next` and
+//!   `device:page.previous` as Stream Control names them).
+//! - Nothing: a page-2 button that does nothing, where an empty one keeps page 1's.
+//! - Discord mute and deafen: the keys Discord's own "Toggle Mute" and
+//!   "Toggle Deafen" keybinds are set to ([`discord_keys`]), pressed by the
+//!   native side (`native::keys`). Discord's voice settings are otherwise
+//!   reachable only through its RPC, which needs an approved app of its own.
 //! - Media play/pause, next, previous: the system's media session, run by
 //!   the native side (`native::media::control`).
 //! - Streaming (OBS Studio through obs-websocket 5, Streamlabs Desktop
@@ -28,6 +35,43 @@ pub enum MediaKey {
     Previous,
 }
 
+/// Discord's own voice toggles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DiscordAction {
+    Mute,
+    Deafen,
+}
+
+/// A key a [`Keys`] combination ends with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub enum Key {
+    F13,
+    F14,
+}
+
+/// A key pressed with Ctrl and Shift held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct Keys {
+    pub ctrl: bool,
+    pub shift: bool,
+    pub key: Key,
+}
+
+/// The keys each Discord toggle sends: Ctrl+Shift+F13 and Ctrl+Shift+F14, a
+/// combination no keyboard has and no app takes, so it reaches only the
+/// keybind it was recorded for (Discord records it from the button itself).
+pub fn discord_keys(action: DiscordAction) -> Keys {
+    Keys {
+        ctrl: true,
+        shift: true,
+        key: match action {
+            DiscordAction::Mute => Key::F13,
+            DiscordAction::Deafen => Key::F14,
+        },
+    }
+}
+
 /// What a `device:` action does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceAction {
@@ -39,7 +83,12 @@ pub enum DeviceAction {
     HoldToMute(usize),
     Preset(usize),
     Page,
+    PageNext,
+    PagePrevious,
+    /// Does nothing, on purpose.
+    Nothing,
     Media(MediaKey),
+    Discord(DiscordAction),
     /// A streaming app action, run by the plugin's JavaScript.
     Stream(&'static str),
 }
@@ -72,6 +121,11 @@ impl DeviceAction {
             "muteAll" => DeviceAction::MuteAll,
             "muteSelected" => DeviceAction::MuteSelected,
             "page" => DeviceAction::Page,
+            "page.next" => DeviceAction::PageNext,
+            "page.previous" => DeviceAction::PagePrevious,
+            "none" => DeviceAction::Nothing,
+            "discord.mute" => DeviceAction::Discord(DiscordAction::Mute),
+            "discord.deafen" => DeviceAction::Discord(DiscordAction::Deafen),
             "media.playPause" => DeviceAction::Media(MediaKey::PlayPause),
             "media.next" => DeviceAction::Media(MediaKey::Next),
             "media.previous" => DeviceAction::Media(MediaKey::Previous),
@@ -158,6 +212,31 @@ fn catalog() -> Vec<(String, Names, Names)> {
         ("Page", "Página"),
     ));
     list.push(fixed(
+        "page.next",
+        ("Next page", "Página siguiente"),
+        ("Next page", "Pág. sig."),
+    ));
+    list.push(fixed(
+        "page.previous",
+        ("Previous page", "Página anterior"),
+        ("Prev. page", "Pág. ant."),
+    ));
+    list.push(fixed(
+        "none",
+        ("Nothing (even on page 2)", "Nada (también en la página 2)"),
+        ("", ""),
+    ));
+    list.push(fixed(
+        "discord.mute",
+        ("Discord: mute", "Discord: silenciar"),
+        ("Discord mute", "Discord mic"),
+    ));
+    list.push(fixed(
+        "discord.deafen",
+        ("Discord: deafen", "Discord: ensordecer"),
+        ("Discord deaf", "Discord audio"),
+    ));
+    list.push(fixed(
         "media.playPause",
         ("Play or pause", "Reproducir o pausar"),
         ("Play/pause", "Play/pausa"),
@@ -221,6 +300,8 @@ pub fn manifest_actions() -> Value {
             .map(|(id, (en, es), _)| {
                 let group = if id.contains(":stream.") {
                     "stream"
+                } else if id.contains(":discord.") {
+                    "discord"
                 } else if id.contains(":media.") {
                     "media"
                 } else {
@@ -241,15 +322,18 @@ pub fn screen_name(id: &str) -> Option<(String, String)> {
         .map(|(_, _, screen)| screen)
 }
 
-/// The icon a `device:` action is drawn with.
-pub fn glyph(action: DeviceAction) -> Glyph {
-    match action {
+/// The icon a `device:` action is drawn with; none for one that does nothing.
+pub fn glyph(action: DeviceAction) -> Option<Glyph> {
+    Some(match action {
         DeviceAction::MuteAll | DeviceAction::MuteSelected | DeviceAction::HoldToMute(_) => {
             Glyph::SpeakerOff
         }
         DeviceAction::Solo(_) => Glyph::Solo,
         DeviceAction::Preset(_) => Glyph::Slider,
-        DeviceAction::Page => Glyph::Pages,
+        DeviceAction::Page | DeviceAction::PageNext | DeviceAction::PagePrevious => Glyph::Pages,
+        DeviceAction::Nothing => return None,
+        DeviceAction::Discord(DiscordAction::Mute) => Glyph::Mic,
+        DeviceAction::Discord(DiscordAction::Deafen) => Glyph::Deafen,
         DeviceAction::Media(MediaKey::PlayPause) => Glyph::Play,
         DeviceAction::Media(MediaKey::Next) => Glyph::Next,
         DeviceAction::Media(MediaKey::Previous) => Glyph::Previous,
@@ -257,7 +341,7 @@ pub fn glyph(action: DeviceAction) -> Glyph {
         DeviceAction::Stream("stream") => Glyph::Live,
         DeviceAction::Stream("muteSource") => Glyph::SpeakerOff,
         DeviceAction::Stream(_) => Glyph::Scene,
-    }
+    })
 }
 
 #[cfg(test)]
@@ -288,6 +372,23 @@ mod tests {
             DeviceAction::parse("device:hold3"),
             Some(DeviceAction::HoldToMute(2))
         );
+        assert_eq!(
+            DeviceAction::parse("device:discord.deafen"),
+            Some(DeviceAction::Discord(DiscordAction::Deafen))
+        );
+        assert_eq!(
+            DeviceAction::parse("device:page.previous"),
+            Some(DeviceAction::PagePrevious)
+        );
+        assert_eq!(glyph(DeviceAction::Nothing), None);
+    }
+
+    #[test]
+    fn discord_toggles_send_keys_no_keyboard_has() {
+        let mute = discord_keys(DiscordAction::Mute);
+        let deafen = discord_keys(DiscordAction::Deafen);
+        assert!(mute.ctrl && mute.shift && deafen.ctrl && deafen.shift);
+        assert_eq!((mute.key, deafen.key), (Key::F13, Key::F14));
     }
 
     #[test]

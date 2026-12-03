@@ -3258,6 +3258,44 @@
                 "apps": "Apps",
                 "system": "System"
             }
+        },
+        "transfer": {
+            "title": "Settings file",
+            "hint": "Move these settings to another computer, or bring in Hercules Stream Control's. Passwords and tokens stay on this computer.",
+            "export": "Export",
+            "import": "Import",
+            "fromOfficial": "Import from Stream Control",
+            "undo": "Undo import",
+            "undone": "The settings are back as they were.",
+            "applied": "Settings imported.",
+            "exported": "Settings saved to a file.",
+            "droppedImages": "Saved without {count, plural, one {# image} other {# images}}: the file would have been too big.",
+            "previewTitle": "Import settings",
+            "previewOfficialTitle": "Import from Stream Control",
+            "previewIntro": "These settings change:",
+            "noChanges": "Nothing changes: these are the settings in use.",
+            "change": "{before} -> {after}",
+            "unfit": "{count, plural, one {# value in the file does} other {# values in the file do}} not fit this version and {count, plural, one {is} other {are}} left as {count, plural, one {it is} other {they are}}.",
+            "pagesKept": "Polaris keeps the first two pages. Stream Control had {count}.",
+            "notCarried": "Not carried over",
+            "droppedControl": "Page {page}, {control}: {what}",
+            "discordHint": "Discord buttons press Ctrl+Shift+F13 (mute) and Ctrl+Shift+F14 (deafen). In Discord, open Settings > Keybinds, add Toggle Mute and Toggle Deafen, and record each one by pressing its button. Windows only.",
+            "apply": "Import",
+            "cancel": "Cancel",
+            "nothing": "Nothing",
+            "empty": "Empty",
+            "image": "An image",
+            "noImage": "No image",
+            "on": "On",
+            "off": "Off",
+            "error": {
+                "notSettings": "That file holds no settings Polaris can read.",
+                "otherDevice": "Those settings are for another device.",
+                "tooBig": "That file is too big to be a settings file.",
+                "updateDesktop": "Update Polaris for desktop to read Stream Control's file.",
+                "officialGone": "Stream Control's settings are not on this computer anymore.",
+                "failed": "The file could not be read. Try again."
+            }
         }
     }
 }

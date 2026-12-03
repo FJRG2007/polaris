@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { DriverRunner } from "../../../src/main/plugins/hercules-driver";
 import type { OfficialRunner } from "../../../src/main/plugins/hercules-official-run";
-import { answerOfficial, DRIVER_REQUIREMENT, driverRequirement, lookDriver, officialRequestSchema, officialRunnerFor, requirementRunnerFor } from "../../../src/main/plugins/official";
+import { answerOfficial, DRIVER_REQUIREMENT, driverRequirement, lookDriver, officialRequestSchema, officialRunnerFor, parseOfficial, requirementRunnerFor } from "../../../src/main/plugins/official";
 
 type Execute = Awaited<ReturnType<OfficialRunner["execute"]>>;
 
@@ -74,6 +74,10 @@ describe("answerOfficial", () => {
     it("answers look, restore and launch from the runner", async () => {
         const { runner, manager, write } = fakes({ ok: false, reason: "cancelled" } as Execute);
         expect(await answerOfficial(runner, manager as never, "hercules-stream100", { kind: "look" }, write)).toEqual({ found: null, driverInUse: false, imported: null, backup: null });
+        const parsed = (await answerOfficial(runner, manager as never, "hercules-stream100", { kind: "parse", text: "[General]\nToken=fixture-token\n" }, write)) as { imported: unknown };
+        expect(parsed).toEqual({ imported: null });
+        expect(parseOfficial("not a settings file")).toEqual({ imported: null });
+        expect(officialRequestSchema.safeParse({ kind: "parse", text: "x".repeat(2 * 1024 * 1024 + 1) }).success).toBe(false);
         // With Polaris' own driver on the device the page says the official app is not needed.
         expect(await answerOfficial(runner, manager as never, "hercules-stream100", { kind: "look" }, write, undefined, async () => true)).toMatchObject({ driverInUse: true });
         expect(await answerOfficial(runner, manager as never, "hercules-stream100", { kind: "look" }, write, undefined, () => Promise.reject(new Error("gone")))).toMatchObject({ driverInUse: false });

@@ -25,7 +25,7 @@ import { createRequirements, type EnsureReason, type Requirements } from "./requ
 import { sharedWindowsLister } from "../game-detect";
 import { watchProfileSignals } from "./profile-signals";
 import { createCollisionWatch, takeOverAction, TAKE_OVER_ACTION, type CollisionWatch } from "./collision";
-import { answerOfficial, DRIVER_REQUIREMENT, driverRunnerFor, lookDriver, officialRequestSchema, officialRunnerFor, requirementRunnerFor, udevRunnerFor } from "./official";
+import { answerOfficial, DRIVER_REQUIREMENT, driverRunnerFor, lookDriver, OFFICIAL_PLUGINS, officialRequestSchema, officialRunnerFor, parseOfficial, requirementRunnerFor, udevRunnerFor } from "./official";
 import { showNotice } from "../notices";
 import { newsWords } from "./updates";
 import { perfEvent } from "../perf-watch";
@@ -645,6 +645,8 @@ export function registerPluginIpc(
         const parsedId = idSchema.safeParse(id);
         const parsedRequest = officialRequestSchema.safeParse(request);
         if (!allowed(event) || !parsedId.success || !parsedRequest.success) return null;
+        // Reading a picked file needs no official software here, on any system.
+        if (parsedRequest.data.kind === "parse") return (OFFICIAL_PLUGINS as readonly string[]).includes(parsedId.data) ? parseOfficial(parsedRequest.data.text) : null;
         const runner = officialRunnerFor(parsedId.data, pluginsDir());
         if (!runner) return null;
         const dataDir = join(pluginsDir(), "official", parsedId.data);

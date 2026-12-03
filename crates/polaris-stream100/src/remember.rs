@@ -46,6 +46,11 @@ impl Level {
             Target::Program { program } => {
                 !program.trim().is_empty() && program.chars().count() <= MAX_PROGRAM
             }
+            Target::Apps { apps } => {
+                !apps.is_empty()
+                    && apps.len() <= crate::audio::MAX_KNOB_APPS
+                    && apps.iter().all(|app| app.chars().count() <= MAX_PROGRAM)
+            }
             Target::Output | Target::None => false,
         };
         (kept && self.volume <= 100).then_some(self)

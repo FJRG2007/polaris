@@ -3258,6 +3258,44 @@
                 "apps": "Apps",
                 "system": "Sistema"
             }
+        },
+        "transfer": {
+            "title": "Archivo de ajustes",
+            "hint": "Lleva estos ajustes a otro ordenador o trae los de Hercules Stream Control. Las contraseñas y los tokens se quedan en este ordenador.",
+            "export": "Exportar",
+            "import": "Importar",
+            "fromOfficial": "Importar de Stream Control",
+            "undo": "Deshacer importación",
+            "undone": "Los ajustes vuelven a estar como antes.",
+            "applied": "Ajustes importados.",
+            "exported": "Ajustes guardados en un archivo.",
+            "droppedImages": "Guardado sin {count, plural, one {# imagen} other {# imágenes}}: el archivo habría sido demasiado grande.",
+            "previewTitle": "Importar ajustes",
+            "previewOfficialTitle": "Importar de Stream Control",
+            "previewIntro": "Cambian estos ajustes:",
+            "noChanges": "No cambia nada: son los ajustes en uso.",
+            "change": "{before} -> {after}",
+            "unfit": "{count, plural, one {# valor del archivo no encaja} other {# valores del archivo no encajan}} con esta versión y se {count, plural, one {queda} other {quedan}} como {count, plural, one {está} other {están}}.",
+            "pagesKept": "Polaris guarda las dos primeras páginas. Stream Control tenía {count}.",
+            "notCarried": "No se trae",
+            "droppedControl": "Página {page}, {control}: {what}",
+            "discordHint": "Los botones de Discord pulsan Ctrl+Mayús+F13 (silenciar) y Ctrl+Mayús+F14 (ensordecer). En los ajustes de Discord, añade un atajo de teclado para silenciar y otro para ensordecer, y graba cada uno pulsando su botón. Solo en Windows.",
+            "apply": "Importar",
+            "cancel": "Cancelar",
+            "nothing": "Nada",
+            "empty": "Vacío",
+            "image": "Una imagen",
+            "noImage": "Sin imagen",
+            "on": "Sí",
+            "off": "No",
+            "error": {
+                "notSettings": "Ese archivo no tiene ajustes que Polaris pueda leer.",
+                "otherDevice": "Esos ajustes son de otro dispositivo.",
+                "tooBig": "Ese archivo es demasiado grande para ser un archivo de ajustes.",
+                "updateDesktop": "Actualiza Polaris para escritorio para leer el archivo de Stream Control.",
+                "officialGone": "Los ajustes de Stream Control ya no están en este ordenador.",
+                "failed": "No se ha podido leer el archivo. Inténtalo de nuevo."
+            }
         }
     }
 }
