@@ -5,6 +5,9 @@
         "rejoin": "Rejoin"
     },
     "errors": {
+        "myInstantsBusy": "Too many MyInstants sounds in a row. Wait a moment.",
+        "myInstantsOffline": "This server can't reach MyInstants right now.",
+        "myInstantsUnavailable": "MyInstants didn't send that sound. Try another.",
         "notInConversation": "You are not in that conversation",
         "channelMenu": {
             "notAChannel": "Only a channel in a space can be duplicated",
@@ -2224,6 +2227,13 @@
         "cancel": "Cancel"
     },
     "soundboard": {
+        "source": "Where sounds come from",
+        "sourceSounds": "Sounds",
+        "sourceMyInstants": "MyInstants",
+        "myInstantsChecking": "Checking MyInstants",
+        "myInstantsPlay": "Play",
+        "myInstantsPageLink": "Paste the sound's page link to play it here.",
+        "searchMyInstants": "Search MyInstants for \"{query}\"",
         "button": "Soundboard",
         "stop": "Stop sounds",
         "stopHint": "Stops your sound for everybody, and any other sound just for you.",

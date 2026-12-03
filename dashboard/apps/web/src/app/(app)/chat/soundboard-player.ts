@@ -22,7 +22,7 @@
 
 import { speakerDevice } from "@/lib/speaker-choice";
 import { playThroughChosenSpeaker } from "./speaker-device";
-import { defaultSoundUrl, parseSoundRef } from "@/lib/chat/soundboard";
+import { defaultSoundUrl, MYINSTANTS_PLAY_MAX_MS, parseSoundRef } from "@/lib/chat/soundboard";
 
 /** Every clip this tab has, by reference, as an object URL. */
 const clips = new Map<string, Promise<string>>();
@@ -55,10 +55,13 @@ function clipFor(ref: string, url: string | null): Promise<string> | null {
     if (cached) return cached;
     const parsed = parseSoundRef(ref);
     if (!parsed) return null;
+    // A MyInstants sound has no address of its own here: only the one a play
+    // carried, or the one the person who pressed it was handed.
     const from =
         parsed.kind === "default"
             ? defaultSoundUrl(parsed.id)
-            : (url ?? `/api/chat/sounds/${parsed.id}`);
+            : (url ?? (parsed.kind === "space" ? `/api/chat/sounds/${parsed.id}` : null));
+    if (!from) return null;
     return remember(
         ref,
         fetch(from, { cache: "force-cache" }).then(async (answer) => {
@@ -180,6 +183,14 @@ async function start(
         () => true,
         () => false
     );
+    if (played && parseSoundRef(ref)?.kind === "myinstants") {
+        // Played as it is rather than cut to a clip, so a long one stops here.
+        window.setTimeout(() => {
+            if (playing.get(channel) !== element) return;
+            element.pause();
+            done();
+        }, MYINSTANTS_PLAY_MAX_MS);
+    }
     if (played) return element;
     done();
     return null;
@@ -205,12 +216,12 @@ const echoKey = (channel: string, ref: string) => `${channel} ${ref}`;
  */
 export function playOwnClip(
     ref: string,
-    { volume, channel }: { volume: number; channel: string }
+    { volume, channel, url = null }: { volume: number; channel: string; url?: string | null }
 ): { readonly settle: () => void; readonly undo: () => void } {
     const key = echoKey(channel, ref);
     const until = Date.now() + ECHO_MS;
     echoes.set(key, until);
-    const started = start(ref, { volume, channel }).catch(() => null);
+    const started = start(ref, { volume, channel, url }).catch(() => null);
     // Nothing sounded here, so the room's copy is what the reader hears.
     void started.then((element) => {
         if (!element && echoes.get(key) === until) echoes.delete(key);
