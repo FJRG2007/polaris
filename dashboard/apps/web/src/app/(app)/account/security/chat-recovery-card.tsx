@@ -13,21 +13,13 @@ import { QRCodeSVG } from "qrcode.react";
 import { SettingCard, Feedback } from "./setting-card";
 import * as kit from "@/lib/chat/e2ee/recovery-kit-client";
 import { NEW_KIT_EVENT } from "./key-rotation-card";
+import { kitFileName } from "@/lib/chat/e2ee/kit-file-name";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, settingType } from "@polaris/ui";
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ESCAPES[char]!);
-
-/**
- * The kit's file name, with the account's username so kits saved from several
- * accounts are told apart. Only characters safe in any file system survive.
- */
-export function kitFileName(username: string): string {
-    const name = username.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "").slice(0, 64);
-    return name ? `polaris-recovery-kit-${name}.html` : "polaris-recovery-kit.html";
-}
 
 /** The printable page of a kit: self-contained, nothing loaded from anywhere. */
 export function kitPage(words: { title: string; account: string; created: string; instructions: string }, code: string, qrSvg: string): string {

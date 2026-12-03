@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kitFileName } from "@/app/(app)/account/security/chat-recovery-card";
+import { kitFileName } from "@/lib/chat/e2ee/kit-file-name";
 
 describe("recovery kit file name", () => {
     it("names the account, so kits of several accounts are told apart", () => {
