@@ -410,6 +410,19 @@ export async function signWithAccountKey(bytes: Uint8Array): Promise<{ userId: s
 
 async function keepOnDevice(userId: string, held: HeldKey): Promise<void> {
     await deviceLock.createDeviceLock(deviceStore(), userId, held.accountKey, held.akVersion);
+    for (const listener of keptListeners) listener(userId);
+}
+
+const keptListeners = new Set<(userId: string) => void>();
+
+/**
+ * Told whenever an account key is kept on this browser - a sign-in, a QR
+ * hand-over, a recovery code, a first key - so an open chat takes it at once
+ * instead of at its next look (BUG-0259). Answers the unsubscribe.
+ */
+export function onAccountKeyKept(listener: (userId: string) => void): () => void {
+    keptListeners.add(listener);
+    return () => void keptListeners.delete(listener);
 }
 
 /**

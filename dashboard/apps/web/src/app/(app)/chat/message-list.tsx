@@ -19,7 +19,7 @@
  */
 
 import { useOpenedSealed } from "./opened-sealed";
-import { onSealedKeyHere, openedContent, sealedChatActive, sealedKeyMissingHere } from "@/lib/chat/e2ee/sealed-chat";
+import { onSealedKeyHere, onSealedStuck, openedContent, sealedChatActive, sealedKeyMissingHere, sealedStuckHere } from "@/lib/chat/e2ee/sealed-chat";
 import { sealedRowShell } from "./sealed-receipts";
 import { prefetchMedia } from "./media-download";
 import { rewritable } from "./rewritable";
@@ -1062,6 +1062,8 @@ const Message = memo(function Message({
     const format = useDisplayFormat();
     // Whether this device lacks the account's chat key, so a waiting sealed row says so (BUG-0232).
     const keyMissingHere = useSyncExternalStore(onSealedKeyHere, sealedKeyMissingHere, () => false);
+    // Whether this row waited here past the bound, so it says why instead of waiting in silence (BUG-0232).
+    const stuckHere = useSyncExternalStore(onSealedStuck, () => sealedStuckHere(message.id, message.sealedEditedAt), () => false);
     const emojiSet = emoji?.set ?? null;
     const baseUrl = useAppUrl();
     const [showingHistory, setShowingHistory] = useState(false);
@@ -1201,8 +1203,13 @@ const Message = memo(function Message({
     // A sealed row with nothing opened yet is never an empty bubble (BUG-0103, BUG-0126): still opening or
     // waiting for its key it reads as WhatsApp's "Waiting for this message"; tried and not opened, it says so.
     // On a device without the account's chat key it says that instead (BUG-0232): no wait would ever open it there.
-    const sealedShell = sealedRowShell(message, openedContent(message.id, message.sealedEditedAt), sealedChatActive(), keyMissingHere);
-    const sealedWords = { waiting: "messageList.sealedWaiting", unopened: "messageList.sealedUnopened", noKey: "messageList.sealedNoKey" } as const;
+    const sealedShell = sealedRowShell(message, openedContent(message.id, message.sealedEditedAt), sealedChatActive(), keyMissingHere, stuckHere);
+    const sealedWords = {
+        waiting: "messageList.sealedWaiting",
+        unopened: "messageList.sealedUnopened",
+        noKey: "messageList.sealedNoKey",
+        stuck: "messageList.sealedStuck"
+    } as const;
     const bodyText = sealedShell ? (
         <p className={cn("flex items-center gap-1.5 text-sm italic text-muted-foreground", captionBelow && "mt-1")}>
             {sealedShell === "waiting" ? <WaitingClock className="size-3.5 shrink-0" aria-hidden /> : <LockKeyhole className="size-3.5 shrink-0" aria-hidden />}

@@ -41,7 +41,7 @@
  * 404 and no screen constructs a device.
  */
 
-import { MAX_TREE_PARTS, TREE_PART_BYTES, type MlsBody } from "./schemas";
+import { MAX_STUCK_ROWS, MAX_TREE_PARTS, TREE_PART_BYTES, type MlsBody } from "./schemas";
 import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import { LEGACY_EPOCH, type MlsHistoryKeyStore } from "./mls-history-keys";
 import * as content from "@polaris/chat-crypto/message-content";
@@ -1410,7 +1410,8 @@ export class MlsDevice {
     /**
      * The conversation's history key for an epoch: the one this device read or
      * made (this run, or kept from an earlier one), else the envelope sealed to
-     * this account. Null when none of them exists.
+     * this account, else - for an epoch past the one this device is at - the
+     * group's log read up to it. Null when none of them exists.
      */
     async historyKey(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
         const held = this.historyKeys.get(`${channelId}/${epoch}`);
@@ -1441,10 +1442,10 @@ export class MlsDevice {
             return kept;
         }
         const account = this.options.account;
-        if (!account) return null;
+        if (!account) return this.keyFromLog(channelId, epoch);
         const answer = await this.send({ op: "history-keys", channelId, from: epoch.toString() });
         const found = (answer.historyKeys as { epoch: string; envelope: string }[]).find((k) => k.epoch === epoch.toString());
-        if (!found) return null;
+        if (!found) return this.keyFromLog(channelId, epoch);
         const binding = { recipient: this.options.userId, conversationId: channelId, epoch };
         const envelope = fromText(found.envelope);
         let key: Uint8Array | null = null;
@@ -1458,6 +1459,29 @@ export class MlsDevice {
         this.ownChecked.add(`${channelId}/${epoch}`);
         await this.keepHistoryKey(channelId, epoch, key);
         return key;
+    }
+
+    /**
+     * A key for an epoch this device's copy of the group has not reached yet,
+     * read where the group sends it: the device that moved the group on sends
+     * the epoch's key to the group as its next message. A row sealed in a later
+     * epoch than this device is at means commits wait in the log - another
+     * device joining after this one did (BUG-0232) - and nothing else reads the
+     * log here before the row is opened. A device without the account key had
+     * no other way to the key, and waited for good. Null for an epoch this
+     * device is already at or past, or a group it is not in: the log holds no
+     * key for those that it has not read already.
+     */
+    private async keyFromLog(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
+        const groupId = this.groupOf(channelId);
+        if (!groupId || epoch <= this.member.epoch(groupId)) return null;
+        try {
+            await this.pull(channelId);
+        } catch (caught) {
+            console.warn("polaris: the conversation's log could not be read for a history key:", caught);
+            return null;
+        }
+        return this.historyKeys.get(`${channelId}/${epoch}`) ?? null;
     }
 
     /**
@@ -1528,19 +1552,25 @@ export class MlsDevice {
             sealed.add(recipient);
             envelopes.push({ recipient, envelope: toText(await content.sealHistoryKey(publicKey, key, { recipient, conversationId: channelId, epoch })) });
         };
+        const own = this.options.userId;
         if (this.options.account) {
-            await seal(this.options.userId, this.options.account.hpkePublicKey);
+            await seal(own, this.options.account.hpkePublicKey);
             this.ownChecked.add(`${channelId}/${epoch}`);
         }
-        // Never sealed to this account under a key the server handed out: its own is `account`.
-        sealed.add(this.options.userId);
-        const recipients = others.filter((id) => !sealed.has(id));
+        const recipients = others.filter((id) => id !== own && !sealed.has(id));
         // Only to keys the key log vouches for, when this device has the log's word to ask.
         const sealVouched = async (found: { userId: string; hpkePublicKey: string }[]) => {
             const served = found.map((f) => ({ userId: f.userId, hpkePublicKey: fromText(f.hpkePublicKey) }));
             const vouched = this.options.vouch ? await this.options.vouch(channelId, served) : null;
             if (this.options.vouch && !vouched) throw new Error("the key log could not be asked");
-            for (const key of served) if (!vouched || vouched.has(key.userId)) await seal(key.userId, key.hpkePublicKey);
+            for (const key of served) {
+                // This account under a key the server handed out only when the key log vouches for it, and only
+                // on a device without the account key (its own is `account`). A device signed in before the key
+                // existed moves the group on when it joins, and sealed the new epoch to every member but its own
+                // account: the account's other devices outside the group never found that epoch's key (BUG-0259).
+                if (key.userId === own && (this.options.account || !vouched)) continue;
+                if (!vouched || vouched.has(key.userId)) await seal(key.userId, key.hpkePublicKey);
+            }
         };
         if (recipients.length) {
             const answer = await this.send({ op: "account-keys", channelId, userIds: recipients });
@@ -1653,6 +1683,25 @@ export class MlsDevice {
         if (!distinct.length) return;
         await this.send({ op: "request-history-keys", channelId, epochs: distinct }).catch((caught: unknown) => {
             console.warn("polaris: the keys of waiting messages could not be asked for:", caught);
+        });
+    }
+
+    /**
+     * Tell the server that `rows` sealed messages of this conversation have
+     * waited on this device past the bound (`STUCK_AFTER_MS`, BUG-0232), and
+     * whether it holds the account key, so a device that never opens what it
+     * is sent shows in the server's log. Nothing a message says, and no key.
+     * Best effort.
+     */
+    async reportStuck(channelId: string, rows: number): Promise<void> {
+        await this.send({
+            op: "report-stuck",
+            channelId,
+            device: this.options.device,
+            rows: Math.min(Math.max(1, Math.floor(rows)), MAX_STUCK_ROWS),
+            holdsAccountKey: this.holdsAccountKey
+        }).catch((caught: unknown) => {
+            console.warn("polaris: messages stuck on this device could not be reported:", caught);
         });
     }
 

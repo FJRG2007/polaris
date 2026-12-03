@@ -685,6 +685,7 @@
         "sealedWaiting": "Waiting for this message. This may take a while.",
         "sealedUnopened": "This message could not be opened on this device.",
         "sealedNoKey": "Your chat key is not on this device, so this message cannot open here yet.",
+        "sealedStuck": "This message has not opened here: nobody who can read it has passed its key to this device yet. It opens when the sender or another member opens this chat.",
         "thisMessageWasDeleted": "This message was deleted.",
         "seeWhatItSaidBefore": "See what it said before",
         "removeFromSaved": "Remove star",
