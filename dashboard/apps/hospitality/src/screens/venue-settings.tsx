@@ -17,7 +17,16 @@ import { unwrap, useHospitalityT } from "./i18n";
 import { FormDialog, Field } from "./menu-screen";
 import { TOUCH, TOUCH_TALL } from "./touch";
 import { Plus, X } from "lucide-react";
-import { Button, Input, Select, Switch, Textarea, cn, useToast } from "@polaris/ui";
+import {
+    Button,
+    FloatingSaveBar,
+    Input,
+    Select,
+    Switch,
+    Textarea,
+    cn,
+    useToast
+} from "@polaris/ui";
 import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
 import { saveVenueAction } from "../actions/catalog";
 import { ManagersPanel } from "./managers-panel";
@@ -568,7 +577,7 @@ function SettingsForm(props: {
         >
             {props.children}
             {props.saves || changed ? (
-                <div className="sticky bottom-0 -mx-4 mt-2 flex min-w-0 justify-end gap-2 border-t bg-background px-4 py-3 sm:-mx-6 sm:px-6">
+                <FloatingSaveBar>
                     <Button
                         type="submit"
                         data-primary-action
@@ -577,7 +586,7 @@ function SettingsForm(props: {
                     >
                         {t("actions.save")}
                     </Button>
-                </div>
+                </FloatingSaveBar>
             ) : null}
         </form>
     );
