@@ -50,6 +50,21 @@ const word = z
     .regex(/^[^\p{Cc}<>]+$/u);
 const words = z.array(word).max(200);
 const keyed = <K extends string>(keys: readonly K[]) => z.object(Object.fromEntries(keys.map((key) => [key, words])) as Record<K, typeof words>).strict();
+const keyedPartial = <K extends string>(keys: readonly K[]) =>
+    z.object(Object.fromEntries(keys.map((key) => [key, words.optional()])) as Record<K, z.ZodOptional<typeof words>>).strict();
+
+/** The parts of a file that map a value (a weekday, a unit id, a zone) to its words. */
+const records = {
+    days: z.record(z.string().regex(/^-?[0-7]$/), words),
+    holidays: z.record(z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/), words),
+    weekdays: z.record(z.string().regex(/^[0-6]$/), words),
+    months: z.record(z.string().regex(/^([1-9]|1[0-2])$/), words),
+    roundingSteps: z.record(z.string().regex(/^\d+(\.\d+)?$/), words),
+    bases: z.record(z.string().regex(/^([2-9]|[12]\d|3[0-6])$/), words),
+    currencies: z.record(z.string().regex(/^[A-Z]{3,5}$/), words),
+    units: z.record(z.string().min(1).max(12), words),
+    places: z.record(z.string().regex(/^[A-Za-z_]+(\/[A-Za-z_+-]+)*$/), words)
+};
 
 /** One language's words, as its `calculator.json` holds them. */
 export const calculatorWordsSchema = z
@@ -58,22 +73,31 @@ export const calculatorWordsSchema = z
         percent: words,
         keywords: keyed(CALCULATOR_KEYWORDS),
         time: keyed(TIME_KEYWORDS),
-        days: z.record(z.string().regex(/^-?[0-7]$/), words),
-        holidays: z.record(z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/), words),
-        weekdays: z.record(z.string().regex(/^[0-6]$/), words),
-        months: z.record(z.string().regex(/^([1-9]|1[0-2])$/), words),
-        roundingSteps: z.record(z.string().regex(/^\d+(\.\d+)?$/), words),
-        bases: z.record(z.string().regex(/^([2-9]|[12]\d|3[0-6])$/), words),
-        currencies: z.record(z.string().regex(/^[A-Z]{3,5}$/), words),
-        units: z.record(z.string().min(1).max(12), words),
-        places: z.record(z.string().regex(/^[A-Za-z_]+(\/[A-Za-z_+-]+)*$/), words)
+        ...records
     })
     .strict();
 
 export type CalculatorWords = z.infer<typeof calculatorWordsSchema>;
 
-/** What an app or plugin may add for one language: any part of a file. */
-export const calculatorWordsPackSchema = calculatorWordsSchema.deepPartial();
+/** What an app or plugin may add for one language: any part of a file. Written
+ *  out rather than derived, so it reads the same under every zod major. */
+export const calculatorWordsPackSchema = z
+    .object({
+        operators: keyedPartial(CALCULATOR_OPERATORS).optional(),
+        percent: words.optional(),
+        keywords: keyedPartial(CALCULATOR_KEYWORDS).optional(),
+        time: keyedPartial(TIME_KEYWORDS).optional(),
+        days: records.days.optional(),
+        holidays: records.holidays.optional(),
+        weekdays: records.weekdays.optional(),
+        months: records.months.optional(),
+        roundingSteps: records.roundingSteps.optional(),
+        bases: records.bases.optional(),
+        currencies: records.currencies.optional(),
+        units: records.units.optional(),
+        places: records.places.optional()
+    })
+    .strict();
 export type CalculatorWordsPack = z.infer<typeof calculatorWordsPackSchema>;
 
 /** What a phrase means once it is read: an operator, the percent sign, and/or keyword roles. */
