@@ -65,7 +65,7 @@ the page said nothing, although Stream Control was still resetting volumes.
   with the reason (it resets app volumes, undoing the knobs) and asks before
   closing it (`closeVendorAction`, `CLOSE_VENDOR_ACTION`; `plugins-view.tsx`).
   This reaches an install with the next desktop release.
-- Plugin 0.1.37.
+- Plugin 0.1.38.
 
 ## Verified
 
