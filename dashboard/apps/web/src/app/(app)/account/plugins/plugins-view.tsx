@@ -1001,17 +1001,37 @@ function useHostAction(bridge: PluginsBridge | null): { running: string | null; 
 }
 
 /**
- * The host action that closes the device's own vendor program and gives the
- * device to Polaris (desktop `plugins/collision.ts`). The page words it itself
- * and asks first; any other action is drawn in the words it comes with.
+ * The host actions that close the device's own vendor program (desktop
+ * `plugins/collision.ts`): `useInPolaris` while it holds the device,
+ * `closeVendorApp` while it runs beside Polaris' driver and resets app
+ * volumes. The page words them itself and asks first; any other action is
+ * drawn in the words it comes with.
  */
-const TAKE_OVER_ACTION = "useInPolaris";
+const VENDOR_ACTIONS: Readonly<Record<string, { label: string; detail: string; title: string; body: string; confirm: string; failed: string; }>> = {
+    useInPolaris: {
+        label: "hostAction.useInPolaris.label",
+        detail: "hostAction.useInPolaris.detail",
+        title: "hostAction.useInPolaris.title",
+        body: "hostAction.useInPolaris.body",
+        confirm: "hostAction.useInPolaris.confirm",
+        failed: "hostAction.useInPolaris.failed"
+    },
+    closeVendorApp: {
+        label: "hostAction.closeVendorApp.label",
+        detail: "hostAction.closeVendorApp.detail",
+        title: "hostAction.closeVendorApp.title",
+        body: "hostAction.closeVendorApp.body",
+        confirm: "hostAction.closeVendorApp.confirm",
+        failed: "hostAction.closeVendorApp.failed"
+    }
+};
 
 /** What the host action reads as: the page's own words for one it knows, the action's otherwise. */
 function hostActionWords(t: Words, action: PluginHostAction, locale: string): { label: string; detail: string | null } {
-    if (action.id === TAKE_OVER_ACTION) {
+    const vendor = Object.hasOwn(VENDOR_ACTIONS, action.id) ? VENDOR_ACTIONS[action.id] : undefined;
+    if (vendor) {
         const app = action.subject ?? say(t, "official.appName");
-        return { label: say(t, "hostAction.useInPolaris.label"), detail: say(t, "hostAction.useInPolaris.detail", { app }) };
+        return { label: say(t, vendor.label, { app }), detail: say(t, vendor.detail, { app }) };
     }
     return { label: pluginText(action.label, locale), detail: action.detail ? pluginText(action.detail, locale) : null };
 }
@@ -1117,15 +1137,16 @@ function PluginScreen({ id, mode }: { id: string; mode: "open" | "details"; }) {
     const actions = installed && state.bridge.runAction ? installed.actions : [];
     const busy = offer.kind === "installing";
     const runHostAction = (action: PluginHostAction) => {
-        if (action.id !== TAKE_OVER_ACTION) return hostAction.run(id, action.id);
+        const vendor = Object.hasOwn(VENDOR_ACTIONS, action.id) ? VENDOR_ACTIONS[action.id] : undefined;
+        if (!vendor) return hostAction.run(id, action.id);
         const app = action.subject ?? say(t, "official.appName");
         void (async () => {
             const ok = await confirmAction({
-                title: say(t, "hostAction.useInPolaris.title", { app }),
-                description: say(t, "hostAction.useInPolaris.body", { app, device: manifest.name }),
-                confirmLabel: say(t, "hostAction.useInPolaris.confirm")
+                title: say(t, vendor.title, { app }),
+                description: say(t, vendor.body, { app, device: manifest.name }),
+                confirmLabel: say(t, vendor.confirm)
             });
-            if (ok) hostAction.run(id, action.id, () => toast.show({ title: say(t, "hostAction.useInPolaris.failed", { app }) }));
+            if (ok) hostAction.run(id, action.id, () => toast.show({ title: say(t, vendor.failed, { app }) }));
         })();
     };
 
