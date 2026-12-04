@@ -280,3 +280,4 @@ Security findings are not kept here; they live in
 | BUG-0291 | A pull request's selected web tests failed before any test ran | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-04 |
 | BUG-0292 | Details on a device plugin opened the plugin instead of its page | Device plugins | Fixed, watching | dashboard/apps/web/src/app/(app)/account/plugins/plugins-view.tsx | 2026-12-03 |
 | BUG-0299 | A dependency bump on main broke the typecheck of every pull request | CI | Fixed | dashboard/apps/web/src/lib/polar/export-picture.ts | 2026-12-04 |
+| BUG-0300 | An account Polaris signed out vanished from the sign-in page without a reason | Account security | Fixed | dashboard/apps/web/src/lib/ended-sessions.ts | 2026-12-04 |

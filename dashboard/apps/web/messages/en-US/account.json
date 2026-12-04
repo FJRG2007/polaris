@@ -283,7 +283,15 @@
         "emptySession": "Nothing recorded from this session yet.",
         "signedOutSession": "Signed-out session",
         "filter": "Filter by session",
-        "allSessions": "All sessions"
+        "allSessions": "All sessions",
+        "ended": {
+            "rule": "Signed out by your rule \"{rule}\"",
+            "ruleUnnamed": "Signed out by one of your sign-in rules",
+            "enforced": "Signed out by a limit your administrator set",
+            "device": "Signed out: this device is blocked",
+            "compromised": "Signed out: used from another browser or network",
+            "lockdown": "Refused: the account is locked down"
+        }
     },
     "apiKeys": {
         "page": {
