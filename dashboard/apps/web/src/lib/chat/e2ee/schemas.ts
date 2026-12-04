@@ -75,8 +75,29 @@ export type SignInBody = z.infer<typeof signInBody>;
 /** A share sealed to an account or to a request key: a hybrid envelope of 33 bytes, about 1.6k as text. */
 const recoveryEnvelope = z.string().min(1500).max(2048).regex(BASE64URL);
 
+/** A new device's id for one hand-over (`device-handover.ts`): 16 random bytes. */
+const newDeviceId = z.string().length(22).regex(BASE64URL);
+const requestId = z.string().uuid();
+/** The code a person compared on both screens before approving, in strict mode. */
+const handoverCode = z.string().regex(/^\d{4} \d{4} \d{4}$/);
+
 export const keysBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("state") }),
+    // New devices of an account (docs/chat-e2ee-mls.md, "New devices of an account").
+    z.object({ op: z.literal("handover-request"), newDeviceId, publicKey: core.qrKeyOfferSchema }),
+    z.object({ op: z.literal("handover-delivery"), requestId }),
+    z.object({ op: z.literal("handover-pending") }),
+    z.object({ op: z.literal("handover-answer"), requestId, transfer: core.qrKeyTransferSchema, confirmedCode: handoverCode.optional() }),
+    z.object({ op: z.literal("handover-deny"), requestId }),
+    z.object({ op: z.literal("handover-remove"), requestId }),
+    z.object({ op: z.literal("device-trust") }),
+    z.object({
+        op: z.literal("set-device-trust"),
+        mode: z.enum(["convenient", "strict"]),
+        revision: z.number().int().min(1).max(0x7fffffff),
+        akVersion,
+        signature
+    }),
     z.object({
         op: z.literal("create-account-key"),
         akVersion,

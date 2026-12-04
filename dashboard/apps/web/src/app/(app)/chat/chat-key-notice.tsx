@@ -20,6 +20,7 @@
 import Link from "next/link";
 import { KeyRound } from "lucide-react";
 import * as kit from "@/lib/chat/e2ee/recovery-kit-client";
+import { useKeyRequest } from "@/components/device-key-handover";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { UnlockResult } from "@/lib/chat/e2ee/account-key-client";
 import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
@@ -239,6 +240,7 @@ function UnlockDialog({
                         <DialogTitle>{t("chatKeyNotice.unlockTitle")}</DialogTitle>
                         <DialogDescription>{way || passkey ? t("chatKeyNotice.unlockBody") : t("chatKeyNotice.noLockBody")}</DialogDescription>
                     </DialogHeader>
+                    <KeyRequestLine />
                     {passkey && (
                         <Button type="button" variant="outline" disabled={busy} onClick={() => void withPasskey()}>
                             {t("chatKeyNotice.usePasskey")}
@@ -363,5 +365,27 @@ function LockDialog({ open, onOpenChange, onLocked, t }: { open: boolean; onOpen
                 </form>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/**
+ * Where this browser's request to the account's other devices stands
+ * (`device-key-handover.tsx`): nothing to do in convenient mode, the code to
+ * compare in strict mode, or why no device will answer.
+ */
+function KeyRequestLine() {
+    const t = useTranslations("accountSecurity");
+    const request = useKeyRequest();
+    if (request.kind === "none") return null;
+    if (request.kind === "denied") return <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.denied")}</p>;
+    if (request.otherSessions === 0) return <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.noOtherDevice")}</p>;
+    if (request.mode === "convenient") return <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.waitingConvenient")}</p>;
+    return (
+        <div className="flex min-w-0 flex-col gap-1">
+            <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.waitingStrict")}</p>
+            <p className="font-mono text-2xl tracking-widest" data-testid="handover-code">
+                {request.code}
+            </p>
+        </div>
     );
 }

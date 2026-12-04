@@ -169,9 +169,9 @@ export async function forgetTrustedDeviceAction(id: unknown): Promise<{ error?: 
 /**
  * Take one device out of the account's encrypted chats: its record and key
  * packages go, and every conversation drops it at the next member's send - the
- * same as that browser signing out. It does not end the browser's session; a
- * browser still signed in joins again as a new device (and the account is told),
- * which is why the card says to end its session too. Gated like every other
+ * same as that browser signing out. The session that registered it ends too, so
+ * it cannot join again as a new device; a device from before sessions were
+ * recorded keeps its session, which is why the card still says to end it. Gated like every other
  * move that reaches another device. The screen never offers this browser's own
  * row; sent anyway, it only costs this browser a fresh registration.
  */
@@ -185,10 +185,14 @@ export async function removeSealedDeviceAction(device: unknown): Promise<{ error
     if (!parsed.success) return refuse("errors.unknownDevice");
     const known = await prisma.mlsDevice.findUnique({
         where: { userId_device: { userId: user.id, device: parsed.data } },
-        select: { device: true }
+        select: { device: true, sessionId: true }
     });
     if (!known) return refuse("errors.unknownDevice");
     await retireDevice(user.id, parsed.data);
+    // Its session ends with it, so it cannot simply join again as a new device; a
+    // device that had been handed the account key leaves a rotation to do, which
+    // Security then asks for (`device-handover.ts`, `sessionsEnded`).
+    if (known.sessionId && known.sessionId !== user.sessionId) await revokeUserSession(user.id, known.sessionId);
     await recordAudit({
         actorId: user.id,
         action: "account.chat-device.removed",

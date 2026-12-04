@@ -457,6 +457,8 @@ model User {
     chatAccountKey      ChatAccountKey?
     chatAccountKeyLocks ChatAccountKeyLock[]
     chatAccountKeyGenerations ChatAccountKeyGeneration[]
+    e2eeDeviceTrust     E2eeDeviceTrust?
+    e2eeDeviceKeyRequests E2eeDeviceKeyRequest[]
     chatAccountKeyRotation ChatAccountKeyRotation?
     driveE2eeAccount    DriveE2eeAccount?
     driveE2eeKeyGenerations DriveE2eeKeyGeneration[]
@@ -20263,8 +20265,57 @@ model MlsDevice {
     e2eeVersion  Int
     lastSeenAt   DateTime @default(now())
     createdAt    DateTime @default(now())
+    // The sign-in session that last registered the device. Once that session is
+    // gone - signed out, ended from another device, by an administrator, or
+    // expired - the device counts as retired and every group drops its leaf.
+    // Null on devices registered before the column: only the inactivity limit.
+    sessionId    String?  @db.Uuid
 
     @@id([userId, device])
+    @@index([sessionId])
+}
+
+// An account's choice of how a newly signed-in device reaches its end-to-end
+// keys (docs/chat-e2ee-mls.md, "New devices of an account"). No row is
+// "convenient". `signature` is the account key's (generation `akVersion`) over
+// (userId, mode, revision, akVersion): devices believe a downgrade only from it.
+model E2eeDeviceTrust {
+    userId    String   @id @db.Uuid
+    mode      String
+    revision  Int
+    akVersion Int
+    signature Bytes
+    updatedAt DateTime @updatedAt
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// A signed-in device without the account key asking the account's other
+// devices for it. `publicKey` is the device's ephemeral X-Wing key; the answer
+// is the account key sealed to it and signed with the account key
+// (`qr-approval.ts`), which the server relays and cannot open.
+model E2eeDeviceKeyRequest {
+    id               String    @id @default(uuid(7)) @db.Uuid
+    userId           String    @db.Uuid
+    sessionId        String    @db.Uuid
+    newDeviceId      String
+    publicKey        Bytes
+    // Browser and system, address and country, as the sessions list says them.
+    origin           String
+    createdAt        DateTime  @default(now())
+    expiresAt        DateTime
+    approverDeviceId String?
+    akVersion        Int?
+    envelope         Bytes?
+    signature        Bytes?
+    answeredAt       DateTime?
+    deniedAt         DateTime?
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, newDeviceId])
+    @@index([userId, expiresAt])
+    @@index([sessionId])
 }
 
 // A device's published MLS key package, handed out once to whoever adds the

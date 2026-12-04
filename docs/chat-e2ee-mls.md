@@ -996,6 +996,55 @@ Prior art: RFC 6962 and RFC 9162 (Certificate Transparency), CT clients
 pinning log keys, CONIKS self-monitoring, WhatsApp Key Transparency (AKD),
 IETF KEYTRANS, Signal safety numbers.
 
+## New devices of an account (built 2026-12-04, BUG-0296)
+
+What the person sees is Discord's model: a device signed in to the account reads
+its sealed chats, earlier ones included, with nothing scanned or typed. Each
+browser is its own MLS device with its own leaf and joins the account's groups
+when it opens them (BUG-0232); what it lacks on arrival is the account key, which
+every history key is sealed to. It now gets that from another of the account's
+devices:
+
+1. A browser without the account key (`device-key-handover.tsx`, mounted for
+   every signed-in page) derives an ephemeral X-Wing pair from a seed kept in
+   its own device lock slot (`handoverSlot`), so a reload, or an answer that
+   lands while the page is closed, still opens. It sends the public half
+   (`handover-request`); the server stores it (`E2eeDeviceKeyRequest`, 14 days)
+   and tells the account's open screens (`device-key` frame, account only).
+2. A browser holding the key reads the waiting requests (`handover-pending`) and
+   answers with the QR hand-over's transfer (`qr-approval.ts`): `AK` sealed to
+   the relayed key, the transcript signed with the account signing key. The new
+   browser keeps it only once it is the account's published and logged key,
+   exactly as after a QR scan.
+3. "New device added" with Remove shows on the device that answered, and a
+   notification lands on every device. Remove (`handover-remove`) ends that
+   session, which retires its MLS device in every group and, since it had been
+   handed `AK`, asks the account for a rotation. Signing out or ending a session
+   anywhere does the same (`sessionsEnded`).
+
+### Device trust (Account > Security)
+
+One per-account policy for every consumer of the account key - sealed chat,
+sealed Drive, call keys - stored as `E2eeDeviceTrust` (no row = convenient):
+
+- **Convenient** (default): any signed-in device's request is answered on its
+  own. A server that registers a device of its own gets the key too; every other
+  device is told at once and can remove it. That is the trade-off of the model.
+- **Strict**: nothing is answered on its own. The device holding the key asks,
+  showing a 12-digit code (`handoverCode`, from the offer commitment); the new
+  device shows the same code in its unlock dialog. A key the server swapped in
+  gives another code (Matrix SAS). The server also checks the compared code
+  against the key it relayed. The password, passkey and recovery code from
+  BUG-0290/0295 remain as the other ways in.
+
+The mode is a statement signed with the account key, so the server cannot turn
+strict into convenient; each browser remembers the newest revision it believed
+(`effectiveTrust`). Switching back to convenient asks for confirmation. The
+vault is not a consumer: its key comes from the master password on every device.
+
+Not run on a real phone: verified by `device-trust.e2e.ts` (desktop plus an
+Android-emulated Chrome context) in CI and unit tests.
+
 ## Device hygiene (built 2026-11-25)
 
 A leaf that nobody uses any more is a key that still receives everything said

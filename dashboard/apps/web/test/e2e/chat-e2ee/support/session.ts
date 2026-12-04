@@ -15,8 +15,8 @@ export const BASE_URL = process.env.E2E_BASE_URL ?? "http://127.0.0.1:3000";
 const PASSWORD = process.env.E2E_PASSWORD ?? "";
 
 export interface Seed {
-    readonly users: Record<"javier" | "demo" | "nova" | "iris" | "ada" | "ben" | "cleo" | "dax" | "eli" | "fay", string>;
-    readonly channels: Record<"sealed" | "late" | "receipts" | "plain" | "switched" | "sealedGroup" | "keyLater" | "oldSession" | "together", string>;
+    readonly users: Record<"javier" | "demo" | "nova" | "iris" | "ada" | "ben" | "cleo" | "dax" | "eli" | "fay" | "gus" | "hana" | "ivo" | "june", string>;
+    readonly channels: Record<"sealed" | "late" | "receipts" | "plain" | "switched" | "sealedGroup" | "keyLater" | "oldSession" | "together" | "convenient" | "strict", string>;
 }
 
 export function readSeed(): Seed {
@@ -117,6 +117,21 @@ export async function signInWithoutChatKey(context: BrowserContext, username: st
         await context.unroute("**/api/e2ee/sign-in", refuse);
         await context.unroute("**/api/e2ee/keys", refuse);
     }
+}
+
+/**
+ * Keep the account's other devices from handing this browser the account key
+ * (docs/chat-e2ee-mls.md, "New devices of an account"): its requests for it
+ * fail, as on a device whose others are all switched off. The scenarios that
+ * cover a key missing on a device use it; device-trust.e2e.ts covers the
+ * hand-over itself.
+ */
+export async function refuseHandover(context: BrowserContext): Promise<void> {
+    await context.route("**/api/e2ee/keys", async (route) => {
+        const op = (route.request().postDataJSON() as { op?: string } | null)?.op ?? "";
+        if (op.startsWith("handover-")) await route.abort("failed");
+        else await route.fallback();
+    });
 }
 
 /**
