@@ -12,7 +12,7 @@ import { host } from "@polaris/app-host";
 import type { FinanceActor } from "./access";
 import type { HistoryView } from "../model/views";
 
-export const HISTORY_ENTITIES = ["movement", "account", "category", "subscription", "budget", "group_budget", "debt", "goal", "wish", "venture", "charge", "exception", "calendar", "snapshot", "pending", "payment_group", "provider", "installment", "method", "recurring", "rule", "bank_app"] as const;
+export const HISTORY_ENTITIES = ["movement", "account", "category", "subscription", "budget", "group_budget", "debt", "goal", "wish", "venture", "charge", "exception", "calendar", "snapshot", "pending", "payment_group", "provider", "installment", "method", "recurring", "rule", "bank_app", "invoice", "invoice_batch"] as const;
 export type HistoryEntity = (typeof HISTORY_ENTITIES)[number];
 export type HistoryAction = "create" | "update" | "delete";
 

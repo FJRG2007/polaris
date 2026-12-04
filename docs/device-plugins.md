@@ -107,6 +107,12 @@ above the page and follow its theme. Values are kept per device in
 `plugins/settings/<id>.json`, checked against the declaration on every read and
 write.
 
+A `range` may name a `unit` - `percent`, `seconds`, `milliseconds`, `decibels`,
+`times`, `degrees` or `pixels` - and the page shows the value beside the slider
+in it ("80%", "5 s", "3x"), in the reader's language. Without one the bare
+number is shown. A unit Polaris does not know reads as none, and a Polaris
+older than the field ignores it, so declaring one never costs an install.
+
 Desktop 0.1.138 adds `color` (`#rrggbb`, or "" for the plugin's own, with an
 optional `fallback` the page shows meanwhile) and `image` (a PNG or JPEG
 `data:` URL up to 2 MB, or ""; `width` and `height` are the size the device
@@ -244,7 +250,7 @@ An `action` setting (a lit button, or a knob press on the Stream 100) can name m
 `page:/<path>`). Custom actions follow Stream Deck's System actions and Multi
 Action: steps that open a file or folder, open a website, run a program with an
 argument list, press a hotkey, run a launcher entry or a Polaris call action,
-and waits between them (10 s each, 60 s in all, 50 steps). With a second list
+run an automation or a Polaris action, and waits between them (10 s each, 60 s in all, 50 steps). With a second list
 (`off`) the action has two states and each press runs the other one (Multi
 Action Switch, Hotkey Switch). Schemas: `deviceActionSchema` in
 `@polaris/core/device-plugins`; host: `clients/desktop/src/main/plugins/device-actions.ts`.
@@ -270,6 +276,21 @@ Trust boundary:
 - Hotkeys are pressed on Windows through `keybd_event` in the game watcher's
   already-open PowerShell (no process per press); elsewhere a hotkey step does
   nothing and the page says so.
+- Two step kinds run in Polaris rather than on the computer (`polarisStepSchema`):
+  `automation` runs an automation through its Run by hand trigger
+  (`automations_run`), and `action` runs one entry of the Stream Deck catalog -
+  core's actions, the installed apps' manifest actions and every MCP tool that
+  changes something - with its settings. The desktop sends each one to
+  `POST /api/plugins/steps/run` on the window's own sign-in
+  (`clients/desktop/src/main/plugins/polaris-steps.ts`); the route checks the
+  step's shape, the person's permissions right now (the deck's closed scope
+  list plus `automations.use`, each through `sessionCan`) and the action's own
+  checks on every press (`apps/web/src/lib/deck/device-steps.ts`). The editor
+  offers only what `GET /api/plugins/steps` lists for that person, and offers
+  these kinds only to a desktop that says it runs them (`polarisSteps` in the
+  `list` answer). A step that cannot reach Polaris, or that Polaris refuses,
+  fails with one sentence - shown by Try it and in the press's notice - and the
+  steps after it still run.
 
 ## Publishing a plugin
 

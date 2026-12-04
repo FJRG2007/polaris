@@ -264,7 +264,28 @@
                 "allow": "Esta sesión quedaría permitida por «{rule}».",
                 "noMatch": "Ninguna regla coincide, así que esta sesión está permitida.",
                 "client": "{browser} en {os}",
-                "unknown": "Sin datos"
+                "unknown": "Sin datos",
+                "vpnExcused": "Tu VPN deja pasar esta sesión por \"{rules}\"."
+            },
+            "vpn": {
+                "title": "Con una VPN",
+                "hint": "Polaris comprueba la dirección que él mismo ve, nunca lo que tu dispositivo dice de su red.",
+                "options": {
+                    "off": "Aplicar la regla también con VPN",
+                    "vpn": "Saltar esta regla con una VPN",
+                    "vpn_trusted_device": "Saltarla con VPN, en un dispositivo de confianza"
+                },
+                "effects": {
+                    "off": "La salida de una VPN se juzga por su propio país, como cualquier dirección.",
+                    "vpn": "Quien tenga tu contraseña y una VPN pasa esta regla. Las reglas de debajo siguen aplicándose.",
+                    "vpn_trusted_device": "Solo Polaris Desktop ya conectado aquí, o un navegador que recordaste en la verificación en dos pasos. Las de debajo siguen aplicándose."
+                },
+                "reputationOff": "Polaris aún no distingue una VPN de otra dirección, así que esto nunca se aplica. Un administrador puede activar la reputación de direcciones en Gestión, Integraciones.",
+                "describe": "{conditions} ({exception})",
+                "tags": {
+                    "vpn": "se salta con VPN",
+                    "vpn_trusted_device": "se salta con VPN, dispositivos de confianza"
+                }
             }
         }
     },
@@ -283,7 +304,15 @@
         "emptySession": "Todavía no hay nada registrado desde esta sesión.",
         "signedOutSession": "Sesión cerrada",
         "filter": "Filtrar por sesión",
-        "allSessions": "Todas"
+        "allSessions": "Todas",
+        "ended": {
+            "rule": "Sesión cerrada por tu regla \"{rule}\"",
+            "ruleUnnamed": "Sesión cerrada por una de tus reglas",
+            "enforced": "Sesión cerrada por un límite del administrador",
+            "device": "Sesión cerrada: este equipo está bloqueado",
+            "compromised": "Sesión cerrada: usada desde otro navegador o red",
+            "lockdown": "Rechazado: la cuenta está bloqueada"
+        }
     },
     "apiKeys": {
         "page": {
@@ -3168,7 +3197,7 @@
         },
         "actions": {
             "title": "Acciones propias",
-            "hint": "Abre, ejecuta, pulsa teclas o encadena pasos desde un botón. Elígelas en los botones de arriba.",
+            "hint": "Abre, ejecuta, pulsa teclas, usa Polaris o encadena pasos desde un botón. Elígelas en los botones de arriba.",
             "new": "Nueva acción",
             "empty": "Aún no hay acciones propias.",
             "edit": "Editar",
@@ -3194,7 +3223,9 @@
                 "program": "Programa",
                 "args": "Argumentos, uno por línea",
                 "key": "Tecla",
-                "ms": "Milisegundos"
+                "ms": "Milisegundos",
+                "automation": "Automatización",
+                "action": "Acción"
             },
             "kind": {
                 "open": "Abrir archivo o carpeta",
@@ -3203,6 +3234,8 @@
                 "hotkey": "Pulsar un atajo",
                 "launcher": "Lanzador de Polaris",
                 "polaris": "Llamada Polaris",
+                "automation": "Lanzar automatización",
+                "action": "Acción de Polaris",
                 "delay": "Esperar"
             },
             "modifier": {
@@ -3221,7 +3254,7 @@
             "down": "Bajar",
             "twoStates": "Dos estados (cada pulsación hace el otro)",
             "secondState": "Segundo estado",
-            "incomplete": "Completa cada paso: rutas completas, una web que empiece por http y un nombre.",
+            "incomplete": "Completa cada paso: rutas completas, una web que empiece por http, cada ajuste marcado con * y un nombre.",
             "remove": {
                 "title": "¿Borrar \"{name}\"?",
                 "hint": "Los botones que la ejecutan no harán nada.",
@@ -3229,7 +3262,26 @@
             },
             "importedOff": "Sin activar",
             "turnOn": "Encender",
-            "disabledRun": "Esta acción llegó con un perfil importado. Enciéndela primero."
+            "disabledRun": "Esta acción llegó con un perfil importado. Enciéndela primero.",
+            "automationSearch": "Buscar automatización",
+            "automationNone": "Ninguna automatización coincide.",
+            "automationNotReady": "Sin publicar o desactivada",
+            "actionSearch": "Buscar una acción",
+            "actionNone": "Ninguna acción coincide.",
+            "actionGone": "Ya no puedes usar esta acción. Elige otra.",
+            "actionGoneHint": "No disponible",
+            "polarisFailed": "No se pudieron cargar las acciones de Polaris.",
+            "retry": "Reintentar",
+            "area": {
+                "chat": "Chat",
+                "call": "Llamadas",
+                "status": "Estado",
+                "watch": "Watch",
+                "deploy": "Deploy",
+                "places": "Places",
+                "polaris": "Polaris",
+                "tools": "Herramientas"
+            }
         },
         "replica": {
             "library": "Acciones",

@@ -41,6 +41,8 @@ const PAGE = 500;
 export const LEFT_BEHIND: ReadonlySet<string> = new Set([
     "Session",
     "SessionState",
+    // Why a session here ended, keyed by a token no other instance ever issued.
+    "EndedSession",
     "Verification",
     "DeviceCode",
     "StepUpGrant",

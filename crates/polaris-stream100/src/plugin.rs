@@ -179,8 +179,21 @@ fn knob_target(value: &str, apps: &[String]) -> Option<Target> {
     Some(Target::Category { category })
 }
 
-fn range(key: &str, text: (&str, &str), min: u32, max: u32, default: u32) -> Value {
-    json!({ "kind": "range", "key": key, "group": "turning", "label": label(text.0, text.1), "min": min, "max": max, "step": 1, "default": default })
+/// A knob-tuning slider; `unit` is what the page shows beside its value
+/// ("percent", "times"), or none for a bare count.
+fn range(
+    key: &str,
+    text: (&str, &str),
+    min: u32,
+    max: u32,
+    default: u32,
+    unit: Option<&str>,
+) -> Value {
+    let mut setting = json!({ "kind": "range", "key": key, "group": "turning", "label": label(text.0, text.1), "min": min, "max": max, "step": 1, "default": default });
+    if let Some(unit) = unit {
+        setting["unit"] = json!(unit);
+    }
+    setting
 }
 
 /// The manifest's `groups`: how the page lays the settings out, as the controller.
@@ -239,6 +252,7 @@ pub fn plugin_settings() -> Value {
         1,
         10,
         defaults.tuning.percent_per_detent.into(),
+        Some("percent"),
     ));
     list.push(range(
         "maxAcceleration",
@@ -246,6 +260,7 @@ pub fn plugin_settings() -> Value {
         1,
         5,
         defaults.tuning.max_acceleration.into(),
+        Some("times"),
     ));
     list.push(range(
         "deadBand",
@@ -253,10 +268,11 @@ pub fn plugin_settings() -> Value {
         0,
         24,
         defaults.tuning.dead_band.into(),
+        None,
     ));
     list.push(json!({ "kind": "choice", "key": "display", "group": "screen", "label": label("Screen shows", "La pantalla muestra"), "hint": label("With no call or nothing playing it shows the knobs. macOS does not let apps read what is playing.", "Sin llamada o sin nada sonando muestra las ruedas. macOS no deja a las apps leer lo que suena."), "options": options(DISPLAY_CHOICES), "default": "mixer" }));
-    list.push(json!({ "kind": "range", "key": "idleAfter", "group": "screen", "label": label("Show this computer's stats after (seconds, 0 = never)", "Mostrar datos del ordenador tras (segundos, 0 = nunca)"), "hint": label("Clock, CPU, memory, disk and Linux network until a control is touched. GPU load is left out: no light way to read it.", "Hora, CPU, memoria, disco y red en Linux hasta tocar un control. Sin carga de GPU: no hay forma ligera de leerla."), "min": 0, "max": 600, "step": 5, "default": 0 }));
-    list.push(json!({ "kind": "range", "key": "brightness", "group": "screen", "label": label("Screen brightness", "Brillo de la pantalla"), "min": 10, "max": 100, "step": 5, "default": defaults.brightness }));
+    list.push(json!({ "kind": "range", "key": "idleAfter", "group": "screen", "label": label("Show this computer's stats after (seconds, 0 = never)", "Mostrar datos del ordenador tras (segundos, 0 = nunca)"), "hint": label("Clock, CPU, memory, disk and Linux network until a control is touched. GPU load is left out: no light way to read it.", "Hora, CPU, memoria, disco y red en Linux hasta tocar un control. Sin carga de GPU: no hay forma ligera de leerla."), "min": 0, "max": 600, "step": 5, "default": 0, "unit": "seconds" }));
+    list.push(json!({ "kind": "range", "key": "brightness", "group": "screen", "label": label("Screen brightness", "Brillo de la pantalla"), "min": 10, "max": 100, "step": 5, "default": defaults.brightness, "unit": "percent" }));
     list.push(json!({ "kind": "choice", "key": "labelSize", "group": "screen", "label": label("Knob name size", "Tamaño del nombre de cada rueda"), "options": [
         { "value": "small", "label": label("Small", "Pequeño") },
         { "value": "medium", "label": label("Medium", "Mediano") },
@@ -326,7 +342,7 @@ fn device_action_settings(defaults: &Settings) -> Vec<Value> {
         .collect();
     vec![
         json!({ "kind": "choice", "key": "muteSelected", "group": "deviceActions", "label": label("\"Mute the selected knobs\" mutes", "\"Silenciar las ruedas elegidas\" silencia"), "options": options, "default": mute_selected_value(defaults.mute_selected) }),
-        json!({ "kind": "range", "key": "presetVolume", "group": "deviceActions", "label": label("Preset volume", "Volumen fijado"), "hint": label("What \"to the preset volume\" sets a knob to.", "Lo que pone en una rueda \"al volumen fijado\"."), "min": 0, "max": 100, "step": 5, "default": defaults.preset_volume }),
+        json!({ "kind": "range", "key": "presetVolume", "group": "deviceActions", "label": label("Preset volume", "Volumen fijado"), "hint": label("What \"to the preset volume\" sets a knob to.", "Lo que pone en una rueda \"al volumen fijado\"."), "min": 0, "max": 100, "step": 5, "default": defaults.preset_volume, "unit": "percent" }),
     ]
 }
 

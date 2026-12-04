@@ -178,7 +178,6 @@ export function MaxUsersRow({
                     <span className={settingType.body}>{label}</span>
                     <span className={settingType.hint}>{t("items.voiceWidgetMaxUsers.hint")}</span>
                 </div>
-                <span className={cn(settingType.body, "shrink-0 tabular-nums text-muted-foreground")}>{text(value)}</span>
             </div>
             <ControlSlider
                 value={value}
@@ -186,7 +185,7 @@ export function MaxUsersRow({
                 max={entry.max}
                 step={entry.step}
                 label={label}
-                valueText={text}
+                format={text}
                 onCommit={onChange}
             />
             <div className={cn(settingType.hint, "relative h-4")} aria-hidden>

@@ -28,6 +28,7 @@ import {
     SegmentedControl,
     Select,
     settingType,
+    sliderFormat,
     Skeleton,
     Switch,
     useToast
@@ -671,6 +672,7 @@ function SettingControl({ setting, value, locale, onChange, width }: SettingProp
                     max={setting.max}
                     step={setting.step}
                     label={label}
+                    format={sliderFormat(setting.unit, locale)}
                     onCommit={onChange}
                 />
             );

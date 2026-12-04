@@ -3,8 +3,12 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
-            "version": "0.1.34",
-            "notes": "a second page of knobs as well as buttons, Next page and Previous page buttons, a knob that follows the programs you pick (such as Brave Browser or Unreal Engine), and Discord mute and deafen buttons. Export your settings to a file and import them back, or import Hercules Stream Control's own settings with a preview of what changes and a way to undo it. Importing Stream Control's file needs Polaris for desktop 0.1.184 or later."
+            "version": "0.1.36",
+            "notes": "a second page of knobs as well as buttons, Next page and Previous page buttons, a knob that follows the programs you pick (such as Brave Browser or Unreal Engine), and Discord mute and deafen buttons. Export your settings to a file and import them back, or import Hercules Stream Control's own settings with a preview of what changes and a way to undo it. Importing Stream Control's file needs Polaris for desktop 0.1.186 or later."
+        },
+        {
+            "version": "0.1.35",
+            "notes": "the plugin's sliders show their value as you drag them: brightness and volume in percent, the stats delay in seconds, the speed-up as a multiple."
         },
         {
             "version": "0.1.33",
