@@ -393,7 +393,7 @@
         "tapoPassword": "Tapo account password",
         "noOwnAlerts": "A camera like this has no way to tell Polaris what it saw, so its own alerts stay in the Tapo app. Polaris connects when you open it, and lets go when you leave.",
         "facesOn": "Face recognition is on. Teach it who lives here under People and this camera starts using their names.",
-        "sensitivity": "Sensitivity - {value}",
+        "sensitivity": "Sensitivity",
         "noAnswer": "The camera did not answer.",
         "videoMainOnly": "The video opened. This camera publishes only its full-size stream, so that is what Polaris uses.",
         "videoWorks": "The video opened. This camera works.",

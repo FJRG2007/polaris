@@ -279,3 +279,4 @@ Security findings are not kept here; they live in
 | BUG-0290 | On the Stream 100, the volume sits in a box and does not move when a knob turns | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-12-04 |
 | BUG-0291 | A pull request's selected web tests failed before any test ran | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-04 |
 | BUG-0292 | Details on a device plugin opened the plugin instead of its page | Device plugins | Fixed, watching | dashboard/apps/web/src/app/(app)/account/plugins/plugins-view.tsx | 2026-12-03 |
+| BUG-0298 | Sliders showed no value, starting with the Stream 100's screen brightness | Design system | Fixed, watching | dashboard/packages/ui/src/components/slider.tsx | 2026-12-04 |

@@ -106,6 +106,14 @@ const pluginSentenceSchema = z.object({ "en-US": z.string().trim().min(1).max(20
 export const PLUGIN_TEXT_MAX_LENGTH = 200;
 const PLUGIN_TEXT_CONTROL = /[\u0000-\u001f\u007f]/;
 
+/**
+ * The units a slider's value can be shown in. Shared by plugin manifests and
+ * the dashboard's `Slider`, which formats each in the reader's locale.
+ */
+export const RANGE_UNITS = ["percent", "seconds", "milliseconds", "decibels", "times", "degrees", "pixels"] as const;
+
+export type RangeUnit = (typeof RANGE_UNITS)[number];
+
 export const pluginSettingSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("toggle"), key: settingKeySchema, label: pluginTextSchema, hint: pluginTextSchema.optional(), group: settingKeySchema.optional(), default: z.boolean() }),
     z.object({
@@ -126,7 +134,11 @@ export const pluginSettingSchema = z.discriminatedUnion("kind", [
         min: z.number(),
         max: z.number(),
         step: z.number().positive(),
-        default: z.number()
+        default: z.number(),
+        /** What the number counts, so the page can show "70%" or "5 s" beside the
+         *  slider. A unit this build does not know reads as none rather than
+         *  refusing the manifest. */
+        unit: z.enum(RANGE_UNITS).optional().catch(undefined)
     }),
     /** A Polaris action picked from the client's own list (mute, deafen, ...), or none. */
     z.object({ kind: z.literal("action"), key: settingKeySchema, label: pluginTextSchema, hint: pluginTextSchema.optional(), group: settingKeySchema.optional(), default: z.string().max(64).nullable() }),
