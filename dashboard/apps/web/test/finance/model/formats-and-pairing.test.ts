@@ -126,6 +126,14 @@ describe("refund pairing", () => {
         expect(sameMerchant("Refund from Ab", "Ab")).toBe(false);
     });
 
+    it("compares well-known merchants by name, past the references each line carries", () => {
+        expect(sameMerchant("Devolución AMAZON* F01H30", "AMAZON* SR1IG3")).toBe(true);
+        expect(sameMerchant("Refund from Cofidis Amazon", "AMZN MKTP ES*2K3AB4")).toBe(true);
+        expect(sameMerchant("Refund from EPC*FORTNITE", "Fortnite")).toBe(true);
+        expect(sameMerchant("Refund from Amazon", "Zara Online")).toBe(false);
+        expect(sameMerchant("Refund from Netflix", "Spotify")).toBe(false);
+    });
+
     it("links a full refund to the closest earlier purchase, each purchase once", () => {
         const purchases = [
             { ...leg("p1", "a", "expense", 2999, "2026-10-01", "ZARA ONLINE"), refunded: false },
