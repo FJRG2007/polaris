@@ -94,6 +94,9 @@ export const shiftOpenInput = z.object({ venueId: id, float: cents });
 export const shiftCloseInput = z.object({ venueId: id, counted: cents });
 export const shiftOnly = z.object({ shiftId: id });
 
+/** A page of a venue's past Z reports: `before` is the last Z number already shown. */
+export const closedShiftsInput = z.object({ venueId: id, before: z.number().int().positive().max(2_147_483_647).optional() });
+
 export const accountInput = z.object({
     id,
     venueId: id,
