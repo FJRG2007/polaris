@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.37",
+            "notes": "a knob's volume holds when another program, such as Hercules Stream Control, puts its own volume back on an app that just opened: for half a minute after an app starts, the knob's level wins. A change you make in the system mixer after that still stays."
+        },
+        {
             "version": "0.1.36",
             "notes": "a second page of knobs as well as buttons, Next page and Previous page buttons, a knob that follows the programs you pick (such as Brave Browser or Unreal Engine), and Discord mute and deafen buttons. Export your settings to a file and import them back, or import Hercules Stream Control's own settings with a preview of what changes and a way to undo it. Importing Stream Control's file needs Polaris for desktop 0.1.186 or later."
         },
