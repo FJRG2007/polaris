@@ -905,15 +905,18 @@ export async function publicSlotsWithAccess(
 ): Promise<SlotView[] | null | "locked"> {
     const row = await openPage(slug);
     if (!row) return null;
+    const manages = await managesPage(row.id, manageToken);
     if (
         !codeMatches(row.accessCodeHash, code) &&
         (await onceState(row.id, once)) !== "open" &&
-        !(await managesPage(row.id, manageToken))
+        !manages
     )
         return "locked";
     const rules = readRules(row.rules);
     const length = duration ?? row.durationMinutes;
-    if (!durationsOf({ durationMinutes: row.durationMinutes, rules }).includes(length)) return null;
+    // A booking being moved keeps its own length, even one the page no longer offers.
+    if (!manages && !durationsOf({ durationMinutes: row.durationMinutes, rules }).includes(length))
+        return null;
     const show = rules.seats > 1 && rules.showSeatsLeft;
     const slots = await slotsFor(row, window, now, {}, length);
     return slots.map((slot) => ({

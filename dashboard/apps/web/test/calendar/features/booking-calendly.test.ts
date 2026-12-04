@@ -126,6 +126,16 @@ describe("booking pages at Calendly parity", () => {
         ).rejects.toThrow(world.en("booking.durationGone"));
     });
 
+    it("moves a booking keeping the length its visitor picked", async () => {
+        const page = await makePage({ durationOptions: [60] });
+        await request(page.slug, "v@outside.test", "11:00", { durationMinutes: 60 });
+        const { manageToken } = await booking.confirmBooking(tokenOf("v@outside.test"));
+        const offered = await booking.publicSlotsWithAccess(page.slug, day, new Date(), "", manageToken!, 60);
+        expect(Array.isArray(offered) && offered.map((slot) => slot.start)).toEqual([madrid("09:00")]);
+        const moved = await booking.rescheduleBooking(manageToken!, madrid("09:00"));
+        expect(moved).toEqual({ start: madrid("09:00"), end: madrid("10:00") });
+    });
+
     it("invites the guests a visitor adds, and refuses them where the page takes none", async () => {
         const open = await makePage({ guests: { allowed: true, max: 2 } });
         await request(open.slug, "v@outside.test", "09:00", { guests: ["Friend@Outside.test"] });
