@@ -20,6 +20,7 @@ import { statementClosing } from "../model/payments";
 import { compareSnapshot, recordSnapshot } from "./balances";
 import { linkByMethods } from "./payments";
 import { reconcileShelf } from "./reconcile";
+import { settleByReference } from "./invoices";
 import { refreshRecurring } from "./subscriptions";
 import { cents, day, financeDb } from "./db";
 import type { FinanceActor } from "./access";
@@ -179,6 +180,8 @@ export async function storeLines(
 
     // New movements can complete a recurring series; finding it is not worth failing the import over.
     if (result.added > 0) await refreshRecurring(actor).catch((caught: unknown) => console.error("polaris: finance could not look for recurring movements:", caught));
+    // A movement that carries an open invoice's payment reference pays it; nothing to ask.
+    if (result.added > 0) await settleByReference(actor).catch((caught: unknown) => console.error("polaris: finance could not settle invoices by reference:", caught));
     await host.automations
         .emitOwnAppEvent({ app: "finance", name: "finance.import-finished", payload: { accountId: account.id, added: result.added, skipped: result.skipped }, key: `${account.id}:${Date.now()}`, permission: "finance.view" })
         .catch((caught: unknown) => console.error("polaris: finance could not announce an import:", caught));

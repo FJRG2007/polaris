@@ -141,6 +141,9 @@ pub struct Settings {
     /// The second page's buttons and knob presses (`device:page` turns to it).
     pub buttons2: [ActionId; 4],
     pub knob_press2: [ActionId; 4],
+    /// What each knob follows on the second page; `None` keeps the first page's.
+    /// Its name is the first page's typed one, or what it follows.
+    pub knobs2: [Option<Target>; 4],
     /// The knobs `device:muteSelected` mutes.
     pub mute_selected: [bool; 4],
     /// The volume `device:presetN` sets, 0-100.
@@ -149,6 +152,9 @@ pub struct Settings {
 
 /// The longest knob name, as Stream Control's track name.
 pub const MAX_KNOB_NAME: usize = 10;
+
+/// The longest line of programs a page's `apps` knobs share (`programs`).
+pub const MAX_APPS_TEXT: usize = 200;
 
 /// A typed knob name kept to what the screen draws: no control characters,
 /// trimmed, at most [`MAX_KNOB_NAME`] characters.
@@ -180,6 +186,7 @@ impl Default for Settings {
             knob_names: Default::default(),
             buttons2: Default::default(),
             knob_press2: Default::default(),
+            knobs2: Default::default(),
             mute_selected: [true, true, false, false],
             preset_volume: 50,
         }
@@ -231,6 +238,7 @@ impl Settings {
         }
         each(&mut settings.buttons2, stored.get("buttons2"));
         each(&mut settings.knob_press2, stored.get("knobPress2"));
+        each(&mut settings.knobs2, stored.get("knobs2"));
         each(&mut settings.mute_selected, stored.get("muteSelected"));
         set(&mut settings.preset_volume, stored.get("presetVolume"));
         settings.preset_volume = settings.preset_volume.min(100);

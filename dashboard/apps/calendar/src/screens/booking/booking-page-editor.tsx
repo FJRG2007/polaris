@@ -52,6 +52,7 @@ import {
     Button,
     Checkbox,
     CopyButton,
+    FloatingSaveBar,
     Input,
     SegmentedControl,
     Select,
@@ -59,7 +60,8 @@ import {
     Switch,
     Textarea,
     buttonVariants,
-    isDirty
+    isDirty,
+    settingType
 } from "@polaris/ui";
 
 type Field = keyof BookingDraft;
@@ -270,7 +272,10 @@ export function BookingPageEditor({
     const shared = pageId ? page.data?.shared : undefined;
 
     return (
-        <div className="flex flex-col gap-4">
+        // The interface's 13px for every line that does not set its own: the
+        // calendar names, the weekday rows and the switch labels inherited the
+        // browser's 16px and came out a size larger than every field beside them.
+        <div className={`flex flex-col gap-4 ${settingType.body}`}>
             {confirmNode}
             <div className="flex flex-wrap items-center gap-2">
                 <Link data-swipe-back
@@ -708,12 +713,13 @@ export function BookingPageEditor({
                     </fieldset>
 
                     {shared === "view" ? null : (
-                        <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background/95 py-3">
-                            {attempted && !valid ? (
-                                <span className="me-auto text-xs text-danger">
-                                    {t("bookingPage.fixFirst")}
-                                </span>
-                            ) : null}
+                        <FloatingSaveBar
+                            status={
+                                attempted && !valid ? (
+                                    <span className="text-danger">{t("bookingPage.fixFirst")}</span>
+                                ) : null
+                            }
+                        >
                             {dirty && baseline ? (
                                 <Button
                                     type="button"
@@ -742,7 +748,7 @@ export function BookingPageEditor({
                                       ? t("bookingPage.save")
                                       : t("bookingPage.create")}
                             </Button>
-                        </div>
+                        </FloatingSaveBar>
                     )}
                 </form>
             )}

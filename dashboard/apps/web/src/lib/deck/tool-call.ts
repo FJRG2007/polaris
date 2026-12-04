@@ -66,6 +66,6 @@ export async function callTool(
         console.error(`deck: ${name} failed`, caught);
         return { ok: false, message: null };
     }
-    await auditToolChange(tool, mcp, "streamdeck");
+    await auditToolChange(tool, mcp, caller.via ?? "streamdeck");
     return { ok: true, structured };
 }

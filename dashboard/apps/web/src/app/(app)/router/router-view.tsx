@@ -322,6 +322,12 @@ function RouterEditor({
         ? links.filter((link) => !(link.kind === "line" && link.key === String(editingLine.at)))
         : links;
 
+    // The lines the save bar carries over its own: what is wrong with the
+    // draft, and the last error.
+    const shownProblem =
+        problem && changed && !(problem === "sharedPort" && clashes.length > 0) ? problem : null;
+    const showError = Boolean(error) && !confirming && !removing;
+
     return (
         <div className="flex min-w-0 flex-col gap-4">
             {read.error ? <p className="text-sm text-danger">{read.error}</p> : null}
@@ -611,40 +617,45 @@ function RouterEditor({
                 )}
             </Part>
 
-            <div className="sticky bottom-0 flex min-w-0 flex-col gap-2 border-t border-border bg-background py-3">
-                {problem && changed && !(problem === "sharedPort" && clashes.length > 0) ? (
-                    <p className="text-sm text-danger">
-                        {problem === "invalid" ? t("errors.invalid") : t(`problems.${problem}`)}
-                    </p>
-                ) : null}
-                {error && !confirming && !removing ? (
-                    <p role="alert" className="text-sm text-danger">
-                        {error}
-                    </p>
-                ) : null}
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                    <p className="me-auto min-w-0 text-xs text-muted-foreground">
-                        {changed ? t("unsaved") : t("rollbackNote", { seconds: ROLLBACK_SECONDS })}
-                    </p>
-                    {saved ? (
-                        <ui.Button variant="ghost" size="sm" onClick={() => setRemoving(true)}>
-                            {t("stopRouter")}
-                        </ui.Button>
-                    ) : null}
-                    {changed ? (
-                        <ui.Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
-                            {t("discard")}
-                        </ui.Button>
-                    ) : null}
-                    <ui.Button
-                        size="sm"
-                        disabled={!check.success || !(changed || retryable) || pending}
-                        onClick={() => setConfirming(true)}
-                    >
-                        {t("apply")}
+            <ui.FloatingSaveBar
+                above={
+                    shownProblem || showError ? (
+                        <>
+                            {shownProblem ? (
+                                <p className="text-sm text-danger">
+                                    {shownProblem === "invalid"
+                                        ? t("errors.invalid")
+                                        : t(`problems.${shownProblem}`)}
+                                </p>
+                            ) : null}
+                            {showError ? (
+                                <p role="alert" className="text-sm text-danger">
+                                    {error}
+                                </p>
+                            ) : null}
+                        </>
+                    ) : null
+                }
+                status={changed ? t("unsaved") : t("rollbackNote", { seconds: ROLLBACK_SECONDS })}
+            >
+                {saved ? (
+                    <ui.Button variant="ghost" size="sm" onClick={() => setRemoving(true)}>
+                        {t("stopRouter")}
                     </ui.Button>
-                </div>
-            </div>
+                ) : null}
+                {changed ? (
+                    <ui.Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
+                        {t("discard")}
+                    </ui.Button>
+                ) : null}
+                <ui.Button
+                    size="sm"
+                    disabled={!check.success || !(changed || retryable) || pending}
+                    onClick={() => setConfirming(true)}
+                >
+                    {t("apply")}
+                </ui.Button>
+            </ui.FloatingSaveBar>
 
             {editingLan ? (
                 <LanDialog

@@ -49,7 +49,8 @@ import {
     SegmentedControl,
     isDirty,
     Skeleton,
-    Switch
+    Switch,
+    Slider
 } from "@polaris/ui";
 import * as actions from "@/app/(app)/chat/soundboard-actions";
 import type { SoundSource } from "@/lib/chat/myinstants";
@@ -890,28 +891,19 @@ function SoundDialog({
                             )}
                             {decoded && longer && (
                                 <label className="flex flex-col gap-1 text-xs">
-                                    <span className="flex items-center justify-between">
-                                        {t("soundboardSettings.start")}
-                                        <span className="tabular-nums text-muted-foreground">
-                                            {t("soundboardSettings.window", {
-                                                from: seconds(startMs),
-                                                to: seconds(
-                                                    Math.min(
-                                                        decoded.durationMs,
-                                                        startMs + rules.SOUND_MAX_MS
-                                                    )
-                                                )
-                                            })}
-                                        </span>
-                                    </span>
-                                    <input
-                                        type="range"
+                                    <span>{t("soundboardSettings.start")}</span>
+                                    <Slider
                                         min={0}
                                         max={Math.max(0, decoded.durationMs - rules.SOUND_MAX_MS)}
                                         step={100}
                                         value={startMs}
-                                        onChange={(event) => setStartMs(Number(event.target.value))}
-                                        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                                        format={(from) =>
+                                            t("soundboardSettings.window", {
+                                                from: seconds(from),
+                                                to: seconds(Math.min(decoded.durationMs, from + rules.SOUND_MAX_MS))
+                                            })
+                                        }
+                                        onValueChange={setStartMs}
                                     />
                                 </label>
                             )}
@@ -974,20 +966,14 @@ function SoundDialog({
                     </div>
 
                     <label className="flex flex-col gap-1 text-sm">
-                        <span className="flex items-center justify-between">
-                            {t("soundboardSettings.volume")}
-                            <span className="tabular-nums text-muted-foreground">
-                                {Math.round(volume * 100)}%
-                            </span>
-                        </span>
-                        <input
-                            type="range"
+                        <span>{t("soundboardSettings.volume")}</span>
+                        <Slider
                             min={0}
                             max={100}
                             step={5}
                             value={Math.round(volume * 100)}
-                            onChange={(event) => setVolume(Number(event.target.value) / 100)}
-                            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                            format={(level) => `${level}%`}
+                            onValueChange={(level) => setVolume(level / 100)}
                         />
                         <span className="text-xs text-muted-foreground">
                             {t("soundboardSettings.volumeHint")}

@@ -345,6 +345,9 @@ export function useInstallPlugin(bridge: PluginsBridge | null): (entry: PluginEn
     return useCallback(async (entry: PluginEntry, requires: readonly string[] = []) => (bridge ? installPlugin(bridge, entry, requires) : { installed: false as const, problem: "other" as const }), [bridge]);
 }
 
+/** Flat plugin settings read from the official app's file (the desktop app's `official` request). */
+const officialValuesSchema = z.record(z.string().max(40), z.union([z.string().max(300), z.null()]));
+
 const officialEntrySchema = z.object({ displayName: z.string().max(300), version: z.string().max(100) });
 
 /** What the app found of a device's official software (desktop `plugins/official.ts`, `look`). */
@@ -360,6 +363,8 @@ export const officialLookSchema = z.object({
     imported: z
         .object({
             pages: z.number().int().min(0).max(100),
+            /** How many of those pages the plugin holds; absent from an app older than it. */
+            keptPages: z.number().int().min(0).max(100).optional(),
             controls: z
                 .array(
                     z.object({
@@ -372,7 +377,9 @@ export const officialLookSchema = z.object({
                         kept: z.boolean()
                     })
                 )
-                .max(2_000)
+                .max(2_000),
+            /** The plugin settings the file becomes, for both pages; absent from an app older than them. */
+            values: officialValuesSchema.optional()
         })
         .nullable(),
     backup: z.object({ choice: z.enum(["stop", "uninstall", "keep"]), at: z.string().max(100), restored: z.boolean() }).nullable(),
@@ -421,6 +428,15 @@ export function readOfficialRestore(value: unknown): OfficialRestoreOutcome {
     if (answer.data.declined) return "declined";
     if (!answer.data.ok) return "failed";
     return answer.data.missing ? "settingsOnly" : "done";
+}
+
+const officialParseSchema = z.object({ imported: officialLookSchema.shape.imported });
+
+/** What the plugin's import source's file `text` becomes, read by the app: null when it holds no device, undefined from an app older than it or with no answer. */
+export async function parseOfficialFile(bridge: PluginsBridge | null, id: string, text: string): Promise<OfficialLook["imported"] | undefined> {
+    if (!bridge?.official) return undefined;
+    const answer = officialParseSchema.safeParse(await bridge.official(id, { kind: "parse", text }).catch(() => null));
+    return answer.success ? answer.data.imported : undefined;
 }
 
 /** What the app knows of a plugin's official software, or null for none / an app older than it / no answer. */

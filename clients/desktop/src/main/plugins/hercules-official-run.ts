@@ -222,7 +222,7 @@ export interface OfficialLook {
 export type StepFailure = "stopProcess" | "removeAutostart" | "unsigned" | "declined" | "uninstaller";
 
 export type ExecuteResult =
-    | { readonly ok: true; readonly values: Readonly<Record<string, string>>; readonly layout: official.Layout | null; readonly install: boolean; }
+    | { readonly ok: true; readonly values: Readonly<Record<string, string | null>>; readonly layout: official.Layout | null; readonly install: boolean; }
     | { readonly ok: false; readonly reason: "cancelled" | "uninstallerRefused" | "nothingToUninstall" | StepFailure; };
 
 export interface RestoreResult {

@@ -46,7 +46,8 @@ import {
     CardTitle,
     ColorPicker,
     cn,
-    settingType
+    settingType,
+    Slider
 } from "@polaris/ui";
 import {
     frameCss,
@@ -307,27 +308,24 @@ export function AppearanceCard({
                             </div>
                             <label className={cn(settingType.hint, "flex items-center gap-3")}>
                                 {t("appearance.banner.angle")}
-                                <input
-                                    type="range"
+                                <Slider
                                     min={0}
                                     max={359}
                                     value={style.banner.angle}
                                     aria-label={t("appearance.banner.angleLabel")}
-                                    onChange={(event) =>
+                                    format={(angle) => `${angle}°`}
+                                    onValueChange={(angle) =>
                                         set({
                                             banner: {
                                                 ...(style.banner as core.BannerFill & {
                                                     kind: "gradient";
                                                 }),
-                                                angle: Number(event.target.value)
+                                                angle
                                             }
                                         })
                                     }
-                                    className="h-1.5 max-w-xs flex-1 cursor-pointer appearance-none rounded-full bg-muted"
+                                    className="max-w-xs flex-1"
                                 />
-                                <span className="w-10 font-mono tabular-nums">
-                                    {style.banner.angle}&deg;
-                                </span>
                             </label>
                         </div>
                     ) : null}

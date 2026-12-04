@@ -19,7 +19,10 @@ import type { PriceView, PricesView } from "../model/views";
 import { formatUnitPrice } from "../model/unit-price-format";
 import { Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
 import { unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
-import { BadgePercent, Plus, Scale, SlidersHorizontal } from "lucide-react";
+import { BadgePercent, FileScan, Plus, Scale, SlidersHorizontal } from "lucide-react";
+import type { FinanceDocument } from "../model/documents";
+import { DocumentPricesDialog } from "./document-prices-dialog";
+import { DOCUMENT_ACCEPT, readDocumentFile } from "./document-files";
 import { Badge, Button, Checkbox, EmptyState, Input, SegmentedControl, Select, useToast } from "@polaris/ui";
 import { readPricesAction, recordPriceAction, reviewPriceAction, setPriceThresholdAction } from "../actions/books";
 
@@ -40,6 +43,9 @@ export function PricesScreen(_props: { manager: boolean }) {
     const [search, setSearch] = useState("");
     const [recording, setRecording] = useState(false);
     const [tuning, setTuning] = useState(false);
+    const [purchase, setPurchase] = useState<FinanceDocument | null>(null);
+    const [reading, setReading] = useState(false);
+    const [chooseDocument, documentPicker] = hostUi.filePicker.useChooseFiles();
     useEffect(() => {
         const timer = setTimeout(() => setSearch(typed.trim()), 250);
         return () => clearTimeout(timer);
@@ -67,6 +73,23 @@ export function PricesScreen(_props: { manager: boolean }) {
         }
     };
 
+    /** A supplier's invoice or ticket read into lines the person checks before they become prices. */
+    const readInvoice = async () => {
+        if (reading) return;
+        const [file] = await chooseDocument({ accept: DOCUMENT_ACCEPT, title: t("documents.readInvoice") });
+        if (!file) return;
+        setReading(true);
+        try {
+            const read = await readDocumentFile(file, { tooLarge: t("invoices.file.tooLarge"), failed: t("documents.failure.providerError") });
+            if (read.lines.length === 0) toast.show({ title: t("documents.noLines") });
+            else setPurchase(read);
+        } catch (caught) {
+            toast.show({ title: t("documents.unread"), body: (caught as Error).message });
+        } finally {
+            setReading(false);
+        }
+    };
+
     return (
         <section className="flex flex-col gap-4">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -84,6 +107,12 @@ export function PricesScreen(_props: { manager: boolean }) {
                         <Button variant="outline" onClick={() => setTuning(true)}>
                             <SlidersHorizontal className="size-4 shrink-0" aria-hidden />
                             {t("prices.threshold", { percent: percentOf(locale, data.prices.thresholdBps) })}
+                        </Button>
+                    ) : null}
+                    {data?.can.record ? (
+                        <Button variant="outline" onClick={() => void readInvoice()} aria-disabled={reading}>
+                            <FileScan className="size-4 shrink-0" aria-hidden />
+                            {reading ? t("documents.reading") : t("documents.readInvoice")}
                         </Button>
                     ) : null}
                     {data?.can.record ? (
@@ -168,6 +197,17 @@ export function PricesScreen(_props: { manager: boolean }) {
                     }}
                 />
             ) : null}
+            {purchase ? (
+                <DocumentPricesDialog
+                    document={purchase}
+                    onClose={() => setPurchase(null)}
+                    onSaved={(result) => {
+                        toast.show({ title: t("documents.recorded", { count: result.recorded }), body: result.alerts || result.reviews ? t("documents.recordedNotes", { alerts: result.alerts, reviews: result.reviews }) : undefined });
+                        page.refresh();
+                    }}
+                />
+            ) : null}
+            {documentPicker}
             {tuning && data ? <ThresholdDialog current={data.prices.thresholdBps} onClose={() => setTuning(false)} onSaved={() => page.refresh()} /> : null}
         </section>
     );

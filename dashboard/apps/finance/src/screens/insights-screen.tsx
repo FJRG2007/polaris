@@ -9,13 +9,15 @@
  * named rather than converted.
  */
 
-import { useCallback } from "react";
+import { useCallback, useContext } from "react";
+import { withScenario } from "../model/scenario";
+import { ScenarioPanel, useScenario } from "./scenario-panel";
 import { hostUi } from "@polaris/app-host/client";
 import { Badge, Skeleton, cn } from "@polaris/ui";
 import { ReadFailed, RowsSkeleton } from "./parts";
 import type { InsightsView } from "../model/views";
 import { readInsightsAction } from "../actions/books";
-import { unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
+import { ShelfContext, unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
 import { Calculators, OccurrenceActions, PeriodChart, ReportButton, SkippedList } from "./insights-extras";
 
 function Tile({ label, value, hint, tone }: { label: string; value: string | null; hint?: string; tone?: "good" | "bad" }) {
@@ -52,6 +54,8 @@ export function InsightsScreen({ manager }: { manager: boolean }) {
     const read = useCallback(async () => (await unwrap(() => readInsightsAction(), t("errors.readFailed"))).insights, [t]);
     const insights = useFinanceRead<InsightsView>("insights", read);
     const data = insights.data;
+    const scenario = useScenario(useContext(ShelfContext));
+    const projected = data && scenario.enabled && scenario.entries.length ? withScenario(data.forecast, scenario.entries) : null;
     const m = (cents: number) => (data ? money(cents, data.currency) : "");
     const day = (iso: string) => format.date(`${iso}T12:00:00Z`);
 
@@ -89,10 +93,11 @@ export function InsightsScreen({ manager }: { manager: boolean }) {
                     <div className="flex flex-col gap-2 rounded-lg border p-3">
                         <div className="flex flex-wrap items-baseline gap-2">
                             <h2 className="text-sm font-semibold">{t("insights.forecast")}</h2>
-                            <span className="text-xs text-muted-foreground">{t("insights.lowest", { amount: m(data.forecast.lowest.balanceCents), date: day(data.forecast.lowest.date) })}</span>
+                            <span className="text-xs text-muted-foreground">{t("insights.lowest", { amount: m((projected ?? data.forecast).lowest.balanceCents), date: day((projected ?? data.forecast).lowest.date) })}</span>
                         </div>
-                        <ForecastLine days={data.forecast.days} label={t("insights.forecast")} />
+                        <ForecastLine days={(projected ?? data.forecast).days} label={t("insights.forecast")} />
                     </div>
+                    <ScenarioPanel entries={scenario.entries} enabled={scenario.enabled} currency={data.currency} endBalance={projected ? m(projected.end.balanceCents) : null} save={scenario.save} />
                     <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                         <div className="flex flex-col gap-2">
                             <h2 className="text-sm font-semibold">{t("insights.factors")}</h2>

@@ -4,8 +4,16 @@
 //! them with Polaris' own controls; this module turns the stored values back
 //! into [`Settings`], so the two never drift.
 //!
-//! A knob pinned to one program has no flat form: that is the plugin's own
-//! editor's job, and a stored `knobN` it cannot read keeps the default.
+//! A knob following programs picked by hand is `knobN: "apps"`, its
+//! programs in `programs` beside every other such knob's
+//! (`2: Brave Browser, Spotify; 4: VLC`): the manifest holds at most 64
+//! settings, so one line serves the four knobs. A knob pinned to one
+//! program by the plugin's own editor has no flat form, and a stored `knobN`
+//! it cannot read keeps the default.
+//!
+//! The second page is `page2KnobN` (`"same"` keeps the first page's knob),
+//! `page2Programs`, `page2ButtonN` and `page2PressN`; an install from before
+//! it has none of them and keeps one page.
 
 use crate::audio::{default_targets, Category, Target};
 use crate::encoder::Tuning;
@@ -14,7 +22,11 @@ use serde_json::{json, Map, Value};
 
 /// What a knob can follow from a plain choice.
 pub const KNOB_CHOICES: &[&str] = &[
-    "calls", "music", "games", "browser", "system", "other", "output", "none",
+    "calls", "music", "games", "browser", "system", "other", "apps", "output", "none",
+];
+/// What a second-page knob can follow: the first page's knob, or any choice.
+pub const PAGE2_KNOB_CHOICES: &[&str] = &[
+    "same", "calls", "music", "games", "browser", "system", "other", "apps", "output", "none",
 ];
 pub const DISPLAY_CHOICES: &[&str] = &["mixer", "call", "nowPlaying", "off"];
 
@@ -81,7 +93,7 @@ pub fn action_glyph(id: &str) -> Option<crate::screen::Glyph> {
         other if other.starts_with("launcher:") => Glyph::Launch,
         other => {
             return crate::device_actions::DeviceAction::parse(other)
-                .map(crate::device_actions::glyph)
+                .and_then(crate::device_actions::glyph)
         }
     })
 }
@@ -93,6 +105,7 @@ pub fn screen_name(value: &str) -> (&'static str, &'static str) {
         "system" => ("System", "Sistema"),
         "other" => ("Other", "Otras"),
         "output" => ("Output", "Salida"),
+        "apps" => ("Programs", "Programas"),
         "none" => ("", ""),
         other => choice_label(other),
     }
@@ -108,6 +121,8 @@ fn choice_label(value: &str) -> (&'static str, &'static str) {
         "other" => ("Other apps", "Otras apps"),
         "output" => ("Whole output", "Toda la salida"),
         "none" => ("Nothing", "Nada"),
+        "apps" => ("Programs I pick", "Programas que elijo"),
+        "same" => ("Same as page 1", "Igual que la página 1"),
         "mixer" => ("Volume of each knob", "Volumen de cada rueda"),
         "call" => ("People in the call", "Personas en la llamada"),
         "nowPlaying" => ("What is playing", "Lo que suena"),
@@ -138,12 +153,19 @@ pub(crate) fn knob_value(target: &Target) -> &'static str {
             Category::Other => "other",
         },
         Target::Output => "output",
+        Target::Apps { .. } => "apps",
         Target::None | Target::Program { .. } => "none",
     }
 }
 
-fn knob_target(value: &str) -> Option<Target> {
+/// A knob's stored choice, with the programs typed for it when it is `apps`.
+fn knob_target(value: &str, apps: &[String]) -> Option<Target> {
     let category = match value {
+        "apps" => {
+            return Some(Target::Apps {
+                apps: apps.to_vec(),
+            })
+        }
         "calls" => Category::Calls,
         "music" => Category::Music,
         "games" => Category::Games,
@@ -157,8 +179,21 @@ fn knob_target(value: &str) -> Option<Target> {
     Some(Target::Category { category })
 }
 
-fn range(key: &str, text: (&str, &str), min: u32, max: u32, default: u32) -> Value {
-    json!({ "kind": "range", "key": key, "group": "turning", "label": label(text.0, text.1), "min": min, "max": max, "step": 1, "default": default })
+/// A knob-tuning slider; `unit` is what the page shows beside its value
+/// ("percent", "times"), or none for a bare count.
+fn range(
+    key: &str,
+    text: (&str, &str),
+    min: u32,
+    max: u32,
+    default: u32,
+    unit: Option<&str>,
+) -> Value {
+    let mut setting = json!({ "kind": "range", "key": key, "group": "turning", "label": label(text.0, text.1), "min": min, "max": max, "step": 1, "default": default });
+    if let Some(unit) = unit {
+        setting["unit"] = json!(unit);
+    }
+    setting
 }
 
 /// The manifest's `groups`: how the page lays the settings out, as the controller.
@@ -166,10 +201,11 @@ pub fn plugin_groups() -> Value {
     json!([
         { "key": "knobs", "label": label("Knobs", "Ruedas"), "hint": label("What each knob turns up and down.", "Lo que sube y baja cada rueda."), "look": "dials" },
         { "key": "buttons", "label": label("Lit buttons", "Botones iluminados"), "hint": label("What each button does in a Polaris call.", "Lo que hace cada botón en una llamada de Polaris."), "look": "buttons" },
+        { "key": "programs", "label": label("Programs a knob follows", "Programas que sigue cada rueda"), "hint": label("For knobs set to Programs I pick: the knob, then its programs, as 2: Brave Browser, Spotify; 4: VLC", "Para ruedas con Programas que elijo: la rueda y sus programas, como 2: Brave Browser, Spotify; 4: VLC"), "look": "rows" },
         { "key": "turning", "label": label("How the knobs turn", "Cómo giran las ruedas"), "look": "rows" },
         { "key": "screen", "label": label("Screen", "Pantalla"), "hint": label("What the controller's screen shows with Polaris' driver.", "Lo que muestra la pantalla del controlador con el driver de Polaris."), "look": "rows" },
         { "key": "look", "label": label("Look", "Aspecto"), "hint": label("Colors and images on the screen, like Stream Control's graphic settings.", "Colores e imágenes de la pantalla, como los ajustes gráficos de Stream Control."), "look": "rows" },
-        { "key": "page2", "label": label("Second page", "Segunda página"), "hint": label("What the buttons and knob presses do after a button set to switch pages. Nothing keeps the first page's.", "Lo que hacen los botones y las ruedas al pulsar tras cambiar de página. Nada mantiene lo de la primera."), "look": "rows" },
+        { "key": "page2", "label": label("Second page", "Segunda página"), "hint": label("What the controls do after a button that switches pages. Empty or Same as page 1 keeps page 1's.", "Lo que hacen los controles tras un botón que cambia de página. Vacío o Igual que la página 1 deja lo de la 1."), "look": "rows" },
         { "key": "deviceActions", "label": label("Mute and volume actions", "Acciones de silencio y volumen"), "look": "rows" },
         { "key": "stream", "label": label("OBS Studio or Streamlabs", "OBS Studio o Streamlabs"), "hint": label("For the record, live, scene and source actions.", "Para las acciones de grabar, emitir, escena y fuente."), "look": "rows" },
     ])
@@ -216,6 +252,7 @@ pub fn plugin_settings() -> Value {
         1,
         10,
         defaults.tuning.percent_per_detent.into(),
+        Some("percent"),
     ));
     list.push(range(
         "maxAcceleration",
@@ -223,6 +260,7 @@ pub fn plugin_settings() -> Value {
         1,
         5,
         defaults.tuning.max_acceleration.into(),
+        Some("times"),
     ));
     list.push(range(
         "deadBand",
@@ -230,15 +268,17 @@ pub fn plugin_settings() -> Value {
         0,
         24,
         defaults.tuning.dead_band.into(),
+        None,
     ));
     list.push(json!({ "kind": "choice", "key": "display", "group": "screen", "label": label("Screen shows", "La pantalla muestra"), "hint": label("With no call or nothing playing it shows the knobs. macOS does not let apps read what is playing.", "Sin llamada o sin nada sonando muestra las ruedas. macOS no deja a las apps leer lo que suena."), "options": options(DISPLAY_CHOICES), "default": "mixer" }));
-    list.push(json!({ "kind": "range", "key": "idleAfter", "group": "screen", "label": label("Show this computer's stats after (seconds, 0 = never)", "Mostrar datos del ordenador tras (segundos, 0 = nunca)"), "hint": label("Clock, CPU, memory, disk and Linux network until a control is touched. GPU load is left out: no light way to read it.", "Hora, CPU, memoria, disco y red en Linux hasta tocar un control. Sin carga de GPU: no hay forma ligera de leerla."), "min": 0, "max": 600, "step": 5, "default": 0 }));
-    list.push(json!({ "kind": "range", "key": "brightness", "group": "screen", "label": label("Screen brightness", "Brillo de la pantalla"), "min": 10, "max": 100, "step": 5, "default": defaults.brightness }));
+    list.push(json!({ "kind": "range", "key": "idleAfter", "group": "screen", "label": label("Show this computer's stats after (seconds, 0 = never)", "Mostrar datos del ordenador tras (segundos, 0 = nunca)"), "hint": label("Clock, CPU, memory, disk and Linux network until a control is touched. GPU load is left out: no light way to read it.", "Hora, CPU, memoria, disco y red en Linux hasta tocar un control. Sin carga de GPU: no hay forma ligera de leerla."), "min": 0, "max": 600, "step": 5, "default": 0, "unit": "seconds" }));
+    list.push(json!({ "kind": "range", "key": "brightness", "group": "screen", "label": label("Screen brightness", "Brillo de la pantalla"), "min": 10, "max": 100, "step": 5, "default": defaults.brightness, "unit": "percent" }));
     list.push(json!({ "kind": "choice", "key": "labelSize", "group": "screen", "label": label("Knob name size", "Tamaño del nombre de cada rueda"), "options": [
         { "value": "small", "label": label("Small", "Pequeño") },
         { "value": "medium", "label": label("Medium", "Mediano") },
         { "value": "large", "label": label("Large", "Grande") }
     ], "default": "medium" }));
+    list.push(programs_setting("programs", "programs"));
     list.extend(look_settings());
     list.extend(page_two_settings());
     list.extend(device_action_settings(&defaults));
@@ -271,9 +311,18 @@ fn mute_selected_value(chosen: [bool; 4]) -> String {
         .collect()
 }
 
-/// Page 2's buttons and knob presses (`device:page` turns to it).
+/// The programs of every knob set to `apps` on a page, as one line.
+fn programs_setting(key: &str, group: &str) -> Value {
+    json!({ "kind": "text", "key": key, "group": group, "label": label("Programs", "Programas"), "hint": label("As 2: Brave Browser, Spotify; 4: VLC", "Como 2: Brave Browser, Spotify; 4: VLC"), "maxLength": crate::settings::MAX_APPS_TEXT, "default": "" })
+}
+
+/// Page 2's knobs, buttons and knob presses (`device:page` turns to it).
 fn page_two_settings() -> Vec<Value> {
     let mut list = Vec::new();
+    for index in 1..=4 {
+        list.push(json!({ "kind": "choice", "key": format!("page2Knob{index}"), "group": "page2", "label": label(&format!("Knob {index}"), &format!("Rueda {index}")), "options": options(PAGE2_KNOB_CHOICES), "default": "same" }));
+    }
+    list.push(programs_setting("page2Programs", "page2"));
     for index in 1..=4 {
         list.push(json!({ "kind": "action", "key": format!("page2Button{index}"), "group": "page2", "label": label(&format!("Button {index}"), &format!("Botón {index}")), "default": Value::Null }));
     }
@@ -293,7 +342,7 @@ fn device_action_settings(defaults: &Settings) -> Vec<Value> {
         .collect();
     vec![
         json!({ "kind": "choice", "key": "muteSelected", "group": "deviceActions", "label": label("\"Mute the selected knobs\" mutes", "\"Silenciar las ruedas elegidas\" silencia"), "options": options, "default": mute_selected_value(defaults.mute_selected) }),
-        json!({ "kind": "range", "key": "presetVolume", "group": "deviceActions", "label": label("Preset volume", "Volumen fijado"), "hint": label("What \"to the preset volume\" sets a knob to.", "Lo que pone en una rueda \"al volumen fijado\"."), "min": 0, "max": 100, "step": 5, "default": defaults.preset_volume }),
+        json!({ "kind": "range", "key": "presetVolume", "group": "deviceActions", "label": label("Preset volume", "Volumen fijado"), "hint": label("What \"to the preset volume\" sets a knob to.", "Lo que pone en una rueda \"al volumen fijado\"."), "min": 0, "max": 100, "step": 5, "default": defaults.preset_volume, "unit": "percent" }),
     ]
 }
 
@@ -429,12 +478,14 @@ fn number(values: &Map<String, Value>, key: &str) -> Option<u8> {
 /// is missing or does not fit keeps its default, and the rest still apply.
 pub fn settings_from_plugin(values: &Map<String, Value>) -> Settings {
     let defaults = Settings::default();
+    let apps = crate::audio::knob_apps(text_value(values, "programs").unwrap_or_default());
+    let apps2 = crate::audio::knob_apps(text_value(values, "page2Programs").unwrap_or_default());
     let mut knobs = default_targets();
     for (index, knob) in knobs.iter_mut().enumerate() {
         if let Some(target) = values
             .get(&format!("knob{}", index + 1))
             .and_then(Value::as_str)
-            .and_then(knob_target)
+            .and_then(|value| knob_target(value, &apps[index]))
         {
             *knob = target;
         }
@@ -502,6 +553,14 @@ pub fn settings_from_plugin(values: &Map<String, Value>) -> Settings {
         knob_press2: std::array::from_fn(|index| {
             action_value(values, &format!("page2Press{}", index + 1))
         }),
+        knobs2: std::array::from_fn(|index| {
+            let knob = index + 1;
+            values
+                .get(&format!("page2Knob{knob}"))
+                .and_then(Value::as_str)
+                .filter(|value| *value != "same")
+                .and_then(|value| knob_target(value, &apps2[index]))
+        }),
         mute_selected: values
             .get("muteSelected")
             .and_then(Value::as_str)
@@ -512,6 +571,11 @@ pub fn settings_from_plugin(values: &Map<String, Value>) -> Settings {
             .unwrap_or(defaults.preset_volume)
             .min(100),
     }
+}
+
+/// A stored text value, or none when it is missing or not text.
+fn text_value<'a>(values: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    values.get(key).and_then(Value::as_str)
 }
 
 /// A stored action id, or none when it is missing, empty or too long.
@@ -634,6 +698,57 @@ mod tests {
         assert_eq!(
             settings.tuning.dead_band,
             Settings::default().tuning.dead_band
+        );
+    }
+
+    #[test]
+    fn an_install_from_before_pages_keeps_one_page_and_its_knobs() {
+        let old = json!({ "knob1": "music", "button1": "call.mic", "page2Button1": null });
+        let settings = settings_from_plugin(old.as_object().unwrap());
+        assert_eq!(settings.knobs2, [None, None, None, None]);
+        assert_eq!(
+            settings.knobs[0],
+            Target::Category {
+                category: Category::Music
+            }
+        );
+    }
+
+    #[test]
+    fn programs_and_second_page_knobs_read_from_their_flat_keys() {
+        let values = json!({
+            "knob2": "apps", "knob3": "apps", "programs": "2: Brave Browser, Spotify; x: y; 2: ignored",
+            "page2Knob1": "same", "page2Knob2": "apps", "page2Programs": " 2 = Unreal Engine ",
+            "page2Knob3": "output", "page2Knob4": "bogus"
+        });
+        let settings = settings_from_plugin(values.as_object().unwrap());
+        assert_eq!(
+            settings.knobs[1],
+            Target::Apps {
+                apps: vec!["Brave Browser".into(), "Spotify".into()]
+            }
+        );
+        assert_eq!(settings.knobs2[0], None);
+        assert_eq!(
+            settings.knobs2[1],
+            Some(Target::Apps {
+                apps: vec!["Unreal Engine".into()]
+            })
+        );
+        assert_eq!(settings.knobs2[2], Some(Target::Output));
+        assert_eq!(
+            settings.knobs2[3], None,
+            "an unknown choice keeps page 1's knob"
+        );
+        assert_eq!(knob_value(&settings.knobs[1]), "apps");
+        assert_eq!(
+            settings.knobs[2],
+            Target::Apps { apps: Vec::new() },
+            "a knob on programs with none typed follows nothing"
+        );
+        assert!(
+            plugin_settings().as_array().unwrap().len() <= 64,
+            "the manifest holds at most 64 settings"
         );
     }
 }
