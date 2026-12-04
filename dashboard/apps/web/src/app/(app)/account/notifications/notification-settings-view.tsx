@@ -68,7 +68,8 @@ import {
     SegmentedControl,
     Switch,
     cn,
-    settingType
+    settingType,
+    Slider
 } from "@polaris/ui";
 import {
     adoptSoundVolume,
@@ -656,19 +657,15 @@ function VolumeSlider() {
 
     return (
         <div className="flex flex-col gap-1">
-            <span className={cn(settingType.body, "flex items-center justify-between gap-2")}>
-                {t("sound.volume")}
-                <span className="tabular-nums text-muted-foreground">{volume}%</span>
-            </span>
-            <input
-                type="range"
+            <span className={settingType.body}>{t("sound.volume")}</span>
+            <Slider
                 min={0}
                 max={100}
                 step={5}
                 value={volume}
                 aria-label={t("sound.volumeLabel")}
-                onChange={(event) => change(Number(event.target.value))}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                format={(level) => `${level}%`}
+                onValueChange={change}
             />
             <span className={settingType.hint}>{t("sound.volumeHint")}</span>
             {error ? <p className={settingType.error}>{error}</p> : null}

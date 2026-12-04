@@ -12,6 +12,10 @@
  * is let go on is sent (`useReleasedValue`). Keys follow the WAI-ARIA slider
  * pattern and are gathered for a moment before they are sent. Horizontal ones
  * leave vertical swipes to the page so a list can still be scrolled past them.
+ *
+ * The value is always on screen: `format` says how it reads ("70%", "21 °C"),
+ * and it is drawn inside the bar unless `children` draw something else there
+ * or `showValue={false}` says the screen shows it right beside the bar.
  */
 
 import { cn } from "../lib/cn";
@@ -24,8 +28,12 @@ export interface ControlSliderProps extends ValueRange {
     value: number | null;
     /** The accessible name. */
     label: string;
-    /** What a screen reader says for a value, in the reader's language. */
+    /** How a value reads, in the reader's language: drawn in the bar and read aloud. */
+    format: (value: number) => string;
+    /** What a screen reader says for a value, when it should differ from `format`. */
     valueText?: (value: number) => string;
+    /** False only where the same value is already drawn right beside the bar. */
+    showValue?: boolean;
     orientation?: "horizontal" | "vertical";
     /** `fill` grows from the start (brightness); `cursor` marks a point on a
      *  track that is itself the scale (color temperature). */
@@ -50,7 +58,9 @@ export function ControlSlider({
     max,
     step,
     label,
+    format,
     valueText,
+    showValue = true,
     orientation = "horizontal",
     mode = "fill",
     track,
@@ -86,6 +96,7 @@ export function ControlSlider({
         return valueAt(along, range);
     };
 
+    const content = children ?? (showValue && shown !== null ? <span>{format(shown)}</span> : null);
     const percent = `${fraction * 100}%`;
     const fillStyle: CSSProperties = vertical ? { height: percent } : { width: percent };
     const cursorStyle: CSSProperties = vertical
@@ -101,7 +112,7 @@ export function ControlSlider({
             aria-valuemin={min}
             aria-valuemax={max}
             aria-valuenow={shown ?? undefined}
-            aria-valuetext={shown !== null && valueText ? valueText(shown) : undefined}
+            aria-valuetext={shown !== null ? (valueText ?? format)(shown) : undefined}
             aria-disabled={disabled || undefined}
             aria-describedby={describedBy}
             className={cn(
@@ -160,14 +171,14 @@ export function ControlSlider({
                     style={cursorStyle}
                 />
             ) : null}
-            {children ? (
+            {content ? (
                 <span
                     className={cn(
                         "pointer-events-none relative z-10 flex h-full items-center gap-2 px-3 text-sm font-medium tabular-nums",
                         vertical && "flex-col justify-end pb-4"
                     )}
                 >
-                    {children}
+                    {content}
                 </span>
             ) : null}
         </div>

@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.35",
+            "notes": "the plugin's sliders show their value as you drag them: brightness and volume in percent, the stats delay in seconds, the speed-up as a multiple."
+        },
+        {
             "version": "0.1.33",
             "notes": "turning a knob updates the volume on the device's screen again, and the volume no longer sits in a box over a background picture."
         },
