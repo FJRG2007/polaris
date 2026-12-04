@@ -21,6 +21,7 @@
 
 import { prisma } from "@polaris/db";
 import { recordAudit } from "@/lib/audit-service";
+import { recordEndedSession, type EndedReason } from "@/lib/ended-sessions";
 import { sessionClient } from "@/lib/session-device";
 import { followClientVersion } from "@/lib/session-client-version";
 import { deviceKeyFor, isDeviceBlocked, requestDeviceClaim } from "@/lib/device-sessions/device-key";
@@ -97,8 +98,14 @@ interface GuardInput {
  * account was told twice that it had been used by somebody else. The loser of
  * that race deletes nothing, and says nothing.
  */
-async function revokeSession(sessionId: string): Promise<boolean> {
+async function revokeSession(sessionId: string, reason: EndedReason): Promise<boolean> {
+    // The token is read before the row goes: it is what the browser keeps
+    // presenting afterwards, and so the only key the reason can be found by on
+    // the sign-in page (lib/ended-sessions). The request ending the session is
+    // often one whose redirect never reaches the address bar.
+    const held = await prisma.session.findUnique({ where: { id: sessionId }, select: { token: true, userId: true } });
     const { count } = await prisma.session.deleteMany({ where: { id: sessionId } });
+    if (count > 0 && held) await recordEndedSession({ token: held.token, userId: held.userId, sessionId, reason });
     return count > 0;
 }
 
@@ -161,31 +168,32 @@ export async function revokeSessionsRefusedByRules(userId: string): Promise<numb
     // Each session is judged on what it recorded about itself: its address and
     // the browser it said it was. Sessions that share both share one verdict.
     const ownRules = await listAccountRules(userId);
-    const verdicts = new Map<string, Awaited<ReturnType<typeof evaluateAccountRequest>>["action"]>();
+    const verdicts = new Map<string, Awaited<ReturnType<typeof evaluateAccountRequest>>>();
     const refused: string[] = [];
+    const refusedBy = new Map<string, Awaited<ReturnType<typeof evaluateAccountRequest>>>();
     const challenged: string[] = [];
     for (const state of states) {
         const key = `${state.ip}|${state.userAgent}|${state.userAgentBrands}|${state.userAgentPlatform}`;
-        let action = verdicts.get(key);
-        if (action === undefined) {
-            action = (
-                await evaluateAccountRequest(
-                    userId,
-                    state.ip,
-                    { userAgent: state.userAgent, brands: state.userAgentBrands, platform: state.userAgentPlatform },
-                    ownRules,
-                    // This runs in the request that saved the rules, so nothing in
-                    // it says what device those other sessions are on. A rule that
-                    // allows a VPN only on a trusted device is given the benefit
-                    // here and judged for real by the session guard on that
-                    // session's next request, which reads its own request.
-                    true
-                )
-            ).action;
-            verdicts.set(key, action);
+        let decision = verdicts.get(key);
+        if (decision === undefined) {
+            decision = await evaluateAccountRequest(
+                userId,
+                state.ip,
+                { userAgent: state.userAgent, brands: state.userAgentBrands, platform: state.userAgentPlatform },
+                ownRules,
+                // This runs in the request that saved the rules, so nothing in
+                // it says what device those other sessions are on. A rule that
+                // allows a VPN only on a trusted device is given the benefit
+                // here and judged for real by the session guard on that
+                // session's next request, which reads its own request.
+                true
+            );
+            verdicts.set(key, decision);
         }
-        if (action === "block") refused.push(state.sessionId);
-        else if (action === "challenge" && !state.lockedAt) challenged.push(state.sessionId);
+        if (decision.action === "block") {
+            refused.push(state.sessionId);
+            refusedBy.set(state.sessionId, decision);
+        } else if (decision.action === "challenge" && !state.lockedAt) challenged.push(state.sessionId);
     }
     if (challenged.length > 0) {
         await prisma.sessionState.updateMany({
@@ -195,7 +203,28 @@ export async function revokeSessionsRefusedByRules(userId: string): Promise<numb
     }
     if (refused.length === 0) return 0;
 
+    // The tokens are read before the rows go, so each browser that held one is
+    // told why on its next visit to the sign-in page (lib/ended-sessions), and
+    // the owner's activity names the rule that ended each one.
+    const held = await prisma.session.findMany({
+        where: { userId, id: { in: refused } },
+        select: { id: true, token: true }
+    });
     const { count } = await prisma.session.deleteMany({ where: { userId, id: { in: refused } } });
+    for (const session of held) {
+        const decision = refusedBy.get(session.id);
+        await recordEndedSession({ token: session.token, userId, sessionId: session.id, reason: "blocked" });
+        await recordAudit({
+            actorId: userId,
+            action: "account.signin.blocked",
+            targetType: "session",
+            targetId: session.id,
+            metadata: {
+                reason: decision?.source === "enforced" ? "enforced" : "rule",
+                rule: decision?.ruleName ?? null
+            }
+        });
+    }
     await notifySessionsClosed({
         userId,
         count,
@@ -316,7 +345,7 @@ export async function guardSession({
 
     if (!record) return { ok: false, redirect: "/oauth/login" };
     if (record.bannedAt) {
-        await revokeSession(sessionId);
+        await revokeSession(sessionId, "banned");
         return { ok: false, redirect: "/oauth/login?banned=1" };
     }
 
@@ -340,7 +369,7 @@ export async function guardSession({
         // already open keep working, which is the point - the owner has to be
         // able to reach the screen that lifts it.
         else if (settings?.lockdownAt) {
-            await revokeSession(sessionId);
+            await revokeSession(sessionId, "lockdown");
             await recordAudit({
                 actorId: userId,
                 action: "account.lockdown.refused-signin",
@@ -356,7 +385,7 @@ export async function guardSession({
     if (settings && settings.sessionMaxMinutes > 0) {
         const expiresAt = sessionCreatedAt.getTime() + settings.sessionMaxMinutes * 60_000;
         if (now >= expiresAt) {
-            await revokeSession(sessionId);
+            await revokeSession(sessionId, "expired");
             return { ok: false, redirect: "/oauth/login?expired=1" };
         }
     }
@@ -371,7 +400,7 @@ export async function guardSession({
     const device = await requestDeviceClaim();
     const claimedKey = deviceKeyFor(userId, device.id);
     if (await isDeviceBlocked(userId, claimedKey ?? state?.deviceKey ?? null)) {
-        if (await revokeSession(sessionId)) {
+        if (await revokeSession(sessionId, "blocked")) {
             await recordAudit({
                 actorId: userId,
                 action: "account.device.refused",
@@ -410,7 +439,7 @@ export async function guardSession({
         const breach = breachOf(state, settings, asked, ip ?? null);
         if (breach) {
             // Only the request that actually ended the session reports it.
-            if (await revokeSession(sessionId)) {
+            if (await revokeSession(sessionId, "compromised")) {
                 await recordAudit({
                     actorId: userId,
                     action: "account.session.compromised",
@@ -458,7 +487,7 @@ export async function guardSession({
     if (!state || state.ip !== (ip ?? null) || recheck) {
         const decision = await evaluateAccountRequest(userId, ip ?? null, await requestClient(), undefined, "request");
         if (decision.action === "block") {
-            await revokeSession(sessionId);
+            await revokeSession(sessionId, "blocked");
             await recordAudit({
                 actorId: userId,
                 action: "account.signin.blocked",
@@ -541,7 +570,7 @@ export async function guardSession({
 
     // 4. An explicit decision from another session wins over everything below.
     if (state.approval === "denied") {
-        await revokeSession(sessionId);
+        await revokeSession(sessionId, "denied");
         return { ok: false, redirect: "/oauth/login?denied=1" };
     }
     if (state.approval === "pending") return { ok: false, redirect: "/oauth/pending" };

@@ -283,3 +283,4 @@ Security findings are not kept here; they live in
 | BUG-0295 | A signed-in phone could get the chat key only from a recovery code, and the notice saying so showed in plain chats | Chat | Fixed, not yet run on a phone | dashboard/apps/web/src/app/(app)/chat/chat-key-notice.tsx, dashboard/apps/web/src/lib/chat/e2ee/account-key-client.ts, dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-12-03 |
 | BUG-0298 | Sliders showed no value, starting with the Stream 100's screen brightness | Design system | Fixed, watching | dashboard/packages/ui/src/components/slider.tsx | 2026-12-04 |
 | BUG-0299 | A dependency bump on main broke the typecheck of every pull request | CI | Fixed | dashboard/apps/web/src/lib/polar/export-picture.ts | 2026-12-04 |
+| BUG-0300 | An account Polaris signed out vanished from the sign-in page without a reason | Account security | Fixed | dashboard/apps/web/src/lib/ended-sessions.ts | 2026-12-04 |

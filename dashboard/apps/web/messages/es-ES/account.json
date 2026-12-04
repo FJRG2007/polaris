@@ -304,7 +304,15 @@
         "emptySession": "Todavía no hay nada registrado desde esta sesión.",
         "signedOutSession": "Sesión cerrada",
         "filter": "Filtrar por sesión",
-        "allSessions": "Todas"
+        "allSessions": "Todas",
+        "ended": {
+            "rule": "Sesión cerrada por tu regla \"{rule}\"",
+            "ruleUnnamed": "Sesión cerrada por una de tus reglas",
+            "enforced": "Sesión cerrada por un límite del administrador",
+            "device": "Sesión cerrada: este equipo está bloqueado",
+            "compromised": "Sesión cerrada: usada desde otro navegador o red",
+            "lockdown": "Rechazado: la cuenta está bloqueada"
+        }
     },
     "apiKeys": {
         "page": {

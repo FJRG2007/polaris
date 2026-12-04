@@ -31,6 +31,8 @@ let switchCalls: string[] = [];
 let signOutCalls: string[] = [];
 let revokeFails = false;
 let signOutAllFails = false;
+// The records of sessions Polaris ended, by token hash (lib/ended-sessions).
+let ended: { tokenHash: string; sessionId: string }[] = [];
 
 function account(sessionId: string, name: string, active: boolean): FakeAccount {
     return {
@@ -74,6 +76,22 @@ vi.mock("@/lib/i18n/request", () => ({
     getTranslations: async () => (key: string) => key
 }));
 
+vi.mock("@polaris/db", () => ({
+    prisma: {
+        endedSession: {
+            findMany: async ({ where }: { where: { tokenHash: { in: string[] } } }) =>
+                ended.filter((row) => where.tokenHash.in.includes(row.tokenHash)),
+            findFirst: async ({ where }: { where: { sessionId: string; tokenHash: { in: string[] } } }) =>
+                ended.find((row) => row.sessionId === where.sessionId && where.tokenHash.in.includes(row.tokenHash)) ??
+                null,
+            deleteMany: async ({ where }: { where: { tokenHash: string } }) => {
+                ended = ended.filter((row) => row.tokenHash !== where.tokenHash);
+                return { count: 1 };
+            }
+        }
+    }
+}));
+
 vi.mock("@polaris/auth", async () => {
     const actual = await vi.importActual<typeof import("@polaris/auth")>("@polaris/auth");
     const issued = (name: string) => [{ name, value: "signed", options: { path: "/" } }];
@@ -81,6 +99,7 @@ vi.mock("@polaris/auth", async () => {
         MAX_DEVICE_ACCOUNTS: actual.MAX_DEVICE_ACCOUNTS,
         deviceAccountRoom: actual.deviceAccountRoom,
         staleDeviceCookies: actual.staleDeviceCookies,
+        presentedSessionTokens: actual.presentedSessionTokens,
         listDeviceAccounts: async () => accounts,
         enrollDeviceAccount: async () => issued("polaris.session_token_multi-enrolled"),
         switchDeviceAccount: async (_auth: unknown, _headers: Headers, sessionId: string) => {
@@ -100,6 +119,7 @@ vi.mock("@polaris/auth", async () => {
 });
 
 const actions = await import("@/app/device-account-actions");
+const { endedDigest } = await import("@/lib/ended-sessions");
 
 beforeEach(() => {
     accounts = [account(ANA, "ana", true), account(BEN, "ben", false)];
@@ -112,6 +132,7 @@ beforeEach(() => {
     signOutCalls = [];
     revokeFails = false;
     signOutAllFails = false;
+    ended = [];
 });
 
 describe("deviceAccountsAction", () => {
@@ -137,6 +158,45 @@ describe("deviceAccountsAction", () => {
                 options: expect.objectContaining({ maxAge: 0 })
             })
         ]);
+    });
+
+    it("carries the reason of a session Polaris ended over before clearing its cookie", async () => {
+        ended = [{ tokenHash: endedDigest("gone"), sessionId: "33333333-3333-4333-8333-333333333333" }];
+        cookieHeader =
+            "polaris.session_token_multi-token-ana=x; polaris.session_token_multi-gone=y";
+        await actions.deviceAccountsAction();
+        expect(set).toEqual([
+            expect.objectContaining({
+                name: "polaris.ended",
+                value: endedDigest("gone"),
+                options: expect.objectContaining({ httpOnly: true })
+            }),
+            expect.objectContaining({ name: "polaris.session_token_multi-gone", value: "" })
+        ]);
+    });
+});
+
+describe("dismissEndedAccountAction", () => {
+    const GONE = "33333333-3333-4333-8333-333333333333";
+
+    it("forgets a record this browser holds the token of, and its cookies", async () => {
+        ended = [{ tokenHash: endedDigest("gone"), sessionId: GONE }];
+        cookieHeader = `polaris.session_token_multi-gone=y; polaris.ended=${endedDigest("gone")}`;
+        expect(await actions.dismissEndedAccountAction(GONE)).toEqual({});
+        expect(ended).toEqual([]);
+        expect(set.map((cookie) => [cookie.name, cookie.value])).toEqual([
+            ["polaris.ended", ""],
+            ["polaris.session_token_multi-gone", ""]
+        ]);
+    });
+
+    it("refuses one this browser does not present, and anything not an id", async () => {
+        ended = [{ tokenHash: endedDigest("elsewhere"), sessionId: GONE }];
+        cookieHeader = "polaris.session_token_multi-gone=y";
+        expect((await actions.dismissEndedAccountAction(GONE)).error).toBe("account.switcher.failed");
+        expect((await actions.dismissEndedAccountAction("x")).error).toBe("account.switcher.failed");
+        expect(ended).toHaveLength(1);
+        expect(set).toEqual([]);
     });
 });
 
