@@ -975,7 +975,7 @@ function DomainStep({
                             ]}
                             className="w-44"
                         />
-                        <code className="flex-1 truncate text-xs text-muted-foreground">
+                        <code className="min-w-0 flex-[1_1_16rem] truncate text-xs text-muted-foreground">
                             {effectiveBase
                                 ? `*.${zone.label ? `${zone.label}.` : ""}${effectiveBase}`
                                 : t("domainsSetup.domain.enterDomain")}
@@ -983,7 +983,7 @@ function DomainStep({
                         {zone.primary ? (
                             <Badge variant="neutral">{t("domainsSetup.domain.default")}</Badge>
                         ) : (
-                            <Button size="sm" variant="ghost" onClick={() => makePrimary(index)}>
+                            <Button className="ms-auto" size="sm" variant="ghost" onClick={() => makePrimary(index)}>
                                 {t("domainsSetup.domain.makeDefault")}
                             </Button>
                         )}

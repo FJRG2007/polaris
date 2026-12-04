@@ -80,7 +80,7 @@ export function ItemsSection({ venueId }: { venueId: string | null }) {
     return (
         <section className="flex min-w-0 flex-col gap-4" aria-label={t("stock.section.items")}>
             <header className="flex min-w-0 flex-wrap items-center gap-2">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <h2 className="truncate text-lg font-semibold">{t("stock.items.title")}</h2>
                     <p className={cn(settingType.small, "truncate text-muted-foreground")} title={view?.venue.name}>{view?.venue.name ?? " "}</p>
                 </div>

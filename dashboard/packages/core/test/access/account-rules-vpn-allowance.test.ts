@@ -152,3 +152,53 @@ describe("VPN allowance on a location rule", () => {
         expect(accountRulesNeedTrustedDevice([{ ...onlySpain("vpn_trusted_device"), enabled: false }])).toBe(false);
     });
 });
+
+function rule(name: string, action: AccountRule["action"], field: string, operator: string, values: string[]): AccountRule {
+    return accountRuleSchema.parse({ name, enabled: true, action, timeZone: "UTC", conditions: [{ field, operator, values }] });
+}
+
+describe("the account's own Polaris VPN", () => {
+    it("passes over a location rule whatever its allowance says", () => {
+        const verdict = evaluateAccountRules([onlySpain()], abroad(["vpn", "proxy"], { ownVpn: true }));
+        expect(verdict.action).toBe("allow");
+        expect(verdict.ownVpnExcused.map((excused) => excused.name)).toEqual(["Only Spain"]);
+        expect(verdict.vpnExcused).toEqual([]);
+    });
+
+    it("passes over rules on the address and its reputation too", () => {
+        const rules = [
+            rule("Office only", "block", "ip", "not_equals", ["192.0.2.0/24"]),
+            rule("No VPN", "block", "network", "equals", ["vpn"]),
+            rule("Verify datacenter", "challenge", "network", "equals", ["proxy"])
+        ];
+        const verdict = evaluateAccountRules(rules, abroad(["vpn", "proxy"], { ownVpn: true }));
+        expect(verdict.action).toBe("allow");
+        expect(verdict.ownVpnExcused).toHaveLength(3);
+    });
+
+    it("still applies a rule about the browser or system", () => {
+        const verdict = evaluateAccountRules([onlySpain(), blockWindows()], abroad(["vpn"], { ownVpn: true }));
+        expect(verdict.action).toBe("block");
+        expect(verdict.rule?.name).toBe("No Windows");
+    });
+
+    it("never stands an allow rule aside: it decides as it always did", () => {
+        const allowAbroad = onlySpain(undefined, "allow");
+        const verdict = evaluateAccountRules([allowAbroad, blockWindows()], abroad(null, { ownVpn: true }));
+        expect(verdict.action).toBe("allow");
+        expect(verdict.rule?.name).toBe("Only Spain");
+        expect(verdict.ownVpnExcused).toEqual([]);
+    });
+
+    it("is nothing unless the server said so", () => {
+        expect(evaluateAccountRules([onlySpain()], abroad(["vpn"])).action).toBe("block");
+        expect(evaluateAccountRules([onlySpain()], abroad(["vpn"], { ownVpn: false })).action).toBe("block");
+        expect(evaluateAccountRules([onlySpain()], abroad(["vpn"], { ownVpn: null })).action).toBe("block");
+    });
+
+    it("on a Tor-flagged exit is still the account's own when the server matched its node", () => {
+        // A direct node is never read as Tor by the server's own match; the fact
+        // only ever comes from that match, so the flag does not undo it.
+        expect(evaluateAccountRules([onlySpain()], abroad(["tor"], { ownVpn: true })).action).toBe("allow");
+    });
+});

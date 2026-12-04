@@ -61,7 +61,7 @@ export function AuditIntegrity() {
             }
         >
             <Icon className={broken ? "size-4 shrink-0 text-danger" : "size-4 shrink-0 text-success"} aria-hidden />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-[1_1_16rem]">
                 {broken ? (
                     <p className="font-medium text-danger">
                         {t("activity.integrity.broken", {
@@ -97,6 +97,7 @@ export function AuditIntegrity() {
             </div>
             {data.head ? (
                 <Button
+                    className="ms-auto"
                     variant="ghost"
                     size="icon"
                     aria-label={t("activity.integrity.copyLabel")}

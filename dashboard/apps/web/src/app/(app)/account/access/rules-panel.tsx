@@ -296,6 +296,9 @@ function PreviewResult({ preview }: { preview: RulePreview }) {
             {preview.vpnExcused.length > 0 ? (
                 <p>{t("access.rules.preview.vpnExcused", { rules: preview.vpnExcused.join(", ") })}</p>
             ) : null}
+            {preview.ownVpnExcused.length > 0 ? (
+                <p>{t("access.rules.preview.ownVpnExcused", { rules: preview.ownVpnExcused.join(", ") })}</p>
+            ) : null}
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
                 <span className="font-mono">{preview.ip ?? unknown}</span>
                 <span className="inline-flex items-center gap-1">
@@ -464,6 +467,7 @@ function RuleEditor({
                         }}
                     />
                     <p className={settingType.hint}>{t(`access.rules.vpn.effects.${rule.vpnAllowance ?? "off"}`)}</p>
+                    <p className={settingType.hint}>{t("access.rules.vpn.ownVpn")}</p>
                     {reputation || (rule.vpnAllowance ?? "off") === "off" ? null : (
                         <p className={cn(settingType.small, "flex items-start gap-1.5 text-warning")}>
                             <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden="true" />

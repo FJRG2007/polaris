@@ -196,7 +196,7 @@ export function PaymentsScreen({ manager }: { manager: boolean }) {
                         {data.providers.map((provider) => (
                             <li key={provider.id} className="flex min-w-0 flex-col rounded-lg border">
                                 <div className="flex min-w-0 flex-wrap items-center gap-3 border-b px-3 py-2.5">
-                                    <div className="flex min-w-0 flex-1 flex-col">
+                                    <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                         <span className="truncate text-sm font-medium" title={provider.name}>{provider.name}</span>
                                         <span className="truncate text-xs text-muted-foreground">
                                             {[
@@ -214,7 +214,7 @@ export function PaymentsScreen({ manager }: { manager: boolean }) {
                                             <span className="text-xs text-muted-foreground">{t("payments.available")}</span>
                                         </span>
                                     ) : null}
-                                    <div className="flex shrink-0 flex-wrap gap-1">
+                                    <div className="ms-auto flex shrink-0 flex-wrap gap-1">
                                         <Button size="sm" variant="outline" onClick={() => setDialog({ kind: "check", provider })}>
                                             {t("payments.check")}
                                         </Button>

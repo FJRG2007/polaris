@@ -56,7 +56,7 @@ export function RepoMemorySection({ repoFullName }: { repoFullName: string }) {
                 <p className="text-sm text-muted-foreground">{t("repoMemory.empty")}</p>
             ) : (
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <p className="min-w-0 flex-1 truncate text-sm" title={summary!.files.map((file) => file.path).join("\n")}>
+                    <p className="min-w-0 flex-[1_1_16rem] truncate text-sm" title={summary!.files.map((file) => file.path).join("\n")}>
                         {t("repoMemory.summary", {
                             count: summary!.files.length,
                             size: kilobytes(summary!.bytes),
@@ -65,7 +65,7 @@ export function RepoMemorySection({ repoFullName }: { repoFullName: string }) {
                     </p>
                     {confirming ? (
                         <>
-                            <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
+                            <Button className="ms-auto" size="sm" variant="ghost" onClick={() => setConfirming(false)}>
                                 {t("repoMemory.keep")}
                             </Button>
                             <Button size="sm" variant="danger" onClick={clear} disabled={pending}>

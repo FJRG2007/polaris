@@ -131,7 +131,7 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
                                     key={token.id}
                                     className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0"
                                 >
-                                    <div className="min-w-0 flex-1">
+                                    <div className="min-w-0 flex-[1_1_16rem]">
                                         <p className={cn(settingType.body, "truncate font-medium")}>{token.name}</p>
                                         <p className="truncate font-mono text-xs text-muted-foreground">
                                             {token.prefix}...
@@ -157,7 +157,7 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
                                         </p>
                                     </div>
                                     {canManage && (
-                                        <div className="flex shrink-0 items-center gap-1">
+                                        <div className="ms-auto flex shrink-0 items-center gap-1">
                                             {!token.revokedAt && (
                                                 <Button
                                                     variant="ghost"

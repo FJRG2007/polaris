@@ -2511,7 +2511,7 @@ function VoiceCard({
     return (
         <div className="flex max-w-md flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border bg-surface px-3 py-2">
             <Volume2 className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-[1_1_16rem]">
                 <span className="block truncate text-sm font-medium" title={reference.name}>
                     {reference.name}
                 </span>
@@ -2531,7 +2531,7 @@ function VoiceCard({
             ) : (
                 <Link
                     href={`/chat/c/${reference.id}?join=1`}
-                    className="shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground no-underline hover:bg-primary/90"
+                    className="ms-auto shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground no-underline hover:bg-primary/90"
                 >
                     {t("messageList.join")}
                 </Link>

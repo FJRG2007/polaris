@@ -720,12 +720,12 @@ export function ModelKeysView({
 
             {signoutOffer ? (
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border px-3 py-2">
-                    <p className="min-w-0 flex-1 text-sm">
+                    <p className="min-w-0 flex-[1_1_16rem] text-sm">
                         {t("modelKeys.signoutOffer", {
                             tool: signoutOffer.serves[0]?.label ?? signoutOffer.label
                         })}
                     </p>
-                    <Button size="sm" variant="ghost" onClick={() => setSignoutOffer(null)}>
+                    <Button className="ms-auto" size="sm" variant="ghost" onClick={() => setSignoutOffer(null)}>
                         {t("modelKeys.signoutKeep")}
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => void signOut(signoutOffer)}>
@@ -800,11 +800,11 @@ export function ModelKeysView({
 
                 {!reorderable && rows.length > 1 ? (
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <span className="min-w-0 flex-1">{reorderReason}</span>
+                        <span className="min-w-0 flex-[1_1_16rem]">{reorderReason}</span>
                         <Button
                             size="sm"
                             variant="ghost"
-                            className="shrink-0"
+                            className="ms-auto shrink-0"
                             onClick={() => {
                                 setSort({ order: "priority", direction: "asc" });
                                 setSearch("");
@@ -1826,7 +1826,7 @@ function KeyDialog({
                             once here. */}
                         {signin && !existing ? (
                             <div className="border-primary/40 bg-primary/10 flex flex-wrap items-center gap-2 rounded-md border p-3">
-                                <div className="min-w-0 flex-1">
+                                <div className="min-w-0 flex-[1_1_16rem]">
                                     <p className="text-sm">{t("modelKeys.canSignIn")}</p>
                                     <p className="text-muted-foreground text-xs">
                                         {t("modelKeys.canSignInHint", {
@@ -1834,7 +1834,7 @@ function KeyDialog({
                                         })}
                                     </p>
                                 </div>
-                                <Button size="sm" onClick={() => setSigningIn(true)} disabled={busy}>
+                                <Button className="ms-auto" size="sm" onClick={() => setSigningIn(true)} disabled={busy}>
                                     <Wand2 className="size-4 shrink-0" />
                                     {t("modelKeys.signInHere")}
                                 </Button>

@@ -35,7 +35,7 @@ import { verifyIp } from "@/lib/integrations/dymo";
 import { evaluateNetworkRules } from "@/lib/network-rules";
 import { takeServedLookup } from "@/lib/integrations/provider-pause";
 import { getIntegrationSecret, getIntegrationState } from "@/lib/integration-service";
-import { requestFromTrustedDevice } from "@/lib/device-trust";
+import { requestFromTrustedDevice, type TrustSession } from "@/lib/device-trust";
 
 /** The name the carried-over rule and saved list are given. Stored text, kept in
  *  English like every other server-written name; the owner can rename either. */
@@ -238,10 +238,12 @@ export interface GroupChange {
 /**
  * Where the answer to "is this a device the account trusts" comes from:
  * `request` reads the request being served (the session guard, the screen's own
- * preview); a boolean is a caller's answer; absent is "not asked", which no
- * trusted-device allowance accepts.
+ * preview); a session reads it too, judged against what that session had on
+ * record before this request, and also accepts the phone app's proof recorded
+ * on it; a boolean is a caller's answer; absent is "not
+ * asked", which no trusted-device allowance accepts.
  */
-export type DeviceTrustSource = "request" | boolean;
+export type DeviceTrustSource = "request" | TrustSession | boolean;
 
 /** Resolve exactly the facts these rules read. */
 export async function resolveAccountRuleFacts(
@@ -265,7 +267,11 @@ export async function resolveAccountRuleFacts(
               : Promise.resolve(null),
         used.has("network") ? networkOf(ip) : Promise.resolve(null),
         groupsFor(userId, rules),
-        !askTrust ? Promise.resolve(null) : device === "request" ? requestFromTrustedDevice(userId) : Promise.resolve(device)
+        !askTrust
+            ? Promise.resolve(null)
+            : typeof device === "boolean"
+              ? Promise.resolve(device)
+              : requestFromTrustedDevice(userId, device === "request" ? undefined : device)
     ]);
     if (groupChange && groups.has(groupChange.id)) {
         if (groupChange.replacement) groups.set(groupChange.id, groupChange.replacement);
@@ -296,6 +302,9 @@ export interface AccountAccessDecision {
     /** The account's rules that stood aside because the request leaves through a
      *  VPN they allow, by name, for the audit record. Empty when none did. */
     readonly vpnExcused: readonly string[];
+    /** The account's rules that stood aside because the request leaves through
+     *  the account's own Polaris VPN, by name. Empty when none did. */
+    readonly ownVpnExcused: readonly string[];
 }
 
 /**
@@ -308,23 +317,39 @@ export async function evaluateAccountRequest(
     ip: string | null,
     client: RequestClient,
     rules?: readonly AccountRule[],
-    device?: DeviceTrustSource
+    device?: DeviceTrustSource,
+    /** Whether the server found the request on the account's own Polaris VPN
+     *  (`lib/vpn/own-exit`). Never a client's word. */
+    ownVpn = false
 ): Promise<AccountAccessDecision> {
     // An administrator's limit has no VPN allowance: an account's own setting
     // narrows what it may do, never widens what it was given.
     const enforced = await evaluateNetworkRules(await resolveEnforcedRules(userId), ip ?? undefined);
     if (!enforced.allowed) {
-        return { action: "block", source: "enforced", ruleName: null, country: enforced.country, vpnExcused: [] };
+        return {
+            action: "block",
+            source: "enforced",
+            ruleName: null,
+            country: enforced.country,
+            vpnExcused: [],
+            ownVpnExcused: []
+        };
     }
     const own = rules ?? (await listAccountRules(userId));
-    if (own.length === 0) return { action: "allow", source: null, ruleName: null, country: enforced.country, vpnExcused: [] };
-    const facts = await resolveAccountRuleFacts(userId, own, ip, client, enforced.country ?? undefined, undefined, device);
+    if (own.length === 0) {
+        return { action: "allow", source: null, ruleName: null, country: enforced.country, vpnExcused: [], ownVpnExcused: [] };
+    }
+    const facts = {
+        ...(await resolveAccountRuleFacts(userId, own, ip, client, enforced.country ?? undefined, undefined, device)),
+        ownVpn
+    };
     const verdict = evaluateAccountRules(own, facts);
     return {
         action: verdict.action,
         source: verdict.rule ? "own" : null,
         ruleName: verdict.rule?.name ?? null,
         country: facts.country ?? enforced.country,
-        vpnExcused: verdict.vpnExcused.map((rule) => rule.name)
+        vpnExcused: verdict.vpnExcused.map((rule) => rule.name),
+        ownVpnExcused: verdict.ownVpnExcused.map((rule) => rule.name)
     };
 }

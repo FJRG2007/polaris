@@ -95,9 +95,51 @@ export function renderProxyEdge(hostname: string): string {
  * The proxy itself. Python because it is already on the systems a node supports and
  * this is short enough to read; there is nothing to download and nothing to keep up
  * to date. It takes CONNECT and plain http, refuses the machine's own networks, and
- * on a Tor node hands every name to Tor unresolved, so no lookup leaves the machine.
+ * on a Tor node hands every name to Tor unresolved, so no lookup leaves the machine -
+ * except this Polaris's own names on its web ports, dialed directly so Polaris sees
+ * the node's address (`polarisBypass` in `./wireguard`).
  */
-export function renderProxyScript(input: { tor: boolean }): string {
+export function renderProxyScript(input: {
+    tor: boolean;
+    /** On a Tor node, this Polaris's names and addresses: its web ports are dialed
+     *  directly, to an address in this list only. Checked by the caller. */
+    polaris?: { readonly hosts: readonly string[]; readonly addresses: readonly string[] };
+}): string {
+    const direct = input.tor && (input.polaris?.addresses.length ?? 0) > 0;
+    const polarisBlock = direct
+        ? String.raw`POLARIS_HOSTS = frozenset(${JSON.stringify(input.polaris?.hosts ?? [])})
+POLARIS_ADDRESSES = frozenset(${JSON.stringify(input.polaris?.addresses ?? [])})
+
+
+async def polaris_address(host, port):
+    if port not in (80, 443):
+        return None
+    name = host.lower().rstrip(".")
+    if name in POLARIS_ADDRESSES:
+        return name
+    if name not in POLARIS_HOSTS:
+        return None
+    loop = asyncio.get_running_loop()
+    try:
+        found = await loop.getaddrinfo(name, port, family=socket.AF_INET, type=socket.SOCK_STREAM)
+    except OSError:
+        return None
+    for row in found:
+        if row[4][0] in POLARIS_ADDRESSES:
+            return row[4][0]
+    return None
+
+
+`
+        : "";
+    const torOpen = direct
+        ? String.raw`    if TOR:
+        address = await polaris_address(host, port)
+        if address is not None:
+            return await asyncio.open_connection(address, port)
+        return await through_tor(host, port)`
+        : String.raw`    if TOR:
+        return await through_tor(host, port)`;
     return String.raw`#!/usr/bin/env python3
 import asyncio, base64, hashlib, hmac, ipaddress, os, socket, struct, time
 
@@ -152,9 +194,8 @@ async def through_tor(host, port):
     return reader, writer
 
 
-async def open_target(host, port):
-    if TOR:
-        return await through_tor(host, port)
+${polarisBlock}async def open_target(host, port):
+${torOpen}
     address = await public_address(host, port)
     if address is None:
         raise PermissionError(host)

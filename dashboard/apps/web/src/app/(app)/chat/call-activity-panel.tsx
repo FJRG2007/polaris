@@ -674,7 +674,7 @@ export function CallGameOffer({ activity }: { activity: CallActivity }) {
         <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
             <Joystick className="size-4 shrink-0 text-muted-foreground" />
             <span
-                className="min-w-0 flex-1 truncate"
+                className="min-w-0 flex-[1_1_16rem] truncate"
                 title={t("callGames.started", { name: starter, game })}
             >
                 {t("callGames.started", { name: starter, game })}
@@ -700,6 +700,7 @@ export function CallGameOffer({ activity }: { activity: CallActivity }) {
             </ul>
             {answer === null ? null : answer.ok ? (
                 <Button
+                    className="ms-auto"
                     size="sm"
                     disabled={activity.busy}
                     onClick={() => activity.play(session.game)}

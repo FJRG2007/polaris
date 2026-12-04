@@ -82,15 +82,15 @@ export function DriveEncryption() {
                 </div>
                 {!state.hasRecoveryKit ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-                        <span className={cn(settingType.body, "min-w-0 flex-1")}>{t("settings.encryption.kitFirst")}</span>
-                        <Button asChild size="sm" variant="secondary">
+                        <span className={cn(settingType.body, "min-w-0 flex-[1_1_16rem]")}>{t("settings.encryption.kitFirst")}</span>
+                        <Button className="ms-auto" asChild size="sm" variant="secondary">
                             <Link href="/account/security">{t("settings.encryption.saveKit")}</Link>
                         </Button>
                     </div>
                 ) : !state.key ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-                        <span className={cn(settingType.body, "min-w-0 flex-1")}>{t("settings.encryption.setUpHint")}</span>
-                        <Button size="sm" onClick={() => void setUp()} disabled={busy}>
+                        <span className={cn(settingType.body, "min-w-0 flex-[1_1_16rem]")}>{t("settings.encryption.setUpHint")}</span>
+                        <Button className="ms-auto" size="sm" onClick={() => void setUp()} disabled={busy}>
                             {t("settings.encryption.setUp")}
                         </Button>
                     </div>

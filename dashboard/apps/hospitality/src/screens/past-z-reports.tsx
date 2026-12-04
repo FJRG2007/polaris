@@ -94,7 +94,7 @@ export function PastZReports({ venueId, money, refreshKey }: { venueId: string; 
             {shifts === null && !failed ? <LinesSkeleton count={3} /> : null}
             {failed && shifts === null ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <p role="alert" className={cn(settingType.small, "min-w-0 flex-1 text-destructive")}>{failed}</p>
+                    <p role="alert" className={cn(settingType.small, "min-w-0 flex-[1_1_16rem] text-destructive")}>{failed}</p>
                     <Button className={TOUCH} variant="outline" onClick={() => void load()}>{t("actions.retry")}</Button>
                 </div>
             ) : null}
@@ -103,7 +103,7 @@ export function PastZReports({ venueId, money, refreshKey }: { venueId: string; 
                 const difference = shift.counted - shift.expected;
                 return (
                     <div key={shift.shiftId} className={`flex min-h-8 min-w-0 flex-wrap items-center gap-3 border-t border-border/60 pt-3 first-of-type:border-t-0 first-of-type:pt-0 ${TOUCH_ROW}`}>
-                        <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex min-w-0 flex-[1_1_16rem] flex-col">
                             <span className="truncate font-medium">{t("till.zTitle", { number: shift.zNumber })}</span>
                             <span className={cn(settingType.small, "truncate text-muted-foreground")} title={shift.closedByName}>
                                 {t("till.pastZBy", { when: format.dateTime(shift.closedAt), name: shift.closedByName })}

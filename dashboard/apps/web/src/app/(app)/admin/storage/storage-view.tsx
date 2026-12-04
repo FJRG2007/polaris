@@ -602,7 +602,7 @@ function MoveRow({
             ) : null}
             {move.state === "moved" ? (
                 <div className="flex flex-wrap items-center gap-2">
-                    <p className={cn(settingType.hint, "min-w-0 flex-1")}>
+                    <p className={cn(settingType.hint, "min-w-0 flex-[1_1_16rem]")}>
                         {move.originShared
                             ? t("storage.moves.sharedHint", {
                                   origin: serverName(move.originLabel)
@@ -610,6 +610,7 @@ function MoveRow({
                             : t("storage.moves.keptHint", { origin: serverName(move.originLabel) })}
                     </p>
                     <Button
+                        className="ms-auto"
                         size="sm"
                         variant="ghost"
                         disabled={pending !== null}
@@ -1066,7 +1067,7 @@ export function StorageView() {
                                         key={volume.id}
                                         className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3"
                                     >
-                                        <div className="min-w-0 flex-1">
+                                        <div className="min-w-0 flex-[1_1_16rem]">
                                             <p className={cn(settingType.body, "flex min-w-0 items-center gap-2 font-medium")}>
                                                 <Link
                                                     href={`/apps/deploy/${volume.projectId}?service=${encodeURIComponent(volume.applicationId)}`}
@@ -1098,6 +1099,7 @@ export function StorageView() {
                                             {serverName(volume.locationLabel)}
                                         </span>
                                         <Button
+                                            className="ms-auto"
                                             size="sm"
                                             variant="secondary"
                                             disabled={blocked !== null}

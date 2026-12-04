@@ -93,7 +93,7 @@ export function ListsCard({ lists }: { lists: readonly PrivacyListView[] }) {
                                 key={list.id}
                                 className="flex flex-wrap items-center gap-2 px-3 py-2"
                             >
-                                <span className="min-w-0 flex-1">
+                                <span className="min-w-0 flex-[1_1_16rem]">
                                     <span
                                         className={cn(settingType.body, "block truncate")}
                                         title={list.name}
@@ -131,7 +131,7 @@ export function ListsCard({ lists }: { lists: readonly PrivacyListView[] }) {
                                             members: list.members
                                         })
                                     }
-                                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    className="ms-auto rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 >
                                     <Pencil className="size-4 shrink-0" />
                                 </button>

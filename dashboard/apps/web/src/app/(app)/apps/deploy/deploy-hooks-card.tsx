@@ -129,7 +129,7 @@ export function DeployHooksCard({ applicationId }: { applicationId: string }) {
                             key={hook.id}
                             className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
                         >
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0 flex-[1_1_16rem]">
                                 <p className="truncate text-sm font-medium" title={hook.name}>
                                     {hook.name}
                                 </p>
@@ -143,7 +143,7 @@ export function DeployHooksCard({ applicationId }: { applicationId: string }) {
                                         : t("deployHooks.neverUsed")}
                                 </p>
                             </div>
-                            <div className="flex shrink-0 items-center gap-1">
+                            <div className="ms-auto flex shrink-0 items-center gap-1">
                                 <CopyButton value={urlFor(hook.id)} label={t("deployHooks.url")} />
                                 <HookSwitch
                                     hook={hook}

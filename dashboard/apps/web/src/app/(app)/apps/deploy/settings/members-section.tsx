@@ -321,7 +321,7 @@ export function MembersSection({ projectId }: { projectId: string }) {
                                     key={entry.id}
                                     className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0"
                                 >
-                                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                    <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-2.5">
                                         <PrincipalFace entry={entry} />
                                         <div className="min-w-0">
                                             <p className={cn(settingType.body, "flex items-center gap-2 truncate font-medium")}>
@@ -345,7 +345,7 @@ export function MembersSection({ projectId }: { projectId: string }) {
                                         </div>
                                     </div>
                                     {canManage && !entry.isOwner && (
-                                        <div className="flex shrink-0 items-center gap-1">
+                                        <div className="ms-auto flex shrink-0 items-center gap-1">
                                             <Button
                                                 variant="ghost"
                                                 size="sm"

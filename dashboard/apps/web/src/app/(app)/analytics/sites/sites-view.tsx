@@ -142,11 +142,11 @@ export function SitesView({ canAdd }: { canAdd: boolean }) {
     return (
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h1 className="min-w-0 flex-1 truncate text-[1.0625rem] font-semibold tracking-tight">
+                <h1 className="min-w-0 flex-[1_1_16rem] truncate text-[1.0625rem] font-semibold tracking-tight">
                     {t("sections.sites")}
                 </h1>
                 {canAdd ? (
-                    <Button asChild size="sm">
+                    <Button className="ms-auto" asChild size="sm">
                         <Link href="/analytics/sites/new">
                             <Plus aria-hidden="true" />
                             {t("sites.add")}

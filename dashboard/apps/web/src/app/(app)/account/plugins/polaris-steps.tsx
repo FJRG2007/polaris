@@ -133,7 +133,7 @@ function LoadingField() {
 function FailedField({ t }: { t: Words }) {
     return (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <p className={cn("min-w-0 flex-1", settingType.error)}>{say(t, "polarisFailed")}</p>
+            <p className={cn("min-w-0 flex-[1_1_16rem]", settingType.error)}>{say(t, "polarisFailed")}</p>
             <Button variant="secondary" size="sm" className="shrink-0" onClick={() => void refreshPolarisStepChoices(true)}>
                 <RotateCw className="size-4 shrink-0" />
                 {say(t, "retry")}

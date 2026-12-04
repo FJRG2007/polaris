@@ -171,7 +171,7 @@ export function PurchasesSection({ venueId }: { venueId: string | null }) {
     return (
         <section className="flex min-w-0 flex-col gap-4" aria-label={t("stock.section.orders")}>
             <header className="flex min-w-0 flex-wrap items-center gap-2">
-                <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{t("stock.purchase.title")}</h2>
+                <h2 className="min-w-0 flex-[1_1_16rem] truncate text-lg font-semibold">{t("stock.purchase.title")}</h2>
                 <Button className={TOUCH} variant="outline" disabled={!view || busy} onClick={suggest}>
                     <Sparkles aria-hidden /> {t("stock.purchase.suggest")}
                 </Button>

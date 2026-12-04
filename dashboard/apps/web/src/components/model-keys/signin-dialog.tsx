@@ -397,10 +397,10 @@ export function SigninDialog({
 
                     {(stopped || expired) && !done ? (
                         <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-danger min-w-0 flex-1 text-sm">
+                            <p className="text-danger min-w-0 flex-[1_1_16rem] text-sm">
                                 {expired ? t("signinDialog.expired") : t("signinDialog.ended")}
                             </p>
-                            <Button size="sm" variant="outline" onClick={restart}>
+                            <Button className="ms-auto" size="sm" variant="outline" onClick={restart}>
                                 {t("signinDialog.restart")}
                             </Button>
                         </div>
@@ -408,10 +408,10 @@ export function SigninDialog({
 
                     {view?.input && actions.type && !typedInput && !done && ready ? (
                         <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-muted-foreground min-w-0 flex-1 text-xs">
+                            <p className="text-muted-foreground min-w-0 flex-[1_1_16rem] text-xs">
                                 {t("signinDialog.typeLoginHint", { command: view.input })}
                             </p>
-                            <Button size="sm" variant="outline" onClick={typeInput}>
+                            <Button className="ms-auto" size="sm" variant="outline" onClick={typeInput}>
                                 <CornerDownLeft className="size-4 shrink-0" />
                                 {t("signinDialog.typeLogin", { command: view.input })}
                             </Button>

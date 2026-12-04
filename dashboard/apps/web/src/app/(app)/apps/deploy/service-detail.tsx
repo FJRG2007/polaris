@@ -878,7 +878,7 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
     return (
         <div className="flex flex-col gap-4 py-2">
             <div className="flex flex-wrap items-center gap-3">
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">
                     {primary ? (
                         <a
                             href={`https://${primary.hostname}`}
@@ -918,7 +918,7 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                     <span>{t("deployments.replicas", { count: app.replicas })}</span>
                 </div>
                 {can("deploy.run") && (
-                    <Button size="sm" disabled={busy} onClick={deploy}>
+                    <Button className="ms-auto" size="sm" disabled={busy} onClick={deploy}>
                         {busy ? (
                             <Loader2 className="size-4 animate-spin" />
                         ) : (

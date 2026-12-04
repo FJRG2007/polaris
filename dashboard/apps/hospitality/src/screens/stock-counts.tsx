@@ -121,7 +121,7 @@ function CountSheet({ id, onBack }: { id: string; onBack: () => void }) {
                 <Button variant="ghost" className={TOUCH} onClick={onBack} aria-label={t("stock.count.back")} title={t("stock.count.back")}>
                     <ArrowLeft aria-hidden />
                 </Button>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <h2 className="truncate text-lg font-semibold">{view ? view.count.category || t("stock.count.everything") : " "}</h2>
                     <p className={cn(settingType.small, "truncate text-muted-foreground")}>
                         {view ? t("stock.count.progress", { counted: view.count.counted, lines: view.count.lines }) : " "}
