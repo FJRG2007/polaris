@@ -75,6 +75,19 @@ async function chooseMode(page: Page, mode: string): Promise<void> {
     await control.getByRole("radio", { name: mode, exact: true }).click();
 }
 
+/**
+ * Wait until the mode chosen on Security is saved, not only shown: the card
+ * shows the choice at once and holds both options while it saves, so a page
+ * left before then never sends it. Saved is the chosen option selected and
+ * the options free again; a refusal puts the previous one back instead.
+ */
+async function settled(page: Page, mode: string): Promise<void> {
+    const option = page.getByRole("radiogroup", { name: WORDS.title }).getByRole("radio", { name: mode, exact: true });
+    await expect
+        .poll(async () => (await option.getAttribute("aria-checked")) === "true" && (await option.isEnabled()), { timeout: 30_000, message: `"${mode}" saved on Security` })
+        .toBe(true);
+}
+
 beforeAll(async () => {
     mkdirSync(ARTIFACTS, { recursive: true });
     browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
@@ -157,6 +170,7 @@ describe("a new device of an account gets its key from the others", () => {
         pages.set("ivo-desk", desk);
         await chooseMode(desk, WORDS.strict);
         await expect.poll(() => desk.getByText(session.securityText("deviceTrust.strictDescription")).count(), { timeout: 30_000 }).toBeGreaterThan(0);
+        await settled(desk, WORDS.strict);
         await session.openChat(desk, channel);
         for (const body of history) {
             await session.send(desk, body);
@@ -209,5 +223,6 @@ describe("a new device of an account gets its key from the others", () => {
         await confirm.getByRole("button", { name: WORDS.confirmAction, exact: true }).click();
         await confirm.waitFor({ state: "hidden", timeout: 30_000 });
         await expect.poll(() => desk.getByText(session.securityText("deviceTrust.convenientDescription")).count(), { timeout: 30_000 }).toBeGreaterThan(0);
+        await settled(desk, WORDS.convenient);
     }, 600_000);
 });

@@ -8,7 +8,7 @@
 import * as account from "@polaris/chat-crypto/account-key";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as handover from "@polaris/chat-crypto/device-handover";
-import { offerCommitment } from "@polaris/chat-crypto/qr-approval";
+import { encodeQrApproval, offerCommitment, sealQrApproval } from "@polaris/chat-crypto/qr-approval";
 
 interface Request {
     id: string;
@@ -167,5 +167,30 @@ describe("device hand-over on the server", () => {
         expect(await server.added(USER, third, new Date(now.getTime() + server.ADDED_NOTICE_MS + 1_000))).toEqual([]);
         row.deniedAt = new Date();
         expect(await server.added(USER, third, now)).toEqual([]);
+    });
+});
+
+describe("the hand-over route's body", () => {
+    it("takes an answer from a device that names itself by its sealed-chat device id", async () => {
+        const { keysBody } = await import("@/lib/chat/e2ee/schemas");
+        const row = await request();
+        const accountKey = account.generateAccountKey();
+        // What `browserDeviceId` makes: a UUID without its dashes, not a session's UUID.
+        const approverDeviceId = crypto.randomUUID().replaceAll("-", "");
+        const approval = await sealQrApproval({
+            accountKey,
+            akVersion: 1,
+            userId: USER,
+            flowId: row.id,
+            approverDeviceId,
+            offerPublicKey: new Uint8Array(row.publicKey),
+            scanned: { commitment: await offerCommitment(row.id, row.newDeviceId, new Uint8Array(row.publicKey)), newDeviceId: row.newDeviceId }
+        });
+        const transfer = encodeQrApproval(approval);
+        expect(keysBody.safeParse({ op: "handover-answer", requestId: row.id, transfer }).success).toBe(true);
+        expect(keysBody.safeParse({ op: "handover-answer", requestId: row.id, transfer, confirmedCode: "1234 5678 9012" }).success).toBe(true);
+        // Still a checked shape: an approver id that is a path, or a cut envelope, is refused.
+        expect(keysBody.safeParse({ op: "handover-answer", requestId: row.id, transfer: { ...transfer, approverDeviceId: "../desk" } }).success).toBe(false);
+        expect(keysBody.safeParse({ op: "handover-answer", requestId: row.id, transfer: { ...transfer, envelope: transfer.envelope.slice(1) } }).success).toBe(false);
     });
 });

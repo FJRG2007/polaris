@@ -78,6 +78,15 @@ const recoveryEnvelope = z.string().min(1500).max(2048).regex(BASE64URL);
 /** A new device's id for one hand-over (`device-handover.ts`): 16 random bytes. */
 const newDeviceId = z.string().length(22).regex(BASE64URL);
 const requestId = z.string().uuid();
+/** A device id: what the device made for itself, never an address or a path. */
+export const deviceId = z.string().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/);
+/**
+ * A hand-over's answer: the QR hand-over's transfer, except that the approver is
+ * named by its sealed-chat device id (`browserDeviceId`), not by a session id as
+ * a scanned code's approver is - the strict UUID of `qrKeyTransferSchema` refused
+ * every answer.
+ */
+const handoverTransfer = core.qrKeyTransferSchema.extend({ approverDeviceId: deviceId });
 /** The code a person compared on both screens before approving, in strict mode. */
 const handoverCode = z.string().regex(/^\d{4} \d{4} \d{4}$/);
 
@@ -87,7 +96,7 @@ export const keysBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("handover-request"), newDeviceId, publicKey: core.qrKeyOfferSchema }),
     z.object({ op: z.literal("handover-delivery"), requestId }),
     z.object({ op: z.literal("handover-pending") }),
-    z.object({ op: z.literal("handover-answer"), requestId, transfer: core.qrKeyTransferSchema, confirmedCode: handoverCode.optional() }),
+    z.object({ op: z.literal("handover-answer"), requestId, transfer: handoverTransfer, confirmedCode: handoverCode.optional() }),
     z.object({ op: z.literal("handover-deny"), requestId }),
     z.object({ op: z.literal("handover-remove"), requestId }),
     z.object({ op: z.literal("device-trust") }),
@@ -226,8 +235,6 @@ const treeParts = z.number().int().min(1).max(MAX_TREE_PARTS);
 export const MAX_STUCK_ROWS = 100_000;
 /** The two suites polaris_core::mls speaks: hybrid 0x004F and RFC 9420's 0x0001. */
 const ciphersuite = z.union([z.literal(0x004f), z.literal(0x0001)]);
-/** A device id: what the device made for itself, never an address or a path. */
-export const deviceId = z.string().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/);
 const epoch = z.string().regex(/^\d{1,19}$/);
 const channelId = z.string().uuid();
 /** A search segment's stretch number or generation. */
