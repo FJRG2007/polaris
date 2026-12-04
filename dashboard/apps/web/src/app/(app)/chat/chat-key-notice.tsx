@@ -20,6 +20,7 @@
 import Link from "next/link";
 import { KeyRound } from "lucide-react";
 import * as kit from "@/lib/chat/e2ee/recovery-kit-client";
+import { KeyRequestLine } from "@/components/device-key-handover";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { UnlockResult } from "@/lib/chat/e2ee/account-key-client";
 import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
@@ -239,6 +240,7 @@ function UnlockDialog({
                         <DialogTitle>{t("chatKeyNotice.unlockTitle")}</DialogTitle>
                         <DialogDescription>{way || passkey ? t("chatKeyNotice.unlockBody") : t("chatKeyNotice.noLockBody")}</DialogDescription>
                     </DialogHeader>
+                    <KeyRequestLine />
                     {passkey && (
                         <Button type="button" variant="outline" disabled={busy} onClick={() => void withPasskey()}>
                             {t("chatKeyNotice.usePasskey")}

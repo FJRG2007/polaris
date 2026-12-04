@@ -235,3 +235,20 @@ export async function notifySealedDeviceAdded(userId: string, holdsAccountKey = 
         href: SESSIONS
     });
 }
+
+/**
+ * Tell an account that one of its signed-in devices asked for its end-to-end
+ * key (`device-handover.ts`): which browser and system, from where, and when,
+ * on every other device, landing on the sessions page where it is removed.
+ * `strict` says it waits for an approval instead of receiving the key.
+ */
+export async function notifyKeyDeviceAdded(userId: string, origin: string, at: Date, strict = false): Promise<void> {
+    const t = await wordsFor(userId, "notices");
+    await notify({
+        userId,
+        event: "account.security",
+        title: t(strict ? "security.key_device_waiting" : "security.key_device_added"),
+        body: t(strict ? "security.key_device_waiting_body" : "security.key_device_added_body", { origin, at: at.toISOString().slice(0, 16).replace("T", " ") + " UTC" }),
+        href: SESSIONS
+    });
+}

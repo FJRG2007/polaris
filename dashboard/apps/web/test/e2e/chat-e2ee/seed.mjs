@@ -16,6 +16,8 @@
  *             phones, signed in before either key existed, open it later
  *   cleo/dax  late-device.e2e.ts: Dax's phone session predates his key
  *   eli/fay   late-device.e2e.ts: two of Fay's devices open the chat at once
+ *   gus/hana  device-trust.e2e.ts: Gus's phone gets his key from his computer (convenient)
+ *   ivo/june  device-trust.e2e.ts: Ivo approves his phone from his computer (strict)
  *
  * Fixture data only. Reads POLARIS_* from the environment and E2E_PASSWORD for
  * every account; writes the ids to E2E_SEED_FILE.
@@ -43,7 +45,11 @@ const PEOPLE = [
     { key: "cleo", name: "Cleo", admin: false },
     { key: "dax", name: "Dax", admin: false },
     { key: "eli", name: "Eli", admin: false },
-    { key: "fay", name: "Fay", admin: false }
+    { key: "fay", name: "Fay", admin: false },
+    { key: "gus", name: "Gus", admin: false },
+    { key: "hana", name: "Hana", admin: false },
+    { key: "ivo", name: "Ivo", admin: false },
+    { key: "june", name: "June", admin: false }
 ];
 
 const auth = createAuth();
@@ -115,7 +121,10 @@ const channels = {
     // Sealed from the start, each with accounts of its own (late-device.e2e.ts, BUG-0232).
     keyLater: await directMessage(ids.ada, ids.ben),
     oldSession: await directMessage(ids.cleo, ids.dax),
-    together: await directMessage(ids.eli, ids.fay)
+    together: await directMessage(ids.eli, ids.fay),
+    // device-trust.e2e.ts: a new device of an account reaching its key.
+    convenient: await directMessage(ids.gus, ids.hana),
+    strict: await directMessage(ids.ivo, ids.june)
 };
 
 // The rollout in "Test in chosen chats", and the chats chosen (pilot.ts, flag.ts).
@@ -128,7 +137,9 @@ const settings = {
         channels.sealedGroup,
         channels.keyLater,
         channels.oldSession,
-        channels.together
+        channels.together,
+        channels.convenient,
+        channels.strict
     ]),
     // A fresh instance asks every account to arm a second factor before it can
     // use Polaris (INSTANCE_SECURITY_DEFAULTS), so a seeded account would stop at

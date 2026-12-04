@@ -15,6 +15,8 @@ import { ProvideAppHostUi } from "@/components/app-host/client";
 import { SessionKeeper } from "@/components/session-keeper";
 import { AccountWatcher } from "@/components/account-watcher";
 import { OfflineWrites } from "@/components/offline-writes";
+import { DeviceKeyHandover } from "@/components/device-key-handover";
+import { Messages } from "@/components/i18n/messages";
 import { PageTiming } from "@/components/telemetry/page-timing";
 import { getLocale } from "@/lib/i18n/request";
 import { heldRuntimeAppViews } from "@/lib/apps/runtime-catalog";
@@ -40,6 +42,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             <AccountWatcher userId={user.viewingAs?.actorId ?? user.id} />
             {/* What this device wrote while Polaris could not be reached. */}
             <OfflineWrites userId={user.id} />
+            {/* A new device of this account gets its end-to-end keys from the others, and they hand them over.
+                Never while an administrator views as somebody: a key handed to that view would be theirs. */}
+            {user.viewingAs ? null : (
+                <Messages namespaces={["accountSecurity"]}>
+                    <DeviceKeyHandover userId={user.id} />
+                </Messages>
+            )}
             {children}
         </AppChrome>
     );

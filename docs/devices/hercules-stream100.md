@@ -105,8 +105,10 @@ Polaris draws its own page (`screen::render`): one column under each knob
 with what it follows, its volume as a number and a bar (red when muted, a
 dash when nothing it follows is playing). The page is drawn in full color
 at the panel's own 480 x 272 and put into the palette only once finished:
-letters come from the outlines of Roboto Medium (`crates/polaris-stream100/assets`,
-SIL OFL 1.1) with smooth edges, not a 5x7 bitmap blown up into blocks. The
+letters come from the outlines of the chosen font (`screenFont`: Roboto Medium,
+the default, Atkinson Hyperlegible Bold, Bebas Neue or Share Tech Mono, all in
+`crates/polaris-stream100/assets` under the SIL OFL 1.1) with smooth edges, not
+a 5x7 bitmap blown up into blocks. The
 palette is a function of the look alone (`theme`): the page's seven colors,
 fourteen shades of each text color over the background, and with a picture
 that picture's own colors (median cut). A redraw never resends it; a new look
@@ -118,7 +120,8 @@ a coarse one fills 8x4 blocks everywhere, so a redraw for a new volume turned
 every label to blocks for 1.3 s (BUG-0276). Instead the knobs page reserves the
 end of the palette (`theme::Theme::animated_from`): each volume bar is drawn
 once as bands of rows, one slot per band, each volume figure as seven-segment
-digits, one slot per segment, and each channel's level meter (`meterStyle`) as
+digits, one slot per segment (the percent sign beside it never changes and is
+drawn from the font, smooth: BUG-0305), and each channel's level meter (`meterStyle`) as
 bands beside its bar. A new volume, mute or level is one palette message
 (`screen::animate`) that recolors those slots; the drawing stays on the panel.
 The panel takes a palette up only with a tile, as the official software
@@ -126,8 +129,10 @@ always sends them (a palette alone left the old volume on the device,
 BUG-0290), so with nothing else owed it rides the last tile
 (`screen::CARRIER_TILE`, one pixel per sample, no block) sent again with the
 samples the panel already holds. Nothing is drawn behind a figure: an unlit
-segment takes the background color, or over a picture the picture's average
-under that segment. A look with a picture keeps 48 slots for it and cuts the
+segment takes the palette color the page is drawn in under it. Over a picture
+the patch right behind each figure is the picture blurred, fading into the
+sharp picture (`screen::base`), so that one color matches what is around the
+segment and no ghost `188` shows (BUG-0304). A look with a picture keeps 48 slots for it and cuts the
 bars coarser.
 
 A page is redrawn only when it changes, and only the tiles that differ go out.
@@ -136,11 +141,16 @@ supersedes the one being drawn at once. An idle page that replaces another
 idle page waits for the one being drawn to finish and stay 2 s
 (`screen::IDLE_HOLD`): its figures change every second and a page takes 1.3 s,
 so restarting each time kept the panel in its blocky first passes for good.
+Another page of knobs keeps the volumes, bars and meters the panel shows until
+its names and buttons are drawn whole, then sends its own palette
+(`Painter::held`, BUG-0306); the switch itself is still a progressive redraw of
+the whole screen.
 A brightness change alone is one `0x31` command; "Off" sends `0x13`.
 
 The look's stored keys (flat plugin values; every one defaults to today's
 page): `backgroundColor`, `textColor`, `accentColor` (`#rrggbb`), `labelSize`
-(`small`, `medium`, `large`), `backgroundImage` and `knob1Image`..`knob4Image`
+(`small`, `medium`, `large`), `screenFont` (`roboto`, the default, `atkinson`,
+`bebas`, `shareTech`), `backgroundImage` and `knob1Image`..`knob4Image`
 (`data:image/png` or `data:image/jpeg` base64 URLs, at most 8 MB of text and
 4096 px a side), `backgroundFit` (`cover`, the default, or `contain`) and
 `knobImageFit` (`contain`, the default, or `cover`). Pictures are scaled once,
