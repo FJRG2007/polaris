@@ -159,7 +159,14 @@ fn knob_target(value: &str) -> Option<Target> {
 
 /// A knob-tuning slider; `unit` is what the page shows beside its value
 /// ("percent", "times"), or none for a bare count.
-fn range(key: &str, text: (&str, &str), min: u32, max: u32, default: u32, unit: Option<&str>) -> Value {
+fn range(
+    key: &str,
+    text: (&str, &str),
+    min: u32,
+    max: u32,
+    default: u32,
+    unit: Option<&str>,
+) -> Value {
     let mut setting = json!({ "kind": "range", "key": key, "group": "turning", "label": label(text.0, text.1), "min": min, "max": max, "step": 1, "default": default });
     if let Some(unit) = unit {
         setting["unit"] = json!(unit);
