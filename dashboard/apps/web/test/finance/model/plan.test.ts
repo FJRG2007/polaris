@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { computeHealth } from "@polaris-app/finance/src/model/health";
 import { amortize, budgetUse, forecastBalance, goalProgress, monthEnd, monthlyPayment } from "@polaris-app/finance/src/model/plan";
+import { readScenario, scenarioFlows, withScenario, type ScenarioEntry } from "@polaris-app/finance/src/model/scenario";
 
 describe("loans", () => {
     it("amortizes a fixed payment and refuses one that never covers the interest", () => {
@@ -67,5 +68,29 @@ describe("health score", () => {
     it("caps the label when solvency is critical, whatever the average", () => {
         const capped = computeHealth({ ...base, balanceCents: 5_000_000, avgMonthlyIncomeCents: 100_000, avgMonthlyExpenseCents: 130_000, projectedMonthEndCents: 4_900_000, debtToIncome: 10 });
         expect(capped.status).toBe("fair");
+    });
+});
+
+describe("what-if scenarios", () => {
+    const entry = (patch: Partial<ScenarioEntry> = {}): ScenarioEntry => ({ id: "e", label: "", direction: "out", amountCents: 1000, frequency: "monthly", start: "2026-12-10", end: null, ...patch });
+    const days = ["2026-12-01", "2026-12-10", "2027-01-10", "2027-01-11"].map((date) => ({ date, balanceCents: 5000 }));
+
+    it("expands entries on their days, never before they start or after they end", () => {
+        expect(scenarioFlows([entry()], "2026-12-01", "2027-02-15").map((flow) => flow.date)).toEqual(["2026-12-10", "2027-01-10", "2027-02-10"]);
+        expect(scenarioFlows([entry({ end: "2027-01-01" })], "2026-12-01", "2027-02-15")).toEqual([{ date: "2026-12-10", cents: -1000 }]);
+        expect(scenarioFlows([entry({ frequency: "once", direction: "in", start: "2027-01-11" })], "2026-12-01", "2027-02-15")).toEqual([{ date: "2027-01-11", cents: 1000 }]);
+    });
+
+    it("lays the flows over the forecast and works out its lowest and last day again", () => {
+        const projected = withScenario({ days }, [entry(), entry({ id: "b", frequency: "once", direction: "in", amountCents: 500, start: "2027-01-11" })]);
+        expect(projected.days.map((day) => day.balanceCents)).toEqual([5000, 4000, 3000, 3500]);
+        expect(projected.lowest).toEqual({ date: "2027-01-10", balanceCents: 3000 });
+        expect(projected.end.balanceCents).toBe(3500);
+    });
+
+    it("reads back only what still parses", () => {
+        expect(readScenario(JSON.stringify([entry()]))).toHaveLength(1);
+        expect(readScenario("not json")).toEqual([]);
+        expect(readScenario(JSON.stringify([{ ...entry(), amountCents: -1 }]))).toEqual([]);
     });
 });
