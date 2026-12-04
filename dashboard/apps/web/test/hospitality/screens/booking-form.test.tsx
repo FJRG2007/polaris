@@ -16,7 +16,7 @@ const SLUG = "A".repeat(24);
 const words: BookingWords = {
     title: "Book a table", name: "Name", phone: "Phone", phoneHint: "We call here", party: "People", fewer: "Fewer", more: "More", day: "Day", time: "Time", note: "Note", notePlaceholder: "",
     required: "Required", invalidName: "Type a name.", invalidPhone: "Digits only.", invalidDay: "Pick a day.", invalidTime: "Pick a time.", send: "Book", sending: "Booking...",
-    doneTitle: "Table booked", done: "{name}, table for {party} on {when}.", another: "Book another", maxParty: "Over {count}, call.",
+    doneTitle: "Table booked", done: "{name}, table for {party} on {when}.", another: "Book another", maxParty: "Over {count}, call.", privacy: "Only to {venue}.",
     errors: { past: "Passed.", tooSoon: "Too soon.", tooFar: "Too far.", tooMany: "Too many.", gone: "Gone.", invalid: "Check.", slow: "Slow.", offline: "Offline." }
 };
 const page = { venue: { name: "Bar Sol", address: "Calle Feria 1" }, maxParty: 3, today: "2026-12-04", lastDay: "2027-02-02" };
@@ -39,6 +39,7 @@ describe("the booking form", () => {
         const user = userEvent.setup();
         form();
         expect(screen.getByRole("heading", { name: "Bar Sol" })).toBeTruthy();
+        expect(screen.getByText("Only to Bar Sol.")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Book" }).getAttribute("aria-disabled")).toBe("true");
         await user.click(screen.getByRole("button", { name: "Book" }));
         expect(screen.getAllByText("Required")).toHaveLength(3);

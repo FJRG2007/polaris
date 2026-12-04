@@ -38,6 +38,8 @@ export interface BookingWords {
     readonly another: string;
     /** Keeps `{count}`. */
     readonly maxParty: string;
+    /** Keeps `{venue}`. */
+    readonly privacy: string;
     readonly errors: Readonly<Record<BookingRefusal | "gone" | "invalid" | "slow" | "offline", string>>;
 }
 
@@ -169,6 +171,7 @@ export function BookingForm(props: { slug: string; page: BookingPage; locale: st
             {refused ? (
                 <p role="alert" className="text-sm text-danger">{refused}</p>
             ) : null}
+            <p className="text-xs text-muted-foreground">{fill(words.privacy, { venue: page.venue.name })}</p>
             <Button type="submit" aria-disabled={!ready || sending} className={cn(!ready && "opacity-60")} disabled={sending}>
                 {sending ? words.sending : words.send}
             </Button>

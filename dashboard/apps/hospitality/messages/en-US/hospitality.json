@@ -3438,7 +3438,8 @@
             "invalid": "Check the fields and try again.",
             "slow": "Too many tries. Wait a minute and try again.",
             "offline": "No connection. Try again when you are back online."
-        }
+        },
+        "privacy": "Your name and phone go only to {venue}, for this booking."
     },
     "bookingLink": {
         "title": "Online bookings",

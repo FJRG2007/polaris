@@ -46,6 +46,7 @@ export function bookingWords(t: HospitalityTranslator): BookingWords {
         done: w("done", { name: "{name}", party: "{party}", when: "{when}" }),
         another: w("another"),
         maxParty: w("maxParty", { count: "{count}" }),
+        privacy: w("privacy", { venue: "{venue}" }),
         errors: {
             past: w("errors.past"),
             tooSoon: w("errors.tooSoon"),
