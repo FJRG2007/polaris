@@ -24,7 +24,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn json(value: &impl serde::Serialize) -> napi::Result<String> {
     serde_json::to_string(value).map_err(|error| napi::Error::from_reason(error.to_string()))
@@ -139,6 +139,8 @@ pub struct Controller {
     mixer: Option<Box<dyn AudioSessions>>,
     /// Where the knobs' remembered levels are kept; none keeps them in memory only.
     levels_file: Option<PathBuf>,
+    /// The monotonic clock [`Controller::keep`] times settling sessions by.
+    started: Instant,
 }
 
 /// The stored levels, at most [`MAX_STORED_BYTES`] of them; a missing or
@@ -228,6 +230,7 @@ impl Controller {
             engine: Engine::new(Settings::from_json(&settings), KnobMap::default()),
             mixer: None,
             levels_file: None,
+            started: Instant::now(),
         }
     }
 
@@ -242,12 +245,14 @@ impl Controller {
     }
 
     /// Once a second: brings each app that started playing since the last
-    /// call to the level its knob was last set to, and stores the levels when
+    /// call, or within the last moments (`remember::SETTLE_MS`), to the level
+    /// its knob was last set to, and stores the levels when
     /// a knob changed one. Answers how many changes it made.
     #[napi(catch_unwind)]
     pub fn keep(&mut self) -> napi::Result<u32> {
         let sessions: Vec<Session> = self.mixer()?.sessions().map_err(audio_error)?;
-        let commands = self.engine.restore(&sessions);
+        let now_ms = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let commands = self.engine.restore(&sessions, now_ms);
         let count = commands.len() as u32;
         if !commands.is_empty() {
             let (volume, muted) = self.mixer()?.output_volume().map_err(audio_error)?;

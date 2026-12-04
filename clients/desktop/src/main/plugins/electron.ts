@@ -25,7 +25,7 @@ import { createPluginManager, type PluginManager } from "./manager";
 import { createRequirements, type EnsureReason, type Requirements } from "./requirements";
 import { sharedWindowsLister } from "../game-detect";
 import { watchProfileSignals } from "./profile-signals";
-import { createCollisionWatch, takeOverAction, TAKE_OVER_ACTION, type CollisionWatch } from "./collision";
+import { closeVendorAction, createCollisionWatch, takeOverAction, CLOSE_VENDOR_ACTION, TAKE_OVER_ACTION, type CollisionWatch } from "./collision";
 import { answerOfficial, DRIVER_REQUIREMENT, driverRunnerFor, lookDriver, OFFICIAL_PLUGINS, officialRequestSchema, officialRunnerFor, parseOfficial, requirementRunnerFor, udevRunnerFor } from "./official";
 import { showNotice } from "../notices";
 import { newsWords } from "./updates";
@@ -80,8 +80,10 @@ async function snapshotWithActions(running: PluginManager): Promise<unknown> {
     const installed = await Promise.all(
         snapshot.installed.map(async (plugin) => {
             const program = collisions?.program(plugin.id) ?? null;
+            const beside = program ? null : (collisions?.besideProgram(plugin.id) ?? null);
             const own = plugin.manifest && requirements ? await requirements.actions(plugin.id, plugin.manifest) : [];
-            return { ...plugin, actions: program ? [takeOverAction(program), ...own].slice(0, 8) : own };
+            const vendor = program ? takeOverAction(program) : beside ? closeVendorAction(beside) : null;
+            return { ...plugin, actions: vendor ? [vendor, ...own].slice(0, 8) : own };
         })
     );
     return { ...snapshot, installed };
@@ -593,6 +595,7 @@ export function registerPluginIpc(
         const found = await installedManifest(parsedId.data);
         const held = requirements;
         if (found && parsedAction.data === TAKE_OVER_ACTION) return collisions?.holding(parsedId.data) ? takeOver(ready(), parsedId.data, found) : false;
+        if (found && parsedAction.data === CLOSE_VENDOR_ACTION) return collisions?.beside(parsedId.data) ? takeOver(ready(), parsedId.data, found) : false;
         if (!found || !held) return false;
         // After any automatic setup already under way, so only one prompt is open.
         const run = ensuring.then(() => held.run(parsedId.data, found, parsedAction.data));

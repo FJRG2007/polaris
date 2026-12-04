@@ -200,14 +200,18 @@ impl Engine {
         self.remembered.take_changed()
     }
 
-    /// What brings the sessions that appeared since the last call to the
-    /// level their knob was last set to (see [`crate::remember`]). Nothing
-    /// while the controller is switched off.
-    pub fn restore(&mut self, sessions: &[Session]) -> Vec<Command> {
+    /// What brings the sessions that appeared since the last call, or are
+    /// still settling, to the level their knob was last set to (see
+    /// [`crate::remember`]). Nothing while the controller is switched off.
+    /// `now_ms` is a monotonic clock.
+    pub fn restore(&mut self, sessions: &[Session], now_ms: u64) -> Vec<Command> {
         let games = &self.games;
-        let commands = self
-            .remembered
-            .restore(&self.settings.knobs, sessions, |key| games.contains(key));
+        let commands = self.remembered.restore(
+            &self.settings.knobs,
+            sessions,
+            |key| games.contains(key),
+            now_ms,
+        );
         if self.settings.enabled {
             commands
         } else {
@@ -1273,7 +1277,7 @@ mod tests {
             session("b", "Discord.exe", 40, false),
         ];
         // Both already playing when it starts: they are now seen.
-        assert!(engine.restore(&sessions).is_empty());
+        assert!(engine.restore(&sessions, 0).is_empty());
         let commands = engine.feed(
             &report(0, [-(DETENT_COUNTS as i16), 0, 0, 0]),
             1_000,
@@ -1309,18 +1313,32 @@ mod tests {
             session("a2", "Spotify.exe", 100, false),
         ];
         assert_eq!(
-            next.restore(&booted),
+            next.restore(&booted, 0),
             vec![Command::SetVolume {
                 id: "b2".into(),
                 volume: 38
             }]
         );
-        // Turned up in the system mixer afterwards: left alone.
+        // Put back up by another program a moment later: brought down again.
+        let reset = [
+            session("b2", "Discord.exe", 100, false),
+            session("a2", "Spotify.exe", 100, false),
+        ];
+        assert_eq!(
+            next.restore(&reset, 2_000),
+            vec![Command::SetVolume {
+                id: "b2".into(),
+                volume: 38
+            }]
+        );
+        // Turned up in the system mixer once it settled: left alone.
         let raised = [
             session("b2", "Discord.exe", 70, false),
             session("a2", "Spotify.exe", 100, false),
         ];
-        assert!(next.restore(&raised).is_empty());
+        assert!(next
+            .restore(&raised, crate::remember::SETTLE_MS + 1)
+            .is_empty());
     }
 
     #[test]
@@ -1343,7 +1361,7 @@ mod tests {
         );
         engine.set_remembered(crate::remember::Remembered::from_json(&stored.to_json()));
         let booted = [session("b", "Discord.exe", 100, false)];
-        assert!(engine.restore(&booted).is_empty());
+        assert!(engine.restore(&booted, 0).is_empty());
 
         let mut knobs = crate::audio::default_targets();
         knobs[0] = Target::Program {
@@ -1357,7 +1375,7 @@ mod tests {
         });
         assert!(engine.take_remembered().is_some());
         let booted = [session("b", "Discord.exe", 100, false)];
-        assert!(engine.restore(&booted).is_empty());
+        assert!(engine.restore(&booted, 0).is_empty());
     }
 
     /// Two pages laid out the way Stream Control's import gives them (a

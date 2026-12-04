@@ -271,7 +271,7 @@ Security findings are not kept here; they live in
 | BUG-0282 | Right after an update, the extension says the sign-in page's code was changed | Integrity | Fixed, watching | dashboard/packages/core/src/integrity.ts | 2026-12-03 |
 | BUG-0283 | The Code end-to-end test read the hook events before they were written | CI | Fixed, watching | dashboard/apps/web/test/e2e/polar-code/polar-code.e2e.ts | 2026-12-03 |
 | BUG-0284 | The Dashboard CI plan failed on its own summary, and the publish was held back | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-03 |
-| BUG-0285 | A Stream 100 knob turned down is back at 100% the next day | Device plugins | Fixed, watching | crates/polaris-stream100/src/remember.rs, crates/polaris-stream100/src/engine.rs, crates/polaris-stream100-node/src/lib.rs, clients/device-plugins/hercules-stream100/any/main.cjs | 2026-12-03 |
+| BUG-0285 | A Stream 100 knob turned down is back at 100% the next day | Device plugins | Fixed, watching (recurrence fixed in BUG-0302) | crates/polaris-stream100/src/remember.rs, crates/polaris-stream100/src/engine.rs, crates/polaris-stream100-node/src/lib.rs, clients/device-plugins/hercules-stream100/any/main.cjs | 2026-12-03 |
 | BUG-0286 | The device plugins were never published, because the Mac Intel job never started | CI; Plugins | Fixed, watching | .github/workflows/device-plugins.yml | 2026-12-03 |
 | BUG-0287 | A terminal release listed every pull request in the repository | CI; Terminal | Fixed, watching | .github/workflows/terminal-release.yml | 2026-12-03 |
 | BUG-0288 | Searching "discord" in Comet lists Webhooks before the installed Discord app | Search | Fixed, watching | dashboard/apps/web/src/components/command-palette.tsx | 2026-12-03 |
@@ -288,6 +288,7 @@ Security findings are not kept here; they live in
 | BUG-0299 | A dependency bump on main broke the typecheck of every pull request | CI | Fixed | dashboard/apps/web/src/lib/polar/export-picture.ts | 2026-12-04 |
 | BUG-0300 | An account Polaris signed out vanished from the sign-in page without a reason | Account security | Fixed | dashboard/apps/web/src/lib/ended-sessions.ts | 2026-12-04 |
 | BUG-0301 | The Dashboard CI build job keeps losing its runner or hitting its time limit | CI | Open | .github/workflows/dashboard-ci.yml | 2026-12-04 |
+| BUG-0302 | A Stream 100 knob's level is undone when Hercules Stream Control runs beside it | Device plugins | Fixed, watching | crates/polaris-stream100/src/remember.rs, crates/polaris-stream100-node/src/lib.rs, clients/desktop/src/main/plugins/collision.ts | 2026-12-04 |
 | BUG-0303 | A canceled Mac build held back the device plugin release for hours | CI | Open | .github/workflows/device-plugins.yml | 2026-12-04 |
 | BUG-0304 | On the Stream 100, a ghost "188" shows around the volume over a background picture | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-12-04 |
 | BUG-0305 | On the Stream 100, the volume's percent sign looks pixelated, and the screen's font cannot be changed | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs, crates/polaris-stream100/src/theme.rs | 2026-12-04 |
