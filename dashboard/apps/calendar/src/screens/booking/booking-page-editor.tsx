@@ -21,6 +21,10 @@ import * as actions from "../../actions/booking";
 import { hostUi } from "@polaris/app-host/client";
 import { BookingOffNote } from "./booking-off-note";
 import { QuestionsEditor } from "./questions-editor";
+import { BookingRulesEditor } from "./booking-rules-editor";
+import { BookingTeamEditor } from "./booking-team-editor";
+import { FollowUpsEditor } from "./follow-ups-editor";
+import { BookingLinksPanel } from "./booking-links-panel";
 import { StatusNote, useIssueText } from "../public/kit";
 import { AvailabilityEditor } from "./availability-editor";
 import type { BookingPageView } from "../../lib/scheduling-wire";
@@ -692,6 +696,33 @@ export function BookingPageEditor({
                             />
                         </Section>
 
+                        <BookingRulesEditor
+                            rules={draft.rules}
+                            onChange={(value) => set("rules", value)}
+                            error={errorOf("rules")}
+                            hasAccessCode={page.data?.hasAccessCode ?? false}
+                            accessCode={draft.accessCode}
+                            clearCode={draft.clearCode}
+                            onAccessCode={(value) => set("accessCode", value)}
+                            onClearCode={(value) => set("clearCode", value)}
+                            accessCodeError={errorOf("accessCode")}
+                        />
+
+                        {pageId && !shared ? (
+                            <BookingTeamEditor
+                                hosts={draft.rules.hosts}
+                                known={page.data?.hosts ?? []}
+                                onChange={(hosts) => set("rules", { ...draft.rules, hosts })}
+                                error={errorOf("rules")}
+                            />
+                        ) : null}
+
+                        <FollowUpsEditor
+                            value={draft.rules.followUps}
+                            onChange={(followUps) => set("rules", { ...draft.rules, followUps })}
+                            error={errorOf("rules")}
+                        />
+
                         <Section title={t("bookingPage.sectionMeeting")}>
                             <label className="flex items-center justify-between gap-3">
                                 <span className="flex flex-col">
@@ -753,6 +784,14 @@ export function BookingPageEditor({
                 </form>
             )}
 
+            {pageId && shared !== "view" && baseline ? (
+                <BookingLinksPanel
+                    pageId={pageId}
+                    slug={baseline.slug}
+                    title={baseline.title}
+                    base={base}
+                />
+            ) : null}
             {pageId ? <BookingsList pageId={pageId} shared={shared} /> : null}
             {sharing && pageId && baseline ? (
                 <ShareDialog

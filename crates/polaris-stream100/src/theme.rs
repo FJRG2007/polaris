@@ -102,6 +102,50 @@ impl ActionZone {
     }
 }
 
+/// The typeface every word on the screen is drawn in: fonts bundled with
+/// the plugin under the SIL Open Font License 1.1 (`assets/*-LICENSE.txt`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScreenFont {
+    /// Roboto Medium: what the screen has always used.
+    #[default]
+    Roboto,
+    /// Atkinson Hyperlegible Bold: letters told apart at a glance.
+    Atkinson,
+    /// Bebas Neue: tall and narrow, so long names keep their size.
+    Bebas,
+    /// Share Tech Mono: every letter the same width.
+    ShareTech,
+}
+
+impl ScreenFont {
+    pub const ALL: [ScreenFont; 4] = [
+        ScreenFont::Roboto,
+        ScreenFont::Atkinson,
+        ScreenFont::Bebas,
+        ScreenFont::ShareTech,
+    ];
+
+    pub fn from_value(value: &str) -> Option<Self> {
+        match value {
+            "roboto" => Some(ScreenFont::Roboto),
+            "atkinson" => Some(ScreenFont::Atkinson),
+            "bebas" => Some(ScreenFont::Bebas),
+            "shareTech" => Some(ScreenFont::ShareTech),
+            _ => None,
+        }
+    }
+
+    pub fn value(self) -> &'static str {
+        match self {
+            ScreenFont::Roboto => "roboto",
+            ScreenFont::Atkinson => "atkinson",
+            ScreenFont::Bebas => "bebas",
+            ScreenFont::ShareTech => "shareTech",
+        }
+    }
+}
+
 /// How a channel's live level is drawn: Stream Control's four meter styles,
 /// and none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -184,6 +228,7 @@ pub struct Look {
     /// (Stream Control's OFF icon); empty keeps the one picture.
     pub knob_off_images: [String; 4],
     pub bar_fill: BarFill,
+    pub font: ScreenFont,
 }
 
 impl Default for Look {
@@ -202,6 +247,7 @@ impl Default for Look {
             meter_style: MeterStyle::Bar,
             knob_off_images: Default::default(),
             bar_fill: BarFill::Solid,
+            font: ScreenFont::Roboto,
         }
     }
 }
@@ -338,9 +384,10 @@ const SMOOTHED: [usize; 4] = [TEXT, DIM, FILL, MUTED];
 /// The first slot a picture's colors take.
 pub const PICTURE_SLOTS_FROM: usize = ROLES + SMOOTHED.len() * SHADES;
 
-/// Slots each knob's volume figure takes: the hundreds' two segments, the
-/// tens' and units' seven, and the percent sign.
-pub const DIGIT_SLOTS: usize = 17;
+/// Slots each knob's volume figure takes: the hundreds' 1 (its two segments
+/// are only ever lit together) and the tens' and units' seven segments. The
+/// percent sign is drawn as letters, smooth, and never changes.
+pub const DIGIT_SLOTS: usize = 15;
 /// Levels a channel's meter is drawn in.
 pub const METER_LEVELS: usize = 10;
 /// The finest a volume bar is cut: one level every 4 rows of the tallest bar.
@@ -367,6 +414,7 @@ pub struct Theme {
     look: Look,
     pub colors: [(u8, u8, u8); ROLES],
     pub label_size: LabelSize,
+    pub font: ScreenFont,
     /// The background picture, fitted to the whole screen, when there is one.
     pub background: Option<Picture>,
     pub knob_images: [Option<Picture>; 4],
@@ -389,6 +437,13 @@ pub struct Theme {
     shown: Vec<(u8, u8, u8)>,
     /// Nearest palette slot per RGB565 color, filled as colors come up.
     nearest: Mutex<Vec<u16>>,
+    /// What a page is drawn on, worked out once per look by the screen
+    /// (`screen::base`): the background picture with its softened patches
+    /// behind the volume figures.
+    pub base: std::sync::OnceLock<Vec<(u8, u8, u8)>>,
+    /// Each knob's unlit figure colors on that base (`screen::unlit_colors`),
+    /// worked out once per look: a meter asks for them 25 times a second.
+    pub unlit: std::sync::OnceLock<[[u16; DIGIT_SLOTS]; 4]>,
 }
 
 impl PartialEq for Theme {
@@ -539,6 +594,7 @@ impl Theme {
         Self {
             colors,
             label_size: look.label_size,
+            font: look.font,
             background,
             knob_images,
             knob_off_images,
@@ -549,6 +605,8 @@ impl Theme {
             animated_from,
             shown,
             nearest: Mutex::new(vec![u16::MAX; 1 << 16]),
+            base: std::sync::OnceLock::new(),
+            unlit: std::sync::OnceLock::new(),
             look,
         }
     }
