@@ -3,7 +3,7 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
-            "version": "0.1.38",
+            "version": "0.1.39",
             "notes": "Discord through its own local connection once you connect your Discord application in Polaris: mute and deafen on, off or toggled, push to talk, leave the voice channel, join a channel or play a soundboard sound. Without it, mute and deafen still press the keyboard shortcuts. Needs Polaris for desktop 0.1.187 or later."
         },
         {
