@@ -522,7 +522,11 @@
         "Guest menu and ordering": "Carta y pedidos de clientes",
         "Rooms": "Salas",
         "Menus and extras": "Menús y extras",
-        "Gift cards and vouchers": "Tarjetas regalo y vales"
+        "Gift cards and vouchers": "Tarjetas regalo y vales",
+        "Profiles": "Perfiles",
+        "Custom actions": "Acciones propias",
+        "Import & export": "Importar y exportar",
+        "Official software": "Software oficial"
     },
     "errors": {
         "favoritesNotSaved": "No se han podido guardar esos favoritos.",

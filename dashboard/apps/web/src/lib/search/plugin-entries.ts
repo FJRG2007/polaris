@@ -10,6 +10,7 @@
  */
 
 import type { CommandEntry } from "./entries";
+import { pluginGroupHref } from "@/lib/apps";
 import { Download, Puzzle, LayoutGrid, SlidersHorizontal } from "lucide-react";
 import { pluginSettingTargets, type PluginCatalog, type PluginManifest, type InstalledPlugin } from "@polaris/core/device-plugins";
 
@@ -75,7 +76,8 @@ export function pluginEntries(source: PluginSearchSource, words: PluginSearchWor
                 id: `plugin-${target.kind}:${plugin.id}:${target.key}`,
                 label: target.section ? `${manifest.name} - ${target.section} - ${target.label}` : `${manifest.name} - ${target.label}`,
                 group: words.installed,
-                href: `${href}#${target.anchor}`,
+                // A group is a screen of its own; a setting in none is on General.
+                href: `${target.group ? pluginGroupHref(plugin.id, target.group) : href}#${target.anchor}`,
                 icon: group ? LayoutGrid : SlidersHorizontal,
                 context: group ? words.section(manifest.name) : words.setting(manifest.name),
                 keywords: [target.label, ...(target.section ? [target.section] : []), ...target.words]
