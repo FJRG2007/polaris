@@ -739,5 +739,31 @@
             "step-up": "Confirma primero que eres tú y vuelve a intentarlo.",
             "failed": "La rotación no terminó. Vuelve a intentarlo; sigue donde se quedó y tu clave actual funciona mientras tanto."
         }
+    },
+    "deviceTrust": {
+        "title": "Cifrado de extremo a extremo: confianza",
+        "convenient": "Cómodo",
+        "strict": "Estricto",
+        "convenientDescription": "Un dispositivo en el que inicias sesión recibe tus chats y archivos cifrados de los demás. Se les avisa y pueden quitarlo.",
+        "strictDescription": "Un dispositivo nuevo recibe tus chats y archivos cifrados solo cuando lo apruebas en otro que los tenga, tras comparar un código.",
+        "noKey": "Cámbialo en un dispositivo donde se abran tus chats cifrados.",
+        "failed": "No se ha podido guardar ahora. Inténtalo de nuevo en un momento.",
+        "confirmTitle": "¿Cambiar a Cómodo?",
+        "confirmBody": "Cualquier dispositivo que inicie sesión en tu cuenta recibirá tus chats y archivos cifrados sin preguntarte. Quien sepa tu contraseña podría leerlos.",
+        "confirmAction": "Cambiar a Cómodo",
+        "cancel": "Cancelar",
+        "addedTitle": "Dispositivo nuevo",
+        "addedBody": "{origin} ya puede leer tus chats y archivos cifrados. ¿No es tuyo? Quítalo.",
+        "addedKeep": "Es mío",
+        "addedRemove": "Quitar",
+        "approveTitle": "¿Aprobar otro equipo?",
+        "approveBody": "{origin} pide tus chats y archivos cifrados.",
+        "approveCompare": "Apruébalo solo si el dispositivo nuevo muestra este código:",
+        "approve": "Aprobar",
+        "deny": "No es mío",
+        "waitingConvenient": "Tus otros dispositivos desbloquearán este en cuanto uno esté abierto.",
+        "waitingStrict": "Aprueba este dispositivo en uno donde se abran tus chats. Comprueba este código:",
+        "denied": "Otro de tus dispositivos ha rechazado este. Desbloquéalo de otra forma.",
+        "noOtherDevice": "No hay otro dispositivo tuyo con sesión. Desbloquéalo de otra forma."
     }
 }

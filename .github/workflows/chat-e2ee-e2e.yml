@@ -46,6 +46,8 @@ on:
       - "crates/polaris-core/src/mls/**"
       - "dashboard/packages/auth/src/**"
       - "dashboard/apps/web/test/e2e/chat-e2ee/**"
+      - "dashboard/apps/web/src/components/device-key-handover.tsx"
+      - "dashboard/apps/web/src/app/(app)/account/security/device-trust-card.tsx"
       - ".github/workflows/chat-e2ee-e2e.yml"
   workflow_dispatch:
     inputs:

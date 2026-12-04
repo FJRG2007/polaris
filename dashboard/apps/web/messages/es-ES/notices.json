@@ -85,7 +85,11 @@
         "account_oauth_ip_rule_changed": "Se ha cambiado desde dónde puede conectarse un asistente de IA",
         "account_oauth_network_exception_changed": "Se ha cambiado la excepción a las reglas de red de tu cuenta en un asistente de IA conectado",
         "account_oauth_replay_detected": "Se ha desconectado un asistente porque su token se usó dos veces",
-        "advice": "Si no has sido tú, cambia tu contraseña y cierra la sesión en todos los demás dispositivos."
+        "advice": "Si no has sido tú, cambia tu contraseña y cierra la sesión en todos los demás dispositivos.",
+        "key_device_added": "Nuevo dispositivo añadido a tus chats cifrados",
+        "key_device_added_body": "{origin}, a las {at}. Lee tus chats y archivos cifrados, también los anteriores. ¿No es tuyo? Quítalo en la página de sesiones.",
+        "key_device_waiting": "Un dispositivo nuevo espera tu aprobación",
+        "key_device_waiting_body": "{origin}, a las {at}. Solo recibe tus chats y archivos cifrados cuando lo apruebes en un dispositivo que ya los tenga. ¿No es tuyo? Recházalo y quítalo en sesiones."
     },
     "friends": {
         "somebody": "Alguien",

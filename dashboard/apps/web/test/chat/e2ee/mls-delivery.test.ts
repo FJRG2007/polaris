@@ -899,6 +899,44 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(await phone.historyKey(CHANNEL, epoch)).toEqual(made);
     });
 
+    it("a history key looked up while the account key arrives opens from the account's envelope, not from what the lookup began with", async () => {
+        const ak = accountKeys.generateAccountKey();
+        const { signPublicKey, hpkePublicKey } = await accountKeys.accountPublicKeys(ak);
+        (state.tables.chatAccountKey ??= []).push({ userId: ALICE, akVersion: 1, signPublicKey: Buffer.from(signPublicKey), hpkePublicKey: Buffer.from(hpkePublicKey) });
+        const account: Account = { hpkePublicKey, hpkePrivateKey: (await accountKeys.accountHpkeKeyPair(ak)).privateKey };
+        const laptop = await open(ALICE, "alice-laptop", new MemoryStore(), new Map(), through(ALICE), account);
+        const bob = await open(BOB, "bob-phone-1");
+        // A new phone of hers, opened before its hand-over landed, that joins as the chat opens.
+        let arrives = false;
+        const ops: string[] = [];
+        const viaPhone = through(ALICE);
+        const phone: MlsDevice = await open(ALICE, "alice-phone", new MemoryStore(), new Map(), async (body) => {
+            ops.push(body.op);
+            // The hand-over is kept while the phone reads the log for the key; the log has none for it.
+            if (arrives && body.op === "events") {
+                arrives = false;
+                phone.adoptAccount(account);
+                return { events: [] };
+            }
+            return viaPhone(body);
+        });
+        for (const device of [laptop, bob, phone]) await device.register();
+        await laptop.ensureGroup(CHANNEL);
+        expect(await phone.joinOnOpen(CHANNEL)).toBe(true);
+        await laptop.sync(CHANNEL);
+        await laptop.addAccounts(CHANNEL, [BOB]);
+        const epoch = BigInt(state.tables.mlsGroup!.find((g) => g.channelId === CHANNEL)!.epoch as bigint);
+        const made = await laptop.historyKey(CHANNEL, epoch);
+        expect(made).not.toBeNull();
+
+        expect(phone.holdsAccountKey).toBe(false);
+        arrives = true;
+        ops.length = 0;
+        expect(await phone.historyKey(CHANNEL, epoch)).toEqual(made);
+        expect(phone.holdsAccountKey).toBe(true);
+        expect(ops).toContain("history-keys");
+    });
+
     it("seals a message under the epoch's history key, signed by the device, and only a member opens it", async () => {
         const alice = await open(ALICE, "alice-laptop");
         const bob = await open(BOB, "bob-phone-1");

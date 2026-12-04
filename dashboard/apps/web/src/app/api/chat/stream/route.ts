@@ -345,6 +345,14 @@ export async function GET(request: Request): Promise<Response> {
                     return;
                 }
 
+                // A device of this same account asked for the account's end-to-end key, or a request
+                // was answered: every screen of the account looks, including the one that asked.
+                if (change.kind === "device-key") {
+                    if (!change.audience?.includes(actor.id)) return;
+                    send({ kind: "device-key" });
+                    return;
+                }
+
                 if (change.kind === "delivered") {
                     if (!change.channelId || change.actorId === actor.id) return;
                     if (!change.audience?.includes(actor.id)) return;

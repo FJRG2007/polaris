@@ -289,7 +289,7 @@ jobs:
           AFFECTED_TESTS_TYPESCRIPT: ${{ runner.temp }}/ts
           # chat-e2ee-e2e.yml's own paths: what its two browsers exercise - the
           # chat, its crypto and MLS store, the sign-in both accounts go through.
-          CHAT_PATHS: '^(dashboard/apps/web/src/lib/chat/|dashboard/apps/web/src/app/\(app\)/chat/|dashboard/packages/chat-crypto/|dashboard/packages/core-rs/src/mls-store\.ts$|dashboard/packages/auth/src/|dashboard/apps/web/test/e2e/chat-e2ee/|\.github/workflows/chat-e2ee-e2e\.yml$)'
+          CHAT_PATHS: '^(dashboard/apps/web/src/lib/chat/|dashboard/apps/web/src/app/\(app\)/chat/|dashboard/packages/chat-crypto/|dashboard/packages/core-rs/src/mls-store\.ts$|dashboard/packages/auth/src/|dashboard/apps/web/test/e2e/chat-e2ee/|dashboard/apps/web/src/components/device-key-handover\.tsx$|dashboard/apps/web/src/app/\(app\)/account/security/device-trust-card\.tsx$|\.github/workflows/chat-e2ee-e2e\.yml$)'
         run: |
           selection="$RUNNER_TEMP/affected-tests.json"
           if [ "$RUN_WEB" != true ]; then

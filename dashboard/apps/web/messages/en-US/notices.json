@@ -85,7 +85,11 @@
         "account_oauth_ip_rule_changed": "Where a connected AI assistant may connect from was changed",
         "account_oauth_network_exception_changed": "An exception to your account's network rules was changed on a connected AI assistant",
         "account_oauth_replay_detected": "A connected assistant was disconnected because its token was used twice",
-        "advice": "If this was not you, change your password and sign out every other device."
+        "advice": "If this was not you, change your password and sign out every other device.",
+        "key_device_added": "New device added to your encrypted chats",
+        "key_device_added_body": "{origin}, at {at}. It reads your encrypted chats and files, earlier ones included. Not yours? Remove it on the sessions page.",
+        "key_device_waiting": "A new device is waiting for your approval",
+        "key_device_waiting_body": "{origin}, at {at}. It gets your encrypted chats and files only once you approve it on a device that already has them. Not yours? Deny it and remove it on the sessions page."
     },
     "friends": {
         "somebody": "Somebody",
