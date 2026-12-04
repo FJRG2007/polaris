@@ -38,7 +38,9 @@ export function BookingManage({ token, booking }: { token: string; booking: Mana
     const [confirmDialog, confirmNode] = hostUi.confirmDialog.useConfirm();
     const [state, setState] = useState(booking.state);
     const [when, setWhen] = useState({ start: booking.start, end: booking.end });
-    const [zone, setZone] = useState(() => booking.timezone || browserZone());
+    const [zone, setZone] = useState(() =>
+        booking.page.lockTimezone ? booking.page.timezone : booking.timezone || browserZone()
+    );
     const [outcome, setOutcome] = useState<Outcome>({ kind: "none" });
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
@@ -47,6 +49,7 @@ export function BookingManage({ token, booking }: { token: string; booking: Mana
     const [revision, setRevision] = useState(0);
     const page = booking.page;
     const bookAgain = `/cal/book/${page.slug}`;
+    const length = Math.round((Date.parse(booking.end) - Date.parse(booking.start)) / 60_000);
 
     async function call<T extends { ok: boolean }>(
         work: () => Promise<T>
@@ -289,6 +292,9 @@ export function BookingManage({ token, booking }: { token: string; booking: Mana
                                 onPick={setPicked}
                                 revision={revision}
                                 manageToken={token}
+                                // A move keeps the length the visitor picked.
+                                duration={length !== page.durationMinutes ? length : undefined}
+                                zoneLocked={page.lockTimezone}
                             />
                             {picked ? (
                                 <div className="flex flex-wrap items-center justify-end gap-2">

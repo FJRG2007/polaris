@@ -16,6 +16,7 @@ import { outcome, type Outcome } from "../lib/outcome";
 import { refusedInput } from "../lib/scheduling-guard";
 import * as scheduling from "../lib/scheduling-schemas";
 import type {
+    BookingLinkView,
     BookingPageView,
     BookingView,
     PublicBookingPage,
@@ -212,4 +213,49 @@ export async function rescheduleBookingAction(
     const parsed = rescheduleInput.safeParse(input);
     if (!parsed.success) return refusedInput(parsed.error.issues);
     return outcome(() => booking.rescheduleBooking(parsed.data.token, parsed.data.start));
+}
+
+// ---------------------------------------------------------------- single-use links
+
+const linkInput = z.object({
+    pageId: schemas.uuidSchema,
+    label: z
+        .string()
+        .transform(schemas.cleanText)
+        .pipe(z.string().max(120))
+        .default("")
+});
+
+export async function listBookingLinksAction(
+    pageId: unknown
+): Promise<Outcome<{ links: BookingLinkView[] }>> {
+    const parsed = schemas.uuidSchema.safeParse(pageId);
+    if (!parsed.success) return refusedInput(parsed.error.issues);
+    return outcome(async () => ({
+        links: await booking.listBookingLinks(await requireCalendarUser(), parsed.data)
+    }));
+}
+
+/** A link that books the page once, then stops working. */
+export async function createBookingLinkAction(
+    input: unknown
+): Promise<Outcome<{ link: BookingLinkView }>> {
+    const parsed = linkInput.safeParse(input);
+    if (!parsed.success) return refusedInput(parsed.error.issues);
+    return outcome(async () => ({
+        link: await booking.createBookingLink(
+            await requireCalendarUser(),
+            parsed.data.pageId,
+            parsed.data.label
+        )
+    }));
+}
+
+export async function deleteBookingLinkAction(linkId: unknown): Promise<Outcome<object>> {
+    const parsed = schemas.uuidSchema.safeParse(linkId);
+    if (!parsed.success) return refusedInput(parsed.error.issues);
+    return outcome(async () => {
+        await booking.deleteBookingLink(await requireCalendarUser(), parsed.data);
+        return {};
+    });
 }

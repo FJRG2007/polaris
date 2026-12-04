@@ -97,7 +97,7 @@ export const CHECKED = "yes";
 
 /** A phone number as people write it: digits, spaces, dashes, dots,
  *  parentheses and an optional leading plus. */
-const PHONE = /^\+?[0-9][0-9 ().-]{4,30}[0-9]$/;
+export const PHONE = /^\+?[0-9][0-9 ().-]{4,30}[0-9]$/;
 export type QuestionKind = (typeof QUESTION_KINDS)[number];
 
 export const questionSchema = z
@@ -172,6 +172,44 @@ const redirectSchema = z
 
 const cap = z.number().int().min(1).max(1000).nullable().default(null);
 
+/** How a page with more than one host books: the owner alone ("single"), every
+ *  host at once, a slot offered only when all are free ("collective"), or one
+ *  free host per booking, taken in turn ("roundRobin"). */
+export const HOST_MODES = ["single", "collective", "roundRobin"] as const;
+export type HostMode = (typeof HOST_MODES)[number];
+
+/** Lengths a visitor may pick besides the page's own: Calendly offers up to
+ *  four in all. */
+export const MAX_EXTRA_DURATIONS = 3;
+
+/** Guests one booker may add, Calendly's own ceiling. */
+export const MAX_GUESTS = 10;
+
+/** Follow-up emails one page sends after a meeting. */
+export const MAX_FOLLOW_UPS = 3;
+
+/** A follow-up email: sent `afterMinutes` after the meeting ends, its subject
+ *  and body filled in from the booking (`fillTemplate`). */
+export const followUpSchema = z.object({
+    id: z.string().regex(/^[a-z0-9]{4,16}$/),
+    afterMinutes: z
+        .number()
+        .int()
+        .min(0)
+        .max(60 * 24 * 30),
+    subject: z
+        .string()
+        .transform(cleanText)
+        .pipe(z.string().min(1, "bookingPage.validation.followUpSubject").max(200)),
+    body: z
+        .string()
+        .max(4000)
+        .transform((value) => value.trim())
+        .pipe(z.string().min(1, "bookingPage.validation.followUpBody"))
+});
+
+export type FollowUp = z.infer<typeof followUpSchema>;
+
 /**
  * The rules beyond weekly hours. Every field has a default, and `{}` - what
  * every page made before these existed carries - parses to the behavior those
@@ -219,9 +257,61 @@ export const bookingRulesSchema = z
             )
             .max(3)
             .default([])
-            .transform((list) => [...new Set(list)].sort((a, b) => b - a))
+            .transform((list) => [...new Set(list)].sort((a, b) => b - a)),
+        /** Lengths offered besides the page's own; the visitor picks one. */
+        durationOptions: z
+            .array(z.number().int().min(5).max(720))
+            .max(MAX_EXTRA_DURATIONS)
+            .default([])
+            .transform((list) => [...new Set(list)].sort((a, b) => a - b)),
+        guests: z
+            .object({
+                allowed: z.boolean(),
+                max: z.number().int().min(1).max(MAX_GUESTS)
+            })
+            .default({ allowed: false, max: MAX_GUESTS }),
+        /** On a page with seats, how many are left is shown beside each time. */
+        showSeatsLeft: z.boolean().default(true),
+        /** Times are always shown in the page's zone; the visitor cannot change it. */
+        lockTimezone: z.boolean().default(false),
+        /** The redirect address gets the booking's details as query parameters. */
+        redirectPassDetails: z.boolean().default(false),
+        hosts: z
+            .object({
+                mode: z.enum(HOST_MODES),
+                userIds: z.array(uuidSchema).max(20)
+            })
+            .default({ mode: "single", userIds: [] })
+            .transform((hosts) => ({ ...hosts, userIds: [...new Set(hosts.userIds)] })),
+        followUps: z.array(followUpSchema).max(MAX_FOLLOW_UPS).default([]),
+        /** The visitor may leave a phone number for the reminders by text. */
+        textReminders: z.boolean().default(false)
     })
     .superRefine((rules, context) => {
+        if (rules.seats > 1 && rules.durationOptions.length > 0)
+            context.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["durationOptions"],
+                message: "bookingPage.validation.durationsSeats"
+            });
+        if (rules.hosts.mode !== "single" && rules.hosts.userIds.length === 0)
+            context.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["hosts"],
+                message: "bookingPage.validation.hostsNeeded"
+            });
+        if (rules.hosts.mode === "roundRobin" && rules.seats > 1)
+            context.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["hosts"],
+                message: "bookingPage.validation.roundRobinSeats"
+            });
+        if (new Set(rules.followUps.map((entry) => entry.id)).size !== rules.followUps.length)
+            context.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["followUps"],
+                message: "bookingPage.validation.followUpTwice"
+            });
         if (rules.dateRange.kind === "range") {
             const { from, to } = rules.dateRange;
             if (!from || !to || to < from)
@@ -405,7 +495,38 @@ export const bookingRequestSchema = z.object({
     /** The page's access code, when it has one. */
     code: z.string().trim().max(64).default(""),
     /** A field no person sees or fills: anything in it is a script. */
-    website: z.string().max(0, "booking.validation.bot").default("")
+    website: z.string().max(0, "booking.validation.bot").default(""),
+    /** The length picked, on a page that offers several; absent is the page's own. */
+    durationMinutes: z.number().int().min(5).max(720).optional(),
+    /** People the booker brings along, on a page that allows guests. */
+    guests: z
+        .array(emailSchema)
+        .max(MAX_GUESTS, "booking.validation.tooManyGuests")
+        .default([])
+        .transform((list) => [...new Set(list)]),
+    /** Where to text the reminders, on a page that sends them; "" for none. */
+    phone: z
+        .string()
+        .transform(cleanText)
+        .pipe(
+            z
+                .string()
+                .max(32)
+                .refine((value) => value === "" || PHONE.test(value), "booking.validation.phone")
+        )
+        .default(""),
+    /** A single-use link's token, when the visitor came through one. */
+    once: z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{20,64}$/)
+        .optional()
+}).superRefine((request, context) => {
+    if (request.guests.includes(request.email))
+        context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["guests"],
+            message: "booking.validation.guestIsYou"
+        });
 });
 
 export type BookingRequest = z.infer<typeof bookingRequestSchema>;
@@ -534,7 +655,7 @@ export const rsvpInputSchema = z.object({
 /** The catalog key a refused value carries, when it carries one of ours. */
 export function issueKey(issues: readonly { message: string }[]): string | null {
     const message = issues[0]?.message ?? "";
-    return /^(booking|bookingPage|proposals|rooms|vote|rsvp|freeBusy)\.validation\.[A-Za-z]+$/.test(
+    return /^(booking|bookingPage|proposals|rooms|vote|rsvp|freeBusy|routing)\.validation\.[A-Za-z]+$/.test(
         message
     )
         ? message

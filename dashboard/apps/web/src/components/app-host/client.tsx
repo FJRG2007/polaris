@@ -210,6 +210,12 @@ const CodeLine = dynamic(
     { ssr: false }
 );
 
+/** A read-only block of code painted by the same highlighter, with its copy button. */
+const CodeView = dynamic(
+    () => import("@/components/json-view").then((module) => module.CodeView),
+    { ssr: false }
+);
+
 /** An editable block of code painted by the same highlighter. */
 const CodeEditor = dynamic(
     () => import("@/components/json-view").then((module) => module.CodeEditor),
@@ -301,7 +307,7 @@ export const clientHost = {
     headerPortal: { HeaderPortal },
     i18nProvider: { useClient, useLocale },
     imageCropper: { ImageCropDialog },
-    jsonView: { CodeLine, CodeEditor },
+    jsonView: { CodeLine, CodeView, CodeEditor },
     logViewer: { LogViewer },
     terminalView: { TerminalView },
     logos: { IntegrationLogo },

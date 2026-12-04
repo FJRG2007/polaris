@@ -487,6 +487,7 @@ model User {
     calendarShares       CalendarShare[]
     calendarReminders    CalendarReminder[]
     calendarBookingPages CalendarBookingPage[]
+    calendarRoutingForms CalendarRoutingForm[]
     calendarProposals    CalendarProposal[]
     calendarPreference   CalendarPreference?
     drivePreference      DrivePreference?
@@ -16319,9 +16320,10 @@ model CalendarBookingPage {
     createdAt       DateTime @default(now())
     updatedAt       DateTime @updatedAt
 
-    owner    User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-    calendar Calendar          @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+    owner    User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    calendar Calendar              @relation(fields: [calendarId], references: [id], onDelete: Cascade)
     bookings CalendarBooking[]
+    links    CalendarBookingLink[]
 
     @@index([ownerId])
     @@index([calendarId])
@@ -16353,6 +16355,17 @@ model CalendarBooking {
     userId       String?  @db.Uuid
     // JSON: the reminder offsets (minutes before the start) already sent.
     remindersSent String  @default("[]")
+    // JSON: the guests' addresses the booker added; each is on the event.
+    guests       String   @default("[]")
+    // The host a round-robin page gave the booking to; null on a page with one
+    // host (the owner) or where every host takes part.
+    hostId       String?  @db.Uuid
+    // JSON: the ids of the page's follow-up emails already sent.
+    followUpsSent String  @default("[]")
+    // The single-use link it was booked through, if any.
+    linkId       String?  @db.Uuid
+    // Where the booker asked for text reminders; "" for none.
+    phone        String   @default("")
     createdAt    DateTime @default(now())
 
     page   CalendarBookingPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
@@ -16363,6 +16376,49 @@ model CalendarBooking {
     @@index([objectId])
     @@index([pageId, email])
     @@index([status, start])
+    @@index([status, end])
+}
+
+// A link to one booking page that books once, then stops working.
+model CalendarBookingLink {
+    id        String    @id @default(uuid(7)) @db.Uuid
+    pageId    String    @db.Uuid
+    token     String    @unique
+    // What the owner calls it, to tell links apart ("for Ana").
+    label     String    @default("")
+    usedAt    DateTime?
+    bookingId String?   @db.Uuid
+    createdAt DateTime  @default(now())
+
+    page CalendarBookingPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+    @@index([pageId, createdAt])
+}
+
+// A routing form: questions whose answers send the visitor to one of the
+// owner's booking pages.
+model CalendarRoutingForm {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    ownerId   String   @db.Uuid
+    slug      String   @unique
+    title     String
+    description String @default("")
+    // JSON: [{ id, label, kind, required, options? }], as a booking page's.
+    questions String   @default("[]")
+    // JSON: [{ questionId, value, pageId }], tried in order.
+    routes    String   @default("[]")
+    // Where an answer no route matches goes: a page, or a message.
+    fallbackPageId String? @db.Uuid
+    fallbackMessage String @default("")
+    // Ask the visitor's name and email, handed on to the page.
+    askContact Boolean @default(true)
+    enabled   Boolean  @default(true)
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+    @@index([ownerId])
 }
 
 // A meeting proposal: candidate times people vote on.

@@ -59,7 +59,10 @@ export function SlotPicker({
     initial = null,
     code = "",
     manageToken = "",
-    busy = []
+    busy = [],
+    duration,
+    once = "",
+    zoneLocked = false
 }: {
     slug: string;
     zone: string;
@@ -78,6 +81,12 @@ export function SlotPicker({
     manageToken?: string;
     /** The signed-in visitor's own busy time: those slots are marked. */
     busy?: readonly SlotView[];
+    /** The length picked, on a page that offers several; absent is the page's own. */
+    duration?: number;
+    /** A single-use link's token, which opens the page's times like a code. */
+    once?: string;
+    /** The page keeps its own zone: the visitor sees it but cannot change it. */
+    zoneLocked?: boolean;
 }) {
     const t = useCalendarT();
     const locale = hostUi.i18nProvider.useLocale();
@@ -91,7 +100,7 @@ export function SlotPicker({
     const kept = useRef(new Map<string, SlotView[]>());
 
     useEffect(() => {
-        const key = `${month}|${zone}|${revision}`;
+        const key = `${month}|${zone}|${revision}|${duration ?? ""}`;
         const held = kept.current.get(key);
         if (held && turn === 0) {
             setLoad({ status: "ready", slots: held });
@@ -106,16 +115,18 @@ export function SlotPicker({
             initial !== null &&
             turn === 0 &&
             revision === 0 &&
+            duration === undefined &&
             Date.parse(initial.from) <= Date.parse(from) &&
             Date.parse(initial.to) >= Date.parse(to);
         const read = (): Promise<SlotView[]> =>
             fetch(
-                `/api/calendar/book/${encodeURIComponent(slug)}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+                `/api/calendar/book/${encodeURIComponent(slug)}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${duration ? `&duration=${duration}` : ""}`,
                 {
                     signal: controller.signal,
                     headers: {
                         ...(code ? { "x-booking-code": code } : {}),
-                        ...(manageToken ? { "x-booking-manage": manageToken } : {})
+                        ...(manageToken ? { "x-booking-manage": manageToken } : {}),
+                        ...(once ? { "x-booking-once": once } : {})
                     }
                 }
             ).then(async (response) => {
@@ -143,7 +154,7 @@ export function SlotPicker({
             });
         return () => controller.abort();
         // `t` is stable for a page; the month, the zone and a retry decide a read.
-    }, [slug, month, zone, turn, revision, code, manageToken]);
+    }, [slug, month, zone, turn, revision, code, manageToken, duration, once]);
 
     const byDay = useMemo(() => {
         const found = new Map<string, SlotView[]>();
@@ -167,6 +178,16 @@ export function SlotPicker({
     return (
         <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
+                {zoneLocked ? (
+                    <span className="flex w-fit max-w-full items-center gap-1.5 text-xs text-muted-foreground">
+                        <Globe className="size-3.5 shrink-0" />
+                        <span className="truncate">
+                            {t("booking.timesInLocked", {
+                                zone: engine.zoneLabel(zone, new Date(), locale)
+                            })}
+                        </span>
+                    </span>
+                ) : (
                 <button
                     type="button"
                     onClick={() => setZoneOpen((open) => !open)}
@@ -178,7 +199,8 @@ export function SlotPicker({
                         {t("booking.timesIn", { zone: engine.zoneLabel(zone, new Date(), locale) })}
                     </span>
                 </button>
-                {zoneOpen ? (
+                )}
+                {zoneOpen && !zoneLocked ? (
                     <ZonePicker
                         value={zone}
                         label={t("booking.yourZone")}
@@ -323,6 +345,11 @@ export function SlotPicker({
                                             {overlaps(slot, busy) ? (
                                                 <span className="text-xs font-normal text-warning-ink">
                                                     {t("booking.youAreBusyShort")}
+                                                </span>
+                                            ) : null}
+                                            {slot.seatsLeft !== undefined ? (
+                                                <span className="text-xs font-normal text-muted-foreground">
+                                                    {t("booking.seatsLeft", { n: slot.seatsLeft })}
                                                 </span>
                                             ) : null}
                                         </Button>

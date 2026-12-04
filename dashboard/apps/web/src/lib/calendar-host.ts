@@ -31,6 +31,7 @@ import {
     microsoftAccessToken
 } from "@/lib/connections/microsoft";
 import { sendAuthEmail } from "@/lib/auth-mail";
+import { sendSms, smsAvailable } from "@/lib/notifications/sms-service";
 import { configuredRequest } from "@/lib/safe-fetch";
 import type { EmailMessage } from "@/lib/mail/types";
 import { resolveDisplayPreferencesFor } from "@/lib/display-prefs-service";
@@ -334,6 +335,22 @@ export async function displayTimeZone(userId: string): Promise<string> {
  */
 export async function sendCalendarEmail(message: EmailMessage): Promise<{ error?: string }> {
     return sendAuthEmail(message);
+}
+
+/** Whether an account has a text-message sender that works, for a booking page
+ *  that offers reminders by text. */
+export async function calendarSmsAvailable(ownerId: string): Promise<boolean> {
+    return smsAvailable(ownerId);
+}
+
+/** Send one text through the account's own SMS sender: a booking page's
+ *  reminder goes out through its owner's. An error string when it did not go. */
+export async function sendCalendarSms(
+    ownerId: string,
+    to: string,
+    text: string
+): Promise<{ error?: string }> {
+    return sendSms(ownerId, to, text);
 }
 
 /** One Tasks task, as the calendar draws it. */

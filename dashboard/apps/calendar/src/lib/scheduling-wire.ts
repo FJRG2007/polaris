@@ -43,6 +43,8 @@ export interface BookingPageView {
      *  bookings, "edit" also changes it and cancels bookings. Absent on the
      *  reader's own pages. */
     readonly shared?: "view" | "edit";
+    /** The hosts the page names, with their names: read with one page. */
+    readonly hosts?: readonly { readonly id: string; readonly name: string }[];
 }
 
 /** One booking, as the page's owner sees it. */
@@ -58,6 +60,48 @@ export interface BookingView {
     readonly answers: readonly { readonly label: string; readonly value: string }[];
     readonly objectId: string | null;
     readonly createdAt: string;
+    /** The guests the visitor brought along. */
+    readonly guests: readonly string[];
+    /** The host a round-robin page gave it to; "" for the owner. */
+    readonly hostName: string;
+    /** Where the visitor gets text reminders; "" for none. */
+    readonly phone: string;
+}
+
+/** A single-use link of a page, as its owner sees it. */
+export interface BookingLinkView {
+    readonly id: string;
+    readonly label: string;
+    readonly url: string;
+    /** When somebody booked with it; null while it still works. */
+    readonly usedAt: string | null;
+    readonly createdAt: string;
+}
+
+/** A routing form as its owner edits it. */
+export interface RoutingFormView {
+    readonly id: string;
+    readonly slug: string;
+    readonly title: string;
+    readonly description: string;
+    readonly questions: readonly BookingQuestion[];
+    readonly routes: readonly { questionId: string; value: string; pageId: string }[];
+    readonly fallbackPageId: string | null;
+    readonly fallbackMessage: string;
+    readonly askContact: boolean;
+    readonly enabled: boolean;
+    readonly updatedAt: string;
+}
+
+/** A routing form as a visitor sees it. */
+export interface PublicRoutingForm {
+    readonly slug: string;
+    readonly title: string;
+    readonly description: string;
+    readonly questions: readonly BookingQuestion[];
+    readonly askContact: boolean;
+    readonly ownerName: string;
+    readonly ownerAvatar: string | null;
 }
 
 /** A booking page as a visitor sees it. Nothing about the owner's calendars. */
@@ -82,12 +126,26 @@ export interface PublicBookingPage {
     readonly requiresApproval: boolean;
     /** People one slot takes. */
     readonly seats: number;
+    /** The lengths offered, shortest first; one means no choice. */
+    readonly durations: readonly number[];
+    /** Guests one visitor may add; 0 when the page takes none. */
+    readonly guests: number;
+    /** Each time says how many seats are left in it. */
+    readonly showSeatsLeft: boolean;
+    /** Times stay in the page's zone; the visitor cannot change it. */
+    readonly lockTimezone: boolean;
+    /** The visitor may leave a phone number for reminders by text. */
+    readonly textReminders: boolean;
+    /** Opened through a single-use link: "open" books once, "used" no more. */
+    readonly once: "open" | "used" | null;
 }
 
 /** One open slot. */
 export interface SlotView {
     readonly start: string;
     readonly end: string;
+    /** On a page that shows them, the seats still free in it. */
+    readonly seatsLeft?: number;
 }
 
 /** A booking as its manage link shows it. */

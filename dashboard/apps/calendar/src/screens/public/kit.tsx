@@ -99,15 +99,23 @@ export function PublicFrame({
     title,
     subtitle,
     children,
-    wide = false
+    wide = false,
+    embedded = false
 }: {
     title: ReactNode;
     subtitle?: ReactNode;
     children: ReactNode;
     wide?: boolean;
+    /** Framed on another site: no full-screen height, less space around it. */
+    embedded?: boolean;
 }) {
     return (
-        <main className="min-h-dvh bg-background px-4 py-8 text-foreground sm:py-12">
+        <main
+            className={cn(
+                "bg-background px-4 text-foreground",
+                embedded ? "py-4" : "min-h-dvh py-8 sm:py-12"
+            )}
+        >
             <div
                 className={cn(
                     "mx-auto flex w-full flex-col gap-5",
