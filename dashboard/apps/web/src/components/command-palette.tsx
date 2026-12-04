@@ -89,7 +89,7 @@ import {
     type CalculationAction
 } from "@/components/calculation-card";
 import { useToast } from "@polaris/ui";
-import { groupRows, stepActive } from "@polaris/ui/search-match";
+import { byNameMatch, groupRows, stepActive } from "@polaris/ui/search-match";
 import {
     SearchGroup,
     SearchMessage,
@@ -121,7 +121,7 @@ import {
     recordSearchAction
 } from "@/app/(app)/search-actions";
 import * as polls from "./shared-polls";
-import { readHostRows, readHostVersion, type HostRow, type SearchHost } from "@/lib/search/search-host";
+import { readHostRows, readHostVersion, type HostRow, type HostRowKind, type SearchHost } from "@/lib/search/search-host";
 import { usePluginEntries } from "@/lib/search/use-plugin-entries";
 import { useCurrencyRates } from "@/lib/search/use-currency-rates";
 import { keepUnlockProofs } from "@/app/(app)/chat/lock-session";
@@ -213,6 +213,16 @@ type Row =
     | { kind: "quicklink"; id: string; group: string; quicklink: core.Quicklink; rest: string }
     | { kind: "snippet"; id: string; group: string; snippet: core.LauncherSnippet }
     | { kind: "emoji"; id: string; group: string };
+
+/** The host's rows that are things found by the text, ranked with Polaris's own. */
+const HOST_RESULT_KINDS: ReadonlySet<HostRowKind> = new Set(["system", "app"]);
+
+/** The name a found row is shown under, which is what a search ranks first. */
+function rowName(row: Row): string {
+    if (row.kind === "entry") return row.entry.label;
+    if (row.kind === "host") return row.row.title;
+    return "";
+}
 
 /** What finds the Emoji & Symbols command whatever the reader's language: the
  *  English and Spanish names, beside the reader's own from the catalog. */
@@ -1228,7 +1238,17 @@ export function CommandPalette({
         const unpinned = (row: Row) =>
             !(row.kind === "recent" && row.entry.href && pinnedHrefs.has(row.entry.href)) &&
             !(row.kind === "entry" && !trimmed && pinnedHrefs.has(row.entry.href));
-        return [...pinned, ...linked, ...written, ...links, ...sum, ...clock, ...opened, ...tools, ...remembered.filter(unpinned), ...commands, ...found.filter(unpinned), ...named, ...web];
+        // Polaris's own results and the host's (a program on this computer, a
+        // system command) are one list, ranked by how their names answer the
+        // text: "discord" opens the Discord app before a page that only
+        // mentions Discord in its keywords (BUG-0288). An answer the host
+        // worked out still leads them; Polar and the clipboard follow. A scoped
+        // search keeps the order its own lookup gave.
+        const results = named.filter((row) => row.kind === "host" && HOST_RESULT_KINDS.has(row.row.kind));
+        const hostAnswers = named.filter((row) => row.kind === "host" && row.row.kind === "answer");
+        const afterResults = named.filter((row) => !results.includes(row) && !hostAnswers.includes(row));
+        const ranked = scope ? [...found.filter(unpinned), ...results] : byNameMatch([...found.filter(unpinned), ...results], trimmed, rowName);
+        return [...pinned, ...linked, ...written, ...links, ...sum, ...clock, ...opened, ...tools, ...remembered.filter(unpinned), ...commands, ...hostAnswers, ...ranked, ...afterResults, ...web];
     }, [
         host,
         hostRows,
