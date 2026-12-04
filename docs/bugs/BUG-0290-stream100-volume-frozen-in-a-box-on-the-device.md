@@ -7,7 +7,7 @@
 
 ## What was seen
 
-1. The volume figures on the device's screen sat in a grey box.
+1. The volume figures on the device's screen sat in a gray box.
 2. Turning a knob changed nothing on the device's screen, while the preview of
    the device in Polaris for desktop followed the turn.
 
