@@ -287,4 +287,4 @@ Security findings are not kept here; they live in
 | BUG-0299 | A dependency bump on main broke the typecheck of every pull request | CI | Fixed | dashboard/apps/web/src/lib/polar/export-picture.ts | 2026-12-04 |
 | BUG-0300 | An account Polaris signed out vanished from the sign-in page without a reason | Account security | Fixed | dashboard/apps/web/src/lib/ended-sessions.ts | 2026-12-04 |
 | BUG-0301 | The Dashboard CI build job keeps losing its runner or hitting its time limit | CI | Open | .github/workflows/dashboard-ci.yml | 2026-12-04 |
-| BUG-0303 | A cancelled Mac build held back the device plugin release for hours | CI | Open | .github/workflows/device-plugins.yml | 2026-12-04 |
+| BUG-0303 | A canceled Mac build held back the device plugin release for hours | CI | Open | .github/workflows/device-plugins.yml | 2026-12-04 |

@@ -1,4 +1,4 @@
-# BUG-0303: a cancelled Mac build held back the device plugin release for hours
+# BUG-0303: a canceled Mac build held back the device plugin release for hours
 
 - **Area:** CI
 - **Status:** Open
@@ -14,7 +14,7 @@ his machine.
 
 The `Device plugins` run for that push (run 47378856714) built the
 plugin's native module on every target except `darwin-arm64`, which GitHub
-cancelled while waiting for a macOS runner. `publish` needs every `native`
+canceled while waiting for a macOS runner. `publish` needs every `native`
 job, so it was skipped, and nothing told anyone: the run is just marked
 failed. The run for the push before it (47362181828) had ended the same way.
 
@@ -31,6 +31,6 @@ it would offer Mac users a version they cannot install.
 ## What to do when it happens
 
 After a plugin version bump lands, check the `Device plugins` run on main
-reaches `publish`; a cancelled `native` job is rerun with
+reaches `publish`; a canceled `native` job is rerun with
 `gh run rerun <id> --failed`. Collect the run id and which target was
-cancelled.
+canceled.
