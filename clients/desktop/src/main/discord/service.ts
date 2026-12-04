@@ -71,10 +71,24 @@ export class DiscordService {
     private problem: DiscordProblem | null = null;
     private failedAt = -Infinity;
 
+    /** The credentials as last read or kept: read from disk once, since `status()` is asked every second by a device's call page. */
+    private cached: { value: DiscordCredentials | null } | null = null;
+
     constructor(private readonly deps: DiscordServiceDeps) {}
 
+    private kept(): DiscordCredentials | null {
+        this.cached ??= { value: this.deps.load() };
+        return this.cached.value;
+    }
+
+    private keep(credentials: DiscordCredentials | null): boolean {
+        const kept = this.deps.save(credentials);
+        if (kept) this.cached = { value: credentials };
+        return kept;
+    }
+
     status(): DiscordStatus {
-        const kept = this.deps.load();
+        const kept = this.kept();
         if (!kept) return { state: "off" };
         if (this.rpc && !this.rpc.isClosed && !this.authorizing) return { state: "connected", clientId: kept.clientId, user: this.user, voice: this.voice };
         if (this.authorizing) return { state: "authorizing", clientId: kept.clientId };
@@ -83,9 +97,9 @@ export class DiscordService {
 
     /** The person pressed Connect: keep the application, then sign in, Discord's Authorize window included. */
     async connect(clientId: string, secret: string): Promise<DiscordStatus> {
-        const kept = this.deps.load();
+        const kept = this.kept();
         const same = kept?.clientId === clientId && kept.secret === secret;
-        if (!this.deps.save({ clientId, secret, tokens: same ? kept.tokens : null })) {
+        if (!this.keep({ clientId, secret, tokens: same ? kept.tokens : null })) {
             this.problem = "unsafe-storage";
             return { state: "off" };
         }
@@ -96,7 +110,7 @@ export class DiscordService {
 
     /** Forget the application and its tokens: buttons go back to the keyboard shortcuts. */
     disconnect(): DiscordStatus {
-        this.deps.save(null);
+        this.keep(null);
         this.drop();
         this.problem = null;
         this.changed();
@@ -202,7 +216,7 @@ export class DiscordService {
     }
 
     private async open(interactive: boolean): Promise<boolean> {
-        const kept = this.deps.load();
+        const kept = this.kept();
         if (!kept) return false;
         const fail = (problem: DiscordProblem) => {
             this.problem = problem;
@@ -221,7 +235,7 @@ export class DiscordService {
                 this.changed();
             }
             const { tokens, user } = await signIn(rpc, { clientId: kept.clientId, secret: kept.secret, scopes: DISCORD_SCOPES, tokens: kept.tokens, exchange: this.deps.exchange, interactive, ...(this.deps.now ? { now: this.deps.now } : {}) });
-            if (tokens !== kept.tokens) this.deps.save({ ...kept, tokens });
+            if (tokens !== kept.tokens) this.keep({ ...kept, tokens });
             const named = (user ?? {}) as { global_name?: unknown; username?: unknown; };
             this.user = typeof named.global_name === "string" && named.global_name ? named.global_name : typeof named.username === "string" ? named.username : null;
             this.voice = readVoice(await rpc.command("GET_VOICE_SETTINGS"), QUIET);
