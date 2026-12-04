@@ -9,10 +9,15 @@
  */
 
 import * as calc from "@polaris/core/calculate";
+import * as words from "@polaris/core/calculator-words";
 import { CALCULATION_CARD_WORDS_EN, calculationCardView, calculationWords } from "@polaris/core/calculation-card";
 
 /** The launcher's own panel is English-only. */
 const LOCALE = "en-US";
+
+/** What is typed is read in English and in the computer's own language
+ *  ("50% de 100" on a Spanish system), as the dashboard reads its reader's. */
+const VOCABULARY = words.calculatorVocabulary([LOCALE, new Intl.DateTimeFormat().resolvedOptions().locale]);
 
 export interface QuickAnswer {
     /** The answer as it is shown and copied. */
@@ -49,24 +54,25 @@ export interface QuickAnswerContext {
 /** The value of an arithmetic expression, or null when it is not one. The
  *  dashboard's search panel works sums out with the same parser. */
 export function evaluate(text: string): number | null {
-    return calc.calculate(text);
+    return calc.calculate(text, { vocabulary: VOCABULARY });
 }
 
 /** `5 km to mi`, `100f in c`: the converted value as plain digits, or null
  *  when it is not a conversion between units of one kind. */
 export function convert(text: string): QuickAnswer | null {
-    const result = calc.calculation(text, { locale: LOCALE });
-    if (!result?.unit || result.unit === "%" || !/\s(?:in|to|as|into)\s/i.test(text)) return null;
+    const result = calc.calculation(text, { locale: LOCALE, vocabulary: VOCABULARY });
+    // Only a conversion carries what it converted from ("5 km" of "5 km to mi").
+    if (!result?.unit || result.unit === "%" || !result.source) return null;
     return { value: calc.calculationText(result.value), label: text.trim() };
 }
 
 /** The quick answer to what was typed, or null. A bare number or word is not a question. */
 export function quickAnswer(text: string, context: QuickAnswerContext = {}): QuickAnswer | null {
     const label = text.trim();
-    const result = calc.calculation(label, { locale: LOCALE, ...context });
+    const result = calc.calculation(label, { locale: LOCALE, vocabulary: VOCABULARY, ...context });
     if (result === null) return null;
     const view = calculationCardView(result, label, { locale: LOCALE, now: context.now ?? Date.now(), readerZone: undefined, words: CALCULATION_CARD_WORDS_EN });
-    const card: QuickAnswerCard = { question: calculationWords(label), ...view };
+    const card: QuickAnswerCard = { question: calculationWords(label, VOCABULARY), ...view };
     if (result.unavailable) return { value: `No ${result.from ?? ""} -> ${result.currency ?? ""} rate right now`, label, money: true, unavailable: true, card };
     const value = calc.formatCalculation(result, LOCALE);
     const copy = calc.calculationCopy(result, LOCALE);

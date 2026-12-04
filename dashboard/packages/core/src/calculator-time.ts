@@ -1,13 +1,22 @@
 /**
  * Times and dates in Polaris search's calculator, the way Raycast answers them
  * (manual.raycast.com/calculator): "time in tokyo", "5pm london in madrid",
- * "time diff paris", "days until 25 dec", "today + 3 weeks", "in 4 hours".
+ * "time diff paris", "days until 25 dec", "today + 3 weeks", "in 4 hours",
+ * "tomorrow", "next friday".
  *
  * Pure: the moment it is and the reader's time zone come in as arguments, so
  * the same question at the same moment always has the same answer. Time zones
  * are the platform's (`Intl`), so a daylight-saving change is the platform's to
  * know, not a table here.
+ *
+ * The words - "until", "ago", "mañana", "el viernes que viene", the months, the
+ * weekdays and the names of places - are each language's, in
+ * `messages/<locale>/calculator.json` (see `calculator-words.ts`); the patterns
+ * below are built from them, so a language is a file and never a regex here.
  */
+
+import * as words from "./calculator-words.js";
+import * as units from "./calculator-units.js";
 
 /** Where an answer is a moment: shown as a clock, a date, or both. */
 export interface CalculatedTime {
@@ -26,82 +35,23 @@ export interface TimeContext {
     readonly timeZone: string;
     /** Whether "5/12" is a day then a month (most of the world) or a month then a day (the US). */
     readonly monthFirst?: boolean;
+    /** The words read (`calculatorVocabulary`); every language Polaris ships when left out. */
+    readonly words?: words.CalculatorVocabulary;
 }
 
-/** Places by the names people type, English and Spanish. */
-const PLACES: ReadonlyMap<string, string> = new Map(
+/** Places by the abbreviations people type, which read the same in every
+ *  language; the names of places are each language's. */
+const PLACE_CODES: ReadonlyMap<string, string> = new Map(
     (
         [
-            ["Europe/London", "london", "londres", "ldn", "uk", "united kingdom", "reino unido", "england", "inglaterra", "manchester", "edinburgh"],
-            ["Europe/Dublin", "dublin", "ireland", "irlanda"],
-            ["Europe/Lisbon", "lisbon", "lisboa", "portugal", "porto", "oporto"],
-            ["Europe/Madrid", "madrid", "spain", "españa", "espana", "barcelona", "valencia", "sevilla", "seville", "bilbao", "malaga", "málaga", "zaragoza"],
-            ["Atlantic/Canary", "canarias", "canary islands", "las palmas", "tenerife"],
-            ["Europe/Paris", "paris", "parís", "france", "francia", "lyon", "marseille", "marsella"],
-            ["Europe/Berlin", "berlin", "berlín", "germany", "alemania", "munich", "múnich", "hamburg", "frankfurt"],
-            ["Europe/Amsterdam", "amsterdam", "ámsterdam", "netherlands", "holanda", "países bajos"],
-            ["Europe/Brussels", "brussels", "bruselas", "belgium", "bélgica"],
-            ["Europe/Zurich", "zurich", "zúrich", "geneva", "ginebra", "switzerland", "suiza"],
-            ["Europe/Rome", "rome", "roma", "italy", "italia", "milan", "milán"],
-            ["Europe/Vienna", "vienna", "viena", "austria"],
-            ["Europe/Prague", "prague", "praga"],
-            ["Europe/Warsaw", "warsaw", "varsovia", "poland", "polonia"],
-            ["Europe/Stockholm", "stockholm", "estocolmo", "sweden", "suecia"],
-            ["Europe/Oslo", "oslo", "norway", "noruega"],
-            ["Europe/Copenhagen", "copenhagen", "copenhague", "denmark", "dinamarca"],
-            ["Europe/Helsinki", "helsinki", "finland", "finlandia"],
-            ["Europe/Athens", "athens", "atenas", "greece", "grecia"],
-            ["Europe/Istanbul", "istanbul", "estambul", "turkey", "turquía", "turquia"],
-            ["Europe/Kyiv", "kyiv", "kiev", "ukraine", "ucrania"],
-            ["Europe/Moscow", "moscow", "moscú", "moscu"],
-            ["Africa/Cairo", "cairo", "el cairo", "egypt", "egipto"],
-            ["Africa/Lagos", "lagos", "nigeria"],
-            ["Africa/Johannesburg", "johannesburg", "johannesburgo", "cape town", "south africa", "sudáfrica"],
-            ["Africa/Casablanca", "casablanca", "morocco", "marruecos", "rabat"],
-            ["Africa/Nairobi", "nairobi", "kenya"],
-            ["Asia/Dubai", "dubai", "dubái", "abu dhabi", "uae"],
-            ["Asia/Riyadh", "riyadh", "riad"],
-            ["Asia/Jerusalem", "jerusalem", "jerusalén", "tel aviv", "israel"],
-            ["Asia/Tehran", "tehran", "teherán"],
-            ["Asia/Karachi", "karachi", "pakistan"],
-            ["Asia/Kolkata", "india", "mumbai", "bombay", "delhi", "new delhi", "nueva delhi", "bangalore", "bengaluru", "kolkata", "chennai"],
-            ["Asia/Kathmandu", "kathmandu", "nepal"],
-            ["Asia/Dhaka", "dhaka", "bangladesh"],
-            ["Asia/Bangkok", "bangkok", "thailand", "tailandia"],
-            ["Asia/Ho_Chi_Minh", "ho chi minh", "saigon", "hanoi", "vietnam"],
-            ["Asia/Jakarta", "jakarta", "yakarta", "indonesia"],
-            ["Asia/Singapore", "singapore", "singapur"],
-            ["Asia/Kuala_Lumpur", "kuala lumpur", "malaysia", "malasia"],
-            ["Asia/Manila", "manila", "philippines", "filipinas"],
-            ["Asia/Hong_Kong", "hong kong", "hk"],
-            ["Asia/Shanghai", "shanghai", "beijing", "pekín", "pekin", "china", "shenzhen", "guangzhou"],
-            ["Asia/Taipei", "taipei", "taiwan", "taiwán"],
-            ["Asia/Seoul", "seoul", "seúl", "seul", "korea", "south korea", "corea"],
-            ["Asia/Tokyo", "tokyo", "tokio", "japan", "japón", "japon", "osaka", "kyoto"],
-            ["Australia/Perth", "perth"],
-            ["Australia/Adelaide", "adelaide"],
-            ["Australia/Brisbane", "brisbane"],
-            ["Australia/Sydney", "sydney", "sídney", "sidney", "australia", "canberra"],
-            ["Australia/Melbourne", "melbourne"],
-            ["Pacific/Auckland", "auckland", "wellington", "new zealand", "nueva zelanda"],
-            ["Pacific/Honolulu", "honolulu", "hawaii", "hawái"],
-            ["America/Anchorage", "anchorage", "alaska"],
-            ["America/Los_Angeles", "los angeles", "los ángeles", "la", "san francisco", "sf", "seattle", "portland", "las vegas", "san diego", "pst", "pdt", "pacific"],
-            ["America/Vancouver", "vancouver"],
-            ["America/Denver", "denver", "salt lake city", "mst", "mdt", "mountain"],
-            ["America/Phoenix", "phoenix", "arizona"],
-            ["America/Chicago", "chicago", "houston", "dallas", "austin", "cst", "cdt", "central"],
-            ["America/Mexico_City", "mexico city", "ciudad de méxico", "ciudad de mexico", "cdmx", "mexico", "méxico", "guadalajara", "monterrey"],
-            ["America/New_York", "new york", "nueva york", "nyc", "ny", "boston", "washington", "miami", "atlanta", "philadelphia", "est", "edt", "eastern"],
-            ["America/Toronto", "toronto", "montreal", "ottawa"],
-            ["America/Havana", "havana", "la habana", "cuba"],
-            ["America/Bogota", "bogota", "bogotá", "colombia", "medellín", "medellin"],
-            ["America/Lima", "lima", "peru", "perú"],
-            ["America/Caracas", "caracas", "venezuela"],
-            ["America/Santiago", "santiago", "santiago de chile", "chile"],
-            ["America/Argentina/Buenos_Aires", "buenos aires", "argentina"],
-            ["America/Montevideo", "montevideo", "uruguay"],
-            ["America/Sao_Paulo", "são paulo", "sao paulo", "rio de janeiro", "brazil", "brasil"],
+            ["Europe/London", "ldn", "uk"],
+            ["Asia/Dubai", "uae"],
+            ["Asia/Hong_Kong", "hk"],
+            ["America/Los_Angeles", "la", "sf", "pst", "pdt"],
+            ["America/Denver", "mst", "mdt"],
+            ["America/Chicago", "cst", "cdt"],
+            ["America/Mexico_City", "cdmx"],
+            ["America/New_York", "nyc", "ny", "est", "edt"],
             ["UTC", "utc", "gmt", "zulu"],
             ["Europe/Berlin", "cet", "cest"],
             ["Asia/Tokyo", "jst"],
@@ -110,50 +60,34 @@ const PLACES: ReadonlyMap<string, string> = new Map(
     ).flatMap(([zone, ...names]) => names.map((name) => [name, zone] as const))
 );
 
-const MONTHS: ReadonlyMap<string, number> = new Map(
-    (
-        [
-            [1, "jan", "january", "ene", "enero"],
-            [2, "feb", "february", "febrero"],
-            [3, "mar", "march", "marzo"],
-            [4, "apr", "april", "abr", "abril"],
-            [5, "may", "mayo"],
-            [6, "jun", "june", "junio"],
-            [7, "jul", "july", "julio"],
-            [8, "aug", "august", "ago", "agosto"],
-            [9, "sep", "sept", "september", "septiembre", "setiembre"],
-            [10, "oct", "october", "octubre"],
-            [11, "nov", "november", "noviembre"],
-            [12, "dec", "december", "dic", "diciembre"]
-        ] as const
-    ).flatMap(([month, ...names]) => names.map((name) => [name, month] as const))
-);
+/** A span a date moves by, as the calculator's time unit (`calculator-units`) it is answered in. */
+type StepUnit = "min" | "h" | "d" | "wk" | "mo" | "yr";
 
-/** The spans a date moves by, each as a calendar step or a fixed length. */
-const STEPS: ReadonlyMap<string, { readonly unit: "minute" | "hour" | "day" | "week" | "month" | "year" }> = new Map(
-    (
-        [
-            ["minute", "min", "mins", "minute", "minutes", "minuto", "minutos"],
-            ["hour", "h", "hr", "hrs", "hour", "hours", "hora", "horas"],
-            ["day", "d", "day", "days", "dia", "dias", "día", "días"],
-            ["week", "w", "wk", "wks", "week", "weeks", "semana", "semanas"],
-            ["month", "mo", "month", "months", "mes", "meses"],
-            ["year", "y", "yr", "yrs", "year", "years", "año", "años"]
-        ] as const
-    ).flatMap(([unit, ...names]) => names.map((name) => [name, { unit }] as const))
-);
-
-/** The unit symbol (`calculator-units`) a counted span is answered in. */
-const SPAN_UNITS: Readonly<Record<string, string>> = { minute: "min", hour: "h", day: "d", week: "wk", month: "mo", year: "yr" };
+const STEP_UNITS: ReadonlySet<string> = new Set<StepUnit>(["min", "h", "d", "wk", "mo", "yr"]);
+/** Step symbols that are not units of their own. */
+const STEP_SYMBOLS: ReadonlyMap<string, StepUnit> = new Map([
+    ["w", "wk"],
+    ["y", "yr"]
+]);
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+const vocabularyOf = (context: { readonly words?: words.CalculatorVocabulary }): words.CalculatorVocabulary => context.words ?? words.calculatorVocabulary();
+
+/** The span a word names ("weeks", "semanas", "h"), or undefined. */
+function stepNamed(name: string, vocabulary: words.CalculatorVocabulary): { unit: StepUnit } | undefined {
+    const symbol = STEP_SYMBOLS.get(name);
+    if (symbol) return { unit: symbol };
+    const unit = units.unitNamed(name, vocabulary.units);
+    return unit && STEP_UNITS.has(unit.id) ? { unit: unit.id as StepUnit } : undefined;
+}
+
 /** A zone by place name or IANA id ("Tokyo", "Europe/Madrid"), or undefined. */
-export function placeZone(name: string): string | undefined {
-    const key = name.trim().toLowerCase().replace(/\s+/g, " ");
-    const known = PLACES.get(key);
+export function placeZone(name: string, vocabulary: words.CalculatorVocabulary = words.calculatorVocabulary()): string | undefined {
+    const key = words.normalizeWord(name);
+    const known = PLACE_CODES.get(key) ?? vocabulary.places.get(key);
     if (known) return known;
     if (!/^[a-z]+\/[a-z_\/-]+$/i.test(key)) return undefined;
     try {
@@ -161,6 +95,73 @@ export function placeZone(name: string): string | undefined {
     } catch {
         return undefined;
     }
+}
+
+/** The patterns one vocabulary's words make, built once per vocabulary. */
+interface Patterns {
+    readonly timeAt: RegExp;
+    readonly timeSuffix: RegExp;
+    readonly diff: RegExp;
+    readonly until: RegExp;
+    readonly since: ReadonlySet<string>;
+    readonly between: RegExp;
+    readonly inFuture: RegExp;
+    readonly ago: RegExp;
+    readonly agoAfter: ReadonlySet<string>;
+    readonly clockTo: ReadonlySet<string>;
+    readonly dayFirst: RegExp;
+    readonly monthFirst: RegExp;
+    readonly monthOnly: RegExp;
+    readonly weekday: readonly { readonly pattern: RegExp; readonly which: "next" | "last" | "this" }[];
+    readonly noon: ReadonlySet<string>;
+    readonly midnight: ReadonlySet<string>;
+    readonly now: ReadonlySet<string>;
+    readonly one: ReadonlySet<string>;
+    readonly leadingArticle: RegExp;
+}
+
+const compiled = new WeakMap<words.CalculatorVocabulary, Patterns>();
+const WORD = "(\\p{L}+)";
+
+function patternsOf(vocabulary: words.CalculatorVocabulary): Patterns {
+    const cached = compiled.get(vocabulary);
+    if (cached) return cached;
+    const t = vocabulary.time;
+    const alt = (list: readonly string[]) => `(?:${words.alternation(list)})`;
+    const number = `(\\d+(?:[.,]\\d+)?|${words.alternation(t.one)})`;
+    const re = (source: string) => new RegExp(`^${source}$`, "u");
+    const ordinal = `(?:${words.alternation(t.ordinal)})?`;
+    const join = `(?: ${alt(t.dateJoin)})?`;
+    const article = `(?:${alt(t.article)} )?`;
+    const patterns: Patterns = {
+        timeAt: re(`${alt(t.timeAt)} (.+)`),
+        timeSuffix: re(`(.+) ${alt(t.timeSuffix)}`),
+        diff: re(`${alt(t.diff)}(?: ${alt(t.diffWith)})? (.+?)(?: ${alt(t.diffAnd)} (.+))?`),
+        until: re(`${WORD} (${words.alternation([...t.until, ...t.since])}) (.+)`),
+        since: new Set(t.since),
+        between: re(`${WORD} ${alt(t.between)} (.+?) ${alt(t.and)} (.+)`),
+        inFuture: re(`${alt(t.inFuture)} ${number} ${WORD}`),
+        ago: re(`(?:${number} ${WORD} (${words.alternation([...t.agoAfter, ...t.fromNow])})|${alt(t.agoBefore)} ${number} ${WORD})`),
+        agoAfter: new Set(t.agoAfter),
+        clockTo: new Set(t.clockTo),
+        dayFirst: re(`(\\d{1,2})${ordinal}${join} ${WORD}\\.?(?:${join} (\\d{4}))?`),
+        monthFirst: re(`${WORD}\\.? (\\d{1,2})${ordinal}(?: (\\d{4}))?`),
+        monthOnly: re(`${WORD}(?: (\\d{4}))?`),
+        weekday: [
+            { pattern: re(`${article}${alt(t.next)} ${WORD}`), which: "next" },
+            { pattern: re(`${article}${WORD} ${alt(t.nextAfter)}`), which: "next" },
+            { pattern: re(`${article}${alt(t.last)} ${WORD}`), which: "last" },
+            { pattern: re(`${article}${WORD} ${alt(t.lastAfter)}`), which: "last" },
+            { pattern: re(`${article}${alt(t.this)} ${WORD}`), which: "this" }
+        ],
+        noon: new Set(t.noon),
+        midnight: new Set(t.midnight),
+        now: new Set(t.now),
+        one: new Set(t.one),
+        leadingArticle: new RegExp(`^${alt(t.article)} (?=\\d)`, "u")
+    };
+    compiled.set(vocabulary, patterns);
+    return patterns;
 }
 
 interface WallClock {
@@ -214,10 +215,10 @@ function momentOf(wall: WallClock, timeZone: string): number {
 }
 
 /** "5pm", "5:30 pm", "17:00", "noon", "midnight": hours and minutes, or null. */
-function clockOf(text: string): { hour: number; minute: number } | null {
+function clockOf(text: string, patterns: Patterns): { hour: number; minute: number } | null {
     const word = text.trim().toLowerCase();
-    if (word === "noon" || word === "mediodía" || word === "mediodia") return { hour: 12, minute: 0 };
-    if (word === "midnight" || word === "medianoche") return { hour: 0, minute: 0 };
+    if (patterns.noon.has(word)) return { hour: 12, minute: 0 };
+    if (patterns.midnight.has(word)) return { hour: 0, minute: 0 };
     const match = /^(\d{1,2})(?:[:.h](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?$/.exec(word);
     if (!match) return null;
     let hour = Number(match[1]);
@@ -234,11 +235,14 @@ function clockOf(text: string): { hour: number; minute: number } | null {
 }
 
 /** A calendar date ("25 dec", "dec 25 2026", "25 de diciembre", "2026-12-25",
- *  "25/12"), with whether a year was given. */
+ *  "25/12", "christmas"), with whether a year was given. */
 function dateOf(text: string, context: TimeContext): { year?: number; month: number; day: number } | null {
-    const word = text.trim().toLowerCase().replace(/,/g, " ").replace(/\s+/g, " ");
-    if (word === "christmas" || word === "navidad") return { month: 12, day: 25 };
-    if (word === "new year" || word === "new year's day" || word === "año nuevo") return { month: 1, day: 1 };
+    const vocabulary = vocabularyOf(context);
+    const patterns = patternsOf(vocabulary);
+    // "el 25 de diciembre" is "25 de diciembre".
+    const word = words.normalizeWord(text.replace(/,/g, " ")).replace(patterns.leadingArticle, "");
+    const holiday = vocabulary.holidays.get(word);
+    if (holiday) return { ...holiday };
     let match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(word);
     if (match) return valid({ year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) });
     match = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(word);
@@ -247,16 +251,17 @@ function dateOf(text: string, context: TimeContext): { year?: number; month: num
         const [month, day] = context.monthFirst ? [first, second] : [second, first];
         return valid({ ...(match[3] ? { year: Number(match[3]) } : {}), month, day });
     }
-    match = /^(\d{1,2})(?:st|nd|rd|th)?(?: de)? ([a-zñé]+)\.?(?:(?: de)? (\d{4}))?$/.exec(word);
-    if (match && MONTHS.has(match[2]!)) {
-        return valid({ ...(match[3] ? { year: Number(match[3]) } : {}), month: MONTHS.get(match[2]!)!, day: Number(match[1]) });
+    const month = (name: string | undefined) => (name === undefined ? undefined : vocabulary.months.get(name));
+    match = patterns.dayFirst.exec(word);
+    if (match && month(match[2]) !== undefined) {
+        return valid({ ...(match[3] ? { year: Number(match[3]) } : {}), month: month(match[2])!, day: Number(match[1]) });
     }
-    match = /^([a-zñé]+)\.? (\d{1,2})(?:st|nd|rd|th)?(?: (\d{4}))?$/.exec(word);
-    if (match && MONTHS.has(match[1]!)) {
-        return valid({ ...(match[3] ? { year: Number(match[3]) } : {}), month: MONTHS.get(match[1]!)!, day: Number(match[2]) });
+    match = patterns.monthFirst.exec(word);
+    if (match && month(match[1]) !== undefined) {
+        return valid({ ...(match[3] ? { year: Number(match[3]) } : {}), month: month(match[1])!, day: Number(match[2]) });
     }
-    match = /^([a-zñé]+)(?: (\d{4}))?$/.exec(word);
-    if (match && MONTHS.has(match[1]!)) return { ...(match[2] ? { year: Number(match[2]) } : {}), month: MONTHS.get(match[1]!)!, day: 1 };
+    match = patterns.monthOnly.exec(word);
+    if (match && month(match[1]) !== undefined) return { ...(match[2] ? { year: Number(match[2]) } : {}), month: month(match[1])!, day: 1 };
     return null;
 }
 
@@ -274,9 +279,32 @@ function today(context: TimeContext): WallClock {
     return wallAt(context.now, context.timeZone);
 }
 
-/** Where a date phrase starts from: "now", "today", "tomorrow", a date or a clock. */
+/** A day named relative to today: "tomorrow", "pasado mañana", "next friday",
+ *  "el viernes que viene", "last monday", "este jueves" - as days from today,
+ *  or null. "next" is the coming one, never today; "this" may be today. */
+function dayOffset(text: string, context: TimeContext): number | null {
+    const vocabulary = vocabularyOf(context);
+    const word = words.normalizeWord(text);
+    const relative = vocabulary.days.get(word);
+    if (relative !== undefined) return relative;
+    const weekday = new Date(Date.UTC(today(context).year, today(context).month - 1, today(context).day)).getUTCDay();
+    for (const { pattern, which } of patternsOf(vocabulary).weekday) {
+        const match = pattern.exec(word);
+        const target = match ? vocabulary.weekdays.get(match[1]!) : undefined;
+        if (target === undefined) continue;
+        const ahead = (target - weekday + 7) % 7;
+        if (which === "this") return ahead;
+        if (which === "next") return ahead === 0 ? 7 : ahead;
+        const behind = (weekday - target + 7) % 7;
+        return -(behind === 0 ? 7 : behind);
+    }
+    return null;
+}
+
+/** Where a date phrase starts from: "now", "today", "tomorrow", a weekday, a date or a clock. */
 function startOf(text: string, context: TimeContext): { at: number; show: CalculatedTime["show"] } | null {
-    const word = text.trim().toLowerCase();
+    const patterns = patternsOf(vocabularyOf(context));
+    const word = words.normalizeWord(text);
     const now = today(context);
     const midnight = (offset: number): number => {
         const day = new Date(Date.UTC(now.year, now.month - 1, now.day + offset));
@@ -285,11 +313,10 @@ function startOf(text: string, context: TimeContext): { at: number; show: Calcul
             context.timeZone
         );
     };
-    if (word === "now" || word === "ahora") return { at: context.now, show: "datetime" };
-    if (word === "today" || word === "hoy") return { at: midnight(0), show: "date" };
-    if (word === "tomorrow" || word === "mañana" || word === "manana") return { at: midnight(1), show: "date" };
-    if (word === "yesterday" || word === "ayer") return { at: midnight(-1), show: "date" };
-    const clock = clockOf(word);
+    if (patterns.now.has(word)) return { at: context.now, show: "datetime" };
+    const offset = dayOffset(word, context);
+    if (offset !== null) return { at: midnight(offset), show: "date" };
+    const clock = clockOf(word, patterns);
     if (clock) return { at: momentOf({ ...now, ...clock }, context.timeZone), show: "time" };
     const date = dateOf(word, context);
     if (date) {
@@ -300,16 +327,16 @@ function startOf(text: string, context: TimeContext): { at: number; show: Calcul
 
 /** `at` moved by `count` of `unit`, calendar months and years on the reader's wall. */
 function moved(at: number, count: number, unit: string, context: TimeContext): number | null {
-    if (unit === "minute") return at + count * MINUTE;
-    if (unit === "hour") return at + count * HOUR;
+    if (unit === "min") return at + count * MINUTE;
+    if (unit === "h") return at + count * HOUR;
     if (!Number.isInteger(count)) {
-        if (unit === "day") return at + count * DAY;
-        if (unit === "week") return at + count * 7 * DAY;
+        if (unit === "d") return at + count * DAY;
+        if (unit === "wk") return at + count * 7 * DAY;
         return null;
     }
     const wall = wallAt(at, context.timeZone);
-    const days = unit === "day" ? count : unit === "week" ? count * 7 : 0;
-    const months = unit === "month" ? count : unit === "year" ? count * 12 : 0;
+    const days = unit === "d" ? count : unit === "wk" ? count * 7 : 0;
+    const months = unit === "mo" ? count : unit === "yr" ? count * 12 : 0;
     const target = new Date(Date.UTC(wall.year, wall.month - 1 + months, 1));
     const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
     // "31 jan + 1 month" is the last day of February, as on a calendar.
@@ -320,49 +347,52 @@ function moved(at: number, count: number, unit: string, context: TimeContext): n
     );
 }
 
-const NUMBER = "(\\d+(?:[.,]\\d+)?|a|an|one|un|una)";
 const amountOf = (text: string): number => (/^\d/.test(text) ? Number(text.replace(",", ".")) : 1);
 
 /** Steps like "3 weeks", "2 days 4 hours" ("+ 3 weeks - 2 days" handled by the caller). */
-function stepOf(text: string): { count: number; unit: string } | null {
-    const match = new RegExp(`^${NUMBER}\\s*([a-zñí]+)$`).exec(text.trim().toLowerCase());
-    if (!match) return null;
-    const step = STEPS.get(match[2]!);
+function stepOf(text: string, context: TimeContext): { count: number; unit: string } | null {
+    const vocabulary = vocabularyOf(context);
+    const patterns = patternsOf(vocabulary);
+    const match = /^(\d+(?:[.,]\d+)?|\p{L}+)\s*(\p{L}+)$/u.exec(words.normalizeWord(text));
+    if (!match || (!/^\d/.test(match[1]!) && !patterns.one.has(match[1]!))) return null;
+    const step = stepNamed(match[2]!, vocabulary);
     return step ? { count: amountOf(match[1]!), unit: step.unit } : null;
 }
 
 /** The answer to a time or date question, or null when `input` is not one. */
 export function timeAnswer(input: string, context: TimeContext): TimeAnswer | null {
-    const text = input.trim().toLowerCase().replace(/\s+/g, " ");
+    const vocabulary = vocabularyOf(context);
+    const patterns = patternsOf(vocabulary);
+    const text = words.normalizeWord(input);
 
     // "time in tokyo", "now in new york", "hora en tokio", "tokyo time".
-    let match = /^(?:(?:what )?time|now|current time|hora|la hora|qué hora es|que hora es)(?: is it)? (?:in|en) (.+)$/.exec(text) ?? /^(.+) time$/.exec(text);
+    let match = patterns.timeAt.exec(text) ?? patterns.timeSuffix.exec(text);
     if (match) {
-        const zone = placeZone(match[1]!);
+        const zone = placeZone(match[1]!, vocabulary);
         if (zone) return { time: { at: context.now, timeZone: zone, show: "time" } };
     }
 
-    // "time diff paris", "diff tokyo", "time difference london and tokyo".
-    match = /^(?:time )?(?:diff|difference|diferencia(?: horaria)?)(?: (?:with|to|con|en))? (.+?)(?: (?:and|to|y|from|desde) (.+))?$/.exec(text);
+    // "time diff paris", "diff tokyo", "time difference london and tokyo", "diferencia horaria con tokio".
+    match = patterns.diff.exec(text);
     if (match) {
-        const target = placeZone(match[2] ?? match[1]!);
-        const source = match[2] ? placeZone(match[1]!) : context.timeZone;
+        const target = placeZone(match[2] ?? match[1]!, vocabulary);
+        const source = match[2] ? placeZone(match[1]!, vocabulary) : context.timeZone;
         if (target && source) {
             return { value: (offsetAt(context.now, target) - offsetAt(context.now, source)) / HOUR, unit: "h" };
         }
     }
 
-    // "5pm london in madrid", "17:00 in tokyo", "9am sf to nyc".
-    const words = text.split(" ");
-    for (let index = 1; index < words.length - 1; index += 1) {
-        if (!["in", "to", "en", "a"].includes(words[index]!)) continue;
-        const target = placeZone(words.slice(index + 1).join(" "));
+    // "5pm london in madrid", "17:00 in tokyo", "9am sf to nyc", "17:00 en tokio".
+    const parts = text.split(" ");
+    for (let index = 1; index < parts.length - 1; index += 1) {
+        if (!patterns.clockTo.has(parts[index]!)) continue;
+        const target = placeZone(parts.slice(index + 1).join(" "), vocabulary);
         if (!target) continue;
         for (let split = 1; split <= Math.min(3, index); split += 1) {
-            const clock = clockOf(words.slice(0, split).join(" "));
+            const clock = clockOf(parts.slice(0, split).join(" "), patterns);
             if (!clock) continue;
-            const rest = words.slice(split, index).join(" ");
-            const source = rest ? placeZone(rest) : context.timeZone;
+            const rest = parts.slice(split, index).join(" ");
+            const source = rest ? placeZone(rest, vocabulary) : context.timeZone;
             if (!source) continue;
             const wall = wallAt(context.now, source);
             return { time: { at: momentOf({ ...wall, ...clock }, source), timeZone: target, show: "time" } };
@@ -370,12 +400,12 @@ export function timeAnswer(input: string, context: TimeContext): TimeAnswer | nu
     }
 
     // "days until 25 dec", "weeks since march", "días hasta navidad", "days between 1 jan and 1 mar".
-    match = /^([a-zíñ]+) (?:until|till|til|to|left until|hasta|para|since|from|desde) (.+)$/.exec(text);
-    const between = /^([a-zíñ]+) (?:between|entre) (.+?) (?:and|y) (.+)$/.exec(text);
+    match = patterns.until.exec(text);
+    const between = patterns.between.exec(text);
     if (match || between) {
-        const step = STEPS.get((between ?? match)![1]!);
+        const step = stepNamed((between ?? match)![1]!, vocabulary);
         if (step) {
-            const since = !between && /^(?:[a-zíñ]+) (?:since|from|desde) /.test(text);
+            const since = !between && patterns.since.has(match![2]!);
             const now = today(context);
             const resolve = (phrase: string, past: boolean): number | null => {
                 const date = dateOf(phrase, context);
@@ -390,27 +420,34 @@ export function timeAnswer(input: string, context: TimeContext): TimeAnswer | nu
                 }
                 return startOf(phrase, context)?.at ?? null;
             };
-            const from = between ? resolve(between[2]!, true) : since ? resolve(match![2]!, true) : context.now;
-            const to = between ? resolve(between[3]!, false) : since ? context.now : resolve(match![2]!, false);
+            const from = between ? resolve(between[2]!, true) : since ? resolve(match![3]!, true) : context.now;
+            const to = between ? resolve(between[3]!, false) : since ? context.now : resolve(match![3]!, false);
             if (from !== null && to !== null) {
                 const span = spanBetween(from, to, step.unit, context);
-                if (span !== null) return { value: span, unit: SPAN_UNITS[step.unit]! };
+                if (span !== null) return { value: span, unit: step.unit };
             }
         }
     }
 
     // "in 3 weeks", "time in 4 hours", "3 days ago", "2 weeks from now", "dentro de 3 días", "hace 2 días".
-    match = new RegExp(`^(?:time |hora )?(?:in|dentro de|en) ${NUMBER} ([a-zíñ]+)$`).exec(text);
-    const ago = new RegExp(`^(?:${NUMBER} ([a-zíñ]+) (ago|from now|from today|later)|hace ${NUMBER} ([a-zíñ]+))$`).exec(text);
+    match = patterns.inFuture.exec(text);
+    const ago = patterns.ago.exec(text);
     if (match || ago) {
         const count = match ? amountOf(match[1]!) : amountOf(ago![1] ?? ago![4]!);
         const name = match ? match[2]! : (ago![2] ?? ago![5])!;
-        const step = STEPS.get(name);
-        const backwards = ago !== null && (ago[3] === "ago" || ago[4] !== undefined);
+        const step = stepNamed(name, vocabulary);
+        const backwards = ago !== null && (patterns.agoAfter.has(ago[3] ?? "") || ago[4] !== undefined);
         if (step) {
             const at = moved(context.now, backwards ? -count : count, step.unit, context);
-            if (at !== null) return { time: { at, timeZone: context.timeZone, show: step.unit === "minute" || step.unit === "hour" ? "datetime" : "date" } };
+            if (at !== null) return { time: { at, timeZone: context.timeZone, show: step.unit === "min" || step.unit === "h" ? "datetime" : "date" } };
         }
+    }
+
+    // "tomorrow", "pasado mañana", "next friday", "el viernes que viene".
+    const offset = dayOffset(text, context);
+    if (offset !== null) {
+        const start = startOf(text, context);
+        if (start) return { time: { at: start.at, timeZone: context.timeZone, show: "date" } };
     }
 
     // "today + 3 weeks", "25 dec - 10 days", "now + 2 hours", "3:45pm + 90 min".
@@ -421,10 +458,10 @@ export function timeAnswer(input: string, context: TimeContext): TimeAnswer | nu
         let at: number | null = start.at;
         let show = start.show;
         for (const piece of text.slice(index).match(/[+-] ?[^+-]+/g) ?? []) {
-            const step = stepOf(piece.slice(1));
+            const step = stepOf(piece.slice(1), context);
             if (!step || at === null) return null;
             at = moved(at, piece.startsWith("-") ? -step.count : step.count, step.unit, context);
-            if (show === "date" && (step.unit === "minute" || step.unit === "hour")) show = "datetime";
+            if (show === "date" && (step.unit === "min" || step.unit === "h")) show = "datetime";
         }
         if (at !== null) return { time: { at, timeZone: context.timeZone, show } };
         return null;
@@ -435,14 +472,14 @@ export function timeAnswer(input: string, context: TimeContext): TimeAnswer | nu
 /** How many `unit` from `from` to `to`: whole calendar days for days and weeks
  *  (so "days until" the day after tomorrow is 2, whatever the clock says). */
 function spanBetween(from: number, to: number, unit: string, context: TimeContext): number | null {
-    if (unit === "minute") return Math.round((to - from) / MINUTE);
-    if (unit === "hour") return Math.round(((to - from) / HOUR) * 100) / 100;
+    if (unit === "min") return Math.round((to - from) / MINUTE);
+    if (unit === "h") return Math.round(((to - from) / HOUR) * 100) / 100;
     const a = wallAt(from, context.timeZone);
     const b = wallAt(to, context.timeZone);
     const days = dayNumber(b.year, b.month, b.day) - dayNumber(a.year, a.month, a.day);
-    if (unit === "day") return days;
-    if (unit === "week") return Math.round((days / 7) * 100) / 100;
+    if (unit === "d") return days;
+    if (unit === "wk") return Math.round((days / 7) * 100) / 100;
     const months = (b.year - a.year) * 12 + (b.month - a.month) - (b.day < a.day ? 1 : 0);
-    if (unit === "month") return months;
+    if (unit === "mo") return months;
     return Math.round((months / 12) * 100) / 100;
 }

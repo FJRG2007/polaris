@@ -9,6 +9,7 @@
 
 import { formatCalculation, type Calculation, type CalculationSource } from "./calculate.js";
 import { unitById } from "./calculator-units.js";
+import * as words from "./calculator-words.js";
 
 /** The card's fixed words, in the reader's language. */
 export interface CalculationCardWords {
@@ -38,18 +39,13 @@ export const CALCULATION_CARD_WORDS_EN: CalculationCardWords = {
     answer: "Answer"
 };
 
-/** Words the calculator reads past rather than as a value, English and Spanish. */
-const CONNECTORS: ReadonlySet<string> = new Set([
-    "in", "to", "as", "into", "of", "on", "off", "here", "is", "what", "the", "at", "from", "a", "an",
-    "en", "de", "del", "el", "la", "los", "las", "aqui", "aquí", "es", "que", "qué"
-]);
-
-/** What was typed, word by word, each marked as read past or understood. */
-export function calculationWords(query: string): { text: string; dim: boolean }[] {
+/** What was typed, word by word, each marked as read past (a connector of the
+ *  reader's languages: "in", "to", "de", see `calculator-words.ts`) or understood. */
+export function calculationWords(query: string, vocabulary: words.CalculatorVocabulary = words.calculatorVocabulary()): { text: string; dim: boolean }[] {
     return query
         .split(/(\s+)/)
         .filter((part) => part.length > 0)
-        .map((part) => ({ text: part, dim: CONNECTORS.has(part.toLowerCase()) }));
+        .map((part) => ({ text: part, dim: vocabulary.connectors.has(words.normalizeWord(part)) }));
 }
 
 /** "2*3/4" written as it is read: "2 × 3 ÷ 4". */
