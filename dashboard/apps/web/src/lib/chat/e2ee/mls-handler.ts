@@ -100,7 +100,7 @@ export async function handleMls(request: Request): Promise<Response> {
     if (!parsed.success) return json({ error: "invalid" }, 400);
     const limit = await rateLimit(`e2ee-mls:${user.id}`, PER_ACCOUNT, WINDOW_MS);
     if (!limit.ok) return json({ error: "tooMany", retryAfterMs: limit.retryAfterMs }, 429);
-    return answerMls(user.id, parsed.data, { phone: fromPhoneApp(request.headers.get("user-agent")) });
+    return answerMls(user.id, parsed.data, { phone: fromPhoneApp(request.headers.get("user-agent")), sessionId: user.viewingAs ? undefined : user.sessionId });
 }
 
 /**
@@ -133,11 +133,13 @@ async function readerText(refusal: ChatAccessError): Promise<string> {
 /** Where a request came from, as far as a send needs to know: the phone app's own picker is believed about a camera. */
 interface SentFrom {
     readonly phone: boolean;
+    /** The sign-in session the request came with; absent for the members the server runs. */
+    readonly sessionId?: string;
 }
 
 async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Response> {
     if (body.op === "register-device") {
-        await delivery.registerDevice(userId, body.device, bytes(body.signatureKey), body.e2eeVersion, body.holdsAccountKey);
+        await delivery.registerDevice(userId, body.device, bytes(body.signatureKey), body.e2eeVersion, body.holdsAccountKey, from.sessionId);
         return json({ ok: true, heldKeyPackages: await delivery.heldKeyPackages(userId, body.device, body.ciphersuite) });
     }
     if (body.op === "publish-key-packages") {

@@ -491,7 +491,13 @@ export async function revokeDeviceSessions(
             reason: `Everything open on ${detail.device.device}.`
         });
     }
+    if (count > 0) await retireEndedDevices(userId);
     return { count, endedCurrent: ids.includes(currentSessionId) };
+}
+
+/** Ended sessions take their sealed-chat devices and key requests with them (`device-handover.ts`). */
+async function retireEndedDevices(userId: string): Promise<void> {
+    await import("@/lib/chat/e2ee/device-handover").then((handover) => handover.sessionsEnded(userId)).catch(() => undefined);
 }
 
 /** End one of the caller's own sessions. */
@@ -509,6 +515,7 @@ export async function revokeUserSession(userId: string, sessionId: string): Prom
             count: result.count,
             reason: `${sessionName(sessionId)} was ended from your sessions list.`
         });
+        await retireEndedDevices(userId);
     }
 }
 
@@ -538,6 +545,7 @@ export async function revokeOtherSessions(
             count,
             reason: "Everything signed in to your account except the device this was done from."
         });
+        await retireEndedDevices(userId);
     }
     return count;
 }

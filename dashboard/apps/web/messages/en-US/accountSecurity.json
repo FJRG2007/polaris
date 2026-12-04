@@ -739,5 +739,31 @@
             "step-up": "Confirm it is you first, then try again.",
             "failed": "The rotation did not finish. Try again; it continues where it stopped and your current key keeps working meanwhile."
         }
+    },
+    "deviceTrust": {
+        "title": "End-to-end encryption: device trust",
+        "convenient": "Convenient",
+        "strict": "Strict",
+        "convenientDescription": "A device you sign in to gets your encrypted chats and files from your other devices. They are told, and can remove it.",
+        "strictDescription": "A new device gets your encrypted chats and files only once you approve it on a device that has them, after comparing a code.",
+        "noKey": "Change this on a device where your encrypted chats open.",
+        "failed": "Could not save that right now. Try again in a moment.",
+        "confirmTitle": "Switch to Convenient?",
+        "confirmBody": "Any device that signs in to your account will get your encrypted chats and files without asking you. Someone who learns your password could read them.",
+        "confirmAction": "Switch to Convenient",
+        "cancel": "Cancel",
+        "addedTitle": "New device added",
+        "addedBody": "{origin} can now read your encrypted chats and files. Not yours? Remove it.",
+        "addedKeep": "It's mine",
+        "addedRemove": "Remove",
+        "approveTitle": "Approve a new device?",
+        "approveBody": "{origin} is asking for your encrypted chats and files.",
+        "approveCompare": "Approve only if the new device shows this same code:",
+        "approve": "Approve",
+        "deny": "Not mine",
+        "waitingConvenient": "Your other devices will unlock this one as soon as one of them is open.",
+        "waitingStrict": "Approve this device on one where your chats open. Check it shows this code:",
+        "denied": "Another of your devices refused this one. Unlock it another way.",
+        "noOtherDevice": "None of your other devices is signed in. Unlock it another way."
     }
 }

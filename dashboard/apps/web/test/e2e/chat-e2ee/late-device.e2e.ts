@@ -72,6 +72,9 @@ async function newContext(phone = false): Promise<BrowserContext> {
 /** A signed-in browser of one account: each is a device of its own, with its own storage and keys. */
 async function device(name: string, username: keyof typeof seed.users, kind: DeviceKind = {}): Promise<Page> {
     const context = await newContext(kind.phone);
+    // A device late to its key stays without it here: the account's other devices would hand it over
+    // (device-trust.e2e.ts), and what these scenarios cover is a device none of them answers.
+    if (kind.keyless) await session.refuseHandover(context);
     const page = kind.keyless ? await session.signInWithoutChatKey(context, username) : await session.signIn(context, username);
     pages.set(name, page);
     return page;
