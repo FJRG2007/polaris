@@ -114,8 +114,11 @@ export function FollowUpsEditor({
                             {
                                 id: newId(),
                                 afterMinutes: 60,
-                                subject: t("bookingPage.followUpDefaultSubject"),
-                                body: t("bookingPage.followUpDefaultBody")
+                                subject: t("bookingPage.followUpDefaultSubject", { name: "{{invitee_name}}" }),
+                                body: t("bookingPage.followUpDefaultBody", {
+                                    event: "{{event_name}}",
+                                    date: "{{event_date}}"
+                                })
                             }
                         ])
                     }

@@ -14,7 +14,7 @@ import { FieldRow, GroupHeading } from "../ui";
 import { hostUi } from "@polaris/app-host/client";
 import { embedSnippets } from "../../lib/booking-links";
 import type { BookingLinkView } from "../../lib/scheduling-wire";
-import { Badge, Button, CopyButton, Input, Skeleton, Textarea } from "@polaris/ui";
+import { Badge, Button, CopyButton, Input, Skeleton } from "@polaris/ui";
 import {
     createBookingLinkAction,
     deleteBookingLinkAction,
@@ -132,7 +132,7 @@ export function BookingLinksPanel({
                                 key={link.id}
                                 className="flex min-w-0 flex-wrap items-center justify-between gap-2"
                             >
-                                <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                     <span className="min-w-0 truncate" title={link.label || link.url}>
                                         {link.label || t("bookingPage.onceUnnamed")}
                                     </span>
@@ -169,29 +169,21 @@ export function BookingLinksPanel({
                 <p className="text-xs text-foreground-subtle">{t("bookingPage.embedHint")}</p>
                 {snippets ? (
                     <>
-                        <FieldRow label={t("bookingPage.embedInline")} htmlFor="bp-embed-inline">
-                            <div className="flex min-w-0 flex-col gap-2">
-                                <Textarea
-                                    id="bp-embed-inline"
-                                    value={snippets.inline}
-                                    readOnly
-                                    rows={3}
-                                    className="font-mono text-xs"
-                                />
-                                <CopyButton value={snippets.inline} label={t("bookingPage.embedCopy")} />
-                            </div>
+                        <FieldRow label={t("bookingPage.embedInline")}>
+                            <hostUi.jsonView.CodeView
+                                value={snippets.inline}
+                                language="xml"
+                                label={t("bookingPage.embedCopy")}
+                                className="max-h-48 text-xs"
+                            />
                         </FieldRow>
-                        <FieldRow label={t("bookingPage.embedPopup")} htmlFor="bp-embed-popup">
-                            <div className="flex min-w-0 flex-col gap-2">
-                                <Textarea
-                                    id="bp-embed-popup"
-                                    value={snippets.popup}
-                                    readOnly
-                                    rows={4}
-                                    className="font-mono text-xs"
-                                />
-                                <CopyButton value={snippets.popup} label={t("bookingPage.embedCopy")} />
-                            </div>
+                        <FieldRow label={t("bookingPage.embedPopup")}>
+                            <hostUi.jsonView.CodeView
+                                value={snippets.popup}
+                                language="xml"
+                                label={t("bookingPage.embedCopy")}
+                                className="max-h-48 text-xs"
+                            />
                         </FieldRow>
                     </>
                 ) : (
