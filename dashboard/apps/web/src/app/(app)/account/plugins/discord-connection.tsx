@@ -24,6 +24,9 @@ type Status =
     | { state: "authorizing"; clientId: string }
     | { state: "connected"; clientId: string; user: string | null; voice: { mute: boolean; deaf: boolean } };
 
+/** The catalog keys here are built from a name, so they are read untyped (as official-software.tsx does). */
+type Say = (key: string, values?: Record<string, string>) => string;
+
 const PORTAL = "https://discord.com/developers/applications";
 const REDIRECT = "https://127.0.0.1";
 const APP_NAME = "Polaris Deck";
@@ -39,7 +42,7 @@ function readStatus(answer: unknown): Status | null {
 
 export function DiscordConnection({ bridge }: { bridge: PluginsBridge }) {
     const t = useTranslations("account");
-    const say = (key: string, values?: Record<string, string>) => t(`plugins.discord.${key}`, values);
+    const say = (key: string, values?: Record<string, string>) => (t as unknown as Say)(`plugins.discord.${key}`, values);
     const [status, setStatus] = useState<Status | null>(null);
     const [clientId, setClientId] = useState("");
     const [secret, setSecret] = useState("");
