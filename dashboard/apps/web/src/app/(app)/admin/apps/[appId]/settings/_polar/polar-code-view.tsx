@@ -305,7 +305,7 @@ function MachineRow({
     const off = enabled === false;
     return (
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-            <div className={cn("min-w-0 flex-1", off && "opacity-50")}>
+            <div className={cn("min-w-0 flex-[1_1_16rem]", off && "opacity-50")}>
                 <p className={cn(settingType.body, "truncate font-medium")} title={name}>
                     {name}
                 </p>
@@ -327,6 +327,7 @@ function MachineRow({
             ) : null}
             {onRemove ? (
                 <Button
+                    className="ms-auto"
                     variant="ghost"
                     size="icon"
                     onClick={onRemove}

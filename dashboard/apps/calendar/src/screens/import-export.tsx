@@ -217,11 +217,11 @@ export function ImportExport({
                 <div className="flex flex-wrap items-center gap-2">
                     <h3
                         id={`${ids}-export`}
-                        className="min-w-0 flex-1 text-[0.8125rem] font-medium"
+                        className="min-w-0 flex-[1_1_16rem] text-[0.8125rem] font-medium"
                     >
                         {t("transferSection.export")}
                     </h3>
-                    <Button asChild size="sm" variant="outline">
+                    <Button className="ms-auto" asChild size="sm" variant="outline">
                         <a
                             href="/api/calendar/export/all"
                             download

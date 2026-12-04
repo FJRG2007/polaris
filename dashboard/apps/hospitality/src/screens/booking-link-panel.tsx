@@ -69,7 +69,7 @@ export function BookingLinkPanel(props: { venueId: string; venueName: string }) 
             <p className={HINT}>{t("bookingLink.hint")}</p>
             {failed ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <p role="alert" className="min-w-0 flex-1 text-sm text-danger">{t("bookingLink.loadFailed")}</p>
+                    <p role="alert" className="min-w-0 flex-[1_1_16rem] text-sm text-danger">{t("bookingLink.loadFailed")}</p>
                     <Button type="button" variant="outline" className={TOUCH} onClick={() => { setFailed(false); load(); }}>{t("actions.retry")}</Button>
                 </div>
             ) : booking === null ? (

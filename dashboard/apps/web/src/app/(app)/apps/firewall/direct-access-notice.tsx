@@ -152,7 +152,7 @@ export function DirectAccessNotice({
                             key={entry.applicationId}
                             className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2"
                         >
-                            <div className="flex min-w-0 flex-1 flex-col">
+                            <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                 <span className="min-w-0 truncate font-medium" title={label}>
                                     {label}
                                 </span>
@@ -168,6 +168,7 @@ export function DirectAccessNotice({
                                 <Badge variant="warning">{t("direct.closingBadge")}</Badge>
                             ) : entry.held === null ? (
                                 <Button
+                                    className="ms-auto"
                                     size="sm"
                                     variant="outline"
                                     disabled={!canClose}

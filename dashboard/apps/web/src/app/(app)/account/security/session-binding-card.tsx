@@ -107,8 +107,8 @@ export function SessionBindingCard({
                 {/* The footnote and Save share the last line rather than taking one each:
                     a button alone on a row leaves the width of the card empty beside it. */}
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                    <p className={cn(settingType.hint, "min-w-0 flex-1")}>{t("binding.perSession")}</p>
-                    <div className="flex shrink-0 items-center gap-3">
+                    <p className={cn(settingType.hint, "min-w-0 flex-[1_1_16rem]")}>{t("binding.perSession")}</p>
+                    <div className="ms-auto flex shrink-0 items-center gap-3">
                         <Feedback error={result?.error} ok={result?.ok} />
                         <Button onClick={() => void save()} disabled={locked || busy || !changed}>
                             {busy ? tc("actions.saving") : tc("actions.save")}

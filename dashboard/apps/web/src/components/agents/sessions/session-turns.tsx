@@ -110,10 +110,10 @@ export function SessionTurns({
         <section className="flex flex-col gap-2 border-b border-border p-3" aria-labelledby={`turns-${session.id}`}>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <History className="size-4 shrink-0 text-muted-foreground" />
-                <h3 id={`turns-${session.id}`} className="min-w-0 flex-1 truncate text-sm font-medium">
+                <h3 id={`turns-${session.id}`} className="min-w-0 flex-[1_1_16rem] truncate text-sm font-medium">
                     {t("session.turns.title")}
                 </h3>
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="ms-auto flex shrink-0 items-center gap-1">
                     <Button
                         size="sm"
                         variant="outline"

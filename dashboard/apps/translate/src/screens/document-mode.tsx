@@ -193,12 +193,12 @@ export function DocumentMode({
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <FileText className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                         <p
-                            className="min-w-0 flex-1 truncate text-sm font-medium"
+                            className="min-w-0 flex-[1_1_16rem] truncate text-sm font-medium"
                             title={phase.name}
                         >
                             {t("document.ready", { name: phase.name })}
                         </p>
-                        <Button asChild size="sm">
+                        <Button className="ms-auto" asChild size="sm">
                             <a href={phase.url} download={phase.name}>
                                 {t("document.download")}
                             </a>

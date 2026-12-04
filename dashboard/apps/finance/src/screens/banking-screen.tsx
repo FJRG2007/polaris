@@ -113,7 +113,7 @@ export function BankingScreen(_props: { manager: boolean }) {
         <section className="flex flex-col gap-4">
             {confirmNode}
             <div className="flex flex-wrap items-center gap-2">
-                <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("banking.intro")}</p>
+                <p className="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">{t("banking.intro")}</p>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button aria-disabled={!data.data}>
@@ -148,7 +148,7 @@ export function BankingScreen(_props: { manager: boolean }) {
                 <ul className="flex flex-col divide-y rounded-lg border">
                     {data.data.connections.map((connection) => (
                         <li key={connection.id} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
-                            <div className="flex min-w-0 flex-1 flex-col">
+                            <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                 <span className="flex min-w-0 items-center gap-2">
                                     <span className="truncate text-sm font-medium" title={connection.label}>{connection.label}</span>
                                     <Badge variant={connection.status === "active" ? "success" : "warning"}>{t(`banking.status.${connection.status}`)}</Badge>
@@ -160,7 +160,7 @@ export function BankingScreen(_props: { manager: boolean }) {
                                 {connection.validUntil ? <span className="truncate text-xs text-muted-foreground">{t("banking.validUntil", { when: format.date(connection.validUntil) })}</span> : null}
                             </div>
                             {connection.status === "reconnect" ? (
-                                <Button size="sm" variant="outline" onClick={() => reconnect(connection)}>
+                                <Button className="ms-auto" size="sm" variant="outline" onClick={() => reconnect(connection)}>
                                     {t("banking.reconnect")}
                                 </Button>
                             ) : (
@@ -184,7 +184,7 @@ export function BankingScreen(_props: { manager: boolean }) {
                         const on = data.data ? ready(provider) : false;
                         return (
                             <li key={provider} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
-                                <div className="flex min-w-0 flex-1 flex-col">
+                                <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                     <span className="font-medium">{t(`banking.provider.${provider}.name`)}</span>
                                     <span className="text-xs text-muted-foreground">
                                         {needsApp(provider)
@@ -200,7 +200,7 @@ export function BankingScreen(_props: { manager: boolean }) {
                                     <Badge variant={on ? "success" : "neutral"}>{on ? t("banking.available") : t("banking.notSetUp")}</Badge>
                                 )}
                                 {needsApp(provider) && data.data?.admin ? (
-                                    <Button size="sm" variant="outline" asChild>
+                                    <Button className="ms-auto" size="sm" variant="outline" asChild>
                                         <Link href={FINANCE_ADMIN_SETTINGS_HREF}>
                                             <Settings2 className="size-4 shrink-0" aria-hidden />
                                             {app?.configured ? t("banking.app.change") : t("banking.app.setUp")}

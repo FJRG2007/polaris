@@ -225,7 +225,7 @@ export function AnalyticsView({
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
             <div className="flex flex-col gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-2">
+                <div className="flex min-w-0 flex-[1_1_16rem] flex-wrap items-baseline gap-2">
                     <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                         {t(sectionTitleKey(isReportTab(tab) ? "reports" : tab))}
                     </h1>
@@ -242,7 +242,7 @@ export function AnalyticsView({
                     ) : null}
                 </div>
                 {data?.shared ? <Badge variant="neutral">{t("view.sharedWithYou")}</Badge> : null}
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="ms-auto flex shrink-0 items-center gap-1">
                 {/* The list of every site, and adding one, belong beside the
                     picker that moves between sites - not to the site on screen.
                     Icons alone on a phone, so the title row never spills. */}

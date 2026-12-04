@@ -101,11 +101,11 @@ export function MeetingPlanner({
             <div className="flex flex-wrap items-center gap-2">
                 <h2
                     id="calendar-time-planner"
-                    className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium"
+                    className="min-w-0 flex-[1_1_16rem] truncate text-[0.8125rem] font-medium"
                 >
                     {t("time.planner.title")}
                 </h2>
-                <div className="flex items-center gap-1">
+                <div className="ms-auto flex items-center gap-1">
                     <Button
                         size="icon-sm"
                         variant="ghost"

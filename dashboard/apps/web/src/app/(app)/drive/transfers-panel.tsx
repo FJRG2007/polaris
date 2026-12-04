@@ -86,7 +86,7 @@ export function TransfersPanel() {
                         ) : (
                             <File className="size-5 shrink-0 text-muted-foreground" />
                         )}
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-[1_1_16rem]">
                             <p className="truncate text-sm font-medium" title={offer.name}>
                                 {offer.name}
                             </p>
@@ -99,7 +99,7 @@ export function TransfersPanel() {
                                 <p className="mt-1 text-xs text-muted-foreground">{offer.note}</p>
                             ) : null}
                         </div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="ms-auto flex items-center gap-1.5">
                             <Button
                                 size="sm"
                                 disabled={busy}
@@ -132,13 +132,14 @@ export function TransfersPanel() {
                                 className="flex flex-wrap items-center gap-3 rounded-md border border-warning-edge bg-warning-soft p-3"
                             >
                                 <AlertTriangle className="size-4 shrink-0 text-warning" />
-                                <div className="min-w-0 flex-1">
+                                <div className="min-w-0 flex-[1_1_16rem]">
                                     <p className="truncate text-sm font-medium" title={offer.name}>
                                         {offer.name}
                                     </p>
                                     <p className="text-xs text-muted-foreground">{offer.failure}</p>
                                 </div>
                                 <Button
+                                    className="ms-auto"
                                     size="sm"
                                     variant="ghost"
                                     disabled={busy}

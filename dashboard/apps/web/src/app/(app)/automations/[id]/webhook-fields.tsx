@@ -154,10 +154,11 @@ export function WebhookAddress({
             <span>{t("editor.webhookUrl")}</span>
             {url ? <LongValue value={url} label={t("editor.webhookUrl")} /> : null}
             <div className="flex flex-wrap items-center gap-2">
-                <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                <p className="min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground">
                     {t("editor.webhookUnpublished")}
                 </p>
                 <Button
+                    className="ms-auto"
                     variant="outline"
                     size="sm"
                     onClick={async () => {
@@ -916,7 +917,7 @@ function Submissions({ detail, nodeId, saved }: { detail: AutomationDetail; node
     return (
         <div className="min-w-0 space-y-1.5 text-sm">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="min-w-0 flex-1 truncate">{t("form.submissions")}</span>
+                <span className="min-w-0 flex-[1_1_16rem] truncate">{t("form.submissions")}</span>
                 <SegmentedControl
                     size="sm"
                     value={box}
@@ -932,6 +933,7 @@ function Submissions({ detail, nodeId, saved }: { detail: AutomationDetail; node
                     aria-label={t("form.submissions")}
                 />
                 <Button
+                    className="ms-auto"
                     variant="ghost"
                     size="icon-sm"
                     aria-label={t("form.export")}

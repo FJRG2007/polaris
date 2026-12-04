@@ -214,10 +214,11 @@ export function GlossaryManager() {
         <div className="flex min-w-0 flex-col gap-6">
             <section aria-labelledby="glossaries-title" className="flex min-w-0 flex-col gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <h2 id="glossaries-title" className="min-w-0 flex-1 text-sm font-semibold">
+                    <h2 id="glossaries-title" className="min-w-0 flex-[1_1_16rem] text-sm font-semibold">
                         {t("glossary.listTitle")}
                     </h2>
                     <Button
+                        className="ms-auto"
                         size="sm"
                         onClick={() => setEditing(blank())}
                         disabled={atLimit || glossaries === null}
@@ -398,8 +399,8 @@ function KeepList({
                         <span
                             className={
                                 parsed.success
-                                    ? "min-w-0 flex-1 text-xs text-muted-foreground"
-                                    : "min-w-0 flex-1 text-xs text-destructive"
+                                    ? "min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground"
+                                    : "min-w-0 flex-[1_1_16rem] text-xs text-destructive"
                             }
                             role="status"
                         >
@@ -409,6 +410,7 @@ function KeepList({
                         </span>
                         {draft !== null && changed ? (
                             <Button
+                                className="ms-auto"
                                 size="sm"
                                 variant="ghost"
                                 onClick={() => setDraft(null)}
@@ -606,7 +608,7 @@ function GlossaryEditor({
                         <span className="min-w-0">{t("glossary.makeDefault")}</span>
                     </div>
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <span className="min-w-0 flex-1 text-sm font-medium">
+                        <span className="min-w-0 flex-[1_1_16rem] text-sm font-medium">
                             {t("glossary.terms")}
                             <span className="ms-2 font-normal text-muted-foreground">
                                 {t("glossary.termsCount", {
@@ -615,7 +617,7 @@ function GlossaryEditor({
                                 })}
                             </span>
                         </span>
-                        <Button variant="outline" size="sm" onClick={importCsv}>
+                        <Button className="ms-auto" variant="outline" size="sm" onClick={importCsv}>
                             <Upload className="size-4 shrink-0" aria-hidden />
                             {t("glossary.import")}
                         </Button>

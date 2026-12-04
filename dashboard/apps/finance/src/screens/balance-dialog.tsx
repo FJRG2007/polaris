@@ -91,14 +91,14 @@ export function BalanceDialog({ account, manager, onClose, onChanged }: { accoun
                                     <li key={one.id} className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2">
                                         <span className="w-24 shrink-0 text-xs tabular-nums text-muted-foreground">{date(one.day)}</span>
                                         <Badge variant="neutral">{t(`balance.source.${one.source}`)}</Badge>
-                                        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{t("balance.versus", { bank: money(one.bankCents, data.currency), books: money(one.bookCents, data.currency) })}</span>
+                                        <span className="min-w-0 flex-[1_1_16rem] truncate text-xs text-muted-foreground">{t("balance.versus", { bank: money(one.bankCents, data.currency), books: money(one.bookCents, data.currency) })}</span>
                                         {one.differenceCents === 0 ? (
                                             <Badge variant="success">{t("balance.matches")}</Badge>
                                         ) : (
                                             <>
                                                 <Badge variant="warning">{t("balance.off", { amount: money(one.differenceCents, data.currency) })}</Badge>
                                                 {manager ? (
-                                                    <Button size="sm" variant="outline" aria-disabled={busy} onClick={() => void run(() => adjustToSnapshotAction({ snapshotId: one.id }))}>
+                                                    <Button className="ms-auto" size="sm" variant="outline" aria-disabled={busy} onClick={() => void run(() => adjustToSnapshotAction({ snapshotId: one.id }))}>
                                                         {t("balance.adjust")}
                                                     </Button>
                                                 ) : null}
