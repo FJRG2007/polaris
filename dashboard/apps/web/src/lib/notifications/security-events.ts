@@ -222,7 +222,7 @@ export async function notifyPhoneClaimed(userId: string, phone: string, outcome:
  * from then on; what came before opens only with the account's chat key
  * (BUG-0232). So a device that said it has no chat key gets an alert that says
  * earlier messages stay locked there until unlocked in a chat on it, where the
- * unlock is offered in place (BUG-0290). Either alert lands on the sessions
+ * unlock is offered in place (BUG-0295). Either alert lands on the sessions
  * page, where the device can be removed.
  */
 export async function notifySealedDeviceAdded(userId: string, holdsAccountKey = true): Promise<void> {

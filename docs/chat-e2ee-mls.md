@@ -1812,7 +1812,7 @@ later release drops them.
 Lose all three and the sealed history is gone. That is the design, and the
 Security page and the chat notice say so.
 
-**Unlocking where it is missing** (BUG-0290, `chat/chat-key-notice.tsx`). A
+**Unlocking where it is missing** (BUG-0295, `chat/chat-key-notice.tsx`). A
 browser already signed in never runs a sign-in's unlock again, so the key
 reached it by the recovery code alone. In a sealed conversation with messages
 waiting on a browser without the key, the line above the composer opens a

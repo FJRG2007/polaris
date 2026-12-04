@@ -132,7 +132,7 @@ async function createRecoveryKit(page: Page): Promise<string> {
 
 /**
  * Bring the account's key to a browser with the recovery code, from the
- * conversation itself (BUG-0290): the missing-key line's Unlock opens the
+ * conversation itself (BUG-0295): the missing-key line's Unlock opens the
  * dialog in place, and nothing navigates away from the chat.
  */
 async function restoreWithCode(page: Page, channel: string, code: string): Promise<void> {

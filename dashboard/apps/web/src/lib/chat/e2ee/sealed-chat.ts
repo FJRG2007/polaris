@@ -604,7 +604,7 @@ export function onSealedStuck(listener: () => void): () => void {
 
 /**
  * Whether `channelId` has sealed rows on this page still waiting for a key
- * (BUG-0290): what the missing-key notice is shown by, per conversation, so a
+ * (BUG-0295): what the missing-key notice is shown by, per conversation, so a
  * conversation with nothing that failed to open - a plain one above all - never
  * shows it.
  */

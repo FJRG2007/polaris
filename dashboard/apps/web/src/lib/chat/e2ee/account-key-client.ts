@@ -777,7 +777,7 @@ const passwordRejected = (caught: unknown): boolean => caught instanceof Error &
 
 /**
  * Open the account key on this signed-in browser with the account's password,
- * right where it is missing (BUG-0290). A key reached a device only at sign-in
+ * right where it is missing (BUG-0295). A key reached a device only at sign-in
  * before, so a phone that stayed signed in - or signed in by a link, a code or
  * a connection - never asked for it again. The same OPAQUE unlock a sign-in
  * runs: the password never leaves the tab, and the server throttles it per
@@ -802,7 +802,7 @@ export async function unlockWithPassword(password: string): Promise<UnlockResult
 
 /**
  * Open the account key on this signed-in browser with a passkey that holds a
- * lock for it (BUG-0290). The PRF output is the proof - only the authenticator
+ * lock for it (BUG-0295). The PRF output is the proof - only the authenticator
  * holding the credential produces the bytes that open the lock - so the
  * assertion is not sent anywhere, as with the vault's passkey unlock. Never throws.
  */
@@ -841,7 +841,7 @@ export async function unlockWithPasskey(): Promise<UnlockResult> {
 
 /**
  * Seal a password lock for the key this browser holds, so the account's other
- * signed-in devices can open it with the password where they are (BUG-0290).
+ * signed-in devices can open it with the password where they are (BUG-0295).
  * A key made by opening chat (`setUpAccountKey`) had no lock until the next
  * password sign-in on this browser, which a browser that stays signed in never
  * reaches - leaving the key on this one device only. Never throws.

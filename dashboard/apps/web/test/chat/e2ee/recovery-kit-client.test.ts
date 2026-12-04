@@ -118,7 +118,7 @@ describe("where the account and this browser stand", () => {
     });
 });
 
-describe("which locks open the key besides this browser (BUG-0290)", () => {
+describe("which locks open the key besides this browser (BUG-0295)", () => {
     it("names the password lock, a passkey lock at the current version, and whether the account is on OPAQUE", async () => {
         heldAccount(2);
         freshBrowser();
