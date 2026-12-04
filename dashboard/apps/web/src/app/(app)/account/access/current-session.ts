@@ -18,6 +18,9 @@ export interface RulePreview {
     country: string | null;
     browser: string | null;
     os: string | null;
+    /** The rules that would stand aside because this server sees the address as
+     *  a VPN exit, by name. */
+    vpnExcused: string[];
 }
 
 export async function judgeCurrentSession(
@@ -37,7 +40,8 @@ export async function judgeCurrentSession(
         ip ?? null,
         { userAgent: userAgent ?? null, brands: brands ?? null, platform: platform ?? null },
         undefined,
-        groupChange
+        groupChange,
+        "request"
     );
     const verdict = evaluateAccountRules(rules, facts);
     return {
@@ -46,6 +50,7 @@ export async function judgeCurrentSession(
         ip: facts.ip,
         country: facts.country,
         browser: facts.browser,
-        os: facts.os
+        os: facts.os,
+        vpnExcused: verdict.vpnExcused.map((rule) => rule.name)
     };
 }

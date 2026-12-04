@@ -22,11 +22,14 @@ import {
     ACCOUNT_RULE_FIELDS,
     ACCOUNT_RULE_NETWORKS,
     ACCOUNT_RULE_SYSTEMS,
+    ACCOUNT_RULE_VPN_ALLOWANCES,
     ACCOUNT_RULE_WEEKDAYS,
     ACCOUNT_RULES_MAX,
     ACCOUNT_RULE_NAME_MAX,
     CONTINENTS,
     accountRuleSchema,
+    effectiveVpnAllowance,
+    accountRuleReadsLocation,
     type AccountRule,
     type AccountRuleCondition,
     type AccountRuleField,
@@ -110,7 +113,7 @@ function valueLabel(
 
 /** A rule in one line, for the list. */
 export function describeAccountRule(
-    rule: Pick<AccountRule, "conditions">,
+    rule: AccountRule,
     t: Words,
     tc: NamespaceTranslator<"components">,
     locale: string,
@@ -122,13 +125,16 @@ export function describeAccountRule(
             operator: t(`access.rules.operators.${condition.operator}`),
             values: condition.values.map((value) => valueLabel(condition.field, value, t, tc, locale, lists)).join(", ")
         });
-    return rule.conditions
+    const conditions = rule.conditions
         .map((condition: AccountRuleCondition) =>
             "match" in condition
                 ? `(${condition.conditions.map(leaf).join(condition.match === "any" ? t("access.rules.or") : t("access.rules.and"))})`
                 : leaf(condition)
         )
         .join(t("access.rules.and"));
+    const allowance = effectiveVpnAllowance(rule);
+    if (allowance === "off") return conditions;
+    return t("access.rules.vpn.describe", { conditions, exception: t(`access.rules.vpn.tags.${allowance}`) });
 }
 
 /** Why a draft cannot be saved yet, or null when it can. */
@@ -287,6 +293,9 @@ function PreviewResult({ preview }: { preview: RulePreview }) {
     return (
         <div role="status" className={cn(settingType.small, "flex flex-col gap-1 rounded-md bg-muted px-3 py-2")}>
             <p className={`font-medium ${tone}`}>{sentence}</p>
+            {preview.vpnExcused.length > 0 ? (
+                <p>{t("access.rules.preview.vpnExcused", { rules: preview.vpnExcused.join(", ") })}</p>
+            ) : null}
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
                 <span className="font-mono">{preview.ip ?? unknown}</span>
                 <span className="inline-flex items-center gap-1">
@@ -379,6 +388,7 @@ function RuleEditor({
     const vocabulary = useVocabulary(lists, reputation);
     const blocked = blockingReason(rule, t);
     const unchanged = !creating && !isDirty(initial, rule);
+    const offersVpn = rule.action !== "allow" && accountRuleReadsLocation(rule);
     const readsClock = rule.conditions.some((condition) =>
         (isRuleGroup(condition) ? condition.conditions : [condition]).some(
             (leaf) => leaf.field === "time" || leaf.field === "weekday"
@@ -437,6 +447,31 @@ function RuleEditor({
                 />
                 <p className={settingType.hint}>{t(`access.rules.effects.${rule.action}`)}</p>
             </Section>
+
+            {offersVpn ? (
+                <Section title={t("access.rules.vpn.title")} hint={t("access.rules.vpn.hint")}>
+                    <Select
+                        value={rule.vpnAllowance ?? "off"}
+                        aria-label={t("access.rules.vpn.title")}
+                        className="max-w-md"
+                        options={ACCOUNT_RULE_VPN_ALLOWANCES.map((value) => ({
+                            value,
+                            label: t(`access.rules.vpn.options.${value}`)
+                        }))}
+                        onValueChange={(value) => {
+                            const { vpnAllowance: _dropped, ...rest } = rule;
+                            setRule(value === "off" ? rest : { ...rest, vpnAllowance: value as AccountRule["vpnAllowance"] });
+                        }}
+                    />
+                    <p className={settingType.hint}>{t(`access.rules.vpn.effects.${rule.vpnAllowance ?? "off"}`)}</p>
+                    {reputation || (rule.vpnAllowance ?? "off") === "off" ? null : (
+                        <p className={cn(settingType.small, "flex items-start gap-1.5 text-warning")}>
+                            <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                            {t("access.rules.vpn.reputationOff")}
+                        </p>
+                    )}
+                </Section>
+            ) : null}
 
             <Section title={t("access.rules.preview.title")} hint={t("access.rules.preview.hint")}>
                 <TestSession rules={others(rule)} disabled={blocked !== null} />

@@ -14,7 +14,7 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
-import { accountRulesSchema } from "@polaris/core";
+import { accountRulesSchema, type AccountRule } from "@polaris/core";
 import { getTranslations } from "@/lib/i18n/request";
 import { newDeviceRefusal } from "@/lib/device-grace";
 import { localized } from "../security/action-messages";
@@ -25,6 +25,12 @@ import { judgeCurrentSession, type RulePreview } from "./current-session";
 export type { RulePreview } from "./current-session";
 
 type Result<T = object> = ({ error?: undefined } & T) | { error: string; lockout?: RulePreview };
+
+/** What the audit record keeps of a rule. The VPN allowance only when one is set. */
+function auditedRule(rule: AccountRule) {
+    const vpn = rule.vpnAllowance && rule.vpnAllowance !== "off" ? { vpnAllowance: rule.vpnAllowance } : {};
+    return { name: rule.name, action: rule.action, enabled: rule.enabled, ...vpn };
+}
 
 export async function previewAccountRulesAction(input: unknown): Promise<Result<{ preview: RulePreview }>> {
     const user = await requireUser();
@@ -57,8 +63,8 @@ export async function saveAccountRulesAction(input: unknown): Promise<Result> {
         actorId: user.id,
         action: "account.access-rules.updated",
         metadata: {
-            before: before.map((rule) => ({ name: rule.name, action: rule.action, enabled: rule.enabled })),
-            after: parsed.data.map((rule) => ({ name: rule.name, action: rule.action, enabled: rule.enabled }))
+            before: before.map(auditedRule),
+            after: parsed.data.map(auditedRule)
         }
     });
     await revokeSessionsRefusedByRules(user.id);
