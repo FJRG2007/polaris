@@ -641,7 +641,17 @@
             "dineIn": "En sala ({count})",
             "takeaway": "Para llevar ({count})",
             "delivery": "Reparto ({count})"
-        }
+        },
+        "xTitle": "Informe X",
+        "xAt": "Impreso",
+        "openNow": "Cuentas abiertas ({count})",
+        "printX": "Imprimir informe X",
+        "xPrinted": "Informe X impreso.",
+        "xNotPrinted": "Informe X sin imprimir.",
+        "pastZ": "Informes Z anteriores",
+        "pastZEmpty": "Aún no hay cierres.",
+        "pastZOlder": "Ver anteriores",
+        "pastZBy": "Cerrada {when} por {name}"
     },
     "pay": {
         "title": "Cobrar {amount}",

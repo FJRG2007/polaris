@@ -641,7 +641,17 @@
             "dineIn": "Dine-in ({count})",
             "takeaway": "Takeaway ({count})",
             "delivery": "Delivery ({count})"
-        }
+        },
+        "xTitle": "X report",
+        "xAt": "Printed",
+        "openNow": "Open checks now ({count})",
+        "printX": "Print X report",
+        "xPrinted": "X report printed.",
+        "xNotPrinted": "X report not printed.",
+        "pastZ": "Past Z reports",
+        "pastZEmpty": "No closed shifts yet.",
+        "pastZOlder": "Show older",
+        "pastZBy": "Closed {when} by {name}"
     },
     "pay": {
         "title": "Pay {amount}",
