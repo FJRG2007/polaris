@@ -1098,6 +1098,7 @@ function OrderPanel(props: {
                                 menu={props.menu}
                                 money={money}
                                 onChanged={props.onChanged}
+                                queue={queue}
                             />
                         );
                     })()}

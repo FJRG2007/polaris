@@ -1428,6 +1428,14 @@ button.danger {
     line-height: 1;
 }
 
+/* How to pin Polaris, while it is not on the toolbar: the line that says why in
+   the text color, and the steps under it in the muted one. */
+.pin-hint .pin-hint-title {
+    margin-bottom: 2px;
+    color: hsl(var(--foreground));
+    font-weight: 500;
+}
+
 /* Download, the extensions page and what changed: wraps rather than widening. */
 .notice-actions {
     display: flex;

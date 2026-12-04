@@ -28,9 +28,10 @@ vi.mock("@/lib/network-rules", () => ({
     evaluateNetworkRules: vi.fn(async () => ({ allowed: true, reason: null, country: null }))
 }));
 // No access rule of the account's own, and no limit on it: this file is about factors.
+vi.mock("@/lib/vpn/own-exit", () => ({ onOwnVpn: vi.fn(async () => false) }));
 vi.mock("@/lib/account-rules", () => ({
     listAccountRules: vi.fn(async () => []),
-    evaluateAccountRequest: vi.fn(async () => ({ action: "allow", source: null, ruleName: null, country: null }))
+    evaluateAccountRequest: vi.fn(async () => ({ action: "allow", source: null, ruleName: null, country: null, vpnExcused: [], ownVpnExcused: [] }))
 }));
 const keys = vi.hoisted(() => ({
     owesPhishingResistantSignIn: vi.fn(async () => false),

@@ -9,7 +9,7 @@
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { ReadFailed } from "./parts";
-import { Wallet } from "lucide-react";
+import { PiggyBank } from "lucide-react";
 import { MovementRow } from "./movement-row";
 import type { OverviewView } from "../model/views";
 import { readOverviewAction } from "../actions/books";
@@ -37,7 +37,7 @@ export function OverviewScreen({ manager }: { manager: boolean }) {
     if (data.accounts === 0 && data.movements === 0) {
         return (
             <EmptyState
-                icon={<Wallet className="size-6" />}
+                icon={<PiggyBank className="size-6" />}
                 title={data.mode === "business" ? t("overview.emptyBusinessTitle") : t("overview.emptyTitle")}
                 description={t("overview.emptyBody")}
                 action={manager ? <Button onClick={() => router.push("/finance/accounts")}>{t("accounts.new")}</Button> : undefined}

@@ -34,7 +34,8 @@ const VIEW = {
     quotedMinutes: true,
     createdAt: true,
     seatedAt: true,
-    orderId: true
+    orderId: true,
+    source: true
 } as const;
 
 type Row = {
@@ -52,6 +53,7 @@ type Row = {
     createdAt: Date;
     seatedAt: Date | null;
     orderId: string | null;
+    source?: string;
 };
 
 function viewOf(r: Row): rules.ReservationView {
@@ -69,7 +71,8 @@ function viewOf(r: Row): rules.ReservationView {
         quotedMinutes: r.quotedMinutes,
         createdAt: r.createdAt.toISOString(),
         seatedAt: r.seatedAt?.toISOString() ?? null,
-        orderId: r.orderId
+        orderId: r.orderId,
+        online: r.source === "online"
     };
 }
 

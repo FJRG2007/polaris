@@ -296,6 +296,7 @@ model User {
     updatedAt     DateTime @updatedAt
 
     sessions     Session[]
+    endedSessions EndedSession[]
     accounts     Account[]
     roles        UserRole[]
     permissionOverrides UserPermission[]
@@ -1417,6 +1418,10 @@ model AccountAccessRule {
     action     String
     conditions Json
     timeZone   String   @default("UTC")
+    // off | vpn | vpn_trusted_device: whether a location rule stands aside for
+    // an address this server's reputation lookup calls a VPN exit. "off" for
+    // every rule written before this existed, which keeps their behavior.
+    vpnAllowance String  @default("off")
     createdAt  DateTime @default(now())
     updatedAt  DateTime @updatedAt
 
@@ -2190,6 +2195,14 @@ model SessionState {
     // null for every browser, which cannot read a machine id.
     deviceKey  String?
     deviceName String?
+    // The Polaris phone app key (MobileDeviceKey.id) that proved this session by
+    // signing a challenge with it. Set only by that proof, never by a header;
+    // read as a trusted device while the key is still the account's.
+    mobileKeyId String? @db.Uuid
+    // The exit of this instance's own VPN the session is on right now, when the
+    // server found it there for this account. `ip` then keeps the address the
+    // session was on outside the tunnel, so turning the VPN off is not a move.
+    vpnExitIp  String?
     // How this session proved who it was. `signInMethod` is what identified the
     // account (password, passkey, email-link, qr-code); `secondFactor` is what
     // was asked for on top of it (totp, email-code, whatsapp-code, code,
@@ -2238,6 +2251,27 @@ model SessionState {
     // The other half of the same question: a session that moved to the address
     // is recorded here rather than on the session row.
     @@index([ip])
+}
+
+// Why Polaris ended a session, for the browser that held it. The refusal can land
+// on a request whose redirect never reaches the address bar - a stream, a poll, a
+// prefetch - and the session row it would be read from is already gone, so the
+// sign-in page had nothing to say and the account simply vanished from its
+// chooser. Keyed by a hash of the dead session's token, which the browser still
+// presents in its multi-session cookie: only that browser can read the row.
+// Short-lived: rows older than a month are swept when new ones are written.
+model EndedSession {
+    tokenHash String   @id
+    userId    String   @db.Uuid
+    sessionId String   @db.Uuid
+    // banned | lockdown | expired | blocked | compromised | denied
+    reason    String
+    endedAt   DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
+    @@index([endedAt])
 }
 
 // A sign-in waiting to be let in from a phone: the QR code on the sign-in screen.
@@ -19534,6 +19568,8 @@ model VpnProxyUsage {
     userId String  @db.Uuid
     user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
     seen   BigInt  @default(0)
+    /// When the extension was last handed a login for this node's proxy.
+    loginAt DateTime?
 
     @@id([nodeId, userId])
     @@index([userId])
@@ -19556,6 +19592,9 @@ model VpnPeer {
     seenReceived  BigInt    @default(0)
     seenSent      BigInt    @default(0)
     lastHandshake DateTime?
+    /// When one of our apps last asked to bring this device's tunnel up: the
+    /// node's handshake reaches here only on the next pass.
+    connectedAt   DateTime?
     createdAt     DateTime  @default(now())
 
     @@unique([nodeId, hostIndex])
@@ -21135,6 +21174,8 @@ model HospitalityReservation {
     orderId       String?   @db.Uuid
     seatedAt      DateTime?
     byName        String    @default("")
+    // Who took it: "staff" at the host stand, "online" from the venue's booking page.
+    source        String    @default("staff")
     createdAt     DateTime  @default(now())
     updatedAt     DateTime  @updatedAt
 
@@ -21238,6 +21279,11 @@ model HospitalityVenue {
     // The slug is random, made on the first ask, and replaced when the manager changes the link.
     menuEnabled       Boolean @default(false)
     menuSlug          String? @unique
+    // Bookings from the guest's phone (/hospitality-link/b/<slug>): off until a manager turns it
+    // on; a party larger than bookingMaxParty is asked to call instead.
+    bookingEnabled    Boolean @default(false)
+    bookingSlug       String? @unique
+    bookingMaxParty   Int     @default(8)
     // Guests order from their table's QR (lib/self-order): off until a manager turns it
     // on, and only while the digital menu is on. With approval (the default) a waiter
     // accepts each guest round before it reaches the kitchen.

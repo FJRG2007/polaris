@@ -387,7 +387,7 @@ export interface ImportedControl {
     readonly official: string;
     readonly name: string;
     readonly sources: readonly string[];
-    /** The plugin setting and value it became, or null when Polaris has no equivalent yet. */
+    /** The plugin setting and value it became, or null when Polaris has no equivalent (or keeps only two pages). */
     readonly mapped: { readonly key: string; readonly value: string; } | null;
     /** Whether it was kept in the imported layout (`layout`), for when the plugin can do it. */
     readonly kept: boolean;
@@ -438,17 +438,120 @@ export interface Layout {
 export interface StreamControlImport {
     readonly pages: number;
     readonly controls: readonly ImportedControl[];
-    /** Flat plugin values (`knob1`, `button2`...), from page 1 only: the plugin has one page today. */
-    readonly values: Readonly<Record<string, string>>;
+    /**
+     * Flat plugin values for the first two pages (`knob1`, `programs`,
+     * `button4`, `page2Knob2`, `page2Button1`...), what the plugin's settings
+     * become; a control with no equivalent leaves its keys out.
+     */
+    readonly values: Readonly<Record<string, string | null>>;
     readonly layout: Layout;
 }
 
 /** Stream Control's knob preset names, to the plugin's knob categories. */
 const KNOB_PRESETS: Readonly<Record<string, string>> = { calls: "calls", chat: "calls", music: "music", games: "games", gaming: "games", browser: "browser", system: "system" };
 
-function knobValue(hierarchy: string[], name: string): string | null {
-    if (hierarchy[0] !== "Apps" || hierarchy[1] !== "Multi-app volume") return null;
-    return KNOB_PRESETS[name.trim().toLowerCase()] ?? null;
+/** The pages the plugin's settings hold (crates/polaris-stream100/src/plugin.rs, `page2*`). */
+export const PLUGIN_PAGES = 2;
+/** The longest knob name the plugin shows (settings.rs, `MAX_KNOB_NAME`). */
+const MAX_KNOB_NAME = 10;
+/** The longest line of programs a page's knobs share (settings.rs, `MAX_APPS_TEXT`). */
+const MAX_APPS_TEXT = 200;
+
+/** What a layout knob is as the plugin's flat settings: its choice and programs; null with no equivalent. */
+function knobSetting(knob: LayoutKnob): { readonly choice: string; readonly apps: readonly string[]; } | null {
+    switch (knob.kind) {
+        case "category":
+            return { choice: knob.category, apps: [] };
+        case "apps":
+            return { choice: "apps", apps: knob.apps };
+        case "program":
+            return { choice: "apps", apps: [knob.program] };
+        case "output":
+            return { choice: "output", apps: [] };
+        case "none":
+            return { choice: "none", apps: [] };
+        case "microphone":
+            return null;
+    }
+}
+
+/**
+ * A page's `programs` line (`2: Brave Browser, Spotify; 4: VLC`, audio.rs
+ * `knob_apps`): each knob's programs after its number, as many as fit.
+ */
+function programsLine(knobs: readonly ({ readonly apps: readonly string[]; } | null)[]): string {
+    let line = "";
+    knobs.forEach((knob, index) => {
+        const apps = (knob?.apps ?? []).map((app) => clip(app.replace(/[,;]/g, " "), 120)).filter(Boolean);
+        let entry = "";
+        for (const app of apps) {
+            const next = entry ? `${entry}, ${app}` : `${index + 1}: ${app}`;
+            if ((line ? `${line}; ${next}` : next).length > MAX_APPS_TEXT) break;
+            entry = next;
+        }
+        if (entry) line = line ? `${line}; ${entry}` : entry;
+    });
+    return line;
+}
+
+/** What a layout button runs as the plugin's `action` setting value; null for nothing. */
+function buttonSetting(action: LayoutAction): string | null {
+    switch (action.kind) {
+        case "action":
+            return action.action;
+        case "media":
+            return `device:media.${action.key}`;
+        case "page":
+            return `device:page.${action.to}`;
+        case "discord":
+            return `device:discord.${action.action}`;
+        case "none":
+            return null;
+    }
+}
+
+/**
+ * The plugin's flat settings for a layout's first two pages, every control
+ * of both set so the device ends up as Stream Control had it: a knob press
+ * goes back to muting its knob (Stream Control's), a second-page knob that is
+ * the first page's is `same`, and an empty second-page button is
+ * `device:none` (an empty one would run the first page's). A knob's name is
+ * the first page's on both, as the plugin shows it.
+ */
+export function layoutValues(layout: Layout): Record<string, string | null> {
+    const values: Record<string, string | null> = {};
+    const [first, second] = layout.pages;
+    if (!first) return values;
+    const knobs = [0, 1, 2, 3].map((index) => {
+        const knob = first.knobs[index];
+        return knob ? knobSetting(knob) : null;
+    });
+    const knobs2 = [0, 1, 2, 3].map((index) => {
+        const knob = second?.knobs[index];
+        const setting = knob ? knobSetting(knob) : null;
+        const mine = knobs[index] ?? null;
+        const same = !second || (setting !== null && mine !== null && setting.choice === mine.choice && setting.apps.join("\n") === mine.apps.join("\n"));
+        return same ? "same" : setting;
+    });
+    for (let slot = 1; slot <= 4; slot++) {
+        const knob = knobs[slot - 1];
+        if (knob) {
+            values[`knob${slot}`] = knob.choice;
+            values[`knob${slot}Name`] = clip(first.knobs[slot - 1]?.label ?? "", MAX_KNOB_NAME);
+        }
+        const button = first.buttons[slot - 1];
+        if (button) values[`button${slot}`] = buttonSetting(button.action);
+        values[`press${slot}`] = null;
+        values[`page2Press${slot}`] = null;
+        const knob2 = knobs2[slot - 1];
+        if (knob2 === "same") values[`page2Knob${slot}`] = "same";
+        else if (knob2) values[`page2Knob${slot}`] = knob2.choice;
+        const button2 = second?.buttons[slot - 1];
+        values[`page2Button${slot}`] = second ? (button2 ? (buttonSetting(button2.action) ?? "device:none") : "device:none") : null;
+    }
+    values.programs = programsLine(knobs.map((knob) => (knob?.choice === "apps" ? knob : null)));
+    values.page2Programs = programsLine(knobs2.map((knob) => (knob !== "same" && knob?.choice === "apps" ? knob : null)));
+    return values;
 }
 
 /** The largest number of pages kept: Stream Control offers eight. */
@@ -510,7 +613,6 @@ export function importStreamControl(text: string): StreamControlImport | null {
         const hierarchy = texts(descriptor.nameHierarchy ?? null);
         if (!hierarchy.length) continue;
         const name = typeof custom.name === "string" ? custom.name : typeof custom.label === "string" ? custom.label : "";
-        const value = control === "knob" ? knobValue(hierarchy, name) : null;
         const official = hierarchy.slice(0, 2).join(" > ");
         const sources = texts(custom.sources ?? null).slice(0, MAX_APPS);
         const knob = control === "knob" ? layoutKnob(hierarchy, name, sources) : null;
@@ -521,12 +623,9 @@ export function importStreamControl(text: string): StreamControlImport | null {
             if (knob) slots.knobs[slot - 1] = knob;
             if (action) slots.buttons[slot - 1] = { action, label: clip(name, MAX_LABEL), toggledLabel: null };
         }
-        controls.push({ page, slot, control, official, name, sources, mapped: value ? { key: `${control}${slot}`, value } : null, kept: Boolean(knob || action) });
+        controls.push({ page, slot, control, official, name, sources, mapped: null, kept: Boolean(knob || action) });
     }
     controls.sort((a, b) => a.page - b.page || a.control.localeCompare(b.control) || a.slot - b.slot);
-    const first = Math.min(...pageIndexes);
-    const values: Record<string, string> = {};
-    for (const c of controls) if (c.page === first && c.mapped) values[c.mapped.key] = c.mapped.value;
     const layout: Layout = {
         pages: [...pages.entries()]
             .sort(([a], [b]) => a - b)
@@ -539,5 +638,15 @@ export function importStreamControl(text: string): StreamControlImport | null {
         // made; no real profile has been read, so none is guessed at.
         profiles: []
     };
-    return { pages: pageIndexes.size, controls, values, layout };
+    const values = layoutValues(layout);
+    // The flat setting each control became, on the pages the plugin holds.
+    const order = [...pageIndexes].sort((a, b) => a - b);
+    const mappedControls = controls.map((c) => {
+        const position = order.indexOf(c.page);
+        if (position >= PLUGIN_PAGES) return c;
+        const key = position === 0 ? `${c.control}${c.slot}` : `page2${c.control === "knob" ? "Knob" : "Button"}${c.slot}`;
+        const value = values[key];
+        return typeof value === "string" && c.kept ? { ...c, mapped: { key, value } } : c;
+    });
+    return { pages: pageIndexes.size, controls: mappedControls, values, layout };
 }

@@ -50,7 +50,9 @@ import {
     SortHeader,
     Switch,
     buttonVariants,
+    cn,
     nextSort,
+    settingType,
     useCopied,
     useToast,
     type TableSortDirection
@@ -213,7 +215,7 @@ export function BookingPagesView() {
     );
 
     return (
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className={cn("flex min-w-0 flex-col gap-4", settingType.body)}>
             {confirmNode}
             <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {list.length > 1 ? (

@@ -260,7 +260,7 @@ export function AirControls({
                     step={range.step}
                     value={range.target}
                     label={humidityName}
-                    valueText={(value) => `${value}%`}
+                    format={(value) => `${value}%`}
                     disabled={disabled}
                     describedBy={describedBy}
                     onLive={setLiveHumidity}
