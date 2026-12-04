@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.37",
+            "notes": "a Screen font setting with four fonts for everything on the device's screen, a smooth percent sign beside the volume, no ghost digits around the volume over a background picture, and a page change that keeps the old volumes until the new page's names are drawn."
+        },
+        {
             "version": "0.1.36",
             "notes": "a second page of knobs as well as buttons, Next page and Previous page buttons, a knob that follows the programs you pick (such as Brave Browser or Unreal Engine), and Discord mute and deafen buttons. Export your settings to a file and import them back, or import Hercules Stream Control's own settings with a preview of what changes and a way to undo it. Importing Stream Control's file needs Polaris for desktop 0.1.186 or later."
         },

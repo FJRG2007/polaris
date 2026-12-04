@@ -377,9 +377,12 @@ function device(): Promise<MlsDevice> {
     // Imported on first use, so a page with sealed chat off never loads them.
     opening ??= Promise.all([import("./mls-browser"), import("./account-key-client")])
         .then(async ([browser, keys]) => {
-            const mls = await browser.openBrowserDevice(userId, (await accountHpkeFor(keys)) ?? undefined);
-            keyCheckedAt = Date.now();
+            // Listening before the key is looked for: one kept while the device opens (a
+            // hand-over answered in the meantime) is looked for again once it is open,
+            // not missed until the next look half a minute on.
             stopKeyWatch ??= keys.onAccountKeyKept(accountKeyKept);
+            keyCheckedAt = Date.now();
+            const mls = await browser.openBrowserDevice(userId, (await accountHpkeFor(keys)) ?? undefined);
             setKeyHere(mls.holdsAccountKey);
             return mls;
         })
@@ -943,6 +946,7 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
     if (!missing.size) return out;
     // Read without joining the group: the history keys sealed to this account open it.
     const mls = await device();
+    const heldAtRead = mls.holdsAccountKey;
     const ids = [...missing.keys()];
     // Opened here for the first time: the second tick for each (`sealed-delivered.ts`).
     const decrypted: string[] = [];
@@ -971,6 +975,9 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
         }
     }
     noteOpened(channelId, decrypted);
+    // The account key reached the device while these rows were read without it: the
+    // rows it would open were noted waiting after the key's own "opened again" went out.
+    if (!heldAtRead && mls.holdsAccountKey && [...waitingRows.values()].some((row) => row.channelId === channelId)) keysArrived(channelId);
     askForWaiting(mls, channelId);
     return out;
 }

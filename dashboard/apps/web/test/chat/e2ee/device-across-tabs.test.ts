@@ -121,6 +121,41 @@ describe("one device across tabs", () => {
         await holding;
     });
 
+    it("takes an account key at once, even behind another operation, and keeps it when it opens the store again", async () => {
+        const locks = fakeLocks(), notes = memoryNotes();
+        let release: () => void = () => undefined;
+        const blocked = new Promise<void>((resolve) => (release = resolve));
+        const opened: { account: unknown }[] = [];
+        const open = async (store: MlsDeviceStore) => {
+            const copy = { account: null as unknown };
+            opened.push(copy);
+            return {
+                get holdsAccountKey() {
+                    return copy.account !== null;
+                },
+                adoptAccount: (account: unknown) => void (copy.account ??= account),
+                hold: () => blocked,
+                write: () => store.commit([{ key: new Uint8Array([1]), value: new Uint8Array([2]) }])
+            } as unknown as MlsDevice;
+        };
+        type Held = MlsDevice & { hold(): Promise<void>; write(): Promise<void> };
+        const one = (await deviceAcrossTabs("d", memoryStore(), open, { locks, notes })) as Held;
+        const two = (await deviceAcrossTabs("d", memoryStore(), open, { locks, notes })) as Held;
+        const holding = one.hold();
+        const account = { hpkePublicKey: new Uint8Array(1) } as unknown as Parameters<MlsDevice["adoptAccount"]>[0];
+        one.adoptAccount(account);
+        // Held while the join still has the lock: the rows read next open with it.
+        expect(one.holdsAccountKey).toBe(true);
+        release();
+        await holding;
+        // The other tab writes; this one opens a new copy from the store, which keeps the key.
+        await two.write();
+        await one.hold();
+        expect(opened).toHaveLength(3);
+        expect(opened[2]!.account).toBe(account);
+        expect(one.holdsAccountKey).toBe(true);
+    });
+
     it("passes a failure on and keeps serving after it", async () => {
         const locks = fakeLocks(), notes = memoryNotes();
         let fail = true;
