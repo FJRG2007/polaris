@@ -129,6 +129,7 @@ describe("the work Polaris runs on a schedule", () => {
             // Two housekeeping passes would purge the same trash; two syncs would
             // push the same pending change to Google twice, a duplicated meeting;
             // two reminder passes would send every reminder twice.
+            "calendar-booking-reminders",
             "calendar-housekeeping",
             "calendar-reminders",
             "calendar-sync",

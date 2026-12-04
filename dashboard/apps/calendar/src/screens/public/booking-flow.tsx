@@ -462,7 +462,7 @@ export function BookingFlow({
                         />
                     </FieldRow>
                     {/* Nobody sees or fills this; a script that fills every field does. */}
-                    <div aria-hidden className="absolute -left-[9999px] size-px overflow-hidden">
+                    <div aria-hidden className="absolute -start-[9999px] size-px overflow-hidden">
                         <label htmlFor="bk-website">{t("booking.honeypot")}</label>
                         <input
                             id="bk-website"

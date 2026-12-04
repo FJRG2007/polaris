@@ -435,7 +435,20 @@
         "accessCodeSet": "This page has an access code.",
         "accessCode": "Code",
         "accessCodeNew": "New code",
-        "accessCodeRemove": "Remove the code"
+        "accessCodeRemove": "Remove the code",
+        "searchPages": "Search booking pages",
+        "noMatch": "No booking page matches",
+        "noMatchBody": "Try another name or link.",
+        "columnName": "Name",
+        "columnLink": "Link",
+        "columnVisibility": "Visibility",
+        "columnEnabled": "Taking bookings",
+        "columnLength": "Length",
+        "columnUpcoming": "Upcoming",
+        "columnUpdated": "Updated",
+        "columnActions": "Actions",
+        "moreFor": "More for {title}",
+        "openPublic": "Open public page"
     },
     "embed": {
         "openFull": "{surface, select, app {Open in the browser} other {Open in a new tab}}"
