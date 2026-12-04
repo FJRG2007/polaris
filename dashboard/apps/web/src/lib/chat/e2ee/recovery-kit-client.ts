@@ -78,7 +78,17 @@ export async function kitStatus(): Promise<KitStatus> {
         if (!state?.accountKey) return { kind: "none" };
         const saved = (state.accountKey as { hasRecoveryCode?: boolean }).hasRecoveryCode === true;
         const held = await deviceLock.openDeviceLock(deviceStore(), state.userId).catch(() => null);
-        const holds = held?.akVersion === state.accountKey.akVersion;
+        // Held means the key the account published, as the sealed device decides it (`fromDevice`): a copy at
+        // the current version that is not the published key opens nothing, and calling it held hid the
+        // missing-key line on a device whose rows said the key was missing (BUG-0295).
+        let holds = false;
+        try {
+            holds =
+                held?.akVersion === state.accountKey.akVersion &&
+                (await publishedKeyVerifier().verify(state.userId, held.akVersion, await account.accountPublicKeys(held.accountKey)));
+        } catch {
+            holds = false;
+        }
         held?.accountKey.fill(0);
         const { akVersion, hasPasswordLock, passkeyLocks } = state.accountKey;
         const locks: KitLocks = {

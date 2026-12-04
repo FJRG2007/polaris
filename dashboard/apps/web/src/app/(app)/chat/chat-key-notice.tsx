@@ -47,8 +47,8 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
         return () => {
             live = false;
         };
-        // The key arriving or leaving changes which line applies.
-    }, [sealed, keyMissing]);
+        // The key arriving or leaving changes which line applies, and rows starting to wait look again.
+    }, [sealed, keyMissing, waiting]);
 
     const hide = (line: "missing" | "lock") => {
         dismissed.add(line);

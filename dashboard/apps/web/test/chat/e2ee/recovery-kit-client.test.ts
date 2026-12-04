@@ -115,6 +115,10 @@ describe("where the account and this browser stand", () => {
         // A device copy of an older version is not "held".
         state.held = { accountKey: account.generateAccountKey(), akVersion: 0 };
         expect((await kit.kitStatus()).kind).toBe("missing");
+        // Nor is a copy at the current version that is not the key the account published (BUG-0295).
+        heldAccount();
+        state.published = false;
+        expect((await kit.kitStatus()).kind).toBe("missing");
     });
 });
 
