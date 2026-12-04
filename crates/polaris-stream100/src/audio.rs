@@ -234,6 +234,27 @@ pub fn resolve<'a>(
     }
 }
 
+/// Every session that belongs to a knob's target, whether or not the knob
+/// moves it right now: [`resolve`] without the Calls rule that a Polaris call
+/// stands in for every other call app. A Discord opened while Polaris plays
+/// audio is still one of the Calls knob's apps. `None` for the output.
+pub fn members<'a>(
+    target: &Target,
+    sessions: &'a [Session],
+    is_game: impl Fn(&str) -> bool,
+) -> Option<Vec<&'a str>> {
+    match target {
+        Target::Category { category } => Some(
+            sessions
+                .iter()
+                .filter(|s| classify(s, &is_game) == *category)
+                .map(|s| s.id.as_str())
+                .collect(),
+        ),
+        other => resolve(other, sessions, is_game),
+    }
+}
+
 /// The volume shown for a knob following several sessions: the loudest one,
 /// so turning down always visibly starts from what is heard.
 pub fn shown_volume(sessions: &[Session], ids: &[&str]) -> Option<u8> {

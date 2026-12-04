@@ -79,7 +79,7 @@ describe("a sealed row that never opens on this device (BUG-0232)", () => {
         stop();
     });
 
-    it("says which conversation has rows waiting, and only that one (BUG-0290)", async () => {
+    it("says which conversation has rows waiting, and only that one (BUG-0295)", async () => {
         const changed = vi.fn();
         const stop = sealed.onSealedWaiting(changed);
         expect(sealed.sealedWaitingIn("dm-1")).toBe(false);

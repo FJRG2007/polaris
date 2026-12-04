@@ -194,6 +194,7 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
     if (viewer === viewerId) return;
     sealing.clear();
     viewer = viewerId;
+    for (const listener of activeListeners) listener();
     opening = null;
     setKeyHere(null);
     keyCheckedAt = 0;
@@ -214,6 +215,20 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
 
 export function sealedChatActive(): boolean {
     return viewer !== null;
+}
+
+const activeListeners = new Set<() => void>();
+
+/**
+ * Told whenever `sealedChatActive` changes. A screen that shows something only
+ * while sealed chat is on reads it through this (BUG-0295): the chat provider
+ * turns it on in an effect, after the conversation's first render, and a
+ * conversation drawn from what the page already held may not render again on
+ * its own - its missing-key line then never appeared. Answers the unsubscribe.
+ */
+export function onSealedChatActive(listener: () => void): () => void {
+    activeListeners.add(listener);
+    return () => void activeListeners.delete(listener);
 }
 
 /**
@@ -604,7 +619,7 @@ export function onSealedStuck(listener: () => void): () => void {
 
 /**
  * Whether `channelId` has sealed rows on this page still waiting for a key
- * (BUG-0290): what the missing-key notice is shown by, per conversation, so a
+ * (BUG-0295): what the missing-key notice is shown by, per conversation, so a
  * conversation with nothing that failed to open - a plain one above all - never
  * shows it.
  */

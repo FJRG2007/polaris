@@ -58,7 +58,7 @@ import { ScheduledBar, type ScheduledShown } from "./scheduled-bar";
 import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar";
 import { ChatKeyNotice } from "./chat-key-notice";
 import { SealedNotice } from "./sealed-notice";
-import { handSealed, joinSealedOnOpen, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { handSealed, joinSealedOnOpen, onSealedChatActive, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 import { readableUpTo, unreadSealed } from "./sealed-receipts";
 import { openedScheduled, resealDue } from "./sealed-scheduled";
 import { ChannelHeader, PanelSearch } from "./channel-header";
@@ -109,7 +109,7 @@ import {
 } from "./pane-preferences";
 import { AlertCircle, ArrowDown, Info, Loader2, MessageCircle, Mic, ShieldCheck, Video, Volume2 } from "lucide-react";
 import { keepReading, readingPosition, type ReadingPosition } from "./reading-position";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PublishContext } from "./publish-context";
 import { LocationDialog } from "./location-dialog";
 import * as vanishActions from "./vanish-actions";
@@ -2648,6 +2648,8 @@ export function ChannelView({
     // and app commands are off, as with advanced chat privacy - the rule the
     // server refuses by (`lib/chat/apps-off.ts`). Not knowing counts as sealed.
     const [sealedHere, setSealedHere] = useState(false);
+    // Read as a store: sealed chat is switched on after this screen first renders (BUG-0295).
+    const sealedActive = useSyncExternalStore(onSealedChatActive, sealedChatActive, () => false);
     useEffect(() => {
         let live = true;
         sealsSendsIn(channelId).then(
@@ -2978,14 +2980,14 @@ export function ChannelView({
                     onAnswer={answerProposal}
                 />
             )}
-            {channel.kind === "dm" && channel.others[0] && sealedChatActive() && (
+            {channel.kind === "dm" && channel.others[0] && sealedActive && (
                 <KeyChangeBar channelId={channel.id} viewerId={viewerId} peer={channel.others[0]} />
             )}
-            {sealedChatActive() && channel.kind === "group" && channel.others.length > 0 && (
+            {sealedActive && channel.kind === "group" && channel.others.length > 0 && (
                 <GroupKeyChangeBar channelId={channel.id} viewerId={viewerId} members={channel.others} />
             )}
-            {sealedChatActive() && <KeyLogNotice viewerId={viewerId} />}
-            {sealedChatActive() && <ChatKeyNotice channelId={channel.id} sealed={sealedHere} />}
+            {sealedActive && <KeyLogNotice viewerId={viewerId} />}
+            {sealedActive && <ChatKeyNotice channelId={channel.id} sealed={sealedHere} />}
             {error && (
                 <p role="alert" className="px-4 pb-1 text-xs text-danger">
                     {error}

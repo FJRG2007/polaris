@@ -1,4 +1,4 @@
-# BUG-0290: A signed-in phone could get the chat key only from a recovery code
+# BUG-0295: A signed-in phone could get the chat key only from a recovery code
 
 - Area: Chat (end-to-end encryption)
 - Status: Fixed, not yet run on a phone

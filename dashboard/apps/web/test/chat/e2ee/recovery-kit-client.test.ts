@@ -115,10 +115,14 @@ describe("where the account and this browser stand", () => {
         // A device copy of an older version is not "held".
         state.held = { accountKey: account.generateAccountKey(), akVersion: 0 };
         expect((await kit.kitStatus()).kind).toBe("missing");
+        // Nor is a copy at the current version that is not the key the account published (BUG-0295).
+        heldAccount();
+        state.published = false;
+        expect((await kit.kitStatus()).kind).toBe("missing");
     });
 });
 
-describe("which locks open the key besides this browser (BUG-0290)", () => {
+describe("which locks open the key besides this browser (BUG-0295)", () => {
     it("names the password lock, a passkey lock at the current version, and whether the account is on OPAQUE", async () => {
         heldAccount(2);
         freshBrowser();

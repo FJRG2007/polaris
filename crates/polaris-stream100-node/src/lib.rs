@@ -14,11 +14,14 @@ use polaris_stream100::audio::{backend_status, AudioError, AudioSessions, Sessio
 use polaris_stream100::engine::{Command, Engine, Output};
 use polaris_stream100::native::input::Input;
 use polaris_stream100::plugin::Locale;
+use polaris_stream100::remember::{Remembered, MAX_STORED_BYTES};
 use polaris_stream100::report::KnobMap;
 use polaris_stream100::screen::{self, Call, NowPlaying};
 use polaris_stream100::settings::{schema, Settings};
 use polaris_stream100::transport::TransportError;
 use polaris_stream100::{manifest, native, ownership, plugin};
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -114,6 +117,62 @@ pub fn request_audio_access() {
 pub struct Controller {
     engine: Engine,
     mixer: Option<Box<dyn AudioSessions>>,
+    /// Where the knobs' remembered levels are kept; none keeps them in memory only.
+    levels_file: Option<PathBuf>,
+}
+
+/// The stored levels, at most [`MAX_STORED_BYTES`] of them; a missing or
+/// unreadable file is nothing remembered.
+fn read_levels(path: &Path) -> Remembered {
+    let mut text = String::new();
+    let read = std::fs::File::open(path)
+        .and_then(|file| file.take(MAX_STORED_BYTES + 1).read_to_string(&mut text));
+    match read {
+        Ok(_) => Remembered::from_json(&text),
+        Err(_) => Remembered::default(),
+    }
+}
+
+/// Written beside the file and renamed over it, so an interrupted write never
+/// leaves half a file to read back.
+fn write_levels(path: &Path, json: &str) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut temp = path.as_os_str().to_owned();
+    temp.push(format!(".{}.tmp", std::process::id()));
+    let temp = PathBuf::from(temp);
+    std::fs::write(&temp, json)?;
+    std::fs::rename(&temp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&temp);
+    })
+}
+
+/// Applies the volume and mute changes through `mixer` and answers the deck
+/// action ids among them. A change the backend refuses (the app closed
+/// meanwhile) is skipped.
+fn apply_commands(mixer: &mut Box<dyn AudioSessions>, commands: Vec<Command>) -> Vec<String> {
+    let mut actions = Vec::new();
+    for command in commands {
+        let _ = match command {
+            Command::SetVolume { id, volume } => mixer.set_volume(&id, volume),
+            Command::SetMuted { id, muted } => mixer.set_muted(&id, muted),
+            Command::SetOutputVolume { volume } => mixer.set_output_volume(volume),
+            Command::SetOutputMuted { muted } => mixer.set_output_muted(muted),
+            Command::Action { id } => {
+                actions.push(id);
+                Ok(())
+            }
+            Command::Media { key } => {
+                // Off the report thread: the media session can take a moment to answer.
+                std::thread::spawn(move || {
+                    let _ = std::panic::catch_unwind(|| native::media::control(key));
+                });
+                Ok(())
+            }
+        };
+    }
+    actions
 }
 
 impl Controller {
@@ -144,7 +203,44 @@ impl Controller {
         Self {
             engine: Engine::new(Settings::from_json(&settings), KnobMap::default()),
             mixer: None,
+            levels_file: None,
         }
+    }
+
+    /// Keeps the knobs' levels in the file at `path` from now on, and reads
+    /// back what it holds: the level each knob was last set to, given to apps
+    /// that start later ([`Controller::keep`]).
+    #[napi(catch_unwind)]
+    pub fn remember(&mut self, path: String) {
+        let path = PathBuf::from(path);
+        self.engine.set_remembered(read_levels(&path));
+        self.levels_file = Some(path);
+    }
+
+    /// Once a second: brings each app that started playing since the last
+    /// call to the level its knob was last set to, and stores the levels when
+    /// a knob changed one. Answers how many changes it made.
+    #[napi(catch_unwind)]
+    pub fn keep(&mut self) -> napi::Result<u32> {
+        let sessions: Vec<Session> = self.mixer()?.sessions().map_err(audio_error)?;
+        let commands = self.engine.restore(&sessions);
+        let count = commands.len() as u32;
+        if !commands.is_empty() {
+            let (volume, muted) = self.mixer()?.output_volume().map_err(audio_error)?;
+            screen::post(
+                self.engine
+                    .screen(&sessions, Output { volume, muted }, &commands),
+            );
+            apply_commands(self.mixer()?, commands);
+        }
+        if let Some(json) = self.engine.take_remembered() {
+            if let Some(path) = &self.levels_file {
+                write_levels(path, &json).map_err(|error| {
+                    napi::Error::from_reason(format!("could not keep the knobs' levels: {error}"))
+                })?;
+            }
+        }
+        Ok(count)
     }
 
     #[napi(catch_unwind)]
@@ -281,28 +377,7 @@ impl Controller {
             self.engine
                 .screen(&sessions, Output { volume, muted }, &commands),
         );
-        let mixer = self.mixer()?;
-        let mut actions = Vec::new();
-        for command in commands {
-            let _ = match command {
-                Command::SetVolume { id, volume } => mixer.set_volume(&id, volume),
-                Command::SetMuted { id, muted } => mixer.set_muted(&id, muted),
-                Command::SetOutputVolume { volume } => mixer.set_output_volume(volume),
-                Command::SetOutputMuted { muted } => mixer.set_output_muted(muted),
-                Command::Action { id } => {
-                    actions.push(id);
-                    Ok(())
-                }
-                Command::Media { key } => {
-                    // Off the report thread: the media session can take a moment to answer.
-                    std::thread::spawn(move || {
-                        let _ = std::panic::catch_unwind(|| native::media::control(key));
-                    });
-                    Ok(())
-                }
-            };
-        }
-        Ok(actions)
+        Ok(apply_commands(self.mixer()?, commands))
     }
 }
 

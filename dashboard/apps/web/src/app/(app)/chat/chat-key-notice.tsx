@@ -4,7 +4,7 @@
  * The chat key line above the composer, in a sealed conversation only.
  *
  * - On a device without the account's chat key, and only while this
- *   conversation has messages waiting for it (BUG-0290), it says earlier
+ *   conversation has messages waiting for it (BUG-0295), it says earlier
  *   messages are locked here and unlocks them in place: with a passkey or the
  *   password that hold a lock for the key, or the recovery code. When none of
  *   those exists it says exactly what to do on the device that has the key.
@@ -48,8 +48,8 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
         return () => {
             live = false;
         };
-        // The key arriving or leaving changes which line applies.
-    }, [sealed, keyMissing]);
+        // The key arriving or leaving changes which line applies, and rows starting to wait look again.
+    }, [sealed, keyMissing, waiting]);
 
     const hide = (line: "missing" | "lock") => {
         dismissed.add(line);

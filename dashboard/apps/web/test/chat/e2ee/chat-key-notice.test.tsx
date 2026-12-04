@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * The chat key line above the composer (BUG-0290). Pinned here: the missing-key
+ * The chat key line above the composer (BUG-0295). Pinned here: the missing-key
  * line shows only in a sealed conversation that has messages waiting on this
  * device - never in a plain one, never in a sealed one with nothing locked -
  * and Unlock opens a dialog in place with whatever opens the key (password,
@@ -76,7 +76,7 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe("the missing-key line (BUG-0290)", () => {
+describe("the missing-key line (BUG-0295)", () => {
     it("shows in a sealed conversation with messages waiting on this device", async () => {
         render(<ChatKeyNotice channelId="sealed-1" sealed />);
         await settle();
@@ -137,7 +137,7 @@ describe("the missing-key line (BUG-0290)", () => {
     });
 });
 
-describe("the device that holds the key (BUG-0290)", () => {
+describe("the device that holds the key (BUG-0295)", () => {
     it("asks for the password once when the account has no password lock, and seals it", async () => {
         fake.status = { kind: "held", userId: "u1", email: null, saved: true, locks: locks() };
         render(<ChatKeyNotice channelId="sealed-1" sealed />);
