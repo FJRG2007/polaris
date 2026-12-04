@@ -69,9 +69,22 @@ regla de ubicación puede hacer una excepción para una VPN, para que un viaje n
 te cierre la sesión. Polaris lo decide con su propia comprobación de la
 dirección que ve (reputación de direcciones, en Integraciones), nunca con lo que
 dice tu dispositivo, y la opción más estricta además pide un dispositivo en el
-que la cuenta ya confía: Polaris Desktop con la sesión ya iniciada, o un
-navegador recordado en la verificación en dos pasos. Cada vez que la excepción
-deja pasar una sesión, el registro de actividad lo anota.
+que la cuenta ya confía: Polaris Desktop con la sesión ya iniciada, la app de
+Android (demuestra su sesión con una clave guardada en el móvil), o un navegador
+recordado en la verificación en dos pasos. Cada vez que la excepción deja pasar
+una sesión, el registro de actividad lo anota.
+
+La VPN del propio Polaris nunca te cierra la sesión. Mientras uno de tus
+dispositivos está conectado a un servidor VPN de esta instancia, una sesión que
+llega a Polaris por ese servidor sigue funcionando: las reglas de dirección,
+país o red se apartan, y una sesión atada a su dirección sigue atada a la que
+tenía antes de conectarte, así que apagar la VPN tampoco cuenta como moverse.
+Polaris lo sabe por sus propios registros de sus servidores y de tu conexión, no
+por lo que diga el dispositivo. También en un servidor que saca el tráfico por
+Tor: tu tráfico hacia el propio Polaris sale directo desde ese servidor, así que
+Polaris ve la dirección del servidor para él, mientras cualquier otra web sigue
+viendo solo Tor. Una dirección de Tor como tal se juzga como cualquier otra. Los
+límites de un administrador siguen aplicándose.
 
 ## Todo lo demás también se configura
 

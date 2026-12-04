@@ -39,6 +39,8 @@ import type { ViewAsRow } from "@/lib/view-as-service";
 import { describeOrigin } from "@/lib/session-directory";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import { evaluateAccountRequest, listAccountRules } from "@/lib/account-rules";
+import { onOwnVpn } from "@/lib/vpn/own-exit";
+import { addressStep, type AddressStep } from "@/lib/vpn/own-exit-policy";
 import { approvalDemanded } from "@/lib/login-approval";
 import { getInstanceSecurity, owesPhishingResistantSignIn, owesPhone } from "@/lib/instance-security";
 import { beginSignInStepUp, STEP_UP_PATH } from "@/lib/two-factor-policy-service";
@@ -160,7 +162,8 @@ export async function revokeSessionsRefusedByRules(userId: string): Promise<numb
             userAgent: true,
             userAgentBrands: true,
             userAgentPlatform: true,
-            lockedAt: true
+            lockedAt: true,
+            vpnExitIp: true
         }
     });
     if (states.length === 0) return 0;
@@ -173,7 +176,11 @@ export async function revokeSessionsRefusedByRules(userId: string): Promise<numb
     const refusedBy = new Map<string, Awaited<ReturnType<typeof evaluateAccountRequest>>>();
     const challenged: string[] = [];
     for (const state of states) {
-        const key = `${state.ip}|${state.userAgent}|${state.userAgentBrands}|${state.userAgentPlatform}`;
+        // A session opened on the account's own Polaris VPN has only that exit as
+        // its address; it is judged as the guard would judge it there. Any other
+        // session on the VPN keeps the address it had outside, judged as usual.
+        const ownVpn = state.ip !== null && state.vpnExitIp === state.ip && (await onOwnVpn(userId, state.ip));
+        const key = `${state.ip}|${state.userAgent}|${state.userAgentBrands}|${state.userAgentPlatform}|${ownVpn}`;
         let decision = verdicts.get(key);
         if (decision === undefined) {
             decision = await evaluateAccountRequest(
@@ -186,7 +193,8 @@ export async function revokeSessionsRefusedByRules(userId: string): Promise<numb
                 // allows a VPN only on a trusted device is given the benefit
                 // here and judged for real by the session guard on that
                 // session's next request, which reads its own request.
-                true
+                true,
+                ownVpn
             );
             verdicts.set(key, decision);
         }
@@ -392,6 +400,20 @@ export async function guardSession({
 
     const ip = await clientIp();
 
+    // 1a. Whether this request comes out of one of this instance's own VPN nodes
+    //     on a tunnel this account holds right now (`lib/vpn/own-exit`) - asked
+    //     only when the address is not the one the session already sits on, so
+    //     an ordinary request pays nothing. Turning on Polaris's own VPN is not
+    //     leaving the account's own network: the pin stays held to the address
+    //     outside the tunnel, and address rules stand aside (`addressStep`).
+    const askExit = Boolean(ip) && (!state || state.ip !== (ip ?? null) || state.vpnExitIp === (ip ?? null));
+    const ownExit = askExit ? await onOwnVpn(userId, ip) : false;
+    const step: AddressStep | null = state
+        ? addressStep({ recorded: state.ip ?? null, onExit: state.vpnExitIp ?? null, ip: ip ?? null, ownExit })
+        : null;
+    // What the rules are told: the request is on the account's own VPN exit.
+    const onOwnExit = step ? ip !== undefined && step.next.vpnExitIp === ip : ownExit;
+
     // 1b. A device its owner blocked. The key is the one this request claims
     //     (Polaris Desktop sends it on every request), or the one the session
     //     recorded, so dropping the header does not undo the block for a
@@ -436,7 +458,11 @@ export async function guardSession({
     //    as being judged as if it were.
     if (state) {
         const asked = await requestClient();
-        const breach = breachOf(state, settings, asked, ip ?? null);
+        const found = breachOf(state, settings, asked, ip ?? null);
+        // A move to (or, for a session opened there, off) the account's own VPN
+        // is not somebody else's address. The browser and system still have to
+        // be the same ones.
+        const breach = found === "address" && step?.pinExcused ? null : found;
         if (breach) {
             // Only the request that actually ended the session reports it.
             if (await revokeSession(sessionId, "compromised")) {
@@ -484,8 +510,16 @@ export async function guardSession({
     //    interval, so a rule about the time of day or the device reaches a session
     //    already open without a lookup on every request.
     const recheck = touch && state !== null && now - state.lastSeenAt.getTime() >= ACTIVITY_WRITE_INTERVAL_MS;
-    if (!state || state.ip !== (ip ?? null) || recheck) {
-        const decision = await evaluateAccountRequest(userId, ip ?? null, await requestClient(), undefined, "request");
+    const firstSight = !state || step?.judge === true;
+    if (firstSight || recheck) {
+        const decision = await evaluateAccountRequest(
+            userId,
+            ip ?? null,
+            await requestClient(),
+            undefined,
+            { sessionId, recordedDeviceKey: state?.deviceKey ?? null },
+            onOwnExit
+        );
         if (decision.action === "block") {
             await revokeSession(sessionId, "blocked");
             await recordAudit({
@@ -496,7 +530,8 @@ export async function guardSession({
                 metadata: {
                     reason: decision.source === "enforced" ? "enforced" : "rule",
                     rule: decision.ruleName,
-                    ...(decision.vpnExcused.length > 0 ? { vpnExcused: decision.vpnExcused } : {})
+                    ...(decision.vpnExcused.length > 0 ? { vpnExcused: decision.vpnExcused } : {}),
+                    ...(decision.ownVpnExcused.length > 0 ? { ownVpnExcused: decision.ownVpnExcused } : {})
                 }
             });
             return { ok: false, redirect: "/oauth/login?blocked=1" };
@@ -504,7 +539,7 @@ export async function guardSession({
         // A location rule stood aside because this server saw the address as a
         // VPN exit. Recorded on first sight and on a move, not on the periodic
         // re-check, so a session sitting on one VPN address is one entry.
-        if (decision.vpnExcused.length > 0 && !(state && state.ip === (ip ?? null))) {
+        if (decision.vpnExcused.length > 0 && firstSight) {
             await recordAudit({
                 actorId: userId,
                 action: "account.signin.vpn-allowed",
@@ -513,11 +548,21 @@ export async function guardSession({
                 metadata: { rules: decision.vpnExcused, ip: ip ?? null, country: decision.country }
             });
         }
+        // The same, for the account's own Polaris VPN, once per exit.
+        if (decision.ownVpnExcused.length > 0 && firstSight) {
+            await recordAudit({
+                actorId: userId,
+                action: "account.signin.own-vpn-allowed",
+                targetType: "session",
+                targetId: sessionId,
+                metadata: { rules: decision.ownVpnExcused, ip: ip ?? null, country: decision.country }
+            });
+        }
         // A rule asking the person to prove it is them again locks the session:
         // the lock screen asks for the factor, and the session carries on after.
         //    Only on first sight or a move: the periodic pass would otherwise lock
         //    the same session again a minute after its owner unlocked it.
-        const challenge = decision.action === "challenge" && !(state && state.ip === (ip ?? null));
+        const challenge = decision.action === "challenge" && firstSight;
         if (challenge) {
             await recordAudit({
                 actorId: userId,
@@ -541,7 +586,8 @@ export async function guardSession({
                 }),
                 twoFactorEnabled: record.twoFactorEnabled === true,
                 deviceKey: claimedKey,
-                deviceName: claimedKey ? device.name : null
+                deviceName: claimedKey ? device.name : null,
+                vpnExitIp: ownExit ? (ip ?? null) : null
             });
             if (created.approval === "pending") return { ok: false, redirect: "/oauth/pending" };
             // The sign-in owes more factors than the one it answered: held until
@@ -561,11 +607,25 @@ export async function guardSession({
                 ALLOWED
             );
         }
+        // On the account's own VPN the session keeps the address (and country) it
+        // had outside the tunnel; the exit is recorded beside it.
+        const next = step?.next ?? { ip: ip ?? null, vpnExitIp: null };
         await prisma.sessionState.update({
             where: { sessionId },
-            data: { ip: ip ?? null, country: decision.country, ...(challenge ? { lockedAt: new Date() } : {}) }
+            data: {
+                ip: next.ip,
+                vpnExitIp: next.vpnExitIp,
+                ...(next.ip === (ip ?? null) ? { country: decision.country } : {}),
+                ...(challenge ? { lockedAt: new Date() } : {})
+            }
         });
         if (challenge) return { ok: false, redirect: "/oauth/lock" };
+    } else if (step?.changed) {
+        // Back from the VPN on the address it had outside, or a tunnel that went
+        // quiet: nothing to judge, only the record to put right.
+        await prisma.sessionState
+            .update({ where: { sessionId }, data: { ip: step.next.ip, vpnExitIp: step.next.vpnExitIp } })
+            .catch((error: unknown) => console.error("polaris: could not record the session's address:", error));
     }
 
     // 4. An explicit decision from another session wins over everything below.
@@ -789,6 +849,8 @@ async function createSessionState(input: {
     /** The device the session runs on, when its client claimed one. */
     deviceKey?: string | null;
     deviceName?: string | null;
+    /** The exit of the account's own VPN the session was opened on, if any. */
+    vpnExitIp?: string | null;
 }): Promise<{ approval: string; stepUp: boolean }> {
     let approval = "approved";
     if (input.requireApproval && !(await consumeSessionRotation(input.userId, input.ip ?? null))) {
@@ -826,6 +888,7 @@ async function createSessionState(input: {
                 userId: input.userId,
                 approval,
                 ip: input.ip ?? null,
+                vpnExitIp: input.vpnExitIp ?? null,
                 country: input.country,
                 stepUp: STEP_UP_DECIDING,
                 userAgent: userAgent ?? null,

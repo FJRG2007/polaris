@@ -12,14 +12,17 @@ const lookup = vi.hoisted(() => ({
     enabled: true,
     reasons: ["VPN", "PROXY"] as string[],
     trusted: false,
-    trustAsked: 0
+    trustAsked: 0,
+    enforcedBlock: false
 }));
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@polaris/auth", () => ({ resolveEnforcedRules: async () => ({}) }));
 vi.mock("@/lib/geo-service", () => ({ resolveGeo: async () => ({ countryCode: "NL" }) }));
 vi.mock("@/lib/integrations/dymo", () => ({ verifyIp: async () => ({ reasons: lookup.reasons }) }));
-vi.mock("@/lib/network-rules", () => ({ evaluateNetworkRules: async () => ({ allowed: true, reason: null, country: null }) }));
+vi.mock("@/lib/network-rules", () => ({
+    evaluateNetworkRules: async () => ({ allowed: !lookup.enforcedBlock, reason: null, country: null })
+}));
 vi.mock("@/lib/integrations/provider-pause", () => ({ takeServedLookup: async () => true }));
 vi.mock("@/lib/integration-service", () => ({
     getIntegrationSecret: async () => (lookup.enabled ? "key" : null),
@@ -55,6 +58,7 @@ beforeEach(() => {
     lookup.reasons = ["VPN", "PROXY"];
     lookup.trusted = false;
     lookup.trustAsked = 0;
+    lookup.enforcedBlock = false;
 });
 
 describe("evaluateAccountRequest with a VPN allowance", () => {
@@ -102,5 +106,26 @@ describe("evaluateAccountRequest with a VPN allowance", () => {
         const decision = await evaluateAccountRequest("u1", nextIp(), CLIENT, [onlySpain("vpn_trusted_device")]);
         expect(decision.action).toBe("block");
         expect(lookup.trustAsked).toBe(0);
+    });
+});
+
+describe("evaluateAccountRequest on the account's own Polaris VPN", () => {
+    it("lets a location rule stand aside, recorded apart from a VPN allowance", async () => {
+        const decision = await evaluateAccountRequest("u1", nextIp(), CLIENT, [onlySpain()], "request", true);
+        expect(decision.action).toBe("allow");
+        expect(decision.ownVpnExcused).toEqual(["Only Spain"]);
+        expect(decision.vpnExcused).toEqual([]);
+    });
+
+    it("never overrides an administrator's limit", async () => {
+        lookup.enforcedBlock = true;
+        const decision = await evaluateAccountRequest("u1", nextIp(), CLIENT, [onlySpain()], "request", true);
+        expect(decision).toMatchObject({ action: "block", source: "enforced", ownVpnExcused: [] });
+    });
+
+    it("is not assumed when the caller did not find it", async () => {
+        const decision = await evaluateAccountRequest("u1", nextIp(), CLIENT, [onlySpain()], "request");
+        expect(decision.action).toBe("block");
+        expect(decision.ownVpnExcused).toEqual([]);
     });
 });

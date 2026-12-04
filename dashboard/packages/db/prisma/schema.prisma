@@ -2195,6 +2195,14 @@ model SessionState {
     // null for every browser, which cannot read a machine id.
     deviceKey  String?
     deviceName String?
+    // The Polaris phone app key (MobileDeviceKey.id) that proved this session by
+    // signing a challenge with it. Set only by that proof, never by a header;
+    // read as a trusted device while the key is still the account's.
+    mobileKeyId String? @db.Uuid
+    // The exit of this instance's own VPN the session is on right now, when the
+    // server found it there for this account. `ip` then keeps the address the
+    // session was on outside the tunnel, so turning the VPN off is not a move.
+    vpnExitIp  String?
     // How this session proved who it was. `signInMethod` is what identified the
     // account (password, passkey, email-link, qr-code); `secondFactor` is what
     // was asked for on top of it (totp, email-code, whatsapp-code, code,
@@ -19545,6 +19553,8 @@ model VpnProxyUsage {
     userId String  @db.Uuid
     user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
     seen   BigInt  @default(0)
+    /// When the extension was last handed a login for this node's proxy.
+    loginAt DateTime?
 
     @@id([nodeId, userId])
     @@index([userId])
@@ -19567,6 +19577,9 @@ model VpnPeer {
     seenReceived  BigInt    @default(0)
     seenSent      BigInt    @default(0)
     lastHandshake DateTime?
+    /// When one of our apps last asked to bring this device's tunnel up: the
+    /// node's handshake reaches here only on the next pass.
+    connectedAt   DateTime?
     createdAt     DateTime  @default(now())
 
     @@unique([nodeId, hostIndex])

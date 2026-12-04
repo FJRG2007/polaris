@@ -38,7 +38,7 @@ export async function previewAccountRulesAction(input: unknown): Promise<Result<
     if (!parsed.success) {
         return { error: parsed.error.issues[0]?.message ?? (await getTranslations("account"))("access.errors.checkRules") };
     }
-    return { preview: await judgeCurrentSession(user.id, parsed.data) };
+    return { preview: await judgeCurrentSession(user.id, parsed.data, undefined, user.sessionId) };
 }
 
 export async function saveAccountRulesAction(input: unknown): Promise<Result> {
@@ -49,7 +49,7 @@ export async function saveAccountRulesAction(input: unknown): Promise<Result> {
     if (!parsed.success) {
         return { error: parsed.error.issues[0]?.message ?? (await getTranslations("account"))("access.errors.checkRules") };
     }
-    const preview = await judgeCurrentSession(user.id, parsed.data);
+    const preview = await judgeCurrentSession(user.id, parsed.data, undefined, user.sessionId);
     if (preview.action === "block") {
         return {
             error: (await getTranslations("account"))("access.rules.lockout", { rule: preview.ruleName ?? "" }),

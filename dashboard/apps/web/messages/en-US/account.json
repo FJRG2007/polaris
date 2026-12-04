@@ -265,7 +265,8 @@
                 "noMatch": "No rule matches, so this session is allowed.",
                 "client": "{browser} on {os}",
                 "unknown": "Unknown",
-                "vpnExcused": "Your VPN lets this session past \"{rules}\"."
+                "vpnExcused": "Your VPN lets this session past \"{rules}\".",
+                "ownVpnExcused": "This Polaris's own VPN lets you past \"{rules}\"."
             },
             "vpn": {
                 "title": "On a VPN",
@@ -278,8 +279,9 @@
                 "effects": {
                     "off": "A VPN exit is judged by its own country, like any other address.",
                     "vpn": "Anyone with your password and a VPN gets past this rule. Rules below it still apply.",
-                    "vpn_trusted_device": "Only Polaris Desktop already signed in here, or a browser you chose to remember at two-step verification. Rules below still apply."
+                    "vpn_trusted_device": "Only Polaris Desktop or the Android app already signed in here, or a browser you chose to remember at two-step verification. Rules below still apply."
                 },
+                "ownVpn": "This Polaris's own VPN never counts as leaving: while you are connected to it, rules on your address or country do not stop you.",
                 "reputationOff": "Polaris cannot tell a VPN from any other address yet, so this never applies. An administrator can turn on address reputation under Management, Integrations.",
                 "describe": "{conditions} ({exception})",
                 "tags": {
