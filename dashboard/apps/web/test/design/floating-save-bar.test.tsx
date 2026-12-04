@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * A page's Save / Discard / Create bar is `FloatingSaveBar` from `@polaris/ui`
- * (BUG-0290): a floating card clear of the window's edges, never a full-width
+ * (BUG-0294): a floating card clear of the window's edges, never a full-width
  * strip glued to the bottom. Every screen used to draw its own, in a different
  * radius, border and shadow each, so a new one is refused here unless it is
  * one of the sticky rows below that are not a save bar.

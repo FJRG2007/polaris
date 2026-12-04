@@ -1,4 +1,4 @@
-# BUG-0290: the booking page form was a size larger than the rest of Polaris, and save bars were strips glued to the window's edge
+# BUG-0294: the booking page form was a size larger than the rest of Polaris, and save bars were strips glued to the window's edge
 
 - **Area:** Calendar; Design system
 - **Status:** Fixed, watching

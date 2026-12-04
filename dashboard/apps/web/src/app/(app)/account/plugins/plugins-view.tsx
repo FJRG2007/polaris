@@ -210,8 +210,14 @@ function useInstallFlow(bridge: PluginsBridge | null, snapshot: PluginsSnapshot 
     ];
 }
 
+/** The plugin itself, as Open reaches it: its device, its profiles and its settings. */
 function hrefOf(id: string): string {
     return `/account/plugins/${encodeURIComponent(id)}`;
+}
+
+/** The plugin's store page, as Details reaches it, the way an app's Details opens its listing. */
+function detailsHrefOf(id: string): string {
+    return `${hrefOf(id)}/details`;
 }
 
 function Notice({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -259,7 +265,7 @@ function useUninstall(bridge: PluginsBridge | null): [(id: string, name: string)
 }
 
 /**
- * The card's menu, as the Polaris apps' cards have it: the plugin's page, its
+ * The card's menu, as the Polaris apps' cards have it: its store page (Details), its
  * settings, the update, automatic updates, turning it off and uninstalling it.
  * Only what the desktop app can do; while it installs, what would race the
  * install is switched off with the reason. What the app offers to do for the
@@ -293,7 +299,7 @@ function pluginMenu(
         onFailed: (key: string) => void;
     }
 ): OverflowEntry[] {
-    const entries: OverflowEntry[] = [{ key: "details", label: say(t, "card.details"), onSelect: () => go(href) }];
+    const entries: OverflowEntry[] = [{ key: "details", label: say(t, "card.details"), onSelect: () => go(detailsHrefOf(listing.id)) }];
     const installed = listing.installed;
     if (!installed) return entries;
     const busy = offer.kind === "installing";
@@ -401,14 +407,16 @@ function PluginCard({
     if (!manifest) return null;
     const offer = pluginOffer(snapshot, listing.id, listing.entry);
     const run = listing.installed ? runLabel(t, listing.installed, listing.entry, locale) : null;
-    const href = hrefOf(listing.id);
+    const openHref = hrefOf(listing.id);
+    // The card itself opens an installed plugin, as an installed app's card does; one not installed has only its store page.
+    const href = listing.installed ? openHref : detailsHrefOf(listing.id);
     const tint = tintFor(listing.id);
     const entries = pluginMenu(t, {
         listing,
         snapshot,
         bridge,
         offer,
-        href,
+        href: openHref,
         name: manifest.name,
         locale,
         go: (to) => router.push(to),
@@ -450,7 +458,7 @@ function PluginCard({
                 status={run ? <StatusBadge status={run.status} label={run.label} /> : null}
                 actions={
                     <>
-                        <OfferButton offer={offer} href={href} onInstall={() => listing.entry && onInstall(listing.entry)} />
+                        <OfferButton offer={offer} href={openHref} onInstall={() => listing.entry && onInstall(listing.entry)} />
                         <OverflowMenu label={say(t, "card.more", { name: manifest.name })} entries={entries} />
                     </>
                 }
@@ -1010,15 +1018,41 @@ function galleryShot(url: string): AppScreenshot {
     return { dark: one, light: one };
 }
 
+/** The operating systems a plugin ships for, from its packages (or, before it is listed, its manifest's entries), in a fixed order. */
+const PLATFORM_FAMILIES = ["windows", "macos", "linux"] as const;
+type PlatformFamily = (typeof PLATFORM_FAMILIES)[number];
+
+function familyOf(platform: string): PlatformFamily | null {
+    if (platform.startsWith("win32-")) return "windows";
+    if (platform.startsWith("darwin-")) return "macos";
+    if (platform.startsWith("linux-")) return "linux";
+    return null;
+}
+
+function platformFamilies(manifest: PluginManifest, entry: PluginEntry | null): PlatformFamily[] {
+    const shipped = Object.entries(entry ? entry.packages : manifest.entries)
+        .filter(([, value]) => Boolean(value))
+        .map(([platform]) => familyOf(platform));
+    return PLATFORM_FAMILIES.filter((family) => shipped.includes(family));
+}
+
+/** The devices it drives, by the names its claims give them, each once. */
+function deviceNames(manifest: PluginManifest): string[] {
+    return [...new Set(manifest.claims.map((claim) => claim.name))];
+}
+
 /**
- * One plugin's page, laid out as a Polaris app's is (`components/store-detail`):
- * the way back, the header with its status, the row of what can be done with
- * it - install or update, its settings, what the app offers to do for it,
- * turning it off and uninstalling it - then its screenshots, its settings,
- * What's new one version at a time, the permissions it asks for, and the
- * Information list.
+ * One plugin, in either of the two pages a Polaris app has: `open` is the
+ * plugin itself (Open on its card) - its device status, what the app offers to
+ * do for it, turning it on and off, and its settings; `details` is its store
+ * page (Details on its card), laid out as an app's listing is
+ * (`components/store-detail`): the header with its status, the row of what can
+ * be done with it - Open, install or update, its settings, uninstalling it -
+ * then its screenshots, What's new one version at a time, the permissions it
+ * asks for, and the Information list. A plugin that is not installed has
+ * nothing to open, so its Open address draws the store page.
  */
-export function PluginPage({ id }: { id: string; }) {
+function PluginScreen({ id, mode }: { id: string; mode: "open" | "details"; }) {
     const t = useTranslations("account");
     const locale = useLocale();
     const state = usePlugins();
@@ -1068,11 +1102,14 @@ export function PluginPage({ id }: { id: string; }) {
         );
     }
     const { entry, installed } = listing;
+    const opened = mode === "open" && Boolean(installed?.manifest);
     const offer = pluginOffer(state.snapshot, id, entry);
     const run = installed ? runLabel(t, installed, entry, locale) : null;
     const size = entry && state.snapshot.platform ? entry.packages[state.snapshot.platform]?.size : undefined;
     const requirements = pluginRequirements(manifest, state.snapshot.platform);
     const releases = entry ? pluginReleases(entry) : [];
+    const platforms = platformFamilies(manifest, entry);
+    const devices = deviceNames(manifest);
     const actions = installed && state.bridge.runAction ? installed.actions : [];
     const busy = offer.kind === "installing";
     const runHostAction = (action: PluginHostAction) => {
@@ -1114,9 +1151,19 @@ export function PluginPage({ id }: { id: string; }) {
             <section className="flex min-w-0 flex-col gap-3" aria-label={say(t, "detail.actions")}>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     {offer.kind !== "installed" ? <OfferButton offer={offer} href={hrefOf(id)} size="md" onInstall={() => entry && startInstall(entry)} /> : null}
-                    {installed?.manifest ? (
+                    {/* Open stays on the store page while an update waits, as an app's listing keeps it beside Update. */}
+                    {!opened && installed?.manifest ? (
+                        <Button asChild variant={offer.kind === "installed" ? "primary" : "secondary"}>
+                            <Link href={hrefOf(id)}>{say(t, "card.open")}</Link>
+                        </Button>
+                    ) : null}
+                    {opened ? (
                         <Button asChild variant="secondary">
-                            <a href="#settings">{say(t, "detail.settings")}</a>
+                            <Link href={detailsHrefOf(id)}>{say(t, "card.details")}</Link>
+                        </Button>
+                    ) : installed?.manifest ? (
+                        <Button asChild variant="secondary">
+                            <Link href={`${hrefOf(id)}#settings`}>{say(t, "detail.settings")}</Link>
                         </Button>
                     ) : null}
                     {actions.map((action) => (
@@ -1125,7 +1172,7 @@ export function PluginPage({ id }: { id: string; }) {
                             {hostActionWords(t, action, locale).label}
                         </Button>
                     ))}
-                    {installed ? (
+                    {installed && !opened ? (
                         <Button variant="ghost" className="hover:text-danger" disabled={busy} onClick={() => startUninstall(id, manifest.name)}>
                             <Trash2 className="size-4" />
                             {say(t, "detail.uninstall")}
@@ -1163,19 +1210,19 @@ export function PluginPage({ id }: { id: string; }) {
                 {installed?.failed ? <Notice>{say(t, "notice.failed", { version: installed.failed })}</Notice> : null}
             </section>
 
-            {entry && entry.screenshots.length > 0 ? <ScreenshotGallery name={manifest.name} shots={entry.screenshots.map(galleryShot)} /> : null}
-
-            {installed && installed.manifest ? (
+            {opened && installed?.manifest ? (
                 <DetailSection id="settings" title={say(t, "detail.settings")}>
                     <AutoUpdateRow bridge={state.bridge} snapshot={state.snapshot} id={id} />
                     {installed.manifest.view ? <PluginView bridge={state.bridge} manifest={installed.manifest} view={installed.manifest.view} /> : null}
                     {installed.profiles && state.bridge.profile ? <PluginProfiles bridge={state.bridge} id={id} profiles={installed.profiles} /> : null}
-                    {state.bridge.actions && installed.manifest?.settings.some((setting) => setting.kind === "action") ? <PluginActions bridge={state.bridge} /> : null}
+                    {state.bridge.actions && installed.manifest.settings.some((setting) => setting.kind === "action") ? <PluginActions bridge={state.bridge} /> : null}
                     <PluginSettings bridge={state.bridge} manifest={installed.manifest} />
                 </DetailSection>
             ) : null}
 
-            {releases.length > 0 ? (
+            {!opened && entry && entry.screenshots.length > 0 ? <ScreenshotGallery name={manifest.name} shots={entry.screenshots.map(galleryShot)} /> : null}
+
+            {!opened && releases.length > 0 ? (
                 <DetailSection title={installed?.update ? say(t, "detail.changelogFor", { version: installed.update }) : say(t, "detail.changelog")}>
                     <DetailReleases
                         releases={releases}
@@ -1191,37 +1238,53 @@ export function PluginPage({ id }: { id: string; }) {
                 </DetailSection>
             ) : null}
 
-            <DetailSection title={say(t, "detail.permissions")}>
-                {manifest.permissions.length === 0 && requirements.length === 0 ? (
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{say(t, "install.none")}</p>
-                ) : (
-                    <ul className={cn(settingType.body, "text-muted-foreground flex list-disc flex-col gap-1 ps-5")}>
-                        {manifest.permissions.map((permission) => (
-                            <li key={permission} className="break-words">
-                                {say(t, `permission.${PERMISSION_KEY[permission]}`)}
-                            </li>
-                        ))}
-                        {requirements.map((requirement) => (
-                            <li key={`requires.${requirement.key}`} className="break-words">
-                                {pluginText(requirement.label, locale)}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </DetailSection>
+            {!opened ? (
+                <DetailSection title={say(t, "detail.permissions")}>
+                    {manifest.permissions.length === 0 && requirements.length === 0 ? (
+                        <p className={cn(settingType.body, "text-muted-foreground")}>{say(t, "install.none")}</p>
+                    ) : (
+                        <ul className={cn(settingType.body, "text-muted-foreground flex list-disc flex-col gap-1 ps-5")}>
+                            {manifest.permissions.map((permission) => (
+                                <li key={permission} className="break-words">
+                                    {say(t, `permission.${PERMISSION_KEY[permission]}`)}
+                                </li>
+                            ))}
+                            {requirements.map((requirement) => (
+                                <li key={`requires.${requirement.key}`} className="break-words">
+                                    {pluginText(requirement.label, locale)}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </DetailSection>
+            ) : null}
 
-            <DetailSection title={say(t, "detail.information")}>
-                <DetailFacts>
-                    <Fact label={say(t, "detail.version")}>{installed?.version ?? manifest.version}</Fact>
-                    <Fact label={say(t, "detail.size")}>{size ? formatBytes(size) : "-"}</Fact>
-                    <Fact label={say(t, "detail.published")}>{entry ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(entry.published)) : "-"}</Fact>
-                    <Fact label={say(t, "detail.publisher")}>{manifest.publisher}</Fact>
-                    <Fact label={say(t, "detail.category")}>{say(t, `category.${manifest.category}`)}</Fact>
-                </DetailFacts>
-            </DetailSection>
+            {!opened ? (
+                <DetailSection title={say(t, "detail.information")}>
+                    <DetailFacts>
+                        <Fact label={say(t, "detail.version")}>{installed?.version ?? manifest.version}</Fact>
+                        <Fact label={say(t, "detail.size")}>{size ? formatBytes(size) : "-"}</Fact>
+                        <Fact label={say(t, "detail.published")}>{entry ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(entry.published)) : "-"}</Fact>
+                        <Fact label={say(t, "detail.publisher")}>{manifest.publisher}</Fact>
+                        <Fact label={say(t, "detail.category")}>{say(t, `category.${manifest.category}`)}</Fact>
+                        <Fact label={say(t, "detail.platforms")}>{platforms.length > 0 ? platforms.map((family) => say(t, `platform.${family}`)).join(", ") : "-"}</Fact>
+                        {devices.length > 0 ? <Fact label={say(t, "detail.devices")}>{devices.join(", ")}</Fact> : null}
+                    </DetailFacts>
+                </DetailSection>
+            ) : null}
             {confirmElement}
             {confirmActionElement}
             {installDialog}
         </div>
     );
+}
+
+/** The plugin itself (/account/plugins/<id>), where Open goes; its store page when it is not installed. */
+export function PluginPage({ id }: { id: string; }) {
+    return <PluginScreen id={id} mode="open" />;
+}
+
+/** The plugin's store page (/account/plugins/<id>/details), where Details goes. */
+export function PluginDetails({ id }: { id: string; }) {
+    return <PluginScreen id={id} mode="details" />;
 }
