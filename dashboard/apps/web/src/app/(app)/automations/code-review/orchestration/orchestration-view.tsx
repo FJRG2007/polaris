@@ -184,13 +184,14 @@ function NeedRow({
                 </p>
                 {need.kind === "gate" ? (
                     <div className="flex flex-wrap items-center gap-3">
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-[1_1_16rem]">
                             <p className="truncate text-sm font-medium" title={need.title}>
                                 {need.title}
                             </p>
                             <p className="text-sm">{need.question || t("orchestration.gateDefault")}</p>
                         </div>
                         <Button
+                            className="ms-auto"
                             size="sm"
                             disabled={busy}
                             onClick={() =>
@@ -291,12 +292,12 @@ function RunCard({ run, onError }: { run: Run; onError: (error: string | null) =
         <Card>
             <CardBody className="space-y-3">
                 <div className="flex flex-wrap items-center gap-3">
-                    <p className="min-w-0 flex-1 truncate text-sm font-medium" title={run.objective}>
+                    <p className="min-w-0 flex-[1_1_16rem] truncate text-sm font-medium" title={run.objective}>
                         {run.objective}
                     </p>
                     <Badge>{t(`orchestration.runStatus.${runStatus as (typeof RUN_STATUSES)[number]}`)}</Badge>
                     {run.coordinatorSessionId ? (
-                        <Button asChild size="sm" variant="ghost">
+                        <Button className="ms-auto" asChild size="sm" variant="ghost">
                             <Link href={`/polar?session=${run.coordinatorSessionId}`}>
                                 {t("orchestration.coordinator")}
                             </Link>

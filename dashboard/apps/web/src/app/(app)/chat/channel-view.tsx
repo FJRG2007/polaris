@@ -3811,7 +3811,7 @@ function VoiceStrip({
     return (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card px-4 py-2">
             <Volume2 className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate text-sm">
+            <span className="min-w-0 flex-[1_1_16rem] truncate text-sm">
                 <span className="font-medium">{name}</span>
                 <span className="text-muted-foreground">
                     {t("channelView.roomCount", { count })}
@@ -3826,7 +3826,7 @@ function VoiceStrip({
                 </span>
             ) : (
                 <>
-                    <Button size="xs" onClick={() => void onJoin(false)}>
+                    <Button className="ms-auto" size="xs" onClick={() => void onJoin(false)}>
                         <Mic className="size-3.5" />
                         {t("channelView.join")}
                     </Button>

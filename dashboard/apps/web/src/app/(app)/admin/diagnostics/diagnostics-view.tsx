@@ -83,7 +83,7 @@ function CheckRow({
     const linkLabel = fix?.kind === "link" ? LINK_LABEL[fix.href] : undefined;
     return (
         <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">
                 <span className={cn(settingType.body, "font-medium")}>{t(`checks.${id}.title` as Key)}</span>
                 {check ? (
                     <span className={cn(settingType.hint, "break-words")}>
@@ -95,6 +95,7 @@ function CheckRow({
             </div>
             {fix?.kind === "action" ? (
                 <Button
+                    className="ms-auto"
                     size="sm"
                     variant="outline"
                     disabled={busy}

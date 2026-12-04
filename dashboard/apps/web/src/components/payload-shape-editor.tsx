@@ -255,7 +255,7 @@ export function PayloadShapeEditor({
                 {sample.trim() ? (
                     <span
                         className={cn(
-                            "min-w-0 flex-1 truncate text-xs",
+                            "min-w-0 flex-[1_1_16rem] truncate text-xs",
                             check?.ok ? "text-success" : "text-destructive"
                         )}
                     >
@@ -267,6 +267,7 @@ export function PayloadShapeEditor({
                     </span>
                 ) : null}
                 <Button
+                    className="ms-auto"
                     variant="outline"
                     size="sm"
                     disabled={!parsed.ok}

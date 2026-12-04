@@ -185,7 +185,7 @@ export function ClockTerminal() {
     return (
         <div className="flex min-w-0 flex-col gap-4 p-4">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{t("clock.title")}</h2>
+                <h2 className="min-w-0 flex-[1_1_16rem] truncate text-lg font-semibold">{t("clock.title")}</h2>
                 {queue.waiting > 0 ? <span className="text-xs text-muted-foreground">{t("clock.waiting", { count: queue.waiting })}</span> : null}
                 {nfc ? (
                     scanning ? (
@@ -401,7 +401,7 @@ function MyHours(props: { person: ClockPerson; pin: string; venueId: string; onB
                 <Button type="button" variant="ghost" size="icon" className={cn("shrink-0", TOUCH)} aria-label={t("staff.back")} onClick={props.onBack}>
                     <ArrowLeft aria-hidden />
                 </Button>
-                <h2 id="clock-my-hours" className="min-w-0 flex-1 truncate text-lg font-semibold" title={person.name}>
+                <h2 id="clock-my-hours" className="min-w-0 flex-[1_1_16rem] truncate text-lg font-semibold" title={person.name}>
                     {t("clock.hoursOf", { name: person.name })}
                 </h2>
                 <MonthNav month={month} onMonth={setMonth} />

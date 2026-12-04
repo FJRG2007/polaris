@@ -263,12 +263,13 @@ export function InvitationsDialog({
                         <span className="text-xs font-medium">{t("meetingInvites.joinCode")}</span>
                         {asking ? (
                             <div className="flex flex-wrap items-center gap-2">
-                                <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                                <p className="min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground">
                                     {asking === "replace"
                                         ? t("meetingInvites.replaceCodeQuestion")
                                         : t("meetingInvites.removeCodeQuestion")}
                                 </p>
                                 <Button
+                                    className="ms-auto"
                                     size="xs"
                                     variant="secondary"
                                     onClick={() => setAsking(null)}
@@ -309,10 +310,11 @@ export function InvitationsDialog({
                             </div>
                         ) : (
                             <div className="flex flex-wrap items-center gap-2">
-                                <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                                <p className="min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground">
                                     {t("meetingInvites.noCode")}
                                 </p>
                                 <Button
+                                    className="ms-auto"
                                     size="xs"
                                     variant="secondary"
                                     disabled={coding}

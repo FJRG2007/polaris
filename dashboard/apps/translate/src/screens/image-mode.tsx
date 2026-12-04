@@ -231,7 +231,7 @@ export function ImageMode({
                     </section>
                     <div className="flex min-w-0 flex-wrap items-center gap-1">
                         <span
-                            className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                            className="min-w-0 flex-[1_1_16rem] truncate text-xs text-muted-foreground"
                             role="status"
                         >
                             {error ? (
@@ -244,7 +244,7 @@ export function ImageMode({
                                 t("engine.translating")
                             ) : null}
                         </span>
-                        <CopyButton value={original} label={t("image.copyOriginal")} />
+                        <CopyButton className="ms-auto" value={original} label={t("image.copyOriginal")} />
                         <CopyButton value={translation} label={t("actions.copy")} />
                     </div>
                 </>

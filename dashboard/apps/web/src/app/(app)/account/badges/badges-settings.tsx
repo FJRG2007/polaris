@@ -205,7 +205,7 @@ export function BadgesSettings({ userId }: { userId: string }) {
                                         className="size-9 shrink-0"
                                     />
                                     <span
-                                        className={cn(settingType.body, "min-w-0 flex-1 truncate")}
+                                        className={cn(settingType.body, "min-w-0 flex-[1_1_16rem] truncate")}
                                         title={name}
                                     >
                                         {name}
@@ -236,6 +236,7 @@ export function BadgesSettings({ userId }: { userId: string }) {
                                         core.audienceNeedsList(row.audience) &&
                                         !row.hidden && (
                                             <Button
+                                                className="ms-auto"
                                                 size="sm"
                                                 variant="secondary"
                                                 onClick={() => setEditing(row.badge.key)}

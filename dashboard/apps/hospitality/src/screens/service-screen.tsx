@@ -851,7 +851,7 @@ function OrderPanel(props: {
                 <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.back")} onClick={props.onClose}>
                     <ArrowLeft aria-hidden />
                 </Button>
-                <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                     <h2 className="truncate text-lg font-semibold">
                         {isDelivery
                             ? t("delivery.title", { name: props.order?.delivery?.name ?? props.delivery?.name ?? props.order?.label ?? "" })
@@ -867,7 +867,7 @@ function OrderPanel(props: {
                 {props.takeaway && props.order?.pickupNo ? (
                     <PickupButtons order={props.order} onChanged={props.onChanged} onClose={props.onClose} />
                 ) : null}
-                <span className={cn("shrink-0 items-center gap-1", props.takeaway ? "hidden" : "flex")} role="group" aria-label={t("floor.covers", { count: covers })}>
+                <span className={cn("ms-auto", "shrink-0 items-center gap-1", props.takeaway ? "hidden" : "flex")} role="group" aria-label={t("floor.covers", { count: covers })}>
                     <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.fewerGuests")} disabled={covers <= 1} onClick={() => changeCovers(covers - 1)}>
                         <Minus aria-hidden />
                     </Button>
@@ -1626,7 +1626,7 @@ function PaidPickupPanel(props: { pickup: PaidPickup; currency: string; onChange
                 <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.back")} onClick={props.onClose}>
                     <ArrowLeft aria-hidden />
                 </Button>
-                <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                     <h2 className="truncate text-lg font-semibold">{t("takeaway.no", { no: props.pickup.pickupNo })}</h2>
                     <span className="truncate text-xs text-muted-foreground" title={props.pickup.ticketNo ?? ""}>
                         {t("takeaway.paidTicket", { ticket: props.pickup.ticketNo ?? "", amount: money(props.pickup.total) })}

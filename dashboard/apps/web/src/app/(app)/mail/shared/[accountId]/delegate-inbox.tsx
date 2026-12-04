@@ -278,10 +278,11 @@ export function DelegateInbox({
     return (
         <>
             <div className="mb-4 flex min-w-0 flex-wrap items-center gap-2">
-                <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                <p className="min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground">
                     {t(`delegate.levelNote.${level}`)}
                 </p>
                 <Button
+                    className="ms-auto"
                     size="sm"
                     variant="outline"
                     disabled={!mayRespond || busy}
@@ -317,7 +318,7 @@ export function DelegateInbox({
                                 key={one.id}
                                 className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2"
                             >
-                                <span className="min-w-0 flex-1">
+                                <span className="min-w-0 flex-[1_1_16rem]">
                                     <span className="block truncate text-sm" title={one.subject}>
                                         {one.subject || t("delegate.noSubject")}
                                     </span>
@@ -340,6 +341,7 @@ export function DelegateInbox({
                                 </Badge>
                                 {one.state === "queued" ? (
                                     <Button
+                                        className="ms-auto"
                                         size="sm"
                                         variant="ghost"
                                         disabled={busy}

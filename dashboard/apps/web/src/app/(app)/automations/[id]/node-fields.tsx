@@ -238,9 +238,9 @@ function AppNodeFields({
             role="note"
             className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-border bg-muted/40 p-3 text-sm text-muted-foreground"
         >
-            <span className="min-w-0 flex-1">{t("appNodes.missing")}</span>
+            <span className="min-w-0 flex-[1_1_16rem]">{t("appNodes.missing")}</span>
             {app ? (
-                <Button asChild size="sm" variant="outline">
+                <Button className="ms-auto" asChild size="sm" variant="outline">
                     <Link href={installHref(app)}>{t("appNodes.install")}</Link>
                 </Button>
             ) : null}

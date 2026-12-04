@@ -37,9 +37,9 @@ export function ReadsNotice({ kind, manager }: { kind: "images" | "audio"; manag
               : t("reads.audioReader");
     return (
         <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
-            <p className="min-w-0 flex-1 text-sm text-muted-foreground">{text}</p>
+            <p className="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">{text}</p>
             {manager ? (
-                <Button asChild size="sm" variant="outline">
+                <Button className="ms-auto" asChild size="sm" variant="outline">
                     <Link href="/admin/apps/polar/settings/providers">{t("reads.setUp")}</Link>
                 </Button>
             ) : null}

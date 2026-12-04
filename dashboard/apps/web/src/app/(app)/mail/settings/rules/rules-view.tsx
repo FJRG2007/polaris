@@ -398,13 +398,14 @@ export function RulesView({
             <AccountPicker accounts={accounts} value={accountId} onChange={setAccountId} />
 
             <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <h2 className="break-words text-[13px] font-medium [overflow-wrap:anywhere]">
                         {t("rules.title", { address: account.address })}
                     </h2>
                     <p className={settingType.hint}>{t("rules.hint")}</p>
                 </div>
                 <Button
+                    className="ms-auto"
                     variant="secondary"
                     disabled={mine.length >= core.MAIL_FILTER_LIMITS.filters}
                     title={

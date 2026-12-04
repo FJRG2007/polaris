@@ -259,9 +259,9 @@ export function ContextBar({
                     role="status"
                     className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-danger-ink"
                 >
-                    <span className="min-w-0 flex-1">{t("contextBar.over")}</span>
+                    <span className="min-w-0 flex-[1_1_16rem]">{t("contextBar.over")}</span>
                     {onCompact ? (
-                        <Button size="xs" variant="outline" disabled={!canCompact} onClick={onCompact}>
+                        <Button className="ms-auto" size="xs" variant="outline" disabled={!canCompact} onClick={onCompact}>
                             <Minimize2 />
                             {t("compact.now")}
                         </Button>

@@ -26,10 +26,10 @@ export function DnsSaveBar() {
             <CardBody className="flex flex-col gap-2">
                 {stale ? (
                     <div className="flex flex-wrap items-center gap-2 rounded-md bg-warning-soft p-2">
-                        <p className="min-w-0 flex-1 text-sm text-warning-ink">
+                        <p className="min-w-0 flex-[1_1_16rem] text-sm text-warning-ink">
                             {t("status.stale")}
                         </p>
-                        <Button size="sm" onClick={() => switchTo(true)} disabled={switching}>
+                        <Button className="ms-auto" size="sm" onClick={() => switchTo(true)} disabled={switching}>
                             {switching ? <Loader2 className="animate-spin" /> : null}
                             {t("status.apply")}
                         </Button>
@@ -39,16 +39,16 @@ export function DnsSaveBar() {
                     {notice ? (
                         <p
                             role={notice.tone === "error" ? "alert" : "status"}
-                            className={`min-w-0 flex-1 text-sm ${notice.tone === "error" ? "text-danger" : "text-success"}`}
+                            className={`min-w-0 flex-[1_1_16rem] text-sm ${notice.tone === "error" ? "text-danger" : "text-success"}`}
                         >
                             {notice.text}
                         </p>
                     ) : dirty ? (
-                        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                        <p className="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">
                             {t("settings.unsaved")}
                         </p>
                     ) : null}
-                    <Button onClick={save} disabled={off} aria-disabled={off}>
+                    <Button className="ms-auto" onClick={save} disabled={off} aria-disabled={off}>
                         {saving ? <Loader2 className="animate-spin" /> : null}
                         {engineExists ? t("settings.saveApply") : t("settings.save")}
                     </Button>

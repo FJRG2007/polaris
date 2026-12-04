@@ -40,8 +40,8 @@ export function RecoveryKitNotice() {
         return (
             <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-2">
                 <KeyRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <p className="min-w-0 flex-1 break-words text-xs">{t("recoveryKitNotice.missingBody")}</p>
-                <div className="flex shrink-0 gap-2">
+                <p className="min-w-0 flex-[1_1_16rem] break-words text-xs">{t("recoveryKitNotice.missingBody")}</p>
+                <div className="ms-auto flex shrink-0 gap-2">
                     <Button size="sm" variant="ghost" onClick={() => setMissing(false)}>
                         {t("recoveryKitNotice.later")}
                     </Button>
@@ -60,8 +60,8 @@ export function RecoveryKitNotice() {
     return (
         <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-2">
             <KeyRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <p className="min-w-0 flex-1 break-words text-xs">{t("recoveryKitNotice.body")}</p>
-            <div className="flex shrink-0 gap-2">
+            <p className="min-w-0 flex-[1_1_16rem] break-words text-xs">{t("recoveryKitNotice.body")}</p>
+            <div className="ms-auto flex shrink-0 gap-2">
                 <Button size="sm" variant="ghost" onClick={answer}>
                     {t("recoveryKitNotice.later")}
                 </Button>

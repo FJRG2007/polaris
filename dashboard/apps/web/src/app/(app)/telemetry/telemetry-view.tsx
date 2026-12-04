@@ -631,13 +631,13 @@ function IssueScreen({
                 >
                     <ArrowLeft className="size-4" />
                 </Link>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <h2 className="line-clamp-3 break-words text-base font-semibold" title={issue.title}>
                         {issue.title}
                     </h2>
                     <p className="break-all text-xs text-muted-foreground">{issue.culprit}</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2" title={readOnly ? t("bulk.readOnly") : undefined}>
+                <div className="ms-auto flex flex-wrap items-center gap-2" title={readOnly ? t("bulk.readOnly") : undefined}>
                     {issue.status === "resolved" ? (
                         <Button size="sm" variant="secondary" disabled={readOnly} onClick={() => status("unresolved")}>
                             <CircleDot className="size-4" />

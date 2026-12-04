@@ -122,7 +122,7 @@ export function SubscriptionsScreen({ manager }: { manager: boolean }) {
                 <ul className="flex flex-col divide-y rounded-lg border">
                     {data.subscriptions.map((subscription) => (
                         <li key={subscription.id} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
-                            <div className="flex min-w-0 flex-1 flex-col">
+                            <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                 <span className="flex min-w-0 items-center gap-2">
                                     {manager ? (
                                         <button type="button" className="min-w-0 truncate text-start text-sm font-medium hover:underline" title={subscription.name} onClick={() => setEditing(subscription)}>
@@ -149,7 +149,7 @@ export function SubscriptionsScreen({ manager }: { manager: boolean }) {
                                 <span className="text-xs text-muted-foreground">{t("subscriptions.perMonth")}</span>
                             </div>
                             {manager ? (
-                                <div className="flex shrink-0 gap-1">
+                                <div className="ms-auto flex shrink-0 gap-1">
                                     <Button size="sm" variant="outline" onClick={() => setArranging(subscription)}>
                                         {t("subscriptions.arrangement")}
                                     </Button>
@@ -179,7 +179,7 @@ export function SubscriptionsScreen({ manager }: { manager: boolean }) {
                     <ul className="flex flex-col divide-y rounded-lg border">
                         {data.recurring.map((pattern) => (
                             <li key={pattern.id} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
-                                <div className="flex min-w-0 flex-1 flex-col">
+                                <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                     <span className="flex min-w-0 items-center gap-2">
                                         <span className="min-w-0 truncate text-sm font-medium" title={pattern.concept}>{pattern.concept}</span>
                                         {pattern.status === "confirmed" ? <Badge variant="success">{t("recurring.confirmed")}</Badge> : <Badge>{t("recurring.confidence", { percent: Math.round(pattern.confidence * 100) })}</Badge>}
@@ -204,7 +204,7 @@ export function SubscriptionsScreen({ manager }: { manager: boolean }) {
                                 </div>
                                 <Amount cents={pattern.averageCents} currency={pattern.currency} direction={pattern.type === "income" ? "in" : "out"} />
                                 {manager ? (
-                                    <div className="flex shrink-0 gap-1">
+                                    <div className="ms-auto flex shrink-0 gap-1">
                                         {pattern.type === "expense" ? (
                                             <Button size="sm" variant="outline" onClick={() => void decide(pattern, "subscribe")}>
                                                 {t("recurring.subscribe")}

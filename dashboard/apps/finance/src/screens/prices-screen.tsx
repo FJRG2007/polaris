@@ -108,7 +108,7 @@ export function PricesScreen(_props: { manager: boolean }) {
                         const name = price.articleName ?? price.description;
                         return (
                             <li key={price.id} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
-                                <div className="flex min-w-0 flex-1 flex-col">
+                                <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                     <span className="flex min-w-0 items-center gap-2">
                                         <span className="min-w-0 truncate text-sm font-medium" title={name}>
                                             {name}
@@ -139,7 +139,7 @@ export function PricesScreen(_props: { manager: boolean }) {
                                     <span className="text-xs text-muted-foreground">{t("prices.netOf", { amount: money(price.netCents, price.currency) })}</span>
                                 </div>
                                 {price.status === "review" && data.can.record ? (
-                                    <div className="flex shrink-0 gap-1">
+                                    <div className="ms-auto flex shrink-0 gap-1">
                                         {price.reviewReason !== "unit" && price.supplierId ? (
                                             <Button size="sm" variant="outline" onClick={() => void settle(price, "same")}>
                                                 {t("prices.same")}

@@ -284,11 +284,12 @@ export function ResetOverlay({
     return (
         <Card>
             <CardBody className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">
                     <span className={settingType.body}>{t("overlay.reset")}</span>
                     <span className={settingType.hint}>{t("overlay.resetHint")}</span>
                 </div>
                 <Button
+                    className="ms-auto"
                     size="sm"
                     variant="secondary"
                     disabled={pending}

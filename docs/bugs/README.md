@@ -275,3 +275,4 @@ Security findings are not kept here; they live in
 | BUG-0286 | The device plugins were never published, because the Mac Intel job never started | CI; Plugins | Fixed, watching | .github/workflows/device-plugins.yml | 2026-12-03 |
 | BUG-0287 | A terminal release listed every pull request in the repository | CI; Terminal | Fixed, watching | .github/workflows/terminal-release.yml | 2026-12-03 |
 | BUG-0289 | The script tests failed on every push to main, because the packages were never built | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-03 |
+| BUG-0297 | Notices and list rows squeezed their text into a narrow column on a phone | UI | Fixed, watching | dashboard/apps/web/test/design/layout-guards.test.ts | 2026-12-04 |

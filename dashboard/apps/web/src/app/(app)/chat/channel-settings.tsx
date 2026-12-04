@@ -433,10 +433,11 @@ export function ChannelSettings({ channelId }: { channelId: string }) {
                                 nudge && "border-danger bg-danger-soft"
                             )}
                         >
-                            <span className="min-w-0 flex-1 text-sm font-medium">
+                            <span className="min-w-0 flex-[1_1_16rem] text-sm font-medium">
                                 {error || t("channelSettings.unsaved")}
                             </span>
                             <Button
+                                className="ms-auto"
                                 size="sm"
                                 variant="ghost"
                                 disabled={busy}
@@ -650,7 +651,7 @@ function Overview({
             {/* Archiving acts at once rather than joining the draft: it is a
                 thing done to the room, and the bar is for how it is set up. */}
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-3">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <p className="text-sm font-medium">
                         {channel.archived
                             ? t("channelSettings.reopenTitle")
@@ -663,6 +664,7 @@ function Overview({
                     </p>
                 </div>
                 <Button
+                    className="ms-auto"
                     size="sm"
                     variant="secondary"
                     disabled={archiving}
@@ -793,12 +795,13 @@ function Permissions({
             {draft.private && (
                 <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="min-w-0 flex-1 text-[0.75rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                        <h2 className="min-w-0 flex-[1_1_16rem] text-[0.75rem] font-semibold uppercase tracking-wide text-muted-foreground">
                             {t("channelSettings.whoCanReach")}
                         </h2>
                         {channel.private && (
                             <>
                                 <Button
+                                    className="ms-auto"
                                     size="sm"
                                     variant="secondary"
                                     onClick={() => setSharing(true)}

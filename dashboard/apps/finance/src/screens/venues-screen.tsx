@@ -129,7 +129,7 @@ export function VenuesScreen({ manager }: { manager: boolean }) {
             ) : current ? (
                 <>
                     <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border px-3 py-2">
-                        <div className="flex min-w-0 flex-1 flex-col">
+                        <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                             <span className="truncate text-sm font-medium" title={current.venueName}>
                                 {current.venueName}
                             </span>
@@ -144,7 +144,7 @@ export function VenuesScreen({ manager }: { manager: boolean }) {
                             </Badge>
                         ) : null}
                         {data.canManage ? (
-                            <div className="flex shrink-0 gap-1">
+                            <div className="ms-auto flex shrink-0 gap-1">
                                 <Button size="sm" variant="outline" onClick={() => void syncNow(current)} aria-disabled={syncing === current.id}>
                                     <RefreshCw className={cn("size-4 shrink-0", syncing === current.id && "animate-spin")} aria-hidden />
                                     {t("venues.syncNow")}
