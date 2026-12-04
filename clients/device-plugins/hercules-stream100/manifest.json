@@ -836,7 +836,8 @@
             },
             "max": 10,
             "min": 1,
-            "step": 1
+            "step": 1,
+            "unit": "percent"
         },
         {
             "default": 3,
@@ -849,7 +850,8 @@
             },
             "max": 5,
             "min": 1,
-            "step": 1
+            "step": 1,
+            "unit": "times"
         },
         {
             "default": 3,
@@ -923,7 +925,8 @@
             },
             "max": 600,
             "min": 0,
-            "step": 5
+            "step": 5,
+            "unit": "seconds"
         },
         {
             "default": 80,
@@ -936,7 +939,8 @@
             },
             "max": 100,
             "min": 10,
-            "step": 5
+            "step": 5,
+            "unit": "percent"
         },
         {
             "default": "medium",
@@ -1543,7 +1547,8 @@
             },
             "max": 100,
             "min": 0,
-            "step": 5
+            "step": 5,
+            "unit": "percent"
         },
         {
             "default": "obs",
@@ -1659,6 +1664,6 @@
         }
     },
     "summary": "Knobs follow calls, music and games instead of one app each, and the lit buttons mute, deafen or hang up a Polaris call.",
-    "version": "0.1.33",
+    "version": "0.1.35",
     "view": "view/index.html"
 }

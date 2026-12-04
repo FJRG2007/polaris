@@ -107,6 +107,12 @@ above the page and follow its theme. Values are kept per device in
 `plugins/settings/<id>.json`, checked against the declaration on every read and
 write.
 
+A `range` may name a `unit` - `percent`, `seconds`, `milliseconds`, `decibels`,
+`times`, `degrees` or `pixels` - and the page shows the value beside the slider
+in it ("80%", "5 s", "3x"), in the reader's language. Without one the bare
+number is shown. A unit Polaris does not know reads as none, and a Polaris
+older than the field ignores it, so declaring one never costs an install.
+
 Desktop 0.1.138 adds `color` (`#rrggbb`, or "" for the plugin's own, with an
 optional `fallback` the page shows meanwhile) and `image` (a PNG or JPEG
 `data:` URL up to 2 MB, or ""; `width` and `height` are the size the device

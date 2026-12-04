@@ -130,6 +130,7 @@ export {
     deviceAccountRoom,
     enrollDeviceAccount,
     listDeviceAccounts,
+    presentedSessionTokens,
     signOutAllDeviceAccounts,
     signOutDeviceAccount,
     staleDeviceCookies,

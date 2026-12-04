@@ -285,7 +285,8 @@ export function TemperatureTarget({
                             {...range}
                             value={settings.target}
                             label={groupName}
-                            valueText={valueText}
+                            format={valueText}
+                            showValue={false}
                             disabled={disabled}
                             describedBy={describedBy}
                             onLive={setLive}

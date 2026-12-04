@@ -10,7 +10,7 @@
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { knownMerchant, simplifyConcept } from "@polaris-app/finance/src/model/merchants";
+import { knownMerchant, knownMerchants, simplifyConcept } from "@polaris-app/finance/src/model/merchants";
 import { contactMethodInput, installmentPlanInput, splitInput } from "@polaris-app/finance/src/model/schemas";
 import {
     balanceAdjustment,
@@ -33,6 +33,10 @@ describe("merchants", () => {
         expect(simplifyConcept("COMPRA TARJ. 4567XXXXXXXX1234 AMZN MKTP ES*2K3AB4")).toBe("Amazon");
         expect(simplifyConcept("PAGO MOVIL EN MERCADONA 12/03")).toBe("Mercadona");
         expect(knownMerchant("SHELLFISH MARKET")).toBeNull();
+        expect(knownMerchant("DIA MALAGA 1234")?.name).toBe("Dia");
+        expect(knownMerchant("MENU DEL DIA BAR PEPE")).toBeNull();
+        expect(knownMerchant("PAYPAL NETFLIX.COM")?.name).toBe("Netflix");
+        expect(knownMerchants("Refund from Cofidis Amazon")).toEqual(["Amazon", "Cofidis"]);
     });
 
     it("strips the bank's prefix, card mask, dates and references from anything else", () => {

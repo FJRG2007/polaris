@@ -201,6 +201,8 @@ export {
     type CatalogEntry
 } from "./components/catalog-list";
 export { ControlSlider, type ControlSliderProps } from "./components/control-slider";
+export { Slider, useSliderFormat, type SliderProps } from "./components/slider";
+export { formatSliderValue, sliderFormat } from "./lib/slider-format";
 export { KEY_SETTLE_MS, useReleasedValue } from "./lib/use-released-value";
 export {
     bigStep,

@@ -16,7 +16,7 @@ const ELSEWHERE = "192.0.2.77";
 const db = vi.hoisted(() => ({
     user: { findUnique: vi.fn() },
     sessionState: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findFirst: vi.fn() },
-    session: { deleteMany: vi.fn() },
+    session: { deleteMany: vi.fn(), findUnique: vi.fn(async () => ({ token: "token", userId: "user" })) },
     blockedDevice: { findUnique: vi.fn(async () => null) },
     rateLimitCounter: { create: vi.fn(), deleteMany: vi.fn() }
 }));
@@ -38,6 +38,7 @@ const breach = vi.hoisted(() => ({ notifySessionCompromised: vi.fn() }));
 
 vi.mock("@polaris/db", () => ({ prisma: db }));
 vi.mock("@/lib/audit-service", () => audit);
+vi.mock("@/lib/ended-sessions", () => ({ recordEndedSession: vi.fn(async () => undefined) }));
 vi.mock("@/lib/session-device", () => ({
     sessionClient: vi.fn(() => ({ label: "Chrome on Windows", os: "Windows", browser: "Chrome", claimedOs: null, claimedBrowser: null }))
 }));

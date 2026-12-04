@@ -28,7 +28,7 @@
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { keepOwnScroll } from "@/lib/keep-own-scroll";
-import { Button, cn, SegmentedControl } from "@polaris/ui";
+import { Slider, Button, cn, SegmentedControl } from "@polaris/ui";
 import { runAction } from "@/lib/run-action";
 import type { CallState } from "./call-state";
 import * as rules from "@/lib/chat/soundboard";
@@ -807,20 +807,17 @@ export function SoundboardPanel({
                     {t("soundboard.stop")}
                 </Button>
                 <Volume2 aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-                <input
-                    type="range"
+                <Slider
                     min={0}
                     max={100}
                     step={5}
                     value={Math.round(volume * 100)}
-                    onChange={(event) => setVolume(Number(event.target.value) / 100)}
+                    onValueChange={(level) => setVolume(level / 100)}
+                    format={(level) => `${level}%`}
                     aria-label={t("soundboard.volume")}
                     title={t("soundboard.volume")}
-                    className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                    className="flex-1"
                 />
-                <span className="w-9 shrink-0 text-end text-xs tabular-nums text-muted-foreground">
-                    {Math.round(volume * 100)}%
-                </span>
                 {board?.manageSpaceId && (
                     <Link
                         href={`/chat/s/${board.manageSpaceId}/soundboard`}

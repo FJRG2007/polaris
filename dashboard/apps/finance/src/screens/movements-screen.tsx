@@ -16,7 +16,9 @@ import { hostUi } from "@polaris/app-host/client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { unwrap, useFinanceRead, useFinanceT } from "./i18n";
 import { setFlagAction } from "../actions/payments";
-import { ArrowLeftRight, Download, Flag, Plus } from "lucide-react";
+import { ArrowLeftRight, Download, Flag, Plus, ScanLine } from "lucide-react";
+import { DOCUMENT_ACCEPT, readDocumentFile } from "./document-files";
+import type { FinanceDocument } from "../model/documents";
 import { MovementExtraDialog, MovementMenu, type MovementExtra } from "./movement-extras";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
@@ -56,6 +58,9 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
     const [importing, setImporting] = useState(false);
     const [exporting, setExporting] = useState(false);
     const [editing, setEditing] = useState<MovementView | null>(null);
+    const [scanned, setScanned] = useState<FinanceDocument | null>(null);
+    const [scanning, setScanning] = useState(false);
+    const [chooseReceipt, receiptPicker] = hostUi.filePicker.useChooseFiles();
     const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
     const [bulkCategory, setBulkCategory] = useState("");
     const creating = manager && params.get("new") === "1";
@@ -179,6 +184,23 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
         }
     };
 
+    /** A receipt read into a new expense the person checks before saving; nothing is kept from the picture. */
+    const scanReceipt = async () => {
+        if (scanning) return;
+        const [file] = await chooseReceipt({ accept: DOCUMENT_ACCEPT, title: t("documents.scan") });
+        if (!file) return;
+        setScanning(true);
+        try {
+            const read = await readDocumentFile(file, { tooLarge: t("invoices.file.tooLarge"), failed: t("documents.failure.providerError") });
+            setScanned(read);
+            if (read.toConfirm.length || !read.confident) toast.show({ title: t("documents.check") });
+        } catch (caught) {
+            toast.show({ title: t("documents.unread"), body: (caught as Error).message });
+        } finally {
+            setScanning(false);
+        }
+    };
+
     const closeNew = () => {
         const left = new URLSearchParams(params.toString());
         left.delete("new");
@@ -217,6 +239,10 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
                         <>
                             <Button variant="outline" onClick={() => setImporting(true)} disabled={!accounts.data?.length}>
                                 {t("import.open")}
+                            </Button>
+                            <Button variant="outline" onClick={() => void scanReceipt()} aria-disabled={scanning}>
+                                <ScanLine className="size-4 shrink-0" aria-hidden />
+                                {scanning ? t("documents.reading") : t("documents.scan")}
                             </Button>
                             <Button onClick={() => router.replace("/finance/transactions?new=1")}>
                                 <Plus className="size-4 shrink-0" aria-hidden />
@@ -282,6 +308,8 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
                 </Button>
             ) : null}
             {creating ? <MovementDialog accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={closeNew} onSaved={() => page.refresh()} /> : null}
+            {scanned ? <MovementDialog draft={scanned} accounts={accounts.data ?? []} categories={categories.data ?? []} onClose={() => setScanned(null)} onSaved={() => page.refresh()} /> : null}
+            {receiptPicker}
             {editing ? (
                 <MovementDialog
                     movement={editing}
@@ -309,15 +337,18 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
     );
 }
 
-function MovementDialog(props: { movement?: MovementView; accounts: readonly AccountView[]; categories: readonly CategoryView[]; onClose: () => void; onSaved: (movement: MovementView) => void }) {
+function MovementDialog(props: { movement?: MovementView; draft?: FinanceDocument; accounts: readonly AccountView[]; categories: readonly CategoryView[]; onClose: () => void; onSaved: (movement: MovementView) => void }) {
     const t = useFinanceT();
     const start = props.movement;
-    const [accountId, setAccountId] = useState(start ? (start.accountId ?? "") : (props.accounts[0]?.id ?? ""));
+    const read = props.draft;
+    // A read receipt goes to an account in its own currency when there is one.
+    const firstAccount = (read?.currency ? props.accounts.find((one) => one.currency === read.currency) : undefined) ?? props.accounts[0];
+    const [accountId, setAccountId] = useState(start ? (start.accountId ?? "") : (firstAccount?.id ?? ""));
     const [type, setType] = useState<string>(start?.type ?? "expense");
-    const [amount, setAmount] = useState(start ? (start.amountCents / 100).toFixed(2) : "");
-    const [date, setDate] = useState(() => start?.date ?? new Date().toISOString().slice(0, 10));
-    const [concept, setConcept] = useState(start?.concept ?? "");
-    const [notes, setNotes] = useState(start?.notes ?? "");
+    const [amount, setAmount] = useState(start ? (start.amountCents / 100).toFixed(2) : read?.totalCents ? (read.totalCents / 100).toFixed(2) : "");
+    const [date, setDate] = useState(() => start?.date ?? read?.date ?? new Date().toISOString().slice(0, 10));
+    const [concept, setConcept] = useState(start?.concept ?? read?.supplierName ?? "");
+    const [notes, setNotes] = useState(start?.notes ?? (read?.number ? read.number : ""));
     const [method, setMethod] = useState<string>(start?.method ?? "");
     const [categoryId, setCategoryId] = useState(start?.categoryId ?? "");
     const account = props.accounts.find((one) => one.id === accountId);
