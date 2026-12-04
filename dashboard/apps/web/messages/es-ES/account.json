@@ -3168,7 +3168,7 @@
         },
         "actions": {
             "title": "Acciones propias",
-            "hint": "Abre, ejecuta, pulsa teclas o encadena pasos desde un botón. Elígelas en los botones de arriba.",
+            "hint": "Abre, ejecuta, pulsa teclas, usa Polaris o encadena pasos desde un botón. Elígelas en los botones de arriba.",
             "new": "Nueva acción",
             "empty": "Aún no hay acciones propias.",
             "edit": "Editar",
@@ -3194,7 +3194,9 @@
                 "program": "Programa",
                 "args": "Argumentos, uno por línea",
                 "key": "Tecla",
-                "ms": "Milisegundos"
+                "ms": "Milisegundos",
+                "automation": "Automatización",
+                "action": "Acción"
             },
             "kind": {
                 "open": "Abrir archivo o carpeta",
@@ -3203,6 +3205,8 @@
                 "hotkey": "Pulsar un atajo",
                 "launcher": "Lanzador de Polaris",
                 "polaris": "Llamada Polaris",
+                "automation": "Lanzar automatización",
+                "action": "Acción de Polaris",
                 "delay": "Esperar"
             },
             "modifier": {
@@ -3221,7 +3225,7 @@
             "down": "Bajar",
             "twoStates": "Dos estados (cada pulsación hace el otro)",
             "secondState": "Segundo estado",
-            "incomplete": "Completa cada paso: rutas completas, una web que empiece por http y un nombre.",
+            "incomplete": "Completa cada paso: rutas completas, una web que empiece por http, cada ajuste marcado con * y un nombre.",
             "remove": {
                 "title": "¿Borrar \"{name}\"?",
                 "hint": "Los botones que la ejecutan no harán nada.",
@@ -3229,7 +3233,26 @@
             },
             "importedOff": "Sin activar",
             "turnOn": "Encender",
-            "disabledRun": "Esta acción llegó con un perfil importado. Enciéndela primero."
+            "disabledRun": "Esta acción llegó con un perfil importado. Enciéndela primero.",
+            "automationSearch": "Buscar automatización",
+            "automationNone": "Ninguna automatización coincide.",
+            "automationNotReady": "Sin publicar o desactivada",
+            "actionSearch": "Buscar una acción",
+            "actionNone": "Ninguna acción coincide.",
+            "actionGone": "Ya no puedes usar esta acción. Elige otra.",
+            "actionGoneHint": "No disponible",
+            "polarisFailed": "No se pudieron cargar las acciones de Polaris.",
+            "retry": "Reintentar",
+            "area": {
+                "chat": "Chat",
+                "call": "Llamadas",
+                "status": "Estado",
+                "watch": "Watch",
+                "deploy": "Deploy",
+                "places": "Places",
+                "polaris": "Polaris",
+                "tools": "Herramientas"
+            }
         },
         "replica": {
             "library": "Acciones",

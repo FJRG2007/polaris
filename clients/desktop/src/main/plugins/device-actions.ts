@@ -2,8 +2,9 @@
  * Custom device actions (docs/device-plugins.md, "Custom actions"): what a
  * device button or knob press runs beyond the call actions - open a file,
  * folder or website, run a program with its arguments, press a hotkey, run a
- * Polaris launcher entry, or a macro of those with delays, optionally with two
- * states that alternate (Stream Deck's Multi Action and Multi Action Switch).
+ * Polaris launcher entry, run an automation or an action in Polaris, or a
+ * macro of those with delays, optionally with two states that alternate
+ * (Stream Deck's Multi Action and Multi Action Switch).
  *
  * The trust boundary is here, in the desktop's main process:
  * - Actions are kept in one file in this app's data folder, read back through
@@ -14,13 +15,16 @@
  *   in a dialog of this app that lists exactly what it will do; the answer is
  *   kept against a fingerprint of its steps, so any change asks again.
  * - A program runs from its file with an argument list, never through a shell.
+ * - A step that runs in Polaris is sent to it on the person's own session, and
+ *   Polaris checks it again on every press: what they may do there decides,
+ *   not what this file says.
  *
  * Everything that touches the system is passed in, so it is tested with fakes.
  */
 
 import { z } from "zod";
 import { createHash } from "node:crypto";
-import { deviceActionSchema, MAX_DEVICE_ACTIONS, readActionRef, type DeviceAction, type DeviceActionStep } from "@polaris/core/device-plugins";
+import { deviceActionSchema, MAX_DEVICE_ACTIONS, readActionRef, type DeviceAction, type DeviceActionStep, type PolarisStep } from "@polaris/core/device-plugins";
 
 /** What the store file holds. */
 export interface ActionStore {
@@ -98,6 +102,12 @@ export function describeStep(step: DeviceActionStep, launcherLabel: (entry: stri
             return `Polaris call: ${step.action.slice("call.".length)}`;
         case "launcher":
             return `Polaris: ${launcherLabel(step.entry) ?? step.entry}`;
+        case "automation":
+            return `Run the Polaris automation "${step.label || step.automation}"`;
+        case "action": {
+            const options = Object.entries(step.options).map(([key, value]) => `${key}: ${JSON.stringify(value)}`);
+            return `In Polaris: ${step.label || step.action}${options.length ? ` (${options.join(", ")})` : ""}`;
+        }
         case "delay":
             return `Wait ${step.ms} ms`;
     }
@@ -135,19 +145,25 @@ export interface StepRunner {
     hotkey(step: Extract<DeviceActionStep, { kind: "hotkey"; }>): Promise<boolean>;
     polaris(action: Extract<DeviceActionStep, { kind: "polaris"; }>["action"]): Promise<boolean>;
     launcher(entry: string): Promise<boolean>;
+    /** A step that runs in Polaris: true when it went through, else the sentence to show. Absent: such steps fail. */
+    polarisStep?(step: PolarisStep): Promise<true | string>;
 }
+
+/** Said of a Polaris step this app has no way to send. */
+export const POLARIS_STEP_UNAVAILABLE = "This step runs in Polaris, and this app cannot reach it.";
 
 /**
  * Runs `steps` in order, waiting out each delay. A step that fails does not
  * stop the ones after it (Stream Deck's Multi Action goes on too); the answer
- * is whether every step went through.
+ * is whether every step went through. `failed` hears the sentence of each
+ * Polaris step that did not.
  */
-export async function runSteps(steps: readonly DeviceActionStep[], runner: StepRunner, sleep: (ms: number) => Promise<void>): Promise<boolean> {
+export async function runSteps(steps: readonly DeviceActionStep[], runner: StepRunner, sleep: (ms: number) => Promise<void>, failed?: (message: string) => void): Promise<boolean> {
     let all = true;
     for (const step of steps) {
         let ok: boolean;
         try {
-            ok = await runStep(step, runner, sleep);
+            ok = await runStep(step, runner, sleep, failed);
         } catch {
             ok = false;
         }
@@ -156,7 +172,7 @@ export async function runSteps(steps: readonly DeviceActionStep[], runner: StepR
     return all;
 }
 
-async function runStep(step: DeviceActionStep, runner: StepRunner, sleep: (ms: number) => Promise<void>): Promise<boolean> {
+async function runStep(step: DeviceActionStep, runner: StepRunner, sleep: (ms: number) => Promise<void>, failed?: (message: string) => void): Promise<boolean> {
     switch (step.kind) {
         case "open":
             return runner.open(step.path);
@@ -170,6 +186,13 @@ async function runStep(step: DeviceActionStep, runner: StepRunner, sleep: (ms: n
             return runner.polaris(step.action);
         case "launcher":
             return runner.launcher(step.entry);
+        case "automation":
+        case "action": {
+            const answer = runner.polarisStep ? await runner.polarisStep(step) : POLARIS_STEP_UNAVAILABLE;
+            if (answer === true) return true;
+            failed?.(answer);
+            return false;
+        }
         case "delay":
             await sleep(step.ms);
             return true;
@@ -187,6 +210,12 @@ export interface DeviceActionsDeps {
 }
 
 export type RunOutcome = "ran" | "failed" | "declined" | "busy" | "unknown" | "disabled";
+
+/** A run, with the sentence of the first Polaris step that did not go through. */
+export interface RunReport {
+    readonly outcome: RunOutcome;
+    readonly message: string | null;
+}
 
 /** The actions on this computer: kept, edited and run with the owner's say-so. */
 export class DeviceActions {
@@ -284,28 +313,35 @@ export class DeviceActions {
      * macro is not started twice over itself.
      */
     async run(id: string): Promise<RunOutcome> {
+        return (await this.runWithReport(id)).outcome;
+    }
+
+    /** `run`, with what a Polaris step said when it did not go through. */
+    async runWithReport(id: string): Promise<RunReport> {
         const store = await this.load();
         const action = store.actions.find((item) => item.id === id);
-        if (!action) return "unknown";
-        if (store.disabled[id]) return "disabled";
-        if (this.running.has(id)) return "busy";
+        const plain = (outcome: RunOutcome): RunReport => ({ outcome, message: null });
+        if (!action) return plain("unknown");
+        if (store.disabled[id]) return plain("disabled");
+        if (this.running.has(id)) return plain("busy");
         this.running.add(id);
         try {
             const fingerprint = actionFingerprint(action);
             if (store.confirmed[id] !== fingerprint) {
                 const steps = [...action.steps, ...(action.off ?? [])];
                 const lines = steps.map((step) => describeStep(step, this.deps.launcherLabel));
-                if (!(await this.deps.confirm(action, lines))) return "declined";
+                if (!(await this.deps.confirm(action, lines))) return plain("declined");
                 store.confirmed[id] = fingerprint;
                 await this.persist(store);
             }
             const second = action.off !== undefined && store.on[id] === true;
-            const ok = await runSteps(second ? action.off! : action.steps, this.deps.runner, this.deps.sleep);
+            let message: string | null = null;
+            const ok = await runSteps(second ? action.off! : action.steps, this.deps.runner, this.deps.sleep, (said) => (message ??= said));
             if (action.off) {
                 store.on[id] = !second;
                 await this.persist(store);
             }
-            return ok ? "ran" : "failed";
+            return ok ? plain("ran") : { outcome: "failed", message };
         } finally {
             this.running.delete(id);
         }

@@ -150,11 +150,18 @@ export interface DeckOptionsSchema {
 export interface DeckCaller {
     readonly userId: string;
     readonly isAdmin: boolean;
-    readonly keyId: string;
+    /** Null for a press that arrives on the person's own session (a custom
+     *  action of Polaris Desktop) rather than with a deck's key. */
+    readonly keyId: string | null;
     /** The key's scopes, already intersected with what its owner holds. */
     readonly scopes: readonly string[];
     readonly locale: Locale;
+    /** What the activity line says made a change; a deck's key when absent. */
+    readonly via?: "streamdeck" | "device";
 }
+
+/** A caller that arrived with a deck's own key. */
+export type DeckKeyCaller = DeckCaller & { readonly keyId: string };
 
 /**
  * An action an installed app offers a deck, bound to one of its own MCP tools.
