@@ -328,6 +328,10 @@ export interface PolarisDesktop {
         profile?(id: string, request: unknown): Promise<unknown>;
         /** List, save, remove, run or pick a path for the custom actions a device button can run. Absent from an app older than them. */
         actions?(request: unknown): Promise<unknown>;
+        /** Discord through its local RPC: status, connect, disconnect, channels, sounds, run. Absent from an app older than it. */
+        discord?(request: unknown): Promise<unknown>;
+        /** Hears the Discord connection's status each time it changes; answers the unsubscribe. */
+        onDiscord?(listener: (status: unknown) => void): () => void;
         onChange(listener: () => void): () => void;
         onOpen(listener: (id: string) => void): () => void;
         /** A running plugin's newest live values (`{ knobs }`), or null. Absent from an app older than them. */

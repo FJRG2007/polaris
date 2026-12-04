@@ -40,6 +40,26 @@ pub fn manifest_json() -> napi::Result<String> {
     json(&manifest::manifest())
 }
 
+/// Presses the keys of Discord's "Toggle Mute" (`"mute"`) or "Toggle Deafen"
+/// (`"deafen"`) keybind: the fallback while Discord's local RPC is not
+/// connected. False for anything else, which has no keybind.
+#[napi(catch_unwind)]
+pub fn press_discord_keys(action: String) -> bool {
+    use polaris_stream100::device_actions::{discord_keys, DiscordAction};
+    let action = match action.as_str() {
+        "mute" => DiscordAction::Mute,
+        "deafen" => DiscordAction::Deafen,
+        _ => return false,
+    };
+    match discord_keys(action) {
+        Some(keys) => matches!(
+            std::panic::catch_unwind(|| native::keys::press(keys)),
+            Ok(Ok(()))
+        ),
+        None => false,
+    }
+}
+
 /// The declarative settings schema the plugin's settings page draws.
 #[napi(catch_unwind)]
 pub fn schema_json() -> napi::Result<String> {

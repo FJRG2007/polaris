@@ -3358,6 +3358,39 @@
                 "failed": "The file could not be read. Try again."
             },
             "sourcePath": "To bring in {source}'s settings, import its file: {path}"
+        },
+        "discord": {
+            "title": "Discord",
+            "modeDirect": "Connected as {user}: buttons go straight to Discord",
+            "modeAuthorizing": "Approve Polaris in the window Discord opened",
+            "modeKeys": "Not connected: mute and deafen press keyboard shortcuts",
+            "application": "Application {id}",
+            "disconnect": "Disconnect",
+            "why": "Discord lets only your own application control voice, so you create one once. It takes a minute.",
+            "step1": "Open the developer portal and choose New Application:",
+            "portal": "Discord Developer Portal",
+            "step2": "Name it, for example",
+            "step3": "In OAuth2, under Redirects, add this address and save:",
+            "step4": "On the same OAuth2 page, copy the Client ID and Client Secret (not the Public Key).",
+            "step5": "Paste them below and press Connect, then choose Authorize in Discord.",
+            "copy": "Copy",
+            "clientId": "Client ID",
+            "secret": "Client secret",
+            "idInvalid": "A client ID is 17 to 20 digits.",
+            "secretInvalid": "That does not look like a client secret.",
+            "secretStays": "The secret stays on this computer, encrypted by your system. It is never sent to Polaris.",
+            "connect": "Connect",
+            "connecting": "Connecting...",
+            "reason": {
+                "not-running": "Discord is not open on this computer. Open it and try again.",
+                "declined": "Discord was not authorized. Press Connect and choose Authorize.",
+                "bad-secret": "Discord refused the client secret. Copy it again from OAuth2.",
+                "bad-client": "Discord does not know that client ID. Copy it again from OAuth2.",
+                "no-access": "Discord refused this application. Use one you created yourself.",
+                "offline": "Could not reach Discord to sign in. Check the connection.",
+                "unsafe-storage": "This computer has no secure place for the secret.",
+                "failed": "Discord did not connect. Try again."
+            }
         }
     }
 }

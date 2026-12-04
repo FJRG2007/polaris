@@ -10,6 +10,7 @@
  */
 
 import { z } from "zod";
+import { discordActionSchema } from "@/shared/discord";
 import { pluginActionRefSchema, PLUGIN_STATUS_CODE, type PluginPermission, type PluginSettingValue, type UsbDevice } from "@polaris/core/device-plugins";
 
 /** The methods a plugin may call, and the permission each one needs (null: none). */
@@ -28,7 +29,16 @@ export const PLUGIN_METHODS = {
      * false. A new permission would also make every older app refuse the
      * whole signed catalog the moment a manifest listed it.
      */
-    "system.launchOfficial": null
+    "system.launchOfficial": null,
+    /**
+     * Run one Discord action through its local RPC (`shared/discord.ts`).
+     * Answers false while Discord is not connected, and the plugin presses
+     * the keyboard shortcut instead. Under `polaris-actions`, like the call
+     * actions: a new permission would make older apps refuse the catalog.
+     */
+    "discord.run": "polaris-actions",
+    /** How the Discord connection stands, with the voice state for a device to show. */
+    "discord.state": "polaris-actions"
 } as const satisfies Record<string, PluginPermission | null>;
 
 export type PluginMethod = keyof typeof PLUGIN_METHODS;
@@ -85,7 +95,9 @@ export const PLUGIN_PARAMS = {
     "polaris.action": z.object({ action: pluginActionRefSchema }),
     "polaris.state": z.undefined(),
     "settings.get": z.undefined(),
-    "system.launchOfficial": z.undefined()
+    "system.launchOfficial": z.undefined(),
+    "discord.run": z.object({ action: discordActionSchema }),
+    "discord.state": z.undefined()
 } as const satisfies Record<PluginMethod, z.ZodType>;
 
 export type AppMessage =

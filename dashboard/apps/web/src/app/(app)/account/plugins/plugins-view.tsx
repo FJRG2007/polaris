@@ -74,6 +74,7 @@ import {
 import { pageIsDark } from "@/lib/page-theme";
 import { OfficialSoftware } from "./official-software";
 import { PluginProfiles } from "./plugin-profiles";
+import { DiscordConnection } from "./discord-connection";
 import { PluginActions, PluginOwnActionsContext, useDeviceActionOptions } from "./plugin-actions";
 import { actionOptions, actionPickValue, actionStoreValue, DeviceReplica, replicaLayout } from "./device-replica";
 import type { AppScreenshot } from "@/lib/apps/app-screenshots";
@@ -1219,6 +1220,7 @@ function PluginScreen({ id, mode }: { id: string; mode: "open" | "details"; }) {
                     <AutoUpdateRow bridge={state.bridge} snapshot={state.snapshot} id={id} />
                     {installed.manifest.view ? <PluginView bridge={state.bridge} manifest={installed.manifest} view={installed.manifest.view} /> : null}
                     {installed.profiles && state.bridge.profile ? <PluginProfiles bridge={state.bridge} id={id} profiles={installed.profiles} /> : null}
+                    {state.bridge.discord && installed.manifest.actions?.some((action) => action.group === "discord") ? <DiscordConnection bridge={state.bridge} /> : null}
                     {state.bridge.actions && installed.manifest.settings.some((setting) => setting.kind === "action") ? <PluginActions bridge={state.bridge} /> : null}
                     <PluginSettings bridge={state.bridge} manifest={installed.manifest} />
                 </DetailSection>

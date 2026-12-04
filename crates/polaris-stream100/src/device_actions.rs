@@ -10,10 +10,14 @@
 //!   (`device:page` the other page, `device:page.next` and
 //!   `device:page.previous` as Stream Control names them).
 //! - Nothing: a page-2 button that does nothing, where an empty one keeps page 1's.
-//! - Discord mute and deafen: the keys Discord's own "Toggle Mute" and
+//! - Discord (mute and deafen on, off or over, push to talk, join or leave a
+//!   voice channel, play a soundboard sound): handed to the plugin's
+//!   JavaScript, which asks the app to run them through Discord's local RPC
+//!   with the Discord application the person connected
+//!   (docs/discord-local-rpc.md). While none is connected, the mute and
+//!   deafen toggles fall back to the keys Discord's own "Toggle Mute" and
 //!   "Toggle Deafen" keybinds are set to ([`discord_keys`]), pressed by the
-//!   native side (`native::keys`). Discord's voice settings are otherwise
-//!   reachable only through its RPC, which needs an approved app of its own.
+//!   native side (`native::keys`); the rest need the connection.
 //! - Media play/pause, next, previous: the system's media session, run by
 //!   the native side (`native::media::control`).
 //! - Streaming (OBS Studio through obs-websocket 5, Streamlabs Desktop
@@ -35,12 +39,32 @@ pub enum MediaKey {
     Previous,
 }
 
-/// Discord's own voice toggles.
+/// Discord's voice controls. `Mute` and `Deafen` toggle (the ids that came
+/// first); `Join` and `Sound` carry their channel or sound in the id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DiscordAction {
     Mute,
     Deafen,
+    MuteOn,
+    MuteOff,
+    DeafenOn,
+    DeafenOff,
+    /// Talks while held.
+    PushToTalk,
+    Leave,
+    /// `device:discord.join.<channel id>`.
+    Join,
+    /// `device:discord.sound.<guild id>.<sound id>` (guild 0: Discord's own sounds).
+    Sound,
+}
+
+/// What a held push-to-talk sends to the plugin's JavaScript on release.
+pub const DISCORD_PTT_RELEASE: &str = "device:discord.ptt.release";
+
+/// A Discord id: digits, at most twenty.
+fn snowflake(text: &str) -> bool {
+    !text.is_empty() && text.len() <= 20 && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 /// A key a [`Keys`] combination ends with.
@@ -61,15 +85,18 @@ pub struct Keys {
 /// The keys each Discord toggle sends: Ctrl+Shift+F13 and Ctrl+Shift+F14, a
 /// combination no keyboard has and no app takes, so it reaches only the
 /// keybind it was recorded for (Discord records it from the button itself).
-pub fn discord_keys(action: DiscordAction) -> Keys {
-    Keys {
+/// Only the two toggles have a keybind; the rest need the local RPC.
+pub fn discord_keys(action: DiscordAction) -> Option<Keys> {
+    let key = match action {
+        DiscordAction::Mute => Key::F13,
+        DiscordAction::Deafen => Key::F14,
+        _ => return None,
+    };
+    Some(Keys {
         ctrl: true,
         shift: true,
-        key: match action {
-            DiscordAction::Mute => Key::F13,
-            DiscordAction::Deafen => Key::F14,
-        },
-    }
+        key,
+    })
 }
 
 /// What a `device:` action does.
@@ -126,10 +153,25 @@ impl DeviceAction {
             "none" => DeviceAction::Nothing,
             "discord.mute" => DeviceAction::Discord(DiscordAction::Mute),
             "discord.deafen" => DeviceAction::Discord(DiscordAction::Deafen),
+            "discord.mute.on" => DeviceAction::Discord(DiscordAction::MuteOn),
+            "discord.mute.off" => DeviceAction::Discord(DiscordAction::MuteOff),
+            "discord.deafen.on" => DeviceAction::Discord(DiscordAction::DeafenOn),
+            "discord.deafen.off" => DeviceAction::Discord(DiscordAction::DeafenOff),
+            "discord.ptt" => DeviceAction::Discord(DiscordAction::PushToTalk),
+            "discord.leave" => DeviceAction::Discord(DiscordAction::Leave),
             "media.playPause" => DeviceAction::Media(MediaKey::PlayPause),
             "media.next" => DeviceAction::Media(MediaKey::Next),
             "media.previous" => DeviceAction::Media(MediaKey::Previous),
             _ => {
+                if let Some(channel) = rest.strip_prefix("discord.join.") {
+                    return snowflake(channel)
+                        .then_some(DeviceAction::Discord(DiscordAction::Join));
+                }
+                if let Some(sound) = rest.strip_prefix("discord.sound.") {
+                    let (guild, id) = sound.split_once('.')?;
+                    return (snowflake(guild) && snowflake(id))
+                        .then_some(DeviceAction::Discord(DiscordAction::Sound));
+                }
                 if let Some(name) = rest.strip_prefix("stream.") {
                     return STREAM_ACTIONS
                         .iter()
@@ -237,6 +279,42 @@ fn catalog() -> Vec<(String, Names, Names)> {
         ("Discord deaf", "Discord audio"),
     ));
     list.push(fixed(
+        "discord.mute.on",
+        ("Discord: mute on", "Discord: silenciar ya"),
+        ("Mute on", "Silenciar"),
+    ));
+    list.push(fixed(
+        "discord.mute.off",
+        ("Discord: unmute", "Discord: activar el micro"),
+        ("Unmute", "Activar mic"),
+    ));
+    list.push(fixed(
+        "discord.deafen.on",
+        ("Discord: deafen on", "Discord: ensordecer ya"),
+        ("Deafen on", "Ensordecer"),
+    ));
+    list.push(fixed(
+        "discord.deafen.off",
+        ("Discord: undeafen", "Discord: activar el audio"),
+        ("Undeafen", "Activar audio"),
+    ));
+    list.push(fixed(
+        "discord.ptt",
+        (
+            "Discord: push to talk (hold)",
+            "Discord: pulsar para hablar",
+        ),
+        ("Push to talk", "Hablar"),
+    ));
+    list.push(fixed(
+        "discord.leave",
+        (
+            "Discord: leave the voice channel",
+            "Discord: salir del canal de voz",
+        ),
+        ("Leave voice", "Salir voz"),
+    ));
+    list.push(fixed(
         "media.playPause",
         ("Play or pause", "Reproducir o pausar"),
         ("Play/pause", "Play/pausa"),
@@ -316,6 +394,15 @@ pub fn manifest_actions() -> Value {
 /// A `device:` action's name on the screen, in English and Spanish.
 pub fn screen_name(id: &str) -> Option<(String, String)> {
     let id = id.trim();
+    match DeviceAction::parse(id) {
+        Some(DeviceAction::Discord(DiscordAction::Join)) => {
+            return Some(("Join voice".to_owned(), "Unirse voz".to_owned()))
+        }
+        Some(DeviceAction::Discord(DiscordAction::Sound)) => {
+            return Some(("Sound".to_owned(), "Sonido".to_owned()))
+        }
+        _ => {}
+    }
     catalog()
         .into_iter()
         .find(|(known, _, _)| known == id)
@@ -332,8 +419,18 @@ pub fn glyph(action: DeviceAction) -> Option<Glyph> {
         DeviceAction::Preset(_) => Glyph::Slider,
         DeviceAction::Page | DeviceAction::PageNext | DeviceAction::PagePrevious => Glyph::Pages,
         DeviceAction::Nothing => return None,
-        DeviceAction::Discord(DiscordAction::Mute) => Glyph::Mic,
-        DeviceAction::Discord(DiscordAction::Deafen) => Glyph::Deafen,
+        DeviceAction::Discord(
+            DiscordAction::Mute
+            | DiscordAction::MuteOn
+            | DiscordAction::MuteOff
+            | DiscordAction::PushToTalk,
+        ) => Glyph::Mic,
+        DeviceAction::Discord(
+            DiscordAction::Deafen | DiscordAction::DeafenOn | DiscordAction::DeafenOff,
+        ) => Glyph::Deafen,
+        DeviceAction::Discord(DiscordAction::Join) => Glyph::Launch,
+        DeviceAction::Discord(DiscordAction::Leave) => Glyph::Hangup,
+        DeviceAction::Discord(DiscordAction::Sound) => Glyph::Play,
         DeviceAction::Media(MediaKey::PlayPause) => Glyph::Play,
         DeviceAction::Media(MediaKey::Next) => Glyph::Next,
         DeviceAction::Media(MediaKey::Previous) => Glyph::Previous,
@@ -377,6 +474,27 @@ mod tests {
             Some(DeviceAction::Discord(DiscordAction::Deafen))
         );
         assert_eq!(
+            DeviceAction::parse("device:discord.join.199737254929760257"),
+            Some(DeviceAction::Discord(DiscordAction::Join))
+        );
+        assert_eq!(
+            DeviceAction::parse("device:discord.sound.0.1"),
+            Some(DeviceAction::Discord(DiscordAction::Sound))
+        );
+        for id in [
+            "device:discord.join.",
+            "device:discord.join.12a",
+            "device:discord.sound.1",
+            "device:discord.sound.1.",
+            "device:discord.join.123456789012345678901",
+        ] {
+            assert_eq!(DeviceAction::parse(id), None, "{id}");
+        }
+        assert_eq!(
+            screen_name("device:discord.sound.1.2"),
+            Some(("Sound".to_owned(), "Sonido".to_owned()))
+        );
+        assert_eq!(
             DeviceAction::parse("device:page.previous"),
             Some(DeviceAction::PagePrevious)
         );
@@ -385,8 +503,9 @@ mod tests {
 
     #[test]
     fn discord_toggles_send_keys_no_keyboard_has() {
-        let mute = discord_keys(DiscordAction::Mute);
-        let deafen = discord_keys(DiscordAction::Deafen);
+        let mute = discord_keys(DiscordAction::Mute).unwrap();
+        let deafen = discord_keys(DiscordAction::Deafen).unwrap();
+        assert_eq!(discord_keys(DiscordAction::MuteOn), None);
         assert!(mute.ctrl && mute.shift && deafen.ctrl && deafen.shift);
         assert_eq!((mute.key, deafen.key), (Key::F13, Key::F14));
     }
