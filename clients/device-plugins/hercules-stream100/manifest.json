@@ -360,6 +360,14 @@
         }
     ],
     "id": "hercules-stream100",
+    "importSource": {
+        "accept": ".ini",
+        "label": {
+            "en-US": "Hercules Stream Control",
+            "es-ES": "Hercules Stream Control"
+        },
+        "path": "%APPDATA%\\Hercules\\Stream Control\\Stream Control.ini"
+    },
     "minAppVersion": "0.1.138",
     "name": "Hercules Stream 100",
     "permissions": [

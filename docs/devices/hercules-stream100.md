@@ -121,7 +121,14 @@ once as bands of rows, one slot per band, each volume figure as seven-segment
 digits, one slot per segment, and each channel's level meter (`meterStyle`) as
 bands beside its bar. A new volume, mute or level is one palette message
 (`screen::animate`) that recolors those slots; the drawing stays on the panel.
-A look with a picture keeps 48 slots for it and cuts the bars coarser.
+The panel takes a palette up only with a tile, as the official software
+always sends them (a palette alone left the old volume on the device,
+BUG-0290), so with nothing else owed it rides the last tile
+(`screen::CARRIER_TILE`, one pixel per sample, no block) sent again with the
+samples the panel already holds. Nothing is drawn behind a figure: an unlit
+segment takes the background color, or over a picture the picture's average
+under that segment. A look with a picture keeps 48 slots for it and cuts the
+bars coarser.
 
 A page is redrawn only when it changes, and only the tiles that differ go out.
 A page somebody caused (a knob, a button, the idle page coming or going)
