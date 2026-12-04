@@ -11,7 +11,8 @@ Restaurant, **Rv** Revo XEF, **Ag** Agora, **La** Last.app, **Lo** Loyverse,
 **Gl** Glop, **Ht** Hosteltactil, **Qa** Qamarero, **uC** uniCenta, **Fl** Floreant, **Ch** chromis.
 
 Status: **done** (in the app), **partial**, **planned (Mn)**, **no** (out of
-scope, reason given). Brought up to date with the code on 2026-11-30.
+scope, reason given), **deferred** (the owner's decision, listed under
+[Roadmap (later)](#roadmap-later)). Brought up to date with the code on 2026-12-04.
 
 ## A service day, end to end (checked 2026-11-30)
 
@@ -33,7 +34,7 @@ itself. Nothing here has been run on a real printer, card terminal or handheld.
 | Change | Void a sent line with a reason, comp ("invitación") with a reason, discounts within the role's cap or a senior PIN | tested (`void-order`, `comps-and-open-checks`, `handover-and-limits`) |
 | Move | Move a check, join tables, move some items to another table | tested (`move-reprice`, `merge-paid-order`) |
 | Bill | Pro-forma bill printed at the table, split by items or equal parts, tips | tested (`check-view`, `pricing-invariants`, `tip-pool`); pro-forma print not run on a real printer |
-| Pay | Cash with change, card recorded as card, Bizum, mixed and partial payments, drawer kick | tested (`tender-payments`, `tenders`, `bizum`, `drawer-button`, `no-sale-drawer`); **card terminal not integrated**: the card amount is entered by hand and the terminal is used separately |
+| Pay | Cash with change, card recorded as card, Bizum, mixed and partial payments, drawer kick | tested (`tender-payments`, `tenders`, `bizum`, `drawer-button`, `no-sale-drawer`); card terminal integration **deferred** (see Roadmap): the card amount is entered by hand and the terminal is used separately |
 | Receipt | Simplified invoice with NIF, address, numbered series per venue and year, VAT per rate; QR to ask for a full invoice | tested (`receipt-page`, `invoice-screens`, `invoices`, `tax-payment`) |
 | Refund | Return lines or money after payment, with a reason, rectifying invoice when a full invoice exists | tested (`refunds`, `refund-ticket`) |
 | Close | Blind count, X live, numbered Z with totals by method and VAT breakdown, tips per person | tested (`cash`, `close-with-open-checks`, `z-closed-alert`, `shift-ticket`) |
@@ -45,15 +46,10 @@ product tiles, the kitchen's message bar and the waiter's guest-request list
 were white with white text. The standard view now draws at Polaris's own
 density; touch mode floors targets at 44 px and the basic view at 56 px.
 
-Gaps that stay open, by what they cost a venue:
-
-1. **Verifactu** (required in Spain from 2027): no signed, chained records yet.
-   Owner decision pending; not needed for a service day in 2026.
-2. **Integrated card terminal** (Redsys, Dojo, SumUp, Stripe Terminal): the card
-   amount is typed on the till and the terminal is run separately, as most
-   Spanish bars do today. Needs a provider and a terminal to test against.
-3. **Cash machines** (CashGuard, Cashlogy): protocols not researched.
-4. **Public booking page**: reservations are taken by staff only.
+Gaps that stay open are all in [Roadmap (later)](#roadmap-later): Verifactu and
+TicketBAI, integrated card terminals (with card payment on the kiosk and online
+payment of table orders), cash machines, and product-specific CoverManager and
+Gstock connectors. The public booking page closed on 2026-12-04.
 
 ## Catalog
 
@@ -89,7 +85,8 @@ Gaps that stay open, by what they cost a venue:
 | Covers (number of guests) | To Ls Rv TB Fl | done (seats of the table by default, editable on the check) |
 | Takeaway and delivery orders | Sq To Ls Rv La Lo Od TB | done: numbered takeaways with the calling screen and a receipt page that tells the guest when it is ready (Web Push when allowed); own-driver delivery taken by phone (repeat customers found by phone), fee / free-from / minimum per venue, received -> kitchen -> ready -> on the way -> delivered, a Delivery board, a driver slip with the change to carry and a map QR, driver cash in the Z, channels in the X/Z and reports |
 | Self-order QR at the table / kiosk | Sq To Ls Rv La Od | done (a QR per table, off until the manager turns it on; basket with choices and notes, priced and checked again on the server; a waiter's OK by default or straight to the kitchen; call the waiter and ask for the bill; a counter kiosk for takeaway with its pickup number; paid at the till) |
-| Reservations and waiting list | Sq To Ls Rv TB | done (host stand: bookings and waitlist; no public booking page yet) |
+| Reservations and waiting list | Sq To Ls Rv TB | done (host stand: bookings and waitlist) |
+| Public booking page | Sq To Ls Rv TB | done (2026-12-04): `/hospitality-link/b/<link>`, off until a manager turns it on in Settings > Guests, with the largest party guests may book (bigger groups are asked to contact the venue), a link to put on the website and a printable QR, and a new link when the old one must stop; the guest gives name, phone, people, day and time on the venue's clock and a note; booked at least 30 minutes ahead and at most 60 days; one booking however often the page retries; limited per address and per venue; lands in Reservations marked Online and the stand hears of it at once; tested (`public-booking`, `booking-form`, `public-booking-migration`) |
 | Multi-terminal sync in real time | all | done (menu, sold-out, orders, kitchen and till live over the LAN) |
 
 ## Kitchen
@@ -140,7 +137,7 @@ guessed. Settings: the Settings page, Service steps and Stations.
 | Split bill (by item, equal parts) | Sq To Ls Rv Ag Od TB Su | done (by item, remembering what is paid; equal parts; whole bill) |
 | Cash, card, mixed payments, change due | all | done (M3: quick notes, change, partial payments) |
 | Tips | Sq To Ls TB Su | done (suggested percents per venue or a typed amount at payment; per person and pooled on the X/Z) |
-| Card terminal integration | Sq To Ls Rv Su | no - card terminal is a separate device; amount recorded as card |
+| Card terminal integration | Sq To Ls Rv Su | deferred (owner, 2026-12-04; see Roadmap): the terminal is a separate device and the amount is recorded as card |
 | Shift open with float, close with count | Sq Ls Rv Ag Lo Od Gl Ht uC Ch | done (M3) |
 | Cash in / out with reason | Ls Rv Ag Lo Od Gl uC Ch | done (M3) |
 | Blind count | Ls Rv Ag Gl | done (M3: expected shown only after the count) |
@@ -154,7 +151,7 @@ guessed. Settings: the Settings page, Service steps and Stations.
 | Redeem by scan or typing, with the reason it is refused | Sq To Ls | done (typo, unknown, void, other venue, not yet, expired, used, empty, in use on another check, not enough, wrong kind, day/time, kind of order, minimum spend, guests, nothing qualifies) |
 | Void and reissue, audit trail | Sq To | done (a new code moves the balance and voids the old one; append-only moves per card plus the audit log) |
 | Gift card liability report | Sq To | done (owed on live cards, expired with money, sold and spent over 30 days) |
-| Offline redemption without double spend | To | partial (reading a card for a check holds that money or use for 4 hours, so a payment queued offline finds it on arrival; the database refuses a balance below zero; a payment that no longer fits is refused on arrival and the check stays open owing it - a device cannot redeem a card it never read online) |
+| Offline redemption without double spend | To | done (2026-12-04 review): reading a card for a check holds that money or use for 4 hours, so a payment queued offline finds it on arrival; the database refuses a balance below zero; a payment that no longer fits is refused on arrival and the check stays open owing it. Limit by design: a device cannot redeem a card it never read online, since a balance it never saw is one it would have to guess, which is the double spend this row rules out |
 
 ## Fiscal (Spain)
 
@@ -162,8 +159,8 @@ guessed. Settings: the Settings page, Service steps and Stations.
 | --- | --- | --- |
 | Simplified invoice numbering, unbroken series per year | Rv Ag La Gl Ht | done (M3: per venue and year, counter in the closing transaction) |
 | Full invoice to a company on request | Rv Ag La Gl Ht | done (a full invoice replacing the simplified ticket, its own unbroken series per venue and year, one per check; money given back after it gets a rectifying invoice of its own series; NIF/NIE/CIF checked; printed on the till and as an A4 page; the book of invoices issued exported to Excel/CSV) |
-| Verifactu (chained hash + QR, AEAT submission) | Rv Ag La Gl Ht | no - fiscal signing not implemented; tickets are not Verifactu records yet |
-| TicketBAI (Basque Country) | Rv Ag Gl | no - same as above |
+| Verifactu (chained hash + QR, AEAT submission) | Rv Ag La Gl Ht | deferred (owner, 2026-12-04; see Roadmap): tickets are not Verifactu records yet, and nothing here signs invoices or claims to |
+| TicketBAI (Basque Country) | Rv Ag Gl | deferred with Verifactu (see Roadmap) |
 | Gift cards as multi-purpose vouchers | Rv Ag | done (2026-12-02: selling a gift card is not a sale - no VAT, no ticket number, no invoice record; the check it pays is invoiced as always, and a discount voucher lowers that check's price. Follows EU Directive 2016/1065 as read by the AEAT draft resolution on vouchers; confirm with the venue's tax adviser, and once Verifactu lands a gift card sale must stay out of its records) |
 
 ## Offline
@@ -242,15 +239,30 @@ Numier describes them publicly; nothing of its code or wording is used.
 | PDA | An Android order taker with payment on it | done: installable, linked by QR or code, works through a server outage; card payment on the handheld depends on the terminal integration below |
 | COCINA | Kitchen monitor: touch, pass control, pending dishes | done: kitchen display (bump/recall per line, timers, color by age), station display on a linked TV, pass screen, pending dishes and prep times, station messages, new-ticket sound (P2) |
 | ONLINE | Managing every venue from anywhere | done: the venue's own Polaris reached through Polaris's remote access, relay and domains, with no router configuration by the owner; reports across venues |
-| KIOSCO | Self-service kiosk paying by card | partial: a counter kiosk takes the order and gives the number to pay with at the till; paying on the kiosk itself needs the terminal integration |
+| KIOSCO | Self-service kiosk paying by card | done for ordering: a counter kiosk takes the order and gives the number to pay with at the till. Paying on the kiosk itself is deferred with the card terminals (see Roadmap) |
 | CARTA DIGITAL | QR menu for customers with live availability | done: `/hospitality-link/m/<link>`, off until a manager turns it on; pictures, prices, the 14 allergens with a filter, translations, sold out refreshed every 20 s; printable QR and a link that can be changed |
-| PEDIDOS | Order and pay at the table from the customer's phone; delivery and take away | partial: ordering from the table's QR, delivery and takeaway are done; paying online needs a payment provider |
+| PEDIDOS | Order and pay at the table from the customer's phone; delivery and take away | done for ordering: from the table's QR, delivery and takeaway. Paying online is deferred (see Roadmap) |
 | INVENTARIO | Phone as an inventory scanner: barcode by camera, counts | done: count sheets on a phone with the camera scanner where the browser has one, variance and its cost |
 | FACTURA QR | QR on the ticket so the customer issues their own full invoice | done: the receipt page asks for the customer's details and issues the invoice at once, until the end of the following month by default (per venue: 7, 15, 30, 90 days or off) |
 | CONTROL HORARIO | Staff time clock, NFC with a PIN fallback; Spain's registro de jornada | done: PIN everywhere, Web NFC on Android Chrome; kept four years by the database itself |
-| CASH | Cash machines (CashGuard, Cashlogy) | planned, needs hardware: their integration protocols to be researched before any claim |
+| CASH | Cash machines (CashGuard, Cashlogy) | roadmap (researched 2026-12-04): neither publishes an integration protocol; see Roadmap |
 | API | Integrations with other systems | done: a versioned REST API at `/api/hospitality/v1` (venues, menu, sold out and prices, orders, the invoice book, sales, stock items and movements, reservations, consenting customers) with Polaris API keys and the scope of the matching screen; cursor pages with caps, per-key limits, idempotent writes; documented in `docs/developers/hospitality-api.md`. Any accounting, booking or stock tool can connect through it; no product-specific connector ships |
-| Verifactu | Signed, chained invoice records sent to the tax agency; required to sell in Spain from 2027 | no, pending the owner's decision. Nothing here signs invoices or claims to |
-| Card terminals: Redsys, Dojo | Card payment sent to the terminal, result back on the order | planned, needs each provider's integration and a terminal to test against |
-| CoverManager | Reservations | reservations done, and bookings can be pushed through the REST API; a CoverManager connector itself is planned |
-| Gstock | Stock and purchasing | stock and purchasing done, readable and writable through the REST API; a Gstock connector itself is planned |
+| Verifactu | Signed, chained invoice records sent to the tax agency; required to sell in Spain from 2027 | deferred (owner, 2026-12-04; see Roadmap). Nothing here signs invoices or claims to |
+| Card terminals: Redsys, Dojo | Card payment sent to the terminal, result back on the order | deferred (owner, 2026-12-04; see Roadmap) |
+| CoverManager | Reservations | reservations and a public booking page done; bookings can be pushed through the REST API. A CoverManager connector is on the roadmap: no public API reference (see Roadmap) |
+| Gstock | Stock and purchasing | stock and purchasing done, readable and writable through the REST API. A Gstock connector is on the roadmap: no public API reference (see Roadmap) |
+
+## Roadmap (later)
+
+Not in the app, each for the reason given. Nothing on a screen claims any of them.
+
+| Item | Status | Why it waits |
+| --- | --- | --- |
+| Verifactu (signed, chained records sent to the AEAT) and TicketBAI | deferred (owner, 2026-12-04) | After Hospitality and Finance are at 100%. Required to sell in Spain from 2027; the series and numbering it builds on are done |
+| Integrated card terminals (Redsys, Dojo, SumUp, Stripe Terminal), card payment on the PDA | deferred (owner, 2026-12-04) | Later: bars rarely use Stripe-like terminals. Today the amount is typed on the till and the terminal runs on its own, as most Spanish bars work |
+| Card payment on the self-service kiosk | deferred with the terminals | Needs the terminal integration above |
+| Online payment of table and takeaway orders | deferred (owner, 2026-12-04) | Needs a payment provider; ordering itself is done and paid at the till |
+| Cash machines (CashGuard, Cashlogy) | roadmap, no public protocol | Searched 2026-12-04: neither Azkoyen (Cashlogy) nor CashGuard publishes an integration protocol or SDK. The integrations found go through a licensed gateway installed on a Windows PC (a third-party Odoo module for Cashlogy) or through API credentials handed out by the machine's installer (ROLLER), and Golfmanager asks for a signed authorization first. Needs the manufacturer's documentation under agreement and a machine to test against |
+| CoverManager connector | roadmap, no public API reference | API access is given by CoverManager support on request; no official reference is published. Bookings already enter Polaris through its REST API and the public booking page |
+| Gstock connector | roadmap, no public API reference | Gstock issues a client id and secret per restaurant through the POS distributor; no public reference is published. Stock and purchasing are readable and writable through Polaris's REST API |
+| Hospitality tables in their own schema (`app_hospitality`) | roadmap, needs a data-layer rewrite | The apps that keep their own schema (Finance) reach it with raw SQL through the host's app database, and an app migration may not name another schema, so it cannot carry rows out of `public`. Hospitality's 56 tables are read and written through the core Prisma client in about 515 places, and the core schema must stay SQLite-portable, which rules out Prisma's multi-schema mode. Moving them is a rewrite of the app's data layer plus a core migration that copies the rows, to be done on its own branch |

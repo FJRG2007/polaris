@@ -1301,7 +1301,8 @@
         "closed": "Este grupo ya está sentado o anulado.",
         "wrongStatus": "Ese cambio no aplica a este grupo.",
         "tableBusy": "Alguien acaba de sentarse ahí. Elige otra.",
-        "wholeRoom": "Sala completa: {room}"
+        "wholeRoom": "Sala completa: {room}",
+        "online": "Online"
     },
     "allergy": {
         "button": "Alergias",
@@ -3402,5 +3403,59 @@
             "covers": "Indica antes el número de comensales.",
             "nothingEligible": "Nada de la cuenta entra en el vale."
         }
+    },
+    "booking": {
+        "title": "Reservar mesa",
+        "goneTitle": "Reserva no disponible",
+        "gone": "Este enlace no acepta reservas. Pide al local el actual.",
+        "name": "Nombre",
+        "phone": "Teléfono",
+        "phoneHint": "El local te llama aquí si algo cambia.",
+        "party": "Personas",
+        "fewer": "Menos personas",
+        "more": "Más personas",
+        "day": "Día",
+        "time": "Hora",
+        "note": "Nota",
+        "notePlaceholder": "Alergias, trona, terraza...",
+        "required": "Obligatorio",
+        "invalidName": "Escribe un nombre.",
+        "invalidPhone": "Escribe un teléfono, solo cifras.",
+        "invalidDay": "Elige un día de los ofrecidos.",
+        "invalidTime": "Elige una hora.",
+        "send": "Reservar",
+        "sending": "Reservando...",
+        "doneTitle": "Mesa reservada",
+        "done": "{name}, tu mesa para {party} queda reservada el {when}.",
+        "another": "Otra reserva",
+        "maxParty": "Para más de {count} personas, contacta con el local.",
+        "errors": {
+            "past": "Esa hora ya pasó. Elige una posterior.",
+            "tooSoon": "Muy justo para reservar aquí. Contacta con el local.",
+            "tooFar": "Demasiado lejos. Elige un día más cercano.",
+            "tooMany": "Demasiadas personas para reservar aquí. Contacta con el local.",
+            "gone": "El local ya no acepta reservas en este enlace.",
+            "invalid": "Revisa los campos y vuelve a probar.",
+            "slow": "Demasiados intentos. Espera un minuto y vuelve a probar.",
+            "offline": "Sin conexión. Vuelve a probar cuando tengas red."
+        }
+    },
+    "bookingLink": {
+        "title": "Reservas online",
+        "hint": "Los clientes reservan desde un enlace en tu web, redes o un QR. Las reservas salen en Reservas, marcadas Online.",
+        "enable": "Reservas por enlace",
+        "on": "Cualquiera con el enlace puede reservar mesa.",
+        "off": "Apagado: el enlace dice que el local no acepta reservas.",
+        "maxParty": "Grupo máximo",
+        "maxPartyHint": "A los grupos mayores se les pide contactar.",
+        "fewer": "Menos",
+        "more": "Más",
+        "open": "Abrir",
+        "print": "Imprimir QR",
+        "change": "Cambiar enlace",
+        "changeConfirm": "Los enlaces y QR ya compartidos dejarán de funcionar. ¿Cambiar el enlace?",
+        "changed": "Enlace nuevo listo. Actualiza tu web e imprime el QR nuevo.",
+        "scan": "Escanea para reservar mesa",
+        "loadFailed": "No se pudieron cargar los ajustes de reservas online."
     }
 }

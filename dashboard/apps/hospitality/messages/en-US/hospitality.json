@@ -1301,7 +1301,8 @@
         "closed": "This party is already seated or cancelled.",
         "wrongStatus": "That change does not apply to this party.",
         "tableBusy": "Someone just sat at that table. Pick another.",
-        "wholeRoom": "Whole room: {room}"
+        "wholeRoom": "Whole room: {room}",
+        "online": "Online"
     },
     "allergy": {
         "button": "Allergies",
@@ -3402,5 +3403,59 @@
             "covers": "Set the number of guests first.",
             "nothingEligible": "Nothing on the check qualifies."
         }
+    },
+    "booking": {
+        "title": "Book a table",
+        "goneTitle": "Booking not available",
+        "gone": "This link does not take bookings. Ask the venue for the current one.",
+        "name": "Name",
+        "phone": "Phone",
+        "phoneHint": "The venue calls you here if anything changes.",
+        "party": "People",
+        "fewer": "Fewer people",
+        "more": "More people",
+        "day": "Day",
+        "time": "Time",
+        "note": "Note",
+        "notePlaceholder": "Allergies, high chair, terrace...",
+        "required": "Required",
+        "invalidName": "Type a name.",
+        "invalidPhone": "Type a phone number, digits only.",
+        "invalidDay": "Pick a day within the dates offered.",
+        "invalidTime": "Pick a time.",
+        "send": "Book",
+        "sending": "Booking...",
+        "doneTitle": "Table booked",
+        "done": "{name}, your table for {party} is booked for {when}.",
+        "another": "Book another",
+        "maxParty": "For more than {count} people, contact the venue.",
+        "errors": {
+            "past": "That time has passed. Pick a later one.",
+            "tooSoon": "Too close to book online. Contact the venue.",
+            "tooFar": "Too far ahead. Pick a closer day.",
+            "tooMany": "Too many people to book online. Contact the venue.",
+            "gone": "The venue stopped taking bookings on this link.",
+            "invalid": "Check the fields and try again.",
+            "slow": "Too many tries. Wait a minute and try again.",
+            "offline": "No connection. Try again when you are back online."
+        }
+    },
+    "bookingLink": {
+        "title": "Online bookings",
+        "hint": "Guests book a table from a link on your website, social profile or a QR. Bookings appear in Reservations, marked Online.",
+        "enable": "Bookings by link",
+        "on": "Anyone with the link can book a table.",
+        "off": "Off: the link says this venue does not take bookings.",
+        "maxParty": "Largest party",
+        "maxPartyHint": "Bigger groups are asked to contact you.",
+        "fewer": "Smaller",
+        "more": "Larger",
+        "open": "Open",
+        "print": "Print QR",
+        "change": "Change link",
+        "changeConfirm": "Links and QR codes already shared will stop working. Change the link?",
+        "changed": "New link ready. Update your website and print the new QR.",
+        "scan": "Scan to book a table",
+        "loadFailed": "The online booking settings could not be loaded."
     }
 }
