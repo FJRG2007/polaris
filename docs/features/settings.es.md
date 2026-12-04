@@ -80,9 +80,11 @@ llega a Polaris por ese servidor sigue funcionando: las reglas de dirección,
 país o red se apartan, y una sesión atada a su dirección sigue atada a la que
 tenía antes de conectarte, así que apagar la VPN tampoco cuenta como moverse.
 Polaris lo sabe por sus propios registros de sus servidores y de tu conexión, no
-por lo que diga el dispositivo. La excepción es un servidor que saca el tráfico
-por Tor: sale desde una dirección de Tor que comparte cualquiera, así que se
-juzga como cualquier otra. Los límites de un administrador siguen aplicándose.
+por lo que diga el dispositivo. También en un servidor que saca el tráfico por
+Tor: tu tráfico hacia el propio Polaris sale directo desde ese servidor, así que
+Polaris ve la dirección del servidor para él, mientras cualquier otra web sigue
+viendo solo Tor. Una dirección de Tor como tal se juzga como cualquier otra. Los
+límites de un administrador siguen aplicándose.
 
 ## Todo lo demás también se configura
 

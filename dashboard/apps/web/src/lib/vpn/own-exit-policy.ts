@@ -4,15 +4,18 @@
  * lookups that feed them live in `./own-exit`.
  *
  * The signal is the server's alone. A request counts as "on the account's own
- * VPN" only when the address it arrives from is a direct node's exit AND this
+ * VPN" only when the address it arrives from is a node's own address AND this
  * same account holds a tunnel on that node that is live right now (its device
  * handshook, or one of our apps asked to connect it, within the window), or a
  * browser login for that node's proxy that has not expired. A client saying it
  * is on a VPN, a header, a user-agent - none of it is read.
  *
+ * A Tor node counts too: its web traffic to this Polaris (and only that) leaves
+ * from the node's own address rather than through Tor, so Polaris sees the node.
+ *
  * What it does not cover, on purpose:
- * - A Tor node: its traffic leaves through the Tor network, from an exit any
- *   Tor user shares, so nothing ties that address to the node or the account.
+ * - A Tor exit: everything else on a Tor node leaves from an exit any Tor user
+ *   shares, so nothing ties that address to the node or the account.
  * - Somebody else holding this account's session cookie on the same node while
  *   the owner's tunnel there is live. The node's exit is shared by everyone on
  *   it, so the address cannot tell them apart; that person must be a user of
@@ -20,6 +23,10 @@
  *   system) still applies to them. The window keeps it to minutes after the
  *   owner's tunnel goes quiet.
  */
+
+/** The node exits whose own address can be this Polaris's view of the account:
+ *  all of them, a Tor node's for its traffic to this Polaris alone. */
+export const OWN_EXITS: string[] = ["direct", "tor"];
 
 /** How long after the last handshake or connect a tunnel still counts as live.
  *  Our apps keep the tunnel alive every 25 s, so the device handshakes every two

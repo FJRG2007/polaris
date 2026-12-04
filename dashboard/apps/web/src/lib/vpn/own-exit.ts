@@ -40,11 +40,12 @@ async function addressesOf(endpoint: string, now: number): Promise<string[]> {
     return addresses;
 }
 
-/** The direct nodes whose exit is this address. A Tor node never matches: its
- *  traffic leaves from a Tor exit, not from the node. */
+/** The nodes whose own address this is. A direct node's traffic leaves from there;
+ *  a Tor node's leaves from there only for this Polaris itself (`polarisBypass`),
+ *  everything else from a Tor exit, which is never a node's address. */
 async function nodesExitingAt(ip: string, now: number): Promise<string[]> {
     const nodes = await prisma.vpnNode.findMany({
-        where: { exit: "direct", publicKey: { not: null } },
+        where: { exit: { in: policy.OWN_EXITS }, publicKey: { not: null } },
         select: { id: true, endpoint: true }
     });
     const matched: string[] = [];

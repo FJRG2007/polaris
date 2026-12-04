@@ -37,6 +37,7 @@ const script = vi.hoisted(() => ({
 const HOLDS_VPN = [{ effect: "allow", actions: ["vpn.use"], resources: ["*"] }];
 
 vi.mock("@polaris/db", () => ({ prisma: db }));
+vi.mock("@/lib/vpn/own-addresses", () => ({ polarisAddresses: async () => ({ hosts: [], addresses: [] }) }));
 vi.mock("@polaris/auth", () => ({ resolveGlobalStatements: script.statements }));
 vi.mock("@/lib/vpn/access-carry", () => ({ ensureVpnAccessCarried: async () => {} }));
 vi.mock("@/lib/setting-store", () => ({ getSetting: script.setting, setSetting: vi.fn() }));

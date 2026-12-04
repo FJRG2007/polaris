@@ -12,6 +12,7 @@ import { dymoPlace } from "@/lib/dymo-service";
 import { deployBase } from "@/lib/domain-service";
 import { proxyNameFor } from "./proxy-name";
 import * as wg from "./wireguard";
+import { polarisAddresses } from "./own-addresses";
 import { notifyOperators } from "@/lib/notifications/operators";
 import { resolveCondition } from "@/lib/notification-service";
 import { translatorFor } from "@/lib/i18n/translate";
@@ -106,8 +107,11 @@ function nodeRow(id: string) {
     return prisma.vpnNode.findUnique({ where: { id } });
 }
 
-function planOf(node: NodeRow): wg.NodePlan {
-    return { index: node.subnetIndex, port: node.port, exit: node.exit as wg.NodeExit };
+/** What a node is sent. A Tor node also carries this Polaris's public addresses,
+ *  which its web traffic reaches directly (`wg.polarisBypass`). */
+async function planOf(node: NodeRow): Promise<wg.NodePlan> {
+    const plan = { index: node.subnetIndex, port: node.port, exit: node.exit as wg.NodeExit };
+    return plan.exit === "tor" ? { ...plan, polaris: await polarisAddresses() } : plan;
 }
 
 /** What somebody with `vpn.use` and no limits of their own may do. */
@@ -277,18 +281,20 @@ function onNode<T>(nodeId: string, timeout: number, work: () => Promise<T>): Pro
     );
 }
 
+/** Who is let in, and the node's firewall and proxy brought up to this version's:
+ *  how a node set up by an older Polaris catches up with nobody asking. */
 async function syncNode(node: NodeRow): Promise<void> {
-    const connection = await connectionOf(node.hostId);
+    const [connection, plan] = await Promise.all([connectionOf(node.hostId), planOf(node)]);
     await onNode(node.id, SYNC_WAIT_MS, async () =>
-        runAsRoot(connection, wg.renderPeerSync(planOf(node), await allowedPeers(node.id)))
+        runAsRoot(connection, wg.renderNodeSync(plan, await allowedPeers(node.id)))
     );
 }
 
 /** Install or update a node, and keep the key it answers with. */
 async function deployNode(node: NodeRow): Promise<NodeRow> {
-    const connection = await connectionOf(node.hostId);
+    const [connection, plan] = await Promise.all([connectionOf(node.hostId), planOf(node)]);
     const said = await onNode(node.id, DEPLOY_WAIT_MS, async () =>
-        runAsRoot(connection, wg.renderNodeApply(planOf(node), await allowedPeers(node.id)))
+        runAsRoot(connection, wg.renderNodeApply(plan, await allowedPeers(node.id)))
     ).catch((error: unknown) => {
         if (error instanceof WireGuardRefusal) throw error;
         console.error("polaris: a VPN node could not be set up:", error);

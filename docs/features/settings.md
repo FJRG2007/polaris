@@ -77,9 +77,10 @@ server keeps working: rules on the address, country or network stand aside,
 and a session tied to its address stays tied to the one it had before you
 connected, so turning the VPN off is not a move either. Polaris tells this from
 its own records of its servers and of your connection, not from anything the
-device says. A server that sends traffic out through Tor is the exception: its
-traffic leaves from a Tor address anybody shares, so it is judged like any
-other. An administrator's limits still apply.
+device says. That includes a server that sends traffic out through Tor: your
+traffic to Polaris itself leaves that server directly, so Polaris sees the
+server's address for it, while every other site still sees only Tor. A Tor
+address proper is judged like any other. An administrator's limits still apply.
 
 ## Everything else is configurable too
 

@@ -1,9 +1,9 @@
 /**
  * "This request is on the account's own Polaris VPN" is the server's answer from
- * its own node and peer records: the address is a direct node's exit, and this
+ * its own node and peer records: the address is a node's own address, and this
  * same account holds a live tunnel (or proxy login) there that its VPN access
  * still allows. Each way it must say no is a case here - another account's
- * tunnel, a stale one, a Tor node, a neighbor address, a suspended account.
+ * tunnel, a stale one, a Tor exit, a neighbor address, a suspended account.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,9 +35,9 @@ vi.mock("node:dns/promises", () => ({
 vi.mock("@polaris/db", () => ({
     prisma: {
         vpnNode: {
-            findMany: vi.fn(async ({ where }: { where: { exit: string } }) => {
+            findMany: vi.fn(async ({ where }: { where: { exit: { in: string[] } } }) => {
                 if (world.failNodes) throw new Error("database down");
-                return world.nodes.filter((node) => node.exit === where.exit && node.publicKey !== null);
+                return world.nodes.filter((node) => where.exit.in.includes(node.exit) && node.publicKey !== null);
             })
         },
         vpnPeer: {
@@ -129,10 +129,28 @@ describe("onOwnVpn", () => {
         expect(await onOwnVpn("u1", NODE_EXIT, NOW)).toBe(false);
     });
 
-    it("is false on a Tor node: its traffic leaves from a Tor exit anybody shares", async () => {
-        world.nodes = [{ id: "n1", endpoint: NODE_EXIT, exit: "tor", publicKey: "k" }];
-        livePeer();
-        expect(await onOwnVpn("u1", NODE_EXIT, NOW)).toBe(false);
+    describe("on a Tor node", () => {
+        const TOR_EXIT = "198.51.100.77";
+
+        beforeEach(() => {
+            world.nodes = [{ id: "n1", endpoint: NODE_EXIT, exit: "tor", publicKey: "k" }];
+        });
+
+        it("is true at the node's own address, where its traffic to Polaris leaves, with this account's live tunnel", async () => {
+            livePeer();
+            expect(await onOwnVpn("u1", NODE_EXIT, NOW)).toBe(true);
+        });
+
+        it("is false at the node's own address for another account's tunnel", async () => {
+            livePeer("u2");
+            expect(await onOwnVpn("u1", NODE_EXIT, NOW)).toBe(false);
+        });
+
+        it("is never true at a Tor exit, whoever holds a tunnel", async () => {
+            livePeer();
+            world.logins.push({ userId: "u1", nodeId: "n1", loginAt: new Date(NOW - MINUTE) });
+            expect(await onOwnVpn("u1", TOR_EXIT, NOW)).toBe(false);
+        });
     });
 
     it("is false for a neighbor address on the node's network", async () => {
