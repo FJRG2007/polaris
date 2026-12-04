@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.33",
+            "notes": "turning a knob updates the volume on the device's screen again, and the volume no longer sits in a box over a background picture."
+        },
+        {
             "version": "0.1.32",
             "notes": "each knob remembers the volume you set it to, and an app that opens later (after you turn the computer on, or after it updates) starts at that volume instead of 100%. Changing an app's volume elsewhere is respected until you turn its knob again."
         },
