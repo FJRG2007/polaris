@@ -1442,7 +1442,12 @@ export class MlsDevice {
             return kept;
         }
         const account = this.options.account;
-        if (!account) return this.keyFromLog(channelId, epoch);
+        if (!account) {
+            const fromLog = await this.keyFromLog(channelId, epoch);
+            // The account key arrived while the log was read (a hand-over answered as the chat
+            // opened): every row waiting on this lookup opens with the account's envelope instead.
+            return fromLog ?? (this.options.account ? this.findHistoryKey(channelId, epoch) : null);
+        }
         const answer = await this.send({ op: "history-keys", channelId, from: epoch.toString() });
         const found = (answer.historyKeys as { epoch: string; envelope: string }[]).find((k) => k.epoch === epoch.toString());
         if (!found) return this.keyFromLog(channelId, epoch);
