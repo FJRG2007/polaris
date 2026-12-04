@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * The picker an `action` setting is chosen with, laid out the way Stream Deck's
- * action list and Hercules' Stream Control lay out theirs: the actions in
+ * The picker an `action` setting is chosen with, laid out the way controller
+ * software lays out its action list (Stream Deck's, for one): the actions in
  * categories, each under the logo of the app it reaches, each with an icon, and
  * a search box over all of them. A menu, so it is portalled above dialogs, kept
  * on screen, and walked with the arrow keys, Enter and Escape.
