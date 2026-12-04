@@ -965,7 +965,7 @@
                 "permission": "finance.manage"
             }
         ],
-        "icon": "Wallet",
+        "icon": "PiggyBank",
         "opensAt": "/finance",
         "store": {
             "released": "2026-12-02",
