@@ -1051,6 +1051,45 @@ export const launcherEntrySchema = z
     .max(55)
     .regex(/^(?:system:[a-z-]{1,32}|page:\/[A-Za-z0-9/_-]{0,48})$/);
 
+/** A value an action's setting takes: a chat message may hold line breaks, nothing else a control character. */
+const optionTextSchema = z
+    .string()
+    .max(4000)
+    .refine((text) => !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(text), "control character");
+
+/** The most settings one Polaris action step carries. */
+export const MAX_POLARIS_STEP_OPTIONS = 20;
+
+/** An automation's id, as Polaris keys them. */
+export const automationIdSchema = z.string().uuid();
+
+/** An action of Polaris's catalog (`/api/plugins/steps`): `chat.send`, `deploy.restart`, `tool.places_set`. */
+export const polarisActionIdSchema = z.string().regex(/^[a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)+$/).max(80);
+
+/**
+ * The steps that run in Polaris itself, as the signed-in person: an automation
+ * by hand, or one action of the catalog with its settings. `label` is what the
+ * step was called when it was chosen, so the confirmation names it without
+ * asking Polaris; what runs is the id, checked again on every press.
+ */
+export const polarisStepSchema = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("automation"), automation: automationIdSchema, label: plainText(120).default("") }),
+    z.object({
+        kind: z.literal("action"),
+        action: polarisActionIdSchema,
+        options: z
+            .record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), z.union([optionTextSchema, z.number().finite(), z.boolean()]))
+            .refine((options) => Object.keys(options).length <= MAX_POLARIS_STEP_OPTIONS, "too many settings")
+            .default({}),
+        label: plainText(120).default("")
+    })
+]);
+
+export type PolarisStep = z.infer<typeof polarisStepSchema>;
+
+/** The step kinds that run in Polaris rather than on this computer. */
+export const POLARIS_STEP_KINDS = ["automation", "action"] as const;
+
 export const deviceActionStepSchema = z.discriminatedUnion("kind", [
     /** A file or folder, opened the way the system opens it. */
     z.object({ kind: z.literal("open"), path: absolutePathSchema }),
@@ -1067,7 +1106,8 @@ export const deviceActionStepSchema = z.discriminatedUnion("kind", [
     }),
     z.object({ kind: z.literal("polaris"), action: z.enum(PLUGIN_ACTIONS) }),
     z.object({ kind: z.literal("launcher"), entry: launcherEntrySchema }),
-    z.object({ kind: z.literal("delay"), ms: z.number().int().min(0).max(MAX_DEVICE_ACTION_DELAY_MS) })
+    z.object({ kind: z.literal("delay"), ms: z.number().int().min(0).max(MAX_DEVICE_ACTION_DELAY_MS) }),
+    ...polarisStepSchema.options
 ]);
 
 export type DeviceActionStep = z.infer<typeof deviceActionStepSchema>;
@@ -1119,6 +1159,8 @@ export interface DeviceActionsView {
     readonly launcher: readonly { readonly entry: string; readonly label: string; }[];
     /** Null when hotkey steps can be sent on this computer, else why not. */
     readonly hotkeys: "unsupported" | null;
+    /** Whether this app runs the steps that run in Polaris (`polarisStepSchema`); absent from an older app. */
+    readonly polarisSteps?: boolean;
 }
 
 /** What an `action` setting's value names: a call action, a custom action or a launcher entry; null when none of them. */
