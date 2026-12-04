@@ -180,7 +180,13 @@ export async function revokeSessionsRefusedByRules(userId: string): Promise<numb
                 userId,
                 state.ip,
                 { userAgent: state.userAgent, brands: state.userAgentBrands, platform: state.userAgentPlatform },
-                ownRules
+                ownRules,
+                // This runs in the request that saved the rules, so nothing in
+                // it says what device those other sessions are on. A rule that
+                // allows a VPN only on a trusted device is given the benefit
+                // here and judged for real by the session guard on that
+                // session's next request, which reads its own request.
+                true
             );
             verdicts.set(key, decision);
         }
@@ -479,7 +485,7 @@ export async function guardSession({
     //    already open without a lookup on every request.
     const recheck = touch && state !== null && now - state.lastSeenAt.getTime() >= ACTIVITY_WRITE_INTERVAL_MS;
     if (!state || state.ip !== (ip ?? null) || recheck) {
-        const decision = await evaluateAccountRequest(userId, ip ?? null, await requestClient());
+        const decision = await evaluateAccountRequest(userId, ip ?? null, await requestClient(), undefined, "request");
         if (decision.action === "block") {
             await revokeSession(sessionId, "blocked");
             await recordAudit({
@@ -487,9 +493,25 @@ export async function guardSession({
                 action: "account.signin.blocked",
                 targetType: "session",
                 targetId: sessionId,
-                metadata: { reason: decision.source === "enforced" ? "enforced" : "rule", rule: decision.ruleName }
+                metadata: {
+                    reason: decision.source === "enforced" ? "enforced" : "rule",
+                    rule: decision.ruleName,
+                    ...(decision.vpnExcused.length > 0 ? { vpnExcused: decision.vpnExcused } : {})
+                }
             });
             return { ok: false, redirect: "/oauth/login?blocked=1" };
+        }
+        // A location rule stood aside because this server saw the address as a
+        // VPN exit. Recorded on first sight and on a move, not on the periodic
+        // re-check, so a session sitting on one VPN address is one entry.
+        if (decision.vpnExcused.length > 0 && !(state && state.ip === (ip ?? null))) {
+            await recordAudit({
+                actorId: userId,
+                action: "account.signin.vpn-allowed",
+                targetType: "session",
+                targetId: sessionId,
+                metadata: { rules: decision.vpnExcused, ip: ip ?? null, country: decision.country }
+            });
         }
         // A rule asking the person to prove it is them again locks the session:
         // the lock screen asks for the factor, and the session carries on after.

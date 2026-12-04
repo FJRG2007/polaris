@@ -264,7 +264,28 @@
                 "allow": "Esta sesión quedaría permitida por «{rule}».",
                 "noMatch": "Ninguna regla coincide, así que esta sesión está permitida.",
                 "client": "{browser} en {os}",
-                "unknown": "Sin datos"
+                "unknown": "Sin datos",
+                "vpnExcused": "Tu VPN deja pasar esta sesión por \"{rules}\"."
+            },
+            "vpn": {
+                "title": "Con una VPN",
+                "hint": "Polaris comprueba la dirección que él mismo ve, nunca lo que tu dispositivo dice de su red.",
+                "options": {
+                    "off": "Aplicar la regla también con VPN",
+                    "vpn": "Saltar esta regla con una VPN",
+                    "vpn_trusted_device": "Saltarla con VPN, en un dispositivo de confianza"
+                },
+                "effects": {
+                    "off": "La salida de una VPN se juzga por su propio país, como cualquier dirección.",
+                    "vpn": "Quien tenga tu contraseña y una VPN pasa esta regla. Las reglas de debajo siguen aplicándose.",
+                    "vpn_trusted_device": "Solo Polaris Desktop ya conectado aquí, o un navegador que recordaste en la verificación en dos pasos. Las de debajo siguen aplicándose."
+                },
+                "reputationOff": "Polaris aún no distingue una VPN de otra dirección, así que esto nunca se aplica. Un administrador puede activar la reputación de direcciones en Gestión, Integraciones.",
+                "describe": "{conditions} ({exception})",
+                "tags": {
+                    "vpn": "se salta con VPN",
+                    "vpn_trusted_device": "se salta con VPN, dispositivos de confianza"
+                }
             }
         }
     },

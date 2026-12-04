@@ -42,7 +42,7 @@ import { kicksDrawerNow, shiftReport, type ShiftReport, type TipSplit } from "..
 import { readTipPool, type PoolMember, type TipPool } from "../model/tip-pool";
 import { givesChange, readTenders, tenderOf } from "../model/tenders";
 import { tenderRules, venueTenders } from "./tenders";
-import { kickDrawer, printShift, quietly, type PrintOutcome } from "./printing";
+import { kickDrawer, printShift, printX, quietly, type PrintOutcome } from "./printing";
 import type { CashMoveInput, DiscountInput, NoSaleInput, PayInput } from "../model/till-schemas";
 
 export interface KitchenTicket {
@@ -1114,6 +1114,54 @@ export async function reprintZ(shiftId: string, actor: Actor): Promise<PrintOutc
         },
         true
     );
+}
+
+/** The open shift's X report on the till printer. Refused when no shift is open: there is nothing to report. */
+export async function printXReport(venueId: string): Promise<PrintOutcome> {
+    const shift = await openShift(venueId);
+    if (!shift) throw new HospitalityRefusal("till.noShift");
+    const [report, open] = await Promise.all([reportOf(shift), carriedOver(venueId)]);
+    return printX({ venueId, shiftId: shift.id, report, open, shift: { openedAt: shift.openedAt, openedByName: shift.openedByName } });
+}
+
+/** One closed shift in the list of past Z reports. */
+export interface ClosedShift {
+    readonly shiftId: string;
+    readonly zNumber: number;
+    readonly openedAt: string;
+    readonly closedAt: string;
+    readonly closedByName: string;
+    readonly counted: number;
+    readonly expected: number;
+}
+
+/** How many past Z reports one page of the list holds. */
+export const CLOSED_PAGE = 30;
+
+/**
+ * A venue's past Z reports, newest first, a page at a time: `before` is the
+ * last Z number of the page already shown. Reads the closed shifts only, on
+ * the (venueId, zNumber) order the numbering already keeps.
+ */
+export async function closedShifts(venueId: string, before?: number): Promise<{ shifts: ClosedShift[]; more: boolean }> {
+    const rows = await prisma.hospitalityShift.findMany({
+        where: { venueId, closedAt: { not: null }, zNumber: before === undefined ? { not: null } : { not: null, lt: before } },
+        orderBy: { zNumber: "desc" },
+        take: CLOSED_PAGE + 1,
+        select: { id: true, zNumber: true, openedAt: true, closedAt: true, closedByName: true, counted: true, expected: true }
+    });
+    return {
+        more: rows.length > CLOSED_PAGE,
+        shifts: rows.slice(0, CLOSED_PAGE).map((r) => ({
+            shiftId: r.id,
+            zNumber: r.zNumber ?? 0,
+            openedAt: r.openedAt.toISOString(),
+            closedAt: (r.closedAt ?? r.openedAt).toISOString(),
+            closedByName: r.closedByName ?? "",
+            counted: r.counted ?? 0,
+            expected: r.expected ?? 0
+        }))
+    };
 }
 
 /** The split a close stored, read total: anything unreadable is none (the report works it out again). */

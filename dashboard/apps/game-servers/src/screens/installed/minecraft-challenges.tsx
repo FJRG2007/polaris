@@ -1183,17 +1183,17 @@ export function MinecraftChallenges({
 
             {/* Save bar: only while something changed. */}
             {(dirty || error || note) && (
-                <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-elevated px-4 py-3 shadow-popover">
-                    <p
-                        className={ui.cn(
-                            "text-sm",
-                            error || problem ? "text-danger" : "text-muted-foreground"
-                        )}
-                    >
-                        {error ?? problem ?? note ?? ""}
-                    </p>
+                <ui.FloatingSaveBar
+                    status={
+                        error || problem || note ? (
+                            <span className={error || problem ? "text-danger" : undefined}>
+                                {error ?? problem ?? note}
+                            </span>
+                        ) : null
+                    }
+                >
                     {dirty && !locked && (
-                        <div className="flex gap-2">
+                        <>
                             <ui.Button
                                 variant="secondary"
                                 size="sm"
@@ -1210,9 +1210,9 @@ export function MinecraftChallenges({
                             >
                                 {pending ? t("actions.saving") : t("actions.save")}
                             </ui.Button>
-                        </div>
+                        </>
                     )}
-                </div>
+                </ui.FloatingSaveBar>
             )}
         </div>
     );

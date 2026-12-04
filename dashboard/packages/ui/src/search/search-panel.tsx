@@ -114,7 +114,9 @@ export function SearchPanel({
                         aria-activedescendant={activeId}
                         aria-controls={listId}
                         bare
-                        className="h-12"
+                        // No browser clear button: Raycast's field has none, and
+                        // it would sit in front of the Quick AI hint.
+                        className="h-12 [&::-webkit-search-cancel-button]:appearance-none"
                     />
                     {overlay}
                 </div>
