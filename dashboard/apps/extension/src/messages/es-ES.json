@@ -172,6 +172,13 @@
             "startNowHint": "Reinicia la extensión, así que vuelves a entrar en la bóveda.",
             "title": "la versión {version} está disponible"
         },
+        "pin": {
+            "title": "Ten Polaris a un clic",
+            "stepsChromium": "Abre la pieza de puzle junto a la barra de direcciones y pulsa la chincheta de Polaris.",
+            "stepsEdge": "Abre la pieza de puzle junto a la barra de direcciones y pulsa el ojo de Polaris.",
+            "stepsFirefox": "Abre la pieza de puzle junto a la barra de direcciones, haz clic derecho en Polaris y elige Fijar a la barra de herramientas.",
+            "dismiss": "Descartar"
+        },
         "connect": {
             "hint": "La dirección en la que abres el panel.",
             "asking": "Preguntando al navegador",

@@ -221,9 +221,9 @@ export async function notifyPhoneClaimed(userId: string, phone: string, outcome:
  * joins each conversation's group as it opens it, so it reads what is sent
  * from then on; what came before opens only with the account's chat key
  * (BUG-0232). So a device that said it has no chat key gets an alert that says
- * earlier messages will not open there and leads to the recovery code;
- * otherwise the alert lands on the sessions page, where the device can be
- * removed.
+ * earlier messages stay locked there until unlocked in a chat on it, where the
+ * unlock is offered in place (BUG-0295). Either alert lands on the sessions
+ * page, where the device can be removed.
  */
 export async function notifySealedDeviceAdded(userId: string, holdsAccountKey = true): Promise<void> {
     const t = await wordsFor(userId, "notices");
@@ -232,6 +232,6 @@ export async function notifySealedDeviceAdded(userId: string, holdsAccountKey = 
         event: "account.security",
         title: t("security.chat_device_added"),
         body: t(holdsAccountKey ? "security.chat_device_added_body" : "security.chat_device_added_no_key_body"),
-        href: holdsAccountKey ? SESSIONS : "/account/security#recovery-kit"
+        href: SESSIONS
     });
 }

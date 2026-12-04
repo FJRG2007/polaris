@@ -38,6 +38,7 @@ import { GiftSaleButton } from "./gift-card-issue";
 import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, Printer, Smartphone, Wallet, X } from "lucide-react";
 import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, reprintZAction, setDiscountAction } from "../actions/till";
 import { usePrintNotice } from "./print-notice";
+import { PastZReports, PrintXButton } from "./past-z-reports";
 import { DrawerButton, drawerWords } from "./drawer-button";
 import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
 import type { PrintOutcome } from "../lib/printing";
@@ -133,6 +134,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                 <Button className={TOUCH} data-primary-action disabled={cents === null} onClick={() => cents !== null && unwrap(() => openShiftAction({ venueId: venue.id, float: cents }), t("errors.saveFailed")).then(load).catch(fail)}>
                     {t("till.open")}
                 </Button>
+                {manager ? <PastZReports venueId={venue.id} money={money} /> : null}
             </div>
         );
     }
@@ -159,6 +161,11 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     }
                 />
                 <Report report={till.report} money={money} tenders={venue.tenders ?? []} hideExpected />
+                {manager ? (
+                    <div className="flex min-w-0 justify-start">
+                        <PrintXButton venueId={venue.id} />
+                    </div>
+                ) : null}
                 <PaidChecks venueId={venue.id} money={money} manager={manager} refreshKey={till.report.sales + till.report.refunded + till.report.walkouts.count} onChanged={load} queue={queue} tenders={venue.tenders ?? []} />
                 <AccountsPanel venueId={venue.id} money={money} currency={venue.currency} country={venue.country ?? ""} />
                 <div className="flex min-w-0 justify-start">
@@ -251,6 +258,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                         </DialogContent>
                     </Dialog>
                 </div>
+                {manager ? <PastZReports venueId={venue.id} money={money} /> : null}
             </section>
         </div>
     );

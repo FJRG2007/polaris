@@ -194,6 +194,7 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
     if (viewer === viewerId) return;
     sealing.clear();
     viewer = viewerId;
+    for (const listener of activeListeners) listener();
     opening = null;
     setKeyHere(null);
     keyCheckedAt = 0;
@@ -207,12 +208,27 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
     opened.clear();
     joinedOnOpen.clear();
     waitingRows.clear();
+    waitingChanged();
     askedAt.clear();
     forgetStuck();
 }
 
 export function sealedChatActive(): boolean {
     return viewer !== null;
+}
+
+const activeListeners = new Set<() => void>();
+
+/**
+ * Told whenever `sealedChatActive` changes. A screen that shows something only
+ * while sealed chat is on reads it through this (BUG-0295): the chat provider
+ * turns it on in an effect, after the conversation's first render, and a
+ * conversation drawn from what the page already held may not render again on
+ * its own - its missing-key line then never appeared. Answers the unsubscribe.
+ */
+export function onSealedChatActive(listener: () => void): () => void {
+    activeListeners.add(listener);
+    return () => void activeListeners.delete(listener);
 }
 
 /**
@@ -601,15 +617,40 @@ export function onSealedStuck(listener: () => void): () => void {
     return () => void stuckListeners.delete(listener);
 }
 
+/**
+ * Whether `channelId` has sealed rows on this page still waiting for a key
+ * (BUG-0295): what the missing-key notice is shown by, per conversation, so a
+ * conversation with nothing that failed to open - a plain one above all - never
+ * shows it.
+ */
+export function sealedWaitingIn(channelId: string): boolean {
+    for (const row of waitingRows.values()) if (row.channelId === channelId) return true;
+    return false;
+}
+
+const waitingListeners = new Set<() => void>();
+
+/** Told whenever a row starts or stops waiting; answers the unsubscribe. */
+export function onSealedWaiting(listener: () => void): () => void {
+    waitingListeners.add(listener);
+    return () => void waitingListeners.delete(listener);
+}
+
+function waitingChanged(): void {
+    for (const listener of waitingListeners) listener();
+}
+
 function noteWaiting(key: string, channelId: string, epoch: bigint, now = Date.now()): void {
+    const added = !waitingRows.has(key);
     waitingRows.set(key, { channelId, epoch });
+    if (added) waitingChanged();
     if (waitingSince.has(key)) return;
     waitingSince.set(key, now);
     stuckTimer ??= setTimeout(checkStuck, STUCK_AFTER_MS);
 }
 
 function noteNotWaiting(key: string): void {
-    waitingRows.delete(key);
+    if (waitingRows.delete(key)) waitingChanged();
     waitingSince.delete(key);
     if (stuckRows.delete(key)) for (const listener of stuckListeners) listener();
 }

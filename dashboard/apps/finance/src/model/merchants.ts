@@ -12,6 +12,8 @@ export interface Merchant {
     readonly name: string;
     /** Words that start a word of the line when it is this merchant; any one is enough. */
     readonly words: readonly string[];
+    /** Only when the line starts with one of the words: "DIA MALAGA" is Dia, "menu del dia" is not. */
+    readonly leading?: boolean;
 }
 
 /** Merchants whose lines are hard to read as written, by the words banks print for them. */
@@ -20,7 +22,21 @@ export const KNOWN_MERCHANTS: readonly Merchant[] = [
     { name: "AliExpress", words: ["aliexpress", "alipay"] },
     { name: "Apple", words: ["apple.com", "apple com bill", "itunes"] },
     { name: "Google", words: ["google", "youtube premium"] },
+    { name: "YouTube", words: ["youtube"] },
+    { name: "Microsoft Store", words: ["microsoft store", "microsoft*store"] },
     { name: "Microsoft", words: ["microsoft", "msft", "xbox"] },
+    { name: "GOG", words: ["gog", "gog.com"] },
+    { name: "G2A", words: ["g2a", "g2a.com"] },
+    { name: "Eneba", words: ["eneba"] },
+    { name: "GameBoost", words: ["gameboost"] },
+    // Epic bills through its own processor, so the line reads "EPC*FORTNITE" rather than the store.
+    { name: "Fortnite", words: ["fortnite", "epc*fortnite"] },
+    { name: "Envato", words: ["envato"] },
+    { name: "Discord", words: ["discord"] },
+    { name: "Claude (Anthropic)", words: ["claude.ai", "anthropic"] },
+    { name: "Vinted", words: ["vinted", "mgp*vinted"] },
+    { name: "SHEIN", words: ["shein", "shein.com", "eur.shein.com"] },
+    { name: "OnlyFans", words: ["onlyfans", "onlyfans.com"] },
     { name: "Netflix", words: ["netflix"] },
     { name: "Spotify", words: ["spotify"] },
     { name: "Disney+", words: ["disney plus", "disneyplus", "disney+"] },
@@ -40,12 +56,15 @@ export const KNOWN_MERCHANTS: readonly Merchant[] = [
     { name: "Vueling", words: ["vueling"] },
     { name: "Iberia", words: ["iberia"] },
     { name: "Renfe", words: ["renfe"] },
-    { name: "PayPal", words: ["paypal"] },
+    { name: "Ouigo", words: ["ouigo"] },
+    { name: "Tussam", words: ["tussam"] },
+    { name: "Travelcircus", words: ["travelcircus"] },
     { name: "Mercadona", words: ["mercadona"] },
     { name: "Carrefour", words: ["carrefour"] },
     { name: "Lidl", words: ["lidl"] },
     { name: "Aldi", words: ["aldi"] },
     { name: "Eroski", words: ["eroski"] },
+    { name: "Dia", words: ["dia"], leading: true },
     { name: "Alcampo", words: ["alcampo"] },
     { name: "El Corte Inglés", words: ["el corte ingles", "corte ingles"] },
     { name: "IKEA", words: ["ikea"] },
@@ -53,9 +72,16 @@ export const KNOWN_MERCHANTS: readonly Merchant[] = [
     { name: "Zara", words: ["zara"] },
     { name: "Primark", words: ["primark"] },
     { name: "MediaMarkt", words: ["mediamarkt", "media markt"] },
+    { name: "PcComponentes", words: ["pccomponentes"] },
+    { name: "Basic-Fit", words: ["basic fit", "basicfit"] },
     { name: "McDonald's", words: ["mcdonalds", "mc donalds", "mcdonald"] },
     { name: "Burger King", words: ["burger king"] },
     { name: "Starbucks", words: ["starbucks"] },
+    { name: "KFC", words: ["kfc"] },
+    { name: "Telepizza", words: ["telepizza"] },
+    { name: "Domino's Pizza", words: ["dominos", "domino's"] },
+    { name: "Goiko", words: ["goiko"] },
+    { name: "100 Montaditos", words: ["100 montaditos", "100montaditos"] },
     { name: "Repsol", words: ["repsol"] },
     { name: "Cepsa", words: ["cepsa", "moeve"] },
     { name: "BP", words: ["bp oil", "estacion bp"] },
@@ -68,7 +94,16 @@ export const KNOWN_MERCHANTS: readonly Merchant[] = [
     { name: "Naturgy", words: ["naturgy"] },
     { name: "GitHub", words: ["github"] },
     { name: "Adobe", words: ["adobe"] },
-    { name: "OpenAI", words: ["openai", "chatgpt"] }
+    { name: "OpenAI", words: ["openai", "chatgpt"] },
+    // Processors and financiers last: a line naming the shop and whoever billed for it is the shop.
+    { name: "Shopify", words: ["shopify*", "shopify.com"] },
+    { name: "Segpay", words: ["segpay"] },
+    { name: "Aplazame", words: ["aplazame"] },
+    { name: "seQura", words: ["sequra"] },
+    { name: "Zinia", words: ["zinia"] },
+    { name: "Klarna", words: ["klarna"] },
+    { name: "Cofidis", words: ["cofidis"] },
+    { name: "PayPal", words: ["paypal"] }
 ];
 
 /** What banks put before the merchant on a card or transfer line. Longest first, so "compra tarj." wins over "compra". */
@@ -103,17 +138,36 @@ const PREFIXES = [
 
 const LEGAL_SUFFIX = /\b(s\.?\s?l\.?u?|s\.?\s?a\.?u?|sl|sa|slu|sau|ltd|llc|inc|gmbh|bv|s\.?\s?coop)\.?$/i;
 
-/** The known merchant a line names, or null. */
-export function knownMerchant(text: string): Merchant | null {
-    const folded = ` ${foldText(text).replace(/[^a-z0-9+.*' ]/g, " ").replace(/\s+/g, " ")} `;
+/** Whether the line (as `comparable` folds it) names `merchant`. */
+function names(folded: string, merchant: Merchant): boolean {
     // A whole word or phrase: "shell" is not "shellfish".
     const has = (word: string) => {
         for (let at = folded.indexOf(` ${word}`); at >= 0; at = folded.indexOf(` ${word}`, at + 1)) {
+            if (merchant.leading && at !== 0) return false;
             if (!/[a-z0-9]/.test(folded.charAt(at + word.length + 1))) return true;
         }
         return false;
     };
-    return KNOWN_MERCHANTS.find((merchant) => merchant.words.some(has)) ?? null;
+    return merchant.words.some(has);
+}
+
+const comparable = (text: string) => ` ${foldText(text).replace(/[^a-z0-9+.*' ]/g, " ").replace(/\s+/g, " ").trim()} `;
+
+/** The known merchant a line names, or null: the shop before whoever billed for it. */
+export function knownMerchant(text: string): Merchant | null {
+    const folded = comparable(text);
+    return KNOWN_MERCHANTS.find((merchant) => names(folded, merchant)) ?? null;
+}
+
+/**
+ * Every known merchant a line names, by canonical name. One line often names
+ * the shop and the financier or processor that billed it ("Refund from
+ * Cofidis Amazon"), so two lines compare on any name in common, never on
+ * whichever one the table happens to list first.
+ */
+export function knownMerchants(text: string): string[] {
+    const folded = comparable(text);
+    return KNOWN_MERCHANTS.filter((merchant) => names(folded, merchant)).map((merchant) => merchant.name);
 }
 
 function titleCase(text: string): string {

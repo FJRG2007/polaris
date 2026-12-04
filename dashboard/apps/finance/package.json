@@ -698,6 +698,32 @@
                 },
                 {
                     "label": {
+                        "en-US": "Invoices",
+                        "es-ES": "Facturas"
+                    },
+                    "path": "/finance/invoices",
+                    "icon": "FileText",
+                    "group": "Plan",
+                    "keywords": [
+                        {
+                            "en-US": "invoice"
+                        },
+                        {
+                            "en-US": "bill"
+                        },
+                        {
+                            "en-US": "receipt"
+                        },
+                        {
+                            "en-US": "reimbursement"
+                        },
+                        {
+                            "en-US": "owed"
+                        }
+                    ]
+                },
+                {
+                    "label": {
                         "en-US": "Plan",
                         "es-ES": "Plan"
                     },

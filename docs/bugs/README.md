@@ -279,3 +279,6 @@ Security findings are not kept here; they live in
 | BUG-0290 | On the Stream 100, the volume sits in a box and does not move when a knob turns | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-12-04 |
 | BUG-0291 | A pull request's selected web tests failed before any test ran | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-04 |
 | BUG-0292 | Details on a device plugin opened the plugin instead of its page | Device plugins | Fixed, watching | dashboard/apps/web/src/app/(app)/account/plugins/plugins-view.tsx | 2026-12-03 |
+| BUG-0294 | The booking page form was a size larger than the rest of Polaris, and save bars were strips glued to the window's edge | Calendar; Design system | Fixed, watching | dashboard/packages/ui/src/components/floating-save-bar.tsx | 2026-12-04 |
+| BUG-0295 | A signed-in phone could get the chat key only from a recovery code, and the notice saying so showed in plain chats | Chat | Fixed, not yet run on a phone | dashboard/apps/web/src/app/(app)/chat/chat-key-notice.tsx, dashboard/apps/web/src/lib/chat/e2ee/account-key-client.ts, dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-12-03 |
+| BUG-0299 | A dependency bump on main broke the typecheck of every pull request | CI | Fixed | dashboard/apps/web/src/lib/polar/export-picture.ts | 2026-12-04 |

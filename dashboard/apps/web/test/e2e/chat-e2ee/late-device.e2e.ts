@@ -27,7 +27,7 @@ const { STRINGS } = session;
 const WORDS = {
     noKey: session.text("messageList.sealedNoKey", "Your chat key is not on this device, so this message cannot open here yet."),
     stuck: session.text("messageList.sealedStuck", "This message has not opened here"),
-    keyMissing: session.text("recoveryKitNotice.missingBody", "Earlier encrypted messages cannot open on this device")
+    keyMissing: session.text("chatKeyNotice.missingBody", "Earlier messages are locked on this device.")
 };
 
 /** How long a device has to open what reached it. */
@@ -130,14 +130,24 @@ async function createRecoveryKit(page: Page): Promise<string> {
     return code!;
 }
 
-/** Bring the account's key to a browser with the recovery code, from Account > Security. */
-async function restoreWithCode(page: Page, code: string): Promise<void> {
-    await page.goto("/account/security");
-    await page.getByRole("button", { name: session.securityText("recoveryKit.restore"), exact: true }).first().click();
-    const dialog = page.getByRole("dialog", { name: session.securityText("recoveryKit.restoreTitle") });
-    await dialog.getByLabel(session.securityText("recoveryKit.codeLabel")).fill(code);
-    await dialog.getByRole("button", { name: session.securityText("recoveryKit.restoreConfirm"), exact: true }).click();
-    await page.getByText(session.securityText("recoveryKit.restored")).first().waitFor({ state: "visible", timeout: LATE_BUDGET_MS });
+/**
+ * Bring the account's key to a browser with the recovery code, from the
+ * conversation itself (BUG-0295): the missing-key line's Unlock opens the
+ * dialog in place, and nothing navigates away from the chat.
+ */
+async function restoreWithCode(page: Page, channel: string, code: string): Promise<void> {
+    await session.openChat(page, channel);
+    await page.getByRole("status").getByRole("button", { name: session.text("chatKeyNotice.unlock"), exact: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: session.text("chatKeyNotice.unlockTitle") });
+    const toCode = dialog.getByRole("button", { name: session.text("chatKeyNotice.useCode"), exact: true });
+    const field = dialog.getByLabel(session.text("chatKeyNotice.codeLabel"));
+    // The account may have a password lock too, which is offered first.
+    await field.or(toCode).first().waitFor({ state: "visible", timeout: LATE_BUDGET_MS });
+    if (await toCode.count()) await toCode.click();
+    await field.fill(code);
+    await dialog.getByRole("button", { name: session.text("chatKeyNotice.unlock"), exact: true }).click();
+    await dialog.waitFor({ state: "hidden", timeout: LATE_BUDGET_MS });
+    expect(new URL(page.url()).pathname, "the unlock stays in the conversation").toContain("/chat");
 }
 
 beforeAll(async () => {
@@ -233,9 +243,8 @@ describe("devices late to a sealed chat (BUG-0232)", () => {
         ] as const) {
             const code = await createRecoveryKit(desk);
             await session.openChat(desk, channel);
-            await restoreWithCode(phone, code);
+            await restoreWithCode(phone, channel, code);
             const restoredAt = Date.now();
-            await session.openChat(phone, channel);
             await seenLive(phone, "A phone, once its recovery code brought the key", [...history, back, fresh], restoredAt);
             expect(await count(phone, WORDS.noKey), "rows still missing the key once it arrived").toBe(0);
             expect(await phone.getByText(WORDS.keyMissing, { exact: false }).count(), "the missing-key notice once the key arrived").toBe(0);

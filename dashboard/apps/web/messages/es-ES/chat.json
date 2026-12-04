@@ -3312,9 +3312,33 @@
     "recoveryKitNotice": {
         "body": "Guarda tu kit de recuperación: es la única forma de recuperar tus chats cifrados si pierdes todos tus dispositivos.",
         "action": "Guardarlo ya",
+        "later": "Ahora no"
+    },
+    "chatKeyNotice": {
+        "missingBody": "Los mensajes anteriores están bloqueados aquí.",
+        "unlock": "Abrir",
         "later": "Ahora no",
-        "missingBody": "Los mensajes cifrados anteriores no pueden abrirse en este dispositivo: tu clave de chat no está en él. Introduce tu código de recuperación o vuelve a iniciar sesión aquí escaneando el código con un dispositivo donde sí se abren.",
-        "missingAction": "Introducir código"
+        "unlockTitle": "Abrir mensajes anteriores",
+        "unlockBody": "Tu clave de chat aún no está aquí. Desbloquéala para abrirlos.",
+        "noLockBody": "Abre Polaris en un dispositivo donde se abran y confirma allí tu contraseña. Luego desbloquea aquí con ella, o inicia sesión de nuevo escaneando el código con ese dispositivo.",
+        "usePasskey": "Usar una passkey",
+        "passwordLabel": "Contraseña",
+        "codeLabel": "Código de recuperación",
+        "useCode": "Usar el código de recuperación",
+        "usePassword": "Usar tu contraseña",
+        "unlocking": "Abriendo...",
+        "cancel": "Cancelar",
+        "close": "Cerrar",
+        "wrongPassword": "Esa contraseña no es correcta.",
+        "wrongCode": "Ese código no coincide. Revísalo y prueba otra vez.",
+        "invalidCode": "Eso no es un código de recuperación. Revísalo.",
+        "passkeyUnavailable": "Esta passkey no desbloquea tus chats aquí. Prueba otra vía.",
+        "failed": "No se pudo desbloquear ahora. Prueba en unos minutos.",
+        "lockBody": "Confirma tu contraseña para abrir tus chats cifrados en otros dispositivos.",
+        "lockAction": "Confirmar",
+        "lockTitle": "Confirma tu contraseña",
+        "lockDialogBody": "Así tus otros dispositivos podrán desbloquear tus chats cifrados con ella.",
+        "saving": "Guardando..."
     },
     "spaceModeration": {
         "title": "Reglas de moderación",
