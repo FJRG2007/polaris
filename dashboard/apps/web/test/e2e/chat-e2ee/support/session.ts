@@ -15,8 +15,8 @@ export const BASE_URL = process.env.E2E_BASE_URL ?? "http://127.0.0.1:3000";
 const PASSWORD = process.env.E2E_PASSWORD ?? "";
 
 export interface Seed {
-    readonly users: Record<"javier" | "demo" | "nova" | "iris" | "ada" | "ben" | "cleo" | "dax" | "eli" | "fay" | "gus" | "hana" | "ivo" | "june", string>;
-    readonly channels: Record<"sealed" | "late" | "receipts" | "plain" | "switched" | "sealedGroup" | "keyLater" | "oldSession" | "together" | "convenient" | "strict", string>;
+    readonly users: Record<"javier" | "demo" | "nova" | "iris" | "ada" | "ben" | "cleo" | "dax" | "eli" | "fay" | "gus" | "hana" | "ivo" | "june" | "kim" | "leo", string>;
+    readonly channels: Record<"sealed" | "late" | "receipts" | "plain" | "switched" | "sealedGroup" | "keyLater" | "oldSession" | "together" | "convenient" | "strict" | "offline", string>;
 }
 
 export function readSeed(): Seed {

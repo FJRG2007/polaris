@@ -7,6 +7,10 @@
  * and Unlock opens a dialog in place with whatever opens the key (password,
  * recovery code), never a link away to Account > Security. The device holding
  * the key asks for the password when the account has no password lock yet.
+ *
+ * In convenient mode, while this browser's request to the account's other
+ * devices is open, the line says the messages open by themselves and offers
+ * the other ways second, with no Unlock to press first (BUG-0307).
  */
 
 import type { KitStatus } from "@/lib/chat/e2ee/recovery-kit-client";
@@ -21,7 +25,17 @@ const fake = vi.hoisted(() => ({
     unlocked: [] as string[],
     locked: [] as string[],
     unlockAnswer: "unlocked" as string,
-    lockAnswer: "unlocked" as string
+    lockAnswer: "unlocked" as string,
+    request: { kind: "none" } as
+        | { kind: "none" }
+        | { kind: "asking" }
+        | { kind: "denied" }
+        | { kind: "waiting"; mode: "convenient" | "strict"; code: string; otherSessions: number }
+}));
+
+vi.mock("@/components/device-key-handover", () => ({
+    useKeyRequest: () => fake.request,
+    KeyRequestLine: () => null
 }));
 
 vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
@@ -72,6 +86,7 @@ beforeEach(() => {
     fake.locked = [];
     fake.unlockAnswer = "unlocked";
     fake.lockAnswer = "unlocked";
+    fake.request = { kind: "none" };
 });
 
 afterEach(cleanup);
@@ -134,6 +149,68 @@ describe("the missing-key line (BUG-0295)", () => {
         await settle();
         expect(screen.getByText("chatKeyNotice.noLockBody")).toBeTruthy();
         expect(screen.queryByLabelText("chatKeyNotice.passwordLabel")).toBeNull();
+    });
+});
+
+describe("a new device in convenient mode (BUG-0307)", () => {
+    const waiting = (otherSessions = 1, mode: "convenient" | "strict" = "convenient") => ({ kind: "waiting" as const, mode, code: "1234 5678 9012", otherSessions });
+
+    it("says the messages open by themselves while another device is asked, with nothing to press first", async () => {
+        fake.request = waiting();
+        render(<ChatKeyNotice channelId="sealed-1" sealed />);
+        await settle();
+        const line = screen.getByRole("status");
+        expect(line.textContent).toContain("chatKeyNotice.waitingBody");
+        expect(line.getAttribute("aria-busy")).toBe("true");
+        expect(screen.queryByText("chatKeyNotice.missingBody")).toBeNull();
+        expect(screen.queryByRole("button", { name: "chatKeyNotice.unlock" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "chatKeyNotice.later" })).toBeNull();
+    });
+
+    it("says the same while the first ask is still on its way, never that the history is locked", async () => {
+        fake.request = { kind: "asking" };
+        render(<ChatKeyNotice channelId="sealed-1" sealed />);
+        await settle();
+        expect(screen.getByText("chatKeyNotice.waitingBody")).toBeTruthy();
+        expect(screen.queryByText("chatKeyNotice.missingBody")).toBeNull();
+    });
+
+    it("keeps the password and recovery code as another way", async () => {
+        fake.request = waiting();
+        fake.status = missing({ saved: true, locks: locks({ password: true }) });
+        render(<ChatKeyNotice channelId="sealed-1" sealed />);
+        await settle();
+        fireEvent.click(screen.getByRole("button", { name: "chatKeyNotice.otherWay" }));
+        await settle();
+        fireEvent.change(screen.getByLabelText("chatKeyNotice.passwordLabel"), { target: { value: "hunter2hunter2" } });
+        fireEvent.click(screen.getAllByRole("button", { name: "chatKeyNotice.unlock" }).at(-1)!);
+        await settle();
+        expect(fake.unlocked).toEqual(["hunter2hunter2"]);
+    });
+
+    it("offers no other way when this device has none", async () => {
+        fake.request = waiting();
+        fake.status = missing();
+        render(<ChatKeyNotice channelId="sealed-1" sealed />);
+        await settle();
+        expect(screen.getByText("chatKeyNotice.waitingBody")).toBeTruthy();
+        expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    it("says to sign in elsewhere when no other device of the account is signed in", async () => {
+        fake.request = waiting(0);
+        render(<ChatKeyNotice channelId="sealed-1" sealed />);
+        await settle();
+        expect(screen.getByText("chatKeyNotice.noDeviceBody")).toBeTruthy();
+        expect(screen.getByRole("status").getAttribute("aria-busy")).toBeNull();
+    });
+
+    it("keeps Unlock in strict mode, where the code is compared in its dialog", async () => {
+        fake.request = waiting(1, "strict");
+        render(<ChatKeyNotice channelId="sealed-1" sealed />);
+        await settle();
+        expect(screen.getByText("chatKeyNotice.missingBody")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "chatKeyNotice.unlock" })).toBeTruthy();
     });
 });
 
