@@ -27,6 +27,11 @@
  * enforced here instead. A code reads left to right in every language, like the
  * numbers it is made of, so the boxes do not mirror.
  *
+ * The row is centered in whatever holds it. Each box is a square that grows with
+ * the space up to 3rem and narrows below 2.5rem without getting shorter, so the
+ * row spans a narrow dialog edge to edge, sits centered in a wide card, and a
+ * long code still fits a phone. Callers give it a width, never a box size.
+ *
  * With `autoSubmit`, the boxes submit their form the moment the last digit lands,
  * typed, pasted or autofilled, once. Only where the code is the last thing the
  * form asks for: a form with another field after it waits for its button.
@@ -202,6 +207,9 @@ function CodeBoxes({
 
     const invalid = props["aria-invalid"] === true || props["aria-invalid"] === "true";
     const many = length > 8;
+    // As wide as the boxes at their largest, so a masked row and its eye button
+    // stay together and are centered as one group.
+    const rowWidth = `${length * 3 + (length - 1) * (many ? 0.25 : 0.5)}rem`;
     const [from, to] = selection;
 
     const cells: ReactNode[] = [];
@@ -218,7 +226,7 @@ function CodeBoxes({
                 data-slot={index}
                 data-active={active || undefined}
                 className={cn(
-                    "relative flex h-full min-w-0 max-w-10 flex-1 basis-0 items-center justify-center rounded-md border bg-field text-base font-medium tabular-nums text-foreground transition-colors duration-fast",
+                    "relative flex aspect-square min-h-10 min-w-0 max-w-12 flex-1 basis-0 items-center justify-center rounded-md border bg-field text-lg font-medium tabular-nums text-foreground transition-colors duration-fast",
                     invalid ? "border-danger" : "border-border",
                     active && (invalid ? "ring-1 ring-danger" : "border-primary ring-1 ring-primary")
                 )}
@@ -241,11 +249,12 @@ function CodeBoxes({
         <div
             dir="ltr"
             className={cn(
-                "relative flex h-10 w-full min-w-0 items-stretch",
-                many ? "gap-1" : "gap-1.5",
+                "relative flex w-full min-w-0 items-start justify-center",
+                many ? "gap-1" : "gap-2",
                 disabled && "cursor-not-allowed opacity-50",
                 masked ? "flex-1" : className
             )}
+            style={masked ? { maxWidth: rowWidth } : undefined}
         >
             {cells}
             <input
@@ -352,7 +361,7 @@ function CodeBoxes({
     if (!masked) return field;
 
     return (
-        <div className={cn("flex w-full min-w-0 items-center gap-1.5", className)}>
+        <div className={cn("flex w-full min-w-0 items-center justify-center gap-1.5", className)}>
             {field}
             <button
                 type="button"
