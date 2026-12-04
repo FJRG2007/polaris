@@ -19,6 +19,7 @@ import { unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
 import { loanCost, monthsToTarget, savingsGrowth } from "../model/calculators";
 import { Button, Input, SegmentedControl, Select, cn, useToast } from "@polaris/ui";
 import { exportReportAction, readPeriodsAction, removeExceptionAction, saveExceptionAction } from "../actions/extras";
+import { saveBase64 } from "./document-files";
 
 type Upcoming = InsightsView["upcoming"][number];
 
@@ -106,13 +107,7 @@ export function ReportButton() {
                     submit={async () => {
                         if (!parsed.success) return;
                         const made = await unwrap(() => exportReportAction(parsed.data), t("errors.readFailed"));
-                        const bytes = Uint8Array.from(atob(made.base64), (char) => char.charCodeAt(0));
-                        const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-                        const link = document.createElement("a");
-                        link.href = url;
-                        link.download = made.fileName;
-                        link.click();
-                        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+                        saveBase64(made.base64, made.fileName, "application/pdf");
                     }}
                 >
                     <div className="grid grid-cols-2 gap-3">

@@ -1199,7 +1199,7 @@ function start(): void {
         setTimeout(() => startDevicePlugins((path) => showPolaris(path), () => {
             const game = games.running();
             return game ? [game.key] : [];
-        }), 3_000).unref();
+        }, server), 3_000).unref();
         registerIpc({
             server,
             showPolaris,

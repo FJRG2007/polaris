@@ -14,6 +14,7 @@
  */
 
 import { foldText } from "./text";
+import { knownMerchants } from "./merchants";
 
 export interface PairingLeg {
     readonly id: string;
@@ -86,8 +87,17 @@ export function merchantKey(concept: string): string {
     return foldText(concept.replace(REFUND_PREFIX, "")).replace(/[^a-z0-9]/g, "");
 }
 
-/** The refund and the purchase name the same merchant; short fragments never match. */
+/**
+ * The refund and the purchase name the same merchant. Well-known merchants
+ * compare by canonical name, so the reference noise each line carries
+ * ("AMAZON* F01H30" against "AMAZON* SR1IG3") still matches, and any name in
+ * common is enough; anything else compares the bare labels, and short
+ * fragments never match.
+ */
 export function sameMerchant(refundConcept: string, purchaseConcept: string): boolean {
+    const refundNames = knownMerchants(refundConcept.replace(REFUND_PREFIX, ""));
+    const purchaseNames = knownMerchants(purchaseConcept);
+    if (refundNames.length > 0 && purchaseNames.length > 0) return refundNames.some((name) => purchaseNames.includes(name));
     const refund = merchantKey(refundConcept);
     const purchase = merchantKey(purchaseConcept);
     if (refund.length < 3 || purchase.length < 3) return false;

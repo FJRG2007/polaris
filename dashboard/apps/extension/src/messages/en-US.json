@@ -172,6 +172,13 @@
             "startNowHint": "Restarts the extension, so you sign in to the vault again.",
             "title": "version {version} is available"
         },
+        "pin": {
+            "title": "Keep Polaris one click away",
+            "stepsChromium": "Open the puzzle piece next to the address bar and press the pin beside Polaris.",
+            "stepsEdge": "Open the puzzle piece next to the address bar and press the eye beside Polaris.",
+            "stepsFirefox": "Open the puzzle piece next to the address bar, right-click Polaris and choose Pin to Toolbar.",
+            "dismiss": "Dismiss"
+        },
         "connect": {
             "hint": "The address you open the dashboard at.",
             "asking": "Asking the browser",

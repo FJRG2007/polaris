@@ -78,7 +78,8 @@ import {
     cn,
     isDirty,
     LanDetailsRegion,
-    pollWhileVisible
+    pollWhileVisible,
+    Slider
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 
@@ -888,18 +889,16 @@ export function CameraDialog({
                                     looking has that setting in its own app. */}
                                 {needsSomewhereToRun(form.detector) ? (
                                     <Field
-                                        label={t("dialog.sensitivity", { value: form.sensitivity })}
+                                        label={t("dialog.sensitivity")}
                                         hint={t("dialog.sensitivityHint")}
                                     >
-                                        <input
-                                            type="range"
+                                        <Slider
                                             min={1}
                                             max={100}
                                             value={form.sensitivity}
-                                            onChange={(event) =>
-                                                set("sensitivity", Number(event.target.value))
-                                            }
-                                            className="w-64 accent-primary"
+                                            format={String}
+                                            onValueChange={(sensitivity) => set("sensitivity", sensitivity)}
+                                            className="w-64"
                                             aria-label={t("dialog.sensitivityLabel")}
                                         />
                                     </Field>

@@ -452,3 +452,101 @@ export type ContactMethodInput = z.infer<typeof contactMethodInput>;
 // Recurring schedule options, wishes ----------------------------------------
 
 export const recurringOptionsInput = z.object({ id: uuid, businessDay: z.enum(BUSINESS_DAY_RULES), passThrough: z.boolean() });
+
+// Invoices -------------------------------------------------------------------
+
+export const INVOICE_DIRECTIONS = ["receivable", "payable"] as const;
+export type InvoiceDirection = (typeof INVOICE_DIRECTIONS)[number];
+export const INVOICE_STEP_STATUSES = ["pending", "in_progress", "done"] as const;
+
+/** A line of an issued invoice: quantity times unit price, before VAT. */
+export const invoiceItemInput = z.object({
+    description: z.string().trim().min(1).max(300),
+    quantity: z.number().positive().max(1_000_000),
+    unitCents: z.number().int().min(0).max(MAX_CENTS)
+});
+export type InvoiceItemInput = z.infer<typeof invoiceItemInput>;
+
+/**
+ * An invoice, issued here (its lines and VAT make the total, worked out on
+ * the server) or received (the total as printed). A payment reference is
+ * kept as typed, upper case, so the movement that carries it matches.
+ */
+export const invoiceInput = z
+    .object({
+        id: uuid.optional(),
+        source: z.enum(["issued", "received"]),
+        number: text(60).default(""),
+        alias: text(120).default(""),
+        senderName: text(160).default(""),
+        senderTaxId: text(32).transform(normalizeTaxId).default(""),
+        recipientName: text(160).default(""),
+        recipientTaxId: text(32).transform(normalizeTaxId).default(""),
+        currency,
+        items: z.array(invoiceItemInput).max(200).default([]),
+        taxBps: z.number().int().min(0).max(10_000).nullable().default(null),
+        amountCents: z.number().int().min(0).max(MAX_CENTS).nullable().default(null),
+        direction: z.enum(INVOICE_DIRECTIONS).nullable().default(null),
+        contactId: uuid.nullable().default(null),
+        paymentRef: text(64)
+            .transform((value) => value.toUpperCase())
+            .refine((value) => value === "" || /^[A-Z0-9][A-Z0-9._/-]{3,63}$/.test(value))
+            .default(""),
+        issuedOn: isoDay,
+        dueOn: isoDay.nullable().default(null),
+        folderId: uuid.nullable().default(null),
+        pendingId: uuid.nullable().default(null),
+        notes: text(4000).default("")
+    })
+    .refine((value) => value.senderName !== "" || value.recipientName !== "", { path: ["senderName"] })
+    .refine((value) => (value.source === "issued" ? value.items.length > 0 || value.amountCents !== null : value.amountCents !== null), { path: ["amountCents"] })
+    .refine((value) => value.dueOn === null || value.dueOn >= value.issuedOn, { path: ["dueOn"] });
+export type InvoiceInput = z.infer<typeof invoiceInput>;
+
+export const invoiceListInput = z.object({
+    folderId: uuid.nullable().default(null),
+    view: z.enum(["all", "owed", "paid", "documents"]).default("all"),
+    search: text(120).default("")
+});
+export type InvoiceListInput = z.infer<typeof invoiceListInput>;
+
+export const invoiceFolderInput = z.object({ id: uuid.optional(), name, parentId: uuid.nullable().default(null) });
+export type InvoiceFolderInput = z.infer<typeof invoiceFolderInput>;
+export const invoiceMoveInput = z.object({ ids: z.array(uuid).min(1).max(500), folderId: uuid.nullable() });
+
+export const invoiceBatchInput = z.object({
+    direction: z.enum(INVOICE_DIRECTIONS),
+    contactId: uuid.nullable().default(null),
+    reference: text(64)
+        .transform((value) => value.toUpperCase())
+        .refine((value) => value === "" || /^[A-Z0-9][A-Z0-9._/-]{3,63}$/.test(value))
+        .default(""),
+    note: text(500).default(""),
+    invoiceIds: z.array(uuid).min(1).max(200)
+});
+export type InvoiceBatchInput = z.infer<typeof invoiceBatchInput>;
+export const invoiceBatchMembersInput = z.object({ batchId: uuid, invoiceIds: z.array(uuid).min(1).max(200) });
+
+/** Settle by a movement, by hand on a day, or undo a settlement. */
+export const invoiceSettleInput = z.discriminatedUnion("action", [
+    z.object({ action: z.literal("movement"), kind: z.enum(["invoice", "batch"]), id: uuid, movementId: uuid }),
+    z.object({ action: z.literal("manual"), id: uuid, paidOn: isoDay }),
+    z.object({ action: z.literal("undo"), kind: z.enum(["invoice", "batch"]), id: uuid })
+]);
+export type InvoiceSettleInput = z.infer<typeof invoiceSettleInput>;
+export const invoiceCandidatesInput = z.object({ kind: z.enum(["invoice", "batch"]), id: uuid, search: text(120).default("") });
+
+export const invoiceStepInput = z.object({
+    id: uuid.optional(),
+    invoiceId: uuid,
+    label: z.string().trim().min(1).max(200),
+    status: z.enum(INVOICE_STEP_STATUSES).default("pending"),
+    happenedOn: isoDay.nullable().default(null),
+    note: text(1000).default(""),
+    movementId: uuid.nullable().default(null)
+});
+export type InvoiceStepInput = z.infer<typeof invoiceStepInput>;
+export const invoiceStepMoveInput = z.object({ id: uuid, by: z.union([z.literal(-1), z.literal(1)]) });
+
+/** Lines read from a purchase document, confirmed by a person, recorded as prices. */
+export const documentPricesInput = z.object({ lines: z.array(priceInput).min(1).max(200) });

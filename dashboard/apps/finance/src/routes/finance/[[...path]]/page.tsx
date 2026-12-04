@@ -18,6 +18,7 @@ import { own } from "../../../lib/own-permission";
 import { FinanceFrame } from "../../../screens/parts";
 import { VenuesScreen } from "../../../screens/venues-screen";
 import { PaymentsScreen } from "../../../screens/payments-screen";
+import { InvoicesScreen } from "../../../screens/invoices-screen";
 import { PricesScreen } from "../../../screens/prices-screen";
 import { InsightsScreen } from "../../../screens/insights-screen";
 import { PlanScreen } from "../../../screens/plan-screen";
@@ -53,6 +54,8 @@ export default async function FinancePage({ params }: { params: Promise<Record<s
         <FinanceFrame title={t(screen.key)} hint={t(screen.hint)} shelf={actor.shelf.key}>
             {screen.path === "payments" ? (
                 <PaymentsScreen manager={manager} />
+            ) : screen.path === "invoices" ? (
+                <InvoicesScreen manager={manager} />
             ) : screen.path === "venues" ? (
                 <VenuesScreen manager={manager} />
             ) : screen.path === "prices" ? (
