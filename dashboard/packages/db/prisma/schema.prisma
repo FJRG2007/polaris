@@ -20298,17 +20298,24 @@ model MlsStoreEntry {
 // what the device declared it speaks (proposal 8.6); `lastSeenAt` decides which
 // devices count as active for a conversation's cut-over.
 model MlsDevice {
-    userId       String   @db.Uuid
-    device       String
-    signatureKey Bytes
-    e2eeVersion  Int
-    lastSeenAt   DateTime @default(now())
-    createdAt    DateTime @default(now())
+    userId            String   @db.Uuid
+    device            String
+    signatureKey      Bytes
+    e2eeVersion       Int
+    lastSeenAt        DateTime @default(now())
+    createdAt         DateTime @default(now())
     // The sign-in session that last registered the device. Once that session is
     // gone - signed out, ended from another device, by an administrator, or
     // expired - the device counts as retired and every group drops its leaf.
     // Null on devices registered before the column: only the inactivity limit.
-    sessionId    String?  @db.Uuid
+    sessionId         String?  @db.Uuid
+    // What the device said it was when it last registered - user-agent, brands
+    // and platform, as a session records them - so its row in the account's
+    // device list can still be named once that session is gone. Labels only,
+    // never an input to a decision. Null on devices registered before these.
+    userAgent         String?
+    userAgentBrands   String?
+    userAgentPlatform String?
 
     @@id([userId, device])
     @@index([sessionId])
