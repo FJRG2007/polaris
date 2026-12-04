@@ -247,6 +247,26 @@ export function useBoost(score: number): number {
 }
 
 /**
+ * The best `limit` matches like `rankedMatches`, each with its score (the match
+ * plus what use adds), so matches from several lists can be ranked as one.
+ */
+export function scoredMatches<T extends Searchable>(
+    query: string,
+    items: readonly T[],
+    limit: number,
+    keyOf: (item: T) => string,
+    uses: ReadonlyMap<string, number>
+): { item: T; score: number; }[] {
+    return items
+        .map((item, index) => ({ item, index, match: matchScore(query, item) }))
+        .filter((entry) => entry.match > 0)
+        .map((entry) => ({ item: entry.item, index: entry.index, score: entry.match + useBoost(uses.get(keyOf(entry.item)) ?? 0) }))
+        .sort((a, b) => b.score - a.score || a.index - b.index)
+        .slice(0, limit)
+        .map(({ item, score }) => ({ item, score }));
+}
+
+/**
  * The best `limit` matches like `topMatches`, with what was chosen more often
  * and lately first among matches of one kind. `keyOf` is the item's usage key.
  */
@@ -257,12 +277,20 @@ export function rankedMatches<T extends Searchable>(
     keyOf: (item: T) => string,
     uses: ReadonlyMap<string, number>
 ): T[] {
-    return items
-        .map((item, index) => ({ item, index, match: matchScore(query, item) }))
-        .filter((entry) => entry.match > 0)
-        .map((entry) => ({ ...entry, score: entry.match + useBoost(uses.get(keyOf(entry.item)) ?? 0) }))
+    return scoredMatches(query, items, limit, keyOf, uses).map((entry) => entry.item);
+}
+
+/**
+ * Rows found in several lists - Polaris's index and pages, the system
+ * commands, the programs on this computer - as one ranking, best score first
+ * (Raycast's root search): a program named exactly what was typed leads a page
+ * that only mentions it in its description. Equal scores keep the order the
+ * lists were read in.
+ */
+export function rankAcross<T>(found: readonly { item: T; score: number; }[]): T[] {
+    return found
+        .map((entry, index) => ({ ...entry, index }))
         .sort((a, b) => b.score - a.score || a.index - b.index)
-        .slice(0, limit)
         .map((entry) => entry.item);
 }
 

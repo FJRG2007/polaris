@@ -178,7 +178,6 @@ export function StepUpFields({
                     <CodeInput
                         id={fieldId}
                         value={value}
-                        className="h-9"
                         autoSubmit={autoSubmit}
                         placeholder={t("stepUp.codePlaceholder")}
                         onValueChange={setValue}

@@ -274,6 +274,9 @@ Security findings are not kept here; they live in
 | BUG-0285 | A Stream 100 knob turned down is back at 100% the next day | Device plugins | Fixed, watching | crates/polaris-stream100/src/remember.rs, crates/polaris-stream100/src/engine.rs, crates/polaris-stream100-node/src/lib.rs, clients/device-plugins/hercules-stream100/any/main.cjs | 2026-12-03 |
 | BUG-0286 | The device plugins were never published, because the Mac Intel job never started | CI; Plugins | Fixed, watching | .github/workflows/device-plugins.yml | 2026-12-03 |
 | BUG-0287 | A terminal release listed every pull request in the repository | CI; Terminal | Fixed, watching | .github/workflows/terminal-release.yml | 2026-12-03 |
+| BUG-0288 | Searching "discord" in Comet lists Webhooks before the installed Discord app | Search | Fixed, watching | dashboard/apps/web/src/components/command-palette.tsx | 2026-12-03 |
 | BUG-0289 | The script tests failed on every push to main, because the packages were never built | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-03 |
+| BUG-0290 | On the Stream 100, the volume sits in a box and does not move when a knob turns | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-12-04 |
 | BUG-0291 | A pull request's selected web tests failed before any test ran | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-04 |
+| BUG-0292 | Details on a device plugin opened the plugin instead of its page | Device plugins | Fixed, watching | dashboard/apps/web/src/app/(app)/account/plugins/plugins-view.tsx | 2026-12-03 |
 | BUG-0293 | A public booking page took seconds to show its times, and its weekday header sat beside the days | Calendar | Fixed, watching | dashboard/apps/calendar/src/routes/cal/book/[slug]/page.tsx, dashboard/apps/calendar/src/screens/public/booking-slot-picker.tsx, dashboard/apps/calendar/src/lib/booking.ts | 2026-12-04 |

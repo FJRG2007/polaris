@@ -62,7 +62,7 @@ import { ACTION_KIND, kindAction, LAUNCHER_ROW_ACTIONS, treatedAsGame } from "@/
 import { searchableCommand, systemCommands, type SystemCommand } from "@/shared/system-commands";
 import { byFrecency } from "../../../../dashboard/packages/core/src/frecency";
 import { typedUrl } from "../../../../dashboard/packages/core/src/typed-url";
-import { isGameLauncher, isGamesQuery, LAUNCHER_CHANNELS, LAUNCHER_COMMAND_KEYS_MAX, rankedMatches, webSearchUrl, type LauncherAnswer, type LauncherCommandKey, type LauncherRow } from "@/shared/launcher";
+import { isGameLauncher, isGamesQuery, LAUNCHER_CHANNELS, LAUNCHER_COMMAND_KEYS_MAX, rankAcross, scoredMatches, webSearchUrl, type LauncherAnswer, type LauncherCommandKey, type LauncherRow } from "@/shared/launcher";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, powerMonitor, safeStorage, screen, session, type IpcMainInvokeEvent } from "electron";
 
 /** How long after start the hidden window is made, so it does not compete with the main window's first load. */
@@ -304,34 +304,45 @@ function rowsFor(text: string, answer: QuickAnswer | null, hostOnly = false): La
         // `openExternal` checks the scheme again before anything opens.
         const link = typedUrl(query);
         if (link) add({ kind: "url", title: `Open ${link.host}`, subtitle: link.url }, () => openExternal(link.url));
+        // Every list is searched on its own and then ranked as one, so a program
+        // named what was typed is not listed under a Polaris page that only
+        // mentions it (BUG-0288).
+        const found: { item: () => void; score: number; }[] = [];
+        const take = <T>(matches: readonly { item: T; score: number; }[], addOne: (item: T) => void) => {
+            for (const { item, score } of matches) found.push({ item: () => addOne(item), score });
+        };
         if (origin && !hostOnly) {
             const entryKey = (entry: IndexEntry) => `polaris:${entry.href}`;
-            for (const entry of rankedMatches(query, index?.server === origin ? index.entries : [], PER_KIND, entryKey, uses)) {
-                add({ kind: "polaris", title: entry.label, subtitle: entry.context }, () => host?.showPolaris(entry.href), entryKey(entry));
-            }
-            for (const page of rankedMatches(query, PAGES.map((page) => ({ ...page, context: "Polaris" })), 3, pageKey, uses)) addPage(page);
+            take(scoredMatches(query, index?.server === origin ? index.entries : [], PER_KIND, entryKey, uses), (entry) =>
+                add({ kind: "polaris", title: entry.label, subtitle: entry.context }, () => host?.showPolaris(entry.href), entryKey(entry))
+            );
+            take(scoredMatches(query, PAGES.map((page) => ({ ...page, context: "Polaris" })), 3, pageKey, uses), addPage);
             const pluginPages = (host?.plugins?.() ?? []).flatMap((plugin) => [
                 { label: `Configure ${plugin.name}`, path: plugin.path, context: plugin.name, subtitle: "Device plugin - opens its settings" },
                 ...(plugin.places ?? []).map((place) => ({ label: `${plugin.name} - ${place.label}`, path: place.path, context: place.words.join(" "), subtitle: `Setting of ${plugin.name}` }))
             ]);
-            for (const page of rankedMatches(query, pluginPages, PER_KIND, pageKey, uses)) {
-                add({ kind: "page", title: page.label, subtitle: page.subtitle }, () => host?.showPolaris(page.path), pageKey(page));
-            }
+            take(scoredMatches(query, pluginPages, PER_KIND, pageKey, uses), (page) =>
+                add({ kind: "page", title: page.label, subtitle: page.subtitle }, () => host?.showPolaris(page.path), pageKey(page))
+            );
         }
         const commandKey = (command: SystemCommand) => `system:${command.id}`;
         const commands = systemCommands(process.platform, process.env).map((command) => ({ ...command, ...searchableCommand(command) }));
-        for (const command of rankedMatches(query, commands, 3, commandKey, uses)) {
+        take(scoredMatches(query, commands, 3, commandKey, uses), (command) =>
             add(
                 { kind: "system", title: command.label, subtitle: command.confirm ? "System - asks before it runs" : "System", command: command.id },
                 () => void runSystemCommand(command),
                 commandKey(command)
-            );
-        }
-        // "games": every game and game launcher, most used first (Raycast's Game Launcher).
+            )
+        );
+        // "games": every game and game launcher, most used first (Raycast's Game Launcher), above the rest: they are what the command asked for.
         const games = isGamesQuery(query) ? byFrecency(listedApps().filter((app) => isGame(app) || isGameLauncher(app.label)), appKey, uses).slice(0, MAX_GAMES) : [];
-        for (const app of games) addApp(app);
+        take(games.map((app) => ({ item: app, score: Number.MAX_SAFE_INTEGER })), addApp);
         const listedGames = new Set(games.map((app) => app.path));
-        for (const app of rankedMatches(query, listedApps().map((app) => ({ ...app, context: "" })), PER_KIND, appKey, uses)) if (!listedGames.has(app.path)) addApp(app);
+        take(
+            scoredMatches(query, listedApps().map((app) => ({ ...app, context: "" })), PER_KIND, appKey, uses).filter((entry) => !listedGames.has(entry.item.path)),
+            addApp
+        );
+        for (const addOne of rankAcross(found)) addOne();
         if (origin) {
             add({ kind: "polar", title: `Ask Polar "${query.slice(0, 120)}"`, subtitle: "Opens Polar with the question ready to send" }, () =>
                 host?.showPolaris(`/polar?new=1&prompt=${encodeURIComponent(query.slice(0, 4000))}`)
