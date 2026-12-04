@@ -6,7 +6,7 @@
 
 ## What happened
 
-On 2026-12-04 the `build` job of Dashboard CI failed seven times on pull
+On 2026-12-04 the `build` job of Dashboard CI failed six times on pull
 requests whose every other check passed:
 
 | PR | Duration | How it ended |
