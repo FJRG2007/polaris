@@ -158,7 +158,7 @@ export function DiscordConnection({ bridge }: { bridge: PluginsBridge }) {
 function CopyValue({ value, copied, onCopy, label }: { value: string; copied: boolean; onCopy: (value: string) => void; label: string }) {
     return (
         <span className="inline-flex max-w-full items-center gap-1 align-middle">
-            <code className="min-w-0 truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs" title={value}>{value}</code>
+            <code className={cn(settingType.small, "min-w-0 truncate rounded bg-muted px-1.5 py-0.5 font-mono")} title={value}>{value}</code>
             <button type="button" onClick={() => onCopy(value)} className="shrink-0 rounded p-1 hover:bg-muted" aria-label={label} title={label}>
                 <Copy className={cn("size-3.5", copied && "text-primary")} aria-hidden />
             </button>
