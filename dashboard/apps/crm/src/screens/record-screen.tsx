@@ -329,9 +329,9 @@ export function RecordScreen({ object, id, panel = false, onSaved }: RecordScree
             {header}
             {record?.deletedAt ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-muted/60 px-3 py-2 text-[0.8125rem]">
-                    <p className="min-w-0 flex-1">{t("record.inTrash")}</p>
+                    <p className="min-w-0 flex-[1_1_16rem]">{t("record.inTrash")}</p>
                     {canRestore ? (
-                        <Button variant="outline" size="sm" onClick={restore}>
+                        <Button className="ms-auto" variant="outline" size="sm" onClick={restore}>
                             <RotateCcw className="size-4" />
                             {t("trashView.restore")}
                         </Button>

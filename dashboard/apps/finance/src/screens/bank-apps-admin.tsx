@@ -90,14 +90,14 @@ function BankApps() {
                         const name = t(`banking.provider.${app.provider}.name`);
                         return (
                             <li key={app.provider} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
-                                <div className="flex min-w-0 flex-1 flex-col">
+                                <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                     <span className="truncate font-medium" title={name}>{name}</span>
                                     <span className="truncate text-xs text-muted-foreground" title={app.publicId || undefined}>
                                         {app.configured ? t("banking.app.configured", { id: app.publicId, when: app.updatedAt ? format.date(app.updatedAt) : "-" }) : t(`banking.provider.${app.provider}.needs`)}
                                     </span>
                                 </div>
                                 <Badge variant={app.configured ? "success" : "neutral"}>{app.configured ? t("banking.available") : t("banking.notSetUp")}</Badge>
-                                <div className="flex shrink-0 gap-1">
+                                <div className="ms-auto flex shrink-0 gap-1">
                                     <Button size="sm" variant="outline" onClick={() => setOpened(app.provider)}>
                                         <Settings2 className="size-4 shrink-0" aria-hidden />
                                         {app.configured ? t("banking.app.change") : t("banking.app.setUp")}
@@ -121,7 +121,7 @@ function BankApps() {
                 data.error ? null : <RowsSkeleton rows={1} />
             ) : (
                 <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border px-3 py-2.5 text-sm">
-                    <div className="flex min-w-0 flex-1 flex-col">
+                    <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                         <span className="truncate font-medium">{t("banking.partner.name")}</span>
                         <span className="truncate text-xs text-muted-foreground" title={partner.clientId || undefined}>
                             {partner.configured
@@ -130,7 +130,7 @@ function BankApps() {
                         </span>
                     </div>
                     <Badge variant={partner.configured ? "success" : "neutral"}>{partner.configured ? t("banking.available") : t("banking.notSetUp")}</Badge>
-                    <div className="flex shrink-0 gap-1">
+                    <div className="ms-auto flex shrink-0 gap-1">
                         <Button size="sm" variant="outline" onClick={() => setPartnerOpen(true)}>
                             <Settings2 className="size-4 shrink-0" aria-hidden />
                             {partner.configured ? t("banking.app.change") : t("banking.app.setUp")}

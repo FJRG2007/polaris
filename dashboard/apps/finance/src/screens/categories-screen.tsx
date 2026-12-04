@@ -123,9 +123,9 @@ export function CategoriesScreen({ manager }: { manager: boolean }) {
             </section>
             <section className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="min-w-0 flex-1 text-sm font-semibold">{t("rules.title")}</h2>
+                    <h2 className="min-w-0 flex-[1_1_16rem] text-sm font-semibold">{t("rules.title")}</h2>
                     {manager && rules.length ? (
-                        <Button size="sm" variant="ghost" onClick={() => void refile()} aria-disabled={refiling}>
+                        <Button className="ms-auto" size="sm" variant="ghost" onClick={() => void refile()} aria-disabled={refiling}>
                             <RefreshCw className={`size-4 shrink-0 ${refiling ? "animate-spin" : ""}`} aria-hidden />
                             {t("rules.refile")}
                         </Button>
@@ -140,7 +140,7 @@ export function CategoriesScreen({ manager }: { manager: boolean }) {
                         {rules.map((rule) => (
                             <li key={rule.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm">
                                 <span className="w-24 shrink-0 text-xs text-muted-foreground">{t(`rules.match.${rule.matchType}`)}</span>
-                                <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                     <span className="flex min-w-0 items-center gap-2">
                                         <span className="min-w-0 truncate font-mono" title={rule.matchValue || ruleLimits(rule)}>{rule.matchValue || ruleLimits(rule)}</span>
                                         {rule.origin === "learned" ? <Badge variant="neutral">{t("rules.learned")}</Badge> : null}
@@ -150,7 +150,7 @@ export function CategoriesScreen({ manager }: { manager: boolean }) {
                                 <span className="min-w-0 max-w-[12rem] truncate" title={rule.categoryName}>{rule.categoryName}</span>
                                 <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{t("rules.hits", { count: rule.hits })}</span>
                                 {manager ? (
-                                    <div className="flex shrink-0 gap-1">
+                                    <div className="ms-auto flex shrink-0 gap-1">
                                         <Button variant="ghost" size="sm" onClick={() => setEditingRule(rule)} aria-label={t("actions.editNamed", { name: rule.matchValue || t(`rules.match.${rule.matchType}`) })}>
                                             {t("actions.edit")}
                                         </Button>

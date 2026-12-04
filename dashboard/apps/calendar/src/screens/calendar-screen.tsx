@@ -1873,7 +1873,7 @@ export function CalendarScreen({ path }: { path: string[] }) {
                             role="note"
                             className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-1.5 text-xs"
                         >
-                            <span className="min-w-0 flex-1 text-muted-foreground">
+                            <span className="min-w-0 flex-[1_1_16rem] text-muted-foreground">
                                 {t("linkHint.text")}
                             </span>
                             <AddCalendarMenu

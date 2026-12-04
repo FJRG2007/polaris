@@ -357,13 +357,14 @@ export function WebhooksSection({ channel }: { channel: ChatChannelView }) {
     return (
         <>
             <div className="flex flex-wrap items-start gap-3">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <h2 className="text-sm font-semibold">{t("channelSettings.webhooks")}</h2>
                     <p className="text-sm text-muted-foreground">
                         {t("channelSettings.webhooksHint")}
                     </p>
                 </div>
                 <Button
+                    className="ms-auto"
                     size="sm"
                     disabled={busy || (hooks?.length ?? 0) >= core.MAX_CHAT_WEBHOOKS}
                     onClick={() => void create()}
@@ -440,7 +441,7 @@ export function WebhooksSection({ channel }: { channel: ChatChannelView }) {
                                         </Button>
                                     </form>
                                 ) : (
-                                    <div className="min-w-0 flex-1">
+                                    <div className="min-w-0 flex-[1_1_16rem]">
                                         <p
                                             className="truncate text-sm font-medium"
                                             title={hook.name}

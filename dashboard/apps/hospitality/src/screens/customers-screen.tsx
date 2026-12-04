@@ -99,7 +99,7 @@ export function CustomersScreen() {
     return (
         <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 p-4 sm:p-6">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{t("customers.title")}</h2>
+                <h2 className="min-w-0 flex-[1_1_16rem] truncate text-lg font-semibold">{t("customers.title")}</h2>
                 <Button className={TOUCH} variant="outline" onClick={() => setProgram(true)}>
                     <Gift aria-hidden /> {t("loyalty.title")}
                 </Button>

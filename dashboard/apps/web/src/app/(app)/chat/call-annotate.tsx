@@ -612,7 +612,7 @@ export function AnnotateStrip() {
                     className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
                 >
                     <Pencil className="size-4 shrink-0 text-primary" aria-hidden />
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-[1_1_16rem]">
                         {t("annotate.wantsToDraw", { name: named(seat) })}
                         {ownOverlay !== "shown" && (
                             <span className="block text-muted-foreground">
@@ -622,7 +622,7 @@ export function AnnotateStrip() {
                             </span>
                         )}
                     </span>
-                    <Button size="sm" onClick={() => annotate.allow(seat)}>
+                    <Button className="ms-auto" size="sm" onClick={() => annotate.allow(seat)}>
                         <Check className="size-3.5" />
                         {t("annotate.allow")}
                     </Button>
@@ -639,8 +639,8 @@ export function AnnotateStrip() {
             {annotate.off && (
                 <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs">
                     <PenOff className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <span className="min-w-0 flex-1">{t("annotate.off")}</span>
-                    <Button size="sm" variant="secondary" onClick={annotate.turnOn}>
+                    <span className="min-w-0 flex-[1_1_16rem]">{t("annotate.off")}</span>
+                    <Button className="ms-auto" size="sm" variant="secondary" onClick={annotate.turnOn}>
                         <Pencil className="size-3.5" />
                         {t("annotate.turnOn")}
                     </Button>
@@ -649,12 +649,12 @@ export function AnnotateStrip() {
             {annotate.allowed.length > 0 && (
                 <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs">
                     <Pencil className="size-4 shrink-0 text-primary" aria-hidden />
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-[1_1_16rem]">
                         {t("annotate.canDraw", {
                             names: annotate.allowed.map(named).join(", ")
                         })}
                     </span>
-                    <Button size="sm" variant="secondary" onClick={annotate.stopAll}>
+                    <Button className="ms-auto" size="sm" variant="secondary" onClick={annotate.stopAll}>
                         <PenOff className="size-3.5" />
                         {t("annotate.stopAll")}
                     </Button>

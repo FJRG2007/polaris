@@ -74,8 +74,8 @@ export function ClientMessages({
                 role="alert"
                 className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground"
             >
-                <span className="min-w-0 flex-1">{t("share.unreadable")}</span>
-                <Button variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+                <span className="min-w-0 flex-[1_1_16rem]">{t("share.unreadable")}</span>
+                <Button className="ms-auto" variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
                     {t("pages.error.tryAgain")}
                 </Button>
             </div>

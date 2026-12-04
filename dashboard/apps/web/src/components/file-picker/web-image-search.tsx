@@ -330,7 +330,7 @@ export function WebImageSearch({
             </ul>
 
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border p-2">
-                <p className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground" aria-live="polite">
+                <p className="min-w-0 flex-[1_1_16rem] truncate text-[12px] text-muted-foreground" aria-live="polite">
                     {pickProblem ? (
                         <span className="text-destructive">{pickProblem}</span>
                     ) : last ? (
@@ -339,7 +339,7 @@ export function WebImageSearch({
                         t("files.noneChosen")
                     )}
                 </p>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="ms-auto flex shrink-0 items-center gap-2">
                     <Button variant="ghost" onClick={onCancel}>
                         {t("ui.cancel")}
                     </Button>

@@ -103,7 +103,7 @@ export function SendCheck({ accountId }: { accountId: string }) {
         <div className="mt-2 flex flex-wrap items-start gap-2 border-t border-border/60 pt-2">
             <p
                 className={cn(
-                    settingType.small, "flex min-w-0 flex-1 items-start gap-1.5",
+                    settingType.small, "flex min-w-0 flex-[1_1_16rem] items-start gap-1.5",
                     look.tone
                 )}
             >
@@ -116,7 +116,7 @@ export function SendCheck({ accountId }: { accountId: string }) {
             <Button
                 size="sm"
                 variant="outline"
-                className="shrink-0"
+                className="ms-auto shrink-0"
                 disabled={busy || check?.stage === "sending"}
                 onClick={start}
             >

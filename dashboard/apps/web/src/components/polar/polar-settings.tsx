@@ -403,10 +403,10 @@ export function PolarToolSettings({ connectorsListed = true }: { connectorsListe
             <Section title={t("settings.tools.title")} description={t("settings.tools.intro")}>
                 {failed ? (
                     <div className="flex min-w-0 flex-wrap items-center gap-3" role="alert">
-                        <p className="min-w-0 flex-1 text-xs text-danger">
+                        <p className="min-w-0 flex-[1_1_16rem] text-xs text-danger">
                             {t("settings.tools.loadFailed")}
                         </p>
-                        <Button size="sm" variant="outline" onClick={retry}>
+                        <Button className="ms-auto" size="sm" variant="outline" onClick={retry}>
                             {t("settings.tools.retry")}
                         </Button>
                     </div>

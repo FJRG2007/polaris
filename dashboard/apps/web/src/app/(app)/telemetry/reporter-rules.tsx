@@ -160,7 +160,7 @@ export function ReporterRules({
 
             {project.refused.count > 0 && (
                 <div className="flex flex-wrap items-center gap-2 rounded-md bg-warning-soft px-2.5 py-2 text-xs text-warning-foreground">
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-[1_1_16rem]">
                         {t.rich("rules.refused", {
                             count: project.refused.count,
                             hasIp: project.refused.ip ? "yes" : "no",
@@ -179,7 +179,7 @@ export function ReporterRules({
                         })}
                     </span>
                     {project.refused.ip && project.refused.reason === "address" && (
-                        <Button size="sm" variant="outline" disabled={busy} onClick={admitRefused}>
+                        <Button className="ms-auto" size="sm" variant="outline" disabled={busy} onClick={admitRefused}>
                             {t("rules.allow", { ip: project.refused.ip })}
                         </Button>
                     )}

@@ -194,7 +194,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
     return (
         <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 p-4 sm:p-6">
             <header className="flex min-w-0 flex-wrap items-center gap-2">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <h2 className="truncate text-lg font-semibold">{t("reports.title")}</h2>
                     <p className={cn(settingType.small, "truncate text-muted-foreground")} title={subtitle}>{subtitle}</p>
                 </div>

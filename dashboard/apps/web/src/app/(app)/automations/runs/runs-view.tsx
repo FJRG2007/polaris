@@ -124,7 +124,7 @@ export function RunsView({ automationId }: { automationId: string | null }) {
                     <ul className="divide-y divide-border rounded-lg border border-border">
                         {rows.map((row) => (
                             <li key={row.id} className="flex flex-wrap items-center gap-3 p-3">
-                                <div className="min-w-0 flex-1">
+                                <div className="min-w-0 flex-[1_1_16rem]">
                                     <Link
                                         href={`/automations/runs/${row.id}`}
                                         className="block truncate text-sm font-medium hover:underline"
@@ -146,6 +146,7 @@ export function RunsView({ automationId }: { automationId: string | null }) {
                                 <StatusChip status={row.status} />
                                 {row.canCancel ? (
                                     <Button
+                                        className="ms-auto"
                                         variant="ghost"
                                         size="icon-sm"
                                         aria-label={t("runs.cancel")}

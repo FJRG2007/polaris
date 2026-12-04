@@ -96,7 +96,7 @@ export function SessionReviewerPanel({ session }: { session: SessionView }) {
     return (
         <section className="flex min-w-0 flex-col gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h4 className="min-w-0 flex-1 truncate text-sm font-semibold">{t("session.reviewer.title")}</h4>
+                <h4 className="min-w-0 flex-[1_1_16rem] truncate text-sm font-semibold">{t("session.reviewer.title")}</h4>
                 {view.cli && session.pullRequest ? (
                     <Button size="sm" className={TOUCH_TARGET} variant="secondary" onClick={() => void reviewNow()} disabled={busy || running}>
                         {busy || running ? (

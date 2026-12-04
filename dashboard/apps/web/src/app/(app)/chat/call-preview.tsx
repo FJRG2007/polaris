@@ -166,8 +166,8 @@ export function CallPreviewLine({
     const t = useTranslations("chat");
     return (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card px-4 py-2">
-            <span className="min-w-0 flex-1 truncate text-sm">{callSummary(count)}</span>
-            <Button size="xs" variant="ghost" onClick={onShow}>
+            <span className="min-w-0 flex-[1_1_16rem] truncate text-sm">{callSummary(count)}</span>
+            <Button className="ms-auto" size="xs" variant="ghost" onClick={onShow}>
                 {t("callPreview.show")}
             </Button>
             {canJoin && (

@@ -59,7 +59,7 @@ export function DeliveryStrip(props: {
                 <Clock className="size-4" aria-hidden /> {wanted(props.wantedAt)}
             </span>
             {props.address ? (
-                <span className="flex min-w-0 flex-1 items-center gap-1" title={props.address}>
+                <span className="flex min-w-0 flex-[1_1_16rem] items-center gap-1" title={props.address}>
                     <MapPin className="size-4 shrink-0" aria-hidden />
                     <span className="truncate">{props.address}</span>
                 </span>

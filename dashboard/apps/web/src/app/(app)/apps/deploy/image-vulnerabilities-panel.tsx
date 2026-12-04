@@ -100,7 +100,7 @@ export function ImageVulnerabilitiesPanel({ applicationId }: { applicationId: st
                 </h3>
                 {image && (
                     <span
-                        className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground"
+                        className="min-w-0 flex-[1_1_16rem] truncate font-mono text-xs text-muted-foreground"
                         title={image}
                     >
                         {image}

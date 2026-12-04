@@ -331,7 +331,7 @@ function HoursSettings(props: { report: ClockReport; onSaved: () => void }) {
                     const bad = typedWeeklyMinutes(text) === "bad";
                     return (
                         <li key={s.id} className={`flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border px-3 py-1.5 ${TOUCH_ROW}`}>
-                            <span className="min-w-0 flex-1 truncate text-sm" title={s.name}>{s.name}</span>
+                            <span className="min-w-0 flex-[1_1_16rem] truncate text-sm" title={s.name}>{s.name}</span>
                             {s.active ? null : <Badge>{t("clock.report.removed")}</Badge>}
                             <Input
                                 className="w-20"
