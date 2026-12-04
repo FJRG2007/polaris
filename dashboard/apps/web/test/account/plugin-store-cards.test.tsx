@@ -190,10 +190,22 @@ describe("an installed plugin's card menu", () => {
         expect(router.push).toHaveBeenCalledWith(`/account/plugins/${manifest.id}#settings`);
     });
 
-    it("offers only its details before it is installed", async () => {
+    it("sends Details to the plugin's store page and Open to the plugin itself, as an app's card does", async () => {
+        openInstalled(installedCopy());
+        const items = await openMenu();
+        fireEvent.click(items[0]!);
+        expect(router.push).toHaveBeenCalledWith(`/account/plugins/${manifest.id}/details`);
+        expect(screen.getByRole("link", { name: "plugins.card.open" }).getAttribute("href")).toBe(`/account/plugins/${manifest.id}`);
+        expect(screen.getByRole("link", { name: manifest.name }).getAttribute("href")).toBe(`/account/plugins/${manifest.id}`);
+    });
+
+    it("offers only its details before it is installed, and the card opens its store page", async () => {
         open(catalogWith({}));
         const items = await openMenu();
         expect(items.map((item) => item.textContent)).toEqual(["plugins.card.details"]);
+        fireEvent.click(items[0]!);
+        expect(router.push).toHaveBeenCalledWith(`/account/plugins/${manifest.id}/details`);
+        expect(screen.getByRole("link", { name: manifest.name }).getAttribute("href")).toBe(`/account/plugins/${manifest.id}/details`);
     });
 
     it("switches automatic updates and the plugin itself through the desktop app", async () => {
