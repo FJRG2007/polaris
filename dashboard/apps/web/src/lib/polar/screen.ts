@@ -35,6 +35,7 @@ export interface ScreenRecord {
 export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/o/[slug]", kind: "organization profile", id: "slug" },
     { route: "/u/[username]", kind: "user profile", id: "username" },
+    { route: "/account/plugins/[pluginId]/details", kind: "device plugin", id: "pluginId" },
     { route: "/account/plugins/[pluginId]", kind: "device plugin", id: "pluginId" },
     { route: "/account/addons/[pluginId]", kind: "device plugin", id: "pluginId" },
     { route: "/account/app/[category]", kind: null },

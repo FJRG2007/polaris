@@ -2974,7 +2974,14 @@
             "releaseEarlier": "Earlier",
             "releaseCurrent": "Installed",
             "releasesAll": "Show all {count}",
-            "releasesFewer": "Show fewer"
+            "releasesFewer": "Show fewer",
+            "platforms": "Works on",
+            "devices": "Works with"
+        },
+        "platform": {
+            "windows": "Windows",
+            "macos": "macOS",
+            "linux": "Linux"
         },
         "profiles": {
             "title": "Profiles",

@@ -416,7 +416,6 @@ function InstallSteps({
                             value={code}
                             disabled={!idle}
                             onValueChange={setCode}
-                            className="max-w-72"
                         />
                     </div>
                 ) : null}
