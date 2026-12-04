@@ -37,7 +37,7 @@ vi.mock("@/lib/session-directory", () => ({ describeOrigin: vi.fn(() => "Brave o
 vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: vi.fn(async () => (key: string) => key) }));
 vi.mock("@/lib/account-rules", () => ({
     listAccountRules: vi.fn(async () => []),
-    evaluateAccountRequest: vi.fn(async () => ({ action: "allow", source: null, ruleName: null, country: null }))
+    evaluateAccountRequest: vi.fn(async () => ({ action: "allow", source: null, ruleName: null, country: null, vpnExcused: [] }))
 }));
 vi.mock("@/lib/instance-security", () => ({
     getInstanceSecurity: vi.fn(async () => ({ requireSecondFactor: false, requireLoginApproval: false })),

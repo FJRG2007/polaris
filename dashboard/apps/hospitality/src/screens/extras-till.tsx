@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { MenuView, ProductView } from "../lib/catalog";
 import { Clock, Minus, Plus, Send, Trash2 } from "lucide-react";
 import { buffetRoundAction, buffetWasteAction } from "../actions/orders";
+import type { OfflineQueue } from "./offline";
 import { withShared, type ChoiceContext, type ModifierChoiceGroup } from "../model/modifiers";
 import { inRounds, minutesLeft, roundLimit, tierGroup, wasteTotal, type Buffet } from "../model/buffet";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, cn, useToast } from "@polaris/ui";
@@ -42,6 +43,8 @@ export function BuffetBar(props: {
     menu: MenuView;
     money: (cents: number) => string;
     onChanged: () => void;
+    /** The device's offline queue: a round sent with no connection waits there instead of in the dialog. */
+    queue?: OfflineQueue;
 }) {
     const t = useHospitalityT();
     const [now, setNow] = useState(() => Date.now());
@@ -80,7 +83,7 @@ export function BuffetBar(props: {
     );
 }
 
-function RoundDialog(props: { orderId: string; product: ProductView & { readonly buffet: Buffet }; people: number; rounds: number; menu: MenuView; onChanged: () => void; onClose: () => void }) {
+function RoundDialog(props: { orderId: string; product: ProductView & { readonly buffet: Buffet }; people: number; rounds: number; menu: MenuView; onChanged: () => void; onClose: () => void; queue?: OfflineQueue }) {
     const t = useHospitalityT();
     const toast = useToast();
     const buffet = props.product.buffet;
@@ -101,11 +104,30 @@ function RoundDialog(props: { orderId: string; product: ProductView & { readonly
         const lines = Object.entries(counts).filter(([, n]) => n > 0).map(([productId, quantity]) => ({ id: lineId(productId), productId, quantity }));
         if (lines.length === 0) return;
         setBusy(true);
-        unwrap(() => buffetRoundAction({ orderId: props.orderId, buffetId: props.product.id, lines }), t("errors.saveFailed"))
-            .then(() => {
-                props.onChanged();
-                props.onClose();
-            })
+        const payload = { orderId: props.orderId, buffetId: props.product.id, lines };
+        const done = () => {
+            props.onChanged();
+            props.onClose();
+        };
+        buffetRoundAction(payload)
+            .then(
+                (answer) => {
+                    if (answer.ok) return done();
+                    // The server answered and refused (too soon, over the limit): the choice stays to fix.
+                    return unwrap(async () => answer, t("errors.saveFailed")).then(done);
+                },
+                async () => {
+                    // No answer: with a queue the round waits on the device and is sent once when the server is back,
+                    // under the ids the dialog made, so a replay adds it once.
+                    if (!props.queue) throw new Error(t("errors.saveFailed"));
+                    const queued = await props.queue.submit([{ id: `round:${lines[0]!.id}`, kind: "round", payload }]);
+                    if (queued.refusedIds.length > 0) throw new Error(t("errors.saveFailed"));
+                    // The queue reached the server at once: the round is on the check like any other.
+                    if (queued.left === 0) return done();
+                    toast.show({ title: t("offline.queued") });
+                    props.onClose();
+                }
+            )
             .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
             .finally(() => setBusy(false));
     };

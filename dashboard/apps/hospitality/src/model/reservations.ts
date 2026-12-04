@@ -131,6 +131,8 @@ export interface ReservationView {
     readonly seatedAt: string | null;
     /** The check opened when the party sat down. */
     readonly orderId: string | null;
+    /** Booked by the guest on the venue's booking page; absent on a copy from before. */
+    readonly online?: boolean;
 }
 
 /** A booking as its table shows it. */

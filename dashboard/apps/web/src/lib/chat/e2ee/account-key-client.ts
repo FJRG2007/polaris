@@ -770,6 +770,99 @@ export async function sealPasswordLock(password: string, held: HeldKey): Promise
     return done.data?.passwordLock?.envelope === toText(envelope);
 }
 
+/** How an unlock asked for on a chat screen ended. */
+export type UnlockResult = "unlocked" | "wrong" | "cancelled" | "unavailable" | "failed";
+
+const passwordRejected = (caught: unknown): boolean => caught instanceof Error && caught.name === "PasswordRejectedError";
+
+/**
+ * Open the account key on this signed-in browser with the account's password,
+ * right where it is missing (BUG-0295). A key reached a device only at sign-in
+ * before, so a phone that stayed signed in - or signed in by a link, a code or
+ * a connection - never asked for it again. The same OPAQUE unlock a sign-in
+ * runs: the password never leaves the tab, and the server throttles it per
+ * account. Never throws.
+ */
+export async function unlockWithPassword(password: string): Promise<UnlockResult> {
+    let held: HeldKey | null = null;
+    try {
+        const state = await keyState();
+        if (!state?.accountKey) return "failed";
+        if (!state.accountKey.hasPasswordLock) return "unavailable";
+        held = await openWithUnlock(password, state);
+        if (!held) return "failed";
+        await keepOnDevice(state.userId, held);
+        return "unlocked";
+    } catch (caught) {
+        return passwordRejected(caught) ? "wrong" : "failed";
+    } finally {
+        held?.accountKey.fill(0);
+    }
+}
+
+/**
+ * Open the account key on this signed-in browser with a passkey that holds a
+ * lock for it (BUG-0295). The PRF output is the proof - only the authenticator
+ * holding the credential produces the bytes that open the lock - so the
+ * assertion is not sent anywhere, as with the vault's passkey unlock. Never throws.
+ */
+export async function unlockWithPasskey(): Promise<UnlockResult> {
+    try {
+        const state = await keyState();
+        const version = state?.accountKey?.akVersion;
+        const ids = (state?.accountKey?.passkeyLocks ?? []).filter((lock) => lock.akVersion === version).map((lock) => lock.lockId);
+        if (!state || !ids.length) return "unavailable";
+        if (typeof navigator === "undefined" || typeof navigator.credentials?.get !== "function") return "unavailable";
+        let assertion: Credential | null;
+        try {
+            assertion = await navigator.credentials.get({
+                publicKey: {
+                    challenge: globalThis.crypto.getRandomValues(new Uint8Array(32)),
+                    rpId: window.location.hostname,
+                    allowCredentials: ids.map((id) => ({ type: "public-key" as const, id: new Uint8Array(fromText(id)) })),
+                    userVerification: "required",
+                    timeout: 120_000,
+                    extensions: (await passkeyLock.prfExtension()) as AuthenticationExtensionsClientInputs
+                }
+            });
+        } catch (caught) {
+            const name = caught instanceof DOMException ? caught.name : "";
+            return name === "NotAllowedError" || name === "AbortError" ? "cancelled" : "failed";
+        }
+        if (!assertion || !("getClientExtensionResults" in assertion)) return "failed";
+        const key = assertion as PublicKeyCredential;
+        const output = passkeyLock.prfOutputOf(key.getClientExtensionResults());
+        if (!output) return "unavailable";
+        return (await settleAfterPasskey(toText(new Uint8Array(key.rawId)), output)) ? "unlocked" : "failed";
+    } catch {
+        return "failed";
+    }
+}
+
+/**
+ * Seal a password lock for the key this browser holds, so the account's other
+ * signed-in devices can open it with the password where they are (BUG-0295).
+ * A key made by opening chat (`setUpAccountKey`) had no lock until the next
+ * password sign-in on this browser, which a browser that stays signed in never
+ * reaches - leaving the key on this one device only. Never throws.
+ */
+export async function lockWithPassword(password: string): Promise<UnlockResult> {
+    let held: HeldKey | null = null;
+    try {
+        const state = await keyState();
+        if (!state?.accountKey) return "failed";
+        if (!state.adopted) return "unavailable";
+        if (state.accountKey.hasPasswordLock) return "unlocked";
+        held = await fromDevice(state);
+        if (!held) return "failed";
+        return (await sealPasswordLock(password, held)) ? "unlocked" : "failed";
+    } catch (caught) {
+        return passwordRejected(caught) ? "wrong" : "failed";
+    } finally {
+        held?.accountKey.fill(0);
+    }
+}
+
 /** The new browser's side of a QR sign-in: an offer for one flow. */
 export async function createKeyOffer(): Promise<{ offer: qr.QrOffer; text: string }> {
     const offer = await qr.createQrOffer();

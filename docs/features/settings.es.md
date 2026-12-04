@@ -63,6 +63,16 @@ para tus organizaciones. La cuenta también tiene su perfil, las insignias
 ganadas por la actividad en las aplicaciones, privacidad, notificaciones,
 sesiones, claves de API y los asistentes de IA que pueden actuar por ti.
 
+Las reglas de acceso deciden desde dónde y en qué se puede usar la cuenta: un
+país, una lista de direcciones guardada, un navegador, una hora del día. Una
+regla de ubicación puede hacer una excepción para una VPN, para que un viaje no
+te cierre la sesión. Polaris lo decide con su propia comprobación de la
+dirección que ve (reputación de direcciones, en Integraciones), nunca con lo que
+dice tu dispositivo, y la opción más estricta además pide un dispositivo en el
+que la cuenta ya confía: Polaris Desktop con la sesión ya iniciada, o un
+navegador recordado en la verificación en dos pasos. Cada vez que la excepción
+deja pasar una sesión, el registro de actividad lo anota.
+
 ## Todo lo demás también se configura
 
 El chat tiene [reglas para toda la instancia](chat.es.md#reglas-para-toda-la-instancia),

@@ -3312,9 +3312,33 @@
     "recoveryKitNotice": {
         "body": "Save your recovery kit: it is the only way to get your encrypted chats back if you lose every device.",
         "action": "Save it now",
+        "later": "Not now"
+    },
+    "chatKeyNotice": {
+        "missingBody": "Earlier messages are locked on this device.",
+        "unlock": "Unlock",
         "later": "Not now",
-        "missingBody": "Earlier encrypted messages cannot open on this device: your chat key is not on it. Enter your recovery code, or sign in here again by scanning the code with a device where they open.",
-        "missingAction": "Enter recovery code"
+        "unlockTitle": "Unlock earlier messages",
+        "unlockBody": "Your chat key is not on this device yet. Unlock it here to open them.",
+        "noLockBody": "Open Polaris on a device where these messages open and confirm your password there. Then unlock here with it, or sign in here again by scanning the code with that device.",
+        "usePasskey": "Use a passkey",
+        "passwordLabel": "Password",
+        "codeLabel": "Your recovery code",
+        "useCode": "Use your recovery code instead",
+        "usePassword": "Use your password instead",
+        "unlocking": "Unlocking...",
+        "cancel": "Cancel",
+        "close": "Close",
+        "wrongPassword": "That password is not right.",
+        "wrongCode": "That code does not match. Check it and try again.",
+        "invalidCode": "That is not a recovery code. Check it and try again.",
+        "passkeyUnavailable": "This passkey cannot unlock your chats here. Use another way.",
+        "failed": "Could not unlock right now. Try again in a few minutes.",
+        "lockBody": "Confirm your password so your other devices can open encrypted chats.",
+        "lockAction": "Confirm",
+        "lockTitle": "Confirm your password",
+        "lockDialogBody": "Your other signed-in devices can then unlock your encrypted chats with it.",
+        "saving": "Saving..."
     },
     "spaceModeration": {
         "title": "Moderation rules",

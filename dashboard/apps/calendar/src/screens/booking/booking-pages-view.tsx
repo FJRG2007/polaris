@@ -29,7 +29,8 @@ import {
     Skeleton,
     Switch,
     buttonVariants,
-    cn
+    cn,
+    settingType
 } from "@polaris/ui";
 import {
     deleteBookingPageAction,
@@ -96,7 +97,7 @@ export function BookingPagesView() {
     }
 
     return (
-        <div className="flex flex-col gap-4">
+        <div className={cn("flex flex-col gap-4", settingType.body)}>
             {confirmNode}
             <div className="flex justify-end">
                 {off ? (

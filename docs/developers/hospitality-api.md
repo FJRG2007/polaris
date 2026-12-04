@@ -129,7 +129,8 @@ A waiting party is `"kind":"waitlist"` with `quotedMinutes` instead of `at`.
 `tableId` is optional; a booking can send `roomId` instead, for a whole room
 held for a private event (not on a waitlist, and not together with
 `tableId`). Sending the same booking again with other values updates it while
-it is still to come.
+it is still to come. A reservation read back carries `online: true` when the
+guest made it on the venue's public booking page.
 
 ### Retries
 

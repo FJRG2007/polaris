@@ -26,7 +26,18 @@ import { memoryChangeSentence } from "../../lib/minecraft/memory-plan";
 import { useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { PROJECTS_KEY, SOFTWARE_KEY, VERSION_KEY } from "../../lib/minecraft/join-guard";
 import type { RefusedPlugin } from "../../lib/minecraft/plugin-load";
-import { Badge, Button, Card, CardBody, cn, Input, ScrollRow, Select, Skeleton } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    cn,
+    FloatingSaveBar,
+    Input,
+    ScrollRow,
+    Select,
+    Skeleton
+} from "@polaris/ui";
 import Link from "next/link";
 import {
     ArrowUpCircle,
@@ -581,21 +592,24 @@ export function MinecraftMods({
                 looking installed. A fixed position further up would have the same
                 problem at a different scroll depth; being always on screen is the
                 only answer that holds however long the page gets. */}
-            <div className="sticky bottom-0 -mx-1 flex items-center justify-between gap-2 border-t border-border bg-surface/95 px-1 py-3 backdrop-blur">
-                {/* What is wrong outranks what would happen, because one of them
-                    stops the other from happening at all. */}
-                {blocking.length > 0 ? (
-                    <p className="text-xs text-danger">
-                        {t("mods.blocking", {
-                            name: blocking[0]?.slug ?? "",
-                            needs: blocking[0]?.needsTitle ?? ""
-                        })}
-                    </p>
-                ) : (
-                    <p className="text-xs text-muted-foreground">
-                        {changed ? t("mods.changesApplyOnTheNext") : t("mods.nothingToApply")}
-                    </p>
-                )}
+            <FloatingSaveBar
+                status={
+                    // What is wrong outranks what would happen, because one of
+                    // them stops the other from happening at all.
+                    blocking.length > 0 ? (
+                        <span className="text-danger">
+                            {t("mods.blocking", {
+                                name: blocking[0]?.slug ?? "",
+                                needs: blocking[0]?.needsTitle ?? ""
+                            })}
+                        </span>
+                    ) : changed ? (
+                        t("mods.changesApplyOnTheNext")
+                    ) : (
+                        t("mods.nothingToApply")
+                    )
+                }
+            >
                 <Button
                     onClick={() => void save()}
                     disabled={pending || !changed || blocking.length > 0}
@@ -612,7 +626,7 @@ export function MinecraftMods({
                     )}
                     {t("mods.saveAndRestart")}
                 </Button>
-            </div>
+            </FloatingSaveBar>
 
             {confirmElement}
         </div>
