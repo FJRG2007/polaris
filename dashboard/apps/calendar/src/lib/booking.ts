@@ -25,10 +25,11 @@
 import "./share-subjects";
 import * as engine from "../engine";
 import { prisma } from "@polaris/db";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { host } from "@polaris/app-host";
 import { calendarBusy } from "./freebusy";
 import { CalendarRefusal } from "./errors";
+import { isKnownZone } from "./schemas";
 import type { SessionUser } from "./access";
 import type { ObjectChange } from "./effects";
 import { isLocale } from "@polaris/core";
@@ -40,10 +41,12 @@ import { requireCalendar, requireWritableCalendar, reachOf, reaches } from "./ac
 import {
     answersSchemaFor,
     questionSchema,
+    readRules,
     slugSchema,
     type BookingPageInput,
     type BookingQuestion,
-    type BookingRequest
+    type BookingRequest,
+    type BookingRules
 } from "./scheduling-schemas";
 import type {
     BookingPageView,
@@ -161,22 +164,62 @@ function pageView(row: PageRow, upcoming: number): BookingPageView {
         questions: readQuestions(row.questions),
         meetingLink: row.meetingLink,
         enabled: row.enabled,
+        rules: readRules(row.rules),
+        hasAccessCode: Boolean(row.accessCodeHash),
+        updatedAt: row.updatedAt.toISOString(),
         upcoming
     };
 }
 
-async function publicView(row: PageRow): Promise<PublicBookingPage> {
-    const [owner] = await host.calendarHost.peopleByIds([row.ownerId]);
+/** The local dates a page takes bookings between, from its rules: a fixed
+ *  range, or none (the horizon, or nothing, bounds it). */
+function dateBounds(rules: BookingRules): { firstDate: string | null; lastDate: string | null } {
+    return rules.dateRange.kind === "range"
+        ? { firstDate: rules.dateRange.from, lastDate: rules.dateRange.to }
+        : { firstDate: null, lastDate: null };
+}
+
+/** How many days ahead a page offers: its rolling horizon, or - for a fixed
+ *  range or no end - as far as a visitor can page (the range still bounds it). */
+function horizonOf(row: Pick<PageRow, "horizonDays">, rules: BookingRules): number {
+    return rules.dateRange.kind === "rolling" ? row.horizonDays : 3650;
+}
+
+/** The owner's photo for a page anybody may open: only when their privacy
+ *  settings show it to people who are not signed in. A host that cannot say
+ *  (an older dashboard) shows initials. */
+async function publicAvatar(ownerId: string): Promise<string | null> {
+    try {
+        return await host.calendarHost.publicAvatar(ownerId);
+    } catch {
+        return null;
+    }
+}
+
+/** A page as a visitor sees it. Behind an access code that was not given,
+ *  only its title, length and host: the description and the questions wait. */
+async function publicView(row: PageRow, unlocked = false): Promise<PublicBookingPage> {
+    const [[owner], avatar] = await Promise.all([
+        host.calendarHost.peopleByIds([row.ownerId]),
+        publicAvatar(row.ownerId)
+    ]);
+    const rules = readRules(row.rules);
+    const locked = Boolean(row.accessCodeHash) && !unlocked;
     return {
         slug: row.slug,
         title: row.title,
-        description: row.description,
-        location: row.location,
+        description: locked ? "" : row.description,
+        location: locked ? "" : row.location,
         durationMinutes: row.durationMinutes,
         timezone: row.timezone,
-        horizonDays: row.horizonDays,
-        questions: readQuestions(row.questions),
-        ownerName: owner?.name ?? ""
+        horizonDays: horizonOf(row, rules),
+        ...dateBounds(rules),
+        questions: locked ? [] : readQuestions(row.questions),
+        ownerName: owner?.name ?? "",
+        ownerAvatar: avatar,
+        locked,
+        requiresApproval: rules.requiresApproval,
+        seats: rules.seats
     };
 }
 
@@ -315,8 +358,28 @@ function columns(input: BookingPageInput) {
         availability: JSON.stringify(input.availability),
         questions: JSON.stringify(input.questions),
         meetingLink: input.meetingLink,
-        enabled: input.enabled
+        enabled: input.enabled,
+        rules: JSON.stringify(input.rules),
+        ...(input.accessCode === undefined
+            ? {}
+            : { accessCodeHash: input.accessCode ? hashCode(input.accessCode) : "" })
     };
+}
+
+/** An access code as it is kept: scrypt with a salt of its own. */
+function hashCode(code: string): string {
+    const salt = randomBytes(16);
+    return `scrypt$${salt.toString("base64url")}$${scryptSync(code, salt, 32).toString("base64url")}`;
+}
+
+/** Whether a typed code is the page's. A page without one takes any. */
+export function codeMatches(stored: string, code: string): boolean {
+    if (!stored) return true;
+    const [kind, salt, hash] = stored.split("$");
+    if (kind !== "scrypt" || !salt || !hash) return false;
+    const expected = Buffer.from(hash, "base64url");
+    const actual = scryptSync(code.trim(), Buffer.from(salt, "base64url"), expected.length);
+    return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
 /** Booking pages are an instance-wide switch: while the operator has them off,
@@ -430,12 +493,7 @@ export async function listBookings(user: SessionUser, pageId: string): Promise<B
             email: row.email,
             start: row.start.toISOString(),
             end: row.end.toISOString(),
-            status:
-                row.status === "confirmed"
-                    ? "confirmed"
-                    : row.status === "cancelled"
-                      ? "cancelled"
-                      : "pending",
+            status: viewStatus(row.status),
             timezone: row.timezone,
             answers: [
                 ...questions.flatMap((question) =>
@@ -453,13 +511,22 @@ export async function listBookings(user: SessionUser, pageId: string): Promise<B
     });
 }
 
+function viewStatus(status: string): BookingView["status"] {
+    return status === "confirmed" ||
+        status === "cancelled" ||
+        status === "requested" ||
+        status === "declined"
+        ? status
+        : "pending";
+}
+
 // ---------------------------------------------------------------- slots
 
 /** Bookings that hold time: confirmed ones, and holds younger than `HOLD_MS`. */
 function holdingWhere(now: Date) {
     return {
         OR: [
-            { status: "confirmed" },
+            { status: { in: ["confirmed", "requested"] } },
             { status: "pending", createdAt: { gt: new Date(now.getTime() - HOLD_MS) } }
         ]
     };
@@ -482,13 +549,11 @@ async function slotsFor(
     now: Date,
     ignore: SlotIgnore = {}
 ): Promise<{ start: Date; end: Date }[]> {
-    return slotsAmong(
-        page,
-        window,
-        now,
-        await busyFor(page, window, ignore),
-        await holdsFor(prisma, page, window, now, ignore)
-    );
+    const [busy, holds] = await Promise.all([
+        busyFor(page, window, ignore),
+        holdsFor(prisma, page, window, now, ignore)
+    ]);
+    return slotsAmong(page, window, now, busy, holds);
 }
 
 function paddedWindow(window: { from: Date; to: Date }): { from: Date; to: Date } {
@@ -524,7 +589,15 @@ async function holdsFor(
     now: Date,
     ignore: SlotIgnore
 ) {
-    const padded = paddedWindow(window);
+    const rules = readRules(page.rules);
+    // A weekly or monthly cap counts the bookings of the whole week or month
+    // the window touches, not only the ones inside it.
+    const reach = rules.maxPerMonth !== null ? 32 * DAY : rules.maxPerWeek !== null ? 8 * DAY : 0;
+    const near = paddedWindow(window);
+    const padded = {
+        from: new Date(near.from.getTime() - reach),
+        to: new Date(near.to.getTime() + reach)
+    };
     const holding = await client.calendarBooking.findMany({
         where: {
             pageId: page.id,
@@ -537,7 +610,7 @@ async function holdsFor(
     });
     return holding.filter(
         (booking) =>
-            booking.status === "confirmed" ||
+            booking.status !== "pending" ||
             !ignore.holdsBefore ||
             booking.createdAt < ignore.holdsBefore
     );
@@ -550,6 +623,7 @@ function slotsAmong(
     busy: Awaited<ReturnType<typeof busyFor>>,
     bookings: Awaited<ReturnType<typeof holdsFor>>
 ): { start: Date; end: Date }[] {
+    const rules = readRules(page.rules);
     return engine.bookingSlots({
         durationMinutes: page.durationMinutes,
         slotMinutes: page.slotMinutes,
@@ -557,7 +631,12 @@ function slotsAmong(
         bufferAfter: page.bufferAfter,
         noticeMinutes: page.noticeMinutes,
         maxPerDay: page.maxPerDay,
-        horizonDays: page.horizonDays,
+        horizonDays: horizonOf(page, rules),
+        ...dateBounds(rules),
+        excluded: rules.excluded,
+        maxPerWeek: rules.maxPerWeek,
+        maxPerMonth: rules.maxPerMonth,
+        seats: rules.seats,
         timezone: page.timezone,
         availability: readAvailability(page.availability),
         busy,
@@ -582,9 +661,12 @@ async function liveCalendarIds(ids: readonly string[]): Promise<Set<string>> {
 /** Whether a page takes bookings: switched on, its calendar not in the trash,
  *  and booking pages on for the whole instance. */
 async function takesBookings(page: PageRow): Promise<boolean> {
-    if (!page.enabled || !(await liveCalendarIds([page.calendarId])).has(page.calendarId))
-        return false;
-    return bookingAllowed();
+    if (!page.enabled) return false;
+    const [live, allowed] = await Promise.all([
+        liveCalendarIds([page.calendarId]),
+        bookingAllowed()
+    ]);
+    return live.has(page.calendarId) && allowed;
 }
 
 async function openPage(slug: string): Promise<PageRow | null> {
@@ -600,16 +682,54 @@ export async function publicBookingPage(slug: string): Promise<PublicBookingPage
     return row ? publicView(row) : null;
 }
 
-/** The slots a visitor may pick inside a window. */
+/** Open a page behind an access code. Throttled per address, so the code
+ *  cannot be guessed by trying them all. */
+export async function unlockBookingPage(slug: string, code: string): Promise<PublicBookingPage> {
+    const t = await calendarT();
+    await throttle(`calendar.book-code:${await callerAddress()}`, 20, HOUR);
+    const row = await openPage(slug);
+    if (!row) throw new CalendarRefusal(t("booking.pageGone"));
+    if (!codeMatches(row.accessCodeHash, code)) throw new CalendarRefusal(t("booking.wrongCode"));
+    return publicView(row, true);
+}
+
+/** Whether a manage link belongs to a live booking on this page: its holder
+ *  already got past the page's code once, and may pick a new time. */
+async function managesPage(pageId: string, manageToken: string): Promise<boolean> {
+    if (!/^[A-Za-z0-9_-]{20,64}$/.test(manageToken)) return false;
+    const found = await prisma.calendarBooking.findUnique({
+        where: { manageToken },
+        select: { pageId: true, status: true }
+    });
+    return found?.pageId === pageId && found.status === "confirmed";
+}
+
+/** The slots a visitor may pick inside a window. "locked" when the page has an
+ *  access code and `code` is not it. */
+export async function publicSlotsWithAccess(
+    slug: string,
+    window: { from: Date; to: Date },
+    now = new Date(),
+    code = "",
+    manageToken = ""
+): Promise<SlotView[] | null | "locked"> {
+    const row = await openPage(slug);
+    if (!row) return null;
+    if (!codeMatches(row.accessCodeHash, code) && !(await managesPage(row.id, manageToken)))
+        return "locked";
+    const slots = await slotsFor(row, window, now);
+    return slots.map((slot) => ({ start: slot.start.toISOString(), end: slot.end.toISOString() }));
+}
+
+/** The slots of a page with no access code, or none: what a page behind a
+ *  code offers is read through `publicSlotsWithAccess`. */
 export async function publicSlots(
     slug: string,
     window: { from: Date; to: Date },
     now = new Date()
 ): Promise<SlotView[] | null> {
-    const row = await openPage(slug);
-    if (!row) return null;
-    const slots = await slotsFor(row, window, now);
-    return slots.map((slot) => ({ start: slot.start.toISOString(), end: slot.end.toISOString() }));
+    const found = await publicSlotsWithAccess(slug, window, now);
+    return found === "locked" ? null : found;
 }
 
 /**
@@ -713,7 +833,13 @@ export async function requestBooking(
     await throttle(`calendar.book:${address}`, 10, HOUR);
     const page = await openPage(input.slug);
     if (!page) throw new CalendarRefusal(t("booking.pageGone"));
+    if (!codeMatches(page.accessCodeHash, input.code))
+        throw new CalendarRefusal(t("booking.wrongCode"));
     await throttle(`calendar.book-email:${input.email}`, 5, HOUR);
+    if (!(await bookerAllowed(input.email, address)))
+        throw new CalendarRefusal(t("booking.addressRefused"));
+    const rules = readRules(page.rules);
+    const account = await signedIn();
     const answers = answersSchemaFor(readQuestions(page.questions)).safeParse(input.answers);
     if (!answers.success) throw new CalendarRefusal(t("booking.validation.answerNeeded"));
     const start = new Date(input.start);
@@ -739,6 +865,7 @@ export async function requestBooking(
         own ??
         (await claimSlot(page, start, now, {}, async (client) => {
             await refuseExcessHolds(client, page.id, requester, input.email, now);
+            await refuseOverBookerLimit(client, page, rules, input.email, account?.id ?? null, now);
             return client.calendarBooking.create({
                 data: {
                     pageId: page.id,
@@ -751,7 +878,8 @@ export async function requestBooking(
                     confirmToken: newLinkToken(),
                     manageToken: newLinkToken(),
                     requester,
-                    locale
+                    locale,
+                    userId: account?.id ?? null
                 },
                 select: { id: true, confirmToken: true }
             });
@@ -778,6 +906,68 @@ export async function requestBooking(
     return { email: input.email };
 }
 
+/** Whether the address a visitor gave, and the address they call from, pass
+ *  the instance's reputation checks - the same Dymo checks the other public
+ *  forms make. Allowed whenever the check cannot be made. */
+async function bookerAllowed(email: string, ip: string): Promise<boolean> {
+    try {
+        return (
+            await host.calendarHost.bookerAllowed(email, ip === "unknown" ? undefined : ip)
+        ).allowed;
+    } catch {
+        return true;
+    }
+}
+
+/** The Polaris account the visitor is signed in with, if any. */
+async function signedIn(): Promise<{ id: string; name: string; email: string } | null> {
+    try {
+        return await host.calendarHost.signedInPerson();
+    } catch {
+        return null;
+    }
+}
+
+/** The start of the period a per-booker limit counts from; null for "ever"
+ *  and for "upcoming", which counts by the bookings' own start instead. */
+function periodStart(page: PageRow, period: BookingRules["bookerLimit"]["period"], now: Date) {
+    const today = engine.localDate(now, page.timezone);
+    if (period === "week") return engine.instantAt(engine.weekOf(today), 0, page.timezone);
+    if (period === "month") return engine.instantAt(`${today.slice(0, 7)}-01`, 0, page.timezone);
+    return null;
+}
+
+/** Refuse a booking past the page's limit for one booker, counted by their
+ *  address and - when they were signed in - by their account. */
+async function refuseOverBookerLimit(
+    client: Client,
+    page: PageRow,
+    rules: BookingRules,
+    email: string,
+    userId: string | null,
+    now: Date
+): Promise<void> {
+    const { max, period } = rules.bookerLimit;
+    if (max === null) return;
+    const live = {
+        OR: [
+            { status: { in: ["confirmed", "requested"] } },
+            { status: "pending", createdAt: { gt: new Date(now.getTime() - HOLD_MS) } }
+        ]
+    };
+    const since = periodStart(page, period, now);
+    const when =
+        period === "upcoming" ? { start: { gt: now } } : since ? { start: { gte: since } } : {};
+    const count = await client.calendarBooking.count({
+        where: {
+            pageId: page.id,
+            ...when,
+            AND: [live, { OR: [{ email }, ...(userId ? [{ userId }] : [])] }]
+        }
+    });
+    if (count >= max) throw new CalendarRefusal((await calendarT())("booking.bookerLimit"));
+}
+
 async function bookingRowByToken(token: string) {
     if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
     const include = { page: true } as const;
@@ -797,6 +987,9 @@ type BookingRow = NonNullable<Awaited<ReturnType<typeof bookingRowByToken>>>["ro
 
 function stateOf(row: BookingRow, now: Date): ManagedBooking["state"] {
     if (row.status === "cancelled") return "cancelled";
+    if (row.status === "declined") return "declined";
+    if (row.status === "requested")
+        return row.start.getTime() <= now.getTime() ? "expired" : "requested";
     if (row.status === "pending")
         return row.createdAt.getTime() < now.getTime() - HOLD_MS ? "expired" : "pending";
     return row.end.getTime() < now.getTime() ? "past" : "confirmed";
@@ -811,14 +1004,24 @@ export async function bookingByToken(
     const found = await bookingRowByToken(token);
     if (!found) return null;
     const { row, via } = found;
+    const rules = readRules(row.page.rules);
+    const state = stateOf(row, now);
+    const late = changeLate(rules, row.start, now);
     return {
-        state: stateOf(row, now),
+        state,
         via,
         name: row.name,
         start: row.start.toISOString(),
         end: row.end.toISOString(),
         timezone: row.timezone || row.page.timezone,
-        page: await publicView(row.page)
+        page: await publicView(row.page, true),
+        canCancel:
+            via === "manage" &&
+            (state === "requested" || (state === "confirmed" && rules.allowCancel && !late)),
+        canReschedule: via === "manage" && state === "confirmed" && rules.allowReschedule && !late,
+        cutoffMinutes: rules.changeCutoffMinutes,
+        confirmationMessage: rules.confirmationMessage,
+        redirectUrl: rules.redirectUrl
     };
 }
 
@@ -889,22 +1092,46 @@ async function meetingFor(page: PageRow, start: Date): Promise<string> {
 async function notifyOwner(
     page: PageRow,
     booking: BookingRow,
-    key: "booking.notify.booked" | "booking.notify.cancelled" | "booking.notify.moved",
+    key:
+        | "booking.notify.booked"
+        | "booking.notify.cancelled"
+        | "booking.notify.moved"
+        | "booking.notify.requested"
+        | "booking.notify.reminder",
     href: string
 ): Promise<void> {
     const t = await calendarTFor(page.ownerId);
-    const locale = await localeOf(page.ownerId);
+    const [locale, zone] = await Promise.all([localeOf(page.ownerId), ownerZone(page)]);
     await host.notificationsDispatch
         .notify({
             userId: page.ownerId,
             event: "calendar.booking",
             title: t(key, { name: booking.name, title: page.title }),
-            body: whenLine(booking.start, booking.end, page.timezone, locale),
+            body: whenLine(booking.start, booking.end, zone, locale),
             href
         })
         .catch((caught: unknown) =>
             console.error("polaris: a booking notice was not sent:", caught)
         );
+}
+
+/** The zone the owner reads times in - their own display zone, which may not
+ *  be the page's - falling back to the page's. */
+async function ownerZone(page: PageRow): Promise<string> {
+    try {
+        // "auto" (follow the browser) and anything else that is not a zone mean
+        // the page's own.
+        const zone = await host.calendarHost.displayTimeZone(page.ownerId);
+        return zone && isKnownZone(zone) ? zone : page.timezone;
+    } catch {
+        return page.timezone;
+    }
+}
+
+/** Whether a booking is inside the window in which the visitor may no longer
+ *  cancel or move it. */
+function changeLate(rules: BookingRules, start: Date, now: Date): boolean {
+    return start.getTime() - now.getTime() < rules.changeCutoffMinutes * 60_000;
 }
 
 /**
@@ -917,7 +1144,7 @@ export async function confirmBooking(
     token: string,
     now = new Date()
 ): Promise<{
-    status: "confirmed" | "taken" | "expired" | "cancelled";
+    status: "confirmed" | "requested" | "taken" | "expired" | "cancelled";
     manageToken: string | null;
 }> {
     const t = await calendarT();
@@ -928,7 +1155,10 @@ export async function confirmBooking(
     const page = booking.page;
     if (booking.status === "confirmed")
         return { status: "confirmed", manageToken: booking.manageToken };
-    if (booking.status === "cancelled") return { status: "cancelled", manageToken: null };
+    if (booking.status === "requested")
+        return { status: "requested", manageToken: booking.manageToken };
+    if (booking.status === "cancelled" || booking.status === "declined")
+        return { status: "cancelled", manageToken: null };
     if (
         booking.createdAt.getTime() < now.getTime() - HOLD_MS ||
         booking.start.getTime() <= now.getTime()
@@ -936,6 +1166,7 @@ export async function confirmBooking(
         return { status: "expired", manageToken: null };
     }
     if (!(await takesBookings(page))) throw new CalendarRefusal(t("booking.pageGone"));
+    const rules = readRules(page.rules);
 
     const claimed = await claimSlot(
         page,
@@ -945,7 +1176,7 @@ export async function confirmBooking(
         (client) =>
             client.calendarBooking.updateMany({
                 where: { id: booking.id, status: "pending" },
-                data: { status: "confirmed" }
+                data: { status: rules.requiresApproval ? "requested" : "confirmed" }
             })
     );
     if (!claimed) {
@@ -960,19 +1191,124 @@ export async function confirmBooking(
             where: { id: booking.id },
             select: { status: true }
         });
-        return again?.status === "confirmed"
-            ? { status: "confirmed", manageToken: booking.manageToken }
+        return again?.status === "confirmed" || again?.status === "requested"
+            ? { status: again.status, manageToken: booking.manageToken }
             : { status: "cancelled", manageToken: null };
     }
 
+    const base = await host.domainService.appBaseUrl();
+    const locale = await host.i18nRequest.getLocale();
+    if (rules.requiresApproval) {
+        // Held for the host to approve: no event yet, nothing in anybody's
+        // calendar until they say yes.
+        await notifyOwner(page, booking, "booking.notify.requested", `/calendar/booking/${page.id}`);
+        await mail(booking.email, t("booking.mail.requestedSubject", { title: page.title }), [
+            t("booking.mail.requestedIntro", { name: booking.name }),
+            "",
+            page.title,
+            whenLine(booking.start, booking.end, booking.timezone || page.timezone, locale),
+            "",
+            t("booking.mail.manageAction"),
+            `${base}/cal/booking/${booking.manageToken}`
+        ]);
+        return { status: "requested", manageToken: booking.manageToken };
+    }
+    await writeConfirmed(page, booking, t);
+    return { status: "confirmed", manageToken: booking.manageToken };
+}
+
+/** The event a booking that is now confirmed lands in: the one the others in
+ *  its slot already share, on a page with seats, or a new one. */
+async function placeEvent(page: PageRow, booking: BookingRow): Promise<string> {
+    const calendar = await requireWritableCalendar(page.ownerId, page.calendarId);
+    if (readRules(page.rules).seats > 1) {
+        const mate = await prisma.calendarBooking.findFirst({
+            where: {
+                pageId: page.id,
+                start: booking.start,
+                status: "confirmed",
+                objectId: { not: null },
+                id: { not: booking.id }
+            },
+            select: { objectId: true }
+        });
+        const row = await eventRow(mate?.objectId ?? null);
+        const item = row && !row.deletedAt ? await itemOf(row).catch(() => null) : null;
+        if (row && item?.component === "VEVENT" && item.master) {
+            const joined: engine.CalendarItem = {
+                ...item,
+                master: {
+                    ...item.master,
+                    attendees: [
+                        ...item.master.attendees.filter(
+                            (attendee) => attendee.email.toLowerCase() !== booking.email
+                        ),
+                        {
+                            email: booking.email,
+                            name: booking.name,
+                            role: "REQ-PARTICIPANT",
+                            partstat: "ACCEPTED",
+                            rsvp: false,
+                            type: "INDIVIDUAL"
+                        }
+                    ],
+                    sequence: item.master.sequence + 1
+                }
+            };
+            await writeItem(row.calendarId, row, joined, {
+                actor: null,
+                floatingZone: page.timezone
+            });
+            return row.id;
+        }
+    }
+    const item = await bookingEvent(page, booking, await meetingFor(page, booking.start));
+    return writeItem(calendar.id, null, item, { actor: null, floatingZone: page.timezone });
+}
+
+/** Take a booking out of the event it shares with others in its slot, leaving
+ *  the event to them. Answers false when nobody else is in it - the caller
+ *  then deals with the event as its own. */
+async function leaveSharedEvent(booking: BookingRow): Promise<boolean> {
+    if (!booking.objectId) return false;
+    const others = await prisma.calendarBooking.count({
+        where: { objectId: booking.objectId, status: "confirmed", id: { not: booking.id } }
+    });
+    if (others === 0) return false;
+    const row = await eventRow(booking.objectId);
+    const item = row && !row.deletedAt ? await itemOf(row).catch(() => null) : null;
+    if (row && item?.component === "VEVENT" && item.master) {
+        await writeItem(
+            row.calendarId,
+            row,
+            {
+                ...item,
+                master: {
+                    ...item.master,
+                    attendees: item.master.attendees.filter(
+                        (attendee) => attendee.email.toLowerCase() !== booking.email
+                    ),
+                    sequence: item.master.sequence + 1
+                }
+            },
+            { actor: null, floatingZone: booking.page.timezone }
+        );
+    }
+    return true;
+}
+
+/** Write a confirmed booking into the calendar, tell the owner, and mail the
+ *  visitor their manage link. No event, no booking: a write that fails gives
+ *  the slot back. */
+async function writeConfirmed(
+    page: PageRow,
+    booking: BookingRow,
+    t: Awaited<ReturnType<typeof calendarT>>,
+    mailLocale?: string
+): Promise<void> {
     let objectId: string;
     try {
-        const calendar = await requireWritableCalendar(page.ownerId, page.calendarId);
-        const item = await bookingEvent(page, booking, await meetingFor(page, booking.start));
-        objectId = await writeItem(calendar.id, null, item, {
-            actor: null,
-            floatingZone: page.timezone
-        });
+        objectId = await placeEvent(page, booking);
     } catch (caught) {
         // No event, no booking: give the slot back rather than confirm a time
         // nobody will find in their calendar.
@@ -983,11 +1319,15 @@ export async function confirmBooking(
         if (caught instanceof CalendarRefusal) throw new CalendarRefusal(t("booking.pageGone"));
         throw caught;
     }
-    await prisma.calendarBooking.update({ where: { id: booking.id }, data: { objectId } });
+    await prisma.calendarBooking.update({
+        where: { id: booking.id },
+        data: { objectId, status: "confirmed" }
+    });
     await notifyOwner(page, booking, "booking.notify.booked", `/calendar/e/${objectId}`);
 
     const base = await host.domainService.appBaseUrl();
-    const locale = await host.i18nRequest.getLocale();
+    const locale = mailLocale ?? (await host.i18nRequest.getLocale());
+    const message = readRules(page.rules).confirmationMessage;
     await mail(booking.email, t("booking.mail.confirmedSubject", { title: page.title }), [
         t("booking.mail.confirmedIntro", { name: booking.name }),
         "",
@@ -995,10 +1335,72 @@ export async function confirmBooking(
         whenLine(booking.start, booking.end, booking.timezone || page.timezone, locale),
         ...(page.location ? [page.location] : []),
         "",
+        ...(message ? ["", message] : []),
+        "",
         t("booking.mail.manageAction"),
         `${base}/cal/booking/${booking.manageToken}`
     ]);
-    return { status: "confirmed", manageToken: booking.manageToken };
+}
+
+/** A booking waiting for its host, as the owner or a co-host who may change
+ *  the page reaches it. */
+async function decidableBooking(user: SessionUser, bookingId: string): Promise<BookingRow> {
+    const t = await calendarT();
+    const found = await prisma.calendarBooking.findFirst({
+        where: { id: bookingId },
+        include: { page: true }
+    });
+    const allowed =
+        found &&
+        (found.page.ownerId === user.id || (await coHosted(user.id)).get(found.page.id) === "edit");
+    if (!found || !allowed) throw new CalendarRefusal(t("booking.notFound"));
+    if (found.status !== "requested") throw new CalendarRefusal(t("booking.notRequested"));
+    return found;
+}
+
+/** The host says yes to a booking that waited for approval: it becomes an
+ *  event, and the visitor hears in their own language and zone. */
+export async function approveBooking(
+    user: SessionUser,
+    bookingId: string,
+    now = new Date()
+): Promise<void> {
+    const booking = await decidableBooking(user, bookingId);
+    const page = booking.page;
+    const locale = isLocale(booking.locale) ? booking.locale : await visitorFallbackLocale();
+    const tv = calendarTIn(locale);
+    if (booking.start.getTime() <= now.getTime())
+        throw new CalendarRefusal((await calendarT())("booking.alreadyPast"));
+    const claimed = await prisma.calendarBooking.updateMany({
+        where: { id: booking.id, status: "requested" },
+        data: { status: "confirmed" }
+    });
+    if (claimed.count === 0)
+        throw new CalendarRefusal((await calendarT())("booking.notRequested"));
+    await writeConfirmed(page, { ...booking, status: "confirmed" }, tv, locale);
+}
+
+/** The host says no: the slot is free again and the visitor is told. */
+export async function declineBooking(user: SessionUser, bookingId: string): Promise<void> {
+    const booking = await decidableBooking(user, bookingId);
+    const declined = await prisma.calendarBooking.updateMany({
+        where: { id: booking.id, status: "requested" },
+        data: { status: "declined" }
+    });
+    if (declined.count === 0) return;
+    const page = booking.page;
+    const locale = isLocale(booking.locale) ? booking.locale : await visitorFallbackLocale();
+    const t = calendarTIn(locale);
+    const again = (await takesBookings(page))
+        ? [`${await host.domainService.appBaseUrl()}/cal/book/${page.slug}`]
+        : [];
+    await mail(booking.email, t("booking.mail.declinedSubject", { title: page.title }), [
+        t("booking.mail.declinedIntro", { name: booking.name }),
+        "",
+        page.title,
+        whenLine(booking.start, booking.end, booking.timezone || page.timezone, locale),
+        ...(again.length > 0 ? ["", t("booking.mail.bookAgain"), ...again] : [])
+    ]);
 }
 
 async function eventRow(objectId: string | null): Promise<StoredObject | null> {
@@ -1013,7 +1415,7 @@ async function cancelConfirmed(booking: BookingRow, byOwner: boolean): Promise<v
         where: { id: booking.id },
         data: { status: "cancelled" }
     });
-    const row = await eventRow(booking.objectId);
+    const row = (await leaveSharedEvent(booking)) ? null : await eventRow(booking.objectId);
     if (row && !row.deletedAt) {
         const item = await itemOf(row).catch(() => null);
         if (item)
@@ -1023,20 +1425,40 @@ async function cancelConfirmed(booking: BookingRow, byOwner: boolean): Promise<v
         await notifyOwner(booking.page, booking, "booking.notify.cancelled", "/calendar/booking");
 }
 
-async function managedRow(manageToken: string, now: Date): Promise<BookingRow> {
+async function managedRow(
+    manageToken: string,
+    now: Date,
+    change: "cancel" | "reschedule"
+): Promise<BookingRow> {
     const t = await calendarT();
     await throttle(`calendar.book-manage:${await callerAddress()}`, 30, HOUR);
     const found = await bookingRowByToken(manageToken);
     if (!found || found.via !== "manage") throw new CalendarRefusal(t("booking.linkGone"));
     const state = stateOf(found.row, now);
     if (state === "past") throw new CalendarRefusal(t("booking.alreadyPast"));
+    // A request still waiting for the host can always be withdrawn.
+    if (state === "requested" && change === "cancel") return found.row;
     if (state !== "confirmed") throw new CalendarRefusal(t("booking.notConfirmed"));
+    const rules = readRules(found.row.page.rules);
+    if (change === "cancel" ? !rules.allowCancel : !rules.allowReschedule)
+        throw new CalendarRefusal(t("booking.changeOff"));
+    if (changeLate(rules, found.row.start, now))
+        throw new CalendarRefusal(t("booking.changeTooLate"));
     return found.row;
 }
 
 /** The visitor cancels from their manage link. */
 export async function cancelBooking(manageToken: string, now = new Date()): Promise<void> {
-    await cancelConfirmed(await managedRow(manageToken, now), false);
+    const booking = await managedRow(manageToken, now, "cancel");
+    if (booking.status === "requested") {
+        await prisma.calendarBooking.updateMany({
+            where: { id: booking.id, status: "requested" },
+            data: { status: "cancelled" }
+        });
+        await notifyOwner(booking.page, booking, "booking.notify.cancelled", "/calendar/booking");
+        return;
+    }
+    await cancelConfirmed(booking, false);
 }
 
 /** The visitor moves their booking to another offered slot. */
@@ -1046,7 +1468,7 @@ export async function rescheduleBooking(
     now = new Date()
 ): Promise<{ start: string; end: string }> {
     const t = await calendarT();
-    const booking = await managedRow(manageToken, now);
+    const booking = await managedRow(manageToken, now, "reschedule");
     const page = booking.page;
     if (!(await takesBookings(page))) throw new CalendarRefusal(t("booking.pageGone"));
     const row = await eventRow(booking.objectId);
@@ -1065,6 +1487,21 @@ export async function rescheduleBooking(
     );
     if (!moved) throw new CalendarRefusal(t("booking.slotTaken"));
     if (moved.count === 0) throw new CalendarRefusal(t("booking.notConfirmed"));
+    const seated = readRules(page.rules).seats > 1;
+    if (seated) {
+        // Others share the old slot's event, or the new slot has one already:
+        // leave the old and take a place in the new rather than moving
+        // everybody's meeting.
+        const shared = await leaveSharedEvent(booking);
+        if (!shared && row && !row.deletedAt) {
+            const item = await itemOf(row).catch(() => null);
+            if (item) await trashObject(row, item, { actor: null, floatingZone: page.timezone });
+        }
+        const objectId = await placeEvent(page, { ...booking, start, end, objectId: null });
+        await prisma.calendarBooking.update({ where: { id: booking.id }, data: { objectId } });
+        await notifyOwner(page, { ...booking, start, end }, "booking.notify.moved", `/calendar/e/${objectId}`);
+        return { start: start.toISOString(), end: end.toISOString() };
+    }
     if (row && !row.deletedAt) {
         const item = await itemOf(row);
         if (item.component === "VEVENT" && item.master) {
@@ -1110,8 +1547,8 @@ export async function cancelBookingAsOwner(user: SessionUser, bookingId: string)
             ? found
             : null;
     if (!booking) throw new CalendarRefusal(t("booking.notFound"));
-    if (booking.status === "cancelled") return;
-    if (booking.status === "pending") {
+    if (booking.status === "cancelled" || booking.status === "declined") return;
+    if (booking.status === "pending" || booking.status === "requested") {
         await prisma.calendarBooking.update({
             where: { id: booking.id },
             data: { status: "cancelled" }
@@ -1197,7 +1634,7 @@ export async function followEvent(change: ObjectChange, now = new Date()): Promi
  *  says nothing about an account that publishes none. */
 export async function publicPagesOf(
     userId: string
-): Promise<{ ownerName: string; pages: PublicBookingPage[] } | null> {
+): Promise<{ ownerName: string; ownerAvatar: string | null; pages: PublicBookingPage[] } | null> {
     if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
     if (!(await bookingAllowed())) return null;
     const listed = await prisma.calendarBookingPage.findMany({
@@ -1208,21 +1645,34 @@ export async function publicPagesOf(
     const live = await liveCalendarIds(listed.map((row) => row.calendarId));
     const rows = listed.filter((row) => live.has(row.calendarId));
     if (rows.length === 0) return null;
-    const [owner] = await host.calendarHost.peopleByIds([userId]);
+    const [[owner], avatar] = await Promise.all([
+        host.calendarHost.peopleByIds([userId]),
+        publicAvatar(userId)
+    ]);
     if (!owner) return null;
     return {
         ownerName: owner.name,
-        pages: rows.map((row) => ({
-            slug: row.slug,
-            title: row.title,
-            description: row.description,
-            location: row.location,
-            durationMinutes: row.durationMinutes,
-            timezone: row.timezone,
-            horizonDays: row.horizonDays,
-            questions: [],
-            ownerName: owner.name
-        }))
+        ownerAvatar: avatar,
+        pages: rows.map((row) => {
+            const rules = readRules(row.rules);
+            const locked = Boolean(row.accessCodeHash);
+            return {
+                slug: row.slug,
+                title: row.title,
+                description: locked ? "" : row.description,
+                location: locked ? "" : row.location,
+                durationMinutes: row.durationMinutes,
+                timezone: row.timezone,
+                horizonDays: horizonOf(row, rules),
+                ...dateBounds(rules),
+                questions: [],
+                ownerName: owner.name,
+                ownerAvatar: avatar,
+                locked,
+                requiresApproval: rules.requiresApproval,
+                seats: rules.seats
+            };
+        })
     };
 }
 
@@ -1232,4 +1682,97 @@ export async function sweepStaleBookings(now = new Date()): Promise<number> {
         where: { status: "pending", createdAt: { lt: new Date(now.getTime() - HOLD_MS) } }
     });
     return result.count;
+}
+
+/** Bookings one reminder pass looks at, at most. */
+const REMINDER_BATCH = 500;
+
+/**
+ * Send the reminders pages ask for: to the visitor by mail, in their language
+ * and zone, and to the owner in Polaris, in theirs. Each offset is sent once -
+ * claimed by a write conditional on what was sent before, so two passes at once
+ * cannot both send it - and one that came due while nothing ran is still sent
+ * if the booking has not started. Answers how many went.
+ */
+export async function sendBookingReminders(now = new Date()): Promise<number> {
+    const bookings = await prisma.calendarBooking.findMany({
+        where: {
+            status: "confirmed",
+            start: { gt: now, lte: new Date(now.getTime() + 7 * DAY + HOUR) }
+        },
+        include: { page: true },
+        orderBy: { start: "asc" },
+        take: REMINDER_BATCH
+    });
+    let sent = 0;
+    for (const booking of bookings) {
+        const offsets = readRules(booking.page.rules).reminders;
+        if (offsets.length === 0) continue;
+        const done = readIds(booking.remindersSent).map(Number);
+        const due = offsets.filter(
+            (minutes) =>
+                !done.includes(minutes) && booking.start.getTime() - minutes * 60_000 <= now.getTime()
+        );
+        if (due.length === 0) continue;
+        // Every offset due now is marked at once: a visitor who booked an hour
+        // ahead gets one reminder, not the day-before one as well.
+        const claimed = await prisma.calendarBooking.updateMany({
+            where: { id: booking.id, remindersSent: booking.remindersSent },
+            data: { remindersSent: JSON.stringify([...done, ...due].map(String)) }
+        });
+        if (claimed.count === 0) continue;
+        const page = booking.page;
+        const locale = isLocale(booking.locale) ? booking.locale : await visitorFallbackLocale();
+        const t = calendarTIn(locale);
+        const base = await host.domainService.appBaseUrl();
+        await mail(booking.email, t("booking.mail.reminderSubject", { title: page.title }), [
+            t("booking.mail.reminderIntro", { name: booking.name }),
+            "",
+            page.title,
+            whenLine(booking.start, booking.end, booking.timezone || page.timezone, locale),
+            ...(page.location ? [page.location] : []),
+            "",
+            t("booking.mail.manageAction"),
+            `${base}/cal/booking/${booking.manageToken}`
+        ]);
+        await notifyOwner(
+            page,
+            booking,
+            "booking.notify.reminder",
+            booking.objectId ? `/calendar/e/${booking.objectId}` : "/calendar/booking"
+        );
+        sent += 1;
+    }
+    return sent;
+}
+
+/**
+ * The signed-in visitor's own busy time inside a window, to warn them off a
+ * slot that collides with their own calendars. Only instants: nothing about
+ * what the time is taken by. Calendars they own, not ones shared with them.
+ */
+export async function visitorBusy(
+    window: { from: Date; to: Date }
+): Promise<{ person: { name: string; email: string } | null; busy: SlotView[] }> {
+    const person = await signedIn();
+    if (!person) return { person: null, busy: [] };
+    const own = await prisma.calendar.findMany({
+        where: { ownerId: person.id, trashedAt: null },
+        select: { id: true },
+        take: 100
+    });
+    const preferred = await host.calendarHost.displayTimeZone(person.id).catch(() => "");
+    const zone = preferred && isKnownZone(preferred) ? preferred : "UTC";
+    const busy = await calendarBusy(
+        own.map((calendar) => calendar.id),
+        window,
+        { selfEmails: [person.email], floatingZone: zone }
+    );
+    return {
+        person: { name: person.name, email: person.email },
+        busy: busy.map((interval) => ({
+            start: interval.start.toISOString(),
+            end: interval.end.toISOString()
+        }))
+    };
 }

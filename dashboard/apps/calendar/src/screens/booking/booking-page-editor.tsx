@@ -21,6 +21,7 @@ import * as actions from "../../actions/booking";
 import { hostUi } from "@polaris/app-host/client";
 import { BookingOffNote } from "./booking-off-note";
 import { QuestionsEditor } from "./questions-editor";
+import { BookingRulesEditor } from "./booking-rules-editor";
 import { StatusNote, useIssueText } from "../public/kit";
 import { AvailabilityEditor } from "./availability-editor";
 import type { BookingPageView } from "../../lib/scheduling-wire";
@@ -691,6 +692,18 @@ export function BookingPageEditor({
                                 error={errorOf("questions")}
                             />
                         </Section>
+
+                        <BookingRulesEditor
+                            rules={draft.rules}
+                            onChange={(value) => set("rules", value)}
+                            error={errorOf("rules")}
+                            hasAccessCode={page.data?.hasAccessCode ?? false}
+                            accessCode={draft.accessCode}
+                            clearCode={draft.clearCode}
+                            onAccessCode={(value) => set("accessCode", value)}
+                            onClearCode={(value) => set("clearCode", value)}
+                            accessCodeError={errorOf("accessCode")}
+                        />
 
                         <Section title={t("bookingPage.sectionMeeting")}>
                             <label className="flex items-center justify-between gap-3">

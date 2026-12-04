@@ -74,7 +74,30 @@ export const slugSchema = z
 
 // ---------------------------------------------------------------- booking pages
 
-export const QUESTION_KINDS = ["short", "long", "choice"] as const;
+/** short / long text, a phone number, one of several (a dropdown: "choice";
+ *  radio buttons: "radio"), several of several ("multi"), and one box to tick. */
+export const QUESTION_KINDS = [
+    "short",
+    "long",
+    "phone",
+    "choice",
+    "radio",
+    "multi",
+    "checkbox"
+] as const;
+
+/** The kinds a visitor picks from a list the page gives. */
+export const LISTED_KINDS: readonly QuestionKind[] = ["choice", "radio", "multi"];
+
+/** How a multiple-choice answer is kept: the options picked, one per line. */
+export const MULTI_SEPARATOR = "\n";
+
+/** What a ticked box answers. */
+export const CHECKED = "yes";
+
+/** A phone number as people write it: digits, spaces, dashes, dots,
+ *  parentheses and an optional leading plus. */
+const PHONE = /^\+?[0-9][0-9 ().-]{4,30}[0-9]$/;
 export type QuestionKind = (typeof QUESTION_KINDS)[number];
 
 export const questionSchema = z
@@ -92,7 +115,7 @@ export const questionSchema = z
             .default([])
     })
     .superRefine((question, context) => {
-        if (question.kind === "choice" && question.options.length < 2) {
+        if (LISTED_KINDS.includes(question.kind) && question.options.length < 2) {
             context.addIssue({
                 code: z.ZodIssueCode.custom,
                 path: ["options"],
@@ -111,6 +134,135 @@ export const questionSchema = z
 export type BookingQuestion = z.infer<typeof questionSchema>;
 
 export const VISIBILITIES = ["link", "public"] as const;
+
+/** A local date, `YYYY-MM-DD`, that exists. */
+const localDateSchema = z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "bookingPage.validation.date")
+    .refine(
+        (date) => new Date(`${date}T12:00:00Z`).toISOString().slice(0, 10) === date,
+        "bookingPage.validation.date"
+    );
+
+/** When a page takes bookings: `horizonDays` ahead of today ("rolling"), only
+ *  between two dates ("range"), or with no end ("indefinite"). */
+export const DATE_RANGE_KINDS = ["rolling", "range", "indefinite"] as const;
+
+/** Reminders a page can send, in minutes before the start. */
+export const REMINDER_CHOICES = [15, 60, 120, 1440, 2880, 10_080] as const;
+
+/** What a per-booker limit counts: the bookings still ahead, or every booking
+ *  in the current week, month or ever. */
+export const BOOKER_PERIODS = ["upcoming", "week", "month", "ever"] as const;
+
+/** Where a visitor goes once their booking is confirmed: only an https address,
+ *  so the page never forwards to a script or a downgrade. */
+const redirectSchema = z
+    .string()
+    .trim()
+    .max(2000)
+    .refine((value) => {
+        if (value === "") return true;
+        try {
+            return new URL(value).protocol === "https:";
+        } catch {
+            return false;
+        }
+    }, "bookingPage.validation.redirect");
+
+const cap = z.number().int().min(1).max(1000).nullable().default(null);
+
+/**
+ * The rules beyond weekly hours. Every field has a default, and `{}` - what
+ * every page made before these existed carries - parses to the behavior those
+ * pages already had.
+ */
+export const bookingRulesSchema = z
+    .object({
+        requiresApproval: z.boolean().default(false),
+        dateRange: z
+            .object({
+                kind: z.enum(DATE_RANGE_KINDS),
+                from: localDateSchema.nullable().default(null),
+                to: localDateSchema.nullable().default(null)
+            })
+            .default({ kind: "rolling", from: null, to: null }),
+        excluded: z
+            .array(z.object({ from: localDateSchema, to: localDateSchema }))
+            .max(60)
+            .default([]),
+        maxPerWeek: cap,
+        maxPerMonth: cap,
+        seats: z.number().int().min(1).max(500).default(1),
+        bookerLimit: z
+            .object({
+                max: z.number().int().min(1).max(100).nullable(),
+                period: z.enum(BOOKER_PERIODS)
+            })
+            .default({ max: null, period: "upcoming" }),
+        allowCancel: z.boolean().default(true),
+        allowReschedule: z.boolean().default(true),
+        changeCutoffMinutes: z
+            .number()
+            .int()
+            .min(0)
+            .max(60 * 24 * 30)
+            .default(0),
+        confirmationMessage: prose(2000).default(""),
+        redirectUrl: redirectSchema.default(""),
+        reminders: z
+            .array(
+                z
+                    .number()
+                    .int()
+                    .refine((value) => (REMINDER_CHOICES as readonly number[]).includes(value))
+            )
+            .max(3)
+            .default([])
+            .transform((list) => [...new Set(list)].sort((a, b) => b - a))
+    })
+    .superRefine((rules, context) => {
+        if (rules.dateRange.kind === "range") {
+            const { from, to } = rules.dateRange;
+            if (!from || !to || to < from)
+                context.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: ["dateRange"],
+                    message: "bookingPage.validation.range"
+                });
+        }
+        rules.excluded.forEach((range, index) => {
+            if (range.to < range.from)
+                context.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: ["excluded", index],
+                    message: "bookingPage.validation.range"
+                });
+        });
+    });
+
+export type BookingRules = z.infer<typeof bookingRulesSchema>;
+
+/** Every rule at its default: what a page with no stored rules follows. */
+export const DEFAULT_RULES: BookingRules = bookingRulesSchema.parse({});
+
+/** Read stored rules: anything unreadable falls back to the defaults rather
+ *  than closing the page. */
+export function readRules(raw: string): BookingRules {
+    try {
+        const parsed = bookingRulesSchema.safeParse(JSON.parse(raw));
+        return parsed.success ? parsed.data : DEFAULT_RULES;
+    } catch {
+        return DEFAULT_RULES;
+    }
+}
+
+/** A booking page's access code as the owner types it: "" takes it away. */
+export const accessCodeSchema = z
+    .string()
+    .trim()
+    .max(64)
+    .refine((code) => code === "" || code.length >= 4, "bookingPage.validation.accessCode");
 
 export const bookingPageInputSchema = z
     .object({
@@ -134,9 +286,12 @@ export const bookingPageInputSchema = z
         horizonDays: z.number().int().min(1).max(365),
         timezone: requiredZoneSchema,
         availability: availabilitySchema,
-        questions: z.array(questionSchema).max(10),
+        questions: z.array(questionSchema).max(20),
         meetingLink: z.boolean(),
-        enabled: z.boolean()
+        enabled: z.boolean(),
+        rules: bookingRulesSchema.default({}),
+        /** Absent keeps the code the page has; "" takes it away. */
+        accessCode: accessCodeSchema.optional()
     })
     .superRefine((page, context) => {
         if (new Set(page.questions.map((question) => question.id)).size !== page.questions.length) {
@@ -177,11 +332,57 @@ export function answersSchemaFor(questions: readonly BookingQuestion[]) {
                 }
                 continue;
             }
-            if (question.kind === "choice" && !question.options.includes(value)) {
+            if (
+                (question.kind === "choice" || question.kind === "radio") &&
+                !question.options.includes(value)
+            ) {
                 context.addIssue({
                     code: z.ZodIssueCode.custom,
                     path: [question.id],
                     message: "booking.validation.choice"
+                });
+                continue;
+            }
+            if (question.kind === "multi") {
+                const picked = [
+                    ...new Set(
+                        (raw[question.id] ?? "")
+                            .split(MULTI_SEPARATOR)
+                            .map((option) => cleanText(option))
+                            .filter(Boolean)
+                    )
+                ];
+                if (picked.some((option) => !question.options.includes(option))) {
+                    context.addIssue({
+                        code: z.ZodIssueCode.custom,
+                        path: [question.id],
+                        message: "booking.validation.choice"
+                    });
+                    continue;
+                }
+                answers[question.id] = question.options
+                    .filter((option) => picked.includes(option))
+                    .join(MULTI_SEPARATOR);
+                continue;
+            }
+            if (question.kind === "checkbox") {
+                if (value !== CHECKED) {
+                    if (question.required)
+                        context.addIssue({
+                            code: z.ZodIssueCode.custom,
+                            path: [question.id],
+                            message: "booking.validation.answerNeeded"
+                        });
+                    continue;
+                }
+                answers[question.id] = CHECKED;
+                continue;
+            }
+            if (question.kind === "phone" && !PHONE.test(value)) {
+                context.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: [question.id],
+                    message: "booking.validation.phone"
                 });
                 continue;
             }
@@ -200,7 +401,11 @@ export const bookingRequestSchema = z.object({
     email: emailSchema,
     note: prose(2000),
     answers: z.record(z.string(), z.string().max(4000)),
-    timezone: requiredZoneSchema
+    timezone: requiredZoneSchema,
+    /** The page's access code, when it has one. */
+    code: z.string().trim().max(64).default(""),
+    /** A field no person sees or fills: anything in it is a script. */
+    website: z.string().max(0, "booking.validation.bot").default("")
 });
 
 export type BookingRequest = z.infer<typeof bookingRequestSchema>;

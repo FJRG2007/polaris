@@ -16308,6 +16308,14 @@ model CalendarBookingPage {
     questions       String   @default("[]")
     meetingLink     Boolean  @default(false)
     enabled         Boolean  @default(true)
+    // JSON: the rules beyond hours (approval, date range, closed days, weekly and
+    // monthly caps, seats, per-booker limit, cancel and reschedule, confirmation,
+    // reminders). "{}" reads as every default, which is how a page behaved
+    // before these existed.
+    rules           String   @default("{}")
+    // "" = open to anybody with the address; otherwise "scrypt$salt$hash" of the
+    // code a visitor has to type. Never sent to a screen.
+    accessCodeHash  String   @default("")
     createdAt       DateTime @default(now())
     updatedAt       DateTime @updatedAt
 
@@ -16331,7 +16339,8 @@ model CalendarBooking {
     timezone     String   @default("")
     start        DateTime
     end          DateTime
-    // pending (email not confirmed) | confirmed | cancelled
+    // pending (email not confirmed) | requested (confirmed, waiting for the
+    // host to approve) | confirmed | declined | cancelled
     status       String   @default("pending")
     confirmToken String   @unique
     manageToken  String   @unique
@@ -16340,6 +16349,10 @@ model CalendarBooking {
     requester    String   @default("")
     // The booker's language, for the mail they get with no request around it.
     locale       String   @default("")
+    // The Polaris account that booked, when the visitor was signed in.
+    userId       String?  @db.Uuid
+    // JSON: the reminder offsets (minutes before the start) already sent.
+    remindersSent String  @default("[]")
     createdAt    DateTime @default(now())
 
     page   CalendarBookingPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
@@ -16348,6 +16361,8 @@ model CalendarBooking {
     @@index([pageId, start])
     @@index([status, createdAt])
     @@index([objectId])
+    @@index([pageId, email])
+    @@index([status, start])
 }
 
 // A meeting proposal: candidate times people vote on.

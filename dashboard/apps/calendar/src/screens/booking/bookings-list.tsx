@@ -12,7 +12,12 @@ import { formatRange, StatusNote } from "../public/kit";
 import type { BookingView } from "../../lib/scheduling-wire";
 import { CalendarX, ExternalLink, Inbox } from "lucide-react";
 import { cacheKey, unwrap, useCachedRead } from "../cached-read";
-import { cancelBookingAsOwnerAction, listBookingsAction } from "../../actions/booking";
+import {
+    approveBookingAction,
+    cancelBookingAsOwnerAction,
+    declineBookingAction,
+    listBookingsAction
+} from "../../actions/booking";
 import { Button, EmptyState, Skeleton, SegmentedControl, buttonVariants, cn } from "@polaris/ui";
 
 function StatusChip({ status }: { status: BookingView["status"] }) {
@@ -20,7 +25,7 @@ function StatusChip({ status }: { status: BookingView["status"] }) {
     const tone =
         status === "confirmed"
             ? "border-success-edge bg-success-soft text-success-ink"
-            : status === "pending"
+            : status === "pending" || status === "requested"
               ? "border-warning-edge bg-warning-soft text-warning-ink"
               : "border-border bg-muted text-muted-foreground";
     const label =
@@ -28,7 +33,11 @@ function StatusChip({ status }: { status: BookingView["status"] }) {
             ? t("booking.statusConfirmed")
             : status === "pending"
               ? t("booking.statusPending")
-              : t("booking.statusCancelled");
+              : status === "requested"
+                ? t("booking.statusRequested")
+                : status === "declined"
+                  ? t("booking.statusDeclined")
+                  : t("booking.statusCancelled");
     return (
         <span
             className={cn(
@@ -64,10 +73,18 @@ export function BookingsList({
     const now = Date.now();
     const all = read.data ?? [];
     const upcoming = all
-        .filter((booking) => booking.status !== "cancelled" && Date.parse(booking.end) >= now)
+        .filter(
+            (booking) =>
+                booking.status !== "cancelled" &&
+                booking.status !== "declined" &&
+                Date.parse(booking.end) >= now
+        )
         .reverse();
     const past = all.filter(
-        (booking) => booking.status === "cancelled" || Date.parse(booking.end) < now
+        (booking) =>
+            booking.status === "cancelled" ||
+            booking.status === "declined" ||
+            Date.parse(booking.end) < now
     );
     const shown = scope === "upcoming" ? upcoming : past;
 
@@ -89,6 +106,28 @@ export function BookingsList({
         );
         const answer = await hostUi.runAction.runAction(
             () => cancelBookingAsOwnerAction(booking.id),
+            setProblem
+        );
+        if (!answer || !answer.ok) {
+            read.replace(before);
+            if (answer && !answer.ok) setProblem(answer.error);
+        }
+    }
+
+    /** Approve or decline a booking waiting for the host, shown at once and
+     *  put back if the server refuses. */
+    async function decide(booking: BookingView, approve: boolean) {
+        setProblem(null);
+        const before = all;
+        read.replace(
+            all.map((entry) =>
+                entry.id === booking.id
+                    ? { ...entry, status: approve ? "confirmed" : "declined" }
+                    : entry
+            )
+        );
+        const answer = await hostUi.runAction.runAction(
+            () => (approve ? approveBookingAction(booking.id) : declineBookingAction(booking.id)),
             setProblem
         );
         if (!answer || !answer.ok) {
@@ -160,7 +199,28 @@ export function BookingsList({
                                         </Link>
                                     ) : null}
                                     {shared !== "view" &&
+                                    booking.status === "requested" &&
+                                    Date.parse(booking.start) > now ? (
+                                        <>
+                                            <Button
+                                                size="sm"
+                                                onClick={() => void decide(booking, true)}
+                                            >
+                                                {t("booking.approve")}
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => void decide(booking, false)}
+                                            >
+                                                {t("booking.decline")}
+                                            </Button>
+                                        </>
+                                    ) : null}
+                                    {shared !== "view" &&
                                     booking.status !== "cancelled" &&
+                                    booking.status !== "declined" &&
+                                    booking.status !== "requested" &&
                                     Date.parse(booking.end) >= now ? (
                                         <Button
                                             size="icon-sm"

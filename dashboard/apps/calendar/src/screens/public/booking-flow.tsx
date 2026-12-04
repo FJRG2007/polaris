@@ -6,23 +6,43 @@
  * the address is confirmed; until then the time is only held.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { browserZone } from "../time";
 import { useCalendarT } from "../i18n";
 import { FieldRow, Linkified } from "../ui";
 import { hostUi } from "@polaris/app-host/client";
-import { SlotPicker } from "./booking-slot-picker";
-import { requestBookingAction } from "../../actions/booking";
-import { Button, Input, Select, Textarea } from "@polaris/ui";
-import { ArrowLeft, Clock, MapPin, Mail } from "lucide-react";
-import { formatRange, PublicFrame, StatusNote, useIssueText } from "./kit";
+import { SlotPicker, type InitialSlots } from "./booking-slot-picker";
+import {
+    requestBookingAction,
+    unlockBookingPageAction,
+    visitorContextAction
+} from "../../actions/booking";
+import { Button, Checkbox, Input, Select, Textarea } from "@polaris/ui";
+import { ArrowLeft, Clock, Lock, MapPin, Mail, Users } from "lucide-react";
+import { formatRange, HostBadge, PublicFrame, StatusNote, useIssueText } from "./kit";
 import type { PublicBookingPage, SlotView } from "../../lib/scheduling-wire";
 import {
     answersSchemaFor,
     bookingRequestSchema,
+    CHECKED,
+    MULTI_SEPARATOR,
     normalizeAddress,
     normalizePersonName
 } from "../../lib/scheduling-schemas";
+
+/** Who the page books time with, as the top of the page shows them. */
+export function HostLine({ page }: { page: PublicBookingPage }) {
+    const t = useCalendarT();
+    if (!page.ownerName) return null;
+    return (
+        <div className="flex min-w-0 items-center gap-3">
+            <HostBadge name={page.ownerName} avatar={page.ownerAvatar} />
+            <span className="min-w-0 truncate text-muted-foreground">
+                {t("booking.with", { name: page.ownerName })}
+            </span>
+        </div>
+    );
+}
 
 /** What the page says about itself above the picker. */
 export function BookingSummary({ page }: { page: PublicBookingPage }) {
@@ -33,6 +53,12 @@ export function BookingSummary({ page }: { page: PublicBookingPage }) {
                 <Clock className="size-4" />
                 {t("bookingPage.minutes", { n: page.durationMinutes })}
             </span>
+            {page.seats > 1 ? (
+                <span className="flex items-center gap-1.5">
+                    <Users className="size-4" />
+                    {t("booking.groupSeats", { n: page.seats })}
+                </span>
+            ) : null}
             {page.location ? (
                 <span className="flex min-w-0 items-center gap-1.5">
                     <MapPin className="size-4" />
@@ -46,10 +72,21 @@ export function BookingSummary({ page }: { page: PublicBookingPage }) {
     );
 }
 
-export function BookingFlow({ page }: { page: PublicBookingPage }) {
+export function BookingFlow({
+    page: given,
+    initial = null
+}: {
+    page: PublicBookingPage;
+    initial?: InitialSlots | null;
+}) {
     const t = useCalendarT();
     const issueText = useIssueText();
     const locale = hostUi.i18nProvider.useLocale();
+    const [page, setPage] = useState(given);
+    const [code, setCode] = useState("");
+    const [unlocking, setUnlocking] = useState(false);
+    const [website, setWebsite] = useState("");
+    const [busy, setBusy] = useState<readonly SlotView[]>([]);
     const [zone, setZone] = useState(browserZone);
     const [slot, setSlot] = useState<SlotView | null>(null);
     const [name, setName] = useState("");
@@ -63,6 +100,43 @@ export function BookingFlow({ page }: { page: PublicBookingPage }) {
     const [sentTo, setSentTo] = useState<string | null>(null);
     const [revision, setRevision] = useState(0);
 
+    // A visitor signed in to Polaris: their name and address are filled in,
+    // and the times their own calendars are busy are marked. Busy time only -
+    // never what it is.
+    useEffect(() => {
+        if (page.locked) return;
+        const now = Date.now();
+        void visitorContextAction({
+            from: new Date(now).toISOString(),
+            to: new Date(now + 41 * 86_400_000).toISOString()
+        })
+            .then((answer) => {
+                if (!answer.ok || !answer.person) return;
+                const person = answer.person;
+                setName((current) => current || person.name);
+                setEmail((current) => current || person.email);
+                setBusy(answer.busy);
+            })
+            .catch(() => undefined);
+    }, [page.locked]);
+
+    async function unlock() {
+        if (unlocking || code.trim() === "") return;
+        setUnlocking(true);
+        setProblem(null);
+        const answer = await hostUi.runAction.runAction(
+            () => unlockBookingPageAction({ slug: page.slug, code }),
+            setProblem
+        );
+        setUnlocking(false);
+        if (!answer) return;
+        if (!answer.ok) {
+            setProblem(answer.error);
+            return;
+        }
+        setPage(answer.page);
+    }
+
     const request = bookingRequestSchema.safeParse({
         slug: page.slug,
         start: slot?.start ?? "",
@@ -70,7 +144,9 @@ export function BookingFlow({ page }: { page: PublicBookingPage }) {
         email,
         note,
         answers,
-        timezone: zone
+        timezone: zone,
+        code,
+        website
     });
     const answered = answersSchemaFor(page.questions).safeParse(answers);
     const valid = request.success && answered.success;
@@ -108,7 +184,9 @@ export function BookingFlow({ page }: { page: PublicBookingPage }) {
                     email,
                     note,
                     answers,
-                    timezone: zone
+                    timezone: zone,
+                    code,
+                    website
                 }),
             setProblem
         );
@@ -125,10 +203,7 @@ export function BookingFlow({ page }: { page: PublicBookingPage }) {
 
     if (sentTo && slot) {
         return (
-            <PublicFrame
-                title={page.title}
-                subtitle={page.ownerName ? t("booking.with", { name: page.ownerName }) : undefined}
-            >
+            <PublicFrame title={page.title} subtitle={<HostLine page={page} />}>
                 <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
                     <span className="flex items-center gap-2 font-medium">
                         <Mail className="size-4" />
@@ -139,20 +214,54 @@ export function BookingFlow({ page }: { page: PublicBookingPage }) {
                     </p>
                     <p>{formatRange(slot.start, slot.end, zone, locale)}</p>
                     <p className="text-xs text-foreground-subtle">{t("booking.checkEmailHint")}</p>
+                    {page.requiresApproval ? (
+                        <p className="text-xs text-foreground-subtle">{t("booking.approvalHint")}</p>
+                    ) : null}
                 </div>
             </PublicFrame>
         );
     }
 
     return (
-        <PublicFrame
-            title={page.title}
-            subtitle={page.ownerName ? t("booking.with", { name: page.ownerName }) : undefined}
-            wide
-        >
+        <PublicFrame title={page.title} subtitle={<HostLine page={page} />} wide>
             <BookingSummary page={page} />
             {problem ? <StatusNote tone="danger">{problem}</StatusNote> : null}
-            {!slot ? (
+            {page.locked ? (
+                <form
+                    className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        void unlock();
+                    }}
+                >
+                    <span className="flex items-center gap-2 font-medium">
+                        <Lock className="size-4" />
+                        {t("booking.codeTitle")}
+                    </span>
+                    <FieldRow label={`${t("booking.codeLabel")} *`} htmlFor="bk-code">
+                        <Input
+                            id="bk-code"
+                            // The host's shared access code, typed to open the page.
+                            // enigma:allow-no-breach-check enigma:allow-identity-password
+                            type="password"
+                            value={code}
+                            onChange={(event) => setCode(event.target.value)}
+                            autoComplete="off"
+                            maxLength={64}
+                            aria-required
+                        />
+                    </FieldRow>
+                    <div className="flex justify-end">
+                        <Button
+                            type="submit"
+                            disabled={unlocking}
+                            aria-disabled={code.trim() === "" || undefined}
+                        >
+                            {unlocking ? t("booking.sending") : t("booking.codeOpen")}
+                        </Button>
+                    </div>
+                </form>
+            ) : !slot ? (
                 <section className="rounded-lg border border-border bg-card p-4">
                     <SlotPicker
                         slug={page.slug}
@@ -162,6 +271,9 @@ export function BookingFlow({ page }: { page: PublicBookingPage }) {
                         selected={null}
                         onPick={setSlot}
                         revision={revision}
+                        initial={initial}
+                        code={code}
+                        busy={busy}
                     />
                 </section>
             ) : (
@@ -240,7 +352,70 @@ export function BookingFlow({ page }: { page: PublicBookingPage }) {
                                 htmlFor={`bk-${question.id}`}
                                 error={errorOf(field, value)}
                             >
-                                {question.kind === "long" ? (
+                                {question.kind === "checkbox" ? (
+                                    <label className="flex items-start gap-2">
+                                        <Checkbox
+                                            id={`bk-${question.id}`}
+                                            checked={value === CHECKED}
+                                            onChange={(event) =>
+                                                set(event.target.checked ? CHECKED : "")
+                                            }
+                                        />
+                                        <span className="min-w-0 break-words">{question.label}</span>
+                                    </label>
+                                ) : question.kind === "radio" || question.kind === "multi" ? (
+                                    <div
+                                        id={`bk-${question.id}`}
+                                        role={question.kind === "radio" ? "radiogroup" : "group"}
+                                        aria-label={question.label}
+                                        className="flex flex-col gap-1.5"
+                                    >
+                                        {question.options.map((option) => {
+                                            const picked =
+                                                question.kind === "radio"
+                                                    ? value === option
+                                                    : value.split(MULTI_SEPARATOR).includes(option);
+                                            const toggle = () => {
+                                                if (question.kind === "radio") return set(option);
+                                                const list = value
+                                                    .split(MULTI_SEPARATOR)
+                                                    .filter(Boolean);
+                                                set(
+                                                    (picked
+                                                        ? list.filter((entry) => entry !== option)
+                                                        : [...list, option]
+                                                    ).join(MULTI_SEPARATOR)
+                                                );
+                                            };
+                                            return (
+                                                <label
+                                                    key={option}
+                                                    className="flex min-w-0 items-start gap-2"
+                                                >
+                                                    <input
+                                                        type={question.kind === "radio" ? "radio" : "checkbox"}
+                                                        name={`bk-${question.id}`}
+                                                        checked={picked}
+                                                        onChange={toggle}
+                                                        className="mt-1 accent-primary"
+                                                    />
+                                                    <span className="min-w-0 break-words">{option}</span>
+                                                </label>
+                                            );
+                                        })}
+                                    </div>
+                                ) : question.kind === "phone" ? (
+                                    <Input
+                                        id={`bk-${question.id}`}
+                                        type="tel"
+                                        inputMode="tel"
+                                        autoComplete="tel"
+                                        value={value}
+                                        onChange={(event) => set(event.target.value)}
+                                        onBlur={() => touch(field)}
+                                        maxLength={32}
+                                    />
+                                ) : question.kind === "long" ? (
                                     <Textarea
                                         id={`bk-${question.id}`}
                                         value={value}
@@ -286,6 +461,18 @@ export function BookingFlow({ page }: { page: PublicBookingPage }) {
                             maxLength={2000}
                         />
                     </FieldRow>
+                    {/* Nobody sees or fills this; a script that fills every field does. */}
+                    <div aria-hidden className="absolute -start-[9999px] size-px overflow-hidden">
+                        <label htmlFor="bk-website">{t("booking.honeypot")}</label>
+                        <input
+                            id="bk-website"
+                            name="website"
+                            tabIndex={-1}
+                            autoComplete="off"
+                            value={website}
+                            onChange={(event) => setWebsite(event.target.value)}
+                        />
+                    </div>
                     <div className="flex flex-wrap items-center justify-end gap-2">
                         {attempted && !valid ? (
                             <span className="me-auto text-xs text-danger">
@@ -300,7 +487,10 @@ export function BookingFlow({ page }: { page: PublicBookingPage }) {
                             {sending ? t("booking.sending") : t("booking.book")}
                         </Button>
                     </div>
-                    <p className="text-xs text-foreground-subtle">{t("booking.confirmHint")}</p>
+                    <p className="text-xs text-foreground-subtle">
+                        {t("booking.confirmHint")}
+                        {page.requiresApproval ? ` ${t("booking.approvalHint")}` : ""}
+                    </p>
                 </form>
             )}
         </PublicFrame>

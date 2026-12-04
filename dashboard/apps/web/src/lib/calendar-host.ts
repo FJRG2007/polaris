@@ -630,3 +630,39 @@ export async function createMeetingLink(
     const { appBaseUrl } = await import("@/lib/domain-service");
     return { link: `${await appBaseUrl()}/m/${created.guestToken}` };
 }
+
+/**
+ * The photo of a booking page's host, for a page anybody may open: their
+ * avatar address when their privacy settings show it to somebody who is not
+ * signed in, else null - the page then draws their initials. Asked as the
+ * anonymous viewer, so a page never shows more than the profile would.
+ */
+export async function publicAvatar(userId: string): Promise<string | null> {
+    const { maySee } = await import("@/lib/privacy-service");
+    const { avatarUrl } = await import("@/lib/avatar-url");
+    return (await maySee(userId, "avatar", { id: "", isAdmin: false })) ? avatarUrl(userId) : null;
+}
+
+/** The Polaris account the caller is signed in with, or null: a public page
+ *  uses it to fill in who is booking and to warn about their own busy time. */
+export async function signedInPerson(): Promise<{ id: string; name: string; email: string } | null> {
+    const { guardedUser } = await import("@/lib/session");
+    const user = await guardedUser({ touch: false }).catch(() => null);
+    return user ? { id: user.id, name: user.name, email: user.email } : null;
+}
+
+/**
+ * Whether a visitor booking a page passes the instance's reputation checks:
+ * their address through Dymo's email verification and their IP through the
+ * same check every other public form makes. Allowed whenever a check cannot
+ * be made - no integration, no key, the provider unreachable.
+ */
+export async function bookerAllowed(
+    email: string,
+    ip: string | undefined
+): Promise<{ allowed: boolean; reason?: string }> {
+    const { dymoEmailAllowed, dymoIpAllowed } = await import("@/lib/dymo-service");
+    const [byIp, byEmail] = await Promise.all([dymoIpAllowed(ip), dymoEmailAllowed(email)]);
+    if (!byIp.allowed) return byIp;
+    return byEmail;
+}
