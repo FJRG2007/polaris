@@ -116,12 +116,17 @@ describe("sealed chat between two browsers", () => {
             await session.send(javier, last[chat]);
             await session.seen(demo, last[chat], 60_000);
         }
+        // Where each timed send's time went, on both sides (BUG-0224): reported, not compared.
+        const traced = { javier: session.traceRequests(javier), demo: session.traceRequests(demo) };
+        const traces: string[] = [];
         const timed = async (chat: "plain" | "sealed", name: string): Promise<number> => {
             const body = session.tag(name);
             await session.watchFor(demo, body);
             const pressed = await session.send(javier, body);
             const visible = await session.watched(demo, body, 30_000);
             last[chat] = body;
+            const sides = Object.entries(traced).map(([who, of]) => `${who}: ${of(pressed, visible).join(", ") || "-"}`);
+            traces.push(`${name} ${visible - pressed} ms | ${sides.join(" | ")}`);
             return visible - pressed;
         };
         // In turns: a stretch where the runner is slower falls on both sides,
@@ -144,13 +149,14 @@ describe("sealed chat between two browsers", () => {
         const budget = Math.round(Math.max(SEALED_BUDGET_MS, SEALED_RELATIVE * plain));
         writeFileSync(
             join(ARTIFACTS, "timings.json"),
-            `${JSON.stringify({ ...timings, sealed_median: sealed, plain_median: plain, budget, after_switch: afterSwitch }, null, 4)}\n`
+            `${JSON.stringify({ ...timings, sealed_median: sealed, plain_median: plain, budget, after_switch: afterSwitch, traces }, null, 4)}\n`
         );
         report(`### Send to visible (median of ${TURNS * PER_TURN}, taken in ${TURNS} turns each)`);
         report(`| chat | median ms | samples ms | first after moving to it, ms (not compared) |\n| --- | --- | --- | --- |`);
         report(`| plain | ${plain} | ${timings.plain.join(", ")} | ${afterSwitch.plain.join(", ")} |`);
         report(`| sealed | ${sealed} | ${timings.sealed.join(", ")} | ${afterSwitch.sealed.join(", ")} |`);
         report(`Sealed over plain: ${sealed - plain} ms (budget ${budget} ms: ${SEALED_BUDGET_MS} ms or ${SEALED_RELATIVE * 100}% of plain, whichever is more)`);
+        report(["<details><summary>Requests during each timed send (ms after Send)</summary>", "", "```", ...traces, "```", "</details>"].join("\n"));
         expect(sealed - plain, `sealed ${sealed} ms against plain ${plain} ms`).toBeLessThanOrEqual(budget);
     }, 300_000);
 
