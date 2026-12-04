@@ -8,8 +8,10 @@
  *   and keeps it once one answers: in convenient mode with nothing to do, in
  *   strict mode once a person approves it elsewhere after comparing the code
  *   this browser shows (`useKeyRequest`, read by the chat's unlock dialog).
- * - A browser holding the key answers: on its own in convenient mode, then
- *   says "New device added" with Remove; in strict mode it asks first.
+ * - A browser holding the key answers: on its own in convenient mode; in
+ *   strict mode it asks first. Every browser of the account holding the key -
+ *   not only the one that answered - then says "New device added" with Remove
+ *   for a day (`added` of `handover-pending`), until "It's mine" here.
  *
  * Looked at on load, when the tab comes back, on the chat stream's
  * `device-key` frame (`DEVICE_KEY_EVENT`) and every `POLL_MS` while visible.
@@ -23,6 +25,27 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogH
 /** Raised by the chat stream when a request of this account moved. */
 export const DEVICE_KEY_EVENT = "polaris:device-key";
 const POLL_MS = 20_000;
+/** Where this browser keeps the added devices it was told about and kept ("It's mine"). */
+const ACKNOWLEDGED = "polaris:e2ee-added-seen:";
+const ACKNOWLEDGED_MAX = 50;
+
+function acknowledged(userId: string): Set<string> {
+    try {
+        const value = JSON.parse(localStorage.getItem(ACKNOWLEDGED + userId) ?? "[]") as unknown;
+        return new Set(Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []);
+    } catch {
+        return new Set();
+    }
+}
+
+function acknowledge(userId: string, requestId: string): void {
+    try {
+        const kept = [...acknowledged(userId), requestId].slice(-ACKNOWLEDGED_MAX);
+        localStorage.setItem(ACKNOWLEDGED + userId, JSON.stringify(kept));
+    } catch {
+        // Storage refused: the notice comes back on the next page, for a day at most.
+    }
+}
 
 type RequestState =
     | { readonly kind: "none" }
@@ -62,7 +85,7 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
     const t = useTranslations("accountSecurity");
     const [asks, setAsks] = useState<handover.PendingRequest[]>([]);
     const asking = asks[0] ?? null;
-    const [added, setAdded] = useState<handover.PendingRequest[]>([]);
+    const [added, setAdded] = useState<{ readonly requestId: string; readonly origin: string }[]>([]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const open = useRef<handover.OpenRequest | null>(null);
@@ -71,56 +94,67 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
     const again = useRef(false);
     const seen = useRef(new Set<string>());
 
+    const once = useCallback(async () => {
+        // A browser without the key: ask once per page, then collect.
+        if (!open.current) {
+            const asked = await handover.requestKey();
+            if (asked) {
+                open.current = asked;
+                setRequestState({ kind: "waiting", mode: asked.mode, code: asked.code, otherSessions: asked.otherSessions });
+            }
+        }
+        if (open.current) {
+            const result = await handover.collectKey(open.current);
+            if (result === "kept" || result === "gone") {
+                open.current = null;
+                setRequestState({ kind: "none" });
+            } else if (result === "denied") setRequestState({ kind: "denied" });
+            return;
+        }
+        // A browser holding the key: announce the devices added lately, and answer the others.
+        const pending = await handover.pendingRequests();
+        if (!pending) return;
+        const kept = acknowledged(userId);
+        const fresh = pending.added.filter((entry) => !kept.has(entry.requestId));
+        // The server's list is the truth: a device removed from anywhere leaves it.
+        setAdded((current) => (current.map((entry) => entry.requestId).join() === fresh.map((entry) => entry.requestId).join() ? current : fresh));
+        // A request answered or refused on another device stops asking here.
+        const stillOpen = new Set(pending.requests.map((request) => request.requestId));
+        setAsks((current) => (current.every((request) => stillOpen.has(request.requestId)) ? current : current.filter((request) => stillOpen.has(request.requestId))));
+        const device = await approverDeviceId(userId);
+        if (!device) return;
+        for (const request of pending.requests) {
+            if (seen.current.has(request.requestId)) continue;
+            if (pending.mode === "strict") {
+                seen.current.add(request.requestId);
+                setAsks((current) => [...current, request]);
+                continue;
+            }
+            const result = await handover.approve(request, device);
+            if (result === "approved") {
+                seen.current.add(request.requestId);
+                setAdded((current) => (current.some((entry) => entry.requestId === request.requestId) ? current : [...current, request]));
+            } else if (result === "answered") seen.current.add(request.requestId);
+        }
+    }, [userId]);
+
     const look = useCallback(async () => {
         if (document.visibilityState === "hidden") return;
+        // Poked while a look was running: that look goes round once more, so no frame is lost.
         if (running.current) {
             again.current = true;
             return;
         }
         running.current = true;
         try {
-            // A browser without the key: ask once per page, then collect.
-            if (!open.current) {
-                const asked = await handover.requestKey();
-                if (asked) {
-                    open.current = asked;
-                    setRequestState({ kind: "waiting", mode: asked.mode, code: asked.code, otherSessions: asked.otherSessions });
-                }
-            }
-            if (open.current) {
-                const result = await handover.collectKey(open.current);
-                if (result === "kept" || result === "gone") {
-                    open.current = null;
-                    setRequestState({ kind: "none" });
-                } else if (result === "denied") setRequestState({ kind: "denied" });
-                return;
-            }
-            // A browser holding the key: answer the others.
-            const pending = await handover.pendingRequests();
-            if (!pending) return;
-            const device = await approverDeviceId(userId);
-            if (!device) return;
-            for (const request of pending.requests) {
-                if (seen.current.has(request.requestId)) continue;
-                if (pending.mode === "strict") {
-                    seen.current.add(request.requestId);
-                    setAsks((current) => [...current, request]);
-                    continue;
-                }
-                const result = await handover.approve(request, device);
-                if (result === "approved") {
-                    seen.current.add(request.requestId);
-                    setAdded((current) => [...current, request]);
-                } else if (result === "answered") seen.current.add(request.requestId);
-            }
+            do {
+                again.current = false;
+                await once();
+            } while (again.current);
         } finally {
             running.current = false;
-            if (again.current) {
-                again.current = false;
-                void look();
-            }
         }
-    }, [userId]);
+    }, [once]);
 
     useEffect(() => {
         void look();
@@ -147,7 +181,12 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
         void look();
     };
 
-    const removeAdded = async (request: handover.PendingRequest) => {
+    const keepAdded = (requestId: string) => {
+        acknowledge(userId, requestId);
+        setAdded((current) => current.filter((entry) => entry.requestId !== requestId));
+    };
+
+    const removeAdded = async (request: { readonly requestId: string }) => {
         setBusy(true);
         const ok = await handover.remove(request.requestId);
         setBusy(false);
@@ -168,7 +207,7 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
                     <p className={`${settingType.body} min-w-0 break-words text-muted-foreground`}>{t("deviceTrust.addedBody", { origin: shown.origin })}</p>
                     {error ? <p className={settingType.error}>{error}</p> : null}
                     <div className="flex flex-wrap justify-end gap-2">
-                        <Button size="sm" variant="ghost" onClick={() => setAdded((current) => current.slice(1))}>
+                        <Button size="sm" variant="ghost" onClick={() => keepAdded(shown.requestId)}>
                             {t("deviceTrust.addedKeep")}
                         </Button>
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => void removeAdded(shown)}>
@@ -201,5 +240,27 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
                 </DialogContent>
             </Dialog>
         </>
+    );
+}
+
+/**
+ * Where this browser's own request to the account's other devices stands:
+ * nothing to do in convenient mode, the code to compare in strict mode, or why
+ * no device will answer. Shown in the chat's unlock dialog and on Security.
+ */
+export function KeyRequestLine() {
+    const t = useTranslations("accountSecurity");
+    const request = useKeyRequest();
+    if (request.kind === "none") return null;
+    if (request.kind === "denied") return <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.denied")}</p>;
+    if (request.otherSessions === 0) return <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.noOtherDevice")}</p>;
+    if (request.mode === "convenient") return <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.waitingConvenient")}</p>;
+    return (
+        <div className="flex min-w-0 flex-col gap-1">
+            <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.waitingStrict")}</p>
+            <p className="font-mono text-2xl tracking-widest" data-testid="handover-code">
+                {request.code}
+            </p>
+        </div>
     );
 }

@@ -10,10 +10,11 @@
  * hand-over can bring it. The other device is a desktop browser holding it.
  *
  * - Convenient (the default): the phone opens the history with nothing typed,
- *   the computer says "New device added", and Remove there signs the phone out.
+ *   both of the account's computers say "New device added" - not only the one
+ *   that answered - and Remove on one signs the phone out and clears the other.
  * - Strict: nothing reaches the phone on its own; the computer asks, shows the
- *   same code the phone shows, and the history opens once it is approved.
- *   Going back to convenient asks for confirmation first.
+ *   same code the phone shows in its unlock dialog and on Security, and the
+ *   history opens once it is approved. Going back to convenient asks first.
  */
 
 import { join } from "node:path";
@@ -30,6 +31,7 @@ const WORDS = {
     strict: session.securityText("deviceTrust.strict"),
     added: session.securityText("deviceTrust.addedTitle"),
     remove: session.securityText("deviceTrust.addedRemove"),
+    keep: session.securityText("deviceTrust.addedKeep"),
     approveTitle: session.securityText("deviceTrust.approveTitle"),
     approve: session.securityText("deviceTrust.approve"),
     confirmTitle: session.securityText("deviceTrust.confirmTitle"),
@@ -62,6 +64,9 @@ async function newContext(phone: boolean): Promise<BrowserContext> {
 }
 
 const count = (page: Page, words: string) => session.rowWith(page, words).count();
+
+/** The "New device added" notice about the phone (named by its system, which no computer here shares). */
+const addedPhone = (page: Page) => page.getByRole("status", { name: WORDS.added }).filter({ hasText: /Android/ });
 
 async function chooseMode(page: Page, mode: string): Promise<void> {
     await page.goto("/account/security#device-trust");
@@ -107,6 +112,12 @@ describe("a new device of an account gets its key from the others", () => {
             await session.seen(desk, body, 30_000);
         }
 
+        // A second computer of the account, holding the key too, on a page before the phone signs in.
+        const laptop = await session.signIn(await newContext(false), "gus");
+        pages.set("gus-laptop", laptop);
+        await session.openChat(laptop, channel);
+        for (const body of history) await session.seen(laptop, body, 30_000);
+
         const phone = await session.signInWithoutChatKey(await newContext(true), "gus");
         pages.set("gus-phone", phone);
         const started = Date.now();
@@ -115,11 +126,15 @@ describe("a new device of an account gets its key from the others", () => {
         report(`Convenient: the phone opened ${history.length} earlier message(s) ${Date.now() - started} ms after opening the chat.`);
         expect(await count(phone, WORDS.noKey), "rows still missing the key on the phone").toBe(0);
 
-        // The computer that handed it over says so, with Remove.
-        const notice = desk.getByRole("status", { name: WORDS.added });
+        // Both computers say so, with Remove, whichever of them handed it over.
+        const notice = addedPhone(desk);
+        const other = addedPhone(laptop);
         await notice.waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
+        await other.waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
         await notice.getByRole("button", { name: WORDS.remove, exact: true }).click();
         await notice.waitFor({ state: "hidden", timeout: 30_000 });
+        // Removed from one, the notice leaves the other on its own.
+        await other.waitFor({ state: "hidden", timeout: HANDOVER_BUDGET_MS });
 
         // Removed: the phone's session is over, and the next page it loads is the sign-in.
         await expect
@@ -163,6 +178,14 @@ describe("a new device of an account gets its key from the others", () => {
         // The computer asks instead of answering on its own, with the same code.
         const ask = desk.getByRole("dialog", { name: WORDS.approveTitle });
         await ask.waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
+
+        // Security on the phone shows the same code: the request survives the page change.
+        await phone.goto("/account/security#device-trust");
+        const securityCode = phone.locator("#device-trust").getByTestId("handover-code");
+        await securityCode.waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
+        expect((await securityCode.innerText()).trim(), "the code on the phone's Security page").toBe(shown);
+        await session.openChat(phone, channel);
+
         await phone.waitForTimeout(QUIET_MS);
         for (const body of history) expect(await count(phone, body), `"${body}" opened before any approval`).toBe(0);
         expect((await ask.getByTestId("handover-code").innerText()).trim(), "the computer's code").toBe(shown);
@@ -172,6 +195,12 @@ describe("a new device of an account gets its key from the others", () => {
 
         for (const body of history) await session.seen(phone, body, HANDOVER_BUDGET_MS);
         report(`Strict: the phone opened ${history.length} earlier message(s) ${Date.now() - approvedAt} ms after the approval.`);
+
+        // The approving computer announces the phone too; kept, it goes.
+        const notice = addedPhone(desk);
+        await notice.waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
+        await notice.getByRole("button", { name: WORDS.keep, exact: true }).click();
+        await notice.waitFor({ state: "hidden", timeout: 30_000 });
 
         // Back to convenient: said first, and only then saved.
         await chooseMode(desk, WORDS.convenient);

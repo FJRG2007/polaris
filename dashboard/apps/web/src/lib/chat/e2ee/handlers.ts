@@ -308,7 +308,7 @@ async function handleHandover(user: { id: string; sessionId: string; viewingAs?:
             case "handover-delivery":
                 return json(await handover.delivery(user.id, user.sessionId, body.requestId));
             case "handover-pending": {
-                const requests = await handover.pending(user.id, user.sessionId);
+                const [requests, added] = await Promise.all([handover.pending(user.id, user.sessionId), handover.added(user.id, user.sessionId)]);
                 return json({
                     trust: await trustView(user.id),
                     requests: requests.map((entry) => ({
@@ -317,7 +317,8 @@ async function handleHandover(user: { id: string; sessionId: string; viewingAs?:
                         publicKey: text(entry.publicKey),
                         origin: entry.origin,
                         createdAt: entry.createdAt.toISOString()
-                    }))
+                    })),
+                    added: added.map((entry) => ({ requestId: entry.requestId, origin: entry.origin, answeredAt: entry.answeredAt.toISOString() }))
                 });
             }
             case "handover-answer":

@@ -40,7 +40,8 @@ interface ServedTrust {
     readonly signature: string;
 }
 
-async function post<T>(body: KeysBody): Promise<{ status: number; data: T | null }> {
+/** The answer to one op: `data` only on success, `error` the reason of a refusal (409). */
+async function post<T>(body: KeysBody): Promise<{ status: number; data: T | null; error: string | null }> {
     try {
         const response = await fetch(ROUTE, {
             method: "POST",
@@ -48,9 +49,12 @@ async function post<T>(body: KeysBody): Promise<{ status: number; data: T | null
             credentials: "same-origin",
             body: JSON.stringify(body)
         });
-        return { status: response.status, data: response.ok ? ((await response.json()) as T) : null };
+        const parsed = (await response.json().catch(() => null)) as unknown;
+        if (response.ok) return { status: response.status, data: parsed as T, error: null };
+        const reason = (parsed as { error?: unknown } | null)?.error;
+        return { status: response.status, data: null, error: typeof reason === "string" ? reason : null };
     } catch {
-        return { status: 0, data: null };
+        return { status: 0, data: null, error: null };
     }
 }
 
@@ -175,8 +179,15 @@ export interface PendingRequest {
     readonly code: string;
 }
 
-/** The waiting requests and the mode, on a browser that holds the account key; null anywhere else. */
-export async function pendingRequests(): Promise<{ mode: DeviceTrustMode; requests: PendingRequest[] } | null> {
+/** A device handed the key lately, which every other device of the account announces with Remove. */
+export interface AddedDevice {
+    readonly requestId: string;
+    readonly origin: string;
+    readonly answeredAt: string;
+}
+
+/** The waiting requests, the devices added lately and the mode, on a browser that holds the account key; null anywhere else. */
+export async function pendingRequests(): Promise<{ mode: DeviceTrustMode; requests: PendingRequest[]; added: AddedDevice[] } | null> {
     const state = await keys.keyState();
     if (!state?.accountKey) return null;
     const held = await keys.publishedDeviceKey(state);
@@ -185,6 +196,7 @@ export async function pendingRequests(): Promise<{ mode: DeviceTrustMode; reques
     const answer = await post<{
         trust: ServedTrust | null;
         requests: { requestId: string; newDeviceId: string; publicKey: string; origin: string; createdAt: string }[];
+        added?: AddedDevice[];
     }>({ op: "handover-pending" });
     if (!answer.data) return null;
     const trust = await trustOf(state.userId, state.accountKey.signPublicKey, answer.data.trust);
@@ -198,7 +210,7 @@ export async function pendingRequests(): Promise<{ mode: DeviceTrustMode; reques
             // A malformed key cannot be sealed to: left for the person to deny.
         }
     }
-    return { mode: trust.mode, requests };
+    return { mode: trust.mode, requests, added: answer.data.added ?? [] };
 }
 
 export type ApproveResult = "approved" | "answered" | "code" | "no-key" | "failed";
@@ -229,18 +241,13 @@ export async function approve(request: PendingRequest, approverDeviceId: string,
             transfer: qr.encodeQrApproval(approval),
             ...(confirmedCode ? { confirmedCode } : {})
         });
-        if (answer.status === 409) return (await refusalOf(answer)) === "code" ? "code" : "answered";
+        if (answer.status === 409) return answer.error === "code" ? "code" : "answered";
         return answer.data ? "approved" : "failed";
     } catch {
         return "failed";
     } finally {
         held.accountKey.fill(0);
     }
-}
-
-async function refusalOf(answer: { data: unknown }): Promise<string | null> {
-    const data = answer.data as { error?: string } | null;
-    return data?.error ?? null;
 }
 
 /** "Not mine": the request closes with no key. */

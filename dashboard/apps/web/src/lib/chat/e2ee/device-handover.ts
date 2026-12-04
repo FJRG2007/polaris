@@ -192,6 +192,32 @@ export async function pending(userId: string, sessionId: string, now = new Date(
         .map((row) => ({ requestId: row.id, newDeviceId: row.newDeviceId, publicKey: new Uint8Array(row.publicKey), origin: row.origin, createdAt: row.createdAt }));
 }
 
+/** How long a device handed the key is announced as "New device added" on the account's other devices. */
+export const ADDED_NOTICE_MS = 24 * 60 * 60_000;
+
+/** A device handed the key lately, as the account's other devices announce it. */
+export interface AddedView {
+    readonly requestId: string;
+    readonly origin: string;
+    readonly answeredAt: Date;
+}
+
+/**
+ * Devices handed the account key in the last `ADDED_NOTICE_MS`, other than the
+ * caller's own session, newest first: every other open device of the account
+ * says "New device added" with Remove, not only the one that answered. A
+ * removed device's session ended, which deleted its request, so it is not here.
+ */
+export async function added(userId: string, sessionId: string, now = new Date()): Promise<AddedView[]> {
+    const rows = await prisma.e2eeDeviceKeyRequest.findMany({
+        where: { userId, sessionId: { not: sessionId }, deniedAt: null, answeredAt: { gt: new Date(now.getTime() - ADDED_NOTICE_MS) } },
+        orderBy: { answeredAt: "desc" },
+        take: MAX_OPEN_REQUESTS,
+        select: { id: true, origin: true, answeredAt: true }
+    });
+    return rows.map((row) => ({ requestId: row.id, origin: row.origin, answeredAt: row.answeredAt! }));
+}
+
 /**
  * The account key sealed to a request, from a device holding it. The first
  * answer wins. In strict mode the answer carries the code the person compared,

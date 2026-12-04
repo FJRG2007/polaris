@@ -12,11 +12,14 @@
  *   after comparing a code on both screens.
  *
  * Changed only from a browser holding the account key, since the choice is
- * signed with it. Going back to convenient asks first.
+ * signed with it. Going back to convenient asks first. On a browser still
+ * waiting for the key it says where its request stands - in strict mode the
+ * code to compare - as the chat's unlock dialog does.
  */
 
 import { SettingCard } from "./setting-card";
 import { useCallback, useEffect, useState } from "react";
+import { KeyRequestLine } from "@/components/device-key-handover";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as handover from "@/lib/chat/e2ee/device-handover-client";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, SegmentedControl, settingType } from "@polaris/ui";
@@ -79,6 +82,7 @@ export function DeviceTrustCard() {
                             ]}
                         />
                         {loaded.held ? null : <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.noKey")}</p>}
+                        {loaded.held ? null : <KeyRequestLine />}
                         {error ? <p className={settingType.error}>{error}</p> : null}
                     </div>
                 </SettingCard>
