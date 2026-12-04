@@ -77,6 +77,8 @@ describe("answerOfficial", () => {
         const parsed = (await answerOfficial(runner, manager as never, "hercules-stream100", { kind: "parse", text: "[General]\nToken=fixture-token\n" }, write)) as { imported: unknown };
         expect(parsed).toEqual({ imported: null });
         expect(parseOfficial("not a settings file")).toEqual({ imported: null });
+        // The page learns from here how many pages the plugin keeps, not from its own copy.
+        expect(parseOfficial("[Device_SN_0000]\r\nfirst=1\r\n").imported).toMatchObject({ pages: 0, keptPages: 2, controls: [] });
         expect(officialRequestSchema.safeParse({ kind: "parse", text: "x".repeat(2 * 1024 * 1024 + 1) }).success).toBe(false);
         // With Polaris' own driver on the device the page says the official app is not needed.
         expect(await answerOfficial(runner, manager as never, "hercules-stream100", { kind: "look" }, write, undefined, async () => true)).toMatchObject({ driverInUse: true });

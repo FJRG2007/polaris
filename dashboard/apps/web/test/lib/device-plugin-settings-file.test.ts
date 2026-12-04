@@ -1,7 +1,8 @@
 /**
  * A device plugin's settings as a file: what is written (never a password or
  * a token, pictures only while they fit), what a picked file is read as (a
- * Polaris file for this device, Stream Control's own, or neither), and what
+ * Polaris file for this device, one for the desktop app to read as the
+ * plugin's import source, or neither), and what
  * applying it would change, with the way back.
  */
 
@@ -46,15 +47,18 @@ describe("export", () => {
 describe("reading a picked file", () => {
     const polaris = (plugin: string) => JSON.stringify({ format: "polaris-device-profile", version: 1, plugin, name: "Mine", rules: { call: false, meeting: false, game: false, apps: [] }, values: { knob1: "music" }, actions: [] });
 
-    it("tells a Polaris file, Stream Control's and anything else apart", () => {
+    it("tells a Polaris file, one for the import source and anything else apart", () => {
         expect(readSettingsFile(polaris("hercules-stream100"), "hercules-stream100")).toEqual({ kind: "polaris", values: { knob1: "music" } });
         expect(readSettingsFile(polaris("other-device"), "hercules-stream100")).toEqual({ kind: "error", error: "otherDevice" });
         expect(readSettingsFile("{ not json", "hercules-stream100")).toEqual({ kind: "error", error: "notSettings" });
         expect(readSettingsFile(JSON.stringify({ values: {} }), "hercules-stream100")).toEqual({ kind: "error", error: "notSettings" });
         const ini = ["[General]", "Token=fixture-token", "[Device_SN_0000000000000000]", "pages\\page_0\\pageContent\\1\\knobDescriptor=@Variant()"].join("\r\n");
-        expect(readSettingsFile(ini, "hercules-stream100")).toEqual({ kind: "streamControl", text: ini });
-        expect(readSettingsFile("[General]\nfirst_time=false\n", "hercules-stream100")).toEqual({ kind: "error", error: "notSettings" });
-        expect(readSettingsFile(`${ini}\n${"x".repeat(2 * 1024 * 1024)}`, "hercules-stream100")).toEqual({ kind: "error", error: "tooBig" });
+        // Whether it is the import source's own file is the desktop app's call, not the page's.
+        expect(readSettingsFile(ini, "hercules-stream100", true)).toEqual({ kind: "source", text: ini });
+        expect(readSettingsFile("[General]\nfirst_time=false\n", "hercules-stream100", true)).toEqual({ kind: "source", text: "[General]\nfirst_time=false\n" });
+        // A plugin with no import source takes only Polaris' own files.
+        expect(readSettingsFile(ini, "hercules-stream100")).toEqual({ kind: "error", error: "notSettings" });
+        expect(readSettingsFile(`${ini}\n${"x".repeat(2 * 1024 * 1024)}`, "hercules-stream100", true)).toEqual({ kind: "error", error: "tooBig" });
     });
 });
 

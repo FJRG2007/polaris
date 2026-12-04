@@ -7,9 +7,10 @@
  * profile and this Import reads one of theirs. Passwords and tokens (`text`
  * settings marked `secret`) are never written, and never taken from a file.
  *
- * Import also takes Hercules Stream Control's own settings file; telling the
- * two apart is by content, and the Stream Control file is read by the desktop
- * app (`official` request `parse`), which keeps nothing of it.
+ * Import also takes the file of the other app a plugin names as its import
+ * source (`importSource` in its manifest): anything that is not a Polaris
+ * file goes to the desktop app (`official` request `parse`), which tells
+ * whether it is that app's and keeps nothing of it.
  */
 
 import {
@@ -27,8 +28,8 @@ import {
 
 /** The largest settings file written or read: a profile file's ceiling. */
 export const MAX_SETTINGS_FILE_BYTES = MAX_PLUGIN_PROFILE_FILE_BYTES;
-/** The largest Stream Control file the desktop app reads (`MAX_INI_BYTES`). */
-export const MAX_STREAM_CONTROL_BYTES = 2 * 1024 * 1024;
+/** The largest import source file the desktop app reads (`officialRequestSchema`, `parse`). */
+export const MAX_SOURCE_FILE_BYTES = 2 * 1024 * 1024;
 
 type Values = Readonly<Record<string, PluginSettingValue>>;
 
@@ -70,16 +71,15 @@ export function settingsFile(manifest: Pick<PluginManifest, "id" | "name" | "set
 
 export type SettingsFileRead =
     | { readonly kind: "polaris"; readonly values: Readonly<Record<string, unknown>>; }
-    | { readonly kind: "streamControl"; readonly text: string; }
+    | { readonly kind: "source"; readonly text: string; }
     | { readonly kind: "error"; readonly error: "notSettings" | "otherDevice" | "tooBig"; };
 
-/** Stream Control's file: an ini with a device section and its pages (`hercules-official.ts`, `importStreamControl`). */
-function looksLikeStreamControl(text: string): boolean {
-    return /^\[Device_SN_[^\]\r\n]*\]\s*$/m.test(text) && /^pages\\page_\d{1,2}\\pageContent\\/m.test(text);
-}
-
-/** What a picked file is: a Polaris settings file for this plugin, Stream Control's, or neither. */
-export function readSettingsFile(text: string, plugin: string): SettingsFileRead {
+/**
+ * What a picked file is: a Polaris settings file for this plugin, one for the
+ * desktop app to read as the plugin's import source (`source`, only when the
+ * plugin has one), or neither.
+ */
+export function readSettingsFile(text: string, plugin: string, hasSource = false): SettingsFileRead {
     if (text.length > MAX_SETTINGS_FILE_BYTES) return { kind: "error", error: "tooBig" };
     if (text.trimStart().startsWith("{")) {
         let raw: unknown;
@@ -93,8 +93,8 @@ export function readSettingsFile(text: string, plugin: string): SettingsFileRead
         if (parsed.data.plugin !== plugin) return { kind: "error", error: "otherDevice" };
         return { kind: "polaris", values: parsed.data.values };
     }
-    if (looksLikeStreamControl(text)) return text.length > MAX_STREAM_CONTROL_BYTES ? { kind: "error", error: "tooBig" } : { kind: "streamControl", text };
-    return { kind: "error", error: "notSettings" };
+    if (!hasSource) return { kind: "error", error: "notSettings" };
+    return text.length > MAX_SOURCE_FILE_BYTES ? { kind: "error", error: "tooBig" } : { kind: "source", text };
 }
 
 export interface SettingChange {

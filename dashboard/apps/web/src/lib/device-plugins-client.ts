@@ -345,7 +345,7 @@ export function useInstallPlugin(bridge: PluginsBridge | null): (entry: PluginEn
     return useCallback(async (entry: PluginEntry, requires: readonly string[] = []) => (bridge ? installPlugin(bridge, entry, requires) : { installed: false as const, problem: "other" as const }), [bridge]);
 }
 
-/** Flat plugin settings read from the official app's file (desktop `hercules-official.ts`, `layoutValues`). */
+/** Flat plugin settings read from the official app's file (the desktop app's `official` request). */
 const officialValuesSchema = z.record(z.string().max(40), z.union([z.string().max(300), z.null()]));
 
 const officialEntrySchema = z.object({ displayName: z.string().max(300), version: z.string().max(100) });
@@ -363,6 +363,8 @@ export const officialLookSchema = z.object({
     imported: z
         .object({
             pages: z.number().int().min(0).max(100),
+            /** How many of those pages the plugin holds; absent from an app older than it. */
+            keptPages: z.number().int().min(0).max(100).optional(),
             controls: z
                 .array(
                     z.object({
@@ -430,7 +432,7 @@ export function readOfficialRestore(value: unknown): OfficialRestoreOutcome {
 
 const officialParseSchema = z.object({ imported: officialLookSchema.shape.imported });
 
-/** What Stream Control's file `text` becomes, read by the app: null when it holds no device, undefined from an app older than it or with no answer. */
+/** What the plugin's import source's file `text` becomes, read by the app: null when it holds no device, undefined from an app older than it or with no answer. */
 export async function parseOfficialFile(bridge: PluginsBridge | null, id: string, text: string): Promise<OfficialLook["imported"] | undefined> {
     if (!bridge?.official) return undefined;
     const answer = officialParseSchema.safeParse(await bridge.official(id, { kind: "parse", text }).catch(() => null));

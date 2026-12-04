@@ -471,13 +471,17 @@ The plugin's page has Export and Import (`plugin-settings-transfer.tsx`,
 reads it): every grouped setting, pictures included up to the file's 16 MB
 (the largest left out past it, and said), never a `secret` text setting.
 Import takes that file, checked against the schema and this plugin, or
-Stream Control's ini, told apart by content and read by the desktop app
-(`official` request `parse`, any system): only `pages\...` keys, nothing kept.
-Either shows what would change, setting by setting, with what Stream Control
-had that does not carry over (no equivalent, a page past the second); nothing
-changes until Import is pressed, and Undo puts back exactly what was there. An
-"Import from Stream Control" button appears when its settings file is on this
-computer. `importStreamControl` turns the first two pages into the plugin's keys
+Stream Control's ini. The page knows Stream Control only from the manifest's
+`importSource` (its name, `.ini`, and `%APPDATA%\Hercules\Stream
+Control\Stream Control.ini`, said to the reader): anything that is not a
+Polaris file goes to the desktop app (`official` request `parse`, any
+system), which tells whether it is Stream Control's and reads only
+`pages\...` keys, keeping nothing. Either shows what would change, setting by
+setting, with what Stream Control had that does not carry over (no
+equivalent, a page past the second, `keptPages` in the answer); nothing
+changes until Import is pressed, and Undo puts back exactly what was there.
+An "Import from Hercules Stream Control" button appears when its settings
+file is on this computer; otherwise the page says where the file lies. `importStreamControl` turns the first two pages into the plugin's keys
 (`layoutValues`), every control of both, knob presses back to muting.
 
 ### Feature parity with Stream Control 2.05

@@ -12,7 +12,7 @@ import { spawn, execFile } from "node:child_process";
 import { access, mkdir, open, rename, writeFile } from "node:fs/promises";
 import { PLUGIN_PERMISSIONS } from "@polaris/core/device-plugins";
 import { createOfficialRunner, MAX_INI_BYTES, type OfficialHost, type OfficialRunner } from "./hercules-official-run";
-import { importStreamControl, type StreamControlImport } from "./hercules-official";
+import { importStreamControl, PLUGIN_PAGES, type StreamControlImport } from "./hercules-official";
 import type { RequirementRunner } from "./requirements";
 import { createUdevRunner, udevRequirement, type UdevRunner } from "./hercules-udev";
 import { createAudioCaptureRunner, installedModuleLoader, AUDIO_CAPTURE_SETTINGS, type AudioCaptureDeps } from "./mac-audio-capture";
@@ -208,12 +208,13 @@ export async function lookDriver(driver: DriverRunner | KeptDriverRunner | null,
 
 /**
  * What a Stream Control settings file becomes, for the page's import preview:
- * its pages, each control and what it maps to, and the plugin's flat values.
+ * its pages and how many the plugin keeps, each control and what it maps
+ * to, and the plugin's flat values.
  * Only `pages\...` keys are read; the tokens the file also holds are not.
  */
-export function parseOfficial(text: string): { imported: Omit<StreamControlImport, "layout"> | null; } {
+export function parseOfficial(text: string): { imported: (Omit<StreamControlImport, "layout"> & { keptPages: number; }) | null; } {
     const imported = importStreamControl(text);
-    return { imported: imported ? { pages: imported.pages, controls: imported.controls, values: imported.values } : null };
+    return { imported: imported ? { pages: imported.pages, keptPages: PLUGIN_PAGES, controls: imported.controls, values: imported.values } : null };
 }
 
 /**
@@ -230,7 +231,7 @@ export async function answerOfficial(runner: OfficialRunner, manager: Pick<Plugi
                 found,
                 // Polaris' own driver holds the device: the official app is not needed for it (and cannot reach it).
                 driverInUse: driver,
-                imported: imported ? { pages: imported.pages, controls: imported.controls, values: imported.values } : null,
+                imported: imported ? { pages: imported.pages, keptPages: PLUGIN_PAGES, controls: imported.controls, values: imported.values } : null,
                 backup: backup ? { choice: backup.choice, at: backup.at, restored: backup.restored } : null
             };
         }

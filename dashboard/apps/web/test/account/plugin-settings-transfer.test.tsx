@@ -2,8 +2,9 @@
 /**
  * Export and Import on a plugin's settings page: a file is read back as a
  * preview of what changes, nothing changes until Import is pressed, and Undo
- * puts back exactly what was there. Stream Control's own file is read by the
- * desktop app, and its settings on this computer get a shortcut of their own.
+ * puts back exactly what was there. The plugin's import source (its manifest's
+ * `importSource`) is named from the manifest, its file is read by the desktop
+ * app, and its settings on this computer get a shortcut of their own.
  */
 
 import { join } from "node:path";
@@ -17,6 +18,17 @@ vi.mock("@/components/i18n/i18n-provider", () => ({
     useTranslations: () => (key: string, values?: Record<string, string | number>) => (values ? `${key}:${Object.values(values).join(",")}` : key)
 }));
 vi.mock("@/components/desktop-app", () => ({ useDesktopBridge: () => null }));
+// The shared picker, answering with whatever the test picked.
+const picked = vi.hoisted(() => ({ files: [] as File[], accept: [] as (string | undefined)[] }));
+vi.mock("@/components/file-picker/use-choose-files", () => ({
+    useChooseFiles: () => [
+        async (options?: { accept?: string }) => {
+            picked.accept.push(options?.accept);
+            return picked.files.splice(0);
+        },
+        null
+    ]
+}));
 const toasts = vi.hoisted(() => ({ shown: [] as { title: string; actions?: { run?: () => Promise<string | null> }[] }[] }));
 vi.mock("@polaris/ui", async (importOriginal) => ({ ...(await importOriginal<object>()), useToast: () => ({ show: (toast: { title: string }) => toasts.shown.push(toast) }) }));
 
@@ -29,6 +41,7 @@ const values = { ...readPluginSettingValues(manifest.settings, {}), streamSecret
 /** What the desktop app reads from a Stream Control file: a synthetic two-page setup, not anybody's own. */
 const IMPORTED = {
     pages: 3,
+    keptPages: 2,
     controls: [
         { page: 0, slot: 2, control: "knob" as const, official: "Apps > Multi-app volume", name: "Media", mapped: { key: "knob2", value: "apps" }, kept: true },
         { page: 0, slot: 1, control: "button" as const, official: "Discord > Mute", name: "Mute", mapped: { key: "button1", value: "device:discord.mute" }, kept: true },
@@ -50,14 +63,17 @@ function bridgeWith(found: boolean) {
 }
 
 function pick(file: File) {
-    const input = document.querySelector("input[type=file]") as HTMLInputElement;
-    Object.defineProperty(input, "files", { value: [file], configurable: true });
-    fireEvent.change(input);
+    picked.files = [file];
+    fireEvent.click(screen.getByText("plugins.transfer.import"));
 }
+
+const SOURCE = "Hercules Stream Control";
 
 afterEach(() => {
     cleanup();
     toasts.shown.length = 0;
+    picked.files = [];
+    picked.accept.length = 0;
     vi.unstubAllGlobals();
 });
 
@@ -70,10 +86,12 @@ describe("importing settings", () => {
         pick(new File([ini], "Stream Control.ini"));
         await screen.findByText("plugins.transfer.previewIntro");
         expect(bridge.official).toHaveBeenCalledWith("hercules-stream100", { kind: "parse", text: ini });
+        // The picker takes the import source's files beside Polaris' own.
+        expect(picked.accept).toEqual([".json,application/json,.ini"]);
         expect(onChange).not.toHaveBeenCalled();
         // The Discord buttons need their keybind, and what does not come over is named.
         expect(screen.getByText("plugins.transfer.discordHint")).toBeTruthy();
-        expect(screen.getByText("plugins.transfer.pagesKept:3")).toBeTruthy();
+        expect(screen.getByText("plugins.transfer.pagesKept:2,3")).toBeTruthy();
         expect(screen.getByText(/plugins\.transfer\.droppedControl:1,.*Boom/)).toBeTruthy();
         expect(screen.getByText(/plugins\.transfer\.droppedControl:3,.*Music/)).toBeTruthy();
         fireEvent.click(screen.getByText("plugins.transfer.apply"));
@@ -109,15 +127,30 @@ describe("importing settings", () => {
         const bridge = bridgeWith(true);
         const onChange = vi.fn();
         render(<PluginSettingsTransfer bridge={bridge as never} manifest={manifest} values={values} onChange={onChange} />);
-        fireEvent.click(await screen.findByText("plugins.transfer.fromOfficial"));
-        await screen.findByText("plugins.transfer.previewOfficialTitle");
+        fireEvent.click(await screen.findByText(`plugins.transfer.fromSource:${SOURCE}`));
+        await screen.findByText(`plugins.transfer.previewSourceTitle:${SOURCE}`);
         fireEvent.click(screen.getByText("plugins.transfer.cancel"));
         expect(onChange).not.toHaveBeenCalled();
         cleanup();
         render(<PluginSettingsTransfer bridge={{ official: vi.fn(async () => null) } as never} manifest={manifest} values={values} onChange={onChange} />);
-        expect(screen.queryByText("plugins.transfer.fromOfficial")).toBeNull();
+        expect(screen.queryByText(`plugins.transfer.fromSource:${SOURCE}`)).toBeNull();
+        // Not found on this computer: where the source keeps its file is said instead.
+        expect(screen.getByText(/^plugins\.transfer\.sourcePath:Hercules Stream Control,%APPDATA%/)).toBeTruthy();
         pick(new File(["[Device_SN_1]\npages\\page_0\\pageContent\\1\\knobDescriptor=x\n"], "Stream Control.ini"));
         await waitFor(() => expect(toasts.shown.map((toast) => toast.title)).toContain("plugins.transfer.error.updateDesktop"));
+    });
+});
+
+describe("a plugin with no import source", () => {
+    it("names no other app, never asks the desktop app, and takes only Polaris' own files", async () => {
+        const bridge = bridgeWith(true);
+        const plain = { ...manifest, importSource: undefined };
+        render(<PluginSettingsTransfer bridge={bridge as never} manifest={plain} values={values} onChange={vi.fn()} />);
+        pick(new File(["[Device_SN_1]\n"], "settings.ini"));
+        await waitFor(() => expect(toasts.shown.map((toast) => toast.title)).toContain("plugins.transfer.error.notSettings"));
+        expect(picked.accept).toEqual([".json,application/json"]);
+        expect(bridge.official).not.toHaveBeenCalled();
+        expect(screen.queryByText(/plugins\.transfer\.(fromSource|sourcePath)/)).toBeNull();
     });
 });
 

@@ -171,6 +171,14 @@ repository plugin's id, name, device or status code in the dashboard's sources,
 messages or packages. A desktop app older than `statusTexts` drops them, so the
 plugin's English `detail` shows there until it updates.
 
+The same holds for another app's settings a plugin can bring in (its maker's
+own app, say): the manifest's `importSource` names it (`label`), says which
+files the picker takes (`accept`, such as `.ini`) and where that app keeps
+its file (`path`, shown to the reader). The settings page renders "Import from
+<label>" from it and hands any file that is not a Polaris settings file to the
+desktop app (`official` request `parse`), where the plugin's own reader
+decides; the page never parses or recognizes another app's format.
+
 ## Views
 
 A view is a page in the package (`manifest.view`, e.g. `view/index.html`). The

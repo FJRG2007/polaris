@@ -301,6 +301,21 @@ export const pluginManifestSchema = z.object({
     actions: z
         .array(z.object({ value: z.string().regex(/^device:[A-Za-z0-9.]{1,57}$/), label: pluginTextSchema, group: settingKeySchema.optional() }))
         .max(48)
+        .optional(),
+    /**
+     * Another app's settings the plugin can bring in (its maker's own app,
+     * say): the name Import offers it under, the files the picker takes, and
+     * where that app keeps its file, said to the reader. Reading the file is
+     * the plugin's and the desktop app's (`official` request `parse`), never
+     * the page's. An app older than this ignores it and imports only Polaris'
+     * own settings files.
+     */
+    importSource: z
+        .object({
+            label: pluginTextSchema,
+            accept: z.string().regex(/^\.[a-z0-9]{1,10}(,\.[a-z0-9]{1,10}){0,3}$/),
+            path: z.string().trim().min(1).max(200).optional()
+        })
         .optional()
 });
 
