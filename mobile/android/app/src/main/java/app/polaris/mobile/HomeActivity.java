@@ -274,6 +274,8 @@ public final class HomeActivity extends Activity {
             // Written to disk off the main thread: flush blocks on I/O, and the page's first frames wait behind it.
             CookieManager jar = HostProfiles.cookies(host);
             new Thread(jar::flush, "cookies-flush").start();
+            // The session this page is signed in with is this phone's, proven with its own key.
+            if (ServerAddress.sameOrigin(origin, url)) SessionProof.ensure(HomeActivity.this, origin);
         }
 
         @Override

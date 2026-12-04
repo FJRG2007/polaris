@@ -420,6 +420,13 @@ export async function browserLogin(
         loadEnv().POLARIS_MASTER_KEY
     );
     const login = proxyLogin(secret, user.id, Math.floor(Date.now() / 1000));
+    // What tells the session guard this account's traffic out of the node is its
+    // own (`own-exit`). The same zero a first counter read would start from.
+    await prisma.vpnProxyUsage.upsert({
+        where: { nodeId_userId: { nodeId: node.id, userId: user.id } },
+        create: { nodeId: node.id, userId: user.id, loginAt: new Date() },
+        update: { loginAt: new Date() }
+    });
     return { ...login, host: node.proxyHost, port: 443 };
 }
 
@@ -661,7 +668,7 @@ async function claimAddress(nodeId: string, userId: string, name: string, public
         if (hostIndex === null) throw new WireGuardRefusal("nodeFull");
         try {
             return await prisma.vpnPeer.create({
-                data: { nodeId, userId, name, publicKey, hostIndex }
+                data: { nodeId, userId, name, publicKey, hostIndex, connectedAt: new Date() }
             });
         } catch (error) {
             const conflict = (error as { code?: string }).code === "P2002";
@@ -712,7 +719,12 @@ export async function connectClient(
         select: { id: true, userId: true, hostIndex: true, nodeId: true }
     });
     if (known && known.userId !== user.id) throw new WireGuardRefusal("notFound");
-    if (known?.nodeId === node.id) return answer(known.id, known.hostIndex);
+    // Stamped on every connect: the node's handshake reaches the database only on
+    // the next pass, and the session guard reads this to know the tunnel is ours.
+    if (known?.nodeId === node.id) {
+        await prisma.vpnPeer.update({ where: { id: known.id }, data: { connectedAt: new Date() } });
+        return answer(known.id, known.hostIndex);
+    }
     if (known) {
         // Moving to another node: the old one lets go before this one takes the key.
         await prisma.vpnPeer.delete({ where: { id: known.id } });

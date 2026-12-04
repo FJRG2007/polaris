@@ -35,9 +35,10 @@ vi.mock("@/lib/notifications/session-breach", () => ({ notifySessionCompromised:
 vi.mock("@/lib/notifications/dispatch", () => dispatch);
 vi.mock("@/lib/session-directory", () => ({ describeOrigin: vi.fn(() => "Brave on Windows - 192.168.1.20") }));
 vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: vi.fn(async () => (key: string) => key) }));
+vi.mock("@/lib/vpn/own-exit", () => ({ onOwnVpn: vi.fn(async () => false) }));
 vi.mock("@/lib/account-rules", () => ({
     listAccountRules: vi.fn(async () => []),
-    evaluateAccountRequest: vi.fn(async () => ({ action: "allow", source: null, ruleName: null, country: null, vpnExcused: [] }))
+    evaluateAccountRequest: vi.fn(async () => ({ action: "allow", source: null, ruleName: null, country: null, vpnExcused: [], ownVpnExcused: [] }))
 }));
 vi.mock("@/lib/instance-security", () => ({
     getInstanceSecurity: vi.fn(async () => ({ requireSecondFactor: false, requireLoginApproval: false })),

@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: 
 const actions = vi.hoisted(() => ({
     save: vi.fn(async (_rules: unknown): Promise<{ error?: string; lockout?: unknown }> => ({})),
     preview: vi.fn(async (_rules: unknown): Promise<unknown> => ({
-        preview: { action: "allow", ruleName: null, ip: "203.0.113.9", country: "ES", browser: "Firefox", os: "Linux", vpnExcused: [] }
+        preview: { action: "allow", ruleName: null, ip: "203.0.113.9", country: "ES", browser: "Firefox", os: "Linux", vpnExcused: [], ownVpnExcused: [] }
     }))
 }));
 vi.mock("@/app/(app)/account/access/rule-actions", () => ({
@@ -82,7 +82,7 @@ describe("the access rules panel", () => {
     it("shows a lockout refusal inline, with the session it would block, and stays on the page", async () => {
         actions.save.mockImplementation(async () => ({
             error: "Not saved: the rule \"No Mac\" would block the session you are using right now.",
-            lockout: { action: "block", ruleName: "No Mac", ip: "203.0.113.9", country: "ES", browser: "Safari", os: "macOS", vpnExcused: [] }
+            lockout: { action: "block", ruleName: "No Mac", ip: "203.0.113.9", country: "ES", browser: "Safari", os: "macOS", vpnExcused: [], ownVpnExcused: [] }
         }));
         open();
         fireEvent.click(screen.getByRole("button", { name: "No Apple" }));
@@ -140,7 +140,7 @@ describe("the VPN exception on a location rule", () => {
         open([SPAIN]);
         fireEvent.click(screen.getByRole("button", { name: "Only Spain" }));
         expect(screen.getByText("On a VPN")).toBeTruthy();
-        expect(screen.getByText(/Only Polaris Desktop already signed in here/)).toBeTruthy();
+        expect(screen.getByText(/Only Polaris Desktop or the Android app already signed in here/)).toBeTruthy();
         expect(screen.getByText(/cannot tell a VPN from any other address yet/)).toBeTruthy();
     });
 
@@ -161,7 +161,7 @@ describe("the VPN exception on a location rule", () => {
 
     it("the session test says when the VPN let this session past a rule", async () => {
         actions.preview.mockImplementationOnce(async () => ({
-            preview: { action: "allow", ruleName: null, ip: "198.51.100.4", country: "NL", browser: "Chrome", os: "Windows", vpnExcused: ["Only Spain"] }
+            preview: { action: "allow", ruleName: null, ip: "198.51.100.4", country: "NL", browser: "Chrome", os: "Windows", vpnExcused: ["Only Spain"], ownVpnExcused: [] }
         }));
         open([SPAIN]);
         fireEvent.click(screen.getByRole("button", { name: "Only Spain" }));

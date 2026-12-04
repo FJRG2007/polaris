@@ -23,7 +23,8 @@ const db = vi.hoisted(() => ({
         create: vi.fn(),
         delete: vi.fn(),
         findMany: vi.fn(),
-        findUnique: vi.fn()
+        findUnique: vi.fn(),
+        update: vi.fn()
     }
 }));
 const script = vi.hoisted(() => ({
@@ -351,6 +352,9 @@ describe("an app connecting", () => {
         });
         expect((await service.connectClient(person, input)).deviceId).toBe("peer");
         expect(db.vpnPeer.create).not.toHaveBeenCalled();
+        // The connect is stamped, so the session guard knows the tunnel is this
+        // account's before the node's next handshake is read.
+        expect(db.vpnPeer.update).toHaveBeenCalledWith({ where: { id: "peer" }, data: { connectedAt: expect.any(Date) } });
     });
 
     it("will not hand over somebody else's device", async () => {

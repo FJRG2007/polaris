@@ -67,8 +67,19 @@ exception for a VPN, so a trip abroad does not sign you out. Polaris decides
 that from its own check of the address it sees (address reputation, under
 Integrations), never from what your device says, and the stricter choice also
 asks for a device the account already trusts: Polaris Desktop already signed in,
-or a browser remembered at two-step verification. Each time the exception lets
-a session through, the activity log records it.
+the Android app (it proves its session with a key kept on the phone), or a
+browser remembered at two-step verification. Each time the exception lets a
+session through, the activity log records it.
+
+Polaris's own VPN never signs you out. While one of your devices is connected
+to one of this instance's VPN servers, a session reaching Polaris through that
+server keeps working: rules on the address, country or network stand aside,
+and a session tied to its address stays tied to the one it had before you
+connected, so turning the VPN off is not a move either. Polaris tells this from
+its own records of its servers and of your connection, not from anything the
+device says. A server that sends traffic out through Tor is the exception: its
+traffic leaves from a Tor address anybody shares, so it is judged like any
+other. An administrator's limits still apply.
 
 ## Everything else is configurable too
 

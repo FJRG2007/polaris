@@ -265,7 +265,8 @@
                 "noMatch": "Ninguna regla coincide, así que esta sesión está permitida.",
                 "client": "{browser} en {os}",
                 "unknown": "Sin datos",
-                "vpnExcused": "Tu VPN deja pasar esta sesión por \"{rules}\"."
+                "vpnExcused": "Tu VPN deja pasar esta sesión por \"{rules}\".",
+                "ownVpnExcused": "La VPN de este Polaris te deja pasar por \"{rules}\"."
             },
             "vpn": {
                 "title": "Con una VPN",
@@ -278,8 +279,9 @@
                 "effects": {
                     "off": "La salida de una VPN se juzga por su propio país, como cualquier dirección.",
                     "vpn": "Quien tenga tu contraseña y una VPN pasa esta regla. Las reglas de debajo siguen aplicándose.",
-                    "vpn_trusted_device": "Solo Polaris Desktop ya conectado aquí, o un navegador que recordaste en la verificación en dos pasos. Las de debajo siguen aplicándose."
+                    "vpn_trusted_device": "Solo Polaris Desktop o la app de Android ya conectados aquí, o un navegador que recordaste en la verificación en dos pasos. Las de debajo siguen aplicándose."
                 },
+                "ownVpn": "La VPN de este Polaris nunca cuenta como salir: mientras estés conectado, las reglas de dirección o país no te frenan.",
                 "reputationOff": "Polaris aún no distingue una VPN de otra dirección, así que esto nunca se aplica. Un administrador puede activar la reputación de direcciones en Gestión, Integraciones.",
                 "describe": "{conditions} ({exception})",
                 "tags": {
