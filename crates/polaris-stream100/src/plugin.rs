@@ -278,6 +278,12 @@ pub fn plugin_settings() -> Value {
         { "value": "medium", "label": label("Medium", "Mediano") },
         { "value": "large", "label": label("Large", "Grande") }
     ], "default": "medium" }));
+    list.push(json!({ "kind": "choice", "key": "screenFont", "group": "screen", "label": label("Screen font", "Tipo de letra de la pantalla"), "options": [
+        { "value": "roboto", "label": label("Roboto (default)", "Roboto (predeterminada)") },
+        { "value": "atkinson", "label": label("Atkinson Hyperlegible: easiest to read", "Atkinson Hyperlegible: la más legible") },
+        { "value": "bebas", "label": label("Bebas Neue: narrow, long names fit", "Bebas Neue: estrecha, caben nombres largos") },
+        { "value": "shareTech", "label": label("Share Tech Mono: fixed width", "Share Tech Mono: ancho fijo") }
+    ], "default": "roboto" }));
     list.push(programs_setting("programs", "programs"));
     list.extend(look_settings());
     list.extend(page_two_settings());
@@ -587,7 +593,7 @@ fn action_value(values: &Map<String, Value>, key: &str) -> String {
 }
 
 /// The screen's look from its flat values (`backgroundColor`, `textColor`,
-/// `accentColor`, `labelSize`, `backgroundImage`, `backgroundFit`,
+/// `accentColor`, `labelSize`, `screenFont`, `backgroundImage`, `backgroundFit`,
 /// `knob1Image`..`knob4Image`, `knobImageFit`); anything missing or that
 /// does not read keeps today's look.
 pub fn look_from_plugin(values: &Map<String, Value>) -> crate::theme::Look {
@@ -614,6 +620,7 @@ pub fn look_from_plugin(values: &Map<String, Value>) -> crate::theme::Look {
         action_zone: ActionZone::from_value(&text("actionZoneStyle"))
             .unwrap_or(defaults.action_zone),
         meter_style: MeterStyle::from_value(&text("meterStyle")).unwrap_or(defaults.meter_style),
+        font: crate::theme::ScreenFont::from_value(&text("screenFont")).unwrap_or(defaults.font),
     }
     .clamped()
 }
