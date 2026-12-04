@@ -61,6 +61,15 @@ session limits, and a successor for your organizations. The account also has
 its profile, badges earned from activity across the apps, privacy,
 notifications, sessions, API keys and the AI assistants that may act as you.
 
+Access rules decide where and on what the account may be used: a country, a
+saved address list, a browser, a time of day. A location rule can make an
+exception for a VPN, so a trip abroad does not sign you out. Polaris decides
+that from its own check of the address it sees (address reputation, under
+Integrations), never from what your device says, and the stricter choice also
+asks for a device the account already trusts: Polaris Desktop already signed in,
+or a browser remembered at two-step verification. Each time the exception lets
+a session through, the activity log records it.
+
 ## Everything else is configurable too
 
 Chat has [rules for the whole instance](chat.md#rules-for-the-whole-instance),

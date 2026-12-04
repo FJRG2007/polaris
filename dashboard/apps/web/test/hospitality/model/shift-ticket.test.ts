@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 import { shiftReport } from "@polaris-app/hospitality/src/model/cash";
-import { shiftTicket } from "@polaris-app/hospitality/src/model/order-tickets";
+import { shiftTicket, xTicket } from "@polaris-app/hospitality/src/model/order-tickets";
 import { ticketDocumentSchema } from "@polaris-app/hospitality/src/model/print-contract";
 
 const say = (key: string, values?: Record<string, string | number>) => `${key}${values ? ` ${JSON.stringify(values)}` : ""}`;
@@ -59,5 +59,33 @@ describe("hospitality Z paper", () => {
         expect(paper.rows.length).toBeLessThanOrEqual(200);
         for (const row of paper.rows) if (row.amount !== undefined) expect(Number.isInteger(row.amount)).toBe(true);
         expect(paper.rows.find((r) => r.label === "till.sales")?.amount).toBe(orders.reduce((s, o) => s + o.total, 0));
+    });
+});
+
+describe("hospitality X paper", () => {
+    const opened = { openedAt: new Date("2026-11-29T09:00:00Z"), openedByName: "Ana" };
+
+    it("prints the shift so far with its title, when it was asked and the checks still open, closing nothing", () => {
+        const report = shiftReport({ float: 10_000, orders: [], payments: [{ method: "cash", amount: 1500, tip: 0, rounding: 0, staff: "Ana" }], moves: [] });
+        const paper = ticketDocumentSchema.parse(xTicket({ venue, locale: "es-ES", report, shift: opened, at: new Date("2026-11-29T13:00:00Z"), open: { count: 3, due: 4200 }, say }));
+        expect(paper.kind).toBe("report");
+        expect(paper.header.some((h) => h.text === "till.xTitle")).toBe(true);
+        expect(paper.meta.map((m) => m.label)).toEqual(["till.zOpened", "till.xAt"]);
+        expect(paper.rows).toEqual(expect.arrayContaining([expect.objectContaining({ label: 'till.openNow {"count":3}', amount: 4200 })]));
+    });
+
+    it("keeps the count blind: no expected cash, no count and no difference on it", () => {
+        const report = shiftReport({ float: 10_000, orders: [], payments: [], moves: [] });
+        const paper = ticketDocumentSchema.parse(xTicket({ venue, locale: "es-ES", report, shift: opened, at: new Date(), open: { count: 0, due: 0 }, say }));
+        const labels = paper.rows.map((r) => r.label);
+        for (const hidden of ["till.expected", "till.counted", "till.short", "till.over"]) expect(labels).not.toContain(hidden);
+        expect(labels.some((l) => l.startsWith("till.openNow"))).toBe(false);
+    });
+
+    it("shares the Z's rows: the same report gives the same lines before the count", () => {
+        const report = shiftReport({ float: 0, orders: [{ status: "paid", total: 1000, discounts: 0, covers: 1, lines: [{ name: "Menu", quantity: 1, total: 1000, taxRateBp: 1000 }] }], payments: [{ method: "card", amount: 1000, tip: 100, rounding: 0, staff: "Ana" }], moves: [] });
+        const z = shiftTicket({ venue, locale: "es-ES", report, shift: shift(0, 0), carried: { count: 0, due: 0 }, copy: false, say }).rows ?? [];
+        const x = xTicket({ venue, locale: "es-ES", report, shift: opened, at: new Date(), open: { count: 0, due: 0 }, say }).rows ?? [];
+        expect(z.slice(0, x.length)).toEqual(x);
     });
 });

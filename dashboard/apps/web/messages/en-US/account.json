@@ -264,7 +264,28 @@
                 "allow": "This session would be allowed by \"{rule}\".",
                 "noMatch": "No rule matches, so this session is allowed.",
                 "client": "{browser} on {os}",
-                "unknown": "Unknown"
+                "unknown": "Unknown",
+                "vpnExcused": "Your VPN lets this session past \"{rules}\"."
+            },
+            "vpn": {
+                "title": "On a VPN",
+                "hint": "Polaris checks the address it sees itself, never what your device says about its network.",
+                "options": {
+                    "off": "Apply this rule on a VPN too",
+                    "vpn": "Skip this rule on a VPN",
+                    "vpn_trusted_device": "Skip it on a VPN, on a trusted device"
+                },
+                "effects": {
+                    "off": "A VPN exit is judged by its own country, like any other address.",
+                    "vpn": "Anyone with your password and a VPN gets past this rule. Rules below it still apply.",
+                    "vpn_trusted_device": "Only Polaris Desktop already signed in here, or a browser you chose to remember at two-step verification. Rules below still apply."
+                },
+                "reputationOff": "Polaris cannot tell a VPN from any other address yet, so this never applies. An administrator can turn on address reputation under Management, Integrations.",
+                "describe": "{conditions} ({exception})",
+                "tags": {
+                    "vpn": "skipped on a VPN",
+                    "vpn_trusted_device": "skipped on a VPN, trusted devices"
+                }
             }
         }
     },

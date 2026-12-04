@@ -198,6 +198,11 @@ export function ReservationsScreen() {
                             <Users className="size-4" aria-hidden />
                             {t("reservations.guests", { count: r.partySize })}
                         </span>
+                        {r.online ? (
+                            <span className="shrink-0 rounded bg-sky-100 px-1.5 text-xs font-semibold text-sky-800 dark:bg-sky-950 dark:text-sky-200">
+                                {t("reservations.online")}
+                            </span>
+                        ) : null}
                         {late ? (
                             <span className="shrink-0 rounded bg-red-100 px-1.5 text-xs font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">
                                 {t("reservations.late")}

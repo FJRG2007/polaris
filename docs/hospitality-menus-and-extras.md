@@ -86,7 +86,9 @@ Sourced from the vendors' public documentation (December 2026):
   server under the check's lock); a guest cannot repeat an option (x2) from
   the phone, only toggle it.
 
-## Not done
+## Offline
 
-- Buffet rounds need the server; offline the round dialog keeps what was
-  chosen and a retry adds it once.
+- Buffet rounds with no connection go to the device's offline queue under the
+  ids the dialog made, so the replay adds the round once (2026-12-04; tested in
+  `buffet-round-offline`). A server that answers and refuses (too soon, over
+  the limit) keeps the choice in the dialog to fix.

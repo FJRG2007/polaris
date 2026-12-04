@@ -484,9 +484,74 @@ export interface ShiftTicketInput {
  */
 export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
     const { report, shift, say, locale } = input;
-    const method = input.method ?? ((m: string) => say(`pay.methods.${methodKey(m)}`));
-    const tipSplit = report.tipSplit;
     const rows: NonNullable<TicketDocumentInput["rows"]> = [
+        ...reportRows(report, say, locale, input.method),
+        { label: say("till.expected"), amount: shift.expected },
+        { label: say("till.counted"), amount: shift.counted, bold: true },
+        { label: say(shift.counted - shift.expected < 0 ? "till.short" : "till.over"), amount: Math.abs(shift.counted - shift.expected), bold: true },
+        ...(input.carried.count ? [{ label: say("till.carried", { count: input.carried.count }), amount: input.carried.due }] : [])
+    ];
+    return {
+        version: 1,
+        kind: "report",
+        currency: input.venue.currency,
+        locale,
+        header: [
+            ...header(input.venue, say("till.zTitle", { number: shift.zNumber })).map((h) => ({ ...h, text: clip(h.text) })),
+            ...(input.copy ? [{ text: say("till.zCopy"), align: "center" as const }] : [])
+        ],
+        meta: [
+            { label: say("till.zOpened"), value: clip(`${when(locale, shift.openedAt)} ${shift.openedByName}`.trim()) },
+            { label: say("till.zClosed"), value: clip(`${when(locale, shift.closedAt)} ${shift.closedByName}`.trim()) }
+        ],
+        // A name longer than the paper takes (500) is cut, never the whole Z refused by the printer.
+        rows: rows.slice(0, 200).map((row) => ({ ...row, label: clip(row.label) }))
+    };
+}
+
+/** What an X report prints: the open shift so far, at the moment it is asked. */
+export interface XTicketInput {
+    readonly venue: VenueHeader;
+    readonly locale: string;
+    readonly report: ShiftReport;
+    readonly shift: { readonly openedAt: Date; readonly openedByName: string };
+    readonly at: Date;
+    /** Checks open right now: the X closes nothing, so they are still this shift's. */
+    readonly open: { readonly count: number; readonly due: number };
+    readonly say: ShiftSay;
+    readonly method?: (method: string) => string;
+}
+
+/**
+ * The X report on paper: the Z's rows for the shift so far, closing nothing.
+ * The drawer's expected cash is left off, as on the screen, so the count at
+ * the close stays blind.
+ */
+export function xTicket(input: XTicketInput): TicketDocumentInput {
+    const { report, shift, say, locale } = input;
+    const rows: NonNullable<TicketDocumentInput["rows"]> = [
+        ...reportRows(report, say, locale, input.method),
+        ...(input.open.count ? [{ label: say("till.openNow", { count: input.open.count }), amount: input.open.due }] : [])
+    ];
+    return {
+        version: 1,
+        kind: "report",
+        currency: input.venue.currency,
+        locale,
+        header: header(input.venue, say("till.xTitle")).map((h) => ({ ...h, text: clip(h.text) })),
+        meta: [
+            { label: say("till.zOpened"), value: clip(`${when(locale, shift.openedAt)} ${shift.openedByName}`.trim()) },
+            { label: say("till.xAt"), value: when(locale, input.at) }
+        ],
+        rows: rows.slice(0, 200).map((row) => ({ ...row, label: clip(row.label) }))
+    };
+}
+
+/** The rows a Z and an X share: sales, methods, refunds, tips, cash moves and VAT, in the screen's order. */
+function reportRows(report: ShiftReport, say: ShiftSay, locale: string, named?: (method: string) => string): NonNullable<TicketDocumentInput["rows"]> {
+    const method = named ?? ((m: string) => say(`pay.methods.${methodKey(m)}`));
+    const tipSplit = report.tipSplit;
+    return [
         { label: `${say("till.orders")}: ${report.orders}` },
         ...(report.covers ? [{ label: `${say("till.covers")}: ${report.covers}` }] : []),
         { label: say("till.sales"), amount: report.sales, bold: true },
@@ -524,26 +589,6 @@ export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
         { label: say("till.in"), amount: report.cashIn },
         { label: say("till.out"), amount: report.cashOut },
         ...(report.drops.count ? [{ label: say("till.drops", { count: report.drops.count }), amount: report.drops.amount }] : []),
-        ...report.taxes.map((x) => ({ label: say("till.tax", { rate: percent(locale, x.rateBp) }), amount: x.amount })),
-        { label: say("till.expected"), amount: shift.expected },
-        { label: say("till.counted"), amount: shift.counted, bold: true },
-        { label: say(shift.counted - shift.expected < 0 ? "till.short" : "till.over"), amount: Math.abs(shift.counted - shift.expected), bold: true },
-        ...(input.carried.count ? [{ label: say("till.carried", { count: input.carried.count }), amount: input.carried.due }] : [])
+        ...report.taxes.map((x) => ({ label: say("till.tax", { rate: percent(locale, x.rateBp) }), amount: x.amount }))
     ];
-    return {
-        version: 1,
-        kind: "report",
-        currency: input.venue.currency,
-        locale,
-        header: [
-            ...header(input.venue, say("till.zTitle", { number: shift.zNumber })).map((h) => ({ ...h, text: clip(h.text) })),
-            ...(input.copy ? [{ text: say("till.zCopy"), align: "center" as const }] : [])
-        ],
-        meta: [
-            { label: say("till.zOpened"), value: clip(`${when(locale, shift.openedAt)} ${shift.openedByName}`.trim()) },
-            { label: say("till.zClosed"), value: clip(`${when(locale, shift.closedAt)} ${shift.closedByName}`.trim()) }
-        ],
-        // A name longer than the paper takes (500) is cut, never the whole Z refused by the printer.
-        rows: rows.slice(0, 200).map((row) => ({ ...row, label: clip(row.label) }))
-    };
 }
