@@ -280,3 +280,4 @@ Security findings are not kept here; they live in
 | BUG-0291 | A pull request's selected web tests failed before any test ran | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-04 |
 | BUG-0292 | Details on a device plugin opened the plugin instead of its page | Device plugins | Fixed, watching | dashboard/apps/web/src/app/(app)/account/plugins/plugins-view.tsx | 2026-12-03 |
 | BUG-0293 | A public booking page took seconds to show its times, and its weekday header sat beside the days | Calendar | Fixed, watching | dashboard/apps/calendar/src/routes/cal/book/[slug]/page.tsx, dashboard/apps/calendar/src/screens/public/booking-slot-picker.tsx, dashboard/apps/calendar/src/lib/booking.ts | 2026-12-04 |
+| BUG-0299 | A dependency bump on main broke the typecheck of every pull request | CI | Fixed | dashboard/apps/web/src/lib/polar/export-picture.ts | 2026-12-04 |
