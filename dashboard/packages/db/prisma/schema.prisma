@@ -21171,6 +21171,8 @@ model HospitalityReservation {
     orderId       String?   @db.Uuid
     seatedAt      DateTime?
     byName        String    @default("")
+    // Who took it: "staff" at the host stand, "online" from the venue's booking page.
+    source        String    @default("staff")
     createdAt     DateTime  @default(now())
     updatedAt     DateTime  @updatedAt
 
@@ -21274,6 +21276,11 @@ model HospitalityVenue {
     // The slug is random, made on the first ask, and replaced when the manager changes the link.
     menuEnabled       Boolean @default(false)
     menuSlug          String? @unique
+    // Bookings from the guest's phone (/hospitality-link/b/<slug>): off until a manager turns it
+    // on; a party larger than bookingMaxParty is asked to call instead.
+    bookingEnabled    Boolean @default(false)
+    bookingSlug       String? @unique
+    bookingMaxParty   Int     @default(8)
     // Guests order from their table's QR (lib/self-order): off until a manager turns it
     // on, and only while the digital menu is on. With approval (the default) a waiter
     // accepts each guest round before it reaches the kitchen.

@@ -34,6 +34,7 @@ import {
     type InvoiceSettings
 } from "./invoice-settings";
 import { MenuLinkPanel } from "./menu-link-panel";
+import { BookingLinkPanel } from "./booking-link-panel";
 import { SelfOrderPanel } from "./self-order-settings";
 import { TendersEditor, TipPoolEditor, TipsEditor } from "./payment-settings";
 import { readTipPool, type TipPool } from "../model/tip-pool";
@@ -497,6 +498,7 @@ function VenueSettings(props: {
             <>
                 <MenuLinkPanel venueId={v.id} venueName={v.name} />
                 <SelfOrderPanel venueId={v.id} venueName={v.name} />
+                <BookingLinkPanel venueId={v.id} venueName={v.name} />
             </>
         )
     };
