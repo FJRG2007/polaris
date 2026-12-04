@@ -1417,6 +1417,10 @@ model AccountAccessRule {
     action     String
     conditions Json
     timeZone   String   @default("UTC")
+    // off | vpn | vpn_trusted_device: whether a location rule stands aside for
+    // an address this server's reputation lookup calls a VPN exit. "off" for
+    // every rule written before this existed, which keeps their behavior.
+    vpnAllowance String  @default("off")
     createdAt  DateTime @default(now())
     updatedAt  DateTime @updatedAt
 

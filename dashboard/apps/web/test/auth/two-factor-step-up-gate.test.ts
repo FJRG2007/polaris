@@ -30,7 +30,7 @@ vi.mock("@/lib/network-rules", () => ({
 // No access rule of the account's own, and no limit on it: this file is about factors.
 vi.mock("@/lib/account-rules", () => ({
     listAccountRules: vi.fn(async () => []),
-    evaluateAccountRequest: vi.fn(async () => ({ action: "allow", source: null, ruleName: null, country: null }))
+    evaluateAccountRequest: vi.fn(async () => ({ action: "allow", source: null, ruleName: null, country: null, vpnExcused: [] }))
 }));
 const keys = vi.hoisted(() => ({
     owesPhishingResistantSignIn: vi.fn(async () => false),
