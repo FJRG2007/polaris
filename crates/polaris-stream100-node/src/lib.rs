@@ -170,6 +170,10 @@ fn apply_commands(mixer: &mut Box<dyn AudioSessions>, commands: Vec<Command>) ->
                 });
                 Ok(())
             }
+            Command::Keys { keys } => {
+                let _ = std::panic::catch_unwind(|| native::keys::press(keys));
+                Ok(())
+            }
         };
     }
     actions
@@ -403,7 +407,7 @@ pub fn latest_screen_json() -> String {
 }
 
 /// The page shown, for the plugin's drawing of the device to follow: on the
-/// second, each button and press reads from its `page2` setting.
+/// second, each knob, button and press reads from its `page2` setting.
 fn page_json(mark: screen::PageMark) -> Option<serde_json::Value> {
     if mark.count < 2 {
         return None;
@@ -416,6 +420,7 @@ fn page_json(mark: screen::PageMark) -> Option<serde_json::Value> {
                 format!("page2Button{index}").into(),
             );
             slots.insert(format!("press{index}"), format!("page2Press{index}").into());
+            slots.insert(format!("knob{index}"), format!("page2Knob{index}").into());
         }
     }
     Some(serde_json::json!({ "index": mark.index, "count": mark.count, "slots": slots }))

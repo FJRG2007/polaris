@@ -212,9 +212,10 @@ describe("Stream Control's settings", () => {
         });
         const result = official.importStreamControl(text)!;
         expect(result.pages).toBe(2);
-        expect(result.values).toEqual({ knob1: "calls" });
-        expect(result.controls.find((c) => c.page === 0 && c.control === "knob" && c.slot === 1)).toMatchObject({ sources: ["Discord", "Slack"], official: "Apps > Multi-app volume" });
-        expect(result.controls.filter((c) => !c.mapped).map((c) => c.official)).toEqual(["Discord > Mute", "Apps > Multi-app volume", "Actions > Previous page"]);
+        expect(result.values).toMatchObject({ knob1: "calls", knob1Name: "Calls", knob2: "apps", programs: "2: Example", knob2Name: "My mix", button1: "device:discord.mute", button2: null, page2Knob1: "music", page2Button4: "device:page.previous", page2Button1: "device:none" });
+        expect(result.controls.find((c) => c.page === 0 && c.control === "knob" && c.slot === 1)).toMatchObject({ sources: ["Discord", "Slack"], official: "Apps > Multi-app volume", mapped: { key: "knob1", value: "calls" } });
+        expect(result.controls.find((c) => c.page === 1 && c.control === "button" && c.slot === 4)?.mapped).toEqual({ key: "page2Button4", value: "device:page.previous" });
+        expect(result.controls.filter((c) => !c.mapped)).toEqual([]);
         expect(JSON.stringify(result)).not.toContain("fixture-token");
     });
 
@@ -252,6 +253,57 @@ describe("Stream Control's settings", () => {
         expect(layout.pages[1]?.buttons.map((b) => b.action)).toEqual([{ kind: "page", to: "previous" }, { kind: "media", key: "previous" }, { kind: "media", key: "next" }, { kind: "none" }]);
         expect(read.find((c) => c.official === "Sounds > Soundboard")?.kept).toBe(false);
         expect(layout.profiles).toEqual([]);
+    });
+
+    it("sets both pages of the plugin the way Stream Control had them", () => {
+        // A synthetic file shaped like a real two-page setup: presets, hand-picked apps, Discord, media and page buttons.
+        const knob = (name: string, sources: string[]): official.QtValue[] => [{ nameHierarchy: ["Apps", "Multi-app volume", "Volume"], targetType: 2, type: 1 }, { name, sources }];
+        const button = (path: string[], label: string): official.QtValue[] => [{ nameHierarchy: path, type: 2 }, { label }];
+        const controls: Record<string, official.QtValue> = {};
+        const put = (page: number, slot: number, kind: string, [descriptor, custom]: official.QtValue[]) => {
+            controls[["pages", `page_${page}`, "pageContent", String(slot), `${kind}Descriptor`].join(BS)] = descriptor ?? null;
+            controls[["pages", `page_${page}`, "pageContent", String(slot), `${kind}Customization`].join(BS)] = custom ?? null;
+        };
+        for (const page of [0, 1]) {
+            put(page, 1, "knob", knob("Calls", ["Chat App", "Other Chat"]));
+            put(page, 2, "knob", knob("Media", page === 0 ? ["Example Browser"] : ["Example Editor", "Example Browser"]));
+            put(page, 3, "knob", knob("Games", ["Game Launcher"]));
+            put(page, 4, "knob", knob("Music", ["Player"]));
+        }
+        put(0, 1, "button", button(["Discord", "Mute"], "Mute"));
+        put(0, 2, "button", button(["Discord", "Deaf"], "Deaf"));
+        put(0, 3, "button", button(["Actions", "Play / Pause media"], "Play"));
+        put(0, 4, "button", button(["Actions", "Next page"], "Next page"));
+        put(1, 1, "button", button(["Actions", "Previous page"], "Previous page"));
+        put(1, 2, "button", button(["Actions", "Previous media"], "Previous"));
+        put(1, 3, "button", button(["Actions", "Next media"], "Next"));
+        const { values } = official.importStreamControl(ini(controls))!;
+        expect(values).toEqual({
+            knob1: "calls", knob1Name: "Calls",
+            knob2: "apps", knob2Name: "Media",
+            knob3: "games", knob3Name: "Games",
+            knob4: "music", knob4Name: "Music",
+            programs: "2: Example Browser",
+            page2Programs: "2: Example Editor, Example Browser",
+            button1: "device:discord.mute", button2: "device:discord.deafen", button3: "device:media.playPause", button4: "device:page.next",
+            press1: null, press2: null, press3: null, press4: null,
+            page2Press1: null, page2Press2: null, page2Press3: null, page2Press4: null,
+            page2Knob1: "same", page2Knob2: "apps", page2Knob3: "same", page2Knob4: "same",
+            page2Button1: "device:page.previous", page2Button2: "device:media.previous", page2Button3: "device:media.next", page2Button4: "device:none"
+        });
+    });
+
+    it("clears the second page for a one-page file and leaves a knob with no equivalent alone", () => {
+        const values = official.layoutValues({
+            pages: [{ knobs: [{ kind: "microphone", label: "Mic" }, { kind: "program", program: "player.exe", label: "A very long knob name" }, { kind: "output", label: "" }, { kind: "none", label: "" }], buttons: [] }],
+            profiles: []
+        });
+        expect(values.knob1).toBeUndefined();
+        expect(values).toMatchObject({ knob2: "apps", programs: "2: player.exe", knob2Name: "A very lon", knob3: "output", knob4: "none", page2Knob1: "same", page2Button1: null, page2Programs: "" });
+        expect(official.layoutValues({ pages: [], profiles: [] })).toEqual({});
+        const many = official.layoutValues({ pages: [{ knobs: [{ kind: "apps", apps: Array.from({ length: 60 }, (_, i) => `Program number ${i}`), label: "x" }], buttons: [] }], profiles: [] });
+        expect(many.programs!.length).toBeLessThanOrEqual(200);
+        expect(many.programs).toMatch(/^1: Program number 0, Program number 1, /);
     });
 
     it("keeps no more than eight pages", () => {

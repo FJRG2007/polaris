@@ -1,6 +1,6 @@
 [package]
 name = "polaris-stream100"
-version = "0.1.35"
+version = "0.1.36"
 description = "Polaris' driver for the Hercules Stream 100: its USB protocol, knob handling, display frames and per-app audio categories (docs/devices/hercules-stream100.md)."
 edition.workspace = true
 rust-version.workspace = true
@@ -63,6 +63,7 @@ windows = { version = "=0.62.2", optional = true, features = [
     "Win32_Security_WinTrust",
     "Win32_System_LibraryLoader",
     "Win32_UI_Shell",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Media_Control",
 ] }
 

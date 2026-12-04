@@ -121,6 +121,46 @@
             "value": "device:page"
         },
         {
+            "group": "device",
+            "label": {
+                "en-US": "Next page",
+                "es-ES": "Página siguiente"
+            },
+            "value": "device:page.next"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Previous page",
+                "es-ES": "Página anterior"
+            },
+            "value": "device:page.previous"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Nothing (even on page 2)",
+                "es-ES": "Nada (también en la página 2)"
+            },
+            "value": "device:none"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: mute",
+                "es-ES": "Discord: silenciar"
+            },
+            "value": "device:discord.mute"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: deafen",
+                "es-ES": "Discord: ensordecer"
+            },
+            "value": "device:discord.deafen"
+        },
+        {
             "group": "media",
             "label": {
                 "en-US": "Play or pause",
@@ -243,6 +283,18 @@
             "look": "buttons"
         },
         {
+            "hint": {
+                "en-US": "For knobs set to Programs I pick: the knob, then its programs, as 2: Brave Browser, Spotify; 4: VLC",
+                "es-ES": "Para ruedas con Programas que elijo: la rueda y sus programas, como 2: Brave Browser, Spotify; 4: VLC"
+            },
+            "key": "programs",
+            "label": {
+                "en-US": "Programs a knob follows",
+                "es-ES": "Programas que sigue cada rueda"
+            },
+            "look": "rows"
+        },
+        {
             "key": "turning",
             "label": {
                 "en-US": "How the knobs turn",
@@ -276,8 +328,8 @@
         },
         {
             "hint": {
-                "en-US": "What the buttons and knob presses do after a button set to switch pages. Nothing keeps the first page's.",
-                "es-ES": "Lo que hacen los botones y las ruedas al pulsar tras cambiar de página. Nada mantiene lo de la primera."
+                "en-US": "What the controls do after a button that switches pages. Empty or Same as page 1 keeps page 1's.",
+                "es-ES": "Lo que hacen los controles tras un botón que cambia de página. Vacío o Igual que la página 1 deja lo de la 1."
             },
             "key": "page2",
             "label": {
@@ -308,6 +360,14 @@
         }
     ],
     "id": "hercules-stream100",
+    "importSource": {
+        "accept": ".ini",
+        "label": {
+            "en-US": "Hercules Stream Control",
+            "es-ES": "Hercules Stream Control"
+        },
+        "path": "%APPDATA%\\Hercules\\Stream Control\\Stream Control.ini"
+    },
     "minAppVersion": "0.1.138",
     "name": "Hercules Stream 100",
     "permissions": [
@@ -511,6 +571,13 @@
                 },
                 {
                     "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
+                },
+                {
+                    "label": {
                         "en-US": "Whole output",
                         "es-ES": "Toda la salida"
                     },
@@ -576,6 +643,13 @@
                         "es-ES": "Otras apps"
                     },
                     "value": "other"
+                },
+                {
+                    "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
                 },
                 {
                     "label": {
@@ -647,6 +721,13 @@
                 },
                 {
                     "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
+                },
+                {
+                    "label": {
                         "en-US": "Whole output",
                         "es-ES": "Toda la salida"
                     },
@@ -712,6 +793,13 @@
                         "es-ES": "Otras apps"
                     },
                     "value": "other"
+                },
+                {
+                    "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
                 },
                 {
                     "label": {
@@ -974,6 +1062,21 @@
                     "value": "large"
                 }
             ]
+        },
+        {
+            "default": "",
+            "group": "programs",
+            "hint": {
+                "en-US": "As 2: Brave Browser, Spotify; 4: VLC",
+                "es-ES": "Como 2: Brave Browser, Spotify; 4: VLC"
+            },
+            "key": "programs",
+            "kind": "text",
+            "label": {
+                "en-US": "Programs",
+                "es-ES": "Programas"
+            },
+            "maxLength": 200
         },
         {
             "default": "",
@@ -1336,6 +1439,349 @@
             ]
         },
         {
+            "default": "same",
+            "group": "page2",
+            "key": "page2Knob1",
+            "kind": "choice",
+            "label": {
+                "en-US": "Knob 1",
+                "es-ES": "Rueda 1"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Same as page 1",
+                        "es-ES": "Igual que la página 1"
+                    },
+                    "value": "same"
+                },
+                {
+                    "label": {
+                        "en-US": "Calls",
+                        "es-ES": "Llamadas"
+                    },
+                    "value": "calls"
+                },
+                {
+                    "label": {
+                        "en-US": "Music",
+                        "es-ES": "Música"
+                    },
+                    "value": "music"
+                },
+                {
+                    "label": {
+                        "en-US": "Games",
+                        "es-ES": "Juegos"
+                    },
+                    "value": "games"
+                },
+                {
+                    "label": {
+                        "en-US": "Browser",
+                        "es-ES": "Navegador"
+                    },
+                    "value": "browser"
+                },
+                {
+                    "label": {
+                        "en-US": "System sounds",
+                        "es-ES": "Sonidos del sistema"
+                    },
+                    "value": "system"
+                },
+                {
+                    "label": {
+                        "en-US": "Other apps",
+                        "es-ES": "Otras apps"
+                    },
+                    "value": "other"
+                },
+                {
+                    "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
+                },
+                {
+                    "label": {
+                        "en-US": "Whole output",
+                        "es-ES": "Toda la salida"
+                    },
+                    "value": "output"
+                },
+                {
+                    "label": {
+                        "en-US": "Nothing",
+                        "es-ES": "Nada"
+                    },
+                    "value": "none"
+                }
+            ]
+        },
+        {
+            "default": "same",
+            "group": "page2",
+            "key": "page2Knob2",
+            "kind": "choice",
+            "label": {
+                "en-US": "Knob 2",
+                "es-ES": "Rueda 2"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Same as page 1",
+                        "es-ES": "Igual que la página 1"
+                    },
+                    "value": "same"
+                },
+                {
+                    "label": {
+                        "en-US": "Calls",
+                        "es-ES": "Llamadas"
+                    },
+                    "value": "calls"
+                },
+                {
+                    "label": {
+                        "en-US": "Music",
+                        "es-ES": "Música"
+                    },
+                    "value": "music"
+                },
+                {
+                    "label": {
+                        "en-US": "Games",
+                        "es-ES": "Juegos"
+                    },
+                    "value": "games"
+                },
+                {
+                    "label": {
+                        "en-US": "Browser",
+                        "es-ES": "Navegador"
+                    },
+                    "value": "browser"
+                },
+                {
+                    "label": {
+                        "en-US": "System sounds",
+                        "es-ES": "Sonidos del sistema"
+                    },
+                    "value": "system"
+                },
+                {
+                    "label": {
+                        "en-US": "Other apps",
+                        "es-ES": "Otras apps"
+                    },
+                    "value": "other"
+                },
+                {
+                    "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
+                },
+                {
+                    "label": {
+                        "en-US": "Whole output",
+                        "es-ES": "Toda la salida"
+                    },
+                    "value": "output"
+                },
+                {
+                    "label": {
+                        "en-US": "Nothing",
+                        "es-ES": "Nada"
+                    },
+                    "value": "none"
+                }
+            ]
+        },
+        {
+            "default": "same",
+            "group": "page2",
+            "key": "page2Knob3",
+            "kind": "choice",
+            "label": {
+                "en-US": "Knob 3",
+                "es-ES": "Rueda 3"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Same as page 1",
+                        "es-ES": "Igual que la página 1"
+                    },
+                    "value": "same"
+                },
+                {
+                    "label": {
+                        "en-US": "Calls",
+                        "es-ES": "Llamadas"
+                    },
+                    "value": "calls"
+                },
+                {
+                    "label": {
+                        "en-US": "Music",
+                        "es-ES": "Música"
+                    },
+                    "value": "music"
+                },
+                {
+                    "label": {
+                        "en-US": "Games",
+                        "es-ES": "Juegos"
+                    },
+                    "value": "games"
+                },
+                {
+                    "label": {
+                        "en-US": "Browser",
+                        "es-ES": "Navegador"
+                    },
+                    "value": "browser"
+                },
+                {
+                    "label": {
+                        "en-US": "System sounds",
+                        "es-ES": "Sonidos del sistema"
+                    },
+                    "value": "system"
+                },
+                {
+                    "label": {
+                        "en-US": "Other apps",
+                        "es-ES": "Otras apps"
+                    },
+                    "value": "other"
+                },
+                {
+                    "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
+                },
+                {
+                    "label": {
+                        "en-US": "Whole output",
+                        "es-ES": "Toda la salida"
+                    },
+                    "value": "output"
+                },
+                {
+                    "label": {
+                        "en-US": "Nothing",
+                        "es-ES": "Nada"
+                    },
+                    "value": "none"
+                }
+            ]
+        },
+        {
+            "default": "same",
+            "group": "page2",
+            "key": "page2Knob4",
+            "kind": "choice",
+            "label": {
+                "en-US": "Knob 4",
+                "es-ES": "Rueda 4"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Same as page 1",
+                        "es-ES": "Igual que la página 1"
+                    },
+                    "value": "same"
+                },
+                {
+                    "label": {
+                        "en-US": "Calls",
+                        "es-ES": "Llamadas"
+                    },
+                    "value": "calls"
+                },
+                {
+                    "label": {
+                        "en-US": "Music",
+                        "es-ES": "Música"
+                    },
+                    "value": "music"
+                },
+                {
+                    "label": {
+                        "en-US": "Games",
+                        "es-ES": "Juegos"
+                    },
+                    "value": "games"
+                },
+                {
+                    "label": {
+                        "en-US": "Browser",
+                        "es-ES": "Navegador"
+                    },
+                    "value": "browser"
+                },
+                {
+                    "label": {
+                        "en-US": "System sounds",
+                        "es-ES": "Sonidos del sistema"
+                    },
+                    "value": "system"
+                },
+                {
+                    "label": {
+                        "en-US": "Other apps",
+                        "es-ES": "Otras apps"
+                    },
+                    "value": "other"
+                },
+                {
+                    "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
+                },
+                {
+                    "label": {
+                        "en-US": "Whole output",
+                        "es-ES": "Toda la salida"
+                    },
+                    "value": "output"
+                },
+                {
+                    "label": {
+                        "en-US": "Nothing",
+                        "es-ES": "Nada"
+                    },
+                    "value": "none"
+                }
+            ]
+        },
+        {
+            "default": "",
+            "group": "page2",
+            "hint": {
+                "en-US": "As 2: Brave Browser, Spotify; 4: VLC",
+                "es-ES": "Como 2: Brave Browser, Spotify; 4: VLC"
+            },
+            "key": "page2Programs",
+            "kind": "text",
+            "label": {
+                "en-US": "Programs",
+                "es-ES": "Programas"
+            },
+            "maxLength": 200
+        },
+        {
             "default": null,
             "group": "page2",
             "key": "page2Button1",
@@ -1664,6 +2110,6 @@
         }
     },
     "summary": "Knobs follow calls, music and games instead of one app each, and the lit buttons mute, deafen or hang up a Polaris call.",
-    "version": "0.1.35",
+    "version": "0.1.36",
     "view": "view/index.html"
 }

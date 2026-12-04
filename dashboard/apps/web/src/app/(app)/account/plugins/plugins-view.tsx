@@ -80,6 +80,7 @@ import type { AppScreenshot } from "@/lib/apps/app-screenshots";
 import { ScreenshotGallery } from "@/app/(app)/apps/marketplace/[appId]/screenshot-gallery";
 import { DetailBack, DetailFacts, DetailHeader, DetailReleases, DetailSection, Fact } from "@/components/store-detail";
 import { useOfficialChoice } from "./official-choice-dialog";
+import { PluginSettingsTransfer } from "./plugin-settings-transfer";
 import { pluginViewHeight, pluginViewHello, pluginViewUrl, readPluginViewMessage, readPluginViewReply, watchPluginViewLook, PLUGIN_VIEW_HEIGHT } from "@/lib/device-plugin-view";
 
 type Words = ReturnType<typeof useTranslations<"account">>;
@@ -844,6 +845,7 @@ function PluginSettings({ bridge, manifest }: { bridge: PluginsBridge; manifest:
     return (
         <PluginOwnActionsContext.Provider value={ownActions}>
         <div className="flex min-w-0 flex-col gap-5">
+            <PluginSettingsTransfer bridge={bridge} manifest={manifest} values={values} onChange={change} />
             {pluginSettingSections(manifest).map(({ group, settings }) => {
                 if (onDevice(group)) {
                     // Every knob and button is drawn once, on the device, where the first of their groups sits.

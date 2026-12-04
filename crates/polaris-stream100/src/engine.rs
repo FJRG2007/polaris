@@ -43,6 +43,10 @@ pub enum Command {
     Media {
         key: crate::device_actions::MediaKey,
     },
+    /// Keys to press, for an app that listens for its own keybind (Discord).
+    Keys {
+        keys: crate::device_actions::Keys,
+    },
 }
 
 /// The default output's state, as the backend reports it.
@@ -112,6 +116,34 @@ impl Engine {
         self.page
     }
 
+    /// What `knob` follows on the page shown: on the second, its own target
+    /// when it has one, else the first page's.
+    fn knob_target(&self, knob: usize) -> &Target {
+        let first = &self.settings.knobs[knob % 4];
+        if self.page == 1 {
+            self.settings.knobs2[knob % 4].as_ref().unwrap_or(first)
+        } else {
+            first
+        }
+    }
+
+    /// `knob`'s name on the page shown: the name typed for it, else what it
+    /// follows on that page.
+    fn knob_label_now(&self, knob: usize) -> String {
+        let typed = &self.settings.knob_names[knob % 4];
+        if typed.is_empty() {
+            knob_label(self.knob_target(knob), self.locale)
+        } else {
+            typed.clone()
+        }
+    }
+
+    /// Turns to the other page; what was turned under the old page's knobs is dropped.
+    fn turn_page(&mut self) {
+        self.page = 1 - self.page.min(1);
+        self.encoders.iter_mut().for_each(Encoder::discard);
+    }
+
     /// What `button` (0-3) runs on the page shown.
     fn button_action(&self, button: usize) -> &str {
         let second = self.settings.buttons2[button % 4].trim();
@@ -145,6 +177,9 @@ impl Engine {
         self.remembered.retarget(&settings.knobs);
         self.settings = settings;
         self.encoders.iter_mut().for_each(Encoder::discard);
+        if self.pages() < 2 {
+            self.page = 0;
+        }
     }
 
     /// The levels read back from the stored file (`Remembered::from_json`);
@@ -338,10 +373,15 @@ impl Engine {
                     }
                 }
             }
-            DeviceAction::Page => {
-                self.page = 1 - self.page.min(1);
+            // Two pages: the next and the previous are both the other one.
+            DeviceAction::Page | DeviceAction::PageNext | DeviceAction::PagePrevious => {
+                self.turn_page()
             }
+            DeviceAction::Nothing => {}
             DeviceAction::Media(key) => commands.push(Command::Media { key }),
+            DeviceAction::Discord(action) => commands.push(Command::Keys {
+                keys: crate::device_actions::discord_keys(action),
+            }),
             DeviceAction::Stream(_) => commands.push(Command::Action { id: id.to_owned() }),
         }
     }
@@ -521,8 +561,11 @@ impl Engine {
                 continue;
             };
             let muted = followed.iter().all(|s| s.muted);
-            let target = self.settings.knobs[knob].clone();
-            self.remembered.record(knob, &target, volume, muted);
+            // Levels are kept for the first page's knobs, which come back after a restart.
+            let target = self.knob_target(knob).clone();
+            if target == self.settings.knobs[knob] {
+                self.remembered.record(knob, &target, volume, muted);
+            }
         }
     }
 
@@ -547,8 +590,9 @@ impl Engine {
     }
 
     fn targets<'a>(&self, knob: usize, sessions: &'a [Session]) -> Option<Vec<&'a str>> {
-        let target: &Target = &self.settings.knobs[knob % 4];
-        resolve(target, sessions, |key| self.games.contains(key))
+        resolve(self.knob_target(knob), sessions, |key| {
+            self.games.contains(key)
+        })
     }
 
     fn turn(
@@ -603,12 +647,7 @@ impl Engine {
             }
         }
         let knobs = std::array::from_fn(|knob| {
-            let typed = &self.settings.knob_names[knob];
-            let label = if typed.is_empty() {
-                knob_label(&self.settings.knobs[knob], self.locale)
-            } else {
-                typed.clone()
-            };
+            let label = self.knob_label_now(knob);
             match self.targets(knob, &sessions) {
                 None => Knob {
                     label,
@@ -652,22 +691,28 @@ impl Engine {
         }
     }
 
-    /// How many pages the buttons and presses have: two once the second has
-    /// anything on it or a control turns the page, else one.
+    /// How many pages the controls have: two once the second has anything on
+    /// it or a control turns the page, else one.
     pub fn pages(&self) -> u8 {
         let settings = &self.settings;
         let second = settings
             .buttons2
             .iter()
             .chain(&settings.knob_press2)
-            .any(|action| !action.trim().is_empty());
+            .any(|action| !action.trim().is_empty())
+            || settings.knobs2.iter().any(Option::is_some);
         let turns = settings
             .buttons
             .iter()
             .chain(&settings.knob_press)
             .chain(&settings.buttons2)
             .chain(&settings.knob_press2)
-            .any(|action| action.trim() == "device:page");
+            .any(|action| {
+                matches!(
+                    DeviceAction::parse(action),
+                    Some(DeviceAction::Page | DeviceAction::PageNext | DeviceAction::PagePrevious)
+                )
+            });
         if second || turns {
             2
         } else {
@@ -730,6 +775,10 @@ fn applied(sessions: &[Session], commands: &[Command]) -> Vec<Session> {
 /// the extension.
 fn knob_label(target: &Target, locale: Locale) -> String {
     match target {
+        Target::Apps { apps } => apps
+            .first()
+            .map(|app| app.trim_end_matches(".exe").to_owned())
+            .unwrap_or_default(),
         Target::Program { program } => program
             .rsplit(['/', '\\'])
             .next()
@@ -1296,5 +1345,103 @@ mod tests {
         assert!(engine.take_remembered().is_some());
         let booted = [session("b", "Discord.exe", 100, false)];
         assert!(engine.restore(&booted).is_empty());
+    }
+
+    /// Two pages laid out the way Stream Control's import gives them (a
+    /// synthetic layout, not anybody's own file).
+    fn two_pages() -> Settings {
+        let plugin = serde_json::json!({
+            "knob1": "calls", "knob2": "apps", "programs": "2: Brave Browser", "knob3": "games", "knob4": "music",
+            "knob2Name": "Multimedia",
+            "button1": "device:discord.mute", "button2": "device:discord.deafen",
+            "button3": "device:media.playPause", "button4": "device:page.next",
+            "page2Knob2": "apps", "page2Programs": "2: Unreal Engine, Brave Browser",
+            "page2Button1": "device:page.previous", "page2Button2": "device:media.previous",
+            "page2Button3": "device:media.next", "page2Button4": "device:none"
+        });
+        crate::plugin::settings_from_plugin(plugin.as_object().unwrap())
+    }
+
+    #[test]
+    fn pages_switch_knobs_buttons_and_names_and_discord_presses_its_keybinds() {
+        use crate::device_actions::{discord_keys, DiscordAction};
+        let mut engine = Engine::new(two_pages(), KnobMap::default());
+        let output = Output::default();
+        let sessions = vec![
+            session("brave", "brave.exe", 50, false),
+            session("unreal", "UnrealEditor.exe", 50, false),
+            session("discord", "Discord.exe", 50, false),
+        ];
+        let peaks: Vec<(String, f32)> = ["brave", "unreal", "discord"]
+            .iter()
+            .map(|id| ((*id).to_owned(), if *id == "unreal" { 0.9 } else { 0.1 }))
+            .collect();
+        let base = report(0, [0; 4]);
+        engine.feed(&base, 0, &sessions, output);
+        let press = |engine: &mut Engine, bit: u8| {
+            let mut all = engine.feed(&report(bit, [0; 4]), 10, &sessions, output);
+            all.extend(engine.feed(&base, 20, &sessions, output));
+            all
+        };
+        assert_eq!(engine.pages(), 2);
+        // Page 1: the Multimedia knob follows the browser alone.
+        assert_eq!(engine.levels(&sessions, &peaks, None)[1], Some(10));
+        let screen = engine.screen(&sessions, output, &[]);
+        assert_eq!(screen.knobs[1].label, "Multimedia");
+        assert_eq!(screen.buttons[3], "Next page");
+        assert_eq!(
+            press(&mut engine, BUTTON_BITS[0]),
+            vec![Command::Keys {
+                keys: discord_keys(DiscordAction::Mute)
+            }]
+        );
+        assert_eq!(
+            press(&mut engine, BUTTON_BITS[1]),
+            vec![Command::Keys {
+                keys: discord_keys(DiscordAction::Deafen)
+            }]
+        );
+        // Next page: page 2's knob follows Unreal too, and its buttons show.
+        assert!(press(&mut engine, BUTTON_BITS[3]).is_empty());
+        assert_eq!(engine.page(), 1);
+        assert_eq!(engine.levels(&sessions, &peaks, None)[1], Some(90));
+        let screen = engine.screen(&sessions, output, &[]);
+        assert_eq!((screen.page.index, screen.page.count), (1, 2));
+        assert_eq!(
+            screen.buttons,
+            ["Prev. page", "Previous", "Next", ""].map(String::from)
+        );
+        assert_eq!(
+            screen.knobs[0].label, "Calls",
+            "a knob kept from page 1 keeps its name"
+        );
+        // "Nothing" on page 2 does nothing, rather than page 1's next page.
+        assert!(press(&mut engine, BUTTON_BITS[3]).is_empty());
+        assert_eq!(engine.page(), 1);
+        assert_eq!(
+            press(&mut engine, BUTTON_BITS[1]),
+            vec![Command::Media {
+                key: crate::device_actions::MediaKey::Previous
+            }]
+        );
+        assert!(press(&mut engine, BUTTON_BITS[0]).is_empty());
+        assert_eq!(engine.page(), 0);
+        // Settings with one page left bring the device back to it.
+        engine.turn_page();
+        engine.set_settings(Settings::default());
+        assert_eq!(engine.page(), 0);
+    }
+
+    #[test]
+    fn a_turn_on_page_two_is_not_remembered_for_page_one_knob() {
+        let mut engine = Engine::new(two_pages(), KnobMap::default());
+        engine.turn_page();
+        let sessions = [session("unreal", "UnrealEditor.exe", 50, false)];
+        let commands = [Command::SetVolume {
+            id: "unreal".into(),
+            volume: 20,
+        }];
+        engine.remember(&sessions, &commands);
+        assert_eq!(engine.take_remembered(), None);
     }
 }
