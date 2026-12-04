@@ -1,8 +1,8 @@
 /**
  * The server half of a new device reaching the account key
  * (`device-handover.ts`): strict answers carry the compared code, the first
- * answer wins, the mode moves only on a newer signed revision, and Remove ends
- * the request's session.
+ * answer wins, the mode moves only on a newer signed revision, Remove ends
+ * the request's session, and every other device is told of a device handed the key.
  */
 
 import * as account from "@polaris/chat-crypto/account-key";
@@ -16,6 +16,7 @@ interface Request {
     sessionId: string;
     newDeviceId: string;
     publicKey: Buffer;
+    origin: string;
     answeredAt: Date | null;
     deniedAt: Date | null;
     envelope: Buffer | null;
@@ -33,6 +34,7 @@ const matches = (row: Request, where: Record<string, unknown>) =>
     Object.entries(where).every(([field, want]) => {
         const value = (row as unknown as Record<string, unknown>)[field];
         if (want && typeof want === "object" && "not" in want) return value !== (want as { not: unknown }).not;
+        if (want && typeof want === "object" && "gt" in want) return value instanceof Date && value > (want as { gt: Date }).gt;
         return value === want;
     });
 
@@ -55,7 +57,8 @@ vi.mock("@polaris/db", () => ({
                 for (const row of hit) Object.assign(row, data);
                 return { count: hit.length };
             },
-            findMany: async () => [],
+            findMany: async ({ where }: { where: Record<string, unknown> }) =>
+                db.requests.filter((row) => matches(row, where)).map((row) => ({ id: row.id, origin: row.origin, answeredAt: row.answeredAt })),
             deleteMany: async () => ({ count: 0 })
         },
         mlsDevice: { findMany: async () => [] }
@@ -82,6 +85,7 @@ async function request(): Promise<Request> {
         sessionId: NEW_SESSION,
         newDeviceId,
         publicKey: Buffer.from(offer.publicKey),
+        origin: "Chrome on Android",
         answeredAt: null,
         deniedAt: null,
         envelope: null
@@ -148,5 +152,20 @@ describe("device hand-over on the server", () => {
         // A device cannot remove itself through this path, nor another account's request.
         await expect(server.remove(USER, NEW_SESSION, row.id)).rejects.toMatchObject({ reason: "unknown" });
         await expect(server.remove("someone-else", OLD_SESSION, row.id)).rejects.toMatchObject({ reason: "unknown" });
+    });
+
+    it("lists a device handed the key to every other session for a day, and not once refused or to itself", async () => {
+        const row = await request();
+        const now = new Date();
+        expect(await server.added(USER, OLD_SESSION, now)).toEqual([]);
+        await server.answer(USER, OLD_SESSION, row.id, TRANSFER);
+        const third = "0190f5f0-0000-7000-8000-0000000000c3";
+        for (const session of [OLD_SESSION, third]) {
+            expect(await server.added(USER, session, now)).toEqual([{ requestId: row.id, origin: "Chrome on Android", answeredAt: row.answeredAt }]);
+        }
+        expect(await server.added(USER, NEW_SESSION, now)).toEqual([]);
+        expect(await server.added(USER, third, new Date(now.getTime() + server.ADDED_NOTICE_MS + 1_000))).toEqual([]);
+        row.deniedAt = new Date();
+        expect(await server.added(USER, third, now)).toEqual([]);
     });
 });
