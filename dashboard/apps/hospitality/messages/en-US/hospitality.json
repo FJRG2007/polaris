@@ -3423,7 +3423,7 @@
         "invalidPhone": "Type a phone number, digits only.",
         "invalidDay": "Pick a day within the dates offered.",
         "invalidTime": "Pick a time.",
-        "send": "Book",
+        "send": "Book table",
         "sending": "Booking...",
         "doneTitle": "Table booked",
         "done": "{name}, your table for {party} is booked for {when}.",

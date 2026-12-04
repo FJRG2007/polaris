@@ -648,9 +648,9 @@
         "printX": "Imprimir informe X",
         "xPrinted": "Informe X impreso.",
         "xNotPrinted": "Informe X sin imprimir.",
-        "pastZ": "Informes Z anteriores",
+        "pastZ": "Informes Z previos",
         "pastZEmpty": "Aún no hay cierres.",
-        "pastZOlder": "Ver anteriores",
+        "pastZOlder": "Ver previos",
         "pastZBy": "Cerrada {when} por {name}"
     },
     "pay": {
@@ -3456,7 +3456,7 @@
         "change": "Cambiar enlace",
         "changeConfirm": "Los enlaces y QR ya compartidos dejarán de funcionar. ¿Cambiar el enlace?",
         "changed": "Enlace nuevo listo. Actualiza tu web e imprime el QR nuevo.",
-        "scan": "Escanea para reservar mesa",
+        "scan": "Escanea y reserva mesa",
         "loadFailed": "No se pudieron cargar los ajustes de reservas online."
     }
 }
