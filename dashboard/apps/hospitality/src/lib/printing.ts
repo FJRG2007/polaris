@@ -39,7 +39,7 @@ import { refundTicket } from "../model/refund-ticket";
 import type { TicketDocumentInput } from "../model/print-contract";
 import type { Codepage, CommandSet, PrinterTransport } from "../model/print-schemas";
 import type { PrintDelivery, PrintLine, PrintOrder, SlipWords, TicketWords } from "../model/order-tickets";
-import { billTicket, deliverySlip, kitchenTicket, receiptTicket, shiftTicket, testPage } from "../model/order-tickets";
+import { billTicket, deliverySlip, kitchenTicket, receiptTicket, shiftTicket, testPage, xTicket } from "../model/order-tickets";
 import { addressLine, deliveryPayment, mapLink } from "../model/delivery";
 import { validZone, venueZone } from "../model/availability";
 import type { ShiftReport } from "../model/cash";
@@ -656,6 +656,20 @@ export async function printShift(
     const tenders = readTenders(venue.tenders);
     const document = shiftTicket({ venue, locale, report: input.report, shift: input.shift, carried: input.carried, copy: again, say: (key, values) => t(key as never, values), method: (m) => methodLabel(m, tenders, t) });
     return send(venue.printers, till, document, t, again ? `z:${input.shiftId}:${randomUUID()}` : `z:${input.shiftId}`);
+}
+
+/**
+ * The open shift's X on the till printer. Every press prints (the key is
+ * fresh): an X is a snapshot, asked for as often as a manager wants one.
+ */
+export async function printX(input: { venueId: string; shiftId: string; report: ShiftReport; open: { count: number; due: number }; shift: { openedAt: Date; openedByName: string } }): Promise<PrintOutcome> {
+    const venue = await prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: input.venueId }, select: VENUE_HEADER });
+    const till = printerMap(venue.printers).till;
+    if (!till) return "noPrinter";
+    const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue.country)]);
+    const tenders = readTenders(venue.tenders);
+    const document = xTicket({ venue, locale, report: input.report, shift: input.shift, open: input.open, at: new Date(), say: (key, values) => t(key as never, values), method: (m) => methodLabel(m, tenders, t) });
+    return send(venue.printers, till, document, t, `x:${input.shiftId}:${randomUUID()}`);
 }
 
 /**

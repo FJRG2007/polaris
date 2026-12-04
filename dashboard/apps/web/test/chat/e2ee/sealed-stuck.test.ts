@@ -79,6 +79,23 @@ describe("a sealed row that never opens on this device (BUG-0232)", () => {
         stop();
     });
 
+    it("says which conversation has rows waiting, and only that one (BUG-0295)", async () => {
+        const changed = vi.fn();
+        const stop = sealed.onSealedWaiting(changed);
+        expect(sealed.sealedWaitingIn("dm-1")).toBe(false);
+        await sealed.openSealed("dm-1", ["m1"]);
+        expect(sealed.sealedWaitingIn("dm-1")).toBe(true);
+        expect(sealed.sealedWaitingIn("plain-1")).toBe(false);
+        expect(changed).toHaveBeenCalled();
+        // The key arrives: the row opens and the conversation has nothing waiting.
+        fake.waiting = new Set();
+        await sealed.openSealed("dm-1", ["m1"]);
+        expect(sealed.sealedWaitingIn("dm-1")).toBe(false);
+        sealed.configureSealedChat(null);
+        expect(sealed.sealedWaitingIn("dm-1")).toBe(false);
+        stop();
+    });
+
     it("asks the holders for the keys again when it turns stuck", async () => {
         const ask = vi.fn(async () => undefined);
         fake.askForEpochKeys = ask;

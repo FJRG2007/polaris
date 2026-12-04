@@ -27,7 +27,7 @@ import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
 import { backupPrinterInput, deviceJobsInput, printerInput, printerOnly, printerUpdateInput, printRefundInput, settleJobInput, stationPrinterInput, tillPrinterInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { accountInput, cashMoveInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, noSaleInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOnly, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
+import { accountInput, cashMoveInput, closedShiftsInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, noSaleInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOnly, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
 
 export async function readKitchenAction(raw: unknown): Promise<Outcome<{ tickets: till.KitchenTicket[] }>> {
     const input = kitchenInput.safeParse(raw);
@@ -142,6 +142,20 @@ export async function reprintZAction(raw: unknown): Promise<Outcome<{ printed: p
     const input = shiftOnly.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => ({ printed: await till.reprintZ(input.data.shiftId, user) }));
+}
+
+/** The open shift's X report on the till printer; closes nothing. */
+export async function printXAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
+    const input = venueOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => (ownVenue(user, input.data.venueId), { printed: await till.printXReport(input.data.venueId) }));
+}
+
+/** A venue's past Z reports, newest first, to read or print again. */
+export async function readClosedShiftsAction(raw: unknown): Promise<Outcome<Awaited<ReturnType<typeof till.closedShifts>>>> {
+    const input = closedShiftsInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => (ownVenue(user, input.data.venueId), till.closedShifts(input.data.venueId, input.data.before)));
 }
 
 /** A venue's open tabs with what each owes: a waiter picks one to charge a check to. */
