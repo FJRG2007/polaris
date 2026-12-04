@@ -9,10 +9,13 @@
  * where somebody who got the "a new device can read your encrypted chats" alert,
  * or who lost a laptop, takes one off by hand.
  *
- * A device id is a random code the device made for itself, so the code, when it
- * was added and when it was last used are what a row can be recognized by. The
- * browser this page is open in is marked and offers no Remove: taking itself out
- * would only have it register again as a new device on the next chat.
+ * A device id is a random code the device made for itself, so a row is named by
+ * the sign-in it came with - "Brave on Windows", "Polaris for Android" - and its
+ * session's name, the way the session list above names them
+ * (`lib/chat/e2ee/sealed-device-names.ts`). The code stays beside it, and is the
+ * name of an older device nothing is known about. The browser this page is open
+ * in is marked and offers no Remove: taking itself out would only have it
+ * register again as a new device on the next chat.
  *
  * Removing does not end that browser's session. One still signed in joins again
  * as a new device the next time it opens a chat, which is why the confirmation
@@ -22,6 +25,12 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound, Trash2 } from "lucide-react";
+import { BrowserMark, ClientKindMark } from "@/components/client-marks";
+import {
+    sealedDeviceLabel,
+    sealedDeviceWhere,
+    type SealedDeviceIdentity
+} from "@/lib/chat/e2ee/sealed-device-names";
 import { removeSealedDeviceAction } from "./actions";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useStepUpGate } from "@/components/use-step-up-gate";
@@ -33,6 +42,15 @@ export interface SealedDeviceRow {
     device: string;
     createdAt: string;
     lastSeenAt: string;
+    /** What the device is, from its session or what it recorded; null when nothing is known. */
+    identity: SealedDeviceIdentity | null;
+}
+
+/** The kind's mark: a browser's own logo, else a plain glyph for the app, else the key. */
+function DeviceMark({ identity }: { identity: SealedDeviceIdentity | null }) {
+    if (!identity) return <KeyRound aria-hidden className="size-4 shrink-0 text-muted-foreground" />;
+    if (identity.kind === "browser") return <BrowserMark browser={identity.browser} className="shrink-0" />;
+    return <ClientKindMark kind={identity.kind} />;
 }
 
 /** The short code a row is named by: the start of the id the device made. */
@@ -113,20 +131,37 @@ export function SealedDevicesCard({ userId, devices }: { userId: string; devices
                         {shown.map((row) => {
                             const code = shortCode(row.device);
                             const mine = row.device === current;
+                            const label = row.identity ? sealedDeviceLabel(t, row.identity) : null;
+                            const where = row.identity ? sealedDeviceWhere(t, row.identity) : null;
                             return (
                                 <li
                                     key={row.device}
                                     className={cn(settingType.body, "flex items-center gap-3 px-3 py-2", busy === row.device && "opacity-60")}
                                 >
-                                    <KeyRound className="size-4 shrink-0 text-muted-foreground" />
+                                    <DeviceMark identity={row.identity} />
                                     <div className="min-w-0 flex-1">
                                         <p className="flex flex-wrap items-center gap-1.5">
-                                            <span className="min-w-0 truncate font-mono text-xs" title={row.device}>
-                                                {t("sessions.sealed.device", { code })}
-                                            </span>
+                                            {label ? (
+                                                <span className="min-w-0 truncate font-medium" title={label}>
+                                                    {label}
+                                                </span>
+                                            ) : (
+                                                <span className="min-w-0 truncate font-mono text-xs" title={row.device}>
+                                                    {t("sessions.sealed.device", { code })}
+                                                </span>
+                                            )}
                                             {mine ? <Badge variant="primary">{t("sessions.sealed.thisBrowser")}</Badge> : null}
                                         </p>
                                         <p className={cn(settingType.hint, "truncate")}>
+                                            {label ? (
+                                                <>
+                                                    <span className="font-mono" title={row.device}>
+                                                        {t("sessions.sealed.device", { code })}
+                                                    </span>
+                                                    {" - "}
+                                                </>
+                                            ) : null}
+                                            {where ? `${where} - ` : null}
                                             {t("sessions.sealed.added")} <RelativeTime iso={row.createdAt} />
                                             {" - "}
                                             {t("sessions.sealed.lastUsed")} <RelativeTime iso={row.lastSeenAt} />
