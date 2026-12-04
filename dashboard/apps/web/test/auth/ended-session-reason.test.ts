@@ -123,7 +123,8 @@ describe("a session a country rule ends on a background request", () => {
             action: "block",
             source: "own",
             ruleName: "Only from Spain",
-            country: "NL"
+            country: "NL",
+            vpnExcused: []
         });
         // touch: false is a stream, a poll or a beacon - its redirect reaches nobody.
         const verdict = await guardSession({ userId: OWNER, sessionId: SESSION, sessionCreatedAt: new Date(), touch: false });
@@ -143,14 +144,14 @@ describe("a session a country rule ends on a background request", () => {
     });
 
     it("records nothing for the request that lost the race to end it", async () => {
-        rules.evaluateAccountRequest.mockResolvedValue({ action: "block", source: "enforced", ruleName: null, country: null });
+        rules.evaluateAccountRequest.mockResolvedValue({ action: "block", source: "enforced", ruleName: null, country: null, vpnExcused: [] });
         db.session.deleteMany.mockResolvedValue({ count: 0 });
         await guardSession({ userId: OWNER, sessionId: SESSION, sessionCreatedAt: new Date(), touch: false });
         expect(db.endedSession.upsert).not.toHaveBeenCalled();
     });
 
     it("is recorded too when a change to the rules ends it out of band", async () => {
-        rules.evaluateAccountRequest.mockResolvedValue({ action: "block", source: "own", ruleName: "Work hours", country: null });
+        rules.evaluateAccountRequest.mockResolvedValue({ action: "block", source: "own", ruleName: "Work hours", country: null, vpnExcused: [] });
         db.sessionState.findMany = vi.fn(async () => [
             { sessionId: SESSION, ip: "203.0.113.7", userAgent: null, userAgentBrands: null, userAgentPlatform: null, lockedAt: null }
         ]);
