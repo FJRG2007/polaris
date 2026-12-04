@@ -18,7 +18,7 @@ cancelled while waiting for a macOS runner. `publish` needs every `native`
 job, so it was skipped, and nothing told anyone: the run is just marked
 failed. The run for the push before it (47362181828) had ended the same way.
 
-Rerunning the failed jobs at 21:58 built `darwin-arm64` and published 0.1.36
+Rerunning the failed jobs built `darwin-arm64` and published 0.1.36
 (catalog updated 21:09 UTC).
 
 ## Why
