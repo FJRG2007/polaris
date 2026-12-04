@@ -187,7 +187,7 @@ export function InvoicesScreen(_props: { manager: boolean }) {
                     <ul className="flex flex-col divide-y">
                         {suggestions.map((match) => (
                             <li key={`${match.targetId}:${match.movementId}`} className="flex min-w-0 flex-wrap items-center gap-3 py-2">
-                                <div className="flex min-w-0 flex-1 flex-col">
+                                <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                     <span className="truncate text-sm" title={match.targetTitle}>
                                         {match.kind === "batch" ? t("invoices.batchTitle", { reference: match.targetTitle }) : match.targetTitle} - {money(match.outstandingCents, match.currency)}
                                     </span>
@@ -239,7 +239,7 @@ export function InvoicesScreen(_props: { manager: boolean }) {
                         return (
                             <li key={invoice.id} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
                                 {canManage ? <Checkbox checked={selected.has(invoice.id)} onChange={() => toggle(invoice.id)} aria-label={t("invoices.select", { name: title })} /> : null}
-                                <div className="flex min-w-0 flex-1 flex-col">
+                                <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                     <span className="flex min-w-0 flex-wrap items-center gap-2">
                                         {canManage ? (
                                             <button type="button" className="min-w-0 truncate text-start text-sm font-medium hover:underline" title={title} onClick={() => setDialog({ kind: "edit", invoice, draft: null })}>
@@ -323,7 +323,7 @@ export function InvoicesScreen(_props: { manager: boolean }) {
                     <ul className="flex flex-col divide-y rounded-lg border">
                         {data.invoices.batches.map((batch) => (
                             <li key={batch.id} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
-                                <div className="flex min-w-0 flex-1 flex-col">
+                                <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                     <span className="flex min-w-0 items-center gap-2">
                                         <span className="min-w-0 truncate text-sm font-medium" title={batch.reference}>
                                             {t("invoices.batchTitle", { reference: batch.reference })}

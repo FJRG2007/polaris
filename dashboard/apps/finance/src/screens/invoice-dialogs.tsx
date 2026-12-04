@@ -244,7 +244,7 @@ export function InvoiceDialog(props: {
             </Field>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <Paperclip className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0 flex-1 truncate text-sm" title={file?.name ?? start?.file?.name}>
+                <span className="min-w-0 flex-[1_1_16rem] truncate text-sm" title={file?.name ?? start?.file?.name}>
                     {file?.name ?? (start?.file && !dropFile ? start.file.name : t("invoices.noDocument"))}
                 </span>
                 <Button type="button" size="sm" variant="outline" onClick={() => void choose({ accept: DOCUMENT_ACCEPT, title: t("invoices.attach") }).then(([picked]) => (picked ? (setFile(picked), setDropFile(false)) : undefined))}>
@@ -373,7 +373,7 @@ export function StepsDialog(props: { invoice: InvoiceView; onClose: () => void; 
             <ul className="flex flex-col divide-y rounded-lg border">
                 {steps.map((step, index) => (
                     <li key={step.id} className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2">
-                        <div className="flex min-w-0 flex-1 flex-col">
+                        <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                             <span className="truncate text-sm" title={step.label}>
                                 {step.label}
                             </span>
