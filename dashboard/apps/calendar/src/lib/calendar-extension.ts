@@ -61,6 +61,14 @@ export const calendarExtension: AppExtension = {
             run: async () => (await import("./booking")).sendBookingReminders()
         },
         {
+            key: "calendar-booking-follow-ups",
+            // Follow-up emails go hours or days after a meeting: every fifteen
+            // minutes is close enough, and each one is claimed before it goes.
+            everyMs: 15 * MINUTE,
+            leaseMs: 30 * MINUTE,
+            run: async () => (await import("./booking")).sendBookingFollowUps()
+        },
+        {
             key: "calendar-housekeeping",
             // Hourly: the trash and the booking pages age by days, not minutes.
             everyMs: 60 * MINUTE,

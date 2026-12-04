@@ -241,6 +241,28 @@ export function BookingsList({
                                 address={booking.email}
                                 className="w-fit max-w-full truncate text-xs text-muted-foreground no-underline underline-offset-2 hover:underline"
                             />
+                            {booking.hostName ? (
+                                <span className="text-xs text-muted-foreground">
+                                    {t("booking.assignedTo", { name: booking.hostName })}
+                                </span>
+                            ) : null}
+                            {booking.guests.length > 0 ? (
+                                <span className="flex min-w-0 flex-wrap gap-x-2 text-xs text-muted-foreground">
+                                    <span className="text-foreground-subtle">{t("booking.guestsLine")}</span>
+                                    {booking.guests.map((guest) => (
+                                        <EmailLink
+                                            key={guest}
+                                            address={guest}
+                                            className="max-w-full truncate no-underline underline-offset-2 hover:underline"
+                                        />
+                                    ))}
+                                </span>
+                            ) : null}
+                            {booking.phone ? (
+                                <span className="text-xs text-muted-foreground">
+                                    {t("booking.textsTo", { phone: booking.phone })}
+                                </span>
+                            ) : null}
                             {booking.answers.length > 0 ? (
                                 <dl className="grid grid-cols-1 gap-x-3 gap-y-0.5 text-xs sm:grid-cols-[max-content_1fr]">
                                     {booking.answers.map((answer, index) => (

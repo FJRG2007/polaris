@@ -421,6 +421,11 @@ export const serverHost = {
         sealCalendarSecret: later(load.calendarHost, "sealCalendarSecret"),
         searchPeople: later(load.calendarHost, "searchPeople"),
         sendCalendarEmail: later(load.calendarHost, "sendCalendarEmail"),
+        // Text reminders of a booking page, through its owner's SMS sender. The
+        // calendar asks for these defensively, so an app newer than the
+        // dashboard sends no text rather than failing.
+        calendarSmsAvailable: later(load.calendarHost, "calendarSmsAvailable"),
+        sendCalendarSms: later(load.calendarHost, "sendCalendarSms"),
         taskListsFor: later(load.calendarHost, "taskListsFor"),
         teamIdsOf: later(load.calendarHost, "teamIdsOf"),
         teamMemberIds: later(load.calendarHost, "teamMemberIds"),

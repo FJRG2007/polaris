@@ -25,16 +25,7 @@ import {
     useBookingSwitch,
     useLinkBase
 } from "./reads";
-import {
-    CalendarClock,
-    Copy,
-    CopyPlus,
-    ExternalLink,
-    MoreHorizontal,
-    Pencil,
-    Plus,
-    Trash2
-} from "lucide-react";
+import { CalendarClock, Copy, CopyPlus, ExternalLink, MoreHorizontal, Pencil, Plus, Route, Trash2 } from "lucide-react";
 import {
     Badge,
     Button,
@@ -228,7 +219,16 @@ export function BookingPagesView() {
                         wrapperClassName="flex-1 basis-48 sm:max-w-xs"
                     />
                 ) : null}
-                <div className="ms-auto shrink-0">{create}</div>
+                <div className="ms-auto flex shrink-0 items-center gap-2">
+                    <Link
+                        href="/calendar/routing"
+                        className={buttonVariants({ size: "sm", variant: "outline" })}
+                    >
+                        <Route />
+                        {t("routing.pageTitle")}
+                    </Link>
+                    {create}
+                </div>
             </div>
             {off ? <BookingOffNote canManage={switched?.canManage ?? false} /> : null}
             {problem ? <StatusNote tone="danger">{problem}</StatusNote> : null}

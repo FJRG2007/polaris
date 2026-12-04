@@ -15,6 +15,8 @@ import { Button, Checkbox, DateInput, Input, Select, Switch, Textarea } from "@p
 import {
     BOOKER_PERIODS,
     DATE_RANGE_KINDS,
+    MAX_EXTRA_DURATIONS,
+    MAX_GUESTS,
     REMINDER_CHOICES,
     type BookingRules
 } from "../../lib/scheduling-schemas";
@@ -108,6 +110,7 @@ export function BookingRulesEditor({
     const t = useCalendarT();
     const [closedFrom, setClosedFrom] = useState("");
     const [closedTo, setClosedTo] = useState("");
+    const [extraLength, setExtraLength] = useState("");
     const set = <K extends keyof BookingRules>(key: K, value: BookingRules[K]) =>
         onChange({ ...rules, [key]: value });
     const cutoffHours = Math.round((rules.changeCutoffMinutes / 60) * 100) / 100;
@@ -142,6 +145,125 @@ export function BookingRulesEditor({
                     />
                 </FieldRow>
                 <p className="text-xs text-foreground-subtle">{t("bookingPage.seatsHint")}</p>
+                {rules.seats > 1 ? (
+                    <Toggle
+                        label={t("bookingPage.showSeatsLeft")}
+                        hint={t("bookingPage.showSeatsLeftHint")}
+                        checked={rules.showSeatsLeft}
+                        onChange={(value) => set("showSeatsLeft", value)}
+                    />
+                ) : null}
+            </Section>
+
+            <Section title={t("bookingPage.sectionInvitee")}>
+                <div className="flex flex-col gap-2">
+                    <span className="text-sm">{t("bookingPage.extraLengths")}</span>
+                    <span className="text-xs text-foreground-subtle">
+                        {rules.seats > 1
+                            ? t("bookingPage.extraLengthsSeats")
+                            : t("bookingPage.extraLengthsHint")}
+                    </span>
+                    {rules.durationOptions.length > 0 ? (
+                        <ul className="flex flex-wrap gap-2">
+                            {rules.durationOptions.map((minutes) => (
+                                <li
+                                    key={minutes}
+                                    className="flex items-center gap-1 rounded-md border border-border px-2 py-0.5"
+                                >
+                                    <span className="tabular-nums">
+                                        {t("bookingPage.minutes", { n: minutes })}
+                                    </span>
+                                    <Button
+                                        size="icon-sm"
+                                        variant="ghost"
+                                        onClick={() =>
+                                            set(
+                                                "durationOptions",
+                                                rules.durationOptions.filter((entry) => entry !== minutes)
+                                            )
+                                        }
+                                        aria-label={t("bookingPage.removeLength")}
+                                        title={t("bookingPage.removeLength")}
+                                    >
+                                        <X />
+                                    </Button>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : null}
+                    <div className="flex flex-wrap items-end gap-2">
+                        <FieldRow label={t("bookingPage.lengthMinutes")} htmlFor="bp-extra-length">
+                            <Input
+                                id="bp-extra-length"
+                                type="number"
+                                inputMode="numeric"
+                                min={5}
+                                max={720}
+                                value={extraLength}
+                                onChange={(event) => setExtraLength(event.target.value)}
+                                className="w-32"
+                            />
+                        </FieldRow>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={(() => {
+                                const minutes = Number.parseInt(extraLength, 10);
+                                return (
+                                    rules.seats > 1 ||
+                                    rules.durationOptions.length >= MAX_EXTRA_DURATIONS ||
+                                    !(minutes >= 5 && minutes <= 720) ||
+                                    rules.durationOptions.includes(minutes)
+                                );
+                            })()}
+                            onClick={() => {
+                                const minutes = Number.parseInt(extraLength, 10);
+                                set(
+                                    "durationOptions",
+                                    [...rules.durationOptions, minutes].sort((a, b) => a - b)
+                                );
+                                setExtraLength("");
+                            }}
+                        >
+                            <Plus />
+                            {t("bookingPage.addLength")}
+                        </Button>
+                    </div>
+                </div>
+                <Toggle
+                    label={t("bookingPage.allowGuests")}
+                    hint={t("bookingPage.allowGuestsHint")}
+                    checked={rules.guests.allowed}
+                    onChange={(allowed) => set("guests", { ...rules.guests, allowed })}
+                />
+                {rules.guests.allowed ? (
+                    <FieldRow label={t("bookingPage.maxGuests")} htmlFor="bp-guests">
+                        <Input
+                            id="bp-guests"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={MAX_GUESTS}
+                            value={rules.guests.max}
+                            onChange={(event) =>
+                                set("guests", {
+                                    ...rules.guests,
+                                    max: Math.min(
+                                        MAX_GUESTS,
+                                        Math.max(1, Number.parseInt(event.target.value, 10) || 1)
+                                    )
+                                })
+                            }
+                            className="w-32"
+                        />
+                    </FieldRow>
+                ) : null}
+                <Toggle
+                    label={t("bookingPage.lockTimezone")}
+                    hint={t("bookingPage.lockTimezoneHint")}
+                    checked={rules.lockTimezone}
+                    onChange={(value) => set("lockTimezone", value)}
+                />
             </Section>
 
             <Section title={t("bookingPage.sectionDates")}>
@@ -366,6 +488,12 @@ export function BookingRulesEditor({
                     />
                 </FieldRow>
                 <p className="text-xs text-foreground-subtle">{t("bookingPage.redirectHint")}</p>
+                <Toggle
+                    label={t("bookingPage.redirectPassDetails")}
+                    hint={t("bookingPage.redirectPassDetailsHint")}
+                    checked={rules.redirectPassDetails}
+                    onChange={(value) => set("redirectPassDetails", value)}
+                />
             </Section>
 
             <Section title={t("bookingPage.sectionReminders")}>
@@ -392,6 +520,12 @@ export function BookingRulesEditor({
                         );
                     })}
                 </div>
+                <Toggle
+                    label={t("bookingPage.textReminders")}
+                    hint={t("bookingPage.textRemindersHint")}
+                    checked={rules.textReminders}
+                    onChange={(value) => set("textReminders", value)}
+                />
             </Section>
 
             <Section title={t("bookingPage.sectionAccess")}>
