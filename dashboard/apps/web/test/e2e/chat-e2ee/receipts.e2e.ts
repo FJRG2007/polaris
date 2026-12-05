@@ -1,6 +1,6 @@
 /**
  * The ticks under a message, watched live from the sender's open page while
- * the other person reads on a phone (BUG-0307).
+ * the other person reads on a phone (BUG-0310).
  *
  * The owner read a sealed message in the Android app - a webview of this same
  * page - and the sender's screen kept it at one tick: never delivered, never

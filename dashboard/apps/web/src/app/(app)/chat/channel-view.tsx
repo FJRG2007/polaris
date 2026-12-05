@@ -1968,7 +1968,7 @@ export function ChannelView({
 
     /**
      * A pass over what is on screen, still counted as the opening until the
-     * server's own window has been marked through (BUG-0307).
+     * server's own window has been marked through (BUG-0310).
      *
      * Not spent on the first mark: a conversation opens on this device's copy of
      * it, and the newer messages the server's window brings a moment later are

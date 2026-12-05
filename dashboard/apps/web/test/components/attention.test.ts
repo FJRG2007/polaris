@@ -29,7 +29,7 @@ describe("attending", () => {
         expect(attending("visible", false)).toBe(false);
     });
 
-    it("does not ask a phone for focus, only whether it is shown (BUG-0307)", () => {
+    it("does not ask a phone for focus, only whether it is shown (BUG-0310)", () => {
         // The Android app's WebView reports no focus while somebody reads it; a
         // phone shows one app at a time and says so through visibility.
         expect(attending("visible", false, true)).toBe(true);

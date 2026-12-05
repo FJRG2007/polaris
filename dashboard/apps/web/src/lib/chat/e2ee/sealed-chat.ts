@@ -721,7 +721,7 @@ const openedListeners = new Set<(channelId: string) => void>();
  * time, late ones included (their key arrived after they did); answers the
  * unsubscribe. A read held back at a row that had not opened (`sealedUnreadHere`)
  * goes out from here, since nothing the conversation holds changes when a row's
- * words land (BUG-0307).
+ * words land (BUG-0310).
  */
 export function onSealedOpened(listener: (channelId: string) => void): () => void {
     openedListeners.add(listener);

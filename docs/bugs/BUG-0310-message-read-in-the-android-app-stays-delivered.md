@@ -1,4 +1,4 @@
-# BUG-0307 - A message read in the Android app stays "Delivered" on the sender's open page
+# BUG-0310 - A message read in the Android app stays "Delivered" on the sender's open page
 
 - Reported: 2026-12-04 (owner: a message read in the Android app stayed at one tick on the sender's web page, never delivered and never read, until it was reloaded)
 - Area: Chat - read receipts

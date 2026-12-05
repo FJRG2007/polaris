@@ -33,7 +33,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
  * boolean expression that is easy to write inverted and impossible to see wrong:
  * both mistakes look like a working product until somebody misses a message.
  *
- * `handheld` drops the focus half (BUG-0307). A phone shows one app at a time and
+ * `handheld` drops the focus half (BUG-0310). A phone shows one app at a time and
  * says so through `visibilityState`, and the page inside the Android app is a
  * WebView whose `hasFocus()` stays false while somebody reads it: asking it made
  * every message read there stay unread, and the sender's ticks stop at delivered.
