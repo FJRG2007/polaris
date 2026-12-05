@@ -311,3 +311,45 @@ export function median(values: readonly number[]): number {
     const middle = Math.floor(sorted.length / 2);
     return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
+
+/** One request a page made: what it was and when it went out and came back (`Date.now()`). */
+interface Traced {
+    readonly what: string;
+    readonly start: number;
+    end: number | null;
+}
+
+/**
+ * Note every request `page` makes, so a timed send can say where its time
+ * went: which side was waiting, and on what (BUG-0224). An MLS request is
+ * named by its `op`, a server action as `action`, anything else by its path;
+ * the page's own scripts and pictures are left out.
+ */
+export function traceRequests(page: Page): (from: number, to: number) => string[] {
+    const traced: Traced[] = [];
+    const open = new Map<object, Traced>();
+    page.on("request", (request) => {
+        const url = new URL(request.url());
+        if (url.pathname.startsWith("/_next/static") || request.resourceType() === "image" || request.resourceType() === "font") return;
+        let what = `${request.method()} ${url.pathname}`;
+        if (url.pathname === "/api/e2ee/mls") {
+            const op = (request.postDataJSON() as { op?: unknown } | null)?.op;
+            what = `mls:${typeof op === "string" ? op : "?"}`;
+        } else if (request.headers()["next-action"]) what = "action";
+        const entry: Traced = { what, start: Date.now(), end: null };
+        traced.push(entry);
+        open.set(request, entry);
+        if (traced.length > 2_000) traced.splice(0, 1_000);
+    });
+    const finish = (request: object) => {
+        const entry = open.get(request);
+        if (entry) entry.end = Date.now();
+        open.delete(request);
+    };
+    page.on("requestfinished", finish);
+    page.on("requestfailed", finish);
+    return (from, to) =>
+        traced
+            .filter((entry) => entry.start >= from && entry.start <= to)
+            .map((entry) => `${entry.what} ${entry.start - from}-${entry.end === null ? "?" : entry.end - from}`);
+}
