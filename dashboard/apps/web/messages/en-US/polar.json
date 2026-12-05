@@ -180,6 +180,7 @@
             "down": "{provider} is having trouble answering right now. Try again in a few minutes.",
             "model": "{provider} does not offer this model to this key, or no longer serves it. Pick another one.",
             "other": "{provider} could not answer. Try again, or pick another model.",
+            "said": "{provider} said: \"{said}\"",
             "askAdmin": "Ask your admin to check this Polaris's {provider} key.",
             "openKey": "Open the key",
             "ownKey": "Check your key",

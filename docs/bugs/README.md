@@ -294,3 +294,4 @@ Security findings are not kept here; they live in
 | BUG-0305 | On the Stream 100, the volume's percent sign looks pixelated, and the screen's font cannot be changed | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs, crates/polaris-stream100/src/theme.rs | 2026-12-04 |
 | BUG-0306 | On the Stream 100, changing page shows the new page's volumes under the old page's names while the screen redraws | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-12-04 |
 | BUG-0308 | The web build lost its runner after an hour and held two pull requests back | CI | Open | .github/workflows/dashboard-ci.yml | 2026-12-04 |
+| BUG-0309 | A Venice AI pick answered "Venice AI could not answer", and a picked model was answered by another | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/router/chain.ts, dashboard/apps/web/src/lib/polar/compat/run.ts | 2026-12-05 |

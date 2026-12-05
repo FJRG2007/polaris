@@ -180,6 +180,7 @@
             "down": "{provider} tiene problemas para responder ahora mismo. Vuelve a probar en unos minutos.",
             "model": "{provider} no ofrece este modelo con esta clave, o ya no lo sirve. Elige otro.",
             "other": "{provider} no pudo responder. Reintenta o elige otro modelo.",
+            "said": "{provider} dijo: \"{said}\"",
             "askAdmin": "Pide a tu administrador que revise la clave de {provider} de este Polaris.",
             "openKey": "Abrir la clave",
             "ownKey": "Revisar tu clave",

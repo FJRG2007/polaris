@@ -49,6 +49,13 @@ export function standIn(
     return models.find((model) => model.provider !== failure.slug) ?? null;
 }
 
+/** The provider a failure names, with the model it refused when that is
+ *  known: "Groq (Orpheus Arabic)", never only the provider of the model
+ *  picked. Pure. */
+export function failedName(failure: Pick<PolarFailure, "provider" | "model">): string {
+    return failure.model ? `${failure.provider} (${failure.model})` : failure.provider;
+}
+
 export function PolarFailureNotice({
     failure: stored,
     isAdmin,
@@ -108,7 +115,7 @@ export function PolarFailureNotice({
                   : failure?.tried && failure.tried.length > 1
                     ? t("errors.provider.allTried", { count: failure.tried.length })
                     : failure
-                      ? t(`errors.provider.${failure.kind}`, { provider: failure.provider })
+                      ? t(`errors.provider.${failure.kind}`, { provider: failedName(failure) })
                       : t("errors.failed");
     // A limit or a file is not fixed by asking again; storage that was away may
     // be back.
@@ -125,6 +132,11 @@ export function PolarFailureNotice({
             className="flex flex-col gap-2 rounded-md border border-danger-edge bg-danger-soft p-2 text-sm text-danger-ink"
         >
             <p>{sentence}</p>
+            {failure?.said ? (
+                <p className="min-w-0 break-words">
+                    {t("errors.provider.said", { provider: failure.provider, said: failure.said })}
+                </p>
+            ) : null}
             {failure?.tried && failure.tried.length > 1 ? (
                 <details className="min-w-0" open>
                     <summary className="cursor-pointer font-medium">
