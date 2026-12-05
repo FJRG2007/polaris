@@ -47,9 +47,10 @@ name: Dashboard CI
 # (workflow_dispatch).
 #
 # Caches. A branch can read its own caches and main's, never another branch's. So
-# the warm copies every branch starts from are saved on main, by dashboard-cache.yml,
-# and a closed pull request's own are deleted (cache-cleanup.yml) so they do not push
-# main's out of the repository's quota.
+# the warm copies every branch starts from (the built packages) are saved on main, by
+# dashboard-cache.yml and every workflow that builds them, and a closed pull request's
+# own are deleted (cache-cleanup.yml) so they do not push main's out of the
+# repository's quota.
 
 on:
   pull_request:
@@ -676,19 +677,6 @@ jobs:
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
 
-      # Most of a Next build is recompiling what did not change. Keyed on the
-      # lockfile so a dependency change starts clean, and restored across commits
-      # otherwise. A pull request's first run restores main's copy, which
-      # dashboard-cache.yml keeps warm; before that existed every branch started
-      # cold, because nothing on main ever saved one.
-      - uses: actions/cache@v6
-        with:
-          path: dashboard/apps/web/.next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-${{ github.sha }}
-          restore-keys: |
-            next-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-
-            next-${{ runner.os }}-
-
       - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
       - run: npm run db:generate
       - uses: ./.github/actions/workspace-packages
@@ -728,13 +716,19 @@ jobs:
       # which has room to spare before this job ends, so they are not paid for
       # twice on the slowest job.
       #
-      # The 10 GB heap reaches the main process and the webpack compile worker
-      # only: Next strips --max-old-space-size from the static generation workers
-      # it starts after the compile (next/dist/lib/worker.js, isolatedMemory).
-      # Those workers - cores - 1 of them by default - run beside this process's
-      # trace collection, and on three occasions that peak sent the runner so far
-      # into swap that GitHub lost it after an hour with no log (BUG-0308).
-      # POLARIS_BUILD_CPUS keeps them to two (next.config.mjs).
+      # No webpack compile cache (POLARIS_BUILD_COMPILE_CACHE, next.config.mjs).
+      # The server compilation's worker peaked at 14.0-14.5 GB RSS on every build
+      # sampled on 2026-12-05, green or not, 4.5-7.7 GB of it in swap: webpack
+      # keeps every module of a persistent cache in memory for the whole compile
+      # and serializes all of it at the end. That is the peak that ran a build out
+      # of heap and, swapping, cost GitHub the runner after an hour (BUG-0308).
+      # The image build measured the same tree at 14.7 GB with the cache and
+      # 8.3 GB without, and faster without (8.2 min against 9.7). Nothing restores
+      # .next/cache any more, for the same reason.
+      #
+      # The 10 GB heap reaches the main process and the compile worker. The static
+      # generation workers after the compile get Node's default heap and used about
+      # 1.3 GB each; POLARIS_BUILD_CPUS keeps them to two.
       #
       # The build also prints memory, swap, memory pressure and the five largest
       # processes once a minute, so a build that stalls again leaves its numbers
@@ -752,6 +746,7 @@ jobs:
           npm run build -w @polaris/web
         env:
           NODE_OPTIONS: --max-old-space-size=10240
+          POLARIS_BUILD_COMPILE_CACHE: "off"
           POLARIS_BUILD_CPUS: "2"
           POLARIS_BUILD_SKIP_LINT: "1"
           POLARIS_BUILD_SKIP_TYPECHECK: "1"
