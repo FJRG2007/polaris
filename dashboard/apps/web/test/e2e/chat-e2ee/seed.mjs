@@ -19,6 +19,7 @@
  *   gus/hana  device-trust.e2e.ts: Gus's phone gets his key from his computer (convenient)
  *   ivo/june  device-trust.e2e.ts: Ivo approves his phone from his computer (strict)
  *   kim/leo   device-trust.e2e.ts: Kim's phone waits for her closed computer (convenient)
+ *   kai/lea   receipts.e2e.ts: Kai watches the ticks while Lea reads on her phone
  *
  * Fixture data only. Reads POLARIS_* from the environment and E2E_PASSWORD for
  * every account; writes the ids to E2E_SEED_FILE.
@@ -52,7 +53,9 @@ const PEOPLE = [
     { key: "ivo", name: "Ivo", admin: false },
     { key: "june", name: "June", admin: false },
     { key: "kim", name: "Kim", admin: false },
-    { key: "leo", name: "Leo", admin: false }
+    { key: "leo", name: "Leo", admin: false },
+    { key: "kai", name: "Kai", admin: false },
+    { key: "lea", name: "Lea", admin: false }
 ];
 
 const auth = createAuth();
@@ -128,7 +131,10 @@ const channels = {
     // device-trust.e2e.ts: a new device of an account reaching its key.
     convenient: await directMessage(ids.gus, ids.hana),
     strict: await directMessage(ids.ivo, ids.june),
-    offline: await directMessage(ids.kim, ids.leo)
+    offline: await directMessage(ids.kim, ids.leo),
+    // receipts.e2e.ts: the ticks of a sealed one-to-one, against a plain conversation of the same two.
+    receiptsSealed: await directMessage(ids.kai, ids.lea),
+    receiptsPlain: await group("Receipts baseline", ids.kai, [ids.lea])
 };
 
 // The rollout in "Test in chosen chats", and the chats chosen (pilot.ts, flag.ts).
@@ -144,7 +150,8 @@ const settings = {
         channels.together,
         channels.convenient,
         channels.strict,
-        channels.offline
+        channels.offline,
+        channels.receiptsSealed
     ]),
     // A fresh instance asks every account to arm a second factor before it can
     // use Polaris (INSTANCE_SECURITY_DEFAULTS), so a seeded account would stop at

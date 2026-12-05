@@ -78,7 +78,16 @@ describe("the action picker", () => {
         await user.click(screen.getByRole("button", { name: "Button 1" }));
         const discord = await screen.findByRole("group", { name: "plugins.picker.category.discord" });
         expect(within(discord).getByText("plugins.picker.category.discord")).toBeTruthy();
-        expect(within(discord).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Discord: mute", "Discord: deafen"]);
+        expect(within(discord).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+            "Discord: mute",
+            "Discord: deafen",
+            "Discord: mute on",
+            "Discord: unmute",
+            "Discord: deafen on",
+            "Discord: undeafen",
+            "Discord: push to talk (hold)",
+            "Discord: leave the voice channel"
+        ]);
         for (const item of screen.getAllByRole("menuitem")) expect(item.querySelector("svg"), item.textContent ?? "").not.toBeNull();
         expect(screen.getByRole("group", { name: "plugins.picker.category.stream" })).toBeTruthy();
     });

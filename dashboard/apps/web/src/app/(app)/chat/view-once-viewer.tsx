@@ -15,6 +15,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { OpenedOnce } from "./view-once-open";
 import { desktopBridge } from "@/lib/desktop-bridge";
+import { attendingNow } from "@/components/use-attention";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@polaris/ui";
 
@@ -43,7 +44,7 @@ export function ViewOnceViewer({ opened, title, onClose }: { opened: OpenedOnce;
 
     // Hidden whenever the window is not the one in front, or a screenshot key went down.
     useEffect(() => {
-        const check = () => setAway(document.visibilityState === "hidden" || !document.hasFocus());
+        const check = () => setAway(!attendingNow());
         const key = (event: KeyboardEvent) => {
             if (event.key === "PrintScreen") setAway(true);
         };

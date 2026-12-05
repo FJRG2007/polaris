@@ -588,7 +588,11 @@ describe("what a request has to look like", () => {
                 kind: "credit",
                 provider: "Anthropic",
                 slug: "anthropic",
-                payer: "own"
+                payer: "own",
+                // The model that refused, and on the reader's own key what
+                // the provider said (BUG-0309).
+                model: "M 1",
+                said: "payment required"
             }
         });
     });

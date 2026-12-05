@@ -32,6 +32,7 @@
 "use strict";
 
 const { createStreamControl, PREFIX: STREAM_PREFIX } = require("./stream-control.cjs");
+const { createDiscord, PREFIX: DISCORD_PREFIX } = require("./discord.cjs");
 
 /** Deck ids the engine emits that an app knows by another name. */
 const RENAMED = { "call.hangup": "call.leave" };
@@ -400,9 +401,17 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             log
         });
 
+    /** Discord's buttons: its local RPC through the app, the keybind keys as the fallback (`discord.cjs`). */
+    const discord = createDiscord({ call, pressKeys: typeof native.pressDiscordKeys === "function" ? (which) => native.pressDiscordKeys(which) : null, log, now });
+
     async function act(id) {
         if (id.startsWith(STREAM_PREFIX)) {
             await stream.run(id);
+            return;
+        }
+        if (id.startsWith(DISCORD_PREFIX)) {
+            await discord.run(id);
+            pushLive();
             return;
         }
         const action = RENAMED[id] ?? id;
@@ -423,6 +432,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         if (watching || !running) return;
         watching = true;
         try {
+            const looked = discord.look(values);
+            if (looked && (await looked)) pushLive();
             const wantsGames = KNOBS.some((knob) => values[knob] === "games") && now() - gamesAt >= GAMES_EVERY_MS;
             const wantsNames = holdsOwnAction(values) && now() - namesAt >= NAMES_EVERY_MS;
             if (values.display === "call" || wantsGames || wantsNames) {
@@ -618,7 +629,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
                     if (read === "null") return;
                     lastRead = read;
                     // An app older than `notes` drops the field; the knobs still go.
-                    const notes = streamNote ? [{ group: "stream", ...streamNote }] : [];
+                    const discordLine = discord.note(values, locale);
+                    const notes = [...(streamNote ? [{ group: "stream", ...streamNote }] : []), ...(discordLine ? [discordLine] : [])];
                     const next = `${read}|${JSON.stringify(notes)}`;
                     if (next === lastLive) return;
                     lastLive = next;
