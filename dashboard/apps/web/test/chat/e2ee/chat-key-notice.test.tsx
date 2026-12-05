@@ -29,6 +29,7 @@ const fake = vi.hoisted(() => ({
     request: { kind: "none" } as
         | { kind: "none" }
         | { kind: "asking" }
+        | { kind: "kept" }
         | { kind: "denied" }
         | { kind: "waiting"; mode: "convenient" | "strict"; code: string; otherSessions: number }
 }));
@@ -173,6 +174,15 @@ describe("a new device in convenient mode (BUG-0307)", () => {
         await settle();
         expect(screen.getByText("chatKeyNotice.waitingBody")).toBeTruthy();
         expect(screen.queryByText("chatKeyNotice.missingBody")).toBeNull();
+    });
+
+    it("says the same once the key was kept and the rows are still opening, never that the history is locked", async () => {
+        fake.request = { kind: "kept" };
+        render(<ChatKeyNotice channelId="sealed-1" sealed />);
+        await settle();
+        expect(screen.getByText("chatKeyNotice.waitingBody")).toBeTruthy();
+        expect(screen.queryByText("chatKeyNotice.missingBody")).toBeNull();
+        expect(screen.queryByRole("button", { name: "chatKeyNotice.unlock" })).toBeNull();
     });
 
     it("keeps the password and recovery code as another way", async () => {

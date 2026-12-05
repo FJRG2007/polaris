@@ -72,13 +72,17 @@ async function newContext(phone: boolean): Promise<BrowserContext> {
 const count = (page: Page, words: string) => session.rowWith(page, words).count();
 
 /**
- * Remember, on every page of `context`, whether `words` ever showed - even for
- * a moment between two looks of the test. Read with `sawWords`.
+ * Remember, on every page of `context`, whether `words` ever showed in a line
+ * of the page (`role="status"`) - even for a moment between two looks of the
+ * test. Read with `sawWords`. Never the whole body's text: the page carries
+ * its translations in the inline scripts of its payload, so every string of
+ * the app is in `document.body.textContent` from the first paint.
  */
 async function watchWords(context: BrowserContext, words: string): Promise<void> {
     await context.addInitScript((watched: string) => {
         const flag = () => {
-            if (document.body?.textContent?.includes(watched)) (window as unknown as { __polarisSaw?: boolean }).__polarisSaw = true;
+            for (const line of document.querySelectorAll('[role="status"]'))
+                if (line.textContent?.includes(watched)) (window as unknown as { __polarisSaw?: boolean }).__polarisSaw = true;
         };
         new MutationObserver(flag).observe(document, { childList: true, subtree: true, characterData: true });
     }, words);
@@ -199,6 +203,11 @@ describe("a new device of an account gets its key from the others", () => {
             await session.send(desk, body);
             await session.seen(desk, body, 30_000);
         }
+        // Closed only once they reached the server: the rows show at once, while the sends still wait
+        // on the group the first one makes, and a closed page never sends them.
+        await expect
+            .poll(() => server.messagesBy(channel, seed.users.kim), { timeout: 30_000, message: "Kim's messages stored on the server" })
+            .toBeGreaterThanOrEqual(history.length);
         await desk.close();
 
         const phoneContext = await newContext(true);

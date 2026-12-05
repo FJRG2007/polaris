@@ -58,6 +58,11 @@ convenient (`effectiveTrust`).
 - A holding browser looks for requests while hidden too, every minute
   (`HIDDEN_POLL_MS`), and answers in convenient mode with nobody looking.
 - The dialog's texts are short and concrete in en-US and es-ES.
+- Once the key is handed over and kept, the line keeps saying it is on its way
+  (`kept` in `device-key-handover.tsx`) until the device has taken it and the
+  rows open. Going straight back to "no request" left a moment, between the key
+  being kept and the device adopting it, in which the "locked" line with Unlock
+  showed.
 
 ## Verified
 
@@ -68,6 +73,14 @@ convenient (`effectiveTrust`).
   "locked" line while another computer is open; with the account's only
   computer closed it shows the waiting line, and opens the history by itself
   once the computer opens Account > Security.
+
+The first CI run of the end-to-end cases failed on the tests, not the product:
+the "never shows locked" watch read `document.body.textContent`, which holds
+every translation from the page's inline payload scripts, so it was true from
+the first paint; it now reads only the page's status lines. And the "no other
+device open" case closed the computer before its sealed sends reached the
+server (the screenshot showed an empty chat on the phone); it now waits for the
+messages to be stored first, as `late-device.e2e.ts` does.
 
 Not verified: a real Android device, and a real tab left on a build from before
 #1355. Device names in the waiting line wait for #1366.

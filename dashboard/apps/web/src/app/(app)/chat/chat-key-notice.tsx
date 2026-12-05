@@ -65,7 +65,7 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
     if (status.kind === "missing") {
         if (!keyMissing || !waiting) return null;
         // Handed over by another device of the account with nothing to press: said plainly, with the other ways second.
-        if (request.kind === "asking" || (request.kind === "waiting" && request.mode === "convenient")) {
+        if (request.kind === "asking" || request.kind === "kept" || (request.kind === "waiting" && request.mode === "convenient")) {
             const nobody = request.kind === "waiting" && request.otherSessions === 0;
             return (
                 <>

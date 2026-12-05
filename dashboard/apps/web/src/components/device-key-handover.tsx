@@ -57,7 +57,12 @@ type RequestState =
     /** This page's first ask is on its way: the chat says it is looking rather than that the history is locked. */
     | { readonly kind: "asking" }
     | { readonly kind: "waiting"; readonly mode: handover.DeviceTrustMode; readonly code: string; readonly otherSessions: number }
-    | { readonly kind: "denied" };
+    | { readonly kind: "denied" }
+    /**
+     * The key was handed over and kept here, and the chat is opening what waited on it: the line keeps
+     * saying it is on its way until the rows open, never "locked" for the moment in between (BUG-0307).
+     */
+    | { readonly kind: "kept" };
 
 let requestState: RequestState = { kind: "none" };
 /** Whether this page asked once already: only the first ask shows as `asking`, so a retry never flickers the line. */
@@ -119,7 +124,7 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
             const result = await handover.collectKey(open.current);
             if (result === "kept" || result === "gone") {
                 open.current = null;
-                setRequestState({ kind: "none" });
+                setRequestState({ kind: result === "kept" ? "kept" : "none" });
             } else if (result === "denied") setRequestState({ kind: "denied" });
             return;
         }
@@ -268,7 +273,7 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
 export function KeyRequestLine() {
     const t = useTranslations("accountSecurity");
     const request = useKeyRequest();
-    if (request.kind === "none" || request.kind === "asking") return null;
+    if (request.kind === "none" || request.kind === "asking" || request.kind === "kept") return null;
     if (request.kind === "denied") return <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.denied")}</p>;
     if (request.otherSessions === 0) return <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.noOtherDevice")}</p>;
     if (request.mode === "convenient") return <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.waitingConvenient")}</p>;
