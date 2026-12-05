@@ -89,6 +89,23 @@ describe("an endpoint's model list", () => {
         ]);
     });
 
+    it("leaves out what is not a chat model, by its stated type or its family", () => {
+        const rows = models.parseEndpointModels("groq", {
+            data: [
+                { id: "llama-3.3-70b-versatile" },
+                { id: "canopylabs/orpheus-v1-english" },
+                { id: "playai-tts" },
+                { id: "whisper-large-v3-turbo" },
+                { id: "meta-llama/llama-prompt-guard-2-86m" },
+                { id: "flux-dev", type: "image" },
+                { id: "text-embedding-bge-m3", type: "embedding" },
+                { id: "venice-uncensored", type: "text" },
+                { id: "odd", type: 7 }
+            ]
+        });
+        expect(rows.map((row) => row.modelId)).toEqual(["llama-3.3-70b-versatile", "venice-uncensored", "odd"]);
+    });
+
     it("refuses an answer that is not the list shape", () => {
         expect(models.parseEndpointModels("mine", { models: [{ id: "a" }] })).toEqual([]);
         expect(models.parseEndpointModels("mine", null)).toEqual([]);

@@ -28,7 +28,7 @@
 
 import { desktopBridge } from "@/lib/desktop-bridge";
 import { inPhoneApp } from "@/lib/mobile-bridge";
-import { attending } from "@/components/use-attention";
+import { attendingNow } from "@/components/use-attention";
 import { browserNoticePayload, desktopNoticePayload } from "@/lib/notice-payload";
 import { navigateInApp } from "@/lib/keep-call";
 
@@ -201,9 +201,7 @@ export function noticeStanding(): NoticeStanding {
  * there is a card nobody sees - see `components/use-attention`.
  */
 export function tabIsWatched(): boolean {
-    return (
-        typeof document !== "undefined" && attending(document.visibilityState, document.hasFocus())
-    );
+    return typeof document !== "undefined" && attendingNow();
 }
 
 /**

@@ -75,6 +75,31 @@ async function allReach(channelId: string, userIds: Iterable<string>): Promise<b
 /** The account half of a `${userId}/${device}` address (the schema fixes its shape). */
 const accountOf = (address: string) => address.slice(0, address.indexOf("/"));
 
+/**
+ * What the server says of a group's roster as the caller's copy holds it
+ * (`accounts`, the accounts with a leaf; `devices`, their leaves): the accounts
+ * that left, the ones that may join, and the retired devices.
+ *
+ * The people on the conversation's list reach it; anybody else named (a member the
+ * server runs, or one who left) is asked of `channelAccess`, the rule every op follows -
+ * at most a page of them per call, so naming made-up ids buys no more than any other op.
+ */
+async function rosterOf(userId: string, channelId: string, accounts: readonly string[], devices: readonly string[], ciphersuite: number) {
+    const audience = new Set((await conversationAudience({ id: userId }, channelId)) ?? []);
+    const named = new Set(accounts);
+    const others = [...named].filter((id) => id !== userId && !audience.has(id)).slice(0, JOINABLE_PAGE);
+    const reach = await Promise.all(others.map((id) => channelAccess({ id }, channelId)));
+    const candidates = [...audience].filter((id) => id !== userId && !named.has(id));
+    // Devices are answered only for the accounts named here or the caller's own, so the
+    // call says nothing about the devices of anybody outside the caller's group.
+    const asked = devices.filter((address) => {
+        const account = accountOf(address);
+        return account === userId || named.has(account);
+    });
+    const [joinable, retired] = await Promise.all([delivery.accountsWithKeyPackages(candidates, ciphersuite, JOINABLE_PAGE), delivery.retiredDevices(asked)]);
+    return { departed: others.filter((_, i) => !reach[i]), joinable, retired };
+}
+
 /** The device is the session's own and known; its use keeps it from counting as inactive. */
 async function ownDevice(userId: string, device: string): Promise<boolean> {
     return delivery.touchDevice(userId, device);
@@ -239,27 +264,8 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             const legacy = answered.find((entry) => entry.epoch === LEGACY_EPOCH.toString());
             return json({ accountKeys: legacy?.accountKeys ?? [], epochs: answered, next });
         }
-        case "roster": {
-            // The people on the conversation's list reach it; anybody else named (a member the
-            // server runs, or one who left) is asked of `channelAccess`, the rule every op follows -
-            // at most a page of them per call, so naming made-up ids buys no more than any other op.
-            const audience = new Set((await conversationAudience({ id: userId }, body.channelId)) ?? []);
-            const named = new Set(body.accounts);
-            const others = [...named].filter((id) => id !== userId && !audience.has(id)).slice(0, JOINABLE_PAGE);
-            const reach = await Promise.all(others.map((id) => channelAccess({ id }, body.channelId)));
-            const candidates = [...audience].filter((id) => id !== userId && !named.has(id));
-            // Devices are answered only for the accounts named here or the caller's own, so the
-            // call says nothing about the devices of anybody outside the caller's group.
-            const devices = body.devices.filter((address) => {
-                const account = address.slice(0, address.indexOf("/"));
-                return account === userId || named.has(account);
-            });
-            return json({
-                departed: others.filter((_, i) => !reach[i]),
-                joinable: await delivery.accountsWithKeyPackages(candidates, body.ciphersuite, JOINABLE_PAGE),
-                retired: await delivery.retiredDevices(devices)
-            });
-        }
+        case "roster":
+            return json(await rosterOf(userId, body.channelId, body.accounts, body.devices, body.ciphersuite));
         case "group": {
             const [group, mode] = await Promise.all([delivery.groupState(body.channelId), channelEncryptionMode(body.channelId)]);
             const sealedNow = mode === "open" ? false : group ? true : await conversationSealed(body.channelId);
@@ -377,6 +383,16 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             return json({ historyKeys: keys.map((k) => ({ epoch: k.epoch.toString(), envelope: text(k.envelope) })) });
         }
         case "send-sealed": {
+            if (body.current) {
+                // Sealed without a catch-up: stored only over the group as it stands, with nobody to take
+                // out, let in or retire - what the caller's catch-up and `roster` would have found.
+                const [current, roster] = await Promise.all([
+                    delivery.groupEpoch(body.channelId),
+                    rosterOf(userId, body.channelId, body.current.accounts, body.current.devices, body.current.ciphersuite)
+                ]);
+                if (current === null || current !== BigInt(body.epoch)) return json({ error: "staleEpoch" }, 409);
+                if (roster.departed.length || roster.joinable.length || roster.retired.length) return json({ error: "rosterChanged" }, 409);
+            }
             const id = await sealed.sendSealed(userId, {
                 channelId: body.channelId,
                 device: body.device,

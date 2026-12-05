@@ -216,7 +216,7 @@ Security findings are not kept here; they live in
 | BUG-0221 | A new handheld had to have the venue's address typed into it | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/lan-address.tsx | 2026-12-01 |
 | BUG-0222 | A failed payment from Stripe was not filed under Purchases and bills | Mail | Fixed, watching | dashboard/packages/core/src/mailbox-category.ts | 2026-12-01 |
 | BUG-0223 | Typing right after choosing Edit on a message lost all but the first letters | Chat | Fixed, watching | dashboard/packages/ui/src/lib/menu-focus.ts, dashboard/packages/ui/src/components/dropdown-menu.tsx, dashboard/packages/ui/src/components/context-menu.tsx | 2026-12-01 |
-| BUG-0224 | The two-browser E2EE check failed on the sealed-against-plain timing at random | Chat | Reopened | dashboard/apps/web/test/e2e/chat-e2ee/sealed-chat.e2e.ts | 2026-12-01 |
+| BUG-0224 | The two-browser E2EE check failed on the sealed-against-plain timing at random | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/mls-client.ts | 2026-12-01 |
 | BUG-0225 | "sends a sealed message in two round trips" counted three now and then | Chat | Fixed, watching | dashboard/apps/web/test/chat/e2ee/mls-delivery.test.ts | 2026-12-01 |
 | BUG-0226 | A check with nothing on it could not be closed from Pay | Hospitality | Fixed | dashboard/apps/hospitality/src/screens/till-screen.tsx |
 | BUG-0227 | Drive split into separate apps, and Hospitality missing from the permission pickers and the MCP | Access | Fixed, watching | dashboard/apps/web/src/lib/apps/runtime-catalog-schema.ts, dashboard/apps/web/src/lib/apps/runtime-catalog.ts, dashboard/apps/web/src/lib/api-key-scopes.ts | 2026-12-01 |
@@ -294,3 +294,7 @@ Security findings are not kept here; they live in
 | BUG-0305 | On the Stream 100, the volume's percent sign looks pixelated, and the screen's font cannot be changed | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs, crates/polaris-stream100/src/theme.rs | 2026-12-04 |
 | BUG-0306 | On the Stream 100, changing page shows the new page's volumes under the old page's names while the screen redraws | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-12-04 |
 | BUG-0308 | The web build lost its runner after an hour and held two pull requests back | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-04 |
+| BUG-0309 | A Venice AI pick answered "Venice AI could not answer", and a picked model was answered by another | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/router/chain.ts, dashboard/apps/web/src/lib/polar/compat/run.ts | 2026-12-05 |
+| BUG-0310 | A message read in the Android app stays "Delivered" on the sender's open page | Chat | Fixed, watching | dashboard/apps/web/src/components/use-attention.ts, dashboard/apps/web/src/app/(app)/chat/channel-view.tsx, dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-12-04 |
+| BUG-0311 | Polar's picker offers voice and transcription models as chat models | Polar | Fixed, watching | dashboard/apps/web/src/lib/agents/endpoint-models.ts | 2026-12-05 |
+| BUG-0312 | The tunnel's satellite throughput test fails at random on CI | CI | Watching | crates/polaris-tunnel/tests/review.rs | 2026-12-05 |

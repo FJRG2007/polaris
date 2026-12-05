@@ -79,6 +79,8 @@ pub struct Engine {
     page: usize,
     /// The knob a held control mutes until it is let go: buttons 0-3, knob presses 4-7.
     holding: [Option<usize>; 8],
+    /// Controls holding Discord's push to talk, let go on release.
+    talking: [bool; 8],
     /// What each knob's channel played at the last meter read, for the look's meter.
     meter: [Option<u8>; 4],
     /// Each channel's held peak and when it was reached (ms, the host's clock).
@@ -105,6 +107,7 @@ impl Engine {
             action_names: HashMap::new(),
             page: 0,
             holding: [None; 8],
+            talking: [false; 8],
             meter: [None; 4],
             peaks: [(0, 0); 4],
             remembered: Remembered::default(),
@@ -383,9 +386,14 @@ impl Engine {
             }
             DeviceAction::Nothing => {}
             DeviceAction::Media(key) => commands.push(Command::Media { key }),
-            DeviceAction::Discord(action) => commands.push(Command::Keys {
-                keys: crate::device_actions::discord_keys(action),
-            }),
+            // The plugin's JavaScript runs them through Discord's local RPC,
+            // pressing the keybind keys itself while none is connected.
+            DeviceAction::Discord(action) => {
+                if action == crate::device_actions::DiscordAction::PushToTalk {
+                    self.talking[control % 8] = true;
+                }
+                commands.push(Command::Action { id: id.to_owned() })
+            }
             DeviceAction::Stream(_) => commands.push(Command::Action { id: id.to_owned() }),
         }
     }
@@ -398,6 +406,11 @@ impl Engine {
         output: Output,
         commands: &mut Vec<Command>,
     ) {
+        if std::mem::take(&mut self.talking[control % 8]) {
+            commands.push(Command::Action {
+                id: crate::device_actions::DISCORD_PTT_RELEASE.to_owned(),
+            });
+        }
         if let Some(knob) = self.holding[control % 8].take() {
             self.set_knob_muted(knob, false, sessions, output, commands);
         }
@@ -1381,8 +1394,30 @@ mod tests {
     }
 
     #[test]
-    fn pages_switch_knobs_buttons_and_names_and_discord_presses_its_keybinds() {
-        use crate::device_actions::{discord_keys, DiscordAction};
+    fn discord_push_to_talk_talks_while_held() {
+        let plugin = serde_json::json!({ "button1": "device:discord.ptt" });
+        let settings = crate::plugin::settings_from_plugin(plugin.as_object().unwrap());
+        let mut engine = Engine::new(settings, KnobMap::default());
+        let output = Output::default();
+        let base = report(0, [0; 4]);
+        engine.feed(&base, 0, &[], output);
+        assert_eq!(
+            engine.feed(&report(BUTTON_BITS[0], [0; 4]), 10, &[], output),
+            vec![Command::Action {
+                id: "device:discord.ptt".to_owned()
+            }]
+        );
+        assert_eq!(
+            engine.feed(&base, 20, &[], output),
+            vec![Command::Action {
+                id: crate::device_actions::DISCORD_PTT_RELEASE.to_owned()
+            }]
+        );
+        assert!(engine.feed(&base, 30, &[], output).is_empty());
+    }
+
+    #[test]
+    fn pages_switch_knobs_buttons_and_names_and_discord_goes_to_the_plugin() {
         let mut engine = Engine::new(two_pages(), KnobMap::default());
         let output = Output::default();
         let sessions = vec![
@@ -1407,16 +1442,17 @@ mod tests {
         let screen = engine.screen(&sessions, output, &[]);
         assert_eq!(screen.knobs[1].label, "Multimedia");
         assert_eq!(screen.buttons[3], "Next page");
+        // Discord goes to the plugin's JavaScript: the local RPC, or the keybind keys as the fallback.
         assert_eq!(
             press(&mut engine, BUTTON_BITS[0]),
-            vec![Command::Keys {
-                keys: discord_keys(DiscordAction::Mute)
+            vec![Command::Action {
+                id: "device:discord.mute".to_owned()
             }]
         );
         assert_eq!(
             press(&mut engine, BUTTON_BITS[1]),
-            vec![Command::Keys {
-                keys: discord_keys(DiscordAction::Deafen)
+            vec![Command::Action {
+                id: "device:discord.deafen".to_owned()
             }]
         );
         // Next page: page 2's knob follows Unreal too, and its buttons show.

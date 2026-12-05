@@ -15,8 +15,8 @@ export const BASE_URL = process.env.E2E_BASE_URL ?? "http://127.0.0.1:3000";
 const PASSWORD = process.env.E2E_PASSWORD ?? "";
 
 export interface Seed {
-    readonly users: Record<"javier" | "demo" | "nova" | "iris" | "ada" | "ben" | "cleo" | "dax" | "eli" | "fay" | "gus" | "hana" | "ivo" | "june", string>;
-    readonly channels: Record<"sealed" | "late" | "receipts" | "plain" | "switched" | "sealedGroup" | "keyLater" | "oldSession" | "together" | "convenient" | "strict", string>;
+    readonly users: Record<"javier" | "demo" | "nova" | "iris" | "ada" | "ben" | "cleo" | "dax" | "eli" | "fay" | "gus" | "hana" | "ivo" | "june" | "kai" | "lea", string>;
+    readonly channels: Record<"sealed" | "late" | "receipts" | "plain" | "switched" | "sealedGroup" | "keyLater" | "oldSession" | "together" | "convenient" | "strict" | "receiptsSealed" | "receiptsPlain", string>;
 }
 
 export function readSeed(): Seed {
@@ -208,7 +208,10 @@ export async function openChat(page: Page, channelId: string): Promise<void> {
 export async function switchChat(page: Page, channelId: string, shown: string): Promise<void> {
     const path = `/chat/c/${channelId}`;
     if (new URL(page.url()).pathname !== path) {
-        await page.locator(`a[href="${path}"]`).first().click();
+        // A phone shows the list or a conversation, never both: back to the list first, as a person does.
+        const link = page.locator(`a[href="${path}"]`).first();
+        if (!(await link.isVisible())) await page.locator('a[data-swipe-back][href="/chat"]').first().click();
+        await link.click();
         await page.waitForURL((url) => url.pathname === path, { timeout: 30_000 });
     }
     await rowWith(page, shown).first().waitFor({ state: "visible", timeout: 30_000 });
