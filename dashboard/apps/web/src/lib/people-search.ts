@@ -357,7 +357,13 @@ export async function hiddenAddressMatches(
 export async function resolveNamedAccount(
     /** `isAdmin` is read from the account when the caller does not have it. */
     viewer: { readonly id: string; readonly isAdmin?: boolean },
-    identifier: string
+    identifier: string,
+    options: {
+        /** Leave the viewer's own account out of the read itself, for a field
+         *  where naming yourself is not an answer at all: their own login then
+         *  reads as nobody, not as them. */
+        readonly excludeViewer?: boolean;
+    } = {}
 ): Promise<{ id: string; name: string; username: string | null } | null> {
     const term = identifier.trim();
     if (!term) return null;
@@ -366,6 +372,7 @@ export async function resolveNamedAccount(
     const email = lowered.includes("@", 1) ? lowered : null;
     const found = await prisma.user.findFirst({
         where: {
+            ...(options.excludeViewer ? { NOT: { id: viewer.id } } : {}),
             OR: [
                 { username: handle },
                 ...(email ? addressMatches(email) : [])
