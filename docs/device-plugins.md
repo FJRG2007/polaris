@@ -136,6 +136,19 @@ is selected and assigned from its picker or the list, so a pointer is never
 needed. A setting joins a group with `group`; those in none come first. An app
 older than groups reads the same settings as one list.
 
+Each group is a screen of its own in the plugin's rail
+(`/account/plugins/<id>/settings/<group>`), beside General (the settings in
+no group), Profiles, Custom actions, Import & export and Official software
+where they apply, and Details (`pluginSubapp` in `lib/apps.ts`, read from the
+manifest by `plugin-nav.ts`). The knobs' and the buttons' screens both draw the
+device, each with its own controls selected first.
+
+An `action` setting is picked from categories (`action-catalog.ts`): Polaris
+calls, the device's own, the apps its own actions reach, custom actions,
+Polaris pages and system commands. A plugin's own action is listed under an app
+by its value, `device:<app>.<name>` - `discord`, `media` (or `spotify`),
+`stream` (or `obs`, `streamlabs`) - and under the device otherwise.
+
 A plugin may also name a `view` for what plain settings cannot draw, such as a
 preview of the device's screen.
 

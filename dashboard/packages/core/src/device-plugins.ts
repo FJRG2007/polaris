@@ -735,6 +735,8 @@ export interface PluginSettingTarget {
     readonly label: string;
     /** The group a setting is drawn in, or null for a group and for a setting in none. */
     readonly section: string | null;
+    /** The key of the group this is or is drawn in, which names its screen; null for a setting in none. */
+    readonly group: string | null;
     /** Other words that find it: its hint, a choice's options, a group's settings. */
     readonly words: readonly string[];
 }
@@ -747,12 +749,12 @@ export function pluginSettingTargets(manifest: Pick<PluginManifest, "settings" |
         const labels = settings.map((setting) => pluginText(setting.label, locale));
         if (group && section) {
             const words = [...(group.hint ? [pluginText(group.hint, locale)] : []), ...labels];
-            targets.push({ kind: "group", key: group.key, anchor: pluginGroupAnchor(group.key), label: section, section: null, words });
+            targets.push({ kind: "group", key: group.key, anchor: pluginGroupAnchor(group.key), label: section, section: null, group: group.key, words });
         }
         settings.forEach((setting, index) => {
             const options = setting.kind === "choice" ? setting.options.map((option) => pluginText(option.label, locale)) : [];
             const words = [...(setting.hint ? [pluginText(setting.hint, locale)] : []), ...options];
-            targets.push({ kind: "setting", key: setting.key, anchor: pluginSettingAnchor(setting.key), label: labels[index]!, section, words });
+            targets.push({ kind: "setting", key: setting.key, anchor: pluginSettingAnchor(setting.key), label: labels[index]!, section, group: group?.key ?? null, words });
         });
     }
     return targets;
