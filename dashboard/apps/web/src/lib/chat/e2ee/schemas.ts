@@ -362,7 +362,18 @@ export const mlsBody = z.discriminatedUnion("op", [
         epoch,
         senderLeaf: z.number().int().min(0).max(0xffffffff),
         ciphertext: base64Url(17, 256 * 1024),
-        signature: base64Url(64, 64)
+        signature: base64Url(64, 64),
+        // Sealed without catching up first (BUG-0224): the caller's roster, as `roster` takes it. Stored only
+        // when `epoch` is the group's current one and the roster asks nothing of it; otherwise refused
+        // (`staleEpoch`, `rosterChanged`), and the caller catches up and seals again.
+        current: z
+            .object({
+                accounts: z.array(z.string().uuid()).min(1).max(1000),
+                devices: z.array(deviceAddressText).max(1000),
+                ciphersuite
+            })
+            .strict()
+            .optional()
     }),
     // A new version of one of the caller's sealed messages, sealed and signed the same way.
     z.object({

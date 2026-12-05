@@ -339,6 +339,12 @@ export async function groupState(channelId: string) {
     });
 }
 
+/** The group's current epoch; null while the conversation has no group. */
+export async function groupEpoch(channelId: string): Promise<bigint | null> {
+    const row = await prisma.mlsGroup.findUnique({ where: { channelId }, select: { epoch: true } });
+    return row?.epoch ?? null;
+}
+
 /** How many parts the tree of the group's current epoch is kept in; null while it rides inside the GroupInfo. */
 export async function currentTreeParts(channelId: string, epoch: bigint): Promise<number | null> {
     const row = await prisma.mlsTreePart.findFirst({ where: { channelId, epoch, part: 0, committed: true }, select: { parts: true } });

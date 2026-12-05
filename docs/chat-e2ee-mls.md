@@ -93,7 +93,14 @@ and resends whatever an earlier run committed and never sent. Then:
   A send asks the roster beside reading the log (used only when the log
   left the group at the same epoch, else asked again), passes the migrated
   history on beside the message, and asks a link card beside both: two round
-  trips in a row per send (BUG-0094).
+  trips in a row per send (BUG-0094). Once a catch-up has found nothing left
+  for the roster to do, the next send in that conversation skips it: sealed at
+  once, and `send-sealed` names the copy's roster (`current`) for the server to
+  check what the catch-up would have found - the message is stored only when
+  its epoch is the group's current one and the same `roster` answer is empty,
+  else refused (`staleEpoch`, `rosterChanged`) and sealed again the long way.
+  One round trip per send while nothing changes (BUG-0224). The roster answer
+  was the server's word before as well, so this trusts the server no further.
 - A rejoin (external commit) first drops the device's own copy of the group
   (`forgetGroup`): a forked copy, one too far behind, or the previous attempt's
   join the server refused for a lost epoch race. A device that kept its key has
