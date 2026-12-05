@@ -1,7 +1,7 @@
 # BUG-0308: The web build lost its runner after an hour and held two pull requests back
 
 - Area: CI
-- Status: Open
+- Status: Fixed, watching
 - Reported: 2026-12-04, found by the integrator watching CI
 - Where: `.github/workflows/dashboard-ci.yml`, job `build`
 
@@ -27,13 +27,75 @@ evening (#1366, #1367, #1369, #1363), so it is not every build.
 - BUG-0258 is the same kind of failure in the typecheck step, fixed with a heap
   cap there. The build step has no such cap of its own.
 
-## Done so far
+## Seen again
 
-Both jobs were rerun. Nothing in the workflow is changed yet.
+The first two jobs were rerun. Run 47444462742 the same night ended the same
+way, so it is three times: 47436176501, 47435365973 and 47444462742. Green
+builds took 21-36 minutes.
+
+## Cause (most likely; no memory log survived to prove it)
+
+How `next build` 15.5.28 (the version in `dashboard/package-lock.json`) spends
+memory, read from its source (`next/dist`):
+
+- The compile runs in one webpack build worker per compiler, one at a time
+  (`build/webpack-build/index.js`, `numWorkers: 1`, `isolatedMemory: false`).
+  It inherits `NODE_OPTIONS`, so it and the main process carry the 10 GB cap.
+  During the compile the main process is mostly idle.
+- "Collecting page data" and "Generating static pages" run in a pool of
+  `getNumberOfWorkers(config)` processes (`build/index.js`): `experimental.cpus`,
+  which defaults to cores - 1 (`server/config-shared.js`), so 3 on the 4-core
+  runner. That pool is created with `isolatedMemory: true`, and
+  `lib/worker.js` then deletes `--max-old-space-size` from the children's
+  `NODE_OPTIONS`. Each worker gets Node's default heap (about 4 GB on a 16 GB
+  machine), not 10 GB.
+- `memoryBasedWorkersCount` does not help here: it computes
+  `max(min(cpus, freemem / 1 GB), 4)`, at least 4 workers.
+- Output tracing (`collectBuildTraces`) runs in the main process, which has the
+  10 GB cap, while the static workers run (`parallelServerBuildTraces` is off
+  outside compile mode, and the trace promise is awaited only at the end).
+
+So the build's peak is the main process tracing beside three static workers,
+each allowed about 4 GB, on a runner with 16 GB of RAM. That can go well past
+RAM, and the 12 GB swap file means the kernel swaps rather than killing a
+worker. The runner agent shares that machine and stops answering, which is the
+annotation GitHub left. Several 10 GB heaps never coexist, because the static
+workers do not get the 10 GB cap.
+
+## Changed
+
+- `dashboard/apps/web/next.config.mjs`: `POLARIS_BUILD_CPUS`, when set, becomes
+  `experimental.cpus`. Unset (an operator's build, the image), Next picks as
+  before. Next only honors a value that differs from its default, and 2 does
+  on a 4-core runner.
+- `.github/workflows/dashboard-ci.yml`, job `build`: the build sets
+  `POLARIS_BUILD_CPUS=2`, one static worker fewer at the peak. That phase is a
+  few minutes of a 21-36 minute build, so a third less parallelism there costs
+  about a minute.
+- The same step prints `free -m`, swap used, `/proc/pressure/memory` and the five
+  largest processes by RSS before the build and every 60 s while it runs, from a
+  loop in the step's own shell, so the lines stream live and survive a lost
+  runner. The loop is killed when the step ends.
+- The other builds of the same app on the same runners take the same cap:
+  `dashboard-cache.yml`, `chat-e2ee-e2e.yml` and `polar-code-e2e.yml`.
+- The main heap stays at 10 GB: the compile worker inherits it from the main
+  process, and 6 GB was not enough for the compile.
+- Editing `next.config.mjs` invalidates the webpack build cache (Next lists the
+  config file in the cache's `buildDependencies`), so the first build of this
+  change, and the first on main after it lands, compile cold.
+
+## Verified
+
+- The config loads with and without `POLARIS_BUILD_CPUS` (`cpus: 2` appears only
+  when it is set), the workflows parse as YAML, and the sampler script was run
+  under `bash -e -o pipefail` with stand-ins for `free` and `ps`: it prints the
+  samples, does not fail the step, and stops when the build ends.
+- Not yet: a build on a real runner. The next CI runs are the check. The sampler
+  lines there show the peak and whether swap is still in use.
 
 ## If it comes back
 
-Look at how long `npm run build` ran before the runner was lost, and whether
-the job started while several other builds were running. If it happens again,
-cap the build's memory and record `free -m` during the build, so the next one
-leaves evidence behind.
+Read the `[memory ...]` lines before the log stops: which processes were
+largest, how much swap was in use, and the pressure figure. If the main process
+is the large one during tracing, the next step is a smaller main heap; if the
+static workers are, `POLARIS_BUILD_CPUS=1`.
