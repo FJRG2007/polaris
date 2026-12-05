@@ -29,6 +29,14 @@ describe("attending", () => {
         expect(attending("visible", false)).toBe(false);
     });
 
+    it("does not ask a phone for focus, only whether it is shown (BUG-0307)", () => {
+        // The Android app's WebView reports no focus while somebody reads it; a
+        // phone shows one app at a time and says so through visibility.
+        expect(attending("visible", false, true)).toBe(true);
+        expect(attending("hidden", false, true)).toBe(false);
+        expect(attending("hidden", true, true)).toBe(false);
+    });
+
     it("treats a state it does not know as not being read", () => {
         // `prerender` exists, and a browser may add another. Anything that is not
         // plainly "visible" is not somebody reading.

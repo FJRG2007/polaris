@@ -208,7 +208,10 @@ export async function openChat(page: Page, channelId: string): Promise<void> {
 export async function switchChat(page: Page, channelId: string, shown: string): Promise<void> {
     const path = `/chat/c/${channelId}`;
     if (new URL(page.url()).pathname !== path) {
-        await page.locator(`a[href="${path}"]`).first().click();
+        // A phone shows the list or a conversation, never both: back to the list first, as a person does.
+        const link = page.locator(`a[href="${path}"]`).first();
+        if (!(await link.isVisible())) await page.locator('a[data-swipe-back][href="/chat"]').first().click();
+        await link.click();
         await page.waitForURL((url) => url.pathname === path, { timeout: 30_000 });
     }
     await rowWith(page, shown).first().waitFor({ state: "visible", timeout: 30_000 });

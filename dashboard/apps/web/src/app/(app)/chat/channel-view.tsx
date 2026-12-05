@@ -58,7 +58,7 @@ import { ScheduledBar, type ScheduledShown } from "./scheduled-bar";
 import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar";
 import { ChatKeyNotice } from "./chat-key-notice";
 import { SealedNotice } from "./sealed-notice";
-import { handSealed, joinSealedOnOpen, onSealedChatActive, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { handSealed, joinSealedOnOpen, onSealedChatActive, onSealedOpened, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 import { readableUpTo, unreadSealed } from "./sealed-receipts";
 import { openedScheduled, resealDue } from "./sealed-scheduled";
 import { ChannelHeader, PanelSearch } from "./channel-header";
@@ -622,6 +622,8 @@ export function ChannelView({
      */
     const markUnread = async (message: ChatMessageView) => {
         heldBack.current = true;
+        // "Later" ends the opening: nothing still landing marks it read on the way in.
+        firstPass.current = false;
         readMarks.forgetReadMark(channelId);
         const result = await runAction(
             () => actions.markUnreadAction({ channelId, messageId: message.id }),
@@ -1961,13 +1963,47 @@ export function ChannelView({
     // against theirs rather than shadowing it.
     const firstPass = useRef(true);
     useEffect(() => {
-        // Spent when it marks something, not when it merely runs. This effect fires
-        // once on mount before a single message has arrived, and a pass with nothing
-        // to mark would use up the exemption there - leaving the real first mark, the
-        // messages landing a tick later, arguing with `hasFocus` in a tab somebody
-        // had just opened on purpose.
-        if (catchUpMark(firstPass.current)) firstPass.current = false;
-    }, [messages, catchUpMark]);
+        firstPass.current = true;
+    }, [channelId]);
+
+    /**
+     * A pass over what is on screen, still counted as the opening until the
+     * server's own window has been marked through (BUG-0307).
+     *
+     * Not spent on the first mark: a conversation opens on this device's copy of
+     * it, and the newer messages the server's window brings a moment later are
+     * part of the same opening. Spending it on the copy left those to prove
+     * attention - which the WebView of the Android app never did - and the
+     * sender's ticks stopped at delivered for a message on the reader's screen.
+     * Nor on a pass held back at a sealed row still opening: the row opening
+     * calls this again (`onSealedOpened`), and that is still the opening too.
+     */
+    const passOnOpening = useCallback(() => {
+        // Asked before the pass too: a message landing after the window was marked
+        // through is not part of the opening, and has to prove attention.
+        const spend = () => {
+            if (!firstPass.current || freshFor.current !== channelId) return;
+            const readable = readableUpTo(held.current, unreadSealed(viewerId, sealedUnreadHere));
+            if (readable ? marked.current === readable.id : held.current.length === 0) firstPass.current = false;
+        };
+        spend();
+        catchUpMark(firstPass.current);
+        spend();
+    }, [catchUpMark, channelId, viewerId]);
+
+    useEffect(() => {
+        passOnOpening();
+    }, [messages, passOnOpening]);
+
+    // A sealed row's words landing changes nothing this screen holds, so the read
+    // it held back is sent from here, late rows (a key arriving) included.
+    useEffect(
+        () =>
+            onSealedOpened((opened) => {
+                if (opened === channelId) passOnOpening();
+            }),
+        [channelId, passOnOpening]
+    );
 
     const messagesLoaded = useRef(false);
     useEffect(() => {
