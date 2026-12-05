@@ -10,6 +10,7 @@
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { readPluginManifest, readPluginSettingValues } from "@polaris/core/device-plugins";
 
@@ -127,7 +128,12 @@ describe("importing settings", () => {
         const bridge = bridgeWith(true);
         const onChange = vi.fn();
         render(<PluginSettingsTransfer bridge={bridge as never} manifest={manifest} values={values} onChange={onChange} />);
-        fireEvent.click(await screen.findByText(`plugins.transfer.fromSource:${SOURCE}`));
+        // One Import button: once the source is found on this computer it opens a menu of both.
+        const user = userEvent.setup();
+        await waitFor(() => expect(screen.getByRole("button", { name: /plugins\.transfer\.import/ }).getAttribute("aria-haspopup")).toBe("menu"));
+        await user.click(screen.getByRole("button", { name: /plugins\.transfer\.import/ }));
+        expect(await screen.findByText("plugins.transfer.fromFile")).toBeTruthy();
+        await user.click(screen.getByText(`plugins.transfer.fromSource:${SOURCE}`));
         await screen.findByText(`plugins.transfer.previewSourceTitle:${SOURCE}`);
         fireEvent.click(screen.getByText("plugins.transfer.cancel"));
         expect(onChange).not.toHaveBeenCalled();

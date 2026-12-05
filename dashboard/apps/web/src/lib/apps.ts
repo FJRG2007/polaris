@@ -127,6 +127,11 @@ import {
     FileBadge,
     Award,
     Laptop,
+    ArrowDownUp,
+    Disc3,
+    Grid2x2,
+    Layers,
+    Zap,
     type LucideIcon
 } from "lucide-react";
 import { bundledNavEntries, bundledSections, bundledSubapps, placeNavEntries } from "@/lib/apps/bundled-apps";
@@ -3383,12 +3388,85 @@ export function orgSlugForPath(pathname: string): string | null {
     return slug ? decodeURIComponent(slug) : null;
 }
 
+/** Where the device plugins live; the list itself keeps the account rail. */
+export const PLUGINS_BASE = "/account/plugins";
+
+/** A device plugin's own screens, by what the plugin is: from its manifest
+ *  and what the desktop app offers for it. Group labels are the plugin's own
+ *  words, already in the reader's language. */
+export interface PluginNav {
+    readonly name: string;
+    readonly groups: readonly { readonly key: string; readonly label: string; readonly look: "rows" | "dials" | "buttons" }[];
+    readonly profiles: boolean;
+    readonly actions: boolean;
+    readonly transfer: boolean;
+    readonly official: boolean;
+}
+
+/** One plugin's page, and each of its screens under it. */
+export function pluginHref(id: string, screen?: "profiles" | "actions" | "transfer" | "official" | "details"): string {
+    const base = `${PLUGINS_BASE}/${encodeURIComponent(id)}`;
+    return screen ? `${base}/${screen}` : base;
+}
+
+/** The screen of one of a plugin's groups of settings. */
+export function pluginGroupHref(id: string, group: string): string {
+    return `${pluginHref(id)}/settings/${encodeURIComponent(group)}`;
+}
+
+/** The plugin id in a path, or null when the path is not inside one. */
+export function pluginIdForPath(pathname: string): string | null {
+    if (!pathname.startsWith(`${PLUGINS_BASE}/`)) return null;
+    const id = pathname.slice(PLUGINS_BASE.length + 1).split("/")[0] ?? "";
+    return id ? decodeURIComponent(id) : null;
+}
+
+const PLUGIN_GROUP_ICONS: Record<PluginNav["groups"][number]["look"], LucideIcon> = {
+    dials: Disc3,
+    buttons: Grid2x2,
+    rows: SlidersHorizontal
+};
+
+/**
+ * A device plugin's rail: General, one screen per group of settings its
+ * manifest declares, and the screens every plugin has where they apply.
+ *
+ * Not in APP_SUBAPPS for the same reason an organization is not: there is no
+ * fixed list of plugins, and what one declares is only known on the desktop
+ * that installed it. Until the page has read it (`nav` null) the rail holds the
+ * screens every plugin has, so a plugin's page never draws the account's rail.
+ * Desktop only, like the list it is opened from.
+ */
+export function pluginSubapp(id: string, nav: PluginNav | null): AppSubapp {
+    const screen = (label: string, href: string, icon: LucideIcon, keywords: string[]): AppSection => ({ label, href, icon, keywords, desktopOnly: true });
+    const sections: AppSection[] = [
+        screen("General", pluginHref(id), LayoutDashboard, ["overview", "status", "enable", "update"]),
+        ...(nav?.profiles ? [screen("Profiles", pluginHref(id, "profiles"), Layers, ["profile", "switch", "game", "meeting"])] : []),
+        ...(nav?.actions ? [screen("Custom actions", pluginHref(id, "actions"), Zap, ["hotkey", "website", "open", "multi action"])] : []),
+        ...(nav === null || nav.transfer ? [screen("Import & export", pluginHref(id, "transfer"), ArrowDownUp, ["backup", "file", "copy"])] : []),
+        ...(nav?.official ? [screen("Official software", pluginHref(id, "official"), AppWindow, ["vendor", "restore", "driver"])] : []),
+        screen("Details", pluginHref(id, "details"), Store, ["version", "uninstall", "about", "changelog"]),
+        ...(nav?.groups ?? []).map((group) => ({ ...screen(group.label, pluginGroupHref(id, group.key), PLUGIN_GROUP_ICONS[group.look], []), group: "Settings" }))
+    ];
+    return {
+        id: `plugin:${id}`,
+        // The plugin's name once its page has read it; the rail is drawn from the path, which carries only the id.
+        label: nav?.name ?? id,
+        icon: Puzzle,
+        base: pluginHref(id),
+        parent: { label: "Device plugins", href: PLUGINS_BASE }, // i18n-ignore
+        sections
+    };
+}
+
 /** The subject a path is inside, or null when it is not inside one. */
 export function resolveSubapp(pathname: string): AppSubapp | null {
     const slug = orgSlugForPath(pathname);
     if (slug) return orgSubapp(slug);
     const adminApp = adminAppIdForPath(pathname);
     if (adminApp) return adminAppSubapp(adminApp);
+    const plugin = pluginIdForPath(pathname);
+    if (plugin) return pluginSubapp(plugin, null);
     return (
         APP_SUBAPPS.find((sub) =>
             [sub.base, ...(sub.match ?? [])].some(

@@ -26,7 +26,7 @@
  * successor, it is a back door with a kind name.
  */
 
-import { findableBy, resolveNamedAccount } from "@/lib/people-search";
+import { findableBy, findPeople, resolveNamedAccount, SHORTEST_SEARCH } from "@/lib/people-search";
 import { prisma } from "@polaris/db";
 import { NAME_SUCCESSOR_PURPOSE } from "@/lib/successor-constants";
 
@@ -149,6 +149,77 @@ export async function lookupSuccessor(
             person: { userId: only.id, name: only.name, username: only.username }
         };
     return { kind: named.some((one) => one.id === viewerId) ? "self" : "none" };
+}
+
+/** Somebody the add-successor picker may offer: a name and a handle, never an
+ *  address. */
+export interface SuccessorCandidate {
+    readonly id: string;
+    readonly name: string;
+    readonly username: string | null;
+}
+
+/** How many the picker lists at once. A search, not a directory. */
+const CANDIDATES = 8;
+
+/**
+ * Who the add-successor picker may offer for what has been typed so far.
+ *
+ * The same accounts the lookup above would land on - a whole username or
+ * address under the people-search rule, a whole name after normalization among
+ * accounts the viewer may find - plus whatever the shared people search finds
+ * as the text is typed (a friend by part of their name). Two people with one
+ * name are both listed, with their handles, rather than refused: picking from a
+ * list is not a guess.
+ *
+ * **The viewer is never offered.** Every read leaves their own account out in
+ * its `where`, so typing your own address, handle or name answers with nobody -
+ * not with an error, and not with yourself filtered out afterwards. An address
+ * that matched an account the viewer may not find answers exactly like one that
+ * matched nobody: an empty list either way.
+ */
+export async function searchSuccessors(
+    viewerId: string,
+    query: string
+): Promise<SuccessorCandidate[]> {
+    const term = query.trim();
+    if (term.length < SHORTEST_SEARCH) return [];
+
+    const [byLogin, named, found] = await Promise.all([
+        resolveNamedAccount({ id: viewerId }, term, { excludeViewer: true }),
+        prisma.user.findMany({
+            where: { id: { not: viewerId }, name: normalizePersonName(term) },
+            select: { id: true },
+            take: 20
+        }),
+        findPeople({ id: viewerId }, term, { reachableOnly: false, limit: CANDIDATES })
+    ]);
+    const findable = await findableBy(
+        viewerId,
+        named.map((one) => one.id)
+    );
+    // Exact matches first: they are what was typed in full.
+    const ids = [
+        ...new Set([
+            ...(byLogin ? [byLogin.id] : []),
+            ...named.filter((one) => findable.has(one.id)).map((one) => one.id),
+            ...found.people.map((one) => one.id)
+        ])
+    ].slice(0, CANDIDATES);
+    if (ids.length === 0) return [];
+
+    const rows = await prisma.user.findMany({
+        where: { id: { in: ids, not: viewerId } },
+        select: { id: true, name: true, username: true }
+    });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return ids.flatMap((id) => {
+        const row = byId.get(id);
+        if (!row) return [];
+        // The handle rather than the address when an account has no name.
+        const name = row.name || (row.username ? `@${row.username}` : "Somebody");
+        return [{ id: row.id, name, username: row.username }];
+    });
 }
 
 /** The one account a typed identifier means, or the refusal to show. An

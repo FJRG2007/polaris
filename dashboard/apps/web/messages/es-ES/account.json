@@ -3333,7 +3333,8 @@
             "hint": "Lleva estos ajustes a otro ordenador. Las contraseñas y los tokens se quedan en este ordenador.",
             "export": "Exportar",
             "import": "Importar",
-            "fromSource": "Importar de {source}",
+            "fromSource": "Desde {source}",
+            "fromFile": "De un archivo",
             "undo": "Deshacer",
             "undone": "Los ajustes vuelven a estar como antes.",
             "applied": "Ajustes importados.",
@@ -3398,6 +3399,30 @@
                 "offline": "No se pudo llegar a Discord para entrar. Revisa la conexión.",
                 "unsafe-storage": "Este equipo no tiene un lugar seguro para el secreto.",
                 "failed": "Discord no se conectó. Vuelve a probar."
+            }
+        },
+        "section": {
+            "general": "General",
+            "profiles": "Perfiles",
+            "actions": "Acciones propias",
+            "transfer": "Importar y exportar",
+            "official": "Software oficial",
+            "officialNone": "El software oficial de este dispositivo no está en este equipo.",
+            "missing": "Este plugin no tiene esta sección."
+        },
+        "picker": {
+            "search": "Buscar una acción",
+            "empty": "Ninguna acción coincide.",
+            "category": {
+                "calls": "Llamadas",
+                "device": "En el dispositivo",
+                "discord": "Discord",
+                "media": "Medios",
+                "stream": "Directo",
+                "custom": "Tus acciones",
+                "pages": "Apps de Polaris",
+                "system": "Sistema",
+                "missing": "Ausente"
             }
         }
     }
