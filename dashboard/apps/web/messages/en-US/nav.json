@@ -522,7 +522,11 @@
         "Guest menu and ordering": "Guest menu and ordering",
         "Rooms": "Rooms",
         "Menus and extras": "Menus and extras",
-        "Gift cards and vouchers": "Gift cards and vouchers"
+        "Gift cards and vouchers": "Gift cards and vouchers",
+        "Profiles": "Profiles",
+        "Custom actions": "Custom actions",
+        "Import & export": "Import & export",
+        "Official software": "Official software"
     },
     "errors": {
         "favoritesNotSaved": "Those favorites could not be saved.",

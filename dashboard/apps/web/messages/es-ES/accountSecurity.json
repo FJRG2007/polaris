@@ -225,7 +225,18 @@
             "removeTitle": "¿Quitar este dispositivo de los chats cifrados?",
             "removeDescription": "El dispositivo {code} deja de recibir tus chats cifrados. Si sigue con la sesión iniciada, cierra también su sesión arriba o volverá como dispositivo nuevo.",
             "removeConfirm": "Quitarlo",
-            "removeFailed": "No se ha podido quitar el dispositivo. Inténtalo de nuevo."
+            "removeFailed": "No se ha podido quitar el dispositivo. Inténtalo de nuevo.",
+            "kind": {
+                "mobile": "Polaris para {os}",
+                "mobileBare": "App móvil de Polaris",
+                "desktop": "Polaris escritorio en {os}",
+                "desktopBare": "Polaris escritorio",
+                "browser": "{browser} en {os}",
+                "named": "{label} - {machine}",
+                "session": "Sesión {name}",
+                "sessionIn": "Sesión {name} - {country}",
+                "sessionEnded": "Sesión cerrada"
+            }
         },
         "app": {
             "title": "¿Cerrar {app} en {name}?",
@@ -635,13 +646,9 @@
         "removeBody": "{name} deja de poder cerrar las organizaciones de las que eres propietario. Puedes volver a nombrar a alguien cuando quieras.",
         "search": "Busca por nombre de usuario, nombre completo o correo",
         "consent": "Al añadir un sucesor reconoces que eres el titular de esta cuenta y autorizas a Polaris a permitir que la persona indicada cierre las organizaciones de las que eres propietario en caso de tu fallecimiento. Esto no prevalece sobre las normas de herederos ni sobre el derecho sucesorio de donde vives, y no es un testamento.",
-        "searching": "Buscando...",
         "needPerson": "Elige primero a la persona.",
         "needCode": "Introduce el código para continuar.",
         "lookup": {
-            "self": "Eres tú. Elige a otra persona.",
-            "none": "Ninguna cuenta coincide con ese nombre de usuario, nombre o correo",
-            "ambiguous": "Hay más de una cuenta con ese nombre: usa su nombre de usuario o su correo",
             "failed": "No se ha podido buscar. Inténtalo de nuevo."
         }
     },

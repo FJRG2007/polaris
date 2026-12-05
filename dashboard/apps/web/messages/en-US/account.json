@@ -3195,6 +3195,14 @@
                 "body": "Polaris closes {app} and takes over the {device}. If the {device} still has its maker's driver, Windows asks once to put Polaris' driver on it.",
                 "confirm": "Close it and use Polaris",
                 "failed": "{app} did not close. Close it yourself, then try again."
+            },
+            "closeVendorApp": {
+                "label": "Close {app}",
+                "detail": "{app} is open and resets app volumes to its own levels, undoing the knobs.",
+                "title": "Close {app}?",
+                "body": "{app} is not needed while Polaris drives the {device}, and it keeps resetting app volumes to the levels it stored. Polaris closes it now.",
+                "confirm": "Close it",
+                "failed": "{app} did not close. Close it yourself, then try again."
             }
         },
         "actions": {
@@ -3325,7 +3333,8 @@
             "hint": "Move these settings to another computer. Passwords and tokens stay on this computer.",
             "export": "Export",
             "import": "Import",
-            "fromSource": "Import from {source}",
+            "fromSource": "From {source}",
+            "fromFile": "From a file",
             "undo": "Undo import",
             "undone": "The settings are back as they were.",
             "applied": "Settings imported.",
@@ -3358,6 +3367,30 @@
                 "failed": "The file could not be read. Try again."
             },
             "sourcePath": "To bring in {source}'s settings, import its file: {path}"
+        },
+        "section": {
+            "general": "General",
+            "profiles": "Profiles",
+            "actions": "Custom actions",
+            "transfer": "Import & export",
+            "official": "Official software",
+            "officialNone": "The official software for this device is not on this computer.",
+            "missing": "This plugin has no such section."
+        },
+        "picker": {
+            "search": "Find an action",
+            "empty": "No action matches.",
+            "category": {
+                "calls": "Calls",
+                "device": "On the device",
+                "discord": "Discord",
+                "media": "Media",
+                "stream": "Streaming",
+                "custom": "Your actions",
+                "pages": "Polaris apps",
+                "system": "System",
+                "missing": "Missing"
+            }
         }
     }
 }

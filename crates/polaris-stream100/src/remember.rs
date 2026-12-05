@@ -8,15 +8,24 @@
 //!
 //! So each knob remembers the level and mute it was last set to, with the
 //! target it was set for, and a session of that target that appears later is
-//! brought to that level once. A session already seen is never forced again:
-//! a person who changes an app's volume in the system mixer keeps it until the
-//! knob turns. The output is not remembered: the system keeps the device's
-//! own volume across a restart.
+//! brought to that level. The output is not remembered: the system keeps the
+//! device's own volume across a restart.
+//!
+//! A new session is watched for [`SETTLE_MS`] after it appears: whatever moves
+//! it off the knob's level in that time is undone. Other programs restore
+//! their own per-app volume to a session they see start - Hercules Stream
+//! Control puts its stored 100% back on the Polaris desktop app's new session
+//! a moment after the knob gave it 6% (BUG-0302), and some call apps set their
+//! own volume as they open - so a level applied once loses to whichever comes
+//! second. After the window the session is left alone: a person who changes an
+//! app's volume in the system mixer keeps it until the knob turns. The same
+//! settle-then-hands-off shape is what Windows' own per-app volume memory
+//! does, applied as a session starts and never again.
 
 use crate::audio::{members, Session, Target};
 use crate::engine::Command;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// The most bytes of a stored file read; anything longer is not ours.
 pub const MAX_STORED_BYTES: u64 = 16 * 1024;
@@ -26,6 +35,9 @@ const MAX_PROGRAM: usize = 260;
 const MAX_SEEN: usize = 1_024;
 /// The stored file's format.
 const VERSION: u32 = 1;
+/// How long after a session appears it is held at its knob's level against
+/// other programs, in milliseconds.
+pub const SETTLE_MS: u64 = 30_000;
 
 /// What one knob was last set to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +81,9 @@ pub struct Remembered {
     levels: [Option<Level>; 4],
     /// Session ids present at the last [`Remembered::restore`].
     seen: HashSet<String>,
+    /// Sessions of a remembered knob that appeared less than [`SETTLE_MS`]
+    /// ago, with when they appeared.
+    settling: HashMap<String, u64>,
     /// A level changed since the last [`Remembered::take_changed`].
     changed: bool,
 }
@@ -140,22 +155,29 @@ impl Remembered {
         }
     }
 
-    /// The changes that bring each session that appeared since the last call
-    /// to the level of the knob it belongs to. Sessions already seen are left
-    /// as they are, whatever their volume. The first call after a start sees
-    /// every session as new: that is the restart this exists for.
+    /// The changes that bring each session that appeared since the last call,
+    /// or less than [`SETTLE_MS`] before `now_ms`, to the level of the knob it
+    /// belongs to. Sessions older than that are left as they are, whatever
+    /// their volume. The first call after a start sees every session as new:
+    /// that is the restart this exists for. `now_ms` is a monotonic clock.
     pub fn restore(
         &mut self,
         targets: &[Target; 4],
         sessions: &[Session],
         is_game: impl Fn(&str) -> bool,
+        now_ms: u64,
     ) -> Vec<Command> {
+        let seen = &self.seen;
+        let settling = &mut self.settling;
+        settling.retain(|id, since| {
+            now_ms.saturating_sub(*since) < SETTLE_MS && sessions.iter().any(|s| s.id == *id)
+        });
         let fresh: Vec<&Session> = sessions
             .iter()
-            .filter(|session| !self.seen.contains(&session.id))
+            .filter(|session| !seen.contains(&session.id))
             .collect();
         let mut commands = Vec::new();
-        if !fresh.is_empty() {
+        if !fresh.is_empty() || !settling.is_empty() {
             for (level, target) in self.levels.iter().zip(targets) {
                 let Some(level) = level.as_ref().filter(|level| level.target == *target) else {
                     continue;
@@ -163,7 +185,17 @@ impl Remembered {
                 let Some(ids) = members(target, sessions, &is_game) else {
                     continue;
                 };
-                for session in fresh.iter().filter(|s| ids.contains(&s.id.as_str())) {
+                let held: Vec<&Session> = sessions
+                    .iter()
+                    .filter(|s| {
+                        ids.contains(&s.id.as_str())
+                            && (settling.contains_key(&s.id) || !seen.contains(&s.id))
+                    })
+                    .collect();
+                for session in held {
+                    if settling.len() < MAX_SEEN {
+                        settling.entry(session.id.clone()).or_insert(now_ms);
+                    }
                     let volume = Command::SetVolume {
                         id: session.id.clone(),
                         volume: level.volume,
@@ -230,7 +262,7 @@ mod tests {
             session("spotify", "Spotify.exe", 100, false),
         ];
         assert_eq!(
-            remembered.restore(&targets(), &sessions, |_| false),
+            remembered.restore(&targets(), &sessions, |_| false, 0),
             vec![
                 Command::SetVolume {
                     id: "discord".into(),
@@ -249,19 +281,88 @@ mod tests {
         let mut remembered = Remembered::default();
         remembered.record(0, &calls(), 3, false);
         let first = [session("discord", "Discord.exe", 100, false)];
-        assert_eq!(remembered.restore(&targets(), &first, |_| false).len(), 1);
-        // Set to 60 in the system mixer afterwards: left alone.
+        assert_eq!(
+            remembered.restore(&targets(), &first, |_| false, 0).len(),
+            1
+        );
+        // Set to 60 in the system mixer once it settled: left alone.
         let later = [session("discord", "Discord.exe", 60, false)];
-        assert!(remembered.restore(&targets(), &later, |_| false).is_empty());
+        assert!(remembered
+            .restore(&targets(), &later, |_| false, SETTLE_MS)
+            .is_empty());
         // Discord restarts: a new session, brought back down.
         let restarted = [session("discord-2", "Discord.exe", 100, false)];
         assert_eq!(
-            remembered.restore(&targets(), &restarted, |_| false),
+            remembered.restore(&targets(), &restarted, |_| false, SETTLE_MS + 1_000),
             vec![Command::SetVolume {
                 id: "discord-2".into(),
                 volume: 3
             }]
         );
+    }
+
+    /// BUG-0302: Hercules Stream Control puts its own stored 100% back on the
+    /// Polaris desktop app's new session a moment after the knob gave it 6%.
+    #[test]
+    fn a_new_session_put_back_up_by_another_program_is_brought_down_again() {
+        let mut remembered = Remembered::default();
+        remembered.record(0, &calls(), 6, false);
+        let booted = [session("polaris", "Polaris.exe", 100, false)];
+        let down = vec![Command::SetVolume {
+            id: "polaris".into(),
+            volume: 6,
+        }];
+        assert_eq!(
+            remembered.restore(&targets(), &booted, |_| false, 1_000),
+            down
+        );
+        // Applied; a second later the vendor program sets 100% again.
+        let applied = [session("polaris", "Polaris.exe", 6, false)];
+        assert!(remembered
+            .restore(&targets(), &applied, |_| false, 2_000)
+            .is_empty());
+        let reset = [session("polaris", "Polaris.exe", 100, false)];
+        assert_eq!(
+            remembered.restore(&targets(), &reset, |_| false, 3_000),
+            down
+        );
+        // A mute flipped by someone else in the window is undone too.
+        let muted = [session("polaris", "Polaris.exe", 6, true)];
+        assert_eq!(
+            remembered.restore(&targets(), &muted, |_| false, 4_000),
+            vec![Command::SetMuted {
+                id: "polaris".into(),
+                muted: false
+            }]
+        );
+        // Once the window has passed, a change stays.
+        let raised = [session("polaris", "Polaris.exe", 80, false)];
+        assert!(remembered
+            .restore(&targets(), &raised, |_| false, 1_000 + SETTLE_MS)
+            .is_empty());
+        assert!(remembered.settling.is_empty());
+    }
+
+    #[test]
+    fn a_session_of_no_remembered_knob_is_never_held() {
+        let mut remembered = Remembered::default();
+        remembered.record(0, &calls(), 6, false);
+        let sessions = [session("spotify", "Spotify.exe", 100, false)];
+        assert!(remembered
+            .restore(&targets(), &sessions, |_| false, 0)
+            .is_empty());
+        assert!(remembered.settling.is_empty());
+    }
+
+    #[test]
+    fn a_session_that_goes_away_stops_settling() {
+        let mut remembered = Remembered::default();
+        remembered.record(0, &calls(), 6, false);
+        let booted = [session("discord", "Discord.exe", 100, false)];
+        remembered.restore(&targets(), &booted, |_| false, 0);
+        assert!(remembered.settling.contains_key("discord"));
+        remembered.restore(&targets(), &[], |_| false, 1_000);
+        assert!(remembered.settling.is_empty());
     }
 
     #[test]
@@ -270,7 +371,7 @@ mod tests {
         remembered.record(0, &calls(), 3, false);
         let sessions = [session("discord", "Discord.exe", 3, false)];
         assert!(remembered
-            .restore(&targets(), &sessions, |_| false)
+            .restore(&targets(), &sessions, |_| false, 0)
             .is_empty());
     }
 
@@ -283,7 +384,7 @@ mod tests {
             session("discord", "Discord.exe", 100, false),
         ];
         assert_eq!(
-            remembered.restore(&targets(), &sessions, |_| false),
+            remembered.restore(&targets(), &sessions, |_| false, 0),
             vec![Command::SetVolume {
                 id: "discord".into(),
                 volume: 10
@@ -302,7 +403,7 @@ mod tests {
         // A stored level for another target is never applied...
         let sessions = [session("spotify", "Spotify.exe", 100, false)];
         assert!(remembered
-            .restore(&changed, &sessions, |_| false)
+            .restore(&changed, &sessions, |_| false, 0)
             .is_empty());
         // ...and is forgotten once the settings say so.
         remembered.retarget(&changed);
@@ -405,7 +506,7 @@ mod tests {
         let many: Vec<Session> = (0..MAX_SEEN + 10)
             .map(|i| session(&format!("s{i}"), "app.exe", 50, false))
             .collect();
-        remembered.restore(&targets(), &many, |_| false);
+        remembered.restore(&targets(), &many, |_| false, 0);
         assert_eq!(remembered.seen.len(), MAX_SEEN);
     }
 }

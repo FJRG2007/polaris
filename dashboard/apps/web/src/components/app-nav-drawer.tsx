@@ -15,11 +15,14 @@ import {
     APP_SECTIONS,
     APP_SUBAPPS,
     OVERVIEW_APP_ID,
+    pluginIdForPath,
+    pluginSubapp,
     resolveActiveApp,
     resolveSubapp,
     sectionOffered
 } from "@/lib/apps";
 import { useDesktopAppSettings, usePhoneAppSettings } from "@/components/desktop-app";
+import { usePluginNav } from "@/components/rail-nav-seed";
 
 export function AppNavDrawer({
     appIds = [],
@@ -39,7 +42,10 @@ export function AppNavDrawer({
     const desktop = useDesktopAppSettings();
     const phoneApp = usePhoneAppSettings();
     const label = useNavLabel();
-    const subapp = resolveSubapp(pathname);
+    // The rail beside it reads a device plugin's screens the same way.
+    const pluginId = pluginIdForPath(pathname);
+    const plugin = usePluginNav(pluginId);
+    const subapp = pluginId ? pluginSubapp(pluginId, plugin) : resolveSubapp(pathname);
     const app = resolveActiveApp(pathname);
     const sections = subapp ? subapp.sections : (APP_SECTIONS[app.id] ?? []);
     // The Overview's rail is the apps rather than a section list (see AppSidebar),

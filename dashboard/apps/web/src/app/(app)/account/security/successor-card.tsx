@@ -21,18 +21,18 @@
  * on the deleting end would be worth nothing.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import type { StepUpProofInput } from "@polaris/core";
-import { AccountInput } from "@/components/account-input";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { StepUpFields } from "@/components/step-up-fields";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import { stepUpProofToSend } from "@/lib/step-up-proof-client";
 import { Feedback, type SettingLock } from "./setting-card";
 import { HeartHandshake, Loader2, Trash2, UserPlus } from "lucide-react";
-import { clearSuccessorAction, lookupSuccessorAction, setSuccessorAction } from "./successor-actions";
+import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { clearSuccessorAction, searchSuccessorsAction, setSuccessorAction } from "./successor-actions";
 import { NAME_SUCCESSOR_PURPOSE } from "@/lib/successor-constants";
 import {
     Button,
@@ -147,52 +147,49 @@ function SuccessorDialog({
     const router = useRouter();
     const t = useTranslations("accountSecurity");
     const tc = useTranslations("common");
-    const [identifier, setIdentifier] = useState("");
-    const [found, setFound] = useState<Lookup>({ kind: "idle" });
+    const [picked, setPicked] = useState<readonly PickedPerson[]>([]);
     const [proof, setProof] = useState<StepUpProofInput | null>(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const [protecting, setProtecting] = useState(false);
+    // What was typed when each offered account came back: the server runs that
+    // search again on the add and the account must be among what it offers.
+    const foundBy = useRef(new Map<string, string>());
 
     const open = mode !== null;
     useResetOnOpen(open, () => {
-        setIdentifier("");
+        setPicked([]);
+        foundBy.current.clear();
         setProof(null);
         setError("");
     });
     const clearing = mode === "clear";
-    // Naming waits for somebody else to be picked from the lookup; removing
+    // Naming waits for somebody else to be picked from the search; removing
     // has nobody to pick.
-    const picked = found.kind === "match" ? found.person : null;
-    const ready = proof !== null && (clearing || picked !== null);
-    const reason = clearing || ready ? "" : picked ? t("successor.needCode") : t("successor.needPerson");
+    const person = picked[0] ?? null;
+    const ready = proof !== null && (clearing || person !== null);
+    const reason = clearing || ready ? "" : person ? t("successor.needCode") : t("successor.needPerson");
 
-    // The lookup follows what is typed, after a pause, and only the last
-    // answer counts: a slow reply to an earlier word must not replace a newer one.
-    useEffect(() => {
-        setProof(null);
-        const term = identifier.trim();
-        if (clearing || term.length === 0) {
-            setFound({ kind: "idle" });
-            return;
-        }
-        setFound({ kind: "searching" });
-        let live = true;
-        const timer = setTimeout(() => {
-            lookupSuccessorAction(term)
-                .then((answer) => live && setFound(answer))
-                .catch(() => live && setFound({ kind: "failed" }));
-        }, 400);
-        return () => {
-            live = false;
-            clearTimeout(timer);
-        };
-    }, [identifier, clearing]);
+    // Stable, because the picker searches again whenever this changes.
+    const search = useCallback(
+        async (query: string) => {
+            try {
+                const { results } = await searchSuccessorsAction(query);
+                for (const one of results) foundBy.current.set(one.id, query);
+                setError("");
+                return { results };
+            } catch {
+                setError(t("successor.lookup.failed"));
+                return { results: [] };
+            }
+        },
+        [t]
+    );
     const label = clearing ? t("passkeys.remove") : current ? t("successor.change") : t("successor.add");
 
     const close = () => {
-        setIdentifier("");
-        setFound({ kind: "idle" });
+        setPicked([]);
+        foundBy.current.clear();
         setProof(null);
         setError("");
         onClose();
@@ -211,8 +208,8 @@ function SuccessorDialog({
         const result = clearing
             ? await clearSuccessorAction({ proof: sent })
             : await setSuccessorAction({
-                  identifier: identifier.trim(),
-                  userId: picked?.userId ?? "",
+                  identifier: person ? (foundBy.current.get(person.id) ?? "") : "",
+                  userId: person?.id ?? "",
                   proof: sent
               });
         setBusy(false);
@@ -248,32 +245,34 @@ function SuccessorDialog({
                             {t("successor.removeBody", { name: current?.name ?? "" })}
                         </p>
                     ) : (
-                        <label className={cn(settingType.hint, "flex flex-col gap-1")}>
-                            {t("successor.search")}
-                            <AccountInput
-                                autoFocus
-                                value={identifier}
-                                className="h-9"
-                                placeholder="someone@example.com"
-                                aria-label={t("successor.search")}
-                                onValueChange={setIdentifier}
+                        <div className="flex flex-col gap-1">
+                            <p className={settingType.hint}>{t("successor.search")}</p>
+                            <PeoplePicker
+                                picked={picked}
+                                max={1}
+                                exclude={current ? [current.userId] : []}
+                                label={t("successor.search")}
+                                search={search}
+                                onChange={(next) => {
+                                    setPicked(next);
+                                    setProof(null);
+                                    setError("");
+                                }}
                             />
-                        </label>
+                        </div>
                     )}
 
-                    {!clearing && <LookupResult found={found} />}
-
-                    {(clearing || picked) && (
+                    {(clearing || person) && (
                         <StepUpFields
-                            key={picked?.userId ?? "clear"}
+                            key={person?.id ?? "clear"}
                             open={open}
-                            purpose={clearing ? "account-successor" : NAME_SUCCESSOR_PURPOSE + picked?.userId}
+                            purpose={clearing ? "account-successor" : NAME_SUCCESSOR_PURPOSE + person?.id}
                             onChange={setProof}
                             autoSubmit
                         />
                     )}
 
-                    {!clearing && picked && (
+                    {!clearing && person && (
                         <p className={settingType.hint}>{t("successor.consent")}</p>
                     )}
 
@@ -307,47 +306,5 @@ function SuccessorDialog({
                 </form>
             </DialogContent>
         </Dialog>
-    );
-}
-
-/** What the lookup has said about what is typed. */
-type Lookup =
-    | { kind: "idle" | "searching" | "failed" | "self" | "none" | "ambiguous" }
-    | { kind: "match"; person: { userId: string; name: string; username: string | null } };
-
-/** The lookup's answer under the field: the person found, or why nobody was. */
-function LookupResult({ found }: { found: Lookup }) {
-    const t = useTranslations("accountSecurity");
-    if (found.kind === "idle") return null;
-    if (found.kind === "searching") {
-        return (
-            <p className={cn(settingType.hint, "flex items-center gap-2")} aria-live="polite">
-                <Loader2 className="size-3.5 shrink-0 animate-spin" /> {t("successor.searching")}
-            </p>
-        );
-    }
-    if (found.kind === "match") {
-        const { person } = found;
-        return (
-            <div
-                className="border-border flex items-center gap-3 rounded-md border px-3 py-2"
-                aria-live="polite"
-            >
-                <Avatar person={{ id: person.userId, name: person.name }} size={32} />
-                <div className="min-w-0">
-                    <p className={cn(settingType.body, "truncate")} title={person.name}>
-                        {person.name}
-                    </p>
-                    {person.username && (
-                        <p className={cn(settingType.hint, "truncate")}>@{person.username}</p>
-                    )}
-                </div>
-            </div>
-        );
-    }
-    return (
-        <p className={cn(settingType.hint, "text-danger")} role="alert">
-            {t(`successor.lookup.${found.kind}` as "successor.lookup.self")}
-        </p>
     );
 }

@@ -3,7 +3,8 @@
  * The encrypted-chat devices on /account/sessions: every device listed with
  * when it was added and last used, this browser marked and never offered a
  * Remove, a Remove that says to end the session too, and the row back when the
- * server refuses.
+ * server refuses - and a device named by the sign-in it came with, its code kept
+ * beside the name.
  */
 
 import { withMessages } from "../setup/i18n";
@@ -48,13 +49,14 @@ vi.mock("../../src/app/(app)/account/sessions/actions", () => ({
 const { SealedDevicesCard } = await import("../../src/app/(app)/account/sessions/sealed-devices-card");
 
 const USER = "11111111-1111-4111-8111-111111111111";
-const rows = [
-    { device: "aaaaaaaa11112222", createdAt: "2026-11-01T10:00:00.000Z", lastSeenAt: "2026-11-25T10:00:00.000Z" },
-    { device: "bbbbbbbb33334444", createdAt: "2026-10-01T10:00:00.000Z", lastSeenAt: "2026-10-02T10:00:00.000Z" }
+type Row = Parameters<typeof SealedDevicesCard>[0]["devices"][number];
+const rows: Row[] = [
+    { device: "aaaaaaaa11112222", createdAt: "2026-11-01T10:00:00.000Z", lastSeenAt: "2026-11-25T10:00:00.000Z", identity: null },
+    { device: "bbbbbbbb33334444", createdAt: "2026-10-01T10:00:00.000Z", lastSeenAt: "2026-10-02T10:00:00.000Z", identity: null }
 ];
 
-async function show() {
-    render(withMessages(<SealedDevicesCard userId={USER} devices={rows} />));
+async function show(devices: Row[] = rows) {
+    render(withMessages(<SealedDevicesCard userId={USER} devices={devices} />));
     // The id is read after paint (a dynamic import).
     await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
@@ -80,6 +82,25 @@ describe("the encrypted-chat devices card", () => {
         // This browser's own row has no Remove; the other one does.
         expect(screen.queryByLabelText("Remove device aaaaaaaa from encrypted chats")).toBeNull();
         expect(screen.getByLabelText("Remove device bbbbbbbb from encrypted chats")).toBeTruthy();
+    });
+
+    it("names a device by its session, keeps its code beside it, and says when that session ended", async () => {
+        calls.current = null;
+        await show([
+            {
+                ...rows[0]!,
+                identity: { kind: "mobile", browser: "Polaris Mobile", os: "Android", machine: null, session: { name: "Pegasus", country: "ES" }, sessionEnded: false }
+            },
+            {
+                ...rows[1]!,
+                identity: { kind: "browser", browser: "Brave", os: "Windows", machine: null, session: null, sessionEnded: true }
+            }
+        ]);
+        expect(screen.getByText("Polaris for Android")).toBeTruthy();
+        expect(screen.getByText("Brave on Windows")).toBeTruthy();
+        expect(screen.getByText("Device aaaaaaaa")).toBeTruthy();
+        expect(document.body.textContent).toContain("Session Pegasus - ES");
+        expect(document.body.textContent).toContain("Session ended");
     });
 
     it("offers Remove on every row when this browser has no device", async () => {
