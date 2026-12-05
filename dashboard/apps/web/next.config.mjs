@@ -111,6 +111,9 @@ const BUILD_STAMP = BUILD_SHA
     ? createHash("sha256").update(BUILD_SHA).digest("hex").slice(0, 16)
     : Date.now().toString(36);
 
+/** How many static generation workers `next build` may start (see `experimental`). */
+const BUILD_CPUS = Number.parseInt(process.env.POLARIS_BUILD_CPUS ?? "", 10);
+
 /** How long webpack keeps a compile cache entry no build has read (see `webpack`). */
 const WEBPACK_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
@@ -132,10 +135,19 @@ const nextConfig = {
     // build (any lockfile change empties .next/cache) died at CI's 6 GB cap. The
     // worker runs each compilation in a process of its own and frees it after;
     // the memory optimizations trade a little build time for a smaller peak.
+    //
+    // After the compile, "Collecting page data" and "Generating static pages" run
+    // in `experimental.cpus` worker processes (cores - 1 by default: 3 on a CI
+    // runner), each with Node's default heap, while this process collects the
+    // output traces beside them. That is the build's peak, and on a 16 GB runner
+    // it can push the box deep enough into swap that the runner stops answering
+    // (BUG-0308). POLARIS_BUILD_CPUS caps the workers where a CI job sets it;
+    // unset, Next picks as before.
     experimental: {
         serverActions: { bodySizeLimit: "32mb" },
         webpackBuildWorker: true,
-        webpackMemoryOptimizations: true
+        webpackMemoryOptimizations: true,
+        ...(BUILD_CPUS > 0 ? { cpus: BUILD_CPUS } : {})
     },
     // CI's checks job runs ESLint over these same sources beside the app build, so
     // linting again inside `next build` proved nothing new. Skipped only where that

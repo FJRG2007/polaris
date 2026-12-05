@@ -192,6 +192,7 @@ jobs:
       - run: npm run build -w @polaris/web
         env:
           NODE_OPTIONS: --max-old-space-size=10240
+          POLARIS_BUILD_CPUS: "2"  # BUG-0308, see dashboard-ci.yml
           POLARIS_BUILD_SKIP_LINT: "1"
           POLARIS_BUILD_SKIP_TYPECHECK: "1"
 

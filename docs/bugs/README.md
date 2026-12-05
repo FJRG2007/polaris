@@ -293,4 +293,4 @@ Security findings are not kept here; they live in
 | BUG-0304 | On the Stream 100, a ghost "188" shows around the volume over a background picture | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-12-04 |
 | BUG-0305 | On the Stream 100, the volume's percent sign looks pixelated, and the screen's font cannot be changed | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs, crates/polaris-stream100/src/theme.rs | 2026-12-04 |
 | BUG-0306 | On the Stream 100, changing page shows the new page's volumes under the old page's names while the screen redraws | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-12-04 |
-| BUG-0308 | The web build lost its runner after an hour and held two pull requests back | CI | Open | .github/workflows/dashboard-ci.yml | 2026-12-04 |
+| BUG-0308 | The web build lost its runner after an hour and held two pull requests back | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-04 |
