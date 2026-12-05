@@ -754,7 +754,9 @@ export function followedBy(
         ...resolvedOf(
             steps,
             (kind, provider) => rememberRefusal(userId, provider, kind),
-            true,
+            // Polar chose the first step only when Automatic did; a model
+            // picked by hand is always asked (`RouteHooks.firstYields`).
+            Boolean(resolved.automatic),
             resolved.routed?.context ?? { userId }
         ),
         automatic: resolved.automatic,
@@ -942,10 +944,12 @@ export async function resolvePolarModel(
     if (subscription) {
         entries.push(entryOf(userId, subscription, [SUBSCRIPTION_CREDENTIAL], catalogue, options.reasoning));
     }
-    if (routing.pinnedFallsBack || options.fallBack) {
+    // An exact pick is the model used and no other: nothing stands in for it
+    // where the reader would not see that something did (BUG-0309).
+    if (!options.exact && (routing.pinnedFallsBack || options.fallBack)) {
         entries.push(...(await fallbackEntries(userId, profile.fallbacks, catalogue, keysOf, needs)));
     }
-    await endOnZen(entries, userId, granted, signals, catalogue);
+    if (!options.exact) await endOnZen(entries, userId, granted, signals, catalogue);
     const steps = await planSteps(entries, async () => !(await polarLimitReached(userId)));
     return resolvedOf(
         steps,
@@ -1001,6 +1005,11 @@ export interface ResolveOptions {
     /** Walk the fallback list even for a model named by hand: a coding tool's
      *  tier is configured routing, not a pick the person made in the moment. */
     fallBack?: boolean;
+    /** The model named is the only one asked: no fallback list and no free
+     *  stand-in, whatever routing says. For a caller that cannot show the
+     *  reader which model answered, such as a Polar Code session; a refusal
+     *  then ends the call with the picked model's own reason. */
+    exact?: boolean;
     /** What the caller knows of the call: its conversation, its task type,
      *  what it needs of a model (`router/profile-route.ts`). */
     ask?: RouteAsk;

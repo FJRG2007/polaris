@@ -366,7 +366,11 @@ describe("a turn falling back", () => {
         expect(models.answeredBy(turn).option.provider).toBe("groq");
     });
 
-    it("skips a key with no credit on the next turn instead of asking it first again", async () => {
+    // The model picked is the model used: a pick with no credit is asked again
+    // on the next turn - the account may have been topped up since - before
+    // the labeled stand-in answers. Skipping it left a Venice key "never
+    // used" while other models answered for it (BUG-0309).
+    it("asks a picked model with no credit again on the next turn, before the stand-in", async () => {
         calls.refuse.set("mistral", MISTRAL_CREDIT);
         const turn = async () => {
             const listed = await models.resolvePolarModel(
@@ -385,7 +389,7 @@ describe("a turn falling back", () => {
         const second = await turn();
         const answer = await generateText({ model: second.model, prompt: "Hi", maxRetries: 0 });
         expect(answer.text).toBe("groq answered");
-        expect(calls.log.map((entry) => entry.provider)).toEqual(["groq"]);
+        expect(calls.log.map((entry) => entry.provider)).toEqual(["mistral", "groq"]);
         expect(models.answeredBy(second).option.provider).toBe("groq");
     });
 
