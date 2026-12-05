@@ -93,6 +93,17 @@ workers do not get the 10 GB cap.
 - Not yet: a build on a real runner. The next CI runs are the check. The sampler
   lines there show the peak and whether swap is still in use.
 
+## After the change (2026-12-05)
+
+- #1370, run 47463203061 attempt 2: "JavaScript heap out of memory" in the
+  compile worker at 13.4 GB RSS. The branch predated #1374, so it built without
+  the two-worker cap; green once main was merged in.
+- #1378, run 47524970006: the `build` job hit GitHub's 60-minute limit in the
+  Build step, with #1374 in the branch. The job log could not be downloaded
+  afterwards, so the `[memory ...]` lines were not read. Rerun by merging main
+  in (ccb91599c3). A second occurrence with the cap in place means the cap is
+  not enough on its own.
+
 ## If it comes back
 
 Read the `[memory ...]` lines before the log stops: which processes were
