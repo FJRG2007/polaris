@@ -384,11 +384,23 @@ export interface MlsDeviceOptions {
     vouch?: (channelId: string, served: ReadonlyArray<{ userId: string; hpkePublicKey: Uint8Array; signPublicKey?: Uint8Array }>) => Promise<Set<string> | null>;
 }
 
+/** A message sealed and signed by this device, as `send-sealed` and `schedule-sealed` carry it. */
+type Seal = { clientKey: string; epoch: string; senderLeaf: number; ciphertext: string; signature: string };
+/** The roster a send sealed without catching up names, for the server to check (`send-sealed`'s `current`). */
+type CurrentRoster = { accounts: string[]; devices: string[]; ciphersuite: 0x004f };
+
 export class MlsDevice {
     readonly address: string;
     private readonly ciphersuite: number;
     /** Messages read while catching up before a send, handed out by the next `sync`. */
     private readonly inbox: MlsApplication[] = [];
+    /**
+     * Conversations whose last catch-up before a send left nothing for the
+     * roster to do: the next send seals at once and the server checks what
+     * the catch-up would have found (`send-sealed` with `current`), one round
+     * trip instead of two (BUG-0224). A hint only: a refused send catches up.
+     */
+    private readonly settled = new Set<string>();
     /** Group ids and cursors belong to one member: a device whose store was lost starts with none. */
     private readonly scope: string;
     /** History keys this run holds, by `${channelId}/${epoch}` (the persisted ones load on first use). */
@@ -655,11 +667,12 @@ export class MlsDevice {
      * `reconcile` without the migrated history: the leaves brought in line
      * with the roster. `asked` is a roster answer for this very copy of the
      * group (same group, same epoch, so the same leaves), asked while it
-     * caught up; without it the roster is asked now.
+     * caught up; without it the roster is asked now. Answers whether it left
+     * nobody for a later send to add (`settled`).
      */
-    private async reconcileLeaves(channelId: string, asked?: Promise<RosterAnswer | null>): Promise<void> {
+    private async reconcileLeaves(channelId: string, asked?: Promise<RosterAnswer | null>): Promise<boolean> {
         const found = await (asked ?? this.askRoster(channelId, this.requireGroup(channelId)));
-        if (!found) return;
+        if (!found) return false;
         const { departed, joinable, retired } = found;
         departed.delete(this.options.userId);
         retired.delete(this.address);
@@ -673,13 +686,18 @@ export class MlsDevice {
         // here, its closed device would be one more leaf every later commit
         // encrypts to, and past the headroom no commit fits (docs row 12).
         const headroom = this.member.addHeadroom?.(this.requireGroup(channelId)) ?? Number.POSITIVE_INFINITY;
-        const adding = [...joinable]
-            .filter((id) => !present.has(id) && !departed.has(id))
-            .slice(0, Math.min(this.options.batch?.add ?? ADD_BATCH, headroom));
-        if (!adding.length) return;
-        await this.addAccounts(channelId, adding).catch((caught: unknown) => {
-            console.warn("polaris: people new to a sealed conversation could not be added to its group:", caught);
-        });
+        const newcomers = [...joinable].filter((id) => !present.has(id) && !departed.has(id));
+        const adding = newcomers.slice(0, Math.min(this.options.batch?.add ?? ADD_BATCH, headroom));
+        // Whether nobody is left for a later send to add: what lets that send skip the catch-up.
+        const everyone = adding.length === newcomers.length;
+        if (!adding.length) return everyone;
+        return this.addAccounts(channelId, adding).then(
+            () => everyone,
+            (caught: unknown) => {
+                console.warn("polaris: people new to a sealed conversation could not be added to its group:", caught);
+                return false;
+            }
+        );
     }
 
     /** The device addresses holding a leaf in this copy of the group, this device's own among them. */
@@ -808,7 +826,7 @@ export class MlsDevice {
      */
     async sendSealed(
         channelId: string,
-        /** The content, or its promise: awaited only once the group is caught up, so what it waits on runs beside that. */
+        /** The content, or its promise: awaited only once the group is caught up (or known current), so what it waits on runs beside that. */
         plaintext: Uint8Array | PromiseLike<Uint8Array>,
         options: {
             clientKey?: string;
@@ -823,8 +841,8 @@ export class MlsDevice {
             forum?: { tagIds: readonly string[] };
         } = {}
     ): Promise<string> {
-        const seal = await this.sealCurrent(channelId, plaintext, options.clientKey ?? crypto.randomUUID());
-        const answer = await this.send({
+        const clientKey = options.clientKey ?? crypto.randomUUID();
+        const store = (seal: Seal, current?: CurrentRoster) => this.send({
             op: "send-sealed",
             channelId,
             device: this.options.device,
@@ -838,9 +856,34 @@ export class MlsDevice {
             epoch: seal.epoch,
             senderLeaf: seal.senderLeaf,
             ciphertext: seal.ciphertext,
-            signature: seal.signature
+            signature: seal.signature,
+            ...(current ? { current } : {})
         });
-        return String(answer.id);
+        // In a conversation whose last catch-up found nothing to do, sealed at
+        // once: the catch-up's round trip was most of what a sealed message
+        // took longer than a plain one to arrive (BUG-0224). The server stores
+        // it only over the group as it stands with nothing for the roster to
+        // do; anything else is refused and it is sealed again the long way.
+        const current = this.settled.has(channelId) ? this.currentRoster(channelId) : null;
+        if (current) {
+            try {
+                return String((await store(await this.sealHeld(channelId, plaintext, clientKey), current)).id);
+            } catch (caught) {
+                if (!(caught instanceof MlsRequestError && (caught.reason === "staleEpoch" || caught.reason === "rosterChanged"))) throw caught;
+                this.settled.delete(channelId);
+            }
+        }
+        return String((await store(await this.sealCurrent(channelId, plaintext, clientKey))).id);
+    }
+
+    /** This copy's roster as `send-sealed` checks it; null when it is past one `roster` page (asked the long way then). */
+    private currentRoster(channelId: string): CurrentRoster | null {
+        const groupId = this.groupOf(channelId);
+        if (!groupId) return null;
+        const accounts = this.rosterAccounts(groupId);
+        const devices = this.leafAddresses(groupId).filter((address) => address !== this.address);
+        if (!accounts.length || accounts.length > ROSTER_PAGE || devices.length > ROSTER_PAGE) return null;
+        return { accounts, devices, ciphersuite: this.ciphersuite as 0x004f };
     }
 
     /**
@@ -903,7 +946,7 @@ export class MlsDevice {
      * The group brought up to date, then `plaintext` sealed under its current
      * epoch's history key and signed by this device, bound to `clientKey`.
      */
-    private async sealCurrent(channelId: string, plaintext: Uint8Array | PromiseLike<Uint8Array>, clientKey: string): Promise<{ clientKey: string; epoch: string; senderLeaf: number; ciphertext: string; signature: string }> {
+    private async sealCurrent(channelId: string, plaintext: Uint8Array | PromiseLike<Uint8Array>, clientKey: string): Promise<Seal> {
         const before = this.requireGroup(channelId);
         const epochBefore = this.member.epoch(before);
         // The roster is asked while the log is read, not after it: one round
@@ -915,7 +958,13 @@ export class MlsDevice {
         await this.pull(channelId);
         const caughtUp = this.requireGroup(channelId);
         const unmoved = toText(caughtUp) === toText(before) && this.member.epoch(caughtUp) === epochBefore;
-        await this.reconcileLeaves(channelId, unmoved ? ahead : undefined);
+        if (await this.reconcileLeaves(channelId, unmoved ? ahead : undefined)) this.settled.add(channelId);
+        else this.settled.delete(channelId);
+        return this.sealHeld(channelId, plaintext, clientKey);
+    }
+
+    /** `plaintext` sealed over the group as this copy holds it, with no catch-up first. */
+    private async sealHeld(channelId: string, plaintext: Uint8Array | PromiseLike<Uint8Array>, clientKey: string): Promise<Seal> {
         // Passed on beside the message, never ahead of it: best effort, and it touches no group state.
         void this.shareLegacyKey(channelId);
         void this.shareEpochKeys(channelId);
