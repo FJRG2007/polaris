@@ -103,6 +103,9 @@ workers do not get the 10 GB cap.
   afterwards, so the `[memory ...]` lines were not read. Rerun by merging main
   in (ccb91599c3). A second occurrence with the cap in place means the cap is
   not enough on its own.
+- Main, "Polar Code end to end" run 47527016576 (1cff9b58f7): "The hosted
+  runner lost communication with the server" after an hour in the "one Code
+  session" job, which builds the web app with the same cap. Rerun.
 
 ## If it comes back
 
