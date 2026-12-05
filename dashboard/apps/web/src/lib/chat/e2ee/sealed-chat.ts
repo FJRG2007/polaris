@@ -714,6 +714,20 @@ function checkStuck(now = Date.now()): void {
         .catch(() => undefined);
 }
 
+const openedListeners = new Set<(channelId: string) => void>();
+
+/**
+ * Told when sealed messages of a conversation open on this page for the first
+ * time, late ones included (their key arrived after they did); answers the
+ * unsubscribe. A read held back at a row that had not opened (`sealedUnreadHere`)
+ * goes out from here, since nothing the conversation holds changes when a row's
+ * words land (BUG-0310).
+ */
+export function onSealedOpened(listener: (channelId: string) => void): () => void {
+    openedListeners.add(listener);
+    return () => void openedListeners.delete(listener);
+}
+
 /** Told when keys may have reached this account in a conversation; answers the unsubscribe. */
 export function onKeysArrived(listener: (channelId: string) => void): () => void {
     keyListeners.add(listener);
@@ -975,6 +989,7 @@ async function openVersioned(channelId: string, refs: readonly SealedRef[]): Pro
         }
     }
     noteOpened(channelId, decrypted);
+    if (decrypted.length) for (const listener of openedListeners) listener(channelId);
     // The account key reached the device while these rows were read without it: the
     // rows it would open were noted waiting after the key's own "opened again" went out.
     if (!heldAtRead && mls.holdsAccountKey && [...waitingRows.values()].some((row) => row.channelId === channelId)) keysArrived(channelId);

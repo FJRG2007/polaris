@@ -295,4 +295,5 @@ Security findings are not kept here; they live in
 | BUG-0306 | On the Stream 100, changing page shows the new page's volumes under the old page's names while the screen redraws | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-12-04 |
 | BUG-0308 | The web build lost its runner after an hour and held two pull requests back | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-04 |
 | BUG-0309 | A Venice AI pick answered "Venice AI could not answer", and a picked model was answered by another | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/router/chain.ts, dashboard/apps/web/src/lib/polar/compat/run.ts | 2026-12-05 |
+| BUG-0310 | A message read in the Android app stays "Delivered" on the sender's open page | Chat | Fixed, watching | dashboard/apps/web/src/components/use-attention.ts, dashboard/apps/web/src/app/(app)/chat/channel-view.tsx, dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-12-04 |
 | BUG-0311 | Polar's picker offers voice and transcription models as chat models | Polar | Fixed, watching | dashboard/apps/web/src/lib/agents/endpoint-models.ts | 2026-12-05 |
