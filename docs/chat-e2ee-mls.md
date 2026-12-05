@@ -1029,6 +1029,22 @@ devices:
    handed `AK`, asks the account for a rotation. Signing out or ending a session
    anywhere does the same (`sessionsEnded`).
 
+What the new device says while it waits (BUG-0307): in convenient mode the line
+above the composer says earlier messages open by themselves once one of the
+account's other devices is open, with a spinner, and they do when the key lands
+(`onAccountKeyKept`). The password, passkey and recovery code are a secondary
+"Use another way". No other session signed in at all says so instead. The
+"locked" line with Unlock is left for strict mode (its dialog shows the code),
+a refused request, and a browser that could not ask.
+
+A holding browser answers from any signed-in page, and also from a tab out of
+sight: every `POLL_MS` while visible, every `HIDDEN_POLL_MS` while hidden, and
+at once on the `device-key` frame on a chat page. Before BUG-0307 a hidden tab
+never looked, so a computer whose Polaris tab sat in the background left the
+new device waiting. A tab still running a build from before this feature cannot
+answer at all; it takes the new build by itself when it goes out of sight or
+comes back (`new-build-banner.tsx`), and answers from then on.
+
 ### Device trust (Account > Security)
 
 One per-account policy for every consumer of the account key - sealed chat,

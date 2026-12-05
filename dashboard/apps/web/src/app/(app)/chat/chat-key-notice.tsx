@@ -4,10 +4,13 @@
  * The chat key line above the composer, in a sealed conversation only.
  *
  * - On a device without the account's chat key, and only while this
- *   conversation has messages waiting for it (BUG-0295), it says earlier
- *   messages are locked here and unlocks them in place: with a passkey or the
- *   password that hold a lock for the key, or the recovery code. When none of
- *   those exists it says exactly what to do on the device that has the key.
+ *   conversation has messages waiting for it (BUG-0295): in convenient mode,
+ *   while this browser's request to the account's other devices is open, it
+ *   says the messages open by themselves once one of those devices is open,
+ *   and they do (BUG-0307). Nothing has to be pressed; a passkey, the password
+ *   or the recovery code are offered as "Use another way". Otherwise - strict
+ *   mode, refused, or no request possible - it says earlier messages are
+ *   locked here and unlocks them in place with whichever of those exists.
  * - On the device that holds the key, when the account's password cannot open
  *   it yet, it asks for the password once, so the account's other devices can
  *   unlock with it where they are.
@@ -18,9 +21,9 @@
  */
 
 import Link from "next/link";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Loader2 } from "lucide-react";
 import * as kit from "@/lib/chat/e2ee/recovery-kit-client";
-import { KeyRequestLine } from "@/components/device-key-handover";
+import { KeyRequestLine, useKeyRequest } from "@/components/device-key-handover";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { UnlockResult } from "@/lib/chat/e2ee/account-key-client";
 import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
@@ -40,6 +43,7 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
     const [locking, setLocking] = useState(false);
     const keyMissing = useSyncExternalStore(onSealedKeyHere, sealedKeyMissingHere, () => false);
     const waiting = useSyncExternalStore(onSealedWaiting, () => sealedWaitingIn(channelId), () => false);
+    const request = useKeyRequest();
 
     useEffect(() => {
         if (!sealed) return;
@@ -59,7 +63,28 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
     if (!sealed || !status || status.kind === "none") return null;
 
     if (status.kind === "missing") {
-        if (!keyMissing || !waiting || hidden.has("missing")) return null;
+        if (!keyMissing || !waiting) return null;
+        // Handed over by another device of the account with nothing to press: said plainly, with the other ways second.
+        if (request.kind === "asking" || request.kind === "kept" || (request.kind === "waiting" && request.mode === "convenient")) {
+            const nobody = request.kind === "waiting" && request.otherSessions === 0;
+            return (
+                <>
+                    <NoticeBar
+                        text={nobody ? t("chatKeyNotice.noDeviceBody") : t("chatKeyNotice.waitingBody")}
+                        busy={!nobody}
+                        action={
+                            hasOtherWay(status) ? (
+                                <Button size="sm" variant="ghost" onClick={() => setUnlocking(true)}>
+                                    {t("chatKeyNotice.otherWay")}
+                                </Button>
+                            ) : null
+                        }
+                    />
+                    <UnlockDialog open={unlocking} onOpenChange={setUnlocking} status={status} t={t} />
+                </>
+            );
+        }
+        if (hidden.has("missing")) return null;
         return (
             <>
                 <NoticeBar
@@ -127,24 +152,48 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
  * move to a row of their own below it once both no longer fit side by side, so a
  * phone never squeezes the text into a column a word wide.
  */
-export function NoticeBar({ text, later, onLater, action }: { text: string; later: string; onLater: () => void; action: ReactNode }) {
+export function NoticeBar({
+    text,
+    later,
+    onLater,
+    action,
+    busy = false
+}: {
+    text: string;
+    later?: string;
+    onLater?: () => void;
+    action: ReactNode;
+    /** Something is under way and will end by itself: a spinner instead of the key. */
+    busy?: boolean;
+}) {
+    const Icon = busy ? Loader2 : KeyRound;
     return (
-        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-2">
+        <div role="status" aria-busy={busy || undefined} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-2">
             <div className="flex min-w-0 flex-[1_1_18rem] items-start gap-2">
-                <KeyRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <Icon className={`mt-0.5 size-4 shrink-0 text-muted-foreground${busy ? " animate-spin" : ""}`} aria-hidden />
                 <p className="min-w-0 break-words text-xs">{text}</p>
             </div>
-            <div className="ms-auto flex shrink-0 gap-2">
-                <Button size="sm" variant="ghost" onClick={onLater}>
-                    {later}
-                </Button>
-                {action}
-            </div>
+            {later || action ? (
+                <div className="ms-auto flex shrink-0 gap-2">
+                    {later && onLater ? (
+                        <Button size="sm" variant="ghost" onClick={onLater}>
+                            {later}
+                        </Button>
+                    ) : null}
+                    {action}
+                </div>
+            ) : null}
         </div>
     );
 }
 
 type Way = "password" | "code";
+
+/** Whether this device can open the key itself: a passkey it can use, the password, or the recovery code. */
+function hasOtherWay(status: Extract<kit.KitStatus, { kind: "missing" }>): boolean {
+    const passkey = status.locks.passkey && typeof window !== "undefined" && "PublicKeyCredential" in window;
+    return passkey || firstWay(status) !== null;
+}
 
 /** The first way offered: the password when it opens the key, else the recovery code. */
 function firstWay(status: Extract<kit.KitStatus, { kind: "missing" }>): Way | null {
