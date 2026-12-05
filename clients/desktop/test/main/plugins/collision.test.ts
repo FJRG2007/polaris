@@ -3,7 +3,7 @@ import { pluginHostActionSchema } from "@polaris/core/device-plugins";
 import { createLastKnown } from "../../../src/main/plugins/last-known";
 import { keptDriver, lookDriver } from "../../../src/main/plugins/official";
 import type { DriverRunner, DriverState } from "../../../src/main/plugins/hercules-driver";
-import { createCollisionWatch, listsProgram, takeOverAction, vendorCanHold, COLLISION_BACKOFF_MS, COLLISION_EVERY_MS, TAKE_OVER_ACTION } from "../../../src/main/plugins/collision";
+import { closeVendorAction, createCollisionWatch, listsProgram, takeOverAction, vendorCanHold, CLOSE_VENDOR_ACTION, COLLISION_BACKOFF_MS, COLLISION_EVERY_MS, TAKE_OVER_ACTION } from "../../../src/main/plugins/collision";
 
 const ID = "hercules-stream100";
 
@@ -54,6 +54,14 @@ describe("takeOverAction", () => {
     });
 });
 
+describe("closeVendorAction", () => {
+    it("is a host action the snapshot schema accepts, naming the program and why it is worth closing", () => {
+        const action = pluginHostActionSchema.parse(closeVendorAction("Hercules Stream Control"));
+        expect(action).toMatchObject({ id: CLOSE_VENDOR_ACTION, subject: "Hercules Stream Control", label: { "en-US": "Close Hercules Stream Control" } });
+        expect(action.detail?.["en-US"]).toBe("Hercules Stream Control is open and resets app volumes, undoing the knobs.");
+    });
+});
+
 describe("createCollisionWatch", () => {
     function setup(list: () => Promise<readonly string[]>, driver: DriverState | null = { state: "needed", hercules: true }, watched: readonly string[] = [ID]) {
         const timer = manualTimer();
@@ -84,11 +92,40 @@ describe("createCollisionWatch", () => {
         watch.stop();
     });
 
-    it("does not count the program while Polaris' driver runs on the device", async () => {
+    it("does not count the program as holding while Polaris' driver runs on the device", async () => {
         const { watch } = setup(async () => ["Stream-control.exe"], { state: "installed" });
         watch.start();
         await watch.tick();
         expect(watch.holding(ID)).toBe(false);
+        watch.stop();
+    });
+
+    // BUG-0302: on Polaris' driver the program cannot hold the device, but still resets app volumes.
+    it("says when the program runs beside Polaris' driver, and when it closes", async () => {
+        let running = ["Stream-control.exe"];
+        const { watch, changed } = setup(async () => running, { state: "installed" });
+        watch.start();
+        await watch.tick();
+        expect(watch.beside(ID)).toBe(true);
+        expect(watch.besideProgram(ID)).toBe("Hercules Stream Control");
+        expect(watch.program(ID)).toBeNull();
+        expect(changed).toHaveBeenCalledTimes(1);
+        await watch.tick();
+        expect(changed).toHaveBeenCalledTimes(1);
+        running = [];
+        await watch.tick();
+        expect(watch.beside(ID)).toBe(false);
+        expect(watch.besideProgram(ID)).toBeNull();
+        expect(changed).toHaveBeenCalledTimes(2);
+        watch.stop();
+    });
+
+    it("is holding, not beside, while the vendor's driver is on the device", async () => {
+        const { watch } = setup(async () => ["Stream-control.exe"]);
+        watch.start();
+        await watch.tick();
+        expect(watch.holding(ID)).toBe(true);
+        expect(watch.beside(ID)).toBe(false);
         watch.stop();
     });
 

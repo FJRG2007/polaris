@@ -1064,6 +1064,46 @@
             ]
         },
         {
+            "default": "roboto",
+            "group": "screen",
+            "key": "screenFont",
+            "kind": "choice",
+            "label": {
+                "en-US": "Screen font",
+                "es-ES": "Tipo de letra de la pantalla"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Roboto (default)",
+                        "es-ES": "Roboto (predeterminada)"
+                    },
+                    "value": "roboto"
+                },
+                {
+                    "label": {
+                        "en-US": "Atkinson Hyperlegible: easiest to read",
+                        "es-ES": "Atkinson Hyperlegible: la más legible"
+                    },
+                    "value": "atkinson"
+                },
+                {
+                    "label": {
+                        "en-US": "Bebas Neue: narrow, long names fit",
+                        "es-ES": "Bebas Neue: estrecha, caben nombres largos"
+                    },
+                    "value": "bebas"
+                },
+                {
+                    "label": {
+                        "en-US": "Share Tech Mono: fixed width",
+                        "es-ES": "Share Tech Mono: ancho fijo"
+                    },
+                    "value": "shareTech"
+                }
+            ]
+        },
+        {
             "default": "",
             "group": "programs",
             "hint": {
@@ -2110,6 +2150,6 @@
         }
     },
     "summary": "Knobs follow calls, music and games instead of one app each, and the lit buttons mute, deafen or hang up a Polaris call.",
-    "version": "0.1.36",
+    "version": "0.1.38",
     "view": "view/index.html"
 }

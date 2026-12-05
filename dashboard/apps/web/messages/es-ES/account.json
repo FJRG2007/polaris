@@ -3195,6 +3195,14 @@
                 "body": "Polaris cierra {app} y se queda con el {device}. Si el {device} aún tiene el driver del fabricante, Windows pide permiso una vez para poner el de Polaris.",
                 "confirm": "Cerrarlo y usar Polaris",
                 "failed": "{app} no se cerró. Ciérralo tú y vuelve a intentarlo."
+            },
+            "closeVendorApp": {
+                "label": "Cerrar {app}",
+                "detail": "{app} está abierto y cambia el volumen de las apps, deshaciendo las ruedas.",
+                "title": "¿Cerrar {app}?",
+                "body": "{app} no hace falta mientras Polaris controla el {device}, y sigue poniendo a las apps el volumen que guardó. Polaris lo cierra ahora.",
+                "confirm": "Cerrarlo",
+                "failed": "{app} no se cerró. Ciérralo tú y vuelve a intentarlo."
             }
         },
         "actions": {

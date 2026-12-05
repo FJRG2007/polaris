@@ -464,7 +464,7 @@ pub fn latest() -> Option<Screen> {
     LATEST.lock().ok().and_then(|latest| latest.clone())
 }
 
-use crate::theme::{self, Theme};
+use crate::theme::{self, ScreenFont, Theme};
 
 const BACKGROUND: u8 = theme::BACKGROUND as u8;
 const TEXT: u8 = theme::TEXT as u8;
@@ -473,25 +473,40 @@ const TRACK: u8 = theme::TRACK as u8;
 const FILL: u8 = theme::FILL as u8;
 const MUTED: u8 = theme::MUTED as u8;
 
-/// The page's letters: Roboto Medium (SIL Open Font License 1.1,
-/// `assets/Roboto-LICENSE.txt`), drawn from its outlines at the size each
-/// line asks for, with smooth edges, instead of a 5x7 bitmap blown up into
-/// blocks.
-static FONT_DATA: &[u8] = include_bytes!("../assets/Roboto-Medium.ttf");
+/// The page's letters, drawn from the chosen font's outlines at the size
+/// each line asks for, with smooth edges, instead of a 5x7 bitmap blown up
+/// into blocks. Every font is bundled under the SIL Open Font License 1.1
+/// (`assets/*-LICENSE.txt`).
+fn font_data(kind: ScreenFont) -> &'static [u8] {
+    match kind {
+        ScreenFont::Roboto => include_bytes!("../assets/Roboto-Medium.ttf"),
+        ScreenFont::Atkinson => include_bytes!("../assets/AtkinsonHyperlegible-Bold.ttf"),
+        ScreenFont::Bebas => include_bytes!("../assets/BebasNeue-Regular.ttf"),
+        ScreenFont::ShareTech => include_bytes!("../assets/ShareTechMono-Regular.ttf"),
+    }
+}
 
-fn font() -> &'static ab_glyph::FontRef<'static> {
-    static FONT: std::sync::OnceLock<ab_glyph::FontRef<'static>> = std::sync::OnceLock::new();
-    FONT.get_or_init(|| {
-        ab_glyph::FontRef::try_from_slice(FONT_DATA).expect("the bundled font reads")
+fn font_index(kind: ScreenFont) -> usize {
+    ScreenFont::ALL
+        .iter()
+        .position(|each| *each == kind)
+        .unwrap_or(0)
+}
+
+fn font(kind: ScreenFont) -> &'static ab_glyph::FontRef<'static> {
+    static FONTS: [std::sync::OnceLock<ab_glyph::FontRef<'static>>; 4] =
+        [const { std::sync::OnceLock::new() }; 4];
+    FONTS[font_index(kind)].get_or_init(|| {
+        ab_glyph::FontRef::try_from_slice(font_data(kind)).expect("the bundled font reads")
     })
 }
 
-/// Pixels per em for a capital letter `cap` pixels tall.
-fn em_for_cap(cap: f32) -> f32 {
+/// Pixels per em for a capital letter `cap` pixels tall in `kind`.
+fn em_for_cap(kind: ScreenFont, cap: f32) -> f32 {
     use ab_glyph::Font;
-    static RATIO: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
-    let ratio = *RATIO.get_or_init(|| {
-        let font = font();
+    static RATIOS: [std::sync::OnceLock<f32>; 4] = [const { std::sync::OnceLock::new() }; 4];
+    let ratio = *RATIOS[font_index(kind)].get_or_init(|| {
+        let font = font(kind);
         let glyph = font.glyph_id('H').with_scale(1000.0);
         font.outline_glyph(glyph)
             .map(|outline| outline.px_bounds().height() / 1000.0)
@@ -535,16 +550,9 @@ struct Canvas<'a> {
 const NO_SLOT: u16 = u16::MAX;
 
 impl<'a> Canvas<'a> {
-    /// A page of the theme's background color, or its picture.
+    /// A page of the theme's background color, or its picture ([`base`]).
     fn new(theme: &'a Theme) -> Self {
-        let pixels = match &theme.background {
-            Some(picture) => picture
-                .rgba
-                .chunks_exact(4)
-                .map(|pixel| (pixel[0], pixel[1], pixel[2]))
-                .collect(),
-            None => vec![theme.colors[usize::from(BACKGROUND)]; WIDTH * HEIGHT],
-        };
+        let pixels = base(theme).to_vec();
         Self {
             pixels,
             slots: vec![NO_SLOT; WIDTH * HEIGHT],
@@ -601,10 +609,10 @@ impl<'a> Canvas<'a> {
 
     /// `chars` with capitals `cap` pixels tall, placed from x = 0 on the
     /// baseline, and how wide they are.
-    fn layout(chars: &[char], cap: usize) -> (Vec<ab_glyph::Glyph>, f32) {
+    fn layout(kind: ScreenFont, chars: &[char], cap: usize) -> (Vec<ab_glyph::Glyph>, f32) {
         use ab_glyph::{Font, ScaleFont};
-        let font = font();
-        let scaled = font.as_scaled(em_for_cap(cap as f32));
+        let font = font(kind);
+        let scaled = font.as_scaled(em_for_cap(kind, cap as f32));
         let mut glyphs = Vec::with_capacity(chars.len());
         let mut caret = 0.0f32;
         let mut previous: Option<ab_glyph::GlyphId> = None;
@@ -621,8 +629,10 @@ impl<'a> Canvas<'a> {
     }
 
     /// How wide `text` is drawn at `scale` ([`Canvas::text_at`]), cut to `max` characters.
-    fn width(text: &str, scale: usize, max: usize) -> usize {
-        Self::layout(&Self::fit(text, max), 7 * scale).1.ceil() as usize
+    fn width(&self, text: &str, scale: usize, max: usize) -> usize {
+        Self::layout(self.theme.font, &Self::fit(text, max), 7 * scale)
+            .1
+            .ceil() as usize
     }
 
     /// Text from `left`, its capitals' tops at `y` (accents sit above),
@@ -631,11 +641,12 @@ impl<'a> Canvas<'a> {
         use ab_glyph::Font;
         let color = self.color(role);
         let baseline = (y + cap) as f32;
-        let (glyphs, _) = Self::layout(&Self::fit(text, max), cap);
+        let kind = self.theme.font;
+        let (glyphs, _) = Self::layout(kind, &Self::fit(text, max), cap);
         for mut glyph in glyphs {
             glyph.position.x += left as f32;
             glyph.position.y = baseline;
-            let Some(outline) = font().outline_glyph(glyph) else {
+            let Some(outline) = font(kind).outline_glyph(glyph) else {
                 continue;
             };
             let bounds = outline.px_bounds();
@@ -702,11 +713,12 @@ impl<'a> Canvas<'a> {
         } else {
             0
         };
-        let (chars, fitted) = fit_width(name, cap, room.saturating_sub(side + gap));
+        let kind = self.theme.font;
+        let (chars, fitted) = fit_width(kind, name, cap, room.saturating_sub(side + gap));
         let text = if chars.is_empty() {
             0
         } else {
-            Self::layout(&chars, fitted).1.ceil() as usize
+            Self::layout(kind, &chars, fitted).1.ceil() as usize
         };
         let left = center.saturating_sub((side + gap + text) / 2);
         if let Some(icon) = icon {
@@ -723,8 +735,9 @@ impl<'a> Canvas<'a> {
     /// smaller, down to [`MIN_FIT`] of `cap`, and past that cut with an
     /// ellipsis. Its capitals stay centered on the line they were placed on.
     fn text_fit(&mut self, text: &str, center: usize, y: usize, cap: usize, room: usize, role: u8) {
-        let (chars, fitted) = fit_width(text, cap, room);
-        let width = Self::layout(&chars, fitted).1.ceil() as usize;
+        let kind = self.theme.font;
+        let (chars, fitted) = fit_width(kind, text, cap, room);
+        let width = Self::layout(kind, &chars, fitted).1.ceil() as usize;
         let top = y + (cap - fitted) / 2;
         let line: String = chars.iter().collect();
         self.draw_text(
@@ -775,17 +788,17 @@ const ELLIPSIS: char = '\u{2026}';
 /// `text` as it fits in `room` pixels: its characters (cut short with an
 /// ellipsis when even the smallest size is too wide) and the cap height to
 /// draw them at, from `cap` down to [`MIN_FIT`] of it.
-fn fit_width(text: &str, cap: usize, room: usize) -> (Vec<char>, usize) {
+fn fit_width(kind: ScreenFont, text: &str, cap: usize, room: usize) -> (Vec<char>, usize) {
     use ab_glyph::Font;
     let chars = printable(text.trim());
-    let width = |chars: &[char], cap: usize| Canvas::layout(chars, cap).1.ceil() as usize;
+    let width = |chars: &[char], cap: usize| Canvas::layout(kind, chars, cap).1.ceil() as usize;
     let smallest = ((cap as f32 * MIN_FIT).round() as usize).clamp(1, cap.max(1));
     for size in (smallest..=cap).rev() {
         if width(&chars, size) <= room {
             return (chars, size);
         }
     }
-    let ellipsis = if font().glyph_id(ELLIPSIS).0 == 0 {
+    let ellipsis = if font(kind).glyph_id(ELLIPSIS).0 == 0 {
         '.'
     } else {
         ELLIPSIS
@@ -829,20 +842,20 @@ const DIGIT_HEIGHT: usize = 28;
 const DIGIT_GAP: usize = 4;
 /// The hundreds digit is only ever a 1: its two right segments, 4 wide.
 const HUNDREDS_WIDTH: usize = 4;
-const PERCENT_WIDTH: usize = 14;
+/// The percent sign's box, at the figure's right.
+const PERCENT_WIDTH: usize = 16;
 /// The whole figure, `100%` wide whatever it shows, so no pixel moves.
 const FIGURE_WIDTH: usize =
     HUNDREDS_WIDTH + DIGIT_GAP + DIGIT_WIDTH + DIGIT_GAP + DIGIT_WIDTH + DIGIT_GAP + PERCENT_WIDTH;
-/// The percent sign's part in [`Theme::digit_slot`] order (the hundreds' b
-/// and c come first, then the tens' a-g and the units' a-g).
-const PART_PERCENT: usize = 16;
-
-/// The figure's height: the percent sign's stroke runs one row below the digits.
-const FIGURE_HEIGHT: usize = DIGIT_HEIGHT + 1;
+/// The figure's height.
+const FIGURE_HEIGHT: usize = DIGIT_HEIGHT;
+/// The first part of the tens digit in [`Theme::digit_slot`] order (the
+/// units' follow it): the hundreds' 1 is part 0.
+const PART_DIGITS: usize = 1;
 
 /// Which part of a volume figure ([`Theme::digit_slot`] order) each pixel of
-/// its box is, plus one; 0 for a pixel between the segments, which is never
-/// drawn and shows whatever is under the figure.
+/// its box is, plus one; 0 for a pixel between the segments and in the
+/// percent sign's box, which are never a slot and show what is drawn there.
 fn figure_parts() -> &'static [[u8; FIGURE_WIDTH]; FIGURE_HEIGHT] {
     static PARTS: std::sync::OnceLock<[[u8; FIGURE_WIDTH]; FIGURE_HEIGHT]> =
         std::sync::OnceLock::new();
@@ -855,28 +868,21 @@ fn figure_parts() -> &'static [[u8; FIGURE_WIDTH]; FIGURE_HEIGHT] {
                 }
             }
         };
-        for (part, segment) in [1usize, 2].into_iter().enumerate() {
+        for segment in [1usize, 2] {
             let (_, y, _, height) = SEGMENTS[segment];
-            rect(0, y, HUNDREDS_WIDTH, height, part);
+            rect(0, y, HUNDREDS_WIDTH, height, 0);
         }
         for digit in 0..2 {
             let x = HUNDREDS_WIDTH + DIGIT_GAP + digit * (DIGIT_WIDTH + DIGIT_GAP);
             for (segment, (dx, dy, width, height)) in SEGMENTS.iter().enumerate() {
-                rect(x + dx, *dy, *width, *height, 2 + digit * 7 + segment);
+                rect(
+                    x + dx,
+                    *dy,
+                    *width,
+                    *height,
+                    PART_DIGITS + digit * 7 + segment,
+                );
             }
-        }
-        // The percent sign: two squares and the stroke between them.
-        let x = FIGURE_WIDTH - PERCENT_WIDTH;
-        rect(x, 2, 5, 5, PART_PERCENT);
-        rect(x + PERCENT_WIDTH - 5, DIGIT_HEIGHT - 7, 5, 5, PART_PERCENT);
-        for step in 0..7 {
-            rect(
-                x + PERCENT_WIDTH - 4 - step * 2,
-                1 + step * 4,
-                3,
-                4,
-                PART_PERCENT,
-            );
         }
         parts
     })
@@ -888,10 +894,14 @@ fn figure_origin(knob: usize) -> (usize, usize) {
     (center.saturating_sub(FIGURE_WIDTH / 2), VALUE_Y)
 }
 
-/// A knob's volume figure, every segment in its own palette slot: the
-/// figure the page shows is set by [`animate`], never by a pixel. Nothing
-/// is drawn behind it, so it sits on the page's background or picture as
-/// the rest of the page does.
+/// The percent sign's cap height, before it is fitted into its box.
+const PERCENT_CAP: usize = 20;
+
+/// A knob's volume figure: every segment in its own palette slot, so the
+/// number shown is set by [`animate`], never by a pixel, and the percent
+/// sign drawn once from the font, smooth, in the dim text color (it never
+/// changes, so it needs no slot). Nothing is drawn behind it: over a picture
+/// it sits on the page's base ([`base`]).
 fn figure(canvas: &mut Canvas<'_>, knob: usize) {
     let theme = canvas.theme;
     let (left, top) = figure_origin(knob);
@@ -903,40 +913,160 @@ fn figure(canvas: &mut Canvas<'_>, knob: usize) {
             }
         }
     }
+    // The sign's foot sits on the digits' baseline, a little shorter than
+    // they are, as a unit beside a number is.
+    let (_, cap) = fit_width(theme.font, "%", PERCENT_CAP, PERCENT_WIDTH);
+    let width = Canvas::layout(theme.font, &['%'], cap).1.ceil() as usize;
+    let box_left = left + FIGURE_WIDTH - PERCENT_WIDTH;
+    canvas.draw_text(
+        "%",
+        box_left + PERCENT_WIDTH.saturating_sub(width) / 2,
+        top + DIGIT_HEIGHT - cap,
+        cap,
+        1,
+        DIM,
+    );
+}
+
+/// How far the softened patch behind a figure reaches past it, and how far
+/// it then fades into the picture.
+const BACKDROP_MARGIN: usize = 4;
+const BACKDROP_FADE: usize = 12;
+/// The blur's radius in pixels, run three times each way (close to a Gaussian).
+const BACKDROP_BLUR: usize = 4;
+
+/// What every page of `theme` is drawn on: its background color, or its
+/// picture with the patch behind each volume figure blurred, fading into the
+/// sharp picture around it.
+///
+/// A palette slot holds one color, so an unlit segment can only take one
+/// color in place of the picture under it (BUG-0290). On a busy picture that
+/// color is a visible patch, and the unlit segments read as a ghost `188`
+/// around the number (BUG-0304). Under a blurred patch the picture barely
+/// changes across a segment, so its average is what is there and the unlit
+/// segments vanish; there is still no box, only the picture, softened.
+fn base(theme: &Theme) -> &[(u8, u8, u8)] {
+    theme.base.get_or_init(|| {
+        let Some(picture) = theme.background.as_ref() else {
+            return vec![theme.colors[usize::from(BACKGROUND)]; WIDTH * HEIGHT];
+        };
+        let mut pixels: Vec<(u8, u8, u8)> = picture
+            .rgba
+            .chunks_exact(4)
+            .map(|pixel| (pixel[0], pixel[1], pixel[2]))
+            .collect();
+        let reach = BACKDROP_MARGIN + BACKDROP_FADE;
+        for knob in 0..4 {
+            let (left, top) = figure_origin(knob);
+            let (x0, y0) = (left.saturating_sub(reach), top.saturating_sub(reach));
+            let x1 = (left + FIGURE_WIDTH + reach).min(WIDTH);
+            let y1 = (top + FIGURE_HEIGHT + reach).min(HEIGHT);
+            let blurred = blur(&pixels, x0, y0, x1, y1);
+            // How far a pixel is outside the patch (0 inside it).
+            let outside = |at: usize, start: usize, length: usize| {
+                let first = start.saturating_sub(BACKDROP_MARGIN);
+                let last = start + length + BACKDROP_MARGIN - 1;
+                first.saturating_sub(at).max(at.saturating_sub(last))
+            };
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let away = outside(x, left, FIGURE_WIDTH).max(outside(y, top, FIGURE_HEIGHT));
+                    if away >= BACKDROP_FADE {
+                        continue;
+                    }
+                    let amount = (255 - away * 255 / BACKDROP_FADE) as u8;
+                    let at = y * WIDTH + x;
+                    let soft = blurred[(y - y0) * (x1 - x0) + (x - x0)];
+                    pixels[at] = theme::mix(pixels[at], soft, amount);
+                }
+            }
+        }
+        pixels
+    })
+}
+
+/// The box `(x0, y0)..(x1, y1)` of `pixels` blurred: a box blur of
+/// [`BACKDROP_BLUR`] run three times each way, edges clamped.
+fn blur(pixels: &[(u8, u8, u8)], x0: usize, y0: usize, x1: usize, y1: usize) -> Vec<(u8, u8, u8)> {
+    let (width, height) = (x1 - x0, y1 - y0);
+    let mut data: Vec<[u32; 3]> = (y0..y1)
+        .flat_map(|y| {
+            (x0..x1).map(move |x| {
+                let (red, green, blue) = pixels[y * WIDTH + x];
+                [u32::from(red), u32::from(green), u32::from(blue)]
+            })
+        })
+        .collect();
+    let radius = BACKDROP_BLUR as isize;
+    let count = (2 * radius + 1) as u32;
+    let mut pass = |along_x: bool| {
+        let source = data.clone();
+        let (lines, length) = if along_x {
+            (height, width)
+        } else {
+            (width, height)
+        };
+        let index = |line: usize, at: usize| {
+            if along_x {
+                line * width + at
+            } else {
+                at * width + line
+            }
+        };
+        for line in 0..lines {
+            for at in 0..length {
+                let mut sum = [0u32; 3];
+                for step in -radius..=radius {
+                    let near = (at as isize + step).clamp(0, length as isize - 1) as usize;
+                    for (total, value) in sum.iter_mut().zip(source[index(line, near)]) {
+                        *total += value;
+                    }
+                }
+                data[index(line, at)] = sum.map(|total| (total + count / 2) / count);
+            }
+        }
+    };
+    for _ in 0..3 {
+        pass(true);
+        pass(false);
+    }
+    data.into_iter()
+        .map(|[red, green, blue]| (red as u8, green as u8, blue as u8))
+        .collect()
 }
 
 /// The color each part of `knob`'s figure takes while it is unlit: the
-/// page's background color, or over a picture the picture's average under
-/// that part, so an unlit segment blends into the picture instead of
-/// showing as a patch (a palette slot holds one color, not the picture).
+/// palette color the page's base ([`base`]) is drawn in under most of that
+/// part, so an unlit segment is the color around it instead of a patch.
+/// (The base's exact average would not do: the pixels around the segment
+/// are drawn in the nearest palette color, not the true one.)
 fn unlit_colors(theme: &Theme, knob: usize) -> [u16; crate::theme::DIGIT_SLOTS] {
-    let background = theme.colors[usize::from(BACKGROUND)];
-    let plain = display::rgb565(background.0, background.1, background.2);
-    let Some(picture) = theme.background.as_ref() else {
-        return [plain; crate::theme::DIGIT_SLOTS];
-    };
+    theme
+        .unlit
+        .get_or_init(|| std::array::from_fn(|knob| work_out_unlit(theme, knob)))[knob % 4]
+}
+
+fn work_out_unlit(theme: &Theme, knob: usize) -> [u16; crate::theme::DIGIT_SLOTS] {
+    let base = base(theme);
     let (left, top) = figure_origin(knob);
-    let mut sums = [[0u32; 4]; crate::theme::DIGIT_SLOTS];
+    let mut counts = vec![[0u16; PALETTE_COLORS]; crate::theme::DIGIT_SLOTS];
     for (y, row) in figure_parts().iter().enumerate() {
         for (x, part) in row.iter().enumerate() {
             let (px, py) = (left + x, top + y);
-            if *part == 0 || px >= picture.width || py >= picture.height {
+            if *part == 0 || px >= WIDTH || py >= HEIGHT {
                 continue;
             }
-            let at = (py * picture.width + px) * 4;
-            let sum = &mut sums[usize::from(*part - 1)];
-            for (total, value) in sum.iter_mut().zip(&picture.rgba[at..at + 3]) {
-                *total += u32::from(*value);
-            }
-            sum[3] += 1;
+            let index = theme.index_of(base[py * WIDTH + px]);
+            counts[usize::from(*part - 1)][usize::from(index)] += 1;
         }
     }
-    sums.map(|[red, green, blue, count]| {
-        if count == 0 {
-            return plain;
-        }
-        let mean = |sum: u32| ((sum + count / 2) / count) as u8;
-        display::rgb565(mean(red), mean(green), mean(blue))
+    std::array::from_fn(|part| {
+        let (index, _) = counts[part]
+            .iter()
+            .enumerate()
+            .max_by_key(|(index, count)| (**count, std::cmp::Reverse(*index)))
+            .unwrap_or((usize::from(BACKGROUND), &0));
+        theme.palette[index]
     })
 }
 
@@ -1013,12 +1143,11 @@ fn animate(screen: &Screen, palette: &mut [u16; PALETTE_COLORS]) {
         let ink = if knob.muted { role(MUTED) } else { role(TEXT) };
         let mut parts = unlit_colors(theme, index);
         match knob.volume {
-            None => parts[2 + 7 + 6] = role(DIM),
+            None => parts[PART_DIGITS + 7 + 6] = role(DIM),
             Some(volume) => {
                 let volume = volume.min(100);
                 if volume == 100 {
                     parts[0] = ink;
-                    parts[1] = ink;
                 }
                 let digits = [(volume / 10 % 10, volume >= 10), (volume % 10, true)];
                 for (digit, (value, shown)) in digits.into_iter().enumerate() {
@@ -1027,11 +1156,10 @@ fn animate(screen: &Screen, palette: &mut [u16; PALETTE_COLORS]) {
                     }
                     for segment in 0..7 {
                         if DIGIT_SEGMENTS[usize::from(value)] & (1 << segment) != 0 {
-                            parts[2 + digit * 7 + segment] = ink;
+                            parts[PART_DIGITS + digit * 7 + segment] = ink;
                         }
                     }
                 }
-                parts[PART_PERCENT] = ink;
             }
         }
         for (part, color) in parts.into_iter().enumerate() {
@@ -1221,7 +1349,7 @@ fn idle_page(canvas: &mut Canvas<'_>, idle: &Idle) {
     for (index, row) in idle.rows.iter().take(IDLE_ROWS).enumerate() {
         let top = IDLE_ROW_TOP + index * IDLE_ROW_HEIGHT;
         canvas.text_at(&row.label, MARGIN, top, 3, 9, DIM);
-        let right = (WIDTH - MARGIN).saturating_sub(Canvas::width(&row.value, 3, 14));
+        let right = (WIDTH - MARGIN).saturating_sub(canvas.width(&row.value, 3, 14));
         canvas.text_at(&row.value, right, top, 3, 14, TEXT);
         if let Some(percent) = row.percent {
             let width = WIDTH - 2 * MARGIN;
@@ -1284,7 +1412,7 @@ fn call_page(canvas: &mut Canvas<'_>, call: &Call, locale: Locale) {
         } else {
             ""
         };
-        let width = Canvas::width(state, 2, 11);
+        let width = canvas.width(state, 2, 11);
         canvas.text_at(state, WIDTH - MARGIN - width, y, 2, 11, MUTED);
     }
     if count > shown {
@@ -1402,6 +1530,11 @@ pub struct Painter {
     palette: Option<[u16; PALETTE_COLORS]>,
     /// The next tile carries the target's palette (the look changed).
     palette_due: bool,
+    /// The newest knobs page's palette while the panel still shows the page
+    /// before it: another page of knobs keeps the volumes, bars and meters it
+    /// had until its names, buttons and dots are drawn whole, and only then
+    /// do its own go out (BUG-0306).
+    held: Option<[u16; PALETTE_COLORS]>,
     /// Its picture, while the screen is on.
     target: Option<IndexedFrame>,
     /// The panel if the firmware fills each sample's block.
@@ -1435,6 +1568,7 @@ impl Default for Painter {
             pending: None,
             palette: None,
             palette_due: false,
+            held: None,
             target: None,
             filled: vec![UNKNOWN; WIDTH * HEIGHT],
             sampled: vec![UNKNOWN; WIDTH * HEIGHT],
@@ -1497,7 +1631,12 @@ impl Painter {
                 // The same drawing with other volumes, mutes or levels: those
                 // are palette slots ([`animate`]), so no pixel changes; the new
                 // palette rides on the next transfer, with the carrier tile
-                // when nothing else is owed ([`CARRIER_TILE`]).
+                // when nothing else is owed ([`CARRIER_TILE`]). While another
+                // page is still being drawn they wait for it ([`Painter::held`]).
+                if let Some(held) = self.held.as_mut() {
+                    animate(screen, held);
+                    return;
+                }
                 let mut palette = target.palette;
                 animate(screen, &mut palette);
                 if palette != target.palette {
@@ -1508,7 +1647,8 @@ impl Painter {
             }
         }
         self.next_cache.set(None);
-        let Some(frame) = render(screen) else {
+        self.held = None;
+        let Some(mut frame) = render(screen) else {
             if self.set_up || previous.is_none() {
                 self.queue.push_back([&SCREEN_OFF[..], &[END]].concat());
             }
@@ -1524,6 +1664,20 @@ impl Painter {
             .is_some_and(|previous| previous.brightness != screen.brightness)
         {
             self.brightness_due = true;
+        }
+        let knobs_to_knobs = previous
+            .as_ref()
+            .is_some_and(|previous| knobs_page(previous) && previous.theme == screen.theme)
+            && knobs_page(screen);
+        if let (false, true, Some(panel)) = (self.setup_due, knobs_to_knobs, self.palette) {
+            // Another page of knobs (or new names on this one): the panel keeps
+            // the figures and bars it shows until the new drawing is whole, so
+            // it never shows one page's volumes under the other page's names.
+            let from = screen.theme.animated_from;
+            if frame.palette[from..] != panel[from..] {
+                self.held = Some(frame.palette);
+                frame.palette[from..].copy_from_slice(&panel[from..]);
+            }
         }
         if !self.setup_due && self.palette != Some(frame.palette) {
             self.palette_due = true;
@@ -1569,6 +1723,7 @@ impl Painter {
         self.setup_due = false;
         self.brightness_due = false;
         self.palette_due = false;
+        self.held = None;
         self.palette = None;
         self.pending = None;
         self.target = None;
@@ -1667,6 +1822,15 @@ impl Painter {
             return Some(body);
         }
         let tile = self.next_tile();
+        if tile.is_none() {
+            // The new drawing is whole: its own volumes go out now.
+            if let (Some(held), Some(target)) = (self.held.take(), self.target.as_mut()) {
+                if self.palette != Some(held) {
+                    target.palette = held;
+                    self.palette_due = true;
+                }
+            }
+        }
         if tile.is_none() && !self.setup_due && !self.brightness_due && !self.palette_due {
             return None;
         }
@@ -1734,8 +1898,14 @@ impl Painter {
             || self.setup_due
             || self.brightness_due
             || self.palette_due
+            || self.held.is_some()
             || self.next_tile().is_some()
     }
+}
+
+/// Whether `screen` shows the knobs page, the one page with animated slots.
+fn knobs_page(screen: &Screen) -> bool {
+    !screen.is_off() && screen.idle.is_none() && !screen.shows_call_or_playing()
 }
 
 /// Which page a screen shows: the same one with new figures keeps the pass going.
@@ -1756,4 +1926,205 @@ fn remaining(last: Option<Instant>, now: Instant, every: Duration) -> Duration {
     last.map_or(Duration::ZERO, |at| {
         every.saturating_sub(now.saturating_duration_since(at))
     })
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::Look;
+    use base64::Engine as _;
+    use std::sync::Arc;
+
+    fn picture_url(paint: impl Fn(u32, u32) -> [u8; 3]) -> String {
+        let picture =
+            image::RgbImage::from_fn(WIDTH as u32, HEIGHT as u32, |x, y| image::Rgb(paint(x, y)));
+        let mut bytes = Vec::new();
+        picture
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        )
+    }
+
+    /// A busy picture (stripes) and a calm one (a soft photo-like wash).
+    fn pictures() -> [(&'static str, String); 2] {
+        [
+            (
+                "stripes",
+                picture_url(|x, y| {
+                    let stripe = if (x / 5 + y / 3) % 2 == 0 { 60 } else { 0 };
+                    [
+                        (120 + stripe) as u8,
+                        (90 + y / 4) as u8,
+                        (180 - stripe) as u8,
+                    ]
+                }),
+            ),
+            (
+                "wash",
+                picture_url(|x, y| {
+                    let (fx, fy) = (x as f32 / 40.0, y as f32 / 30.0);
+                    let wave = ((fx.sin() + fy.cos()) * 30.0) as i32;
+                    [
+                        (110 + wave).clamp(0, 255) as u8,
+                        (140 - wave / 2).clamp(0, 255) as u8,
+                        (90 + y as i32 / 3) as u8,
+                    ]
+                }),
+            ),
+        ]
+    }
+
+    fn page(theme: Arc<Theme>, volumes: [Option<u8>; 4]) -> Screen {
+        Screen {
+            mode: DisplayMode::Mixer,
+            brightness: 80,
+            knobs: std::array::from_fn(|index| Knob {
+                label: format!("Knob {index}"),
+                volume: volumes[index],
+                muted: false,
+            }),
+            buttons: Default::default(),
+            button_icons: Default::default(),
+            locale: Locale::EnUs,
+            call: None,
+            playing: None,
+            idle: None,
+            theme,
+            page: PageMark::default(),
+            levels: [None; 4],
+            peaks: [None; 4],
+        }
+    }
+
+    fn rgb(color: u16) -> [i32; 3] {
+        [
+            i32::from((color >> 11) & 0x1f) << 3,
+            i32::from((color >> 5) & 0x3f) << 2,
+            i32::from(color & 0x1f) << 3,
+        ]
+    }
+
+    #[test]
+    fn unlit_segments_over_a_picture_are_the_color_around_them() {
+        // BUG-0304: each unlit segment was the picture's exact average under it,
+        // while the picture around it is drawn in the nearest palette color, so on
+        // a busy picture the unlit segments showed as a ghost "188".
+        for (name, url) in pictures() {
+            let theme = Arc::new(Theme::new(&Look {
+                background_image: url,
+                ..Look::default()
+            }));
+            // 7%: the tens digit is wholly unlit, the units digit mostly.
+            let frame = render(&page(theme.clone(), [Some(7); 4])).unwrap();
+            let base = base(&theme);
+            let (mut checked, mut off) = (0, 0);
+            for knob in 0..4 {
+                let (left, top) = figure_origin(knob);
+                for (y, row) in figure_parts().iter().enumerate() {
+                    for (x, part) in row.iter().enumerate() {
+                        // The hundreds and the tens: unlit at 7%.
+                        if *part == 0 || usize::from(*part - 1) >= PART_DIGITS + 7 {
+                            continue;
+                        }
+                        let at = (top + y) * WIDTH + left + x;
+                        let shown = rgb(frame.palette[usize::from(frame.pixels[at])]);
+                        let around = rgb(theme.palette[usize::from(theme.index_of(base[at]))]);
+                        checked += 1;
+                        if (0..3).any(|c| (shown[c] - around[c]).abs() > 24) {
+                            off += 1;
+                        }
+                    }
+                }
+            }
+            assert!(
+                off * 100 <= checked * 3,
+                "{name}: {off} of {checked} unlit pixels stand out of the picture"
+            );
+        }
+    }
+
+    #[test]
+    fn the_percent_sign_has_smooth_edges_in_every_font() {
+        // BUG-0305: the sign was steps of 3x4 blocks in one flat color.
+        for font in ScreenFont::ALL {
+            let theme = Arc::new(Theme::new(&Look {
+                font,
+                ..Look::default()
+            }));
+            let frame = render(&page(theme.clone(), [Some(45); 4])).unwrap();
+            let background = theme.colors[usize::from(BACKGROUND)];
+            let dim = theme.colors[usize::from(DIM)];
+            let (left, top) = figure_origin(0);
+            let mut ink = 0;
+            let mut between = std::collections::BTreeSet::new();
+            for y in top..top + FIGURE_HEIGHT {
+                for x in left + FIGURE_WIDTH - PERCENT_WIDTH..left + FIGURE_WIDTH {
+                    let index = frame.pixels[y * WIDTH + x];
+                    let color = theme.palette[usize::from(index)];
+                    let [red, green, blue] = rgb(color);
+                    let (r, g, b) = (red as u8, green as u8, blue as u8);
+                    let near = |c: (u8, u8, u8)| {
+                        (i32::from(c.0) - i32::from(r)).abs() <= 8
+                            && (i32::from(c.1) - i32::from(g)).abs() <= 8
+                            && (i32::from(c.2) - i32::from(b)).abs() <= 8
+                    };
+                    if !near(background) {
+                        ink += 1;
+                    }
+                    if !near(background) && !near(dim) {
+                        between.insert(index);
+                    }
+                }
+            }
+            assert!(ink > 20, "{font:?}: the percent sign is drawn");
+            assert!(
+                between.len() >= 3,
+                "{font:?}: the sign's edges blend into the background ({} shades)",
+                between.len()
+            );
+        }
+    }
+
+    #[test]
+    fn every_font_draws_its_own_page_and_has_the_letters_the_screen_uses() {
+        use ab_glyph::Font;
+        let mut seen: Vec<Vec<u8>> = Vec::new();
+        for font_kind in ScreenFont::ALL {
+            let face = font(font_kind);
+            for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789%-.ÁÉÍÓÚÑÜ".chars() {
+                assert_ne!(face.glyph_id(c).0, 0, "{font_kind:?} has no {c:?}");
+            }
+            let theme = Arc::new(Theme::new(&Look {
+                font: font_kind,
+                ..Look::default()
+            }));
+            let pixels = render(&page(theme, [Some(50); 4])).unwrap().pixels;
+            assert!(
+                !seen.contains(&pixels),
+                "{font_kind:?} draws another font's page"
+            );
+            seen.push(pixels);
+        }
+    }
+
+    #[test]
+    fn a_font_is_read_from_the_settings_and_falls_back_to_roboto() {
+        assert_eq!(ScreenFont::from_value("bebas"), Some(ScreenFont::Bebas));
+        assert_eq!(ScreenFont::from_value("nope"), None);
+        for font in ScreenFont::ALL {
+            assert_eq!(ScreenFont::from_value(font.value()), Some(font));
+        }
+        assert_eq!(Look::default().font, ScreenFont::Roboto);
+        let stored: Look = serde_json::from_str(r#"{"labelSize":"large"}"#).unwrap();
+        assert_eq!(
+            stored.font,
+            ScreenFont::Roboto,
+            "a look saved before the setting"
+        );
+    }
 }

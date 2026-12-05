@@ -735,3 +735,116 @@ fn a_palette_alone_is_not_what_the_panel_shows() {
     );
     save_row("palette-carried-figures.png", &figure_row(&panel.shown()));
 }
+
+/// Page 1 and page 2 of a two-page layout: other names, other buttons, other volumes.
+fn two_pages(theme: Arc<Theme>) -> (Screen, Screen) {
+    let mut first = screen([40, 70, 20, 55], theme.clone());
+    first.page = polaris_stream100::screen::PageMark { index: 0, count: 2 };
+    let mut second = screen([90, 10, 65, 30], theme);
+    second.page = polaris_stream100::screen::PageMark { index: 1, count: 2 };
+    for (knob, name) in second
+        .knobs
+        .iter_mut()
+        .zip(["Unreal", "Brave", "OBS", "Chat"])
+    {
+        knob.label = name.to_owned();
+    }
+    second.buttons = ["Previous page", "", "Scene 2", "Mute all"].map(String::from);
+    second.button_icons = [None, None, None, Some(Glyph::SpeakerOff)];
+    (first, second)
+}
+
+/// Page 1 drawn whole, then page 2 asked for; `during` sees the panel after every
+/// transfer of the switch, with page 1 and page 2 as rendered. Returns the panel.
+fn switch_pages(
+    theme: Arc<Theme>,
+    name: &str,
+    mut during: impl FnMut(&Panel, &IndexedFrame, &IndexedFrame),
+) -> Panel {
+    let (first, second) = two_pages(theme);
+    let mut painter = Painter::default();
+    let mut panel = Panel::new();
+    let mut now = Instant::now();
+    painter.show(&first);
+    drain(&mut painter, &mut panel, &mut now, Duration::from_secs(5));
+    let before = render(&first).unwrap();
+    let after = render(&second).unwrap();
+    assert_eq!(panel.shown(), colors(&before));
+    painter.show(&second);
+    let end = now + Duration::from_secs(5);
+    while now < end && painter.is_drawing() {
+        if let Some(transfer) = painter.next(now) {
+            panel.take(&transfer);
+            during(&panel, &before, &after);
+        }
+        now += Duration::from_millis(1);
+    }
+    save(&format!("{name}-after.png"), &panel.shown());
+    panel
+}
+
+fn looks() -> [(&'static str, Arc<Theme>); 2] {
+    [
+        ("switch-plain", Arc::new(Theme::default())),
+        ("switch-picture", Arc::new(Theme::new(&picture_look()))),
+    ]
+}
+
+#[test]
+fn a_page_switch_leaves_no_pixel_of_the_page_before() {
+    for (name, theme) in looks() {
+        let (first, second) = two_pages(theme.clone());
+        let old = colors(&render(&first).unwrap());
+        let new = colors(&render(&second).unwrap());
+        let panel = switch_pages(theme, name, |_, _, _| {});
+        let shown = panel.shown();
+        let stale = (0..WIDTH * HEIGHT)
+            .filter(|at| old[*at] != new[*at] && shown[*at] != new[*at])
+            .count();
+        assert_eq!(stale, 0, "{name}: pixels of page 1 left on page 2");
+        assert_eq!(shown, new, "{name}: the panel ends on page 2 exactly");
+    }
+}
+
+#[test]
+fn a_page_switch_keeps_its_volumes_until_its_names_are_drawn() {
+    // BUG-0306: page 2's palette went out with the first tile, so for the whole
+    // pass the panel showed page 2's volumes and bars under page 1's names.
+    for (name, theme) in looks() {
+        let from = theme.animated_from;
+        let mut early = 0;
+        let mut wanted = [0u16; 256];
+        let panel = switch_pages(theme, name, |panel, before, after| {
+            wanted = after.palette;
+            if panel.pixels != after.pixels && panel.palette[from..] != before.palette[from..] {
+                early += 1;
+            }
+        });
+        assert_eq!(early, 0, "{name}: page 2's volumes showed before its names");
+        assert_eq!(panel.palette, wanted, "{name}: then page 2's volumes show");
+    }
+}
+
+#[test]
+fn a_knob_turned_while_the_page_switches_ends_on_its_new_volume() {
+    let theme = Arc::new(Theme::new(&picture_look()));
+    let (first, mut second) = two_pages(theme);
+    let mut painter = Painter::default();
+    let mut panel = Panel::new();
+    let mut now = Instant::now();
+    painter.show(&first);
+    drain(&mut painter, &mut panel, &mut now, Duration::from_secs(5));
+    painter.show(&second);
+    for detent in 0..10u8 {
+        drain(
+            &mut painter,
+            &mut panel,
+            &mut now,
+            Duration::from_millis(60),
+        );
+        second.knobs[0].volume = Some(90 - detent);
+        painter.show(&second);
+    }
+    drain(&mut painter, &mut panel, &mut now, Duration::from_secs(5));
+    assert_eq!(panel.shown(), colors(&render(&second).unwrap()));
+}

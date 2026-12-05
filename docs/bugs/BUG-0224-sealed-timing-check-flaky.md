@@ -78,3 +78,14 @@ is not what this check compares, so it is now reported beside the timings
 
 The run's step summary: both sample lists, the first send after each move, and
 the budget used.
+
+## Came back (2026-12-04)
+
+Main run 47432411044 on 104f4710c4 failed with `sealed 1618 ms against plain
+1066 ms` (552 against a budget of 533). The sealed overhead in the main runs
+before it was 366, 438, 417, 543, 589, 458 and 346 ms against budgets of 560,
+537, 500, 565, 624, 667 and 500 ms, so 552 is inside the usual spread. What
+failed is the budget: it follows the plain median, and this run's plain median
+was low. The failed job was rerun. The fix that holds is a budget that does
+not move with how fast plain happened to be on the runner, or less sealed
+overhead; neither is done yet.
