@@ -314,6 +314,14 @@ export interface PolarisDesktop {
          * `{ ok, value }` or `{ ok: false, error }`. Absent from an app older than them.
          */
         actions?(request: unknown): Promise<unknown>;
+        /**
+         * Discord through its local RPC (`discordRequestSchema` in shared/discord.ts):
+         * the connection's status, Connect and Disconnect, its voice channels and
+         * soundboard sounds, and running one action. Absent from an app older than it.
+         */
+        discord?(request: unknown): Promise<unknown>;
+        /** Hears the Discord connection's status each time it changes; answers the unsubscribe. */
+        onDiscord?(listener: (status: unknown) => void): () => void;
     };
     /** @deprecated `plugins` by its name before the rename, the same object, for hosts that predate it. Removable once no supported desktop app or host predates the rename (desktop 0.1.124). */
     addons?: PolarisDesktop["plugins"];
@@ -929,6 +937,8 @@ export const CHANNELS = {
     pluginsAction: "desktop:plugins-action",
     pluginsProfile: "desktop:plugins-profile",
     deviceActions: "desktop:device-actions",
+    discord: "desktop:discord",
+    discordChanged: "desktop:discord-changed",
     openMailDefaults: "desktop:open-mail-defaults",
     appBadge: "desktop:app-badge",
     appIcon: "desktop:app-icon",

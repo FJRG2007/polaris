@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.39",
+            "notes": "Discord through its own local connection once you connect your Discord application in Polaris: mute and deafen on, off or toggled, push to talk, leave the voice channel, join a channel or play a soundboard sound. Without it, mute and deafen still press the keyboard shortcuts. Needs Polaris for desktop 0.1.188 or later."
+        },
+        {
             "version": "0.1.38",
             "notes": "a knob's volume holds when another program, such as Hercules Stream Control, puts its own volume back on an app that just opened: for half a minute after an app starts, the knob's level wins. A change you make in the system mixer after that still stays."
         },

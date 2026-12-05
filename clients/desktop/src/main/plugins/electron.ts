@@ -33,6 +33,8 @@ import { perfEvent } from "../perf-watch";
 import { PerfLog } from "../perf-log";
 import { answerInstall, pluginIdSchema, requirementKeySchema } from "./install-call";
 import { callPageAction, voiceStateNow, voiceWidgetAction } from "../voice-widget";
+import { discordNow } from "../discord/electron";
+import { discordActionSchema, type DiscordAction } from "@/shared/discord";
 import { deviceActionRequestSchema, readActionRef, PLUGIN_PERMISSIONS, pluginPlatform, pluginRequirements, pluginText, type PluginManifest, type UsbDevice } from "@polaris/core/device-plugins";
 import { app, dialog, ipcMain, net, Notification, protocol, session, shell, utilityProcess, webContents, type IpcMainInvokeEvent, type WebContents } from "electron";
 
@@ -272,7 +274,7 @@ async function polarisState(id: string) {
     // Names are extra: a settings file that cannot be read still answers the call and the games.
     const values = (await manager?.settings(id).catch(() => null)) ?? {};
     const actions = heldActionNames(values, await actionsNow().list().catch(() => []), (entry) => launcherEntries().find((item) => item.entry === entry)?.label);
-    return { call: voiceStateNow(), games: runningGames(), actions };
+    return { call: voiceStateNow(), games: runningGames(), actions, discord: discordNow().status() };
 }
 
 /** What a plugin's `polaris.action` names: a call action, a custom action or a launcher entry. */
@@ -389,6 +391,8 @@ export function startDevicePlugins(showPolaris: (path?: string) => void, games: 
             if (method === "settings.get") return manager?.settings(id) ?? null;
             if (method === "polaris.state") return polarisState(id);
             if (method === "system.launchOfficial") return launchOfficial(id);
+            if (method === "discord.state") return discordNow().status();
+            if (method === "discord.run") return discordNow().run((params as { action: DiscordAction }).action);
             // judgeCall checked the shape: a call action, or a custom or launcher one.
             return runActionRef((params as { action: string }).action);
         },
@@ -644,6 +648,8 @@ export function registerPluginIpc(
             if (verdict.method === "settings.get") return { ok: true, value: await running.settings(parsed.data) };
             if (verdict.method === "polaris.state") return { ok: true, value: await polarisState(parsed.data) };
             if (verdict.method === "system.launchOfficial") return { ok: true, value: await launchOfficial(parsed.data) };
+            if (verdict.method === "discord.state") return { ok: true, value: discordNow().status() };
+            if (verdict.method === "discord.run") return { ok: true, value: await discordNow().run(discordActionSchema.parse((verdict.params as { action: unknown }).action)) };
             // A view's button runs what a device button does, custom actions asking first just the same.
             return { ok: true, value: await runActionRef((verdict.params as { action: string }).action) };
         } catch {
