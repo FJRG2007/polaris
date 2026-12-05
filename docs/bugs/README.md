@@ -297,3 +297,4 @@ Security findings are not kept here; they live in
 | BUG-0309 | A Venice AI pick answered "Venice AI could not answer", and a picked model was answered by another | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/router/chain.ts, dashboard/apps/web/src/lib/polar/compat/run.ts | 2026-12-05 |
 | BUG-0310 | A message read in the Android app stays "Delivered" on the sender's open page | Chat | Fixed, watching | dashboard/apps/web/src/components/use-attention.ts, dashboard/apps/web/src/app/(app)/chat/channel-view.tsx, dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-12-04 |
 | BUG-0311 | Polar's picker offers voice and transcription models as chat models | Polar | Fixed, watching | dashboard/apps/web/src/lib/agents/endpoint-models.ts | 2026-12-05 |
+| BUG-0312 | The tunnel's satellite throughput test fails at random on CI | CI | Watching | crates/polaris-tunnel/tests/review.rs | 2026-12-05 |
