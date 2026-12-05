@@ -295,4 +295,3 @@ Security findings are not kept here; they live in
 | BUG-0306 | On the Stream 100, changing page shows the new page's volumes under the old page's names while the screen redraws | Device plugins | Fixed, watching | crates/polaris-stream100/src/screen.rs | 2026-12-04 |
 | BUG-0307 | A new device said its earlier messages were locked and asked to unlock, instead of opening them from another device | Chat | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/chat-key-notice.tsx, dashboard/apps/web/src/components/device-key-handover.tsx | 2026-12-05 |
 | BUG-0308 | The web build lost its runner after an hour and held two pull requests back | CI | Fixed, watching | .github/workflows/dashboard-ci.yml | 2026-12-04 |
-| BUG-0308 | The web build lost its runner after an hour and held two pull requests back | CI | Open | .github/workflows/dashboard-ci.yml | 2026-12-04 |
