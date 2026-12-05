@@ -1113,7 +1113,13 @@ proposal: 30 days by default, 7 to 90 adjustable.
   device, and removes any other one (`removeSealedDeviceAction`: retires it,
   audited as `account.chat-device.removed`, which raises the security notice).
   A removed device still signed in rejoins as a new device, so the copy says to
-  end its session too.
+  end its session too. Each row is named by what it is ("Brave on Windows",
+  "Polaris for Android", with the session's name and country), not only its
+  code (`sealed-device-names.ts`): from the live session it is bound to
+  (`MlsDevice.sessionId`), else, for a device bound to none, the one live
+  session whose client matches, else what it recorded at registration
+  (`MlsDevice.userAgent`/`userAgentBrands`/`userAgentPlatform`, since
+  2026-12-04). An older device with none of these keeps its code.
 - **What the server can do with it.** A server lying in `retired` can only
   make members remove a live device, which then rejoins by itself: a denial
   of service it could cause anyway by withholding messages. It cannot add a

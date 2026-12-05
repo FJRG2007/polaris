@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.38",
+            "notes": "a knob's volume holds when another program, such as Hercules Stream Control, puts its own volume back on an app that just opened: for half a minute after an app starts, the knob's level wins. A change you make in the system mixer after that still stays."
+        },
+        {
             "version": "0.1.37",
             "notes": "a Screen font setting with four fonts for everything on the device's screen, a smooth percent sign beside the volume, no ghost digits around the volume over a background picture, and a page change that keeps the old volumes until the new page's names are drawn."
         },

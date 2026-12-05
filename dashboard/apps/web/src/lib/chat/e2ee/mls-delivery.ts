@@ -44,6 +44,23 @@ const MAX_KEY_PACKAGE_ROWS = 2_000;
 export const RETAINED_EPOCHS = 256n;
 const PRUNE_EVERY_EPOCHS = 32n;
 
+/** What a request said it was, as a session records it: user-agent, brands, platform. */
+export interface DeviceClient {
+    readonly userAgent?: string;
+    readonly userAgentBrands?: string;
+    readonly userAgentPlatform?: string;
+}
+
+/** The longest user-agent kept: a header is as long as its sender wants, a real one is well under this. */
+const MAX_USER_AGENT = 512;
+
+/** The three columns of a reading, all written together so a newer one never mixes with an older one. */
+const clientColumns = (client: DeviceClient) => ({
+    userAgent: client.userAgent?.slice(0, MAX_USER_AGENT) ?? null,
+    userAgentBrands: client.userAgentBrands ?? null,
+    userAgentPlatform: client.userAgentPlatform ?? null
+});
+
 /** A device across accounts: `${userId}/${device}`. */
 export const deviceAddress = (userId: string, device: string) => `${userId}/${device}`;
 
@@ -67,6 +84,9 @@ export class MlsDeliveryRefusal extends Error {
  * `holdsAccountKey` is the device's own word on whether it has the account's
  * chat key (BUG-0232): without it the alert says earlier messages will not open
  * there yet. It only changes the wording; the alert is raised either way.
+ * `client` is what the request said it was, kept so the account's device list
+ * can name the device after its session ends (`sealed-device-names.ts`); left as
+ * it was when absent.
  */
 export async function registerDevice(
     userId: string,
@@ -74,12 +94,13 @@ export async function registerDevice(
     signatureKey: Uint8Array,
     e2eeVersion: number,
     holdsAccountKey?: boolean,
-    sessionId?: string
+    sessionId?: string,
+    client?: DeviceClient
 ): Promise<void> {
     const now = new Date();
     const known = await prisma.mlsDevice.findUnique({ where: { userId_device: { userId, device } }, select: { userId: true } });
     // The session that registers it binds it: once that session ends, the device is retired (`retiredDevices`).
-    const bound = sessionId ? { sessionId } : {};
+    const bound = { ...(sessionId ? { sessionId } : {}), ...(client?.userAgent ? clientColumns(client) : {}) };
     await prisma.mlsDevice.upsert({
         where: { userId_device: { userId, device } },
         create: { userId, device, signatureKey: Buffer.from(signatureKey), e2eeVersion, lastSeenAt: now, ...bound },

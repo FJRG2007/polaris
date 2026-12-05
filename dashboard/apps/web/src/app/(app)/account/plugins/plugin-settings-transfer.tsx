@@ -11,13 +11,13 @@
 
 import { actionOptions } from "./device-replica";
 import { useEffect, useState } from "react";
-import { Download, Undo2, Upload } from "lucide-react";
+import { ChevronDown, Download, FileUp, Undo2, Upload } from "lucide-react";
 import { useDeviceActionOptions } from "./plugin-actions";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { lookOfficial, parseOfficialFile, type OfficialControl, type OfficialLook, type PluginsBridge } from "@/lib/device-plugins-client";
 import { pluginText, type PluginManifest, type PluginSetting, type PluginSettingValue } from "@polaris/core/device-plugins";
-import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, settingType, useToast } from "@polaris/ui";
+import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, settingType, useToast } from "@polaris/ui";
 import { changesPatch, MAX_SETTINGS_FILE_BYTES, readSettingsFile, settingsChanges, settingsFile, type SettingChange } from "@/lib/device-plugin-settings-file";
 
 type Words = ReturnType<typeof useTranslations<"account">>;
@@ -207,16 +207,33 @@ export function PluginSettingsTransfer({ bridge, manifest, values, onChange }: {
                         <Download className="size-4 shrink-0" aria-hidden="true" />
                         {say(t, "export")}
                     </Button>
-                    <Button size="sm" variant="secondary" disabled={busy} aria-busy={busy} onClick={() => void pickFile()}>
-                        <Upload className="size-4 shrink-0" aria-hidden="true" />
-                        {say(t, "import")}
-                    </Button>
                     {official ? (
-                        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void importOfficial()}>
+                        // One Import: a file, or the settings the import source keeps on this computer.
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button size="sm" variant="secondary" disabled={busy} aria-busy={busy}>
+                                    <Upload className="size-4 shrink-0" aria-hidden="true" />
+                                    {say(t, "import")}
+                                    <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem onSelect={() => void importOfficial()}>
+                                    <Upload className="size-3.5 shrink-0" aria-hidden="true" />
+                                    {say(t, "fromSource", { source })}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => void pickFile()}>
+                                    <FileUp className="size-3.5 shrink-0" aria-hidden="true" />
+                                    {say(t, "fromFile")}
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    ) : (
+                        <Button size="sm" variant="secondary" disabled={busy} aria-busy={busy} onClick={() => void pickFile()}>
                             <Upload className="size-4 shrink-0" aria-hidden="true" />
-                            {say(t, "fromSource", { source })}
+                            {say(t, "import")}
                         </Button>
-                    ) : null}
+                    )}
                     {undo ? (
                         <Button size="sm" variant="ghost" onClick={revert}>
                             <Undo2 className="size-4 shrink-0" aria-hidden="true" />

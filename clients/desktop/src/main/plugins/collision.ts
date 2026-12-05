@@ -7,6 +7,11 @@
  * open shell, never a new PowerShell per look). The page offers a host action
  * (`TAKE_OVER_ACTION`) that closes the program, on the person's click only.
  *
+ * With Polaris' own driver on the device the program cannot hold it, but it is
+ * still a mixer: it puts the per-app volumes it stored back on every app that
+ * starts, undoing a knob (BUG-0302). The page then offers to close it
+ * (`CLOSE_VENDOR_ACTION`) with that reason instead.
+ *
  * Pure apart from the timer, for the tests.
  */
 
@@ -21,6 +26,8 @@ export const COLLISION_BACKOFF_MS = 30_000;
 
 /** The host action's id (`plugins.runAction`): close the vendor program and give the device to Polaris. */
 export const TAKE_OVER_ACTION = "useInPolaris";
+/** The host action's id while the program runs beside Polaris' driver: close it, since it resets app volumes. */
+export const CLOSE_VENDOR_ACTION = "closeVendorApp";
 
 /** The vendor program each plugin's device can be held by, as the page names it. */
 export const VENDOR_PROGRAMS: Readonly<Record<string, { readonly image: string; readonly name: string; }>> = {
@@ -67,6 +74,19 @@ export function takeOverAction(program: string): PluginHostAction {
     };
 }
 
+/** The page's offer while the vendor program runs beside Polaris' driver. The page says it in its own words for this id; these are for a page older than it. */
+export function closeVendorAction(program: string): PluginHostAction {
+    return {
+        id: CLOSE_VENDOR_ACTION,
+        label: { "en-US": `Close ${program}`.slice(0, 60), "es-ES": `Cerrar ${program}`.slice(0, 60) },
+        detail: {
+            "en-US": `${program} is open and resets app volumes, undoing the knobs.`.slice(0, 120),
+            "es-ES": `${program} está abierto y cambia el volumen de las apps.`.slice(0, 120)
+        },
+        subject: program
+    };
+}
+
 export interface CollisionWatchDeps {
     /** The plugins to look for now (installed, switched on, device plugged in). Asked on every tick, answered from memory. */
     watched(): readonly string[];
@@ -92,13 +112,18 @@ export function createCollisionWatch(deps: CollisionWatchDeps) {
     });
     const clearTimer = deps.clearTimer ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
     let held = new Set<string>();
+    /** Running while Polaris' driver is on the device: it cannot hold it, but resets app volumes. */
+    let beside = new Set<string>();
     let timer: unknown = null;
     let running = false;
     let ticking: Promise<number> | null = null;
 
-    function settle(next: Set<string>): void {
-        const same = next.size === held.size && [...next].every((id) => held.has(id));
+    const sameSet = (a: Set<string>, b: Set<string>): boolean => a.size === b.size && [...a].every((id) => b.has(id));
+
+    function settle(next: Set<string>, nextBeside: Set<string>): void {
+        const same = sameSet(next, held) && sameSet(nextBeside, beside);
         held = next;
+        beside = nextBeside;
         if (!same) deps.changed();
     }
 
@@ -106,7 +131,7 @@ export function createCollisionWatch(deps: CollisionWatchDeps) {
     async function look(): Promise<number> {
         const ids = deps.watched().filter((id) => VENDOR_PROGRAMS[id]);
         if (ids.length === 0) {
-            settle(new Set());
+            settle(new Set(), new Set());
             return every;
         }
         let list: readonly (string | RunningProcess)[];
@@ -116,7 +141,9 @@ export function createCollisionWatch(deps: CollisionWatchDeps) {
             // Not being able to look is not the program gone: what was said stays.
             return backoff;
         }
-        settle(new Set(ids.filter((id) => listsProgram(list, VENDOR_PROGRAMS[id]!.image) && vendorCanHold(deps.driver(id)))));
+        const running = ids.filter((id) => listsProgram(list, VENDOR_PROGRAMS[id]!.image));
+        const holds = new Set(running.filter((id) => vendorCanHold(deps.driver(id))));
+        settle(holds, new Set(running.filter((id) => !holds.has(id))));
         return every;
     }
 
@@ -151,7 +178,11 @@ export function createCollisionWatch(deps: CollisionWatchDeps) {
         /** Whether the vendor program held this plugin's device at the last look. */
         holding: (id: string): boolean => held.has(id),
         /** The vendor program's name for a held plugin, or null. */
-        program: (id: string): string | null => (held.has(id) ? (VENDOR_PROGRAMS[id]?.name ?? null) : null)
+        program: (id: string): string | null => (held.has(id) ? (VENDOR_PROGRAMS[id]?.name ?? null) : null),
+        /** Whether the vendor program ran beside Polaris' driver at the last look (it resets app volumes). */
+        beside: (id: string): boolean => beside.has(id),
+        /** The vendor program's name while it runs beside Polaris' driver, or null. */
+        besideProgram: (id: string): string | null => (beside.has(id) ? (VENDOR_PROGRAMS[id]?.name ?? null) : null)
     };
 }
 

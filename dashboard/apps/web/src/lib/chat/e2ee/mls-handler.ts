@@ -27,6 +27,7 @@ import { publishChatChange } from "@/lib/chat/live";
 import * as delivery from "./mls-delivery";
 import * as sealed from "./sealed-messages";
 import { fromPhoneApp } from "@/lib/mobile/device-proof";
+import { originUserAgent, originUserAgentBrands, originUserAgentPlatform } from "@polaris/core";
 import * as segments from "./search-segments-service";
 import { conversationSealed } from "./sealed-conversation";
 import { SEALED_MEMBER_CAP } from "./encryption-mode";
@@ -87,6 +88,13 @@ async function fitsCap(channelId: string): Promise<boolean> {
     return count === null || count <= SEALED_MEMBER_CAP;
 }
 
+/** The request's own description of itself, read the way a session records it. */
+const deviceClient = (headers: Headers): delivery.DeviceClient => ({
+    userAgent: originUserAgent(headers),
+    userAgentBrands: originUserAgentBrands(headers),
+    userAgentPlatform: originUserAgentPlatform(headers)
+});
+
 export async function handleMls(request: Request): Promise<Response> {
     if (!(await sealedChatServed())) return json({ error: "Not found" }, 404);
     const user = await backgroundUser();
@@ -100,7 +108,12 @@ export async function handleMls(request: Request): Promise<Response> {
     if (!parsed.success) return json({ error: "invalid" }, 400);
     const limit = await rateLimit(`e2ee-mls:${user.id}`, PER_ACCOUNT, WINDOW_MS);
     if (!limit.ok) return json({ error: "tooMany", retryAfterMs: limit.retryAfterMs }, 429);
-    return answerMls(user.id, parsed.data, { phone: fromPhoneApp(request.headers.get("user-agent")), sessionId: user.viewingAs ? undefined : user.sessionId });
+    const own = !user.viewingAs;
+    return answerMls(user.id, parsed.data, {
+        phone: fromPhoneApp(request.headers.get("user-agent")),
+        sessionId: own ? user.sessionId : undefined,
+        client: own ? deviceClient(request.headers) : undefined
+    });
 }
 
 /**
@@ -135,11 +148,13 @@ interface SentFrom {
     readonly phone: boolean;
     /** The sign-in session the request came with; absent for the members the server runs. */
     readonly sessionId?: string;
+    /** What the request said it was, recorded on the device it registers; absent for the members the server runs. */
+    readonly client?: delivery.DeviceClient;
 }
 
 async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Response> {
     if (body.op === "register-device") {
-        await delivery.registerDevice(userId, body.device, bytes(body.signatureKey), body.e2eeVersion, body.holdsAccountKey, from.sessionId);
+        await delivery.registerDevice(userId, body.device, bytes(body.signatureKey), body.e2eeVersion, body.holdsAccountKey, from.sessionId, from.client);
         return json({ ok: true, heldKeyPackages: await delivery.heldKeyPackages(userId, body.device, body.ciphersuite) });
     }
     if (body.op === "publish-key-packages") {
