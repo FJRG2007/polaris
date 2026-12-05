@@ -22,6 +22,7 @@
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
+import { listedAsChat } from "@/lib/agents/model-kind";
 import { configuredRequest, readCapped } from "@/lib/safe-fetch";
 import { catalogProviders } from "@/lib/integrations/provider-catalog-snapshot";
 
@@ -44,10 +45,15 @@ const modelId = z
     .max(200)
     .regex(/^[^\s/][^\s]*$/);
 
-/** Only what is read: the id of each entry. Entries that are not usable are
- *  skipped rather than failing the whole list. */
+/** Only what is read: the id of each entry, its name, and the kind the
+ *  provider states. Entries that are not usable, or not chat models
+ *  (`listedAsChat`), are skipped rather than failing the whole list. */
 const modelListSchema = z.object({ data: z.array(z.unknown()).max(10_000) });
-const entrySchema = z.object({ id: modelId, name: z.string().trim().min(1).max(200).optional() });
+const entrySchema = z.object({
+    id: modelId,
+    name: z.string().trim().min(1).max(200).optional(),
+    type: z.string().max(100).optional().catch(undefined)
+});
 
 /** One endpoint's answer as model rows, or an empty list for anything else. Pure. */
 export function parseEndpointModels(
@@ -61,7 +67,7 @@ export function parseEndpointModels(
     const rows: Array<{ slug: string; provider: string; modelId: string; name: string }> = [];
     for (const raw of parsed.data.data) {
         const entry = entrySchema.safeParse(raw);
-        if (!entry.success || seen.has(entry.data.id)) continue;
+        if (!entry.success || seen.has(entry.data.id) || !listedAsChat(entry.data)) continue;
         seen.add(entry.data.id);
         rows.push({
             slug: `${provider}/${entry.data.id}`,

@@ -14,6 +14,7 @@
  */
 
 import { isFreeModel } from "@/lib/polar/credit";
+import { familyPattern, NOT_CHAT_FAMILIES } from "@/lib/agents/model-kind";
 import type { PolarModelOption, PolarProviderOption } from "@/lib/polar/models";
 
 /** What one turn carries, as far as choosing a model goes. */
@@ -145,12 +146,11 @@ export const CHAT_MIN_CONTEXT_TOKENS = 16_000;
 export const CHAT_MIN_OUTPUT_TOKENS = 1_024;
 /**
  * Model families that are not conversational, for the ones whose catalog
- * entry states no size: on-device "edge" and "tiny" models, safety
- * classifiers, embedders, rerankers, OCR, speech and moderation models. The
+ * entry states no size: on-device "edge" and "tiny" models, and every
+ * family that is not a chat model at all (`NOT_CHAT_FAMILIES`). The
  * last of the checks in `holdsConversation`, after the catalog's own fields.
  */
-const NOT_CONVERSATIONAL =
-    /(?:^|[-_/ .:])(?:edge|tiny|guard|embed(?:ding)?s?|rerank(?:er)?|ocr|whisper|tts|transcribe|moderation)(?=$|[-_/ .:\d])/i;
+const NOT_CONVERSATIONAL = familyPattern(["edge", "tiny", ...NOT_CHAT_FAMILIES]);
 
 /**
  * Whether a model can hold a conversation, from what the catalog says of it:
