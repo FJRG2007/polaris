@@ -727,9 +727,32 @@ jobs:
       # checked by the checks job's `npm run typecheck` (tsconfig.typecheck.json),
       # which has room to spare before this job ends, so they are not paid for
       # twice on the slowest job.
-      - run: npm run build -w @polaris/web
+      #
+      # The 10 GB heap reaches the main process and the webpack compile worker
+      # only: Next strips --max-old-space-size from the static generation workers
+      # it starts after the compile (next/dist/lib/worker.js, isolatedMemory).
+      # Those workers - cores - 1 of them by default - run beside this process's
+      # trace collection, and on three occasions that peak sent the runner so far
+      # into swap that GitHub lost it after an hour with no log (BUG-0308).
+      # POLARIS_BUILD_CPUS keeps them to two (next.config.mjs).
+      #
+      # The build also prints memory, swap, memory pressure and the five largest
+      # processes once a minute, so a build that stalls again leaves its numbers
+      # in the log that streamed before the runner went.
+      - name: Build
+        run: |
+          sample() {
+            echo "[memory $(date -u +%T)] $(free -m | awk '/^Mem:/ { printf "used %s MB, available %s MB", $3, $7 } /^Swap:/ { printf ", swap used %s MB", $3 }'), pressure $(awk '/^some/ { print $2 }' /proc/pressure/memory 2>/dev/null || echo n/a)"
+            ps -eo rss=,pid=,etime=,args= --sort=-rss | head -n 5 | awk '{ printf "[memory]   %6d MB  pid %-7s %-11s ", $1 / 1024, $2, $3; $1 = $2 = $3 = ""; gsub(/[^ ]*node_modules\//, ""); print substr($0, 4, 160) }'
+          }
+          sample || true
+          ( while sleep 60; do sample || true; done ) &
+          sampler=$!
+          trap 'kill "$sampler" 2>/dev/null || true' EXIT
+          npm run build -w @polaris/web
         env:
           NODE_OPTIONS: --max-old-space-size=10240
+          POLARIS_BUILD_CPUS: "2"
           POLARIS_BUILD_SKIP_LINT: "1"
           POLARIS_BUILD_SKIP_TYPECHECK: "1"
           POLARIS_CORE_RS_REQUIRED: ${{ needs.plan.outputs.chat_e2ee == 'true' && '1' || '' }}

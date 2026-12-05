@@ -75,12 +75,16 @@ import { pageIsDark } from "@/lib/page-theme";
 import { OfficialSoftware } from "./official-software";
 import { PluginProfiles } from "./plugin-profiles";
 import { PluginActions, PluginOwnActionsContext, useDeviceActionOptions } from "./plugin-actions";
-import { actionOptions, actionPickValue, actionStoreValue, DeviceReplica, replicaLayout } from "./device-replica";
+import { DeviceReplica, replicaLayout } from "./device-replica";
 import type { AppScreenshot } from "@/lib/apps/app-screenshots";
 import { ScreenshotGallery } from "@/app/(app)/apps/marketplace/[appId]/screenshot-gallery";
 import { DetailBack, DetailFacts, DetailHeader, DetailReleases, DetailSection, Fact } from "@/components/store-detail";
 import { useOfficialChoice } from "./official-choice-dialog";
 import { PluginSettingsTransfer } from "./plugin-settings-transfer";
+import { pluginNavOf } from "./plugin-nav";
+import { ActionPicker } from "./action-picker";
+import { SeedPluginNav } from "@/components/rail-nav-seed";
+import { pluginHref, type PluginNav } from "@/lib/apps";
 import { pluginViewHeight, pluginViewHello, pluginViewUrl, readPluginViewMessage, readPluginViewReply, watchPluginViewLook, PLUGIN_VIEW_HEIGHT } from "@/lib/device-plugin-view";
 
 type Words = ReturnType<typeof useTranslations<"account">>;
@@ -212,14 +216,14 @@ function useInstallFlow(bridge: PluginsBridge | null, snapshot: PluginsSnapshot 
     ];
 }
 
-/** The plugin itself, as Open reaches it: its device, its profiles and its settings. */
+/** The plugin itself, as Open reaches it: its General screen, with the rest in its own rail. */
 function hrefOf(id: string): string {
-    return `/account/plugins/${encodeURIComponent(id)}`;
+    return pluginHref(id);
 }
 
 /** The plugin's store page, as Details reaches it, the way an app's Details opens its listing. */
 function detailsHrefOf(id: string): string {
-    return `${hrefOf(id)}/details`;
+    return pluginHref(id, "details");
 }
 
 function Notice({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -632,7 +636,6 @@ type SettingProps = { setting: PluginSetting; value: PluginSettingValue; locale:
 
 /** One declared setting's control: Polaris's own for its kind, never a plugin's markup. */
 function SettingControl({ setting, value, locale, onChange, width }: SettingProps & { width: string }) {
-    const t = useTranslations("account");
     const extraActions = useDeviceActionOptions();
     const label = pluginText(setting.label, locale);
     let control: ReactNode;
@@ -678,15 +681,7 @@ function SettingControl({ setting, value, locale, onChange, width }: SettingProp
             );
             break;
         case "action":
-            control = (
-                <Select
-                    value={actionPickValue(value)}
-                    onValueChange={(next) => onChange(actionStoreValue(next))}
-                    aria-label={label}
-                    className={width}
-                    options={actionOptions(t, extraActions, value)}
-                />
-            );
+            control = <ActionPicker value={value} extra={extraActions} label={label} className={width} onChange={onChange} />;
             break;
         case "color":
             control = <ColorSettingControl setting={setting} value={value} label={label} onChange={onChange} width={width} />;
@@ -769,23 +764,33 @@ function GroupNoteLine({ note }: { note: GroupNote }) {
     );
 }
 
+/** A screen's own title, under the plugin's name in the rail. */
+function ScreenTitle({ title, hint = null, note = null }: { title: string; hint?: string | null; note?: GroupNote | null }) {
+    return (
+        <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="break-words text-[1.0625rem] font-semibold tracking-tight">{title}</h1>
+            {hint ? <p className={cn(settingType.body, "text-muted-foreground")}>{hint}</p> : null}
+            {note ? <GroupNoteLine note={note} /> : null}
+        </div>
+    );
+}
+
+/** Settings as rows: the loose ones on General, or one group as its own screen, titled. */
 function SettingGroup({ group, locale, note = null, children }: { group: PluginSettingGroup | null; locale: string; note?: GroupNote | null; children: ReactNode }) {
     if (!group) return <div className="flex min-w-0 flex-col divide-y divide-border">{children}</div>;
-    const hint = group.hint ? pluginText(group.hint, locale) : null;
     return (
         <section id={pluginGroupAnchor(group.key)} className="flex min-w-0 scroll-mt-24 flex-col gap-2" aria-label={pluginText(group.label, locale)}>
-            <div className="flex min-w-0 flex-col gap-1">
-                <h3 className="truncate text-sm font-medium">{pluginText(group.label, locale)}</h3>
-                {hint ? <p className={settingType.hint}>{hint}</p> : null}
-                {note ? <GroupNoteLine note={note} /> : null}
-            </div>
+            <ScreenTitle title={pluginText(group.label, locale)} hint={group.hint ? pluginText(group.hint, locale) : null} note={note} />
             <div className="flex min-w-0 flex-col divide-y divide-border">{children}</div>
         </section>
     );
 }
 
+/** Which part of a plugin's settings a screen draws. */
+type SettingsPart = { kind: "general" } | { kind: "group"; key: string } | { kind: "transfer" };
+
 /** The settings, changed at once on the page and put back when the app refuses. */
-function PluginSettings({ bridge, manifest }: { bridge: PluginsBridge; manifest: PluginManifest }) {
+function PluginSettings({ bridge, manifest, part }: { bridge: PluginsBridge; manifest: PluginManifest; part: SettingsPart }) {
     const t = useTranslations("account");
     const locale = useLocale();
     const toast = useToast();
@@ -805,9 +810,15 @@ function PluginSettings({ bridge, manifest }: { bridge: PluginsBridge; manifest:
         if (id) document.getElementById(id)?.scrollIntoView({ block: "center" });
     }, [loaded]);
 
-    if (manifest.settings.length === 0) return <p className={cn(settingType.body, "text-muted-foreground")}>{say(t, "detail.noSettings")}</p>;
+    const layout = replicaLayout(manifest);
+    const onDevice = (group: PluginSettingGroup | null) => layout !== null && group !== null && (group.look === "dials" || group.look === "buttons");
+    // General draws the settings in no group; a group's screen draws that group.
+    const sections = pluginSettingSections(manifest).filter(({ group }) => (part.kind === "general" ? group === null : part.kind === "group" ? group?.key === part.key : false));
+
+    if (manifest.settings.length === 0) return part.kind === "general" ? <p className={cn(settingType.body, "text-muted-foreground")}>{say(t, "detail.noSettings")}</p> : null;
+    if (part.kind === "general" && sections.length === 0) return null;
     // Only a first visit waits (later ones draw the kept values at once); a device's drawing is tall, so its wait is too, and nothing jumps when it lands.
-    if (!values) return <Skeleton className={cn("w-full", replicaLayout(manifest) ? "h-[28rem]" : "h-24")} />;
+    if (!values) return <Skeleton className={cn("w-full", sections.some(({ group }) => onDevice(group)) ? "h-[28rem]" : "h-24")} />;
 
     /**
      * Several settings at once (a swap on the device is two), saved one after
@@ -838,22 +849,19 @@ function PluginSettings({ bridge, manifest }: { bridge: PluginsBridge; manifest:
             });
     };
 
-    const layout = replicaLayout(manifest);
-    const onDevice = (group: PluginSettingGroup | null) => layout !== null && group !== null && (group.look === "dials" || group.look === "buttons");
-    let replicaDrawn = false;
+    if (part.kind === "transfer") return <PluginSettingsTransfer bridge={bridge} manifest={manifest} values={values} onChange={change} />;
 
     return (
         <PluginOwnActionsContext.Provider value={ownActions}>
         <div className="flex min-w-0 flex-col gap-5">
-            <PluginSettingsTransfer bridge={bridge} manifest={manifest} values={values} onChange={change} />
-            {pluginSettingSections(manifest).map(({ group, settings }) => {
-                if (onDevice(group)) {
-                    // Every knob and button is drawn once, on the device, where the first of their groups sits.
-                    if (replicaDrawn || !layout) return null;
-                    replicaDrawn = true;
+            {sections.map(({ group, settings }) => {
+                if (onDevice(group) && group && layout) {
+                    // The knobs and the buttons are one device: each one's screen draws all of it, with its own controls selected first.
                     return (
+                        <div key="device" className="flex min-w-0 flex-col gap-4">
+                        <ScreenTitle title={pluginText(group.label, locale)} hint={group.hint ? pluginText(group.hint, locale) : null} note={live?.notes?.find((item) => item.group === group.key) ?? null} />
                         <DeviceReplica
-                            key="device"
+                            focus={group.key}
                             manifest={manifest}
                             layout={layout}
                             values={values}
@@ -864,6 +872,7 @@ function PluginSettings({ bridge, manifest }: { bridge: PluginsBridge; manifest:
                             onChange={change}
                             control={(setting) => <SettingControl setting={setting} value={values[setting.key] ?? null} locale={locale} onChange={(value) => change({ [setting.key]: value })} width="w-full" />}
                         />
+                        </div>
                     );
                 }
                 return (
@@ -1076,7 +1085,54 @@ function deviceNames(manifest: PluginManifest): string[] {
  * asks for, and the Information list. A plugin that is not installed has
  * nothing to open, so its Open address draws the store page.
  */
-function PluginScreen({ id, mode }: { id: string; mode: "open" | "details"; }) {
+/** One of an installed plugin's screens besides General and Details, each its own address. */
+export type PluginScreenPart = { kind: "general" } | { kind: "group"; key: string } | { kind: "profiles" } | { kind: "actions" } | { kind: "transfer" } | { kind: "official" };
+
+/** A screen of an installed plugin other than General: one group of its settings, or one of the screens every plugin has. */
+function PluginPartScreen({ id, part, bridge, installed, nav }: { id: string; part: Exclude<PluginScreenPart, { kind: "general" }>; bridge: PluginsBridge; installed: InstalledPlugin; nav: PluginNav }) {
+    const t = useTranslations("account");
+    const manifest = installed.manifest;
+    const missing = <Notice action={<Button asChild size="sm" variant="secondary"><Link href={hrefOf(id)}>{say(t, "section.general")}</Link></Button>}>{say(t, "section.missing")}</Notice>;
+    if (!manifest) return missing;
+    switch (part.kind) {
+        case "group":
+            return nav.groups.some((group) => group.key === part.key) ? <PluginSettings bridge={bridge} manifest={manifest} part={part} /> : missing;
+        case "profiles":
+            if (!nav.profiles || !installed.profiles || !bridge.profile) return missing;
+            return (
+                <>
+                    <ScreenTitle title={say(t, "section.profiles")} />
+                    <PluginProfiles bridge={bridge} id={id} profiles={installed.profiles} />
+                </>
+            );
+        case "actions":
+            if (!nav.actions) return missing;
+            return (
+                <>
+                    <ScreenTitle title={say(t, "section.actions")} />
+                    <PluginActions bridge={bridge} />
+                </>
+            );
+        case "transfer":
+            if (!nav.transfer) return missing;
+            return (
+                <>
+                    <ScreenTitle title={say(t, "section.transfer")} />
+                    <PluginSettings bridge={bridge} manifest={manifest} part={part} />
+                </>
+            );
+        case "official":
+            if (!nav.official) return missing;
+            return (
+                <>
+                    <ScreenTitle title={say(t, "section.official")} />
+                    <OfficialSoftware id={id} bridge={bridge} fallback={<p className={cn(settingType.body, "text-muted-foreground")}>{say(t, "section.officialNone")}</p>} />
+                </>
+            );
+    }
+}
+
+function PluginScreen({ id, mode, part = { kind: "general" } }: { id: string; mode: "open" | "details"; part?: PluginScreenPart }) {
     const t = useTranslations("account");
     const locale = useLocale();
     const state = usePlugins();
@@ -1127,6 +1183,18 @@ function PluginScreen({ id, mode }: { id: string; mode: "open" | "details"; }) {
     }
     const { entry, installed } = listing;
     const opened = mode === "open" && Boolean(installed?.manifest);
+    // What this plugin declares, for its rail: the rail is drawn from the path, and only this page reads the plugin.
+    const nav = pluginNavOf(manifest, installed?.manifest ? installed : null, { profiles: Boolean(state.bridge.profile), actions: Boolean(state.bridge.actions), official: Boolean(state.bridge.official) }, locale);
+    const seed = <SeedPluginNav id={id} nav={nav} />;
+    if (mode === "open" && part.kind !== "general") {
+        return (
+            <div className="flex min-w-0 flex-col gap-6">
+                {seed}
+                {back}
+                {installed?.manifest ? <PluginPartScreen id={id} part={part} bridge={state.bridge} installed={installed} nav={nav} /> : <Notice>{say(t, "detail.installFirst")}</Notice>}
+            </div>
+        );
+    }
     const offer = pluginOffer(state.snapshot, id, entry);
     const run = installed ? runLabel(t, installed, entry, locale) : null;
     const size = entry && state.snapshot.platform ? entry.packages[state.snapshot.platform]?.size : undefined;
@@ -1161,6 +1229,7 @@ function PluginScreen({ id, mode }: { id: string; mode: "open" | "details"; }) {
 
     return (
         <div className="flex min-w-0 flex-col gap-6">
+            {seed}
             {back}
 
             <DetailHeader mark={<PluginIcon entry={entry} size={72} />} name={manifest.name} byline={say(t, "card.by", { publisher: manifest.publisher })}>
@@ -1218,7 +1287,8 @@ function PluginScreen({ id, mode }: { id: string; mode: "open" | "details"; }) {
                         <Switch checked={installed.enabled} onChange={toggle} disabled={busy} aria-label={say(t, "detail.enabled")} />
                     </label>
                 ) : null}
-                <OfficialSoftware id={id} bridge={state.bridge} />
+                {/* A device with vendor software to pair with has a screen for it; any other keeps the notice here. */}
+                {nav.official ? null : <OfficialSoftware id={id} bridge={state.bridge} />}
                 {installed?.update && installed.consent.length > 0 ? (
                     <Notice
                         action={
@@ -1239,9 +1309,8 @@ function PluginScreen({ id, mode }: { id: string; mode: "open" | "details"; }) {
                 <DetailSection id="settings" title={say(t, "detail.settings")}>
                     <AutoUpdateRow bridge={state.bridge} snapshot={state.snapshot} id={id} />
                     {installed.manifest.view ? <PluginView bridge={state.bridge} manifest={installed.manifest} view={installed.manifest.view} /> : null}
-                    {installed.profiles && state.bridge.profile ? <PluginProfiles bridge={state.bridge} id={id} profiles={installed.profiles} /> : null}
-                    {state.bridge.actions && installed.manifest.settings.some((setting) => setting.kind === "action") ? <PluginActions bridge={state.bridge} /> : null}
-                    <PluginSettings bridge={state.bridge} manifest={installed.manifest} />
+                    {/* Profiles, custom actions and each group of settings are screens of their own, in the plugin's rail. */}
+                    <PluginSettings bridge={state.bridge} manifest={installed.manifest} part={{ kind: "general" }} />
                 </DetailSection>
             ) : null}
 
@@ -1304,9 +1373,9 @@ function PluginScreen({ id, mode }: { id: string; mode: "open" | "details"; }) {
     );
 }
 
-/** The plugin itself (/account/plugins/<id>), where Open goes; its store page when it is not installed. */
-export function PluginPage({ id }: { id: string; }) {
-    return <PluginScreen id={id} mode="open" />;
+/** The plugin itself (/account/plugins/<id>), where Open goes; its store page when it is not installed. A `part` is one of its other screens. */
+export function PluginPage({ id, part }: { id: string; part?: PluginScreenPart }) {
+    return <PluginScreen id={id} mode="open" part={part} />;
 }
 
 /** The plugin's store page (/account/plugins/<id>/details), where Details goes. */

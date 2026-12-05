@@ -3367,6 +3367,30 @@
                 "failed": "The file could not be read. Try again."
             },
             "sourcePath": "To bring in {source}'s settings, import its file: {path}"
+        },
+        "section": {
+            "general": "General",
+            "profiles": "Profiles",
+            "actions": "Custom actions",
+            "transfer": "Import & export",
+            "official": "Official software",
+            "officialNone": "The official software for this device is not on this computer.",
+            "missing": "This plugin has no such section."
+        },
+        "picker": {
+            "search": "Find an action",
+            "empty": "No action matches.",
+            "category": {
+                "calls": "Calls",
+                "device": "On the device",
+                "discord": "Discord",
+                "media": "Media",
+                "stream": "Streaming",
+                "custom": "Your actions",
+                "pages": "Polaris apps",
+                "system": "System",
+                "missing": "Missing"
+            }
         }
     }
 }

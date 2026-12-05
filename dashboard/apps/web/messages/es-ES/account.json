@@ -3367,6 +3367,30 @@
                 "failed": "No se ha podido leer el archivo. Inténtalo de nuevo."
             },
             "sourcePath": "Para traer los ajustes de {source}, importa su archivo: {path}"
+        },
+        "section": {
+            "general": "General",
+            "profiles": "Perfiles",
+            "actions": "Acciones propias",
+            "transfer": "Importar y exportar",
+            "official": "Software oficial",
+            "officialNone": "El software oficial de este dispositivo no está en este equipo.",
+            "missing": "Este plugin no tiene esta sección."
+        },
+        "picker": {
+            "search": "Buscar una acción",
+            "empty": "Ninguna acción coincide.",
+            "category": {
+                "calls": "Llamadas",
+                "device": "En el dispositivo",
+                "discord": "Discord",
+                "media": "Medios",
+                "stream": "Directo",
+                "custom": "Tus acciones",
+                "pages": "Apps de Polaris",
+                "system": "Sistema",
+                "missing": "Ausente"
+            }
         }
     }
 }
