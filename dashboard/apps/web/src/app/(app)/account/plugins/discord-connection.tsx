@@ -117,7 +117,7 @@ export function DiscordConnection({ bridge }: { bridge: PluginsBridge }) {
             {status?.state !== "connected" ? (
                 <>
                     <p className={settingType.hint}>{say("why")}</p>
-                    <ol className={cn(settingType.body, "flex list-decimal flex-col gap-1.5 pl-5")}>
+                    <ol className={cn(settingType.body, "flex list-decimal flex-col gap-1.5 ps-5")}>
                         <li>
                             {say("step1")}{" "}
                             <a href={PORTAL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline">
