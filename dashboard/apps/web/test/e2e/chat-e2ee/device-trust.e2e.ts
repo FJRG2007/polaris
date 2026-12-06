@@ -136,29 +136,42 @@ const sawAddedNotice = (page: Page) => page.evaluate(() => (window as unknown as
 const addedPhone = (page: Page) => page.getByRole("status", { name: WORDS.added }).filter({ hasText: PHONE_SYSTEM });
 
 /**
+ * The rows titled `title` on the open bell whose message names the phone's
+ * system. The sign-in alert's title is shared with the computers' own
+ * sign-ins, so only the opened message tells the phone's apart (BUG-0318).
+ */
+async function phoneRows(page: Page, menu: Locator, title: string): Promise<Locator[]> {
+    const found: Locator[] = [];
+    const rows = session.bellRows(menu, title);
+    for (let i = 0; i < (await rows.count()); i++) {
+        const row = rows.nth(i);
+        if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+        await expect.poll(() => row.getAttribute("aria-expanded"), { timeout: 10_000, message: "the alert opened in place" }).toBe("true");
+        const detail = page.locator(`[id="${await row.getAttribute("aria-controls")}"]`);
+        if ((await detail.innerText()).includes(PHONE_SYSTEM)) found.push(row);
+    }
+    return found;
+}
+
+/**
  * The account's one alert about the phone on this computer's bell: exactly
- * one row titled `title`, which opened says the phone's system and offers the
- * sessions page. Leaves the bell open on it, and answers that link.
+ * one row titled `title` whose message says the phone's system, opened, and
+ * offering the sessions page. Leaves the bell open on it, and answers that link.
  */
 async function phoneOnBell(page: Page, title = WORDS.phoneSignedIn): Promise<Locator> {
+    let menu: Locator | undefined;
     await expect
         .poll(
             async () => {
-                const menu = await session.openBell(page);
-                const rows = await session.bellRows(menu, title).count();
+                menu = await session.openBell(page);
+                const rows = (await phoneRows(page, menu, title)).length;
                 if (rows !== 1) await session.closeBell(page);
                 return rows;
             },
-            { timeout: HANDOVER_BUDGET_MS, interval: 2_000, message: `"${title}" rows on the bell` }
+            { timeout: HANDOVER_BUDGET_MS, interval: 2_000, message: `"${title}" rows about the phone on the bell` }
         )
         .toBe(1);
-    const menu = await session.openBell(page);
-    const row = session.bellRows(menu, title);
-    await row.click();
-    await expect.poll(() => row.getAttribute("aria-expanded"), { timeout: 10_000, message: "the alert opened in place" }).toBe("true");
-    const detail = page.locator(`[id="${await row.getAttribute("aria-controls")}"]`);
-    await expect.poll(() => detail.innerText(), { timeout: 10_000, message: "the alert's message" }).toContain(PHONE_SYSTEM);
-    const link = menu.locator('a[href="/account/sessions"]');
+    const link = menu!.locator('a[href="/account/sessions"]');
     await link.waitFor({ state: "visible", timeout: 10_000 });
     return link;
 }
