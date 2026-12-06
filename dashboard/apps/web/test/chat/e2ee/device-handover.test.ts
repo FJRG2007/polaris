@@ -235,8 +235,18 @@ describe("device hand-over on the server", () => {
         await expect(server.answer(USER, OLD_SESSION, row.id, TRANSFER)).rejects.toMatchObject({ reason: "code" });
         await expect(server.answer(USER, OLD_SESSION, row.id, TRANSFER, "0000 0000 0000")).rejects.toMatchObject({ reason: "code" });
         const code = await handover.handoverCode(await offerCommitment(row.id, row.newDeviceId, new Uint8Array(row.publicKey)));
+        expect(db.alerts).toEqual([]);
         await server.answer(USER, OLD_SESSION, row.id, TRANSFER, code);
         expect(row.answeredAt).toBeInstanceOf(Date);
+        // The notice that said it was waiting now says it reads the chats, in place: no banner as well.
+        expect(db.alerts).toEqual([{ origin: "Chrome on Android", strict: false, sessionId: NEW_SESSION }]);
+        expect(row.announcedAt).toBeInstanceOf(Date);
+    });
+
+    it("in convenient mode an answer raises nothing more: the request already told the account", async () => {
+        const row = await request();
+        await server.answer(USER, OLD_SESSION, row.id, TRANSFER);
+        expect(db.alerts).toEqual([]);
     });
 
     it("moves the mode only on a newer revision signed with the account key", async () => {

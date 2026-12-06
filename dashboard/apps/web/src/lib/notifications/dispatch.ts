@@ -170,7 +170,8 @@ export interface DeliveryOutcome {
 /**
  * What became of the bell row. `read`: written, but already marked read because
  * the page it points at was open; `off`: the account turned this event off;
- * `refused`: the event is not in the catalog, so nothing was written;
+ * `refused`: nothing was written - the event is not in the catalog, or the
+ * bell's row could not be stored (the other channels were still handed it);
  * `updated`: a condition already open, whose notice was rewritten in place;
  * `collapsed`: a repeat folded into the alert already on the bell, or held on
  * the burst summary - sent nowhere else.
@@ -494,6 +495,8 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
     const silenced = held === MUTED || held === OUTSIDE_SCHEDULE;
 
     let watching = false;
+    // The bell's row could not be stored: said so, never reported as on the bell.
+    let unwritten = false;
     if (rule.inapp) {
         // Somebody with the page open has already been told by the page. The
         // record still belongs in their history, so it is written and marked
@@ -531,6 +534,7 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
                 resurface: input.resurface && !watching && !silenced
             });
             if (outcome === "updated") return { inapp: "updated" };
+            unwritten = outcome === "failed";
         } else {
             const outcome = await createNotification(
                 input.dedupKey === null
@@ -554,17 +558,20 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
                 });
                 return { inapp: "collapsed" };
             }
+            unwritten = outcome === "failed";
         }
         await record({
             userId: input.userId,
             event: input.event,
             kind: "inapp",
-            status: "sent",
-            detail: watching
-                ? "Marked read: you had the page it points at open."
-                : silenced
-                  ? RECORDED_QUIETLY
-                  : null
+            status: unwritten ? "failed" : "sent",
+            detail: unwritten
+                ? "The notice could not be stored."
+                : watching
+                  ? "Marked read: you had the page it points at open."
+                  : silenced
+                    ? RECORDED_QUIETLY
+                    : null
         });
     } else {
         await record({
@@ -606,7 +613,7 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
     const handedOff: Array<"email" | "destination"> = [];
     if (extras.email) handedOff.push("email");
     if (extras.destinations.length > 0) handedOff.push("destination");
-    const inapp = !rule.inapp ? "off" : watching || silenced ? "read" : "sent";
+    const inapp = !rule.inapp ? "off" : unwritten ? "refused" : watching || silenced ? "read" : "sent";
     return handedOff.length > 0 ? { inapp, handedOff } : { inapp };
 }
 

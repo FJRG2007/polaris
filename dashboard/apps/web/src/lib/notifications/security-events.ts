@@ -250,8 +250,17 @@ export async function notifySealedDeviceAdded(userId: string, holdsAccountKey = 
  * person was told of the sign-in already, and now that same notice says the
  * device reads the encrypted chats. Answers whether the bell holds it, which
  * is what spares the device the separate "New device added" notice.
+ * `resurface: false` rewrites it without putting it back to unread, for a
+ * change the person made themselves (approving the device in strict mode).
  */
-export async function notifyKeyDeviceAdded(userId: string, origin: string, at: Date, strict = false, sessionId?: string): Promise<boolean> {
+export async function notifyKeyDeviceAdded(
+    userId: string,
+    origin: string,
+    at: Date,
+    strict = false,
+    sessionId?: string,
+    resurface = true
+): Promise<boolean> {
     const t = await wordsFor(userId, "notices");
     const report = await notify({
         userId,
@@ -259,7 +268,7 @@ export async function notifyKeyDeviceAdded(userId: string, origin: string, at: D
         title: t(strict ? "security.key_device_waiting" : "security.key_device_added"),
         body: t(strict ? "security.key_device_waiting_body" : "security.key_device_added_body", { origin, at: at.toISOString().slice(0, 16).replace("T", " ") + " UTC" }),
         href: SESSIONS,
-        ...(sessionId ? { condition: deviceNoticeKey(sessionId), resurface: true } : {})
+        ...(sessionId ? { condition: deviceNoticeKey(sessionId), resurface } : {})
     });
     return report.inapp !== "off" && report.inapp !== "refused";
 }

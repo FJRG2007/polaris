@@ -153,10 +153,10 @@ export async function openRequest(
  * when, linking to where it is removed: the session's sign-in alert, rewritten
  * to say so. Answers whether the bell holds it.
  */
-async function notifyNewDevice(userId: string, origin: string, at: Date, strict: boolean, sessionId: string): Promise<boolean> {
+async function notifyNewDevice(userId: string, origin: string, at: Date, strict: boolean, sessionId: string, resurface = true): Promise<boolean> {
     try {
         const events = await import("@/lib/notifications/security-events");
-        return await events.notifyKeyDeviceAdded(userId, origin, at, strict, sessionId);
+        return await events.notifyKeyDeviceAdded(userId, origin, at, strict, sessionId, resurface);
     } catch (caught) {
         // Telling the account is never worth failing the device it is about.
         console.error("polaris: could not raise the new key device alert:", caught);
@@ -168,7 +168,7 @@ async function notifyNewDevice(userId: string, origin: string, at: Date, strict:
  * When the account was told of this session's key device, or null: kept on the
  * session, and read from its earlier requests for a session with no state row.
  */
-async function sessionAnnounced(userId: string, sessionId: string): Promise<Date | null> {
+export async function sessionAnnounced(userId: string, sessionId: string): Promise<Date | null> {
     const state = await prisma.sessionState.findUnique({ where: { sessionId }, select: { userId: true, keyDeviceAnnouncedAt: true } });
     if (state?.userId === userId && state.keyDeviceAnnouncedAt) return state.keyDeviceAnnouncedAt;
     const earlier = await prisma.e2eeDeviceKeyRequest.findFirst({ where: { userId, sessionId, announcedAt: { not: null } }, select: { announcedAt: true } });
@@ -266,10 +266,11 @@ export async function added(userId: string, sessionId: string, now = new Date())
 export async function answer(userId: string, sessionId: string, requestId: string, transfer: QrKeyTransfer, confirmedCode?: string): Promise<void> {
     const row = await prisma.e2eeDeviceKeyRequest.findFirst({
         where: { id: requestId, userId, sessionId: { not: sessionId } },
-        select: { newDeviceId: true, publicKey: true }
+        select: { newDeviceId: true, publicKey: true, sessionId: true, origin: true }
     });
     if (!row) throw new HandoverRefusal("unknown");
-    if ((await serverMode(userId)) === "strict") {
+    const strict = (await serverMode(userId)) === "strict";
+    if (strict) {
         const code = await handover.handoverCode(await offerCommitment(requestId, row.newDeviceId, new Uint8Array(row.publicKey)));
         if (confirmedCode !== code) throw new HandoverRefusal("code");
     }
@@ -284,6 +285,9 @@ export async function answer(userId: string, sessionId: string, requestId: strin
         }
     });
     if (written.count === 0) throw new HandoverRefusal("answered");
+    // Strict told the account it was waiting; approved, that same notice now says it reads the
+    // encrypted chats, rather than "waiting" for good. Not back to unread: somebody just approved it.
+    if (strict && (await notifyNewDevice(userId, row.origin, new Date(), false, row.sessionId, false))) await markAnnounced(userId, row.sessionId, new Date());
     announce(userId);
 }
 

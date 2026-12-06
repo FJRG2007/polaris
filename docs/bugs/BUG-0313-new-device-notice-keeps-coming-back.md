@@ -73,6 +73,18 @@ encrypted chats", then the notice appeared - three surfaces for one device.
 - **No request on a store that did not answer.** `requestKey` asks only after the
   device lock store answered a read, and `offerOf` never writes a new seed over one it
   could not read.
+- **Approved in strict mode, the alert says so.** The strict alert said the device
+  was waiting for approval, and nothing rewrote it once approved, so the bell kept
+  saying "waiting" for a device that now reads the chats. `answer` rewrites the same
+  notice to the "New device added" wording, without putting it back to unread.
+- **The sealed-chat alert no longer wipes it.** A device that got the key before its
+  MLS device first registered raised the sealed-chat alert on the same notice, whose
+  text has no origin; `registerDevice` now stays quiet for a session its key request
+  already announced.
+- **A bell write that failed is not "on the bell".** `notify` reported a notice it
+  could not store as sent, which would have hidden the corner notice with nothing on
+  the bell; it now answers `refused` (and logs the delivery as failed), so the device
+  is announced in the corner instead.
 
 Schema: `SessionState.keyDeviceAnnouncedAt` and `E2eeDeviceKeyRequest.announcedAt`,
 both nullable (`20290206000000_e2ee_key_device_announced`). Existing rows read as not
@@ -91,6 +103,12 @@ notice once; "It's mine" then holds everywhere.
 - `test/chat/e2ee/device-handover-client.test.ts`: no request while the key store
   does not answer, no new seed over an unreadable one, and It's mine goes to the
   server.
+- `test/e2e/chat-e2ee/device-trust.e2e.ts` (CI, two browsers): each computer of the
+  account has exactly one bell row for the phone, naming its system and opening on
+  Account > Sessions; the account holds one notice naming the phone; no corner
+  notice ever shows, before or after a reload; signing the phone out from Sessions
+  sends its next page to the sign-in; strict says "waiting" until approved, then the
+  same notice says it reads the chats.
 
 Not run: an iPhone and a second device signing in, getting the key and pressing It's
 mine for real; nor ITP's seven-day deletion.

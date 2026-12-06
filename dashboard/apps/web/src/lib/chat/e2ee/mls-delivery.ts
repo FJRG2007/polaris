@@ -71,6 +71,15 @@ export class MlsDeliveryRefusal extends Error {
     }
 }
 
+/** Whether the session's key request already announced its device; unknown reads as no, so it is announced rather than not at all. */
+async function keyDeviceAnnounced(userId: string, sessionId: string): Promise<boolean> {
+    try {
+        return (await (await import("./device-handover")).sessionAnnounced(userId, sessionId)) !== null;
+    } catch {
+        return false;
+    }
+}
+
 /**
  * Record (or refresh) a device and the protocol version it declares.
  *
@@ -111,6 +120,9 @@ export async function registerDevice(
         // A device without the account's key asks the account's other devices for it, and that
         // request raises the alert with where and when (`device-handover.ts`): one alert, not two.
         if (holdsAccountKey === false && (await prisma.chatAccountKey.count({ where: { userId } })) > 0) return;
+        // Its key request told the account already, in the very notice this one would rewrite: that
+        // one keeps saying where and when, whichever of the two reached the server first (BUG-0313).
+        if (sessionId && (await keyDeviceAnnounced(userId, sessionId))) return;
         const others = await prisma.mlsDevice.count({ where: { userId, device: { not: device } } });
         if (others > 0) await (await import("@/lib/notifications/security-events")).notifySealedDeviceAdded(userId, holdsAccountKey !== false, sessionId);
     } catch (caught) {
