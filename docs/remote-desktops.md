@@ -59,9 +59,15 @@ computer (office LAN, through the VPN app's site gateway, or any address this Po
   the point.
 - Sessions count as the sidecar's live terminals, so an account that is banned
   or ended loses them with the existing standing check (VULN-0038 path).
-- Events (`connected`, `ended`, `unreachable`, `failed`) go back to the web app
-  over the loopback internal route `/api/deploy/remote-desktop`, gated by the
-  same internal key as the terminal's `redeem`.
+- Events (`connected`, `alive` once a minute, `ended`, `unreachable` and
+  `failed` with a reason) go back to the web app over the loopback internal
+  route `/api/deploy/remote-desktop`, gated by the same internal key as the
+  terminal's `redeem`. A failure is reported before the socket closes, so the
+  screen reads the reason back (BUG-0323).
+- The log never keeps a row open: one still Started three minutes after its
+  ticket was minted ends as Failed (`abandoned`), and a Connected one the
+  gateway stopped reporting ends as Ended (`lost`) at the time it was last seen.
+  Both are settled before the log is read.
 
 ### Where the gateway runs, and why not hostd
 
@@ -141,10 +147,54 @@ toolchain for it.
 
 ## Reaching office machines
 
-Phase 1 (this): any address reachable from the Polaris server, including an
-office subnet through the VPN app in split-tunnel mode with an enrolled office
-gateway, so only that subnet goes through the tunnel and the person's own
-traffic and IP are untouched.
+Every connection is made by the Polaris server (the gateway in its WebSocket
+sidecar), so a computer has to be reachable from there: directly, or through a
+**network path**.
+
+### Network paths
+
+A computer connects Direct or through one path. A path belongs to one person
+(`personal`), an organization (`organization`, its members travel it) or the
+instance (`instance`, everyone), stored in `RemoteNetworkPath`.
+
+| Who | May add, edit, remove | May travel |
+| --- | --- | --- |
+| Personal | its owner | its owner |
+| Organization | members with the organization's `settings.manage` | its members |
+| Instance | instance administrators | everyone |
+
+`canManagePath` / `canUsePath` (`apps/remote-desktops/src/model/networks.ts`)
+are the one rule: the server enforces them and the screens draw Edit, Remove
+and the scope choice from them. A computer's own path (`RemoteComputer.pathId`,
+chosen by `remote-desktops.manage`) can only be an organization's or the
+instance's; a person may set their own way to a computer they may open
+(`RemoteComputerRoute`), which wins over the computer's for them only. A session
+through an organization's path by somebody not on it is refused in words.
+
+| Kind | State | Why |
+| --- | --- | --- |
+| SSH jump host | works, every edition | the gateway opens a `direct-tcpip` channel (`ssh -J`) with `openTunnel` (`@polaris/ssh`); the jump host's key is pinned when the path is saved and an empty pin set refuses |
+| Tailscale / Headscale | off | joining a tailnet needs a connector the dashboard's sidecar can dial through privately; the existing Tailscale component runs in userspace on the shared stack network, where an open SOCKS proxy would hand the tailnet to every container on it, and hostd only allows `network_mode: service:<sibling>` |
+| WireGuard config | off | same: no userspace WireGuard connector beside the sidecar yet |
+| Polaris VPN network | off | the VPN's gateways are on other servers; this server is not a peer |
+| Agent on the PC (reverse connection) | not built | needs a client on each computer |
+
+A path's sign-in (password, or key and passphrase) is sealed with the master key
+(`sealPathSecret`, the same sealing as a computer's password) and never returned
+to a browser: the ticket names only the path id, and the gateway asks
+`/api/deploy/remote-desktop/via` for the sign-in by session id, answered only
+for a session recorded with that path, still starting and minutes old.
+
+### Reachability
+
+`checkReach` asks the gateway (`POST /desktop/probe` on the sidecar) to make
+the same dial a session would and close it; a session that fails or connects
+records the same verdict. The verdict (`model/reach.ts`, mirrored by
+`dialVerdict` in the gateway and held together by a test) is shown with the
+button that fixes it: `privateNetwork` (a mesh VPN address such as 100.64.0.0/10
+or `*.ts.net` that times out), `noAnswer`, `refused`, `unresolved`,
+`jumpUnreachable`, `jumpLogin`, `jumpIdentity`, `jumpForward`, `networkOff`.
+The computer card exposes `reach` and `reachCheckedAt` for a list or a table.
 
 Later phases (not built):
 
@@ -170,6 +220,13 @@ Later phases (not built):
 | Wake-on-LAN | no |
 
 ## Prior art
+
+Network paths (researched 2026-12-06): Apache Guacamole and Devolutions
+Gateway put the gateway inside the network; MeshCentral, RustDesk, Teleport and
+Cloudflare Tunnel run an agent that dials out; Tailscale (userspace mode with
+its SOCKS5/HTTP outbound proxy, tsnet), Headscale, NetBird and ZeroTier join the
+server to a mesh; OpenSSH's ProxyJump is the jump host. The jump host is the one
+that works with nothing new on an existing install, so it ships first.
 
 - IronRDP and its web client: https://github.com/Devolutions/IronRDP
   (`web-client/`, `crates/ironrdp-web`)

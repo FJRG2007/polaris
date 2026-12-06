@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import type { ReachState, SessionReason } from "./reach";
 
 export const PROTOCOLS = ["rdp", "vnc", "ssh"] as const;
 export type Protocol = (typeof PROTOCOLS)[number];
@@ -63,6 +64,8 @@ export interface ComputerDraft {
     forgetPassword: boolean;
     serverId: string | null;
     description: string;
+    /** The network path everybody reaches it through; null or absent is Direct. */
+    pathId?: string | null;
 }
 
 /**
@@ -89,7 +92,9 @@ export function normalizeComputer(raw: ComputerDraft): ComputerDraft {
         password: protocol === "ssh" ? "" : String(raw.password ?? ""),
         forgetPassword: Boolean(raw.forgetPassword),
         serverId: protocol === "ssh" ? (raw.serverId ?? null) : null,
-        description: String(raw.description ?? "").trim()
+        description: String(raw.description ?? "").trim(),
+        // An SSH computer is a Polaris server's own terminal: no path of its own.
+        pathId: protocol === "ssh" ? null : (raw.pathId ?? null)
     };
 }
 
@@ -106,7 +111,8 @@ export const computerSchema = z
         password: z.string().max(256),
         forgetPassword: z.boolean(),
         serverId: z.string().uuid().nullable(),
-        description: z.string().max(300)
+        description: z.string().max(300),
+        pathId: z.string().uuid().nullable().default(null)
     })
     .superRefine((value, ctx) => {
         if (value.protocol === "ssh") {
@@ -141,6 +147,14 @@ export interface ComputerCard {
     /** It has a saved sign-in; otherwise the person types their own. */
     readonly storedSignIn: boolean;
     readonly lastUsedAt: string | null;
+    /** The network path this reader's sessions travel, or null for Direct. */
+    readonly via: { readonly id: string; readonly name: string; readonly own: boolean } | null;
+    /**
+     * The last check of that way in: reachable, or why not (model/reach.ts), and
+     * when. A table or a card may show it; null before anything was checked.
+     */
+    readonly reach: ReachState | null;
+    readonly reachCheckedAt: string | null;
 }
 
 /** What an administrator edits, besides the card. Never the password. */
@@ -151,6 +165,8 @@ export interface ComputerSettings extends ComputerCard {
     readonly username: string;
     readonly hasPassword: boolean;
     readonly serverId: string | null;
+    /** The computer's own network path (everybody's), or null for Direct. */
+    readonly pathId: string | null;
 }
 
 /** What the session screen needs to open one. */
@@ -185,4 +201,13 @@ export interface SessionRow {
     readonly connectedAt: string | null;
     readonly endedAt: string | null;
     readonly outcome: Outcome;
+    /** Why it ended without a desktop, or was lost; null when it went as it should. */
+    readonly reason: SessionReason | null;
+    /** The network path it travelled; empty for Direct. */
+    readonly pathName: string;
 }
+
+/** How long a session may wait for the gateway before the log calls it abandoned. */
+export const STARTED_STALE_MS = 3 * 60_000;
+/** How long a live session may go unreported before the log ends it as lost (three missed reports). */
+export const ALIVE_STALE_MS = 3 * 60_000;

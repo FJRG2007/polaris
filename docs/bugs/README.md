@@ -306,3 +306,4 @@ Security findings are not kept here; they live in
 | BUG-0317 | Creating the administrator lands on the sign-in screen instead of signing in | Install | Fixed | dashboard/apps/web/src/app/oauth/new-account-sign-in.ts | 2026-12-06 |
 | BUG-0319 | Toasts cover the bell and the account menu in the top bar | Shell | Fixed | dashboard/packages/ui/src/components/toast.tsx, dashboard/packages/ui/src/styles/tokens.css | 2026-12-06 |
 | BUG-0321 | The tagged-messages scan times out on a busy CI shard | CI | Fixed | dashboard/apps/web/test/i18n/tagged-messages.test.ts | 2026-12-06 |
+| BUG-0323 | A remote desktop that never connected stays "Started" in the log, with no reason | Remote desktops | Fixed | dashboard/apps/web/desktop-gateway.mjs, dashboard/apps/remote-desktops/src/lib/computers.ts | 2026-12-06 |

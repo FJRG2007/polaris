@@ -77,6 +77,8 @@ vi.mock("@polaris/db", () => {
                     return pick(row);
                 })
             },
+            // Nobody here has a way of their own to a computer: every one is Direct.
+            remoteComputerRoute: { findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null) },
             remoteDesktopSession: {
                 create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
                     const row = { id: `0190b9f6-0000-7000-8000-00000000050${state.sessions.length}`, ...data };
