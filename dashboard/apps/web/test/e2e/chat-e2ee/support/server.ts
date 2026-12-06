@@ -1,7 +1,8 @@
 /**
- * What the scenarios read on the server's side: the MLS log in the database
- * the dashboard runs on (the same POLARIS_DATABASE_URL seed.mjs writes to), and
- * the dashboard's own log, which the workflow keeps in E2E_ARTIFACTS_DIR.
+ * What the scenarios read on the server's side: the MLS log and the notices
+ * in the database the dashboard runs on (the same POLARIS_DATABASE_URL seed.mjs
+ * writes to), and the dashboard's own log, which the workflow keeps in
+ * E2E_ARTIFACTS_DIR.
  * Read-only.
  */
 
@@ -33,12 +34,13 @@ export async function keyPackagesOf(userId: string): Promise<number> {
 }
 
 /**
- * The bell alerts of `userId` that announce a device (one session's sign-in
- * alert, rewritten in place once that device joins the encrypted chats), by
- * their titles. One device is one row, however many times it asked for the key.
+ * The titles of the notices `userId` holds whose message names `words` - a
+ * device's system, say. One device is one notice: its sign-in alert, rewritten
+ * by what the device did next, never a second alert beside it (BUG-0313).
  */
-export async function deviceAlertsOf(userId: string, titles: readonly string[]): Promise<number> {
-    return prisma.notification.count({ where: { userId, title: { in: [...titles] }, conditionKey: { startsWith: "session-device:" } } });
+export async function noticesNaming(userId: string, words: string): Promise<string[]> {
+    const rows = await prisma.notification.findMany({ where: { userId, body: { contains: words } }, orderBy: { createdAt: "asc" }, select: { title: true } });
+    return rows.map((row) => row.title);
 }
 
 /** The dashboard's log, or null where this run does not keep one (outside the workflow). */

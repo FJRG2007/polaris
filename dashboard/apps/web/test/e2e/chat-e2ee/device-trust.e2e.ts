@@ -9,17 +9,25 @@
  * password lock refused, as on a session from before it existed - so only the
  * hand-over can bring it. The other device is a desktop browser holding it.
  *
+ * Every computer of the account is told of the phone once, on its
+ * notification bell: the phone's sign-in alert, rewritten to say it reads the
+ * encrypted chats, naming its system and opening on Account > Sessions where it
+ * is signed out. With that alert on the bell, no separate "New device added"
+ * notice shows as well (BUG-0313).
+ *
  * - Convenient (the default): the phone opens the history with nothing typed
- *   and never shows the "locked" line with its Unlock (BUG-0307). The account
- *   hears of the phone once, on the bell: its sign-in alert is rewritten to say
- *   it reads the encrypted chats, and no computer shows the separate corner
- *   notice on top of it (BUG-0313).
+ *   and never shows the "locked" line with its Unlock (BUG-0307), both of the
+ *   account's computers have the one alert - not only the one that answered -
+ *   and signing the phone out from where that alert leads cuts it off.
  * - Convenient with no other device open: the phone says the history opens by
  *   itself once one is, and it does the moment the computer opens any page -
- *   not only chat - with nothing pressed on either (BUG-0307).
- * - Strict: nothing reaches the phone on its own; the computer asks, shows the
- *   same code the phone shows in its unlock dialog and on Security, and the
- *   history opens once it is approved. Going back to convenient asks first.
+ *   not only chat - with nothing pressed on either (BUG-0307); the alert is on
+ *   the computer's bell when it comes back.
+ * - Strict: the bell says a device waits for approval, and nothing reaches the
+ *   phone on its own; the computer asks, shows the same code the phone shows in
+ *   its unlock dialog and on Security, and the history opens once it is
+ *   approved - the same alert then says the phone reads the encrypted chats.
+ *   Going back to convenient asks first.
  */
 
 import { join } from "node:path";
@@ -27,7 +35,7 @@ import * as server from "./support/server";
 import * as session from "./support/session";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright";
 
 const WORDS = {
     locked: session.text("chatKeyNotice.missingBody"),
@@ -41,9 +49,16 @@ const WORDS = {
     approve: session.securityText("deviceTrust.approve"),
     confirmTitle: session.securityText("deviceTrust.confirmTitle"),
     confirmAction: session.securityText("deviceTrust.confirmAction"),
-    alertAdded: session.noticeText("security.key_device_added"),
-    alertWaiting: session.noticeText("security.key_device_waiting")
+    signOutTitle: session.securityText("sessions.revoke.title"),
+    signOutConfirm: session.securityText("sessions.revoke.confirm"),
+    /** The bell's alert for a device handed the key: its sign-in alert, rewritten. */
+    phoneAdded: session.noticeText("security.key_device_added"),
+    /** The same alert in strict mode, until somebody approves the device. */
+    phoneWaiting: session.noticeText("security.key_device_waiting")
 };
+
+/** What every notice about the phone says, and no computer here shares: its system. */
+const PHONE_SYSTEM = "Android";
 
 /** How long a hand-over may take once both devices are on a page. */
 const HANDOVER_BUDGET_MS = 45_000;
@@ -91,21 +106,70 @@ async function watchWords(context: BrowserContext, words: string): Promise<void>
 
 const sawWords = (page: Page) => page.evaluate(() => (window as unknown as { __polarisSaw?: boolean }).__polarisSaw === true);
 
-/** The corner "New device added" notice about the phone (named by its system, which no computer here shares). */
-const addedPhone = (page: Page) => page.getByRole("status", { name: WORDS.added }).filter({ hasText: /Android/ });
+/**
+ * Remember, on every page of `context`, whether the separate "New device
+ * added" notice (its own `role="status"` box, labelled with that title) ever
+ * showed - even for a moment between two looks of the test. Read with
+ * `sawAddedNotice`. With the alert on the bell it must never show (BUG-0313).
+ */
+async function watchAddedNotice(context: BrowserContext): Promise<void> {
+    await context.addInitScript((title: string) => {
+        const flag = () => {
+            for (const box of document.querySelectorAll('[role="status"]'))
+                if (box.getAttribute("aria-label") === title) (window as unknown as { __polarisAddedNotice?: boolean }).__polarisAddedNotice = true;
+        };
+        new MutationObserver(flag).observe(document, { childList: true, subtree: true });
+    }, WORDS.added);
+}
+
+const sawAddedNotice = (page: Page) => page.evaluate(() => (window as unknown as { __polarisAddedNotice?: boolean }).__polarisAddedNotice === true);
+
+/** The separate "New device added" notice about the phone, where it shows. */
+const addedPhone = (page: Page) => page.getByRole("status", { name: WORDS.added }).filter({ hasText: PHONE_SYSTEM });
 
 /**
- * The phone was announced once, on the bell, and not again in a corner notice
- * of a computer (BUG-0313): the notice is only for a device whose alert never
- * reached the bell. `titles` are the alert's wordings that count.
+ * The account's one alert about the phone on this computer's bell: exactly
+ * one row titled `title`, which opened says the phone's system and offers the
+ * sessions page. Leaves the bell open on it, and answers that link.
  */
-async function announcedOnce(userId: string, computers: readonly Page[], titles: readonly string[], exactly = true): Promise<void> {
-    const rows = () => server.deviceAlertsOf(userId, titles);
-    if (exactly) await expect.poll(rows, { timeout: HANDOVER_BUDGET_MS, message: "bell alerts announcing the phone" }).toBe(1);
-    else await expect.poll(rows, { timeout: HANDOVER_BUDGET_MS, message: "bell alerts announcing the phone" }).toBeGreaterThanOrEqual(1);
-    // Every computer has looked at the pending list by now (they poll it); the notice must not be there.
+async function phoneOnBell(page: Page, title = WORDS.phoneAdded): Promise<Locator> {
+    await expect
+        .poll(
+            async () => {
+                const menu = await session.openBell(page);
+                const rows = await session.bellRows(menu, title).count();
+                if (rows !== 1) await session.closeBell(page);
+                return rows;
+            },
+            { timeout: HANDOVER_BUDGET_MS, interval: 2_000, message: `"${title}" rows on the bell` }
+        )
+        .toBe(1);
+    const menu = await session.openBell(page);
+    const row = session.bellRows(menu, title);
+    await row.click();
+    await expect.poll(() => row.getAttribute("aria-expanded"), { timeout: 10_000, message: "the alert opened in place" }).toBe("true");
+    const detail = page.locator(`[id="${await row.getAttribute("aria-controls")}"]`);
+    await expect.poll(() => detail.innerText(), { timeout: 10_000, message: "the alert's message" }).toContain(PHONE_SYSTEM);
+    const link = menu.locator('a[href="/account/sessions"]');
+    await link.waitFor({ state: "visible", timeout: 10_000 });
+    return link;
+}
+
+/**
+ * The account was told of the phone once: one notice naming its system, with
+ * `title` - no sign-in alert beside it, no second alert for the key - and no
+ * computer showed the separate notice on top.
+ */
+async function toldOnce(userId: string, title: string, computers: readonly Page[]): Promise<void> {
+    await expect
+        .poll(() => server.noticesNaming(userId, PHONE_SYSTEM), { timeout: HANDOVER_BUDGET_MS, message: "the account's notices about the phone" })
+        .toEqual([title]);
+    // Long enough for a "New device added" notice to have been fetched and drawn.
     await computers[0]!.waitForTimeout(QUIET_MS);
-    for (const page of computers) expect(await addedPhone(page).count(), "the corner notice on top of the bell alert").toBe(0);
+    for (const page of computers) {
+        expect(await sawAddedNotice(page), `"${WORDS.added}" shown on ${page.url()} beside the alert on the bell`).toBe(false);
+        expect(await addedPhone(page).count(), `"${WORDS.added}" on ${page.url()}`).toBe(0);
+    }
 }
 
 async function chooseMode(page: Page, mode: string): Promise<void> {
@@ -152,12 +216,14 @@ afterAll(async () => {
 }, 120_000);
 
 describe("a new device of an account gets its key from the others", () => {
-    it("convenient: the phone opens the history with nothing typed, and the account hears of it once, on the bell", async () => {
+    it("convenient: the phone opens the history with nothing typed, the computers hear of it once on the bell, and signing it out there cuts it off", async () => {
         const channel = seed.channels.convenient;
         const tag = session.tag("tc");
         const history = [1, 2].map((n) => `${tag} before the phone ${n}`);
 
-        const desk = await session.signIn(await newContext(false), "gus");
+        const deskContext = await newContext(false);
+        await watchAddedNotice(deskContext);
+        const desk = await session.signIn(deskContext, "gus");
         pages.set("gus-desk", desk);
         await session.openChat(desk, channel);
         for (const body of history) {
@@ -166,7 +232,9 @@ describe("a new device of an account gets its key from the others", () => {
         }
 
         // A second computer of the account, holding the key too, on a page before the phone signs in.
-        const laptop = await session.signIn(await newContext(false), "gus");
+        const laptopContext = await newContext(false);
+        await watchAddedNotice(laptopContext);
+        const laptop = await session.signIn(laptopContext, "gus");
         pages.set("gus-laptop", laptop);
         await session.openChat(laptop, channel);
         for (const body of history) await session.seen(laptop, body, 30_000);
@@ -182,12 +250,39 @@ describe("a new device of an account gets its key from the others", () => {
         expect(await count(phone, WORDS.noKey), "rows still missing the key on the phone").toBe(0);
         expect(await sawWords(phone), `"${WORDS.locked}" shown on the phone while another device could hand the key over`).toBe(false);
 
-        // One alert on the bell, however many computers answered, and no corner notice on either.
-        await announcedOnce(seed.users.gus, [desk, laptop], [WORDS.alertAdded]);
-        // Reloaded, still none: "announced" is the server's, not one page's memory.
+        // Both computers have the one alert, whichever of them handed the key over, and nothing on top of it.
+        await phoneOnBell(laptop);
+        await session.closeBell(laptop);
+        await toldOnce(seed.users.gus, WORDS.phoneAdded, [desk, laptop]);
+        // Reloaded, still none: "told" is the server's, not one page's memory.
         await desk.reload();
         await desk.waitForTimeout(QUIET_MS);
-        expect(await addedPhone(desk).count(), "the corner notice after a reload").toBe(0);
+        expect(await sawAddedNotice(desk), `"${WORDS.added}" after a reload`).toBe(false);
+
+        // Where the alert leads, the phone is signed out.
+        const sessions = await phoneOnBell(desk);
+        await sessions.click();
+        await desk.waitForURL((url) => url.pathname === "/account/sessions", { timeout: 30_000 });
+        const signOut = desk.getByRole("button", { name: new RegExp(`^Sign .*${PHONE_SYSTEM}.* out$`) });
+        await signOut.first().waitFor({ state: "visible", timeout: 30_000 });
+        expect(await signOut.count(), "the phone's sessions on Account > Sessions").toBe(1);
+        await signOut.click();
+        const ask = desk.getByRole("dialog", { name: WORDS.signOutTitle });
+        await ask.waitFor({ state: "visible", timeout: 30_000 });
+        await ask.getByRole("button", { name: WORDS.signOutConfirm, exact: true }).click();
+        await session.confirmItIsYou(desk, signOut);
+        await signOut.waitFor({ state: "hidden", timeout: 30_000 });
+
+        // Signed out: the phone's session is over, and the next page it loads is the sign-in.
+        await expect
+            .poll(
+                async () => {
+                    await phone.goto(`/chat/c/${channel}`);
+                    return new URL(phone.url()).pathname;
+                },
+                { timeout: 30_000, message: "the removed phone's next page" }
+            )
+            .toMatch(/^\/oauth\/login/);
     }, 600_000);
 
     it("convenient, no other device open: the phone says it waits, and opens the history by itself once the computer opens any page", async () => {
@@ -197,6 +292,7 @@ describe("a new device of an account gets its key from the others", () => {
 
         // Kim's computer writes, then is closed: the account's only key is on a browser with no page open.
         const deskContext = await newContext(false);
+        await watchAddedNotice(deskContext);
         const desk = await session.signIn(deskContext, "kim");
         pages.set("kim-desk", desk);
         await session.openChat(desk, channel);
@@ -230,7 +326,10 @@ describe("a new device of an account gets its key from the others", () => {
         expect(await count(phone, WORDS.noKey), "rows still missing the key on the phone").toBe(0);
         expect(await phone.getByText(WORDS.waiting).count(), "the waiting line once the key arrived").toBe(0);
         expect(await sawWords(phone), `"${WORDS.locked}" shown on the phone while it waited for a device`).toBe(false);
-        await announcedOnce(seed.users.kim, [back], [WORDS.alertAdded]);
+        // Told while nobody was looking, the computer finds the alert on its bell when it comes back.
+        await phoneOnBell(back);
+        await session.closeBell(back);
+        await toldOnce(seed.users.kim, WORDS.phoneAdded, [back]);
     }, 600_000);
 
     it("strict: nothing reaches the phone until the computer approves it after the same code, and going back asks first", async () => {
@@ -238,7 +337,9 @@ describe("a new device of an account gets its key from the others", () => {
         const tag = session.tag("ts");
         const history = [1, 2].map((n) => `${tag} before the phone ${n}`);
 
-        const desk = await session.signIn(await newContext(false), "ivo");
+        const deskContext = await newContext(false);
+        await watchAddedNotice(deskContext);
+        const desk = await session.signIn(deskContext, "ivo");
         pages.set("ivo-desk", desk);
         await chooseMode(desk, WORDS.strict);
         await expect.poll(() => desk.getByText(session.securityText("deviceTrust.strictDescription")).count(), { timeout: 30_000 }).toBeGreaterThan(0);
@@ -261,9 +362,12 @@ describe("a new device of an account gets its key from the others", () => {
         const shown = (await phoneCode.innerText()).trim();
         expect(shown, "the phone's code").toMatch(/^\d{4} \d{4} \d{4}$/);
 
-        // The computer asks instead of answering on its own, with the same code.
+        // The computer asks instead of answering on its own, with the same code, and the account was told one waits.
         const ask = desk.getByRole("dialog", { name: WORDS.approveTitle });
         await ask.waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
+        await expect
+            .poll(() => server.noticesNaming(seed.users.ivo, PHONE_SYSTEM), { timeout: HANDOVER_BUDGET_MS, message: "the account's notices about the waiting phone" })
+            .toEqual([WORDS.phoneWaiting]);
 
         // Security on the phone shows the same code: the request survives the page change.
         await phone.goto("/account/security#device-trust");
@@ -282,8 +386,10 @@ describe("a new device of an account gets its key from the others", () => {
         for (const body of history) await session.seen(phone, body, HANDOVER_BUDGET_MS);
         report(`Strict: the phone opened ${history.length} earlier message(s) ${Date.now() - approvedAt} ms after the approval.`);
 
-        // Strict alerts on the bell for each request it waits on; the corner notice stays away.
-        await announcedOnce(seed.users.ivo, [desk], [WORDS.alertWaiting, WORDS.alertAdded], false);
+        // Approved, the same alert now says the phone reads the encrypted chats - no second one, nothing on top.
+        await phoneOnBell(desk);
+        await session.closeBell(desk);
+        await toldOnce(seed.users.ivo, WORDS.phoneAdded, [desk]);
 
         // Back to convenient: said first, and only then saved.
         await chooseMode(desk, WORDS.convenient);
