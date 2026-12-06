@@ -30,6 +30,13 @@ describe("the region numbers are written for", () => {
         expect(money({ languages: ["en-US", "en"] })).toBe("€12.50");
     });
 
+    it("goes by the country the clock is in before the browser's languages", () => {
+        // A browser shipped in US English, in Spain: Spain, not the United States.
+        expect(detectRegion({ languages: ["en-US", "en"], timeZone: "Europe/Madrid", language: "es-ES" })).toBe("ES");
+        expect(money({ languages: ["en-US", "en"], timeZone: "Europe/Madrid" })).toBe("12,50 €");
+        expect(detectRegion({ languages: ["es-ES"], timeZone: "America/Mexico_City", language: "es-ES" })).toBe("MX");
+    });
+
     it("falls back to the time zone when the browser names no country", () => {
         expect(detectRegion({ languages: ["en", "fr"], timeZone: "Europe/Madrid", language: "en-US" })).toBe("ES");
         expect(money({ languages: ["en"], timeZone: "Atlantic/Canary" })).toBe("12,50 €");
