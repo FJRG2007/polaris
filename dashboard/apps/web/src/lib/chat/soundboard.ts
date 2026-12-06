@@ -468,13 +468,27 @@ export const soundStoppedSchema = z.object({
 
 export type SoundStopped = z.infer<typeof soundStoppedSchema>;
 
-/** How loud one play is for one listener: the sound's own volume times theirs,
- *  and nothing at all from somebody they muted. */
+/** What one listener chose about other people's sounds. `enabled` and
+ *  `people` are optional so a caller written before them still reads the
+ *  same: on, and everybody at full. */
+export interface SoundListener {
+    readonly volume: number;
+    readonly muted: ReadonlySet<string>;
+    /** Whether this listener plays soundboard sounds at all. */
+    readonly enabled?: boolean;
+    /** One person's sounds, 0 to 1, by account, on top of `volume`. */
+    readonly people?: Readonly<Record<string, number>>;
+}
+
+/** How loud one play is for one listener: the sound's own volume times theirs
+ *  and times what they set for its player, and nothing at all from somebody
+ *  they muted or while their soundboard is off. */
 export function playbackVolume(
     played: Pick<SoundPlayed, "volume" | "userId">,
-    listener: { readonly volume: number; readonly muted: ReadonlySet<string> }
+    listener: SoundListener
 ): number {
-    if (listener.muted.has(played.userId)) return 0;
-    const value = played.volume * listener.volume;
+    if (listener.enabled === false || listener.muted.has(played.userId)) return 0;
+    const person = listener.people?.[played.userId] ?? 1;
+    const value = played.volume * listener.volume * person;
     return Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
 }
