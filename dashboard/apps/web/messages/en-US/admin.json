@@ -697,6 +697,14 @@
             "offHint": "Turn it on to sign in on these addresses:",
             "noAddress": "This machine has not reported an address on your network yet. It appears here within a few minutes of starting."
         },
+        "publicIp": {
+            "title": "Public IP access",
+            "description": "Opens Polaris on this server's public IP address, for a browser that used the setup link. Once Polaris has a domain, the IP closes unless you keep it.",
+            "toggle": "Keep public IP access with a domain",
+            "noDomain": "Polaris has no domain yet, so its public IP stays open to browsers that used the setup link. Add a domain above to get a trusted certificate.",
+            "closed": "Closed. The public IP now sends people to {domain}.",
+            "kept": "Open beside {domain}. The IP only has a self-signed certificate, so browsers warn on it. Use {domain} when you can."
+        },
         "lanNameCheck": {
             "title": "Check this device",
             "description": "Whether this device keeps working on your network when the domain stops answering.",

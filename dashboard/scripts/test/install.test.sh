@@ -90,5 +90,23 @@ HOME=$saved_home
 PATH=$saved_path
 rm -rf "$fake_home"
 
+eval "$(extract route_address)"
+eval "$(extract is_private_ipv4)"
+eval "$(extract setup_links)"
+# The first-run link opens from where the reader is (BUG-0315): a VPS prints its
+# public address, a home server its LAN name with its own address beside it, and a
+# configured domain wins over both.
+out=$(setup_links tok "http://polaris.local" "203.0.113.7")
+case "$out" in *"https://203.0.113.7/oauth/setup?token=tok"*) ok "setup_links: a public server prints its public address" ;; *) bad "setup_links on a public server said: $out" ;; esac
+case "$out" in *"polaris.local"*) bad "setup_links: a public server still offers polaris.local" ;; *) ok "setup_links: a public server does not offer polaris.local" ;; esac
+out=$(setup_links tok "http://polaris.local" "192.168.1.20")
+case "$out" in *"http://polaris.local/oauth/setup?token=tok"*"https://192.168.1.20/oauth/setup?token=tok"*) ok "setup_links: a home server prints polaris.local and its LAN address" ;; *) bad "setup_links at home said: $out" ;; esac
+out=$(setup_links tok "http://polaris.local" "100.101.1.2")
+case "$out" in *"polaris.local"*) ok "setup_links: a CGNAT address counts as a network one" ;; *) bad "setup_links on CGNAT said: $out" ;; esac
+out=$(setup_links tok "https://polaris.example.org/" "203.0.113.7")
+case "$out" in "  https://polaris.example.org/oauth/setup?token=tok") ok "setup_links: a configured domain is the one link" ;; *) bad "setup_links with a domain said: $out" ;; esac
+out=$(setup_links tok "" "")
+case "$out" in "  http://polaris.local/oauth/setup?token=tok") ok "setup_links: no address known still prints the LAN name" ;; *) bad "setup_links with nothing known said: $out" ;; esac
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

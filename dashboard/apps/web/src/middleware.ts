@@ -31,11 +31,25 @@ import { NextResponse, type NextRequest } from "next/server";
 import { readWireCookies } from "@polaris/core/host-cookies";
 import { cspNonce, strictCsp } from "@/lib/integrity/csp";
 import { API_HOST_HEADER, apiCorsHeaders, isApiHostPath } from "@/lib/api-host";
+import { decidePublicIp, IP_ACCESS_COOKIE, IP_ACCESS_MAX_AGE_S, PUBLIC_IP_HEADER, signIpAccess } from "@/lib/public-ip-access-token";
 
 const PATH_HEADER = "x-polaris-path";
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
     if (request.headers.get(API_HOST_HEADER) === "1") return apiHost(request);
+    // Stamped by the edge: this arrived on the server's bare public address (lib/public-ip-access-token).
+    let grant = false;
+    if (request.headers.get(PUBLIC_IP_HEADER) === "1") {
+        const decision = await decidePublicIp({
+            path: request.nextUrl.pathname,
+            token: request.nextUrl.searchParams.get("token"),
+            setupToken: process.env.POLARIS_SETUP_TOKEN,
+            cookie: request.cookies.get(IP_ACCESS_COOKIE)?.value,
+            secret: process.env.POLARIS_AUTH_SECRET
+        });
+        if (decision === "refuse") return publicIpRefused();
+        grant = decision === "grant";
+    }
     const headers = new Headers(request.headers);
     const read = readWireCookies(request.headers.get("cookie"));
     if (read.changed) {
@@ -49,7 +63,32 @@ export function middleware(request: NextRequest) {
     headers.set("content-security-policy-report-only", policy);
     const response = NextResponse.next({ request: { headers } });
     response.headers.set("Content-Security-Policy-Report-Only", policy);
+    if (grant && process.env.POLARIS_AUTH_SECRET) {
+        response.cookies.set(IP_ACCESS_COOKIE, await signIpAccess(process.env.POLARIS_AUTH_SECRET), {
+            httpOnly: true,
+            // The edge only lets the public address through on https (:80 redirects).
+            secure: true,
+            sameSite: "lax",
+            path: "/",
+            maxAge: IP_ACCESS_MAX_AGE_S
+        });
+    }
     return response;
+}
+
+/**
+ * The public address without the access cookie. Plain, with no app shell: the
+ * whole point is that a scan of the address learns nothing about what is here.
+ * The person who installed Polaris has the link that opens it.
+ */
+function publicIpRefused(): NextResponse {
+    const body =
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex\"><title>403</title></head>" +
+        "<body style=\"font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;line-height:1.5\">" +
+        "<h1 style=\"font-size:1.25rem\">This address needs the setup link</h1>" +
+        "<p>Open the link the installer printed on the server once, in this browser. After that this address opens here.</p>" +
+        "</body></html>";
+    return new NextResponse(body, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 
 /**

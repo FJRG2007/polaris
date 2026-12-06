@@ -592,6 +592,42 @@ WEB_IMAGE="${WEB_IMAGE_REPO}:latest"
 # HEAD of the checkout (full sha), or empty when this is not a git checkout. Stamped
 # into a fallback source build so it reports the commit it came from, exactly as a
 # published image does.
+# The address this machine's default route leaves from: a local route lookup,
+# nothing is sent. Private on a home server, public on most VPSes.
+route_address() {
+    ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1
+}
+
+# Whether an IPv4 address is one a phone on the same network uses, rather than
+# one the internet does (RFC 1918, CGNAT, link-local, loopback).
+is_private_ipv4() {
+    printf '%s' "$1" | grep -qE '^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.)'
+}
+
+# The first-run links that actually open from where the reader is (BUG-0315):
+# the configured address when it is a real one; otherwise the LAN name, and
+# this machine's own address - which on a VPS is its public IP, the only one
+# that opens from anywhere. `$1` is the token, `$2` POLARIS_APP_URL, `$3` the
+# route address (empty to look it up).
+setup_links() {
+    token=$1; app=${2:-}; addr=${3:-$(route_address)}
+    path="/oauth/setup?token=$token"
+    case "$app" in
+        "" | http://polaris.local | https://polaris.local | *example.com*) ;;
+        *) printf '  %s%s\n' "${app%/}" "$path"; return 0 ;;
+    esac
+    if [ -n "$addr" ] && ! is_private_ipv4 "$addr"; then
+        printf '  https://%s%s\n' "$addr" "$path"
+        printf '  This is a public server: open the link above from any browser. It warns about\n'
+        printf '  the certificate until Polaris has a domain - add one in Admin > Domains.\n'
+        printf '  Only the browser that opens this link can reach Polaris on that address.\n'
+        return 0
+    fi
+    printf '  http://polaris.local%s\n' "$path"
+    [ -n "$addr" ] && printf '  https://%s%s   (if polaris.local does not open)\n' "$addr" "$path"
+    return 0
+}
+
 head_sha() {
     command -v git >/dev/null 2>&1 || return 0
     git rev-parse HEAD 2>/dev/null || true
@@ -818,7 +854,7 @@ main() {
         setup_token=$(sed -n 's#^POLARIS_SETUP_TOKEN=##p' .env | head -n1)
         printf '\npolaris: ----------------------------------------------------------\n' >&2
         printf 'polaris: First run - open this link to create the administrator:\n' >&2
-        printf 'polaris:   http://polaris.local/oauth/setup?token=%s\n' "$setup_token" >&2
+        setup_links "$setup_token" "$url" | sed 's/^/polaris: /' >&2
         printf 'polaris: The token is already in the link. Nothing else to edit or type.\n' >&2
         printf "polaris: Lost it? Run 'polaris setup' to print it again.\n" >&2
         printf 'polaris: ----------------------------------------------------------\n\n' >&2
