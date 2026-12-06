@@ -697,6 +697,14 @@
             "offHint": "Actívalo para entrar en estas direcciones:",
             "noAddress": "Esta máquina aún no ha dicho su dirección en tu red. Sale aquí a los pocos minutos de arrancar."
         },
+        "publicIp": {
+            "title": "IP pública",
+            "description": "Abre Polaris en la IP pública de este servidor, en un navegador que usó el enlace de instalación. Con un dominio, la IP se cierra salvo que la mantengas.",
+            "toggle": "Mantener el acceso por IP pública con un dominio",
+            "noDomain": "Polaris aún no tiene dominio, así que su IP pública sigue abierta a navegadores que usaron el enlace de instalación. Añade un dominio arriba para tener un certificado de confianza.",
+            "closed": "Cerrado. La IP pública ahora lleva a {domain}.",
+            "kept": "Abierto junto a {domain}. La IP solo tiene un certificado autofirmado y los navegadores avisan. Usa {domain} siempre que puedas."
+        },
         "lanNameCheck": {
             "title": "Comprobar este equipo",
             "description": "Si este equipo sigue funcionando en tu red cuando el dominio deja de responder.",

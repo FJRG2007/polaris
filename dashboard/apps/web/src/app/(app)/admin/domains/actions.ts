@@ -30,6 +30,8 @@ import {
 } from "@/lib/tls/acme-edge";
 import { setOwnerDomainPolicy, type OwnerDomainPolicy } from "@/lib/owner-domains";
 import { lanSignInView, setLanSignIn, type LanSignInView } from "@/lib/lan-sign-in";
+import { publicIpAccessView, setPublicIpKept, type PublicIpAccessView } from "@/lib/public-ip-access";
+import { syncDashboardRoute } from "@/lib/domain-edge";
 import { addressFollowView, type AddressFollowView } from "@/lib/domain-address-sync";
 import {
     backupView,
@@ -284,6 +286,32 @@ export async function setLanSignInAction(
     });
     revalidatePath("/admin/domains");
     return { view: await lanSignInView() };
+}
+
+/** Keep the server's public address open beside a domain, or let the domain close it. Audited. */
+export async function setPublicIpKeptAction(
+    input: unknown
+): Promise<{ view?: PublicIpAccessView; error?: string }> {
+    const user = await requireAdmin();
+    const t = await getTranslations("admin");
+    const parsed = z.boolean().safeParse(input);
+    if (!parsed.success) return { error: t("domains.errors.couldNotSave") };
+    try {
+        await setPublicIpKept(parsed.data);
+        // The edge closes or reopens the address from the dashboard's own route file.
+        await syncDashboardRoute();
+    } catch (caught) {
+        console.error("[domains] saving public address access failed", caught);
+        return { error: t("domains.errors.couldNotSave") };
+    }
+    await recordAudit({
+        actorId: user.id,
+        action: "auth.public-ip-keep",
+        targetType: "setting",
+        metadata: { keep: parsed.data }
+    });
+    revalidatePath("/admin/domains");
+    return { view: await publicIpAccessView() };
 }
 
 /**

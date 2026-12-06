@@ -41,6 +41,11 @@ const REDIRECT = `${ROUTER}-redirect-https`;
  *  rather than the plain one. Stated rather than left to Traefik, which otherwise
  *  ranks by rule length: a few hostnames is enough to overtake a path. */
 const PRIORITY = 50;
+/** Above the compose labels' public-address routers (11), under every path router (100+). */
+const PUBLIC_IP_CLOSED_PRIORITY = 12;
+/** The compose labels' `polaris-web-ip-open` rule, as YAML double-quoted text. */
+const PUBLIC_IP_OPEN_RULE =
+    "HostRegexp(`^[0-9]{1,3}(\\\\.[0-9]{1,3}){3}$`) && (Path(`/oauth/setup`) || PathPrefix(`/_next/`) || HeaderRegexp(`Cookie`, `(^|;\\\\s*)polaris\\\\.ip_access=`))";
 
 /** Suffixes that never get a public certificate, so an ACME order on one is an order
  *  that retries until it is rate-limited. */
@@ -93,7 +98,7 @@ function guardUrl(): string {
  * own, and sending its visitors round the guard's cross-domain handoff to reach it
  * would be a redirect loop, not a second factor.
  */
-export function renderDashboardConfig(hosts: readonly string[], waf?: DashboardWaf): string {
+export function renderDashboardConfig(hosts: readonly string[], waf?: DashboardWaf, options: { keepPublicIp?: boolean } = {}): string {
     if (hosts.length === 0) return NO_ROUTES_FILE;
     const rule = hosts.map((host) => `Host(\`${host}\`)`).join(" || ");
     const allow = waf?.allow ?? [];
@@ -147,9 +152,42 @@ export function renderDashboardConfig(hosts: readonly string[], waf?: DashboardW
         (name): name is string => name !== null
     );
 
+    // The public-address routers of docker-compose.yml (`polaris-web-ip-open`, 11)
+    // matched again one step higher and sent to the domain, which has the real
+    // certificate: a domain closes the bare address unless it is kept
+    // (lib/public-ip-access.ts). Private addresses are not touched - their router
+    // matches no cookie and no setup path, and the allow list still guards it.
+    const closed = options.keepPublicIp
+        ? []
+        : [
+              `    ${ROUTER}-ip-closed:`,
+              `      rule: "${PUBLIC_IP_OPEN_RULE}"`,
+              "      entryPoints: [websecure]",
+              `      priority: ${PUBLIC_IP_CLOSED_PRIORITY}`,
+              `      service: ${ROUTER}`,
+              `      middlewares: [${ROUTER}-to-domain]`,
+              "      tls: {}",
+              `    ${ROUTER}-ip-closed-http:`,
+              `      rule: "${PUBLIC_IP_OPEN_RULE}"`,
+              "      entryPoints: [web]",
+              `      priority: ${PUBLIC_IP_CLOSED_PRIORITY}`,
+              `      service: ${ROUTER}`,
+              `      middlewares: [${ROUTER}-to-domain]`
+          ];
+    if (closed.length > 0) {
+        definitions.push(
+            `    ${ROUTER}-to-domain:`,
+            "      redirectRegex:",
+            '        regex: "^https?://[^/]+/.*$"',
+            `        replacement: "https://${hosts[0]}/"`,
+            "        permanent: false"
+        );
+    }
+
     return [
         "http:",
         "  routers:",
+        ...closed,
         `    ${ROUTER}:`,
         `      rule: "${rule}"`,
         "      entryPoints: [websecure]",
@@ -244,7 +282,11 @@ export async function syncDashboardRoute(): Promise<boolean> {
         // caught into a permissive default: writing the route without it would
         // republish the dashboard with its restrictions quietly removed, so the file
         // is left as it is and the error is reported instead.
-        const [hosts, waf] = await Promise.all([dashboardHosts(), resolvePolarisWaf()]);
+        const [hosts, waf, keepPublicIp] = await Promise.all([
+            dashboardHosts(),
+            resolvePolarisWaf(),
+            import("./public-ip-access").then((access) => access.publicIpKept())
+        ]);
         // One scope, so at most one allowlist - Polaris's own rule has no parent to
         // narrow it further.
         const rule = {
@@ -256,7 +298,7 @@ export async function syncDashboardRoute(): Promise<boolean> {
             sqlInjectionProtection: waf.sqlInjectionProtection,
             xssProtection: waf.xssProtection
         };
-        await writeDynamicFile(FILE, renderDashboardConfig(hosts, rule));
+        await writeDynamicFile(FILE, renderDashboardConfig(hosts, rule, { keepPublicIp }));
         // The call server's path rides on these same hostnames and carries the same
         // allowlist, so it is rewritten here rather than at each of the half-dozen
         // places a domain or a firewall rule changes - one of which would eventually

@@ -300,3 +300,4 @@ Security findings are not kept here; they live in
 | BUG-0311 | Polar's picker offers voice and transcription models as chat models | Polar | Fixed, watching | dashboard/apps/web/src/lib/agents/endpoint-models.ts | 2026-12-05 |
 | BUG-0312 | The tunnel's satellite throughput test fails at random on CI | CI | Watching | crates/polaris-tunnel/tests/review.rs | 2026-12-05 |
 | BUG-0314 | "Waiting for this message" rows and the waiting notice stay on a new device | Chat | Fixed | dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-12-06 |
+| BUG-0315 | A VPS install prints a polaris.local setup link, and its public IP refuses everything | Install | Fixed | dashboard/scripts/install.sh, dashboard/apps/web/src/lib/public-ip-access-token.ts | 2026-12-06 |

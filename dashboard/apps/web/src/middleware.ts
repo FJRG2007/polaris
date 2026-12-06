@@ -31,11 +31,45 @@ import { NextResponse, type NextRequest } from "next/server";
 import { readWireCookies } from "@polaris/core/host-cookies";
 import { cspNonce, strictCsp } from "@/lib/integrity/csp";
 import { API_HOST_HEADER, apiCorsHeaders, isApiHostPath } from "@/lib/api-host";
+import enAuth from "../messages/en-US/auth.json";
+import esAuth from "../messages/es-ES/auth.json";
+import { decidePublicIp, refusedLanguage, IP_ACCESS_COOKIE, IP_ACCESS_MAX_AGE_S, PUBLIC_IP_HEADER, signIpAccess } from "@/lib/public-ip-access-token";
 
 const PATH_HEADER = "x-polaris-path";
 
 export function middleware(request: NextRequest) {
     if (request.headers.get(API_HOST_HEADER) === "1") return apiHost(request);
+    // Stamped by the edge: this arrived on the server's bare public address (lib/public-ip-access-token).
+    // Only that path is async, so every other request is answered as before.
+    if (request.headers.get(PUBLIC_IP_HEADER) === "1") return publicIpGate(request);
+    return pass(request);
+}
+
+async function publicIpGate(request: NextRequest): Promise<NextResponse> {
+    const secret = process.env.POLARIS_AUTH_SECRET;
+    const decision = await decidePublicIp({
+        path: request.nextUrl.pathname,
+        token: request.nextUrl.searchParams.get("token"),
+        setupToken: process.env.POLARIS_SETUP_TOKEN,
+        cookie: request.cookies.get(IP_ACCESS_COOKIE)?.value,
+        secret
+    });
+    if (decision === "refuse") return publicIpRefused(request.headers.get("accept-language"));
+    const response = pass(request);
+    if (decision === "grant" && secret) {
+        response.cookies.set(IP_ACCESS_COOKIE, await signIpAccess(secret), {
+            httpOnly: true,
+            // The edge only lets the public address through on https (:80 redirects).
+            secure: true,
+            sameSite: "lax",
+            path: "/",
+            maxAge: IP_ACCESS_MAX_AGE_S
+        });
+    }
+    return response;
+}
+
+function pass(request: NextRequest): NextResponse {
     const headers = new Headers(request.headers);
     const read = readWireCookies(request.headers.get("cookie"));
     if (read.changed) {
@@ -50,6 +84,26 @@ export function middleware(request: NextRequest) {
     const response = NextResponse.next({ request: { headers } });
     response.headers.set("Content-Security-Policy-Report-Only", policy);
     return response;
+}
+
+/**
+ * The public address without the access cookie. Plain, with no app shell: the
+ * whole point is that a scan of the address learns nothing about what is here.
+ * The person who installed Polaris has the link that opens it.
+ */
+function publicIpRefused(acceptLanguage: string | null): NextResponse {
+    // No account to read a language from: the browser's own first choice of the two shipped.
+    const spanish = refusedLanguage(acceptLanguage) === "es";
+    const words = (spanish ? esAuth : enAuth).publicIpRefused;
+    const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const body =
+        `<!DOCTYPE html><html lang="${spanish ? "es" : "en"}"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>403</title></head>` +
+        `<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;line-height:1.5;overflow-wrap:anywhere">` +
+        `<h1 style="font-size:1.25rem">${escape(words.title)}</h1><p>${escape(words.body)}</p></body></html>`;
+    return new NextResponse(body, {
+        status: 403,
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", vary: "Accept-Language" }
+    });
 }
 
 /**
