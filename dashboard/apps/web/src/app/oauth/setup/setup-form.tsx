@@ -51,6 +51,8 @@ export function SetupForm({
     const [pending, setPending] = useState(false);
     /** The second factor this instance still wants, once the account exists. */
     const [enrollment, setEnrollment] = useState<PendingEnrollment | null>(null);
+    /** The account was created but signing it in was refused: the next submit only signs in. */
+    const [signInOwed, setSignInOwed] = useState(false);
     // Refused before the submit rather than after it. The hook runs
     // passwordMatchesIdentity over the fields beside it and asks the breach corpus;
     // setupSchema and the action refuse both again on the server, which is the copy
@@ -74,7 +76,7 @@ export function SetupForm({
         }
         setPending(true);
         setError(null);
-        const result = await completeSetupAction(parsed);
+        const result: { error?: string } = signInOwed ? {} : await completeSetupAction(parsed);
         if (result.error) {
             setPending(false);
             setError(result.error);
@@ -85,11 +87,15 @@ export function SetupForm({
             email: parsed.email,
             password: parsed.password
         });
-        // The account exists now; an address sign-in is refused on would only
-        // land them on a login that refuses them again, so say where to go.
-        if (signInRefusal(signInError) === "address") {
+        // The account exists now, so any refusal is said here: moving on without
+        // a session only lands on the sign-in screen with nothing explained
+        // (BUG-0317). An address sign-in is refused on names where it works.
+        const refusal = signInRefusal(signInError);
+        if (refusal) {
+            console.warn("polaris: signing the new administrator in was refused:", signInError);
             setPending(false);
-            setError(await refusalMessage("address", t));
+            setError(`${t("setup.signInRefused")} ${await refusalMessage(refusal, t)}`);
+            setSignInOwed(true);
             return;
         }
         // Asked now rather than letting the session guard bounce them into the
@@ -237,7 +243,7 @@ export function SetupForm({
                         })}
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
                         <Button type="submit" disabled={pending}>
-                            {pending ? t("setup.creating") : t("setup.create")}
+                            {pending ? t("setup.creating") : signInOwed ? t("setup.signIn") : t("setup.create")}
                         </Button>
                     </form>
                 </CardBody>
