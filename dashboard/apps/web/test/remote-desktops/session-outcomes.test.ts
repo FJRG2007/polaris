@@ -28,15 +28,15 @@ function test(value: unknown, condition: unknown): boolean {
     return (value ?? null) === condition;
 }
 
-function matches(row: Row, where: Row): boolean {
-    return Object.entries(where).every(([key, condition]) =>
+function matches(row: Row, where: Row | undefined): boolean {
+    return Object.entries(where ?? {}).every(([key, condition]) =>
         key === "OR" ? (condition as Row[]).some((one) => matches(row, one)) : test(row[key], condition)
     );
 }
 
 function table(rows: () => Row[]) {
     return {
-        findMany: vi.fn(async ({ where }: { where: Row }) => rows().filter((row) => matches(row, where))),
+        findMany: vi.fn(async ({ where }: { where?: Row }) => rows().filter((row) => matches(row, where))),
         findFirst: vi.fn(async ({ where }: { where: Row }) =>
             rows()
                 .filter((row) => matches(row, where))

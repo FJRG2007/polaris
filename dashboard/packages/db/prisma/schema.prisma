@@ -22617,7 +22617,7 @@ model RemoteDesktopSession {
     outcome     String         @default("requested")
     // Why it ended without a desktop, or was lost (model/reach.ts SESSION_REASONS).
     reason      String?
-    // The network path it travelled; the gateway asks for its sign-in by session.
+    // The network path it traveled; the gateway asks for its sign-in by session.
     pathId      String?        @db.Uuid
     pathName    String         @default("")
     // The gateway's last word on a live session, so one it never closed (a

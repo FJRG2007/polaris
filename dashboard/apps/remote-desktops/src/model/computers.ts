@@ -203,7 +203,7 @@ export interface SessionRow {
     readonly outcome: Outcome;
     /** Why it ended without a desktop, or was lost; null when it went as it should. */
     readonly reason: SessionReason | null;
-    /** The network path it travelled; empty for Direct. */
+    /** The network path it traveled; empty for Direct. */
     readonly pathName: string;
 }
 

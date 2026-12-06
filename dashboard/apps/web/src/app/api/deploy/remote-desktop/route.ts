@@ -26,7 +26,7 @@ const bodySchema = z.object({
  * `redeem`. A session that is already over is never reopened by a late event.
  *
  * What a session met is also the computer's latest reachability: the way it
- * travelled (the person's own path, or the computer's) is marked reachable or
+ * traveled (the person's own path, or the computer's) is marked reachable or
  * with the reason, so the list says so without anybody pressing Check.
  */
 export async function POST(request: Request): Promise<Response> {
@@ -63,7 +63,7 @@ export async function POST(request: Request): Promise<Response> {
     return NextResponse.json({ ok: true });
 }
 
-/** Record what the session met on the way it travelled. */
+/** Record what the session met on the way it traveled. */
 async function markReach(sid: string, state: string, now: Date): Promise<void> {
     const session = await prisma.remoteDesktopSession.findUnique({
         where: { id: sid },
