@@ -16,10 +16,15 @@ import { own } from "./own-permission";
 import { host } from "@polaris/app-host";
 import { RemoteRefusal } from "./outcome";
 import { computerKey } from "../model/rdp-file";
+import { computerOrder, computerWhere, cursorValues, decodeCursor, effectiveQuery, encodeCursor, keysetAfter } from "./computer-query";
 import {
     COMPUTER_SUBJECT,
     CONNECT_CAPABILITY,
+    DEFAULT_PORTS,
+    computerQuerySchema,
     type ComputerCard,
+    type ComputerPage,
+    type ComputerQuery,
     type ComputerInput,
     type ComputerSettings,
     type Outcome,
@@ -30,8 +35,10 @@ import {
 
 type SessionUser = Awaited<ReturnType<typeof host.session.requireUser>>;
 
-/** The most computers one list holds: an office, not a data center. */
-const MAX_COMPUTERS = 500;
+/** One page of the computer list; the rest load on request. */
+const LIST_PAGE = 50;
+/** The most shared computers one person's list is drawn from. */
+const MAX_SHARED = 10_000;
 const LOG_PAGE = 50;
 
 const CARD_FIELDS = {
@@ -41,7 +48,9 @@ const CARD_FIELDS = {
     description: true,
     username: true,
     encryptedSecret: true,
-    lastUsedAt: true
+    lastUsedAt: true,
+    host: true,
+    port: true
 } as const;
 
 const SETTINGS_FIELDS = { ...CARD_FIELDS, host: true, port: true, domain: true, serverId: true } as const;
@@ -54,10 +63,22 @@ type CardRow = {
     username: string;
     encryptedSecret: Uint8Array | null;
     lastUsedAt: Date | null;
+    host: string;
+    port: number;
 };
 
-function card(row: CardRow): ComputerCard {
+/** `host`, or `host:port` when it listens somewhere other than its protocol's own port. */
+function address(row: CardRow): string {
+    if (!row.host) return "";
+    const protocol = row.protocol as Protocol;
+    if (!row.port || row.port === DEFAULT_PORTS[protocol]) return row.host;
+    return row.host.includes(":") ? `[${row.host}]:${row.port}` : `${row.host}:${row.port}`;
+}
+
+/** The address is an administrator's to see, so it is left off everyone else's card. */
+function card(row: CardRow, manager = true): ComputerCard {
     return {
+        ...(manager ? { address: address(row) } : {}),
         id: row.id,
         name: row.name,
         protocol: row.protocol as Protocol,
@@ -72,18 +93,29 @@ export async function canManage(user: SessionUser): Promise<boolean> {
     return host.session.sessionCan(user, own("remote-desktops.manage"));
 }
 
-/** The computers this person may open, by name. */
-export async function listComputers(user: SessionUser): Promise<{ computers: ComputerCard[]; manager: boolean }> {
+/**
+ * One page of the computers this person may open: filtered, ordered and cut in
+ * the database, the next page continuing after the last row by its sort keys.
+ */
+export async function listComputers(user: SessionUser, asked: ComputerQuery = computerQuerySchema.parse({})): Promise<ComputerPage> {
     const manager = await canManage(user);
-    if (manager) {
-        const rows = await prisma.remoteComputer.findMany({ select: CARD_FIELDS, orderBy: { name: "asc" }, take: MAX_COMPUTERS });
-        return { computers: rows.map(card), manager };
-    }
-    const granted = await host.accessGrants.grantedSubjects(user.id, COMPUTER_SUBJECT);
-    const ids = [...granted.keys()].slice(0, MAX_COMPUTERS);
-    if (ids.length === 0) return { computers: [], manager };
-    const rows = await prisma.remoteComputer.findMany({ where: { id: { in: ids } }, select: CARD_FIELDS, orderBy: { name: "asc" } });
-    return { computers: rows.map(card), manager };
+    const query = effectiveQuery(asked, manager);
+    const needsShared = !manager || query.access === "shared";
+    const sharedIds = needsShared ? [...(await host.accessGrants.grantedSubjects(user.id, COMPUTER_SUBJECT)).keys()].slice(0, MAX_SHARED) : [];
+    if (needsShared && sharedIds.length === 0) return { computers: [], manager, next: null };
+    const where = computerWhere(query, { manager, userId: user.id, sharedIds });
+    const after = query.cursor ? decodeCursor(query.cursor, query.sort, query.direction) : null;
+    if (after) where.AND = [...((where.AND as unknown[] | undefined) ?? []), keysetAfter(query.sort, query.direction, after)];
+    const rows = (await prisma.remoteComputer.findMany({
+        where,
+        select: CARD_FIELDS,
+        orderBy: computerOrder(query.sort, query.direction),
+        take: LIST_PAGE + 1
+    } as Parameters<typeof prisma.remoteComputer.findMany>[0])) as CardRow[];
+    const page = rows.slice(0, LIST_PAGE);
+    const last = page.at(-1);
+    const next = rows.length > LIST_PAGE && last ? encodeCursor(query.sort, query.direction, cursorValues(query.sort, last)) : null;
+    return { computers: page.map((row) => card(row, manager)), manager, next };
 }
 
 /** Whether this person may open this computer right now. */

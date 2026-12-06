@@ -141,6 +141,9 @@ export interface ComputerCard {
     /** It has a saved sign-in; otherwise the person types their own. */
     readonly storedSignIn: boolean;
     readonly lastUsedAt: string | null;
+    /** Where it is reached, `host` or `host:port` off the protocol's own port.
+     *  Only an administrator's list carries it; empty for an SSH terminal. */
+    readonly address?: string;
 }
 
 /** What an administrator edits, besides the card. Never the password. */
@@ -185,4 +188,46 @@ export interface SessionRow {
     readonly connectedAt: string | null;
     readonly endedAt: string | null;
     readonly outcome: Outcome;
+}
+
+export const COMPUTER_SORTS = ["name", "protocol", "address", "lastUsed"] as const;
+export type ComputerSort = (typeof COMPUTER_SORTS)[number];
+export const USE_FILTERS = ["all", "used", "never"] as const;
+export const SIGN_IN_FILTERS = ["all", "saved", "own"] as const;
+/** An administrator sees every computer: theirs, or the ones shared with them. */
+export const ACCESS_FILTERS = ["all", "mine", "shared"] as const;
+export const ALL_PROTOCOLS = "all";
+
+/** One page of the list: what to look for, in which order, from where. */
+export const computerQuerySchema = z.object({
+    search: z.string().trim().max(120).default(""),
+    protocol: z.enum([ALL_PROTOCOLS, ...PROTOCOLS]).default(ALL_PROTOCOLS),
+    used: z.enum(USE_FILTERS).default("all"),
+    signIn: z.enum(SIGN_IN_FILTERS).default("all"),
+    access: z.enum(ACCESS_FILTERS).default("all"),
+    sort: z.enum(COMPUTER_SORTS).default("name"),
+    direction: z.enum(["asc", "desc"]).default("asc"),
+    cursor: z.string().max(1024).nullable().default(null)
+});
+export type ComputerQuery = z.infer<typeof computerQuerySchema>;
+export type ComputerFilters = Omit<ComputerQuery, "sort" | "direction" | "cursor">;
+
+export const DEFAULT_FILTERS: ComputerFilters = { search: "", protocol: ALL_PROTOCOLS, used: "all", signIn: "all", access: "all" };
+
+/** Whether anything narrows the list, so an empty answer means "no match" rather than "none yet". */
+export function filtersActive(filters: ComputerFilters): boolean {
+    return (
+        filters.search.trim().length > 0 ||
+        filters.protocol !== ALL_PROTOCOLS ||
+        filters.used !== "all" ||
+        filters.signIn !== "all" ||
+        filters.access !== "all"
+    );
+}
+
+/** A page of the list and where the next one starts, null at the end. */
+export interface ComputerPage {
+    readonly computers: ComputerCard[];
+    readonly manager: boolean;
+    readonly next: string | null;
 }

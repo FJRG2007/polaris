@@ -12,10 +12,11 @@
         "edit": "Editar",
         "share": "Acceso",
         "remove": "Quitar",
-        "activity": "Registro",
         "back": "Mis equipos",
         "retry": "Reintentar",
-        "import": "Importar"
+        "import": "Importar",
+        "connect": "Conectar",
+        "more": "Más de {name}"
     },
     "protocol": {
         "rdp": "Windows (RDP)",
@@ -23,9 +24,44 @@
         "ssh": "Terminal SSH"
     },
     "card": {
-        "lastUsed": "Usado",
         "neverUsed": "Sin usar aún",
         "ownSignIn": "Entras tú"
+    },
+    "table": {
+        "name": "Nombre",
+        "protocol": "Protocolo",
+        "address": "Dirección",
+        "lastUsed": "Último uso",
+        "actions": "Acciones"
+    },
+    "search": {
+        "manage": "Buscar por nombre, dirección o protocolo",
+        "use": "Buscar por nombre o protocolo"
+    },
+    "filters": {
+        "allProtocols": "Protocolo: todos",
+        "used": {
+            "all": "Usados o no",
+            "used": "Usados",
+            "never": "Sin usar"
+        },
+        "signIn": {
+            "label": "Acceso",
+            "all": "Acceso: todos",
+            "saved": "Acceso guardado",
+            "own": "Lo escribe cada uno"
+        },
+        "access": {
+            "label": "De quién",
+            "all": "Equipos: todos",
+            "mine": "Los que añadí",
+            "shared": "Compartidos"
+        },
+        "clear": "Quitar filtros"
+    },
+    "noResults": {
+        "title": "Ningún equipo coincide",
+        "body": "Prueba otras palabras o quita los filtros."
     },
     "form": {
         "addTitle": "Añadir un equipo",

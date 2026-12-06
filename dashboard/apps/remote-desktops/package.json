@@ -91,7 +91,52 @@
                     "en-US": "Open your office computers in the browser",
                     "es-ES": "Abre los equipos de la oficina en el navegador"
                 }
-            }
+            },
+            "sections": [
+                {
+                    "label": {
+                        "en-US": "Computers",
+                        "es-ES": "Equipos"
+                    },
+                    "path": "/remote-desktops",
+                    "icon": "Monitor",
+                    "permission": "remote-desktops.use",
+                    "keywords": [
+                        {
+                            "en-US": "rdp"
+                        },
+                        {
+                            "en-US": "vnc"
+                        },
+                        {
+                            "en-US": "ssh"
+                        },
+                        {
+                            "en-US": "remote desktop",
+                            "es-ES": "escritorio remoto"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Connection log",
+                        "es-ES": "Registro"
+                    },
+                    "path": "/remote-desktops/activity",
+                    "icon": "History",
+                    "permission": "remote-desktops.manage",
+                    "keywords": [
+                        {
+                            "en-US": "sessions",
+                            "es-ES": "sesiones"
+                        },
+                        {
+                            "en-US": "audit",
+                            "es-ES": "auditoría"
+                        }
+                    ]
+                }
+            ]
         }
     },
     "dependencies": {

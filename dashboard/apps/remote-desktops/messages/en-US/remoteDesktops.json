@@ -12,10 +12,11 @@
         "edit": "Edit",
         "share": "Share",
         "remove": "Remove",
-        "activity": "Connection log",
         "back": "My computers",
         "retry": "Try again",
-        "import": "Import"
+        "import": "Import",
+        "connect": "Connect",
+        "more": "More for {name}"
     },
     "protocol": {
         "rdp": "Windows (RDP)",
@@ -23,9 +24,44 @@
         "ssh": "SSH terminal"
     },
     "card": {
-        "lastUsed": "Last used",
         "neverUsed": "Not used yet",
         "ownSignIn": "You sign in"
+    },
+    "table": {
+        "name": "Name",
+        "protocol": "Protocol",
+        "address": "Address",
+        "lastUsed": "Last used",
+        "actions": "Actions"
+    },
+    "search": {
+        "manage": "Search by name, address or protocol",
+        "use": "Search by name or protocol"
+    },
+    "filters": {
+        "allProtocols": "Protocol: all",
+        "used": {
+            "all": "Used or not",
+            "used": "Used",
+            "never": "Never used"
+        },
+        "signIn": {
+            "label": "Sign-in",
+            "all": "Sign-in: all",
+            "saved": "Saved sign-in",
+            "own": "Typed by each person"
+        },
+        "access": {
+            "label": "Whose",
+            "all": "Computers: all",
+            "mine": "Added by me",
+            "shared": "Shared with me"
+        },
+        "clear": "Clear filters"
+    },
+    "noResults": {
+        "title": "No computers match",
+        "body": "Try other words or clear the filters."
     },
     "form": {
         "addTitle": "Add a computer",

@@ -15,8 +15,10 @@ import type { RemoteDesktopsKey } from "../../messages";
 import { outcome, RemoteRefusal, type Outcome } from "../lib/outcome";
 import {
     computerSchema,
+    computerQuerySchema,
     normalizeComputer,
     type ComputerCard,
+    type ComputerPage,
     type ComputerDraft,
     type ComputerInput,
     type ComputerSettings,
@@ -43,8 +45,8 @@ function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
     return parsed.data;
 }
 
-export async function listComputersAction(): Promise<Outcome<{ computers: ComputerCard[]; manager: boolean }>> {
-    return outcome("remote-desktops.use", (user) => computers.listComputers(user));
+export async function listComputersAction(raw: unknown = {}): Promise<Outcome<ComputerPage>> {
+    return outcome("remote-desktops.use", (user) => computers.listComputers(user, parse(computerQuerySchema, raw)));
 }
 
 export async function computerSettingsAction(raw: unknown): Promise<Outcome<{ computer: ComputerSettings }>> {
