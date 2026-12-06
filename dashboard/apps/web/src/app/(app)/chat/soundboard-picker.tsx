@@ -729,7 +729,7 @@ export function SoundboardPanel({
                             )}
                             {library.failure && (
                                 <div role="alert" className="flex min-w-0 flex-wrap items-center gap-2 px-1 pt-2">
-                                    <p className="min-w-0 flex-1 text-xs text-danger">{libraryFailure}</p>
+                                    <p className="min-w-0 flex-1 basis-40 text-xs text-danger">{libraryFailure}</p>
                                     <Button size="xs" variant="ghost" onClick={library.retry}>
                                         <RotateCw className="size-3.5 shrink-0" />
                                         {t("soundboard.libraryRetry")}
