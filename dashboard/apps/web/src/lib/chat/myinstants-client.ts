@@ -56,6 +56,10 @@ const SOUND_TIMEOUT_MS = 20_000;
 const MAX_HOPS = 3;
 /** The most results read off one page. */
 const MAX_RESULTS = 60;
+/** The public list of what is popular now, which robots.txt allows. */
+const POPULAR_PATH = "/en/index/us/";
+/** Fewer results than this on a popular page is its last one. */
+const POPULAR_FULL_PAGE = 20;
 
 export class MyInstantsError extends Error {
     constructor(readonly reason: mi.MyInstantsFailure) {
@@ -89,6 +93,7 @@ export interface MyInstantsSound {
 }
 
 export interface MyInstantsClient {
+    /** An empty query is the popular list, page by page. */
     search(query: string, page: number): Promise<mi.MyInstantsPage>;
     /** The file behind a search result or a pasted link, and its credit. */
     sound(pick: { slug?: string; link?: string }): Promise<MyInstantsSound>;
@@ -177,7 +182,7 @@ export function createMyInstantsClient(
 
     async function fromApi(query: string, page: number): Promise<mi.MyInstantsPage> {
         const url = new URL(`${mi.MYINSTANTS_ORIGIN}/api/v1/instants/`);
-        url.searchParams.set("name", query);
+        if (query) url.searchParams.set("name", query);
         url.searchParams.set("page", String(page));
         const list = mi.apiListSchema.safeParse(await getJson(url.href));
         if (!list.success) throw new MyInstantsError("unavailable");
@@ -197,8 +202,28 @@ export function createMyInstantsClient(
         return { results: parseSearchPage(await getPage(url.href)), hasMore: false };
     }
 
+    /** What is popular now: the public front page, a page at a time. */
+    async function fromPopularPage(page: number): Promise<mi.MyInstantsPage> {
+        const url = new URL(`${mi.MYINSTANTS_ORIGIN}${POPULAR_PATH}`);
+        if (page > 1) url.searchParams.set("page", String(page));
+        const results = parseSearchPage(await getPage(url.href));
+        return { results, hasMore: results.length >= POPULAR_FULL_PAGE && page < mi.MYINSTANTS_PAGE_MAX };
+    }
+
     return {
         search(query, page) {
+            if (!query) {
+                // The popular list is the page people browse; the API's own
+                // unfiltered list (oldest first) stands in when it does not answer.
+                return searches.run(`${page}:`, async () => {
+                    try {
+                        return await fromPopularPage(page);
+                    } catch (caught) {
+                        if (caught instanceof MyInstantsError && caught.reason === "offline") throw caught;
+                        return await fromApi("", page);
+                    }
+                });
+            }
             return searches.run(`${page}:${query.toLowerCase()}`, async () => {
                 try {
                     return await fromApi(query, page);
