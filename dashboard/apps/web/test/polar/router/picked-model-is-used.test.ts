@@ -15,6 +15,8 @@ import type { PolarRouting } from "@/lib/polar/routing";
 const calls = vi.hoisted(() => ({
     log: [] as string[],
     refuse: new Set<string>(),
+    /** What a refused model says: out of credit (the whole key), or that it does not serve this model. */
+    refuseAs: "credit" as "credit" | "model",
     routing: null as unknown
 }));
 
@@ -25,6 +27,12 @@ vi.mock("@ai-sdk/openai-compatible", () => ({
             const answer = async () => {
                 calls.log.push(`${name}/${modelId}`);
                 if (calls.refuse.has(`${name}/${modelId}`)) {
+                    if (calls.refuseAs === "model") {
+                        throw Object.assign(new Error("not served"), {
+                            statusCode: 400,
+                            responseBody: JSON.stringify({ error: { message: `The model \`${modelId}\` does not support chat completions`, type: "invalid_request_error" } })
+                        });
+                    }
                     throw Object.assign(new Error("no credit"), {
                         statusCode: 402,
                         responseBody: JSON.stringify({ error: "Insufficient USD or Diem balance to complete request." })
@@ -125,6 +133,7 @@ const picked = { kind: "language" as const, provider: "groq", model: "alpha", in
 beforeEach(() => {
     calls.log = [];
     calls.refuse = new Set();
+    calls.refuseAs = "credit";
     calls.routing = {
         ...POLAR_ROUTING_DEFAULTS,
         pinnedFallsBack: true,
@@ -161,9 +170,13 @@ describe("a model picked by hand", () => {
     });
 
     it("walks the fallback list once the person lets picked models fall back", async () => {
+        // Refused as a model the provider does not serve: a credit refusal would cool the whole key,
+        // and the fallback here is on that same key.
         calls.refuse.add("groq/alpha");
+        calls.refuseAs = "model";
         const open = await models.resolvePolarModel(USER, picked, PLAIN_TURN);
         if (typeof open === "string") throw new Error(open);
+        expect(open.routed?.steps.map((step) => step.modelId)).toContain("beta");
         const answer = await generateText({ model: open.model, maxRetries: 0, prompt: "hi" });
         expect(answer.text).toBe("beta answered");
         expect(calls.log).toEqual(["groq/alpha", "groq/beta"]);
