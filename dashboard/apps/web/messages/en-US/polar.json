@@ -172,6 +172,8 @@
         "passedOver": "Tried first: {list}.",
         "passedOverEntry": "{provider} ({reason})",
         "provider": {
+            "keptToPick": "Only {model} was asked, because the models you pick do not fall back to others.",
+            "keptToPickChange": "Let picked models fall back",
             "key": "{provider} refused the key Polar used. It may be wrong, revoked or missing a permission.",
             "credit": "{provider} says the account behind this key is out of credit. Add credit or a payment method in its billing settings.",
             "paid": "{provider} has no credit on this account, and this model is not free. Pick a free model or add credit.",

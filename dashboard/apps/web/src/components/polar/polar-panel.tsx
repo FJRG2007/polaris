@@ -234,6 +234,7 @@ import {
     type QueuedMessage
 } from "@/lib/polar/shared";
 import { screenFor } from "@/lib/polar/screen";
+import { choiceAfterAnswer } from "@/lib/polar/turn-fallback";
 import { titleWithBadge } from "@/lib/favicon-style";
 import { isVisualPart, visualOf, visualPartMarkdown } from "@/lib/polar/visuals";
 import { PolarVisualView, VisualDrawing } from "@/components/polar/visuals/visual-view";
@@ -1203,6 +1204,23 @@ export function PolarChat({
     // A screen holding its own copy of what a tool just changed refetches it.
     useAnnounceWrites(threadId, chat.messages);
     const busy = chat.status === "submitted" || chat.status === "streaming";
+    // A turn pinned to one model that another answered: the picker moves to the
+    // model that answered, so it never names one that did not, and the next
+    // message goes to what it shows. Only for a turn that ended on this page,
+    // never for history opened later.
+    const answering = useRef(false);
+    useEffect(() => {
+        if (busy) {
+            answering.current = true;
+            return;
+        }
+        if (!answering.current) return;
+        answering.current = false;
+        const last = chat.messages.at(-1);
+        if (last?.role !== "assistant") return;
+        const answeredWith = (last.metadata as { answeredWith?: unknown } | undefined)?.answeredWith;
+        setChoice((current) => choiceAfterAnswer(current, answeredWith) ?? current);
+    }, [busy, chat.messages]);
     // The chat's subagents: read again when a turn starts or ends, and while
     // any of them works (`polar-subagents.tsx`).
     const subagentState = polarSubagents.useThreadSubagents(threadId, busy ? 1 : 0);

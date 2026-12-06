@@ -170,6 +170,11 @@ export function PolarFailureNotice({
                     </ul>
                 </details>
             ) : null}
+            {failure?.keptToPick ? (
+                <p className="min-w-0 break-words">
+                    {t("errors.provider.keptToPick", { model: failure.model ?? failure.provider })}
+                </p>
+            ) : null}
             {failure && keyProblem && failure.payer === "instance" && !isAdmin ? (
                 <p>{t("errors.provider.askAdmin", { provider: failure.provider })}</p>
             ) : null}
@@ -189,6 +194,11 @@ export function PolarFailureNotice({
                     >
                         {t("errors.provider.tryWith", { model: alternative.name })}
                     </button>
+                ) : null}
+                {failure?.keptToPick ? (
+                    <Link href="/polar/settings/routing" className="font-medium underline">
+                        {t("errors.provider.keptToPickChange")}
+                    </Link>
                 ) : null}
                 {retry ? (
                     <button type="button" className="font-medium underline" onClick={retry}>
