@@ -37,21 +37,50 @@ const IPV4_HOST = "HostRegexp(`^[0-9]{1,3}(\\\\.[0-9]{1,3}){3}$`)";
 /** The labels' `polaris-lan-only` default ranges: sources that keep the LAN router. */
 export const PRIVATE_SOURCES = [
     "127.0.0.0/8",
+    "::1/128",
     "10.0.0.0/8",
     "172.16.0.0/12",
     "192.168.0.0/16",
     "169.254.0.0/16",
-    "100.64.0.0/10"
+    "100.64.0.0/10",
+    "fc00::/7",
+    "fe80::/10"
 ] as const;
+
+/** One address or CIDR range, v4 or v6, as Traefik's ClientIP takes it. */
+const RANGE = /^(?:\d{1,3}(?:\.\d{1,3}){3}(?:\/\d{1,2})?|[0-9a-f:]*:[0-9a-f:.]*(?:\/\d{1,3})?)$/i;
+
+/**
+ * The sources the LAN router serves, read the way its allow list is
+ * (`${POLARIS_IP_ACCESS_RANGES:-defaults}` in docker-compose.yml): the install's
+ * comma-separated list when it set one, the labels' defaults otherwise. Those
+ * sources keep that router, so this one must leave them alone - an install that
+ * widened the list to `0.0.0.0/0,::/0` keeps every address on it. An entry that
+ * is not a range is skipped rather than written into a rule that would freeze
+ * the edge.
+ */
+export function lanSources(raw: string | undefined = process.env.POLARIS_IP_ACCESS_RANGES): string[] {
+    if (!raw?.trim()) return [...PRIVATE_SOURCES];
+    const ranges = raw
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter((entry) => RANGE.test(entry));
+    return ranges.length > 0 ? [...new Set(ranges)] : [...PRIVATE_SOURCES];
+}
 
 /**
  * The edge config for the public address. `open` is whether it is open at all
  * (`publicIpOpen`): false is a domain that closed it.
  */
-export function renderPublicIpConfig(input: { readonly mode: PublicIpMode; readonly open: boolean }): string {
+export function renderPublicIpConfig(input: {
+    readonly mode: PublicIpMode;
+    readonly open: boolean;
+    /** The LAN router's sources (`lanSources`). */
+    readonly lan?: readonly string[];
+}): string {
     if (!input.open) return NO_ROUTES_FILE;
     // One ClientIP per matcher: Traefik v3 takes a single value in each.
-    const outside = PRIVATE_SOURCES.map((range) => `!ClientIP(\`${range}\`)`).join(" && ");
+    const outside = (input.lan ?? lanSources()).map((range) => `!ClientIP(\`${range}\`)`).join(" && ");
     const policy = input.mode !== "link";
     const rule = policy ? `${IPV4_HOST} && ${outside}` : `${IPV4_HOST} && HeaderRegexp(\`X-Polaris-Ip-Access\`, \`.+\`)`;
     return [

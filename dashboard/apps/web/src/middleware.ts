@@ -56,6 +56,12 @@ export function middleware(request: NextRequest) {
     // Stamped by the edge: this arrived on the server's bare public address (lib/public-ip-access-token).
     // Only that path is async, so every other request is answered as before.
     const stamp = request.headers.get(PUBLIC_IP_HEADER);
+    // The API under the policy router only: there the rules answer for everything
+    // on the address. Under the access-link routers the edge already asked for
+    // the credential, and the API is left as it was.
+    if (request.nextUrl.pathname.startsWith("/api/")) {
+        return stamp === PUBLIC_IP_POLICY_STAMP ? publicIpApiGate(request) : NextResponse.next();
+    }
     if (stamp === "1" || stamp === PUBLIC_IP_POLICY_STAMP) return publicIpGate(request, stamp);
     return pass(request);
 }
@@ -98,6 +104,30 @@ async function publicIpGate(request: NextRequest, stamp: string): Promise<NextRe
         userAgent: request.headers.get("user-agent")?.trim() || undefined
     });
     return verdict?.action === "pass" ? pass(request) : publicIpRefused(language);
+}
+
+/**
+ * An API request on the public address under an open or rules policy: the same
+ * decision as a page - a credential, or the policy - so a client the rules
+ * refuse gets nothing from this address, the API included. Refused as JSON, and
+ * otherwise passed on untouched (the API translates its own cookies).
+ * `/api/polaris/ip-access` stays reachable: it is how an app with an access link
+ * gets its credential, and it checks the link itself.
+ */
+async function publicIpApiGate(request: NextRequest): Promise<NextResponse> {
+    if (request.nextUrl.pathname === "/api/polaris/ip-access") return NextResponse.next();
+    const secret = process.env.POLARIS_AUTH_SECRET;
+    const credential = request.headers.get(IP_ACCESS_HEADER)?.trim() || request.cookies.get(IP_ACCESS_COOKIE)?.value;
+    const held = await readIpAccess(secret, credential);
+    if (held?.kind === "setup") return NextResponse.next();
+    const verdict = await askGate(secret, {
+        credential: held ? (credential ?? null) : null,
+        accessToken: null,
+        ip: forwardedIp(request.headers),
+        userAgent: request.headers.get("user-agent")?.trim() || undefined
+    });
+    if (verdict?.action === "pass") return NextResponse.next();
+    return NextResponse.json({ error: "Not found" }, { status: 403, headers: { "cache-control": "no-store" } });
 }
 
 /** An administrator's access link: exchanged for the cookie, then on to the dashboard. */
@@ -245,6 +275,12 @@ export const config = {
         // Everything at all on the API hostname, so nothing there - not the API
         // routes, not the build's files - is served without the check above.
         // `x-polaris-api-host` is API_HOST_HEADER; a matcher must be a literal.
-        { source: "/:path*", has: [{ type: "header", key: "x-polaris-api-host", value: "1" }] }
+        { source: "/:path*", has: [{ type: "header", key: "x-polaris-api-host", value: "1" }] },
+        // The API on the public address under an open or rules policy, which the
+        // rules answer for too (lib/public-ip-edge). `x-polaris-public-ip` is
+        // PUBLIC_IP_HEADER and `policy` PUBLIC_IP_POLICY_STAMP. A request through
+        // middleware has its body capped at `middlewareClientMaxBodySize`, which is
+        // the price of that, and only there.
+        { source: "/api/:path*", has: [{ type: "header", key: "x-polaris-public-ip", value: "policy" }] }
     ]
 };

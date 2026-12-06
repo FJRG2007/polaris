@@ -13,7 +13,7 @@ vi.mock("@/lib/setting-store", () => ({ getSetting: vi.fn(async () => null), get
 vi.mock("@/lib/geo-service", () => ({ resolveGeo: vi.fn(async () => ({ countryCode: "ES" })) }));
 vi.mock("@polaris/auth", () => ({ resolveEnforcedRules: vi.fn() }));
 
-import { renderPublicIpConfig, PUBLIC_IP_PRIORITY } from "@/lib/public-ip-edge";
+import { lanSources, renderPublicIpConfig, PRIVATE_SOURCES, PUBLIC_IP_PRIORITY } from "@/lib/public-ip-edge";
 import { accessLinkUrl, carriedCredential, decidePublicIpRequest, publicIpOpen } from "@/lib/public-ip-access";
 import {
     accessLinkLive,
@@ -223,5 +223,16 @@ describe("the public address's edge route", () => {
         }
         expect(COMPOSE).toContain('"traefik.http.routers.polaris-web-ip-open.priority=11"');
         expect(COMPOSE).toContain('"traefik.http.routers.polaris-ws.priority=100"');
+    });
+
+    it("leaves alone every source the install's LAN allow list serves, its defaults when unset", () => {
+        expect(lanSources(undefined)).toEqual([...PRIVATE_SOURCES]);
+        expect(lanSources("  ")).toEqual([...PRIVATE_SOURCES]);
+        expect(lanSources("10.0.0.0/8, 203.0.113.0/24,fd00::/8,not-a-range")).toEqual(["10.0.0.0/8", "203.0.113.0/24", "fd00::/8"]);
+        expect(lanSources("nothing,useful")).toEqual([...PRIVATE_SOURCES]);
+        const rule = (parse(renderPublicIpConfig({ mode: "rules", open: true, lan: lanSources("203.0.113.0/24,::1/128") })) as Config).http.routers["polaris-public-ip"]!.rule;
+        expect(rule).toContain("!ClientIP(`203.0.113.0/24`)");
+        expect(rule).toContain("!ClientIP(`::1/128`)");
+        expect(rule).not.toContain("!ClientIP(`10.0.0.0/8`)");
     });
 });
