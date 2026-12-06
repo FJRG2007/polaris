@@ -14,7 +14,10 @@
  *   for a day (`added` of `handover-pending`), until "It's mine" here.
  *
  * Looked at on load, when the tab comes back, on the chat stream's
- * `device-key` frame (`DEVICE_KEY_EVENT`) and every `POLL_MS` while visible.
+ * `device-key` frame (`DEVICE_KEY_EVENT`), every `POLL_MS` while visible and
+ * every `HIDDEN_POLL_MS` while not: a tab left in the background is often the
+ * only device of the account that is open, and in convenient mode it answers
+ * with nobody looking (BUG-0307).
  */
 
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -25,6 +28,8 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogH
 /** Raised by the chat stream when a request of this account moved. */
 export const DEVICE_KEY_EVENT = "polaris:device-key";
 const POLL_MS = 20_000;
+/** How often a tab out of sight looks: slower, since every hidden tab of every account pays for it. */
+const HIDDEN_POLL_MS = 60_000;
 /** Where this browser keeps the added devices it was told about and kept ("It's mine"). */
 const ACKNOWLEDGED = "polaris:e2ee-added-seen:";
 const ACKNOWLEDGED_MAX = 50;
@@ -49,10 +54,19 @@ function acknowledge(userId: string, requestId: string): void {
 
 type RequestState =
     | { readonly kind: "none" }
+    /** This page's first ask is on its way: the chat says it is looking rather than that the history is locked. */
+    | { readonly kind: "asking" }
     | { readonly kind: "waiting"; readonly mode: handover.DeviceTrustMode; readonly code: string; readonly otherSessions: number }
-    | { readonly kind: "denied" };
+    | { readonly kind: "denied" }
+    /**
+     * The key was handed over and kept here, and the chat is opening what waited on it: the line keeps
+     * saying it is on its way until the rows open, never "locked" for the moment in between (BUG-0307).
+     */
+    | { readonly kind: "kept" };
 
 let requestState: RequestState = { kind: "none" };
+/** Whether this page asked once already: only the first ask shows as `asking`, so a retry never flickers the line. */
+let askedOnce = false;
 const requestListeners = new Set<() => void>();
 
 function setRequestState(next: RequestState): void {
@@ -97,17 +111,20 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
     const once = useCallback(async () => {
         // A browser without the key: ask once per page, then collect.
         if (!open.current) {
-            const asked = await handover.requestKey();
+            const first = !askedOnce;
+            askedOnce = true;
+            if (first) setRequestState({ kind: "asking" });
+            const asked = await handover.requestKey().catch(() => null);
             if (asked) {
                 open.current = asked;
                 setRequestState({ kind: "waiting", mode: asked.mode, code: asked.code, otherSessions: asked.otherSessions });
-            }
+            } else if (first) setRequestState({ kind: "none" });
         }
         if (open.current) {
             const result = await handover.collectKey(open.current);
             if (result === "kept" || result === "gone") {
                 open.current = null;
-                setRequestState({ kind: "none" });
+                setRequestState({ kind: result === "kept" ? "kept" : "none" });
             } else if (result === "denied") setRequestState({ kind: "denied" });
             return;
         }
@@ -138,8 +155,9 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
         }
     }, [userId]);
 
+    const lookedAt = useRef(0);
     const look = useCallback(async () => {
-        if (document.visibilityState === "hidden") return;
+        lookedAt.current = Date.now();
         // Poked while a look was running: that look goes round once more, so no frame is lost.
         if (running.current) {
             again.current = true;
@@ -159,7 +177,11 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
     useEffect(() => {
         void look();
         const poke = () => void look();
-        const timer = window.setInterval(poke, POLL_MS);
+        const tick = () => {
+            if (document.visibilityState === "hidden" && Date.now() - lookedAt.current < HIDDEN_POLL_MS) return;
+            void look();
+        };
+        const timer = window.setInterval(tick, POLL_MS);
         window.addEventListener(DEVICE_KEY_EVENT, poke);
         document.addEventListener("visibilitychange", poke);
         return () => {
@@ -251,7 +273,7 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
 export function KeyRequestLine() {
     const t = useTranslations("accountSecurity");
     const request = useKeyRequest();
-    if (request.kind === "none") return null;
+    if (request.kind === "none" || request.kind === "asking" || request.kind === "kept") return null;
     if (request.kind === "denied") return <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.denied")}</p>;
     if (request.otherSessions === 0) return <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.noOtherDevice")}</p>;
     if (request.mode === "convenient") return <p className={`${settingType.body} text-muted-foreground`}>{t("deviceTrust.waitingConvenient")}</p>;

@@ -9,9 +9,13 @@
  * password lock refused, as on a session from before it existed - so only the
  * hand-over can bring it. The other device is a desktop browser holding it.
  *
- * - Convenient (the default): the phone opens the history with nothing typed,
- *   both of the account's computers say "New device added" - not only the one
- *   that answered - and Remove on one signs the phone out and clears the other.
+ * - Convenient (the default): the phone opens the history with nothing typed
+ *   and never shows the "locked" line with its Unlock (BUG-0307), both of the
+ *   account's computers say "New device added" - not only the one that
+ *   answered - and Remove on one signs the phone out and clears the other.
+ * - Convenient with no other device open: the phone says the history opens by
+ *   itself once one is, and it does the moment the computer opens any page -
+ *   not only chat - with nothing pressed on either (BUG-0307).
  * - Strict: nothing reaches the phone on its own; the computer asks, shows the
  *   same code the phone shows in its unlock dialog and on Security, and the
  *   history opens once it is approved. Going back to convenient asks first.
@@ -25,6 +29,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
 const WORDS = {
+    locked: session.text("chatKeyNotice.missingBody"),
+    waiting: session.text("chatKeyNotice.waitingBody"),
     noKey: session.text("messageList.sealedNoKey", "Your chat key is not on this device, so this message cannot open here yet."),
     title: session.securityText("deviceTrust.title"),
     convenient: session.securityText("deviceTrust.convenient"),
@@ -64,6 +70,25 @@ async function newContext(phone: boolean): Promise<BrowserContext> {
 }
 
 const count = (page: Page, words: string) => session.rowWith(page, words).count();
+
+/**
+ * Remember, on every page of `context`, whether `words` ever showed in a line
+ * of the page (`role="status"`) - even for a moment between two looks of the
+ * test. Read with `sawWords`. Never the whole body's text: the page carries
+ * its translations in the inline scripts of its payload, so every string of
+ * the app is in `document.body.textContent` from the first paint.
+ */
+async function watchWords(context: BrowserContext, words: string): Promise<void> {
+    await context.addInitScript((watched: string) => {
+        const flag = () => {
+            for (const line of document.querySelectorAll('[role="status"]'))
+                if (line.textContent?.includes(watched)) (window as unknown as { __polarisSaw?: boolean }).__polarisSaw = true;
+        };
+        new MutationObserver(flag).observe(document, { childList: true, subtree: true, characterData: true });
+    }, words);
+}
+
+const sawWords = (page: Page) => page.evaluate(() => (window as unknown as { __polarisSaw?: boolean }).__polarisSaw === true);
 
 /** The "New device added" notice about the phone (named by its system, which no computer here shares). */
 const addedPhone = (page: Page) => page.getByRole("status", { name: WORDS.added }).filter({ hasText: /Android/ });
@@ -131,13 +156,16 @@ describe("a new device of an account gets its key from the others", () => {
         await session.openChat(laptop, channel);
         for (const body of history) await session.seen(laptop, body, 30_000);
 
-        const phone = await session.signInWithoutChatKey(await newContext(true), "gus");
+        const phoneContext = await newContext(true);
+        await watchWords(phoneContext, WORDS.locked);
+        const phone = await session.signInWithoutChatKey(phoneContext, "gus");
         pages.set("gus-phone", phone);
         const started = Date.now();
         await session.openChat(phone, channel);
         for (const body of history) await session.seen(phone, body, HANDOVER_BUDGET_MS);
         report(`Convenient: the phone opened ${history.length} earlier message(s) ${Date.now() - started} ms after opening the chat.`);
         expect(await count(phone, WORDS.noKey), "rows still missing the key on the phone").toBe(0);
+        expect(await sawWords(phone), `"${WORDS.locked}" shown on the phone while another device could hand the key over`).toBe(false);
 
         // Both computers say so, with Remove, whichever of them handed it over.
         const notice = addedPhone(desk);
@@ -159,6 +187,49 @@ describe("a new device of an account gets its key from the others", () => {
                 { timeout: 30_000, message: "the removed phone's next page" }
             )
             .toMatch(/^\/oauth\/login/);
+    }, 600_000);
+
+    it("convenient, no other device open: the phone says it waits, and opens the history by itself once the computer opens any page", async () => {
+        const channel = seed.channels.offline;
+        const tag = session.tag("to");
+        const history = [1, 2].map((n) => `${tag} before the phone ${n}`);
+
+        // Kim's computer writes, then is closed: the account's only key is on a browser with no page open.
+        const deskContext = await newContext(false);
+        const desk = await session.signIn(deskContext, "kim");
+        pages.set("kim-desk", desk);
+        await session.openChat(desk, channel);
+        for (const body of history) {
+            await session.send(desk, body);
+            await session.seen(desk, body, 30_000);
+        }
+        // Closed only once they reached the server: the rows show at once, while the sends still wait
+        // on the group the first one makes, and a closed page never sends them.
+        await expect
+            .poll(() => server.messagesBy(channel, seed.users.kim), { timeout: 30_000, message: "Kim's messages stored on the server" })
+            .toBeGreaterThanOrEqual(history.length);
+        await desk.close();
+
+        const phoneContext = await newContext(true);
+        await watchWords(phoneContext, WORDS.locked);
+        const phone = await session.signInWithoutChatKey(phoneContext, "kim");
+        pages.set("kim-phone", phone);
+        await session.openChat(phone, channel);
+        await phone.getByRole("status").filter({ hasText: WORDS.waiting }).first().waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
+        await phone.waitForTimeout(QUIET_MS);
+        for (const body of history) expect(await count(phone, body), `"${body}" opened with no device of the account open`).toBe(0);
+
+        // The computer comes back on a page that is not chat: it answers there, and the phone opens with nothing pressed.
+        const back = await deskContext.newPage();
+        pages.set("kim-desk", back);
+        const openedAt = Date.now();
+        await back.goto("/account/security");
+        for (const body of history) await session.seen(phone, body, HANDOVER_BUDGET_MS);
+        report(`Convenient, nobody open: the phone opened ${history.length} earlier message(s) ${Date.now() - openedAt} ms after the computer opened a page.`);
+        expect(await count(phone, WORDS.noKey), "rows still missing the key on the phone").toBe(0);
+        expect(await phone.getByText(WORDS.waiting).count(), "the waiting line once the key arrived").toBe(0);
+        expect(await sawWords(phone), `"${WORDS.locked}" shown on the phone while it waited for a device`).toBe(false);
+        await addedPhone(back).waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
     }, 600_000);
 
     it("strict: nothing reaches the phone until the computer approves it after the same code, and going back asks first", async () => {
