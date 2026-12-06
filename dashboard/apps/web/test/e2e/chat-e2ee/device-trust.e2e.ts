@@ -108,7 +108,7 @@ const sawWords = (page: Page) => page.evaluate(() => (window as unknown as { __p
 
 /**
  * Remember, on every page of `context`, whether the separate "New device
- * added" notice (its own `role="status"` box, labelled with that title) ever
+ * added" notice (its own `role="status"` box, labeled with that title) ever
  * showed - even for a moment between two looks of the test. Read with
  * `sawAddedNotice`. With the alert on the bell it must never show (BUG-0313).
  */
