@@ -129,11 +129,14 @@ const oneScope = (scope: { spaceId?: string; meetingId?: string }): boolean =>
 export const myInstantsSearchSchema = z
     .object({
         ...scopeFields,
+        // Empty is the popular list, which the picker shows before anything is
+        // typed; otherwise at least two letters.
         q: z
             .string()
             .max(MYINSTANTS_QUERY_MAX * 4)
+            .default("")
             .transform(normalizeQuery)
-            .pipe(z.string().min(MYINSTANTS_QUERY_MIN).max(MYINSTANTS_QUERY_MAX)),
+            .pipe(z.union([z.literal(""), z.string().min(MYINSTANTS_QUERY_MIN).max(MYINSTANTS_QUERY_MAX)])),
         page: z.coerce.number().int().min(1).max(MYINSTANTS_PAGE_MAX).default(1)
     })
     .refine(oneScope, { message: "scope" });

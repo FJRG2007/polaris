@@ -256,7 +256,8 @@ export function ownEcho(from: string, ref: string): boolean {
     return until >= Date.now();
 }
 
-/** Hear a sound here, before playing it to anybody. */
-export function previewSound(ref: string, volume: number): Promise<void> {
-    return playClip(ref, { volume, channel: "preview" });
+/** Hear a sound here, before playing it to anybody. `url` is where a sound
+ *  with no address of its own is read (one from the online library). */
+export function previewSound(ref: string, volume: number, url: string | null = null): Promise<void> {
+    return playClip(ref, { volume, channel: "preview", url });
 }
