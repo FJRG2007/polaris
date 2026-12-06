@@ -12,11 +12,9 @@
  * always in.
  */
 
-import { signIn } from "@/lib/auth-client";
-import { useRouter } from "next/navigation";
 import { useZodForm } from "@/lib/use-zod-form";
 import { completeSetupAction } from "./actions";
-import { refusalMessage, signInRefusal } from "@/app/oauth/sign-in-refusal";
+import { enterDashboard, signInNewAccount } from "@/app/oauth/new-account-sign-in";
 import { useState, type FormEvent } from "react";
 import { EnrollView } from "@/app/oauth/enroll/enroll-view";
 import { usePasswordSafety } from "@/lib/use-password-safety";
@@ -36,7 +34,6 @@ export function SetupForm({
     tokenConfigured: boolean;
     initialToken: string;
 }) {
-    const router = useRouter();
     const t = useTranslations("auth");
     const tv = useTranslations("validation");
     const form = useZodForm(setupSchema);
@@ -51,6 +48,8 @@ export function SetupForm({
     const [pending, setPending] = useState(false);
     /** The second factor this instance still wants, once the account exists. */
     const [enrollment, setEnrollment] = useState<PendingEnrollment | null>(null);
+    /** The account was created but signing it in was refused: the next submit only signs in. */
+    const [signInOwed, setSignInOwed] = useState(false);
     // Refused before the submit rather than after it. The hook runs
     // passwordMatchesIdentity over the fields beside it and asks the breach corpus;
     // setupSchema and the action refuse both again on the server, which is the copy
@@ -74,22 +73,20 @@ export function SetupForm({
         }
         setPending(true);
         setError(null);
-        const result = await completeSetupAction(parsed);
+        const result: { error?: string } = signInOwed ? {} : await completeSetupAction(parsed);
         if (result.error) {
             setPending(false);
             setError(result.error);
             return;
         }
-        // Sign the new administrator straight in - no second login step.
-        const { error: signInError } = await signIn.email({
-            email: parsed.email,
-            password: parsed.password
-        });
-        // The account exists now; an address sign-in is refused on would only
-        // land them on a login that refuses them again, so say where to go.
-        if (signInRefusal(signInError) === "address") {
+        // Sign the new administrator straight in - no second login step. The
+        // account exists now, so a refusal is said here and the next submit
+        // only signs in (BUG-0317).
+        const refused = await signInNewAccount(parsed.email, parsed.password, t);
+        if (refused) {
             setPending(false);
-            setError(await refusalMessage("address", t));
+            setError(`${t("setup.signInRefused")} ${refused}`);
+            setSignInOwed(true);
             return;
         }
         // Asked now rather than letting the session guard bounce them into the
@@ -100,8 +97,7 @@ export function SetupForm({
             setEnrollment(owed);
             return;
         }
-        router.push("/");
-        router.refresh();
+        enterDashboard();
     }
 
     if (enrollment) {
@@ -111,10 +107,7 @@ export function SetupForm({
                 name={enrollment.name}
                 options={enrollment.options}
                 password={values.password}
-                onDone={() => {
-                    router.push("/");
-                    router.refresh();
-                }}
+                onDone={enterDashboard}
             />
         );
     }
@@ -237,7 +230,7 @@ export function SetupForm({
                         })}
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
                         <Button type="submit" disabled={pending}>
-                            {pending ? t("setup.creating") : t("setup.create")}
+                            {pending ? t("setup.creating") : signInOwed ? t("setup.signIn") : t("setup.create")}
                         </Button>
                     </form>
                 </CardBody>

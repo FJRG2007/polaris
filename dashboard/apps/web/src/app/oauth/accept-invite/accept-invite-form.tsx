@@ -11,11 +11,9 @@
  * never navigates.
  */
 
-import { signIn } from "@/lib/auth-client";
 import { captchaProof } from "@/lib/captcha/client";
-import { useRouter } from "next/navigation";
 import { acceptInviteAction } from "./actions";
-import { refusalMessage, signInRefusal } from "@/app/oauth/sign-in-refusal";
+import { enterDashboard, signInNewAccount } from "@/app/oauth/new-account-sign-in";
 import { useZodForm } from "@/lib/use-zod-form";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { EnrollView } from "@/app/oauth/enroll/enroll-view";
@@ -52,7 +50,6 @@ export function AcceptInviteForm({
     /** The organization accepting it also joins, when it was sent from one. */
     orgName?: string | null;
 }) {
-    const router = useRouter();
     const t = useTranslations("auth");
     const tv = useTranslations("validation");
     const form = useZodForm(acceptInviteSchema);
@@ -62,6 +59,8 @@ export function AcceptInviteForm({
     const [pending, setPending] = useState(false);
     /** The second factor this instance still wants, once the account exists. */
     const [enrollment, setEnrollment] = useState<PendingEnrollment | null>(null);
+    /** The address of the account the invite already made, once signing it in was refused: the next submit only signs in. */
+    const [created, setCreated] = useState<string | null>(null);
     // Refused before the submit rather than after it: the address is the invite's,
     // and the name and username are being chosen in the fields above. The hook runs
     // passwordMatchesIdentity over these and asks the breach corpus; claimInviteSchema
@@ -87,7 +86,7 @@ export function AcceptInviteForm({
         }
         setPending(true);
         setError(null);
-        const result = await acceptInviteAction({
+        const result: { email?: string; error?: string } = created ? { email: created } : await acceptInviteAction({
             token: token ?? "",
             code: code ?? "",
             oneTimePassword,
@@ -100,15 +99,13 @@ export function AcceptInviteForm({
             setError(result.error ?? t("invite.errors.failed"));
             return;
         }
-        const { error: signInError } = await signIn.email({
-            email: result.email,
-            password: parsed.password
-        });
-        // The account exists now; an address sign-in is refused on would only
-        // land them on a login that refuses them again, so say where to go.
-        if (signInRefusal(signInError) === "address") {
+        // The account exists now, so a refusal is said here and the next submit
+        // only signs in (BUG-0317).
+        const refused = await signInNewAccount(result.email, parsed.password, t);
+        if (refused) {
             setPending(false);
-            setError(await refusalMessage("address", t));
+            setError(`${t("invite.signInRefused")} ${refused}`);
+            setCreated(result.email);
             return;
         }
         // Asked now rather than letting the session guard bounce them into the
@@ -119,8 +116,7 @@ export function AcceptInviteForm({
             setEnrollment(owed);
             return;
         }
-        router.push("/");
-        router.refresh();
+        enterDashboard();
     }
 
     if (enrollment) {
@@ -130,10 +126,7 @@ export function AcceptInviteForm({
                 name={enrollment.name}
                 options={enrollment.options}
                 password={values.password}
-                onDone={() => {
-                    router.push("/");
-                    router.refresh();
-                }}
+                onDone={enterDashboard}
             />
         );
     }
@@ -248,7 +241,7 @@ export function AcceptInviteForm({
                                 (needsPassword && oneTimePassword === "")
                             }
                         >
-                            {pending ? t("invite.joining") : t("invite.join")}
+                            {pending ? t("invite.joining") : created ? t("setup.signIn") : t("invite.join")}
                         </Button>
                     </form>
                 </CardBody>
