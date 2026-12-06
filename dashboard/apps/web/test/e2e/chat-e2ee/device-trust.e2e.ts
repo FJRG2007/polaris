@@ -44,7 +44,8 @@ const WORDS = {
     title: session.securityText("deviceTrust.title"),
     convenient: session.securityText("deviceTrust.convenient"),
     strict: session.securityText("deviceTrust.strict"),
-    added: session.securityText("deviceTrust.addedTitle"),
+    /** The retired notice's title (BUG-0318), still watched for so it cannot come back unnoticed. */
+    added: "New device added",
     approveTitle: session.securityText("deviceTrust.approveTitle"),
     approve: session.securityText("deviceTrust.approve"),
     confirmTitle: session.securityText("deviceTrust.confirmTitle"),
