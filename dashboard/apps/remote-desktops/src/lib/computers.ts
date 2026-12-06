@@ -141,7 +141,8 @@ export async function computerSettings(id: string): Promise<ComputerSettings> {
         domain: row.domain,
         username: row.username,
         hasPassword: row.encryptedSecret !== null,
-        serverId: row.serverId
+        serverId: row.serverId,
+        pathId: row.pathId
     };
 }
 
@@ -351,9 +352,13 @@ export async function settleSession(user: SessionUser, computerId: string, seen:
     // A refused sign-in happens after the gateway saw the computer answer, so it
     // overrides an "ended"; a dial the gateway already explained keeps its reason.
     const reason = seen === "credentials" ? seen : (gateway ?? seen);
+    // A session that reached the desktop and then dropped stays Ended, with why;
+    // only one that never got there is Failed.
+    const reached = seen !== "credentials" && (last.outcome === "connected" || last.outcome === "ended");
+    const outcome = last.outcome === "unreachable" ? "unreachable" : reached ? "ended" : "failed";
     await prisma.remoteDesktopSession.updateMany({
         where: { id: last.id },
-        data: { outcome: last.outcome === "unreachable" ? "unreachable" : "failed", reason, endedAt: last.endedAt ?? new Date() }
+        data: { outcome, reason, endedAt: last.endedAt ?? new Date() }
     });
     return reason;
 }
