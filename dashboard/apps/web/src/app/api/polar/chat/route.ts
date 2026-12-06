@@ -390,7 +390,7 @@ export async function POST(request: Request): Promise<Response> {
     });
     if (typeof planned === "string") return refuse(planned, 409);
     let { resolved } = planned;
-    const { choice, fellBackFrom } = planned;
+    const { choice, fellBackFrom, keptToPick } = planned;
 
     const owned = await ensurePolarThread(
         user.id,
@@ -813,6 +813,8 @@ export async function POST(request: Request): Promise<Response> {
                   model: answered.option.name,
                   provider: answered.option.providerName,
                   standInFor: resolved.option.name,
+                  // Which model it was, for the composer to move to (`choiceAfterAnswer`).
+                  answeredWith: { provider: answered.option.provider, model: answered.option.model },
                   ...(passedOver.length > 0 ? { passedOver } : {})
               };
     };
@@ -851,7 +853,8 @@ export async function POST(request: Request): Promise<Response> {
             payer: credential.source,
             model: option.name.slice(0, 160),
             ...(said ? { said } : {}),
-            ...(tried.length > 0 ? { tried } : {})
+            ...(tried.length > 0 ? { tried } : {}),
+            ...(keptToPick ? { keptToPick: true as const } : {})
         });
     };
 

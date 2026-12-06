@@ -142,6 +142,38 @@ beforeEach(() => {
     resetRouteHealth();
 });
 
+describe("a model picked by hand", () => {
+    it("is the only model planned while picked models are kept to themselves", async () => {
+        calls.routing = { ...(calls.routing as PolarRouting), pinnedFallsBack: false };
+        const kept = await models.resolvePolarModel(USER, picked, PLAIN_TURN);
+        if (typeof kept === "string") throw new Error(kept);
+        expect(kept.routed?.steps.map((step) => step.modelId)).toEqual(["alpha"]);
+    });
+
+    it("ends on its own refusal, with nothing asked after it", async () => {
+        calls.routing = { ...(calls.routing as PolarRouting), pinnedFallsBack: false };
+        calls.refuse.add("groq/alpha");
+        const kept = await models.resolvePolarModel(USER, picked, PLAIN_TURN);
+        if (typeof kept === "string") throw new Error(kept);
+        const failed = await generateText({ model: kept.model, maxRetries: 0, prompt: "hi" }).catch((error: unknown) => error);
+        expect(classifyProviderFailure(failed).kind).toBe("credit");
+        expect(calls.log).toEqual(["groq/alpha"]);
+    });
+
+    it("walks the fallback list once the person lets picked models fall back", async () => {
+        calls.refuse.add("groq/alpha");
+        const open = await models.resolvePolarModel(USER, picked, PLAIN_TURN);
+        if (typeof open === "string") throw new Error(open);
+        const answer = await generateText({ model: open.model, maxRetries: 0, prompt: "hi" });
+        expect(answer.text).toBe("beta answered");
+        expect(calls.log).toEqual(["groq/alpha", "groq/beta"]);
+    });
+
+    it("is kept to itself when the person never chose", () => {
+        expect(POLAR_ROUTING_DEFAULTS.pinnedFallsBack).toBe(false);
+    });
+});
+
 describe("an exact pick", () => {
     it("is the only model planned, even when routing would fall back", async () => {
         const routed = await models.resolvePolarModel(USER, picked, PLAIN_TURN, undefined, { fallBack: true });
