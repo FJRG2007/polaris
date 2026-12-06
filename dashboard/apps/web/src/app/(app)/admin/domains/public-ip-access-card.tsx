@@ -152,7 +152,7 @@ function PolicyEditor({ saved, onSaved }: { saved: PublicIpPolicy; onSaved: (nex
     return (
         <div className="flex min-w-0 flex-col gap-3">
             <div role="radiogroup" aria-label={t("domains.publicIp.modes.label")} className="flex min-w-0 flex-col gap-2">
-                <span className="text-xs text-muted-foreground">{t("domains.publicIp.modes.label")}</span>
+                <span className={cn(settingType.small, "text-muted-foreground")}>{t("domains.publicIp.modes.label")}</span>
                 {PUBLIC_IP_MODES.map((mode: PublicIpMode) => (
                     <button
                         key={mode}
@@ -165,19 +165,19 @@ function PolicyEditor({ saved, onSaved }: { saved: PublicIpPolicy; onSaved: (nex
                             draft.mode === mode ? "border-primary bg-primary/10" : "border-border hover:bg-muted"
                         )}
                     >
-                        <span className="text-sm font-medium">{t(`domains.publicIp.modes.${mode}.name`)}</span>
-                        <span className="min-w-0 text-xs break-words text-muted-foreground">{t(`domains.publicIp.modes.${mode}.hint`)}</span>
+                        <span className={cn(settingType.title, "font-medium")}>{t(`domains.publicIp.modes.${mode}.name`)}</span>
+                        <span className={cn(settingType.hint, "min-w-0 break-words")}>{t(`domains.publicIp.modes.${mode}.hint`)}</span>
                     </button>
                 ))}
             </div>
             {draft.mode === "open" ? (
-                <p role="note" className="rounded-lg border border-warning-edge bg-warning-soft px-3 py-2 text-xs break-words text-warning-ink">
+                <p role="note" className={cn(settingType.small, "rounded-lg border border-warning-edge bg-warning-soft px-3 py-2 break-words text-warning-ink")}>
                     {t("domains.publicIp.openWarning")}
                 </p>
             ) : null}
             {draft.mode === "rules" ? (
                 <div className="flex min-w-0 flex-col gap-3">
-                    <span className="text-xs text-muted-foreground">{t("domains.publicIp.rules.title")}</span>
+                    <span className={cn(settingType.small, "text-muted-foreground")}>{t("domains.publicIp.rules.title")}</span>
                     <AccessRulesEditor
                         value={network}
                         groups={[]}
@@ -270,7 +270,7 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
             {confirmDialog}
             <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                 <div className="flex min-w-0 grow basis-60 flex-col gap-0.5">
-                    <span className="text-sm font-medium">{t("domains.publicIp.links.title")}</span>
+                    <span className={cn(settingType.title, "font-medium")}>{t("domains.publicIp.links.title")}</span>
                     <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.links.hint")}</p>
                     {view.hasDomain && !view.keep && (view.policy?.mode ?? "link") === "link" ? (
                         <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.links.closed")}</p>
@@ -290,9 +290,9 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
                     {created ? (
                         <div className="flex min-w-0 flex-col gap-3">
                             <div role="status" className="flex min-w-0 flex-col gap-1 rounded-lg border border-border px-3 py-2">
-                                <p className="text-xs break-words text-muted-foreground">{t("domains.publicIp.links.created")}</p>
+                                <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.links.created")}</p>
                                 <div className="flex min-w-0 items-center gap-2">
-                                    <code className="min-w-0 truncate font-mono text-xs" title={created}>
+                                    <code className={cn(settingType.small, "min-w-0 truncate font-mono")} title={created}>
                                         {created}
                                     </code>
                                     <CopyButton value={created} label={t("domains.publicIp.links.copy")} />
@@ -313,7 +313,7 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
                             }}
                         >
                             <label className="flex min-w-0 flex-col gap-1">
-                                <span className="text-xs text-muted-foreground">{t("domains.publicIp.links.label")}</span>
+                                <span className={cn(settingType.small, "text-muted-foreground")}>{t("domains.publicIp.links.label")}</span>
                                 <Input
                                     autoFocus
                                     value={label}
@@ -323,7 +323,7 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
                                 />
                             </label>
                             <div className="flex min-w-0 flex-col gap-1">
-                                <span className="text-xs text-muted-foreground">{t("domains.publicIp.links.lifetime")}</span>
+                                <span className={cn(settingType.small, "text-muted-foreground")}>{t("domains.publicIp.links.lifetime")}</span>
                                 <SegmentedControl<`${Lifetime}`>
                                     size="sm"
                                     aria-label={t("domains.publicIp.links.lifetime")}
@@ -366,10 +366,10 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
                         return (
                             <li key={link.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
                                 <div className="flex min-w-0 grow basis-40 flex-col">
-                                    <span className="truncate text-sm" title={link.label || undefined}>
+                                    <span className={cn(settingType.body, "truncate")} title={link.label || undefined}>
                                         {link.label || t("domains.publicIp.links.untitled")}
                                     </span>
-                                    <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                                    <span className={cn(settingType.small, "flex flex-wrap gap-x-2 text-muted-foreground")}>
                                         <span>{t(`domains.publicIp.links.status.${status}`)}</span>
                                         <RelativeTime iso={link.createdAt} />
                                     </span>
