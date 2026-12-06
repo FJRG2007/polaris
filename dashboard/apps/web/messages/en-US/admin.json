@@ -751,7 +751,8 @@
                 "revokeTitle": "Revoke this access link?",
                 "revokeBody": "Browsers and apps that opened it lose access to the public IP.",
                 "noAddress": "Polaris could not tell this server's public IP. Open this page on the IP and try again.",
-                "gone": "That link is no longer on the list."
+                "gone": "That link is no longer on the list.",
+                "closed": "The IP is closed by the domain, so links send people there. Keep the IP open to use them."
             }
         },
         "lanNameCheck": {

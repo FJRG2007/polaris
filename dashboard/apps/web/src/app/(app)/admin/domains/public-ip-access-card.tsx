@@ -243,6 +243,9 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
             <div className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-sm font-medium">{t("domains.publicIp.links.title")}</span>
                 <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.links.hint")}</p>
+                {view.hasDomain && !view.keep && (view.policy?.mode ?? "link") === "link" ? (
+                    <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.links.closed")}</p>
+                ) : null}
             </div>
             <div className="flex min-w-0 flex-wrap items-end gap-2">
                 <label className="flex min-w-0 grow basis-40 flex-col gap-1">

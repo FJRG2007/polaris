@@ -18,6 +18,12 @@
  * the edge closes the public address again unless an administrator keeps it
  * (`renderDashboardConfig`, Admin > Domains).
  *
+ * An administrator can also hand out access links (Admin > Domains,
+ * lib/public-ip-access): opened on the same setup path, they grant a credential
+ * bound to the link, so revoking the link shuts its devices out. The Polaris apps
+ * send the credential as `IP_ACCESS_HEADER` instead of the cookie, and the policy
+ * (lib/public-ip-policy) can open the address to everybody or by rules.
+ *
  * Edge-safe: Web Crypto only, no Node modules, so the middleware can verify.
  */
 

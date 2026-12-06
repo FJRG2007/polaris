@@ -44,6 +44,7 @@ import {
     PUBLIC_IP_HEADER,
     PUBLIC_IP_POLICY_STAMP,
     publicIpv4Host,
+    readIpAccess,
     refusedLanguage,
     signIpAccess
 } from "@/lib/public-ip-access-token";
@@ -83,11 +84,15 @@ async function publicIpGate(request: NextRequest, stamp: string): Promise<NextRe
     // Nothing the server could let in: refused without asking it, which is every
     // scan of the address under the access-link policy.
     if (stamp !== PUBLIC_IP_POLICY_STAMP && !credential) return publicIpRefused(language);
+    // A credential this server did not sign is refused here too, so a stream of
+    // made-up values never turns into a stream of questions to the database.
+    const held = await readIpAccess(secret, credential);
+    if (stamp !== PUBLIC_IP_POLICY_STAMP && !held) return publicIpRefused(language);
 
     // An access link's credential (which may have been revoked) or the policy
     // (open, or by rules): the server decides, where the database is.
     const verdict = await askGate(secret, {
-        credential: credential ?? null,
+        credential: held ? (credential ?? null) : null,
         accessToken: null,
         ip: forwardedIp(request.headers),
         userAgent: request.headers.get("user-agent")?.trim() || undefined
