@@ -304,3 +304,4 @@ Security findings are not kept here; they live in
 | BUG-0315 | A VPS install prints a polaris.local setup link, and its public IP refuses everything | Install | Fixed | dashboard/scripts/install.sh, dashboard/apps/web/src/lib/public-ip-access-token.ts | 2026-12-06 |
 | BUG-0316 | Every dashboard publish compiles the dashboard twice, and checks the Minecraft worlds for nothing | CI | Fixed | .github/workflows/dashboard-publish.yml, dashboard/docker/Dockerfile | 2026-12-06 |
 | BUG-0317 | Creating the administrator lands on the sign-in screen instead of signing in | Install | Fixed | dashboard/apps/web/src/app/oauth/new-account-sign-in.ts | 2026-12-06 |
+| BUG-0319 | Toasts cover the bell and the account menu in the top bar | Shell | Fixed | dashboard/packages/ui/src/components/toast.tsx, dashboard/packages/ui/src/styles/tokens.css | 2026-12-06 |
