@@ -79,14 +79,21 @@ describe("a device plugin's rail", () => {
         expect(sub.sections.filter((section) => section.group === "Settings").map((section) => section.href)).toEqual(groups.map((key) => `${BASE}/settings/${key}`));
         // Named by the plugin, in the reader's language.
         expect(sub.sections.find((section) => section.href === `${BASE}/settings/knobs`)?.label).toBe("Ruedas");
-        expect(sub.sections.filter((section) => !section.group).map((section) => section.href)).toEqual([BASE, `${BASE}/profiles`, `${BASE}/actions`, `${BASE}/transfer`, `${BASE}/official`, `${BASE}/details`]);
+        expect(sub.sections.filter((section) => !section.group).map((section) => section.href)).toEqual([BASE, `${BASE}/profiles`, `${BASE}/actions`, `${BASE}/official`, `${BASE}/details`]);
         expect(sub.parent.href).toBe("/account/plugins");
     });
 
     it("leaves out what a plugin or the app does not have", () => {
         const plain = readPluginManifest({ ...raw, importSource: undefined, profiles: undefined, groups: [{ key: "only", label: { "en-US": "Only" } }], settings: [{ key: "on", kind: "toggle", label: { "en-US": "On" }, default: true, group: "only" }] })!;
         const sub = nav.pluginSubapp(plain.id, pluginNavOf(plain, { actions: [] } as unknown as Pick<InstalledPlugin, "profiles" | "actions">, { profiles: false, actions: false, official: false }, "en-US"));
-        expect(sub.sections.map((section) => section.href)).toEqual([BASE, `${BASE}/transfer`, `${BASE}/details`, `${BASE}/settings/only`]);
+        expect(sub.sections.map((section) => section.href)).toEqual([BASE, `${BASE}/details`, `${BASE}/settings/only`]);
+    });
+
+    it("keeps Import & export off the rail: a button on Details, still its own address", () => {
+        const sub = nav.pluginSubapp(manifest.id, pluginNavOf(manifest, installed, ALL_OFFERS, "en-US"));
+        expect(sub.sections.some((section) => section.href === `${BASE}/transfer`)).toBe(false);
+        expect(sub.sections.find((section) => section.href === `${BASE}/details`)?.keywords).toEqual(expect.arrayContaining(["import", "export", "backup"]));
+        expect(nav.resolveSubapp(`${BASE}/transfer`)?.id).toBe("plugin:hercules-stream100");
     });
 
     it("is the subject of every address inside a plugin, while the list itself keeps the account's", () => {
