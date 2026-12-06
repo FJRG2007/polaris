@@ -22,6 +22,8 @@ import {
 } from "./tagged-calls";
 
 const APPS = resolve(__dirname, "../../..");
+/** A whole app's sources parsed on a busy CI runner. */
+const SCAN_TIMEOUT_MS = 120_000;
 const web = indexCatalogFolder(join(APPS, "web", "messages", "en-US"));
 
 const INDEX: TagIndex = new Map([
@@ -156,11 +158,19 @@ describe("every tagged message in every app", () => {
         }
     ];
 
-    it.each(roots)("is formatted so its tags render, in $name", ({ source, index }) => {
-        const findings = scanFolder(source, index, APPS).map(
-            (finding) =>
-                `${finding.file}:${finding.line} ${finding.namespace}.${finding.key}: ${finding.problem}`
-        );
-        expect(findings).toEqual([]);
-    });
+    // Parses every source file of the app, which for `web` is thousands: on a
+    // CI shard sharing its runner with the rest of the suite that has gone past
+    // the default 30 s (BUG-0321). The work is fixed, not waiting on anything,
+    // so it is given the time it takes rather than retried.
+    it.each(roots)(
+        "is formatted so its tags render, in $name",
+        ({ source, index }) => {
+            const findings = scanFolder(source, index, APPS).map(
+                (finding) =>
+                    `${finding.file}:${finding.line} ${finding.namespace}.${finding.key}: ${finding.problem}`
+            );
+            expect(findings).toEqual([]);
+        },
+        SCAN_TIMEOUT_MS
+    );
 });
