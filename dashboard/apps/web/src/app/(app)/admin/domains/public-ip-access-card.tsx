@@ -161,7 +161,7 @@ function PolicyEditor({ saved, onSaved }: { saved: PublicIpPolicy; onSaved: (nex
                         aria-checked={draft.mode === mode}
                         onClick={() => setDraft({ ...draft, mode })}
                         className={cn(
-                            "flex min-w-0 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors",
+                            "flex min-w-0 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-start transition-colors",
                             draft.mode === mode ? "border-primary bg-primary/10" : "border-border hover:bg-muted"
                         )}
                     >
