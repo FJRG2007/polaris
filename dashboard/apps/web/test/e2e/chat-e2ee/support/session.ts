@@ -381,9 +381,19 @@ export async function openBell(page: Page): Promise<Locator> {
     const menu = page.getByRole("menu", { name: componentText("bell.heading") });
     if (await menu.isVisible()) return menu;
     // "Notifications", or "Notifications (2 unread)": the label carries the count.
-    await page.getByRole("button", { name: /^Notifications( \(\d+ unread\))?$/ }).first().click();
-    await menu.waitFor({ state: "visible", timeout: 30_000 });
-    return menu;
+    const bell = page.getByRole("button", { name: /^Notifications( \(\d+ unread\))?$/ }).first();
+    // Pressed again while it does not open: a page just loaded draws the bell before its handler
+    // is attached, and that first press goes nowhere.
+    const until = Date.now() + 30_000;
+    for (;;) {
+        await bell.click();
+        const opened = await menu.waitFor({ state: "visible", timeout: 5_000 }).then(
+            () => true,
+            () => false
+        );
+        if (opened) return menu;
+        if (Date.now() > until) throw new Error("the bell's menu did not open");
+    }
 }
 
 /** The bell's menu closed again, the way it was opened. */
