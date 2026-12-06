@@ -1494,23 +1494,12 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(state.tables.mlsDevice!.some((d) => d.device === "alice-laptop")).toBe(true);
     });
 
-    it("tells the account when a device joins one it already had, never for its first, a refresh or a service member", async () => {
+    it("raises no notice of its own for a device joining, new or back again: its sign-in alert told the account (BUG-0318)", async () => {
         await device(ALICE, "alice-laptop");
-        await device(ALICE, "alice-laptop");
-        expect(state.deviceNotices).toEqual([]);
         await device(ALICE, "alice-phone-1");
-        expect(state.deviceNotices).toEqual([ALICE]);
-        await device(ALICE, "alice-phone-1");
-        expect(state.deviceNotices).toEqual([ALICE]);
-        // Removed (signed out, or taken off on the sessions page) and back: new again.
         await call({ op: "retire-device", device: "alice-phone-1" });
         await device(ALICE, "alice-phone-1");
-        expect(state.deviceNotices).toEqual([ALICE, ALICE]);
-        const delivery = await import("@/lib/chat/e2ee/mls-delivery");
-        const polar = "00000000-0000-0000-0000-000000000001";
-        await delivery.registerDevice(polar, "polar-service-a", new Uint8Array(32), 1);
-        await delivery.registerDevice(polar, "polar-service-b", new Uint8Array(32), 1);
-        expect(state.deviceNotices).toEqual([ALICE, ALICE]);
+        expect(state.deviceNotices).toEqual([]);
         expect(state.keylessNotices).toEqual([]);
     });
 
@@ -1946,17 +1935,6 @@ describe("keys for a member whose account key came late (BUG-0103)", () => {
         expect(await ask({ op: "history-key-gaps" })).toBe(429);
         expect(await ask({ op: "request-history-keys", epochs: ["1"] })).toBe(429);
         expect(state.published).toEqual([]);
-    });
-});
-
-describe("the new-device alert", () => {
-    it("says so when the new device has no chat key, so earlier messages are not promised there (BUG-0232)", async () => {
-        await device(ALICE, "alice-laptop");
-        expect((await call({ op: "register-device", device: "alice-phone-2", signatureKey: blob(7, 32), e2eeVersion: 1, holdsAccountKey: false })).status).toBe(200);
-        expect(state.keylessNotices).toEqual([ALICE]);
-        expect((await call({ op: "register-device", device: "alice-phone-3", signatureKey: blob(7, 32), e2eeVersion: 1, holdsAccountKey: true })).status).toBe(200);
-        expect(state.deviceNotices).toEqual([ALICE]);
-        expect(state.keylessNotices).toEqual([ALICE]);
     });
 });
 

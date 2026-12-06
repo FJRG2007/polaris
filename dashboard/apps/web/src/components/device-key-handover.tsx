@@ -9,13 +9,8 @@
  *   strict mode once a person approves it elsewhere after comparing the code
  *   this browser shows (`useKeyRequest`, read by the chat's unlock dialog).
  * - A browser holding the key answers: on its own in convenient mode; in
- *   strict mode it asks first. A device the account was not told of by an
- *   alert on the bell - normally its sign-in alert, rewritten to say it reads
- *   the encrypted chats - is announced by every browser of the account holding
- *   the key with "New device added" and Remove, for a day (`added` of
- *   `handover-pending`). "It's mine" is kept on the server, for the account and
- *   that session, so no browser shows it again and no later request of the
- *   same device brings it back (BUG-0313).
+ *   strict mode it asks first. The new device's sign-in alert is the one
+ *   notice the account gets about it; no browser adds one of its own (BUG-0318).
  *
  * Looked at on load, when the tab comes back, on the chat stream's
  * `device-key` frame (`DEVICE_KEY_EVENT`), every `POLL_MS` while visible and
@@ -34,7 +29,7 @@ export const DEVICE_KEY_EVENT = "polaris:device-key";
 const POLL_MS = 20_000;
 /** How often a tab out of sight looks: slower, since every hidden tab of every account pays for it. */
 const HIDDEN_POLL_MS = 60_000;
-/** Where "It's mine" used to be kept, on this browser only; the server keeps it now (BUG-0313). */
+/** Where "It's mine" used to be kept, on this browser only, before that notice was retired (BUG-0313, BUG-0318). */
 const RETIRED_ACKNOWLEDGED = "polaris:e2ee-added-seen:";
 
 function forgetRetiredAcknowledged(userId: string): void {
@@ -92,7 +87,6 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
     const t = useTranslations("accountSecurity");
     const [asks, setAsks] = useState<handover.PendingRequest[]>([]);
     const asking = asks[0] ?? null;
-    const [added, setAdded] = useState<{ readonly requestId: string; readonly origin: string }[]>([]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const open = useRef<handover.OpenRequest | null>(null);
@@ -100,8 +94,6 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
     // Poked while a look was running: one more look once it ends, so no frame is lost.
     const again = useRef(false);
     const seen = useRef(new Set<string>());
-    // "It's mine" pressed and on its way: hidden meanwhile, back if the server refused it.
-    const keeping = useRef(new Set<string>());
 
     const once = useCallback(async () => {
         // A browser without the key: ask once per page, then collect.
@@ -123,12 +115,9 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
             } else if (result === "denied") setRequestState({ kind: "denied" });
             return;
         }
-        // A browser holding the key: announce the devices added lately, and answer the others.
+        // A browser holding the key: answer the others.
         const pending = await handover.pendingRequests();
         if (!pending) return;
-        // The server's list is the truth: a device removed, or kept, from anywhere leaves it.
-        const fresh = pending.added.filter((entry) => !keeping.current.has(entry.requestId));
-        setAdded((current) => (current.map((entry) => entry.requestId).join() === fresh.map((entry) => entry.requestId).join() ? current : fresh));
         // A request answered or refused on another device stops asking here.
         const stillOpen = new Set(pending.requests.map((request) => request.requestId));
         setAsks((current) => (current.every((request) => stillOpen.has(request.requestId)) ? current : current.filter((request) => stillOpen.has(request.requestId))));
@@ -143,8 +132,6 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
             }
             const result = await handover.approve(request, device);
             if (result === "approved" || result === "answered") seen.current.add(request.requestId);
-            // Whether this device is announced here is the server's to say (`added`): one more look reads it.
-            if (result === "approved") again.current = true;
         }
     }, [userId]);
 
@@ -198,47 +185,8 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
         void look();
     };
 
-    const keepAdded = async (entry: { readonly requestId: string; readonly origin: string }) => {
-        setError(null);
-        keeping.current.add(entry.requestId);
-        setAdded((current) => current.filter((item) => item.requestId !== entry.requestId));
-        const ok = await handover.keep(entry.requestId);
-        keeping.current.delete(entry.requestId);
-        if (ok) return;
-        setAdded((current) => (current.some((item) => item.requestId === entry.requestId) ? current : [entry, ...current]));
-        setError(t("deviceTrust.failed"));
-    };
-
-    const removeAdded = async (request: { readonly requestId: string }) => {
-        setBusy(true);
-        const ok = await handover.remove(request.requestId);
-        setBusy(false);
-        if (ok) setAdded((current) => current.filter((entry) => entry.requestId !== request.requestId));
-        else setError(t("deviceTrust.failed"));
-    };
-
-    const shown = added[0];
     return (
         <>
-            {shown ? (
-                <div
-                    role="status"
-                    aria-label={t("deviceTrust.addedTitle")}
-                    className="fixed bottom-4 end-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 rounded-lg border border-border bg-background p-4 shadow-lg"
-                >
-                    <p className={`${settingType.title} min-w-0 break-words`}>{t("deviceTrust.addedTitle")}</p>
-                    <p className={`${settingType.body} min-w-0 break-words text-muted-foreground`}>{t("deviceTrust.addedBody", { origin: shown.origin })}</p>
-                    {error ? <p className={settingType.error}>{error}</p> : null}
-                    <div className="flex flex-wrap justify-end gap-2">
-                        <Button size="sm" variant="ghost" onClick={() => void keepAdded(shown)}>
-                            {t("deviceTrust.addedKeep")}
-                        </Button>
-                        <Button size="sm" variant="outline" disabled={busy} onClick={() => void removeAdded(shown)}>
-                            {t("deviceTrust.addedRemove")}
-                        </Button>
-                    </div>
-                </div>
-            ) : null}
             <Dialog open={asking !== null} onOpenChange={(next) => !next && !busy && setAsks((current) => current.slice(1))}>
                 <DialogContent>
                     <DialogHeader>
