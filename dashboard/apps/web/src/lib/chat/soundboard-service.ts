@@ -280,6 +280,8 @@ async function seatFacts(seat: MeetingSeat): Promise<{
 export interface SoundGroup {
     readonly spaceId: string;
     readonly spaceName: string;
+    /** The space's own color, which its initials are drawn in (`SpaceFace`). */
+    readonly spaceColor: string;
     /** The call's own space, drawn first. */
     readonly here: boolean;
     readonly sounds: readonly SoundView[];
@@ -329,7 +331,7 @@ export async function callSoundboard(seat: MeetingSeat): Promise<CallSoundboard>
                   where: { spaceId },
                   orderBy: { createdAt: "asc" },
                   take: rules.SOUNDBOARD_SLOTS * 2,
-                  select: { ...VIEW_SELECT, space: { select: { name: true } } }
+                  select: { ...VIEW_SELECT, space: { select: { name: true, color: true } } }
               })
             : Promise.resolve([]),
         external && reachable.size > 0
@@ -337,7 +339,7 @@ export async function callSoundboard(seat: MeetingSeat): Promise<CallSoundboard>
                   where: { spaceId: { in: [...reachable] } },
                   orderBy: [{ spaceId: "asc" }, { createdAt: "asc" }],
                   take: ELSEWHERE_LIMIT,
-                  select: { ...VIEW_SELECT, space: { select: { name: true } } }
+                  select: { ...VIEW_SELECT, space: { select: { name: true, color: true } } }
               })
             : Promise.resolve([]),
         prisma.chatSoundFavorite.findMany({
@@ -349,10 +351,11 @@ export async function callSoundboard(seat: MeetingSeat): Promise<CallSoundboard>
         spaceId ? spaceAccess(actor, spaceId) : Promise.resolve(null)
     ]);
 
-    const groups = new Map<string, { spaceName: string; here: boolean; sounds: SoundView[] }>();
+    const groups = new Map<string, { spaceName: string; spaceColor: string; here: boolean; sounds: SoundView[] }>();
     for (const row of [...here, ...elsewhere]) {
         const group = groups.get(row.spaceId) ?? {
             spaceName: row.space.name,
+            spaceColor: row.space.color,
             here: row.spaceId === spaceId,
             sounds: []
         };
@@ -512,9 +515,9 @@ export async function setFavorite(
     sound: string,
     favorite: boolean
 ): Promise<void> {
-    // A MyInstants sound played from a search is kept nowhere to star.
-    const parsed = rules.parseSoundRef(sound);
-    if (!parsed || parsed.kind === "myinstants") throw new ChatRuleError({ key: "errors.soundGone" });
+    // A sound from the online library is starred by its reference like any
+    // other; the picker plays it from there again.
+    if (!rules.parseSoundRef(sound)) throw new ChatRuleError({ key: "errors.soundGone" });
     if (!favorite) {
         await prisma.chatSoundFavorite.deleteMany({ where: { userId: actor.id, sound } });
         return;

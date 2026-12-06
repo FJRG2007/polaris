@@ -2227,13 +2227,6 @@
         "cancel": "Cancel"
     },
     "soundboard": {
-        "source": "Where sounds come from",
-        "sourceSounds": "Sounds",
-        "sourceMyInstants": "MyInstants",
-        "myInstantsChecking": "Checking MyInstants",
-        "myInstantsPlay": "Play",
-        "myInstantsPageLink": "Paste the sound's page link to play it here.",
-        "searchMyInstants": "Search MyInstants for \"{query}\"",
         "button": "Soundboard",
         "stop": "Stop sounds",
         "stopHint": "Stops your sound for everybody, and any other sound just for you.",
@@ -2263,7 +2256,14 @@
             "boing": "Boing",
             "whoosh": "Whoosh",
             "horn": "Air horn"
-        }
+        },
+        "library": "More sounds",
+        "libraryMore": "Show more",
+        "libraryEmpty": "No sounds found.",
+        "libraryFailed": "Sounds couldn't load. Try again.",
+        "libraryOffline": "No internet on this server right now.",
+        "libraryBusy": "Too many searches. Wait a moment.",
+        "libraryRetry": "Try again"
     },
     "soundboardSettings": {
         "title": "Soundboard",

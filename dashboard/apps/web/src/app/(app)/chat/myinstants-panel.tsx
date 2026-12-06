@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * MyInstants, searched from this server. Two places use it: the add-sound
- * dialog's tab, where picking one hands the file to the same cut-and-save step
- * as an upload, and the soundboard in a call, where pressing one plays it to
- * the room at once - the way a GIF picker sends a GIF - and nothing is saved.
+ * MyInstants, searched from this server, for the add-sound dialog's tab:
+ * picking one hands the file to the same cut-and-save step as an upload. (A
+ * call's soundboard reads the same search as its online library section, see
+ * `sound-library.ts`.)
  *
  * Everything goes through this server (`/api/chat/myinstants`): the browser
  * never asks MyInstants for anything, so the reader's address stays here, and
@@ -17,7 +17,7 @@ import { readPoll } from "@/lib/poll-fetch";
 import * as mi from "@/lib/chat/myinstants";
 import { useEffect, useRef, useState } from "react";
 import { Button, Input, Skeleton } from "@polaris/ui";
-import { Loader2, Play, Plus, RotateCw, Volume2 } from "lucide-react";
+import { Loader2, Plus, RotateCw, Volume2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 /** How long typing has to pause before a search is sent. */
@@ -71,32 +71,20 @@ export function useMyInstantsOnline(open: boolean): boolean {
 /** Where the panel is open: a space's settings, or a call's soundboard. */
 export type MyInstantsPanelScope = { readonly spaceId: string } | { readonly meetingId: string };
 
-/** One result pressed in a call, to be played to the room. */
-export interface MyInstantsPlay {
-    readonly slug: string;
-    readonly name: string;
-}
-
 export function MyInstantsPanel({
     scope,
     disabled,
     onPicked,
-    onPlay,
-    initialText = "",
     autoFocus = false
 }: {
     scope: MyInstantsPanelScope;
-    /** What the box opens with: the call picker hands over what was typed. */
-    initialText?: string;
     autoFocus?: boolean;
     disabled: boolean;
-    /** The add-sound dialog: the file, to cut and save. */
-    onPicked?: (pick: MyInstantsPick) => void;
-    /** A call's soundboard: the result, to play to the room. */
-    onPlay?: (sound: MyInstantsPlay) => void;
+    /** The file, to cut and save. */
+    onPicked: (pick: MyInstantsPick) => void;
 }) {
     const t = useTranslations("chat");
-    const [text, setText] = useState(initialText);
+    const [text, setText] = useState("");
     const [query, setQuery] = useState("");
     const [results, setResults] = useState<readonly mi.MyInstantsResult[]>([]);
     const [page, setPage] = useState(1);
@@ -208,7 +196,7 @@ export function MyInstantsPanel({
             const made = await fetchPick(key, pick);
             if (use) {
                 player.current?.pause();
-                onPicked?.(made);
+                onPicked(made);
             } else {
                 player.current?.pause();
                 const element = new Audio(URL.createObjectURL(made.file));
@@ -222,72 +210,40 @@ export function MyInstantsPanel({
         }
     };
 
-    /** Played to the room: no file to fetch here, the server fetches it. */
-    const play = (slug: string, name: string) => {
-        player.current?.pause();
-        setFailure(null);
-        onPlay?.({ slug, name });
-    };
-
-    const row = (key: string, name: string, pick: { slug?: string; link?: string }) => {
-        const slug = pick.slug;
-        return (
-            <li key={key} className="flex min-w-0 items-center gap-2 px-3 py-1.5">
-                <span className="min-w-0 flex-1 truncate text-sm" title={name}>
-                    {name}
-                </span>
-                <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={t("soundboardSettings.myInstantsPreview", { name })}
-                    title={t("soundboardSettings.myInstantsPreview", { name })}
-                    // Hearing one here takes nothing from the room, so a call's
-                    // cooldown does not hold it back.
-                    disabled={(!onPlay && disabled) || busy !== null}
-                    onClick={() => void run(key, pick, false)}
-                >
-                    {busy === `listen:${key}` ? (
-                        <Loader2 className="size-3.5 shrink-0 animate-spin" />
-                    ) : (
-                        <Volume2 className="size-3.5 shrink-0" />
-                    )}
-                </Button>
-                {onPlay ? (
-                    slug ? (
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            aria-label={t("soundboard.play", { name })}
-                            title={t("soundboard.play", { name })}
-                            disabled={disabled}
-                            onClick={() => play(slug, name)}
-                        >
-                            <Play className="size-3.5 shrink-0" />
-                            {t("soundboard.myInstantsPlay")}
-                        </Button>
-                    ) : null
+    const row = (key: string, name: string, pick: { slug?: string; link?: string }) => (
+        <li key={key} className="flex min-w-0 items-center gap-2 px-3 py-1.5">
+            <span className="min-w-0 flex-1 truncate text-sm" title={name}>
+                {name}
+            </span>
+            <Button
+                size="sm"
+                variant="ghost"
+                aria-label={t("soundboardSettings.myInstantsPreview", { name })}
+                title={t("soundboardSettings.myInstantsPreview", { name })}
+                disabled={disabled || busy !== null}
+                onClick={() => void run(key, pick, false)}
+            >
+                {busy === `listen:${key}` ? (
+                    <Loader2 className="size-3.5 shrink-0 animate-spin" />
                 ) : (
-                    <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={disabled || busy !== null}
-                        onClick={() => void run(key, pick, true)}
-                    >
-                        {busy === `use:${key}` ? (
-                            <Loader2 className="size-3.5 shrink-0 animate-spin" />
-                        ) : (
-                            <Plus className="size-3.5 shrink-0" />
-                        )}
-                        {t("soundboardSettings.myInstantsPick")}
-                    </Button>
+                    <Volume2 className="size-3.5 shrink-0" />
                 )}
-            </li>
-        );
-    };
-    // A call plays an instant by its slug, so a pasted link is read for one;
-    // a link straight to a file has none and is only heard here.
-    const linkPick =
-        link?.kind === "instant" ? { slug: link.slug } : { link: text.trim() };
+            </Button>
+            <Button
+                size="sm"
+                variant="secondary"
+                disabled={disabled || busy !== null}
+                onClick={() => void run(key, pick, true)}
+            >
+                {busy === `use:${key}` ? (
+                    <Loader2 className="size-3.5 shrink-0 animate-spin" />
+                ) : (
+                    <Plus className="size-3.5 shrink-0" />
+                )}
+                {t("soundboardSettings.myInstantsPick")}
+            </Button>
+        </li>
+    );
 
     const searching = query !== "" && !link;
     return (
@@ -302,7 +258,7 @@ export function MyInstantsPanel({
             />
             <div className="max-h-56 min-w-0 overflow-y-auto overscroll-contain rounded-lg border border-border">
                 {link ? (
-                    <ul>{row(`link:${text.trim()}`, t("soundboardSettings.myInstantsLink"), onPlay ? linkPick : { link: text.trim() })}</ul>
+                    <ul>{row(`link:${text.trim()}`, t("soundboardSettings.myInstantsLink"), { link: text.trim() })}</ul>
                 ) : !searching ? (
                     <p className="p-3 text-xs text-muted-foreground">
                         {t("soundboardSettings.myInstantsHint")}
@@ -337,9 +293,6 @@ export function MyInstantsPanel({
                     </div>
                 )}
             </div>
-            {onPlay && link?.kind === "media" && (
-                <p className="text-xs text-muted-foreground">{t("soundboard.myInstantsPageLink")}</p>
-            )}
             {failure && (
                 <div className="flex min-w-0 items-center gap-2" role="alert">
                     <p className="min-w-0 flex-1 text-xs text-danger">{failure}</p>

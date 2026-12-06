@@ -2227,13 +2227,6 @@
         "cancel": "Cancelar"
     },
     "soundboard": {
-        "source": "De dónde vienen los sonidos",
-        "sourceSounds": "Sonidos",
-        "sourceMyInstants": "MyInstants",
-        "myInstantsChecking": "Comprobando MyInstants",
-        "myInstantsPlay": "Sonar",
-        "myInstantsPageLink": "Pega el enlace de la página del sonido para reproducirlo.",
-        "searchMyInstants": "Buscar \"{query}\" en MyInstants",
         "button": "Botonera",
         "stop": "Parar sonidos",
         "stopHint": "Para tu sonido para todos, y cualquier otro solo para ti.",
@@ -2263,7 +2256,14 @@
             "boing": "Muelle",
             "whoosh": "Zas",
             "horn": "Bocinazo"
-        }
+        },
+        "library": "Más sonidos",
+        "libraryMore": "Ver más",
+        "libraryEmpty": "No hay sonidos.",
+        "libraryFailed": "No se cargaron. Reintenta.",
+        "libraryOffline": "Este servidor no tiene internet.",
+        "libraryBusy": "Demasiadas búsquedas. Espera.",
+        "libraryRetry": "Reintentar"
     },
     "soundboardSettings": {
         "title": "Botonera",
