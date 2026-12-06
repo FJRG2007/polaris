@@ -12,7 +12,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatBytes, initialsInk, tintFor } from "@polaris/core";
-import { CircleCheck, CircleX, Loader2, Package, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowDownUp, CircleCheck, CircleX, Loader2, Package, Trash2, TriangleAlert } from "lucide-react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { ChoiceThumbnails, ColorSettingControl, ImageSettingControl, THUMBNAIL_CHOICES } from "./plugin-look";
 import { StoreCard, StatusBadge, StorePreview } from "@polaris/ui/store-card";
@@ -1267,6 +1267,14 @@ function PluginScreen({ id, mode, part = { kind: "general" } }: { id: string; mo
                             {hostActionWords(t, action, locale).label}
                         </Button>
                     ))}
+                    {installed?.manifest && !opened && nav.transfer ? (
+                        <Button asChild variant="ghost">
+                            <Link href={pluginHref(id, "transfer")}>
+                                <ArrowDownUp className="size-4" />
+                                {say(t, "section.transfer")}
+                            </Link>
+                        </Button>
+                    ) : null}
                     {installed && !opened ? (
                         <Button variant="ghost" className="hover:text-danger" disabled={busy} onClick={() => startUninstall(id, manifest.name)}>
                             <Trash2 className="size-4" />
