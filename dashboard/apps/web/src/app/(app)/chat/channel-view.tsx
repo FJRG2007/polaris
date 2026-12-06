@@ -58,7 +58,8 @@ import { ScheduledBar, type ScheduledShown } from "./scheduled-bar";
 import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar";
 import { ChatKeyNotice } from "./chat-key-notice";
 import { SealedNotice } from "./sealed-notice";
-import { handSealed, joinSealedOnOpen, onSealedChatActive, onSealedOpened, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { useSealedChatActive } from "./sealed-active";
+import { handSealed, joinSealedOnOpen, onSealedOpened, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 import { readableUpTo, unreadSealed } from "./sealed-receipts";
 import { openedScheduled, resealDue } from "./sealed-scheduled";
 import { ChannelHeader, PanelSearch } from "./channel-header";
@@ -109,7 +110,7 @@ import {
 } from "./pane-preferences";
 import { AlertCircle, ArrowDown, Info, Loader2, MessageCircle, Mic, ShieldCheck, Video, Volume2 } from "lucide-react";
 import { keepReading, readingPosition, type ReadingPosition } from "./reading-position";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PublishContext } from "./publish-context";
 import { LocationDialog } from "./location-dialog";
 import * as vanishActions from "./vanish-actions";
@@ -2684,8 +2685,10 @@ export function ChannelView({
     // and app commands are off, as with advanced chat privacy - the rule the
     // server refuses by (`lib/chat/apps-off.ts`). Not knowing counts as sealed.
     const [sealedHere, setSealedHere] = useState(false);
-    // Read as a store: sealed chat is switched on after this screen first renders (BUG-0295).
-    const sealedActive = useSyncExternalStore(onSealedChatActive, sealedChatActive, () => false);
+    // Read as a store: sealed chat is switched on after this screen first renders (BUG-0295), and asked
+    // again once it is: mounted with the chat provider, this effect ran before the provider's and was
+    // answered "not sealed" for good, with no missing-key line and no join (BUG-0232).
+    const sealedActive = useSealedChatActive();
     useEffect(() => {
         let live = true;
         sealsSendsIn(channelId).then(
@@ -2699,7 +2702,7 @@ export function ChannelView({
         return () => {
             live = false;
         };
-    }, [channelId]);
+    }, [channelId, sealedActive]);
     const appsOff = sealedHere
         ? t("errors.sealedChatNoApps")
         : shielded

@@ -127,7 +127,6 @@ import {
     FileBadge,
     Award,
     Laptop,
-    ArrowDownUp,
     Disc3,
     Grid2x2,
     Layers,
@@ -3443,9 +3442,9 @@ export function pluginSubapp(id: string, nav: PluginNav | null): AppSubapp {
         screen("General", pluginHref(id), LayoutDashboard, ["overview", "status", "enable", "update"]),
         ...(nav?.profiles ? [screen("Profiles", pluginHref(id, "profiles"), Layers, ["profile", "switch", "game", "meeting"])] : []),
         ...(nav?.actions ? [screen("Custom actions", pluginHref(id, "actions"), Zap, ["hotkey", "website", "open", "multi action"])] : []),
-        ...(nav === null || nav.transfer ? [screen("Import & export", pluginHref(id, "transfer"), ArrowDownUp, ["backup", "file", "copy"])] : []),
         ...(nav?.official ? [screen("Official software", pluginHref(id, "official"), AppWindow, ["vendor", "restore", "driver"])] : []),
-        screen("Details", pluginHref(id, "details"), Store, ["version", "uninstall", "about", "changelog"]),
+        // Import & export is done once in a while, so it is a button on Details, not a screen of the rail.
+        screen("Details", pluginHref(id, "details"), Store, ["version", "uninstall", "about", "changelog", "import", "export", "backup"]),
         ...(nav?.groups ?? []).map((group) => ({ ...screen(group.label, pluginGroupHref(id, group.key), PLUGIN_GROUP_ICONS[group.look], []), group: "Settings" }))
     ];
     return {

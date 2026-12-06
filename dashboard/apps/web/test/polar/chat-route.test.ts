@@ -592,7 +592,9 @@ describe("what a request has to look like", () => {
                 // The model that refused, and on the reader's own key what
                 // the provider said (BUG-0309).
                 model: "M 1",
-                said: "payment required"
+                said: "payment required",
+                // Picked by hand with fallback off (the default): the failure says only that model was asked.
+                keptToPick: true
             }
         });
     });
