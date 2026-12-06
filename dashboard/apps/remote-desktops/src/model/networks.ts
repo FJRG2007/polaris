@@ -17,19 +17,25 @@ export const PATH_SCOPES = ["personal", "organization", "instance"] as const;
 export type PathScope = (typeof PATH_SCOPES)[number];
 
 /**
- * Every kind of path the screen names. Only `ssh` can be created: the others
- * need a connector this Polaris does not run yet (see `PATH_KIND_AVAILABLE`),
- * and are listed switched off with the sentence that says so.
+ * Every kind of path the screen names. `ssh` works everywhere; `tailscale`
+ * (Tailscale or Headscale) runs a connector through the host daemon, so only
+ * the full edition beside a recent enough daemon has it - the server says
+ * which (`TailnetSupport`). The others need a connector this Polaris does not
+ * run yet (`PATH_KIND_AVAILABLE`), and are listed switched off with the
+ * sentence that says so.
  */
 export const PATH_KINDS = ["ssh", "tailscale", "wireguard", "polaris-vpn"] as const;
 export type PathKind = (typeof PATH_KINDS)[number];
 
 export const PATH_KIND_AVAILABLE: Readonly<Record<PathKind, boolean>> = {
     ssh: true,
-    tailscale: false,
+    tailscale: true,
     wireguard: false,
     "polaris-vpn": false
 };
+
+/** Whether this Polaris can run a tailnet path's connector, or why not (the server decides). */
+export type TailnetSupport = "ready" | "limited" | "update";
 
 export const SSH_AUTH_METHODS = ["password", "key"] as const;
 export type SshAuthMethod = (typeof SSH_AUTH_METHODS)[number];
@@ -52,6 +58,17 @@ export interface PathDraft {
     /** Empty keeps the saved one when editing. */
     privateKey: string;
     passphrase: string;
+    /** A tailnet path's control server (Headscale); empty is Tailscale's own. */
+    loginServer: string;
+    /** A tailnet path's auth key. Empty signs in with a link, or keeps the saved one. */
+    authKey: string;
+}
+
+/** A control server address as stored: https assumed, no trailing slash. Pure. */
+export function normalizeLoginServer(raw: string): string {
+    const value = String(raw ?? "").trim().replace(/\/+$/, "");
+    if (!value) return "";
+    return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
 }
 
 /** The one normalizer, before every check on both sides. Secrets are never trimmed inside. */
@@ -59,6 +76,24 @@ export function normalizePath(raw: PathDraft): PathDraft {
     const scope = (PATH_SCOPES as readonly string[]).includes(raw.scope) ? raw.scope : "personal";
     const kind = (PATH_KINDS as readonly string[]).includes(raw.kind) ? raw.kind : "ssh";
     const authMethod = (SSH_AUTH_METHODS as readonly string[]).includes(raw.authMethod) ? raw.authMethod : "password";
+    if (kind === "tailscale") {
+        return {
+            id: raw.id ?? null,
+            name: String(raw.name ?? "").trim().replace(/\s+/g, " "),
+            scope,
+            orgId: scope === "organization" ? (raw.orgId ?? null) : null,
+            kind,
+            host: "",
+            port: 0,
+            username: "",
+            authMethod: "password",
+            password: "",
+            privateKey: "",
+            passphrase: "",
+            loginServer: normalizeLoginServer(raw.loginServer),
+            authKey: String(raw.authKey ?? "").trim()
+        };
+    }
     const portText = String(raw.port ?? "").trim();
     const key = String(raw.privateKey ?? "").trim();
     return {
@@ -78,8 +113,23 @@ export function normalizePath(raw: PathDraft): PathDraft {
         password: authMethod === "password" ? String(raw.password ?? "") : "",
         // A pasted key keeps its line breaks; ssh2 wants the closing one.
         privateKey: authMethod === "key" && key ? `${key}\n` : "",
-        passphrase: authMethod === "key" ? String(raw.passphrase ?? "") : ""
+        passphrase: authMethod === "key" ? String(raw.passphrase ?? "") : "",
+        loginServer: "",
+        authKey: ""
     };
+}
+
+/** Tailscale's `tskey-auth-...` and Headscale's hex keys alike: no spaces, nothing to escape. */
+const AUTH_KEY = /^[A-Za-z0-9_:-]{16,256}$/;
+
+/** Whether a control server address is one a connector can sign in at: https, a host, nothing after it but a path. Pure. */
+function loginServerOk(value: string): boolean {
+    try {
+        const url = new URL(value);
+        return url.protocol === "https:" && url.hostname.length > 0 && !url.username && !url.password && !url.search && !url.hash;
+    } catch {
+        return false;
+    }
 }
 
 const USERNAME = /^[^\s:@/\\]{1,64}$/;
@@ -99,12 +149,19 @@ export const pathSchema = z
         authMethod: z.enum(SSH_AUTH_METHODS),
         password: z.string().max(256),
         privateKey: z.string().max(16_384),
-        passphrase: z.string().max(256)
+        passphrase: z.string().max(256),
+        loginServer: z.string().max(253),
+        authKey: z.string().max(256)
     })
     .superRefine((value, ctx) => {
         const issue = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
         if (value.scope === "organization" && !value.orgId) issue("orgId", "orgRequired");
         if (!PATH_KIND_AVAILABLE[value.kind]) issue("kind", "kindUnavailable");
+        if (value.kind === "tailscale") {
+            if (value.loginServer && !loginServerOk(value.loginServer)) issue("loginServer", "loginServerInvalid");
+            if (value.authKey && !AUTH_KEY.test(value.authKey)) issue("authKey", "authKeyInvalid");
+            return;
+        }
         const problem = hostProblem(value.host);
         if (problem) issue("host", problem);
         if (value.port < 1 || value.port > 65535) issue("port", "portInvalid");
@@ -192,6 +249,19 @@ export interface PathView {
     readonly authMethod: SshAuthMethod;
     readonly hasSecret: boolean;
     readonly manageable: boolean;
+    /** A tailnet path's control server; null is Tailscale's own. */
+    readonly loginServer: string | null;
+}
+
+/** Where a tailnet path's connector stands, as the Networks screen says it. */
+export type ConnectorState = "off" | "starting" | "needs-login" | "connected" | "stopped" | "limited" | "update";
+
+export interface ConnectorView {
+    readonly state: ConnectorState;
+    /** Only while it waits for a sign-in, and only for whoever manages the path. */
+    readonly loginUrl: string | null;
+    readonly host: string | null;
+    readonly tailnet: string | null;
 }
 
 /** An organization the reader belongs to, for the scope choice. */

@@ -278,6 +278,10 @@ export async function startSession(user: SessionUser, computerId: string): Promi
     // not travel, or one that cannot carry a session here, is said in words.
     const { path } = row.protocol === "ssh" ? { path: null } : await networks.travelFor(user, row);
     if (path && !PATH_KIND_AVAILABLE[path.kind as PathKind]) throw new RemoteRefusal("errors.kindUnavailable");
+    // A tailnet path whose connector is not signed in would only time out; said now instead.
+    if (path?.kind === "tailscale" && (await host.remoteDesktopsHost.tailnetPathStatus(path, false)).state !== "connected") {
+        throw new RemoteRefusal("reach.connectorDown");
+    }
     const now = new Date();
     const session = await prisma.remoteDesktopSession.create({
         data: {

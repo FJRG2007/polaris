@@ -10,11 +10,12 @@
 
 import Link from "next/link";
 import { PathDialog } from "./path-dialog";
+import { ConnectorStatus } from "./connector-status";
 import { unwrap, useRemoteT } from "./i18n";
 import { useCallback, useState } from "react";
 import * as actions from "../actions/computers";
 import { hostUi } from "@polaris/app-host/client";
-import type { PathOrg, PathScope, PathView } from "../model/networks";
+import type { PathOrg, PathScope, PathView, TailnetSupport } from "../model/networks";
 import { ArrowLeft, MoreHorizontal, Network, Plus } from "lucide-react";
 import {
     Button,
@@ -32,6 +33,7 @@ interface Reading {
     paths: PathView[];
     orgs: PathOrg[];
     scopes: PathScope[];
+    tailnet: TailnetSupport;
 }
 
 export function NetworksScreen() {
@@ -67,6 +69,10 @@ export function NetworksScreen() {
             toast.show({ title: caught instanceof Error ? caught.message : t("errors.generic") });
         }
     };
+
+    /** Where a path goes, as its row says it: the jump host, or the tailnet's control server. */
+    const where = (path: PathView) =>
+        path.kind === "tailscale" ? (path.loginServer ?? t("networks.tailscaleServer")) : `${path.username}@${path.host}:${path.port}`;
 
     const owner = (path: PathView) =>
         path.scope === "organization" ? (path.orgName ?? t("networks.scope.organization")) : t(`networks.scope.${path.scope}`);
@@ -112,9 +118,10 @@ export function NetworksScreen() {
                                 <span className="truncate text-sm font-medium" title={path.name}>
                                     {path.name}
                                 </span>
-                                <span className="truncate text-xs text-muted-foreground" title={`${path.username}@${path.host}:${path.port}`}>
-                                    {t(`networks.kind.${path.kind}`)} · {path.username}@{path.host}:{path.port} · {owner(path)}
+                                <span className="truncate text-xs text-muted-foreground" title={where(path)}>
+                                    {t(`networks.kind.${path.kind}`)} · {where(path)} · {owner(path)}
                                 </span>
+                                {path.kind === "tailscale" ? <ConnectorStatus pathId={path.id} manageable={path.manageable} /> : null}
                             </span>
                             {path.manageable ? (
                                 <DropdownMenu>
@@ -140,6 +147,7 @@ export function NetworksScreen() {
                     path={editing.path}
                     scopes={data.scopes}
                     orgs={data.orgs}
+                    tailnet={data.tailnet}
                     onOpenChange={(open) => !open && setEditing(null)}
                     onSaved={saved}
                 />

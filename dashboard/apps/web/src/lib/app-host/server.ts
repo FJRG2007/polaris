@@ -445,7 +445,14 @@ export const serverHost = {
         sealPathSecret: later(load.remoteDesktopsHost, "sealPathSecret"),
         probeRemoteDesktop: later(load.remoteDesktopsHost, "probeRemoteDesktop"),
         testSshPath: later(load.remoteDesktopsHost, "testSshPath"),
-        networkOrgs: later(load.remoteDesktopsHost, "networkOrgs")
+        networkOrgs: later(load.remoteDesktopsHost, "networkOrgs"),
+        // Also 1.15: a tailnet path's connector, started, read and taken down
+        // through the host daemon in the full edition.
+        tailnetSupport: later(load.remoteDesktopsHost, "tailnetSupport"),
+        startTailnetPath: later(load.remoteDesktopsHost, "startTailnetPath"),
+        tailnetPathStatus: later(load.remoteDesktopsHost, "tailnetPathStatus"),
+        removeTailnetPath: later(load.remoteDesktopsHost, "removeTailnetPath"),
+        sealTailnetKey: later(load.remoteDesktopsHost, "sealTailnetKey")
     },
     cloudServersHost: {
         cloudConnectionOrgs: later(load.cloudServersHost, "cloudConnectionOrgs"),

@@ -5,6 +5,9 @@
  * person's. The rule the screens draw from is the rule the server enforces.
  * A path's sign-in is sealed on the way in and never comes back out: not in a
  * list, not in a save's answer, not in what connecting hands the browser.
+ * A Tailscale or Headscale path starts its connector when it is saved, only
+ * where this Polaris can run one, and its login link goes only to whoever
+ * manages it.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +24,11 @@ const state = vi.hoisted(() => ({
     testAnswer: { reason: "reachable", hostKey: "AAAApinnedkey" } as { reason: string; hostKey?: string } | null,
     sessions: [] as Record<string, unknown>[],
     tickets: [] as Record<string, unknown>[],
-    created: 0
+    created: 0,
+    tailnet: "ready" as "ready" | "limited" | "update",
+    started: [] as Record<string, unknown>[],
+    removed: [] as string[],
+    connector: { state: "needs-login", loginUrl: "https://login.tailscale.com/a/fixture", host: null, tailnet: null, peers: 0 } as Record<string, unknown>
 }));
 
 vi.mock("@polaris/app-host", () => ({
@@ -45,6 +52,20 @@ vi.mock("@polaris/app-host", () => ({
                 secretKeyId: "k1"
             })),
             openRemoteSecret: vi.fn(async () => "computer-password"),
+            tailnetSupport: vi.fn(async () => state.tailnet),
+            sealTailnetKey: vi.fn(async (authKey: string) => ({
+                encryptedSecret: Buffer.from(`sealed:${authKey}`),
+                secretNonce: Buffer.from("n"),
+                secretKeyId: "k1"
+            })),
+            startTailnetPath: vi.fn(async (path: Record<string, unknown>) => {
+                state.started.push(path);
+                return true;
+            }),
+            removeTailnetPath: vi.fn(async (id: string) => {
+                state.removed.push(id);
+            }),
+            tailnetPathStatus: vi.fn(async (_path: unknown, manager: boolean) => (manager ? state.connector : { ...state.connector, loginUrl: null })),
             mintDesktopTicket: vi.fn(async (claims: Record<string, unknown>) => {
                 state.tickets.push(claims);
                 return { token: "ticket", path: "/api/deploy/ws/desktop/rdp", expiresAt: 0 };
@@ -145,6 +166,8 @@ function draft(overrides: Partial<Parameters<typeof model.normalizePath>[0]> = {
         password: "fixture-password",
         privateKey: "",
         passphrase: "",
+        loginServer: "",
+        authKey: "",
         ...overrides
     });
 }
@@ -164,6 +187,9 @@ beforeEach(() => {
     state.testAnswer = { reason: "reachable", hostKey: "AAAApinnedkey" };
     state.sessions = [];
     state.tickets = [];
+    state.tailnet = "ready";
+    state.started = [];
+    state.removed = [];
 });
 
 describe("who may keep and travel a path", () => {
@@ -188,7 +214,7 @@ describe("who may keep and travel a path", () => {
         expect(model.creatableScopes({ ...actor, managedOrgs: new Set(), isAdmin: true })).toEqual(["personal", "instance"]);
     });
 
-    it("checks a path the same way on both sides, and only SSH jump hosts can be created", () => {
+    it("checks a path the same way on both sides, and only SSH jump hosts and tailnets can be created", () => {
         expect(model.pathProblems(draft())).toEqual({});
         expect(model.pathProblems(draft({ host: "localhost" })).host).toBe("hostLocal");
         expect(model.pathProblems(draft({ username: "two words" })).username).toBe("usernameInvalid");
@@ -196,7 +222,11 @@ describe("who may keep and travel a path", () => {
         expect(model.pathProblems(draft({ authMethod: "key", privateKey: "not a key" })).privateKey).toBe("keyInvalid");
         expect(model.pathProblems(draft({ authMethod: "key", privateKey: KEY }))).toEqual({});
         expect(model.pathProblems(draft({ scope: "organization" })).orgId).toBe("orgRequired");
-        for (const kind of ["tailscale", "wireguard", "polaris-vpn"] as const) {
+        expect(model.pathProblems(draft({ kind: "tailscale", host: "", username: "", password: "" }))).toEqual({});
+        expect(model.normalizePath(draft({ kind: "tailscale", loginServer: "headscale.example.test/" })).loginServer).toBe("https://headscale.example.test");
+        expect(model.pathProblems(draft({ kind: "tailscale", loginServer: "http://headscale.example.test" })).loginServer).toBe("loginServerInvalid");
+        expect(model.pathProblems(draft({ kind: "tailscale", authKey: "two words" })).authKey).toBe("authKeyInvalid");
+        for (const kind of ["wireguard", "polaris-vpn"] as const) {
             expect(model.PATH_KIND_AVAILABLE[kind]).toBe(false);
             expect(model.pathProblems(draft({ kind })).kind).toBe("kindUnavailable");
         }
@@ -291,5 +321,61 @@ describe("a person's own way to a computer", () => {
         await expect(networks.assertComputerPath(ANA, mine.id)).rejects.toMatchObject({ key: "errors.pathPersonal" });
         const org = await networks.savePath(ANA, input({ scope: "organization", orgId: OTHER_ORG }));
         await expect(networks.assertComputerPath(ANA, org.id)).resolves.toBeUndefined();
+    });
+});
+
+describe("a tailnet path", () => {
+    const TS_KEY = "tskey-auth-fixture0000000000";
+
+    it("seals its auth key, starts its connector and never hands the key back", async () => {
+        const view = await networks.savePath(ANA, input({ kind: "tailscale", authKey: TS_KEY }));
+        const row = state.paths.get(view.id)!;
+        expect(row).toMatchObject({ kind: "tailscale", config: { loginServer: null } });
+        expect(state.started).toHaveLength(1);
+        expect(state.started[0]).toMatchObject({ id: view.id, kind: "tailscale" });
+        const listed = JSON.stringify(await networks.listPaths(ANA));
+        expect(listed).not.toContain(TS_KEY);
+        expect(JSON.stringify(view)).not.toContain(TS_KEY);
+        expect(listed).toContain('"tailnet":"ready"');
+    });
+
+    it("is refused, and nothing saved, where this Polaris cannot run a connector", async () => {
+        state.tailnet = "limited";
+        await expect(networks.savePath(ANA, input({ kind: "tailscale" }))).rejects.toMatchObject({ key: "errors.tailnetLimited" });
+        state.tailnet = "update";
+        await expect(networks.savePath(ANA, input({ kind: "tailscale" }))).rejects.toMatchObject({ key: "errors.tailnetUpdate" });
+        expect(state.paths.size).toBe(0);
+        expect(state.started).toHaveLength(0);
+    });
+
+    it("drops its saved key and signs out when it moves to another control server", async () => {
+        const view = await networks.savePath(ANA, input({ kind: "tailscale", authKey: TS_KEY }));
+        await networks.savePath(ANA, input({ id: view.id, kind: "tailscale", loginServer: "https://headscale.example.test" }));
+        expect(state.paths.get(view.id)).toMatchObject({ encryptedSecret: null, config: { loginServer: "https://headscale.example.test" } });
+        expect(state.removed).toEqual([view.id]);
+    });
+
+    it("cannot change kind once saved", async () => {
+        const view = await networks.savePath(ANA, input({ kind: "tailscale" }));
+        await expect(networks.savePath(ANA, input({ id: view.id }))).rejects.toMatchObject({ key: "errors.kindChange" });
+    });
+
+    it("shows its login link only to whoever manages it, and signs out when removed", async () => {
+        const view = await networks.savePath(ANA, input({ kind: "tailscale", scope: "organization", orgId: OTHER_ORG }));
+        expect((await networks.pathStatus(ANA, view.id)).loginUrl).toBe("https://login.tailscale.com/a/fixture");
+        state.orgs = [{ id: OTHER_ORG, name: "Globex", manages: false }];
+        expect(await networks.pathStatus(ANA, view.id)).toMatchObject({ state: "needs-login", loginUrl: null });
+        await expect(networks.startPath(ANA, view.id)).rejects.toMatchObject({ key: "errors.pathNotFound" });
+        state.orgs = [{ id: OTHER_ORG, name: "Globex", manages: true }];
+        await networks.removePath(ANA, view.id);
+        expect(state.removed).toEqual([view.id]);
+        expect(state.paths.has(view.id)).toBe(false);
+    });
+
+    it("refuses a session while its connector is not signed in, in words", async () => {
+        const view = await networks.savePath(ANA, input({ kind: "tailscale" }));
+        await networks.setRoute(ANA, PC, view.id);
+        await expect(computers.startSession(ANA, PC)).rejects.toMatchObject({ key: "reach.connectorDown" });
+        expect(state.sessions).toHaveLength(0);
     });
 });

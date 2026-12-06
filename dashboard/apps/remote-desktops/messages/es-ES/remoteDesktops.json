@@ -158,7 +158,12 @@
         "pathNotYours": "A este equipo se llega por la red de una organización a la que no perteneces.",
         "pathPersonal": "La red de un equipo tiene que ser de una organización o de todos.",
         "secretAgain": "Escribe de nuevo la contraseña o la clave para cambiar dónde inicia sesión.",
-        "gatewayDown": "El servicio de conexión no respondió. Inténtalo en un momento."
+        "gatewayDown": "El servicio de conexión no respondió. Inténtalo en un momento.",
+        "kindChange": "El tipo de una red no puede cambiar. Añade una nueva.",
+        "tailnetLimited": "Esta edición de Polaris no puede ejecutar un conector de Tailscale. Usa un salto SSH en esa red.",
+        "tailnetUpdate": "Instala la última actualización desde Ajustes para unirte a una red Tailscale.",
+        "loginServerInvalid": "Escribe la dirección https del servidor de control.",
+        "authKeyInvalid": "Pega la clave de acceso entera, sin espacios."
     },
     "reach": {
         "reachable": "Este Polaris llega a él.",
@@ -183,8 +188,10 @@
             "jumpLogin": "Acceso a la red rechazado",
             "jumpIdentity": "Cambió el servidor",
             "jumpForward": "La red lo bloquea",
-            "networkOff": "Red apagada"
-        }
+            "networkOff": "Red apagada",
+            "connectorDown": "Conector sin sesión"
+        },
+        "connectorDown": "El conector de la red no ha iniciado sesión o no está en marcha. Abre Redes para iniciarla."
     },
     "reason": {
         "privateNetwork": "En una red privada a la que el servidor no pertenece",
@@ -200,7 +207,8 @@
         "credentials": "Usuario o contraseña rechazados",
         "expired": "Tardó demasiado en empezar",
         "lost": "Conexión perdida",
-        "abandoned": "No llegó al equipo: se cerró la ventana o nada respondió"
+        "abandoned": "No llegó al equipo: se cerró la ventana o nada respondió",
+        "connectorDown": "El conector de la red no tenía sesión"
     },
     "networks": {
         "title": "Redes",
@@ -238,7 +246,28 @@
         "saving": "Comprobando...",
         "removeTitle": "¿Quitar {name}?",
         "removeBody": "Los equipos que la usan vuelven a conectar directamente.",
-        "readOnly": "La gestiona su dueño"
+        "readOnly": "La gestiona su dueño",
+        "tailscaleHint": "Polaris se une a la tailnet como una máquina propia y conecta con sus equipos.",
+        "loginServer": "Servidor Headscale",
+        "loginServerHint": "Solo para Headscale. Vacío para Tailscale.",
+        "authKeyField": "Clave de acceso",
+        "authKeyHint": "Opcional. Sin ella, inicia sesión con el enlace que verás aquí al guardar.",
+        "tailnetLimited": "Esta edición de Polaris no puede ejecutar un conector de Tailscale. Añade un salto SSH en esa red.",
+        "tailnetUpdate": "Instala la última actualización desde Ajustes para unirte a una red Tailscale.",
+        "tailscaleServer": "Tailscale",
+        "signIn": "Entrar",
+        "start": "Iniciar",
+        "connector": {
+            "off": "Detenido",
+            "starting": "Iniciando...",
+            "needs-login": "Esperando sesión",
+            "connected": "Conectado",
+            "stopped": "Parado",
+            "limited": "No disponible en esta edición",
+            "update": "Necesita la última versión"
+        },
+        "connectedAs": "Conectado como {host}",
+        "signInBody": "Abre el enlace e inicia sesión con una cuenta de esa tailnet."
     },
     "route": {
         "title": "Cómo llegas a {name}",

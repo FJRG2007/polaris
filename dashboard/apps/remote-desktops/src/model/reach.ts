@@ -21,6 +21,7 @@ export const REACH_PROBLEMS = [
     "jumpLogin",
     "jumpIdentity",
     "jumpForward",
+    "connectorDown",
     "networkOff"
 ] as const;
 export type ReachProblem = (typeof REACH_PROBLEMS)[number];
@@ -69,11 +70,12 @@ export function lanAddress(host: string): boolean {
 /**
  * What a dial ended with. `stage` says where: `jump` the network path's own
  * server (an SSH jump host) did not let us in, `forward` it let us in and could
- * not open the computer's port, `target` the computer itself, dialled directly.
+ * not open the computer's port, `connector` a tailnet path's connector is not
+ * running, `target` the computer itself, dialed directly.
  */
 export interface DialResult {
     readonly host: string;
-    readonly stage: "target" | "jump" | "forward";
+    readonly stage: "target" | "jump" | "forward" | "connector";
     /** A Node socket code (ECONNREFUSED...), `ok`, or for `jump` the SSH failure kind. */
     readonly code: string;
 }
@@ -84,6 +86,7 @@ const NOT_FOUND = new Set(["ENOTFOUND", "EAI_AGAIN", "EAI_NONAME", "EAI_FAIL"]);
 /** One dial's verdict. Pure, and the one table every screen and the gateway agree on. */
 export function classifyDial(result: DialResult): ReachState {
     if (result.code === "ok") return "reachable";
+    if (result.stage === "connector") return "connectorDown";
     if (result.stage === "jump") {
         if (result.code === "login") return "jumpLogin";
         if (result.code === "identity") return "jumpIdentity";
@@ -116,6 +119,7 @@ export function reachFix(state: ReachState | null): ReachFix {
         case "jumpLogin":
         case "jumpIdentity":
         case "jumpForward":
+        case "connectorDown":
         case "networkOff":
             return "editPath";
         default:

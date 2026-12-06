@@ -20,6 +20,7 @@ import { loadEnv } from "@polaris/config";
 import { managedConnectionOrgs, orgActorFor } from "@/lib/connections/org-scope";
 import type { SealedSecret } from "@/lib/calendar-host";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
+import type { ConnectorStatus, TailnetSupport } from "@/lib/remote-desktops-tailnet";
 
 /** How long a ticket admits its session for. */
 export const DESKTOP_TICKET_MS = 60_000;
@@ -85,12 +86,17 @@ export async function openRemoteSecret(sealed: {
         return null;
     }
 }
+/** The tailnet connector's module, loaded only when a tailnet path needs it (it brings the host daemon's client). */
+const tailnetModule = () => import("@/lib/remote-desktops-tailnet");
+
 // ---------------------------------------------------------------------------
 // Network paths (host API 1.15)
 // ---------------------------------------------------------------------------
 
 /** A network path as stored: its kind, non-secret settings and sealed sign-in. */
 export interface StoredPath {
+    /** Names a tailnet path's connector; an SSH path does not need it. */
+    readonly id?: string;
     readonly kind: string;
     readonly config: unknown;
     readonly encryptedSecret: Uint8Array | null;
@@ -98,8 +104,19 @@ export interface StoredPath {
     readonly secretKeyId: string | null;
 }
 
-/** What the gateway dials an SSH jump host with. Server-side only, never sent to a browser. */
-export interface PathVia {
+/**
+ * What the gateway dials through: an SSH jump host with its sign-in, or a
+ * tailnet path's connector (`socks`, its SOCKS5 proxy on a network only the
+ * dashboard shares). Server-side only, never sent to a browser.
+ */
+export type PathVia = SshVia | SocksVia;
+
+export interface SocksVia {
+    readonly socks: { readonly host: string; readonly port: number };
+}
+
+export interface SshVia {
+    readonly socks?: undefined;
     readonly host: string;
     readonly port: number;
     readonly username: string;
@@ -135,6 +152,11 @@ export async function sealPathSecret(secret: PathSecret): Promise<SealedSecret> 
  * sealed under is gone).
  */
 export async function pathVia(path: StoredPath): Promise<PathVia | null> {
+    if (path.kind === "tailscale") {
+        const tailnet = await tailnetModule();
+        if (!path.id || tailnet.tailnetSupport() !== "ready") return null;
+        return { socks: { host: tailnet.connectorNames(path.id).service, port: tailnet.CONNECTOR_SOCKS_PORT } };
+    }
     if (path.kind !== "ssh") return null;
     const config = sshConfigSchema.safeParse(path.config);
     if (!config.success) return null;
@@ -183,6 +205,11 @@ export async function probeRemoteDesktop(target: { host: string; port: number; }
     if (!path) return askGateway({ host: target.host, port: target.port, via: null });
     const via = await pathVia(path);
     if (!via) return { reason: "networkOff" };
+    // A connector that is not signed in would answer every dial with a failure
+    // that reads as the computer's; its own state is the true answer.
+    if (via.socks && path.id && (await (await tailnetModule()).connectorStatus(path.id, null)).state !== "connected") {
+        return { reason: "connectorDown" };
+    }
     return askGateway({ host: target.host, port: target.port, via });
 }
 
@@ -191,7 +218,7 @@ export async function probeRemoteDesktop(target: { host: string; port: number; }
  * The check opens a forward to the jump host's own SSH port, so a server that
  * signs in but does not allow forwarding is caught here (`jumpForward`).
  */
-export async function testSshPath(via: Omit<PathVia, "hostKeys">): Promise<ProbeAnswer | null> {
+export async function testSshPath(via: Omit<SshVia, "hostKeys">): Promise<ProbeAnswer | null> {
     return askGateway({ host: "localhost", port: via.port, via: { ...via, hostKeys: [] }, capture: true });
 }
 
@@ -210,4 +237,69 @@ export async function networkOrgs(userId: string): Promise<{ id: string; name: s
     return [...all]
         .map(([id, name]) => ({ id, name, manages: managedIds.has(id) }))
         .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// ---------------------------------------------------------------------------
+// Tailnet paths (host API 1.15): each one's connector, started through the
+// host daemon in the full edition (`remote-desktops-tailnet.ts`).
+// ---------------------------------------------------------------------------
+
+const tailnetConfigSchema = z.object({ loginServer: z.string().url().max(253).nullable().default(null) });
+
+/** A tailnet path's control server, from its stored settings. Null is Tailscale's own. */
+function loginServerOf(config: unknown): string | null {
+    const parsed = tailnetConfigSchema.safeParse(config);
+    return parsed.success ? parsed.data.loginServer : null;
+}
+
+/** The auth key in an opened tailnet secret, or null. */
+function tailnetKeyOf(opened: string | null): string | null {
+    if (opened === null) return null;
+    try {
+        const secret = z.object({ authKey: z.string().max(256).optional() }).safeParse(JSON.parse(opened));
+        return secret.success ? (secret.data.authKey ?? null) : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Whether this Polaris can run a tailnet path's connector, or why not. */
+export async function tailnetSupport(): Promise<TailnetSupport> {
+    const tailnet = await tailnetModule();
+    return tailnet.tailnetSupport();
+}
+
+/**
+ * Start (or restart with what was saved) a tailnet path's connector. Its auth
+ * key, when one was saved, is opened here and handed to the container only.
+ * False when this Polaris cannot run one.
+ */
+export async function startTailnetPath(path: StoredPath & { readonly id: string; readonly name: string }): Promise<boolean> {
+    const tailnet = await tailnetModule();
+    if (path.kind !== "tailscale" || tailnet.tailnetSupport() !== "ready") return false;
+    let authKey: string | null = null;
+    if (path.encryptedSecret && path.secretNonce) {
+        authKey = tailnetKeyOf(await openRemoteSecret(path));
+    }
+    await tailnet.startConnector(path.id, { loginServer: loginServerOf(path.config), authKey, hostname: tailnet.connectorHostname(path.name) });
+    return true;
+}
+
+/** Where a tailnet path's connector stands. The login link only when `manager`. */
+export async function tailnetPathStatus(path: { readonly id: string; readonly config: unknown }, manager: boolean): Promise<ConnectorStatus> {
+    const tailnet = await tailnetModule();
+    const status = await tailnet.connectorStatus(path.id, loginServerOf(path.config));
+    return manager ? status : { ...status, loginUrl: null };
+}
+
+/** Sign a tailnet path's connector out and take it down. */
+export async function removeTailnetPath(pathId: string): Promise<void> {
+    const tailnet = await tailnetModule();
+    if (tailnet.tailnetSupport() !== "ready") return;
+    await tailnet.removeConnector(pathId);
+}
+
+/** Seal a tailnet path's auth key for storing. */
+export async function sealTailnetKey(authKey: string): Promise<SealedSecret> {
+    return sealRemoteSecret(JSON.stringify({ authKey: z.string().min(1).max(256).parse(authKey) }));
 }

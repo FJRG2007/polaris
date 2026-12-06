@@ -128,7 +128,7 @@ export function createSpentSet() {
 // ---------------------------------------------------------------------------
 
 /**
- * Why an address is never dialled, or null when it may be: this box's own
+ * Why an address is never dialed, or null when it may be: this box's own
  * loopback, an unspecified or link-local address (cloud metadata lives at
  * 169.254.169.254), multicast and broadcast. Private ranges are allowed: an
  * office network is exactly what this reaches. Pure.
@@ -186,6 +186,7 @@ const NOT_FOUND = new Set(["ENOTFOUND", "EAI_AGAIN", "EAI_NONAME", "EAI_FAIL"]);
  */
 export function dialVerdict({ host, stage, code }) {
     if (code === "ok") return "reachable";
+    if (stage === "connector") return "connectorDown";
     if (stage === "jump") {
         if (code === "login") return "jumpLogin";
         if (code === "identity") return "jumpIdentity";
@@ -205,6 +206,7 @@ export function dialVerdict({ host, stage, code }) {
 /** Where and why an `open` failed, for `dialVerdict`. */
 export function dialFailure(error) {
     if (error instanceof TunnelError) return { stage: error.failure.stage, code: error.failure.code };
+    if (error instanceof SocksError) return { stage: error.stage, code: error.code };
     return { stage: "target", code: String(error?.code ?? "") };
 }
 
@@ -238,7 +240,7 @@ function dial(ip, port) {
 
 /**
  * A computer as the jump host sees it: the jump host's own address is resolved
- * and checked here (it is dialled from this box), the computer's is resolved
+ * and checked here (it is dialed from this box), the computer's is resolved
  * there. A literal loopback or link-local computer is refused even so: through
  * a jump host it would be that host's own services.
  */
@@ -265,6 +267,126 @@ async function tunnelTarget(via, host, port, resolve, tunnel, capture) {
         bare,
         port
     );
+}
+
+// ---------------------------------------------------------------------------
+// Tailnet paths: SOCKS5 through the path's connector
+// ---------------------------------------------------------------------------
+
+/** A SOCKS5 dial that failed: at the connector itself, or past it at the computer. */
+export class SocksError extends Error {
+    constructor(stage, code, message) {
+        super(message);
+        this.stage = stage;
+        this.code = code;
+    }
+}
+
+/** RFC 1928 reply codes past the connector: refused (5), everything else unanswered. */
+function socksReplyCode(reply) {
+    return reply === 5 ? "refused" : "noAnswer";
+}
+
+/**
+ * The CONNECT request for a computer: an IPv4 address as one, anything else
+ * (an IPv6 address, a MagicDNS name) as a name the connector resolves on the
+ * tailnet. Pure.
+ */
+export function socksConnectRequest(host, port) {
+    const bare = String(host).replace(/^\[|\]$/g, "");
+    let address;
+    if (net.isIP(bare) === 4) {
+        address = Buffer.from([1, ...bare.split(".").map(Number)]);
+    } else {
+        const name = Buffer.from(bare, "utf8");
+        if (name.length === 0 || name.length > 255) throw new SocksError("forward", "noAnswer", "invalid name");
+        address = Buffer.concat([Buffer.from([3, name.length]), name]);
+    }
+    const tail = Buffer.alloc(2);
+    tail.writeUInt16BE(port);
+    return Buffer.concat([Buffer.from([5, 1, 0]), address, tail]);
+}
+
+/**
+ * Read exactly what a SOCKS5 exchange needs from the socket, without losing a
+ * byte that follows it: whatever arrives after the reply belongs to the session.
+ */
+function socksHandshake(socket, request) {
+    return new Promise((resolve, reject) => {
+        let buffered = Buffer.alloc(0);
+        let step = "method";
+        const timer = setTimeout(() => fail(new SocksError("forward", "ETIMEDOUT", "the connector did not answer in time")), CONNECT_TIMEOUT_MS);
+        const cleanup = () => {
+            clearTimeout(timer);
+            socket.off("data", onData);
+            socket.off("error", onError);
+            socket.off("close", onClose);
+        };
+        const fail = (error) => {
+            cleanup();
+            socket.destroy();
+            reject(error);
+        };
+        const onError = (error) => fail(new SocksError("connector", String(error?.code ?? "EPIPE"), error?.message ?? "connector error"));
+        const onClose = () => fail(new SocksError("connector", "ECONNRESET", "the connector closed the connection"));
+        const onData = (chunk) => {
+            buffered = Buffer.concat([buffered, chunk]);
+            if (step === "method") {
+                if (buffered.length < 2) return;
+                if (buffered[0] !== 5 || buffered[1] !== 0) return fail(new SocksError("connector", "EPROTO", "the connector refused the handshake"));
+                buffered = buffered.subarray(2);
+                step = "reply";
+                socket.write(request);
+            }
+            if (step === "reply") {
+                if (buffered.length < 5) return;
+                if (buffered[0] !== 5) return fail(new SocksError("connector", "EPROTO", "the connector answered out of protocol"));
+                if (buffered[1] !== 0) return fail(new SocksError("forward", socksReplyCode(buffered[1]), `the connector could not reach the computer (${buffered[1]})`));
+                const kind = buffered[3];
+                const length = kind === 1 ? 10 : kind === 4 ? 22 : kind === 3 ? 7 + buffered[4] : -1;
+                if (length < 0) return fail(new SocksError("connector", "EPROTO", "the connector answered out of protocol"));
+                if (buffered.length < length) return;
+                const leftover = buffered.subarray(length);
+                // Paused before the listener goes, so nothing the computer sends
+                // next is emitted to nobody; the relay resumes it.
+                socket.pause();
+                cleanup();
+                if (leftover.length > 0) socket.unshift(leftover);
+                resolve(socket);
+            }
+        };
+        socket.on("data", onData);
+        socket.once("error", onError);
+        socket.once("close", onClose);
+        // One method offered: no authentication. The connector is on a network
+        // only the dashboard shares, which is what stands in for a sign-in.
+        socket.write(Buffer.from([5, 1, 0]));
+    });
+}
+
+/**
+ * A computer through a tailnet path's connector. A literal loopback or
+ * link-local computer, or `localhost`, is refused: through the connector it
+ * would be the connector's own services.
+ */
+async function socksTarget(via, host, port, resolve, connect) {
+    const bare = host.replace(/^\[|\]$/g, "");
+    if ((net.isIP(bare) && refusedAddress(bare)) || /^localhost\.?$/i.test(bare) || /\.localhost\.?$/i.test(bare)) {
+        throw Object.assign(new Error("address refused"), { code: "EREFUSED_TARGET" });
+    }
+    const request = socksConnectRequest(bare, port);
+    let socket;
+    try {
+        socket = await connect(await resolve(via.socks.host), via.socks.port);
+    } catch (error) {
+        throw new SocksError("connector", String(error?.code ?? "ECONNREFUSED"), "the network's connector is not running");
+    }
+    return socksHandshake(socket, request);
+}
+
+/** A computer through its network path, whichever kind it is. */
+function throughPath(via, host, port, resolve, tunnel, connect, capture) {
+    return via.socks ? socksTarget(via, host, port, resolve, connect) : tunnelTarget(via, host, port, resolve, tunnel, capture);
 }
 
 /** The Windows Sockets code IronRDP's error reports carry for a failed dial. */
@@ -418,6 +540,7 @@ function readTpkt(socket) {
         socket.on("data", onData);
         socket.once("error", finish);
         socket.once("close", onClose);
+        socket.resume();
     });
 }
 
@@ -485,7 +608,7 @@ export function createDesktopGateway({
         Promise.race([report(event).catch(() => {}), new Promise((done) => setTimeout(done, 3_000).unref?.())]);
 
     /**
-     * The computer's stream: dialled, or through its network path. Rejects with
+     * The computer's stream: dialed, or through its network path. Rejects with
      * `reason` set on the error, the verdict the log and the screen show.
      */
     async function open(claims) {
@@ -496,7 +619,7 @@ export function createDesktopGateway({
             }
             const via = await fetchVia(claims);
             if (!via) throw Object.assign(new Error("network path unavailable"), { reason: "networkOff" });
-            return { stream: await tunnelTarget(via, claims.host, claims.port, resolve, tunnel), ip: claims.host };
+            return { stream: await throughPath(via, claims.host, claims.port, resolve, tunnel, connect), ip: claims.host };
         } catch (error) {
             const failure = error instanceof Error ? error : new Error(String(error));
             if (!failure.reason) failure.reason = dialVerdict({ host: claims.host, ...dialFailure(failure) });
@@ -513,7 +636,7 @@ export function createDesktopGateway({
         let hostKey;
         try {
             const stream = via
-                ? await tunnelTarget(via, host, port, resolve, tunnel, capture ? (presented) => (hostKey = presented) : undefined)
+                ? await throughPath(via, host, port, resolve, tunnel, connect, capture ? (presented) => (hostKey = presented) : undefined)
                 : await connect(await resolve(host), port);
             stream.destroy();
             return { reason: "reachable", hostKey };
@@ -569,6 +692,9 @@ export function createDesktopGateway({
         });
         remote.on("close", end);
         remote.on("error", end);
+        // A stream that came through a connector arrives paused (see
+        // `socksHandshake`); a listener alone does not start it again.
+        remote.resume();
         ws.on("close", end);
         ws.on("error", end);
     }

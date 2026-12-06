@@ -11,7 +11,7 @@ import { z } from "zod";
 import * as networks from "../lib/networks";
 import * as computers from "../lib/computers";
 import type { ReachState, SessionReason } from "../model/reach";
-import { normalizePath, pathSchema, type PathDraft, type PathOrg, type PathScope, type PathView } from "../model/networks";
+import * as nets from "../model/networks";
 import { remoteDesktopsT } from "../lib/i18n";
 import { RDP_IMPORT_MAX_FILES } from "../model/rdp-file";
 import type { RemoteDesktopsKey } from "../../messages";
@@ -141,14 +141,14 @@ export async function checkReachAction(raw: unknown): Promise<Outcome<{ reach: R
 }
 
 /** The network paths the caller may travel, the organizations they belong to, and where they may add one. */
-export async function listPathsAction(): Promise<Outcome<{ paths: PathView[]; orgs: PathOrg[]; scopes: PathScope[] }>> {
+export async function listPathsAction(): Promise<Outcome<{ paths: nets.PathView[]; orgs: nets.PathOrg[]; scopes: nets.PathScope[]; tailnet: nets.TailnetSupport }>> {
     return outcome("remote-desktops.use", (user) => networks.listPaths(user));
 }
 
-export async function savePathAction(raw: unknown): Promise<Outcome<{ path: PathView }>> {
+export async function savePathAction(raw: unknown): Promise<Outcome<{ path: nets.PathView }>> {
     return outcome("remote-desktops.use", async (user) => {
         if (!raw || typeof raw !== "object") throw new RemoteRefusal("errors.checkInput");
-        const input = parse(pathSchema, normalizePath(raw as PathDraft));
+        const input = parse(nets.pathSchema, nets.normalizePath(raw as nets.PathDraft));
         return { path: await networks.savePath(user, input) };
     });
 }
@@ -157,6 +157,19 @@ export async function removePathAction(raw: unknown): Promise<Outcome<{ removed:
     return outcome("remote-desktops.use", async (user) => {
         await networks.removePath(user, parse(idInput, raw).id);
         return { removed: true as const };
+    });
+}
+
+/** Where a tailnet path's connector stands; its login link only for whoever manages the path. */
+export async function pathStatusAction(raw: unknown): Promise<Outcome<{ status: nets.ConnectorView }>> {
+    return outcome("remote-desktops.use", async (user) => ({ status: await networks.pathStatus(user, parse(idInput, raw).id) }));
+}
+
+/** Start a tailnet path's connector again. */
+export async function startPathAction(raw: unknown): Promise<Outcome<{ started: true }>> {
+    return outcome("remote-desktops.use", async (user) => {
+        await networks.startPath(user, parse(idInput, raw).id);
+        return { started: true as const };
     });
 }
 

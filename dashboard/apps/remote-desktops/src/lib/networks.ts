@@ -61,6 +61,12 @@ function sshConfig(config: unknown): SshConfig {
     };
 }
 
+/** A tailnet path's control server from its stored settings; null is Tailscale's own. */
+function loginServerOf(config: unknown): string | null {
+    const value = (config ?? {}) as { loginServer?: unknown };
+    return typeof value.loginServer === "string" && value.loginServer ? value.loginServer : null;
+}
+
 /** Who is asking, with the organizations they belong to and manage. */
 export async function pathActor(user: SessionUser): Promise<{ actor: nets.PathActor; orgs: nets.PathOrg[] }> {
     const orgs = await host.remoteDesktopsHost.networkOrgs(user.id);
@@ -89,7 +95,8 @@ function view(row: ViewRow, actor: nets.PathActor, orgs: readonly nets.PathOrg[]
         username: config.username,
         authMethod: config.authMethod,
         hasSecret: row.encryptedSecret !== null,
-        manageable: nets.canManagePath(actor, row)
+        manageable: nets.canManagePath(actor, row),
+        loginServer: row.kind === "tailscale" ? loginServerOf(row.config) : null
     };
 }
 
@@ -109,10 +116,12 @@ async function usableRows(actor: nets.PathActor): Promise<ViewRow[]> {
     });
 }
 
-export async function listPaths(user: SessionUser): Promise<{ paths: nets.PathView[]; orgs: nets.PathOrg[]; scopes: nets.PathScope[] }> {
+export async function listPaths(
+    user: SessionUser
+): Promise<{ paths: nets.PathView[]; orgs: nets.PathOrg[]; scopes: nets.PathScope[]; tailnet: nets.TailnetSupport }> {
     const { actor, orgs } = await pathActor(user);
-    const rows = await usableRows(actor);
-    return { paths: rows.map((row) => view(row, actor, orgs)), orgs, scopes: nets.creatableScopes(actor) };
+    const [rows, tailnet] = await Promise.all([usableRows(actor), host.remoteDesktopsHost.tailnetSupport()]);
+    return { paths: rows.map((row) => view(row, actor, orgs)), orgs, scopes: nets.creatableScopes(actor), tailnet };
 }
 
 /** The sentence for a path that did not sign in when it was tried. */
@@ -138,6 +147,8 @@ export async function savePath(user: SessionUser, input: nets.PathInput): Promis
         ? await prisma.remoteNetworkPath.findUnique({ where: { id: input.id }, select: { ...VIEW_FIELDS, secretNonce: true } })
         : null;
     if (input.id && (!existing || !nets.canManagePath(actor, existing))) throw new RemoteRefusal("errors.pathNotFound");
+    if (existing && existing.kind !== input.kind) throw new RemoteRefusal("errors.kindChange");
+    if (input.kind === "tailscale") return saveTailnetPath(user, input, actor, orgs, ownership, existing);
     const before = existing ? sshConfig(existing.config) : null;
     const typedSecret = input.authMethod === "key" ? input.privateKey.length > 0 : input.password.length > 0;
     const moved =
@@ -186,11 +197,95 @@ export async function savePath(user: SessionUser, input: nets.PathInput): Promis
     return view(row, actor, orgs);
 }
 
+/**
+ * A tailnet path: its control server and, when one is typed, its auth key
+ * (sealed; empty keeps the saved one, or signs in with a link). Saved, then its
+ * connector started or restarted with what was saved; a Polaris that cannot
+ * run one refuses in the sentence that says why, and saves nothing.
+ */
+async function saveTailnetPath(
+    user: SessionUser,
+    input: nets.PathInput,
+    actor: nets.PathActor,
+    orgs: readonly nets.PathOrg[],
+    ownership: { scope: string; ownerId: string | null; orgId: string | null; },
+    existing: { id: string; config: unknown; } | null
+): Promise<nets.PathView> {
+    const support = await host.remoteDesktopsHost.tailnetSupport();
+    if (support !== "ready") throw new RemoteRefusal(support === "limited" ? "errors.tailnetLimited" : "errors.tailnetUpdate");
+    const loginServer = input.loginServer || null;
+    // A key is only ever spent where it was typed for: a new control server needs it typed again.
+    const moved = existing !== null && loginServerOf(existing.config) !== loginServer;
+    const sealed = input.authKey ? await host.remoteDesktopsHost.sealTailnetKey(input.authKey) : null;
+    const data = {
+        name: input.name,
+        scope: input.scope,
+        ownerId: ownership.ownerId,
+        orgId: ownership.orgId,
+        kind: input.kind,
+        config: { loginServer },
+        ...(sealed
+            ? { encryptedSecret: Buffer.from(sealed.encryptedSecret), secretNonce: Buffer.from(sealed.secretNonce), secretKeyId: sealed.secretKeyId }
+            : moved
+              ? { encryptedSecret: null, secretNonce: null, secretKeyId: null }
+              : {})
+    };
+    const select = { ...VIEW_FIELDS, secretNonce: true, secretKeyId: true } as const;
+    const row = existing
+        ? await prisma.remoteNetworkPath.update({ where: { id: existing.id }, data, select })
+        : await prisma.remoteNetworkPath.create({ data: { ...data, createdById: user.id }, select });
+    if (existing && !nets.sharedPath(row)) {
+        await prisma.remoteComputer.updateMany({ where: { pathId: row.id }, data: { pathId: null, reachState: null, reachCheckedAt: null } });
+    }
+    if (moved) {
+        // Signed out of the old tailnet before it signs in to the new one.
+        await host.remoteDesktopsHost.removeTailnetPath(row.id);
+        await prisma.remoteComputer.updateMany({ where: { pathId: row.id }, data: { reachState: null, reachCheckedAt: null } });
+        await prisma.remoteComputerRoute.updateMany({ where: { pathId: row.id }, data: { reachState: null, reachCheckedAt: null } });
+    }
+    await host.remoteDesktopsHost.startTailnetPath(row);
+    await host.auditService.recordAudit({
+        actorId: user.id,
+        action: existing ? "remote-desktops.path.update" : "remote-desktops.path.create",
+        targetType: "RemoteNetworkPath",
+        targetId: row.id,
+        metadata: { scope: row.scope, kind: row.kind }
+    });
+    return view(row, actor, orgs);
+}
+
+/**
+ * Where a tailnet path's connector stands, for anyone who may travel it; the
+ * login link only for whoever manages the path.
+ */
+export async function pathStatus(user: SessionUser, id: string): Promise<nets.ConnectorView> {
+    const { actor } = await pathActor(user);
+    const row = await prisma.remoteNetworkPath.findUnique({
+        where: { id },
+        select: { id: true, scope: true, ownerId: true, orgId: true, kind: true, config: true }
+    });
+    if (!row || !nets.canUsePath(actor, row) || row.kind !== "tailscale") throw new RemoteRefusal("errors.pathNotFound");
+    const status = await host.remoteDesktopsHost.tailnetPathStatus(row, nets.canManagePath(actor, row));
+    return { state: status.state, loginUrl: status.loginUrl, host: status.host, tailnet: status.tailnet };
+}
+
+/** Start a tailnet path's connector again (it was stopped, or never came up). Managers only. */
+export async function startPath(user: SessionUser, id: string): Promise<void> {
+    const { actor } = await pathActor(user);
+    const row = await prisma.remoteNetworkPath.findUnique({ where: { id }, select: TRAVEL_FIELDS });
+    if (!row || !nets.canManagePath(actor, row) || row.kind !== "tailscale") throw new RemoteRefusal("errors.pathNotFound");
+    const support = await host.remoteDesktopsHost.tailnetSupport();
+    if (support !== "ready") throw new RemoteRefusal(support === "limited" ? "errors.tailnetLimited" : "errors.tailnetUpdate");
+    await host.remoteDesktopsHost.startTailnetPath(row);
+}
+
 /** Remove a path: computers that used it go back to Direct, people's own ways through it are dropped. */
 export async function removePath(user: SessionUser, id: string): Promise<void> {
     const { actor } = await pathActor(user);
-    const row = await prisma.remoteNetworkPath.findUnique({ where: { id }, select: { id: true, scope: true, ownerId: true, orgId: true } });
+    const row = await prisma.remoteNetworkPath.findUnique({ where: { id }, select: { id: true, scope: true, ownerId: true, orgId: true, kind: true } });
     if (!row || !nets.canManagePath(actor, row)) throw new RemoteRefusal("errors.pathNotFound");
+    // A tailnet path's connector signs out and goes first, so nothing is left on the tailnet.
+    if (row.kind === "tailscale") await host.remoteDesktopsHost.removeTailnetPath(id);
     await prisma.remoteNetworkPath.delete({ where: { id } });
     await host.auditService.recordAudit({ actorId: user.id, action: "remote-desktops.path.delete", targetType: "RemoteNetworkPath", targetId: id });
 }
@@ -223,7 +318,7 @@ const TRAVEL_FIELDS = {
  * The way this person reaches a computer: their own path for it when they set
  * one, else the computer's. `own` says which, so a check is recorded in the
  * right place. A computer's path this person may not travel (an organization's
- * they are not on) is refused in words, never dialled.
+ * they are not on) is refused in words, never dialed.
  */
 export async function travelFor(
     user: SessionUser,

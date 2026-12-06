@@ -158,7 +158,12 @@
         "pathNotYours": "This computer is reached through an organization's network you are not part of.",
         "pathPersonal": "A computer's own network has to be an organization's or everyone's.",
         "secretAgain": "Type the password or key again to change where it signs in.",
-        "gatewayDown": "The connection service did not answer. Try again in a moment."
+        "gatewayDown": "The connection service did not answer. Try again in a moment.",
+        "kindChange": "A network's type cannot change. Add a new one instead.",
+        "tailnetLimited": "This edition of Polaris cannot run a Tailscale connector. Use an SSH jump host on that network.",
+        "tailnetUpdate": "Install the latest update from Settings to join a Tailscale network.",
+        "loginServerInvalid": "Type the control server's https address.",
+        "authKeyInvalid": "Paste the whole auth key, with no spaces."
     },
     "reach": {
         "reachable": "This Polaris reaches it.",
@@ -183,8 +188,10 @@
             "jumpLogin": "Network sign-in refused",
             "jumpIdentity": "Network server changed",
             "jumpForward": "Network blocks it",
-            "networkOff": "Network off"
-        }
+            "networkOff": "Network off",
+            "connectorDown": "Connector not signed in"
+        },
+        "connectorDown": "The network's connector is not signed in or not running. Open Networks to sign it in."
     },
     "reason": {
         "privateNetwork": "On a private network the server is not part of",
@@ -200,7 +207,8 @@
         "credentials": "User name or password refused",
         "expired": "Took too long to start",
         "lost": "Connection lost",
-        "abandoned": "Never reached the computer: the window was closed or nothing answered"
+        "abandoned": "Never reached the computer: the window was closed or nothing answered",
+        "connectorDown": "The network's connector was not signed in"
     },
     "networks": {
         "title": "Networks",
@@ -238,7 +246,28 @@
         "saving": "Checking...",
         "removeTitle": "Remove {name}?",
         "removeBody": "Computers that use it go back to connecting directly.",
-        "readOnly": "Managed by its owner"
+        "readOnly": "Managed by its owner",
+        "tailscaleHint": "Polaris joins the tailnet as its own machine and connects to computers on it.",
+        "loginServer": "Headscale server",
+        "loginServerHint": "Only for Headscale. Leave empty for Tailscale.",
+        "authKeyField": "Tailnet auth key",
+        "authKeyHint": "Optional. Without one, sign it in from the link shown here once saved.",
+        "tailnetLimited": "This edition of Polaris cannot run a Tailscale connector. Add an SSH jump host on that network instead.",
+        "tailnetUpdate": "Install the latest update from Settings to join a Tailscale network.",
+        "tailscaleServer": "Tailscale",
+        "signIn": "Sign in",
+        "start": "Start",
+        "connector": {
+            "off": "Not running",
+            "starting": "Starting...",
+            "needs-login": "Waiting for sign-in",
+            "connected": "Connected",
+            "stopped": "Stopped",
+            "limited": "Not available in this edition",
+            "update": "Needs the latest update"
+        },
+        "connectedAs": "Connected as {host}",
+        "signInBody": "Open the link and sign in with an account on that tailnet."
     },
     "route": {
         "title": "How you reach {name}",

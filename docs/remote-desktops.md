@@ -174,8 +174,8 @@ through an organization's path by somebody not on it is refused in words.
 | Kind | State | Why |
 | --- | --- | --- |
 | SSH jump host | works, every edition | the gateway opens a `direct-tcpip` channel (`ssh -J`) with `openTunnel` (`@polaris/ssh`); the jump host's key is pinned when the path is saved and an empty pin set refuses |
-| Tailscale / Headscale | off | joining a tailnet needs a connector the dashboard's sidecar can dial through privately; the existing Tailscale component runs in userspace on the shared stack network, where an open SOCKS proxy would hand the tailnet to every container on it, and hostd only allows `network_mode: service:<sibling>` |
-| WireGuard config | off | same: no userspace WireGuard connector beside the sidecar yet |
+| Tailscale / Headscale | works in the full edition, beside a daemon that reports `sealedNetworks`; off with a sentence in the limited edition or beside an older daemon | a connector per path (see below), dialed over SOCKS5 |
+| WireGuard config | off | the tailnet connector does not speak plain WireGuard; a userspace WireGuard connector would need its own image |
 | Polaris VPN network | off | the VPN's gateways are on other servers; this server is not a peer |
 | Agent on the PC (reverse connection) | not built | needs a client on each computer |
 
@@ -185,6 +185,43 @@ to a browser: the ticket names only the path id, and the gateway asks
 `/api/deploy/remote-desktop/via` for the sign-in by session id, answered only
 for a session recorded with that path, still starting and minutes old.
 
+### The tailnet connector
+
+A Tailscale or Headscale path runs one container per path
+(`apps/web/src/lib/remote-desktops-tailnet.ts`), started through hostd with the
+ordinary compose deploy, so hostd needed no new endpoint. It is the official
+`tailscale/tailscale` image in userspace networking (`TS_USERSPACE=true`: no
+`/dev/net/tun`, no capability) with tailscaled's SOCKS5 proxy on port 1055
+(`TS_SOCKS5_SERVER`), `--accept-routes` so subnet routers on the tailnet work,
+`--login-server` for Headscale, `TS_AUTH_ONCE` and a state volume so a restart
+keeps the node.
+
+The SOCKS5 proxy has no sign-in, so the container is on two private networks
+and nothing else - the layout a restricted Code session uses for its egress
+proxy:
+
+- a sealed one (`polaris-net-i...`), created `--internal`, which hostd attaches
+  only the dashboard to: the gateway, which runs in the dashboard container,
+  dials the proxy there by the service's name;
+- a names one (`polaris-net-p...`), which hostd never attaches Polaris's own
+  containers to: the connector's only way out, to the coordination server and
+  the relays.
+
+No other container on the machine can reach the tailnet; it is never on the
+shared network apps join. Signing in is an auth key saved with the path (sealed
+like any other path secret, handed only to the container) or the login link
+from `tailscale status --json`, shown on the path's row to whoever manages it.
+Saving starts the connector; moving it to another control server signs it out
+and drops the saved key; removing the path runs `tailscale logout` and takes the
+container down (its state volume stays, listed under Volumes, with no sign-in in
+it). A session or a check through a connector that is not connected is answered
+`connectorDown` before anything is dialed.
+
+The gateway sends the computer's address as a SOCKS5 IPv4 address, or as a name
+(an IPv6 address, a MagicDNS name) for the connector to resolve on the tailnet.
+A literal loopback or link-local address, or `localhost`, is refused: through
+the connector it would be the connector's own services.
+
 ### Reachability
 
 `checkReach` asks the gateway (`POST /desktop/probe` on the sidecar) to make
@@ -193,15 +230,16 @@ records the same verdict. The verdict (`model/reach.ts`, mirrored by
 `dialVerdict` in the gateway and held together by a test) is shown with the
 button that fixes it: `privateNetwork` (a mesh VPN address such as 100.64.0.0/10
 or `*.ts.net` that times out), `noAnswer`, `refused`, `unresolved`,
-`jumpUnreachable`, `jumpLogin`, `jumpIdentity`, `jumpForward`, `networkOff`.
+`jumpUnreachable`, `jumpLogin`, `jumpIdentity`, `jumpForward`, `connectorDown`,
+`networkOff`.
 The computer card exposes `reach` and `reachCheckedAt` for a list or a table.
 
 Later phases (not built):
 
 1. **Agent per PC**: a small Polaris agent on each computer dials out to
    Polaris, so no inbound route or VPN is needed (the NetBird / RustDesk model).
-2. **Mesh connector**: reach computers already on a third-party mesh network
-   through a connector node, configured in Admin. Never named in the UI.
+2. **Other mesh connectors**: plain WireGuard, NetBird or ZeroTier, the same
+   way the tailnet connector works.
 
 ## Parity list (Apache Guacamole as the reference)
 
@@ -226,7 +264,12 @@ Gateway put the gateway inside the network; MeshCentral, RustDesk, Teleport and
 Cloudflare Tunnel run an agent that dials out; Tailscale (userspace mode with
 its SOCKS5/HTTP outbound proxy, tsnet), Headscale, NetBird and ZeroTier join the
 server to a mesh; OpenSSH's ProxyJump is the jump host. The jump host is the one
-that works with nothing new on an existing install, so it ships first.
+that works with nothing new on an existing install, so it shipped first. The
+tailnet connector follows Tailscale's own guidance for a program that cannot
+load a VPN (userspace networking with `--socks5-server`,
+https://tailscale.com/kb/1112/userspace-networking, and the image's `TS_*`
+parameters, https://tailscale.com/docs/features/containers/docker/docker-params);
+tsnet would embed the node in the program, but the gateway is Node, not Go.
 
 - IronRDP and its web client: https://github.com/Devolutions/IronRDP
   (`web-client/`, `crates/ironrdp-web`)

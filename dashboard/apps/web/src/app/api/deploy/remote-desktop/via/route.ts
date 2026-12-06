@@ -36,7 +36,7 @@ export async function POST(request: Request): Promise<Response> {
         where: { id: parsed.data.via },
         select: { kind: true, config: true, encryptedSecret: true, secretNonce: true, secretKeyId: true }
     });
-    const via = path ? await pathVia(path) : null;
+    const via = path ? await pathVia({ id: parsed.data.via, ...path }) : null;
     if (!via) return NextResponse.json({ error: "not found" }, { status: 404 });
     return NextResponse.json({ via });
 }
