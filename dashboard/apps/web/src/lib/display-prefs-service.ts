@@ -114,8 +114,8 @@ const requestBrowserLanguages = cache(async (userId: string | null): Promise<str
  *
  * A region left on "automatic" is resolved here too, so the page is rendered
  * with the same "12,50 €" the browser would work out and hydration has nothing
- * to correct: the browser's language list when this is its own request, then
- * the zone (the chosen one, or the one its browser reported), then the language.
+ * to correct: the zone (the chosen one, or the one its browser reported), then
+ * the browser's language list when this is its own request, then the language.
  */
 export async function resolveDisplayPreferencesFor(
     userId: string | null,
