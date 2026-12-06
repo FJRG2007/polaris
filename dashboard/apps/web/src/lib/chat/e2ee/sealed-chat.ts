@@ -643,17 +643,58 @@ function waitingChanged(): void {
     for (const listener of waitingListeners) listener();
 }
 
+/**
+ * Forget the waiting entries of `id` other than `keep` (every one when null):
+ * a row edited while it waited is drawn at its new version, and one deleted is
+ * not drawn at all, so the old version would hold `sealedWaitingIn` - and the
+ * missing-key notice - for the rest of the page with nothing on screen waiting
+ * (BUG-0314). Message ids carry no "@", so `id@` names its versions alone.
+ */
+function forgetOtherVersions(id: string, keep: string | null): boolean {
+    let changed = false;
+    for (const key of [...waitingRows.keys()]) {
+        if (key === keep || (key !== id && !key.startsWith(`${id}@`))) continue;
+        waitingRows.delete(key);
+        waitingSince.delete(key);
+        if (stuckRows.delete(key)) for (const listener of stuckListeners) listener();
+        changed = true;
+    }
+    return changed;
+}
+
+/**
+ * What a surface holds now for each of these messages: a deleted row waits on
+ * nothing, and a sealed one waits at most at the version it stands at. Only
+ * the ids given are touched, so a surface never clears what another one is
+ * still waiting on (BUG-0314).
+ */
+export function settleWaiting(
+    messages: readonly { readonly id: string; readonly deleted?: boolean; readonly sealed?: boolean; readonly sealedEditedAt?: string }[]
+): void {
+    let changed = false;
+    for (const message of messages) {
+        const keep = message.deleted ? null : message.sealed ? versionKey(message.id, message.sealedEditedAt) : undefined;
+        // Neither deleted nor sealed: this surface says nothing about the row's seal.
+        if (keep === undefined) continue;
+        if (forgetOtherVersions(message.id, keep)) changed = true;
+    }
+    if (changed) waitingChanged();
+}
+
 function noteWaiting(key: string, channelId: string, epoch: bigint, now = Date.now()): void {
+    const older = forgetOtherVersions(key.split("@")[0]!, key);
     const added = !waitingRows.has(key);
     waitingRows.set(key, { channelId, epoch });
-    if (added) waitingChanged();
+    if (added || older) waitingChanged();
     if (waitingSince.has(key)) return;
     waitingSince.set(key, now);
     stuckTimer ??= setTimeout(checkStuck, STUCK_AFTER_MS);
 }
 
 function noteNotWaiting(key: string): void {
-    if (waitingRows.delete(key)) waitingChanged();
+    // Opened at this version: no other version of the row is waiting either.
+    const older = forgetOtherVersions(key.split("@")[0]!, key);
+    if (waitingRows.delete(key) || older) waitingChanged();
     waitingSince.delete(key);
     if (stuckRows.delete(key)) for (const listener of stuckListeners) listener();
 }
@@ -698,17 +739,22 @@ function checkStuck(now = Date.now()): void {
         counts.set(row.channelId, (counts.get(row.channelId) ?? 0) + 1);
     }
     if (changed) for (const listener of stuckListeners) listener();
+    // Rows still stuck are asked for again every `STUCK_AFTER_MS` while the page is open (BUG-0314):
+    // asking only once, when they turned stuck, left them waiting for good whenever no device holding
+    // their key had a page open in that minute - a holder that came back later was never asked.
+    if (counts.size) next = Math.min(next, now + STUCK_AFTER_MS);
     if (next !== Infinity) stuckTimer = setTimeout(checkStuck, Math.max(next - now, 1_000));
-    const fresh = [...counts].filter(([channelId]) => !reportedStuck.has(channelId));
-    if (!fresh.length || viewer === null) return;
-    for (const [channelId] of fresh) reportedStuck.add(channelId);
+    if (!counts.size || viewer === null) return;
+    const fresh = new Set([...counts.keys()].filter((channelId) => !reportedStuck.has(channelId)));
+    for (const channelId of fresh) reportedStuck.add(channelId);
     void device()
         .then(async (mls) => {
-            for (const [channelId, rows] of fresh) {
-                // Asked again as well: a holder who came online since the last ask passes the key over.
+            for (const [channelId, rows] of counts) {
+                // A holder who came online since the last ask passes the key over.
                 forgetAsked(channelId);
                 askForWaiting(mls, channelId);
-                await mls.reportStuck(channelId, rows);
+                // The server is told once per conversation and page.
+                if (fresh.has(channelId)) await mls.reportStuck(channelId, rows);
             }
         })
         .catch(() => undefined);

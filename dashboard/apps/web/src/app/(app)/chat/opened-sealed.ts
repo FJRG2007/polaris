@@ -211,6 +211,10 @@ export function useOpenedSealed(
             if (here.has(channelId)) setKeyed((current) => current + 1);
         });
     }, [messages]);
+    // A row edited or deleted while it waited leaves nothing waiting under its old version (BUG-0314).
+    useEffect(() => {
+        if (active) sealedChat.settleWaiting(messages);
+    }, [active, messages]);
     useEffect(() => {
         if (!active) return;
         const wanted = unopened(messages);

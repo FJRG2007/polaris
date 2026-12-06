@@ -17,6 +17,7 @@ const forgetSealing = vi.fn(() => {
 const sendSealedMessage = vi.fn(async () => "sealed-1");
 vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
     sealedChatActive: () => active,
+    settleWaiting: () => undefined,
     sealsSendsIn: async () => seals,
     forgetSealing: (channelId: string) => forgetSealing(channelId),
     sendSealedMessage: (input: unknown) => sendSealedMessage(input as never),
