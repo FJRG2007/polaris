@@ -1011,6 +1011,7 @@ async function createSessionState(input: {
         // the next one may be real.
         await notifySessionOpened({
             userId: input.userId,
+            sessionId: input.sessionId,
             origin: describeOrigin(
                 input.ip,
                 input.country,

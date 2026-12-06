@@ -9,9 +9,13 @@
  *   strict mode once a person approves it elsewhere after comparing the code
  *   this browser shows (`useKeyRequest`, read by the chat's unlock dialog).
  * - A browser holding the key answers: on its own in convenient mode; in
- *   strict mode it asks first. Every browser of the account holding the key -
- *   not only the one that answered - then says "New device added" with Remove
- *   for a day (`added` of `handover-pending`), until "It's mine" here.
+ *   strict mode it asks first. A device the account was not told of by an
+ *   alert on the bell - normally its sign-in alert, rewritten to say it reads
+ *   the encrypted chats - is announced by every browser of the account holding
+ *   the key with "New device added" and Remove, for a day (`added` of
+ *   `handover-pending`). "It's mine" is kept on the server, for the account and
+ *   that session, so no browser shows it again and no later request of the
+ *   same device brings it back (BUG-0313).
  *
  * Looked at on load, when the tab comes back, on the chat stream's
  * `device-key` frame (`DEVICE_KEY_EVENT`), every `POLL_MS` while visible and
@@ -30,25 +34,14 @@ export const DEVICE_KEY_EVENT = "polaris:device-key";
 const POLL_MS = 20_000;
 /** How often a tab out of sight looks: slower, since every hidden tab of every account pays for it. */
 const HIDDEN_POLL_MS = 60_000;
-/** Where this browser keeps the added devices it was told about and kept ("It's mine"). */
-const ACKNOWLEDGED = "polaris:e2ee-added-seen:";
-const ACKNOWLEDGED_MAX = 50;
+/** Where "It's mine" used to be kept, on this browser only; the server keeps it now (BUG-0313). */
+const RETIRED_ACKNOWLEDGED = "polaris:e2ee-added-seen:";
 
-function acknowledged(userId: string): Set<string> {
+function forgetRetiredAcknowledged(userId: string): void {
     try {
-        const value = JSON.parse(localStorage.getItem(ACKNOWLEDGED + userId) ?? "[]") as unknown;
-        return new Set(Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []);
+        localStorage.removeItem(RETIRED_ACKNOWLEDGED + userId);
     } catch {
-        return new Set();
-    }
-}
-
-function acknowledge(userId: string, requestId: string): void {
-    try {
-        const kept = [...acknowledged(userId), requestId].slice(-ACKNOWLEDGED_MAX);
-        localStorage.setItem(ACKNOWLEDGED + userId, JSON.stringify(kept));
-    } catch {
-        // Storage refused: the notice comes back on the next page, for a day at most.
+        // Storage refused: nothing to clean either.
     }
 }
 
@@ -107,6 +100,8 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
     // Poked while a look was running: one more look once it ends, so no frame is lost.
     const again = useRef(false);
     const seen = useRef(new Set<string>());
+    // "It's mine" pressed and on its way: hidden meanwhile, back if the server refused it.
+    const keeping = useRef(new Set<string>());
 
     const once = useCallback(async () => {
         // A browser without the key: ask once per page, then collect.
@@ -131,9 +126,8 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
         // A browser holding the key: announce the devices added lately, and answer the others.
         const pending = await handover.pendingRequests();
         if (!pending) return;
-        const kept = acknowledged(userId);
-        const fresh = pending.added.filter((entry) => !kept.has(entry.requestId));
-        // The server's list is the truth: a device removed from anywhere leaves it.
+        // The server's list is the truth: a device removed, or kept, from anywhere leaves it.
+        const fresh = pending.added.filter((entry) => !keeping.current.has(entry.requestId));
         setAdded((current) => (current.map((entry) => entry.requestId).join() === fresh.map((entry) => entry.requestId).join() ? current : fresh));
         // A request answered or refused on another device stops asking here.
         const stillOpen = new Set(pending.requests.map((request) => request.requestId));
@@ -148,10 +142,9 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
                 continue;
             }
             const result = await handover.approve(request, device);
-            if (result === "approved") {
-                seen.current.add(request.requestId);
-                setAdded((current) => (current.some((entry) => entry.requestId === request.requestId) ? current : [...current, request]));
-            } else if (result === "answered") seen.current.add(request.requestId);
+            if (result === "approved" || result === "answered") seen.current.add(request.requestId);
+            // Whether this device is announced here is the server's to say (`added`): one more look reads it.
+            if (result === "approved") again.current = true;
         }
     }, [userId]);
 
@@ -173,6 +166,8 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
             running.current = false;
         }
     }, [once]);
+
+    useEffect(() => forgetRetiredAcknowledged(userId), [userId]);
 
     useEffect(() => {
         void look();
@@ -203,9 +198,15 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
         void look();
     };
 
-    const keepAdded = (requestId: string) => {
-        acknowledge(userId, requestId);
-        setAdded((current) => current.filter((entry) => entry.requestId !== requestId));
+    const keepAdded = async (entry: { readonly requestId: string; readonly origin: string }) => {
+        setError(null);
+        keeping.current.add(entry.requestId);
+        setAdded((current) => current.filter((item) => item.requestId !== entry.requestId));
+        const ok = await handover.keep(entry.requestId);
+        keeping.current.delete(entry.requestId);
+        if (ok) return;
+        setAdded((current) => (current.some((item) => item.requestId === entry.requestId) ? current : [entry, ...current]));
+        setError(t("deviceTrust.failed"));
     };
 
     const removeAdded = async (request: { readonly requestId: string }) => {
@@ -229,7 +230,7 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
                     <p className={`${settingType.body} min-w-0 break-words text-muted-foreground`}>{t("deviceTrust.addedBody", { origin: shown.origin })}</p>
                     {error ? <p className={settingType.error}>{error}</p> : null}
                     <div className="flex flex-wrap justify-end gap-2">
-                        <Button size="sm" variant="ghost" onClick={() => keepAdded(shown.requestId)}>
+                        <Button size="sm" variant="ghost" onClick={() => void keepAdded(shown)}>
                             {t("deviceTrust.addedKeep")}
                         </Button>
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => void removeAdded(shown)}>

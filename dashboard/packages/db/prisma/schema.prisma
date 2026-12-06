@@ -2227,6 +2227,11 @@ model SessionState {
     // become "nothing let this in" the moment that laptop goes.
     authorizedBySessionId String?  @db.Uuid
     authorizedByDevice    String?
+    // When the account was told that this session's browser holds its end-to-end
+    // key: by an alert on the bell, or by "It's mine" on the notice. Read when the
+    // same session asks for the key again (its storage cleared, a rotation it
+    // catches up on) so one device is announced once, not on every request.
+    keyDeviceAnnouncedAt  DateTime?
     // Whether this one session is tied to its address, whatever the account's own
     // rule says. Null follows the rule; true and false are a deliberate answer
     // about this device - the desk it never leaves, or the laptop that lives on
@@ -20427,6 +20432,10 @@ model E2eeDeviceKeyRequest {
     signature        Bytes?
     answeredAt       DateTime?
     deniedAt         DateTime?
+    // When the account was told of the device behind this request (its alert
+    // landed, its session was told before, or "It's mine"). Null: the account's
+    // other devices show the "New device added" notice once it is answered.
+    announcedAt      DateTime?
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

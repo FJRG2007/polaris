@@ -99,6 +99,7 @@ export const keysBody = z.discriminatedUnion("op", [
     z.object({ op: z.literal("handover-answer"), requestId, transfer: handoverTransfer, confirmedCode: handoverCode.optional() }),
     z.object({ op: z.literal("handover-deny"), requestId }),
     z.object({ op: z.literal("handover-remove"), requestId }),
+    z.object({ op: z.literal("handover-keep"), requestId }),
     z.object({ op: z.literal("device-trust") }),
     z.object({
         op: z.literal("set-device-trust"),

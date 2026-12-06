@@ -2,7 +2,9 @@
  * The server half of a new device reaching the account key
  * (`device-handover.ts`): strict answers carry the compared code, the first
  * answer wins, the mode moves only on a newer signed revision, Remove ends
- * the request's session, and every other device is told of a device handed the key.
+ * the request's session, and every other device is told of a device handed the key -
+ * once per device: by its sign-in alert when that landed, by the notice otherwise,
+ * and never again for a later request of the same session (BUG-0313).
  */
 
 import * as account from "@polaris/chat-crypto/account-key";
@@ -20,6 +22,8 @@ interface Request {
     answeredAt: Date | null;
     deniedAt: Date | null;
     envelope: Buffer | null;
+    announcedAt: Date | null;
+    createdAt?: Date;
 }
 
 const db = vi.hoisted(() => ({
@@ -27,7 +31,11 @@ const db = vi.hoisted(() => ({
     key: null as null | { akVersion: number; signPublicKey: Buffer },
     requests: [] as Request[],
     revoked: [] as string[],
-    announced: 0
+    announced: 0,
+    states: new Map<string, { userId: string; keyDeviceAnnouncedAt: Date | null }>(),
+    alerts: [] as { origin: string; strict: boolean; sessionId?: string }[],
+    alertLands: true,
+    nextId: 1
 }));
 
 const matches = (row: Request, where: Record<string, unknown>) =>
@@ -50,7 +58,25 @@ vi.mock("@polaris/db", () => ({
             }
         },
         chatAccountKey: { findUnique: async () => db.key },
+        sessionState: {
+            findUnique: async ({ where }: { where: { sessionId: string } }) => db.states.get(where.sessionId) ?? null,
+            updateMany: async ({ where, data }: { where: { sessionId: string; userId: string }; data: { keyDeviceAnnouncedAt: Date } }) => {
+                const state = db.states.get(where.sessionId);
+                if (!state || state.userId !== where.userId || state.keyDeviceAnnouncedAt) return { count: 0 };
+                state.keyDeviceAnnouncedAt = data.keyDeviceAnnouncedAt;
+                return { count: 1 };
+            }
+        },
+        session: { count: async () => 1, findUnique: async () => ({ ipAddress: "203.0.113.7", userAgent: "Safari" }) },
         e2eeDeviceKeyRequest: {
+            findUnique: async ({ where }: { where: { userId_newDeviceId: { userId: string; newDeviceId: string } } }) =>
+                db.requests.find((row) => row.userId === where.userId_newDeviceId.userId && row.newDeviceId === where.userId_newDeviceId.newDeviceId) ?? null,
+            create: async ({ data }: { data: Omit<Request, "id" | "answeredAt" | "deniedAt" | "envelope"> }) => {
+                const row: Request = { ...data, id: `request-${db.nextId++}`, answeredAt: null, deniedAt: null, envelope: null, announcedAt: data.announcedAt ?? null };
+                db.requests.push(row);
+                return row;
+            },
+            update: async () => undefined,
             findFirst: async ({ where }: { where: Record<string, unknown> }) => db.requests.find((row) => matches(row, where)) ?? null,
             updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Partial<Request> }) => {
                 const hit = db.requests.filter((row) => matches(row, where));
@@ -68,6 +94,12 @@ vi.mock("@/lib/chat/live", () => ({ publishChatChange: () => void db.announced++
 vi.mock("@/lib/session-directory", () => ({ describeOrigin: () => "Chrome on Android", revokeUserSession: async (_userId: string, sessionId: string) => void db.revoked.push(sessionId) }));
 vi.mock("./account-key-rotation", () => ({ requestRotation: async () => undefined }));
 vi.mock("@/lib/chat/e2ee/account-key-rotation", () => ({ requestRotation: async () => undefined }));
+vi.mock("@/lib/notifications/security-events", () => ({
+    notifyKeyDeviceAdded: async (_userId: string, origin: string, _at: Date, strict: boolean, sessionId?: string) => {
+        db.alerts.push({ origin, strict, sessionId });
+        return db.alertLands;
+    }
+}));
 
 const server = await import("@/lib/chat/e2ee/device-handover");
 
@@ -88,7 +120,8 @@ async function request(): Promise<Request> {
         origin: "Chrome on Android",
         answeredAt: null,
         deniedAt: null,
-        envelope: null
+        envelope: null,
+        announcedAt: null
     };
     db.requests.push(row);
     return row;
@@ -105,6 +138,81 @@ beforeEach(() => {
     db.requests = [];
     db.revoked = [];
     db.announced = 0;
+    db.states = new Map([[NEW_SESSION, { userId: USER, keyDeviceAnnouncedAt: null }]]);
+    db.alerts = [];
+    db.alertLands = true;
+    db.nextId = 1;
+});
+
+/** A request from `sessionId` with a fresh key, as a browser whose storage was cleared would make. */
+async function ask(sessionId = NEW_SESSION): Promise<Request> {
+    const { seed, newDeviceId } = handover.newOfferSeed();
+    const offer = await handover.offerFromSeed(seed, newDeviceId);
+    const { requestId } = await server.openRequest(USER, sessionId, newDeviceId, offer.publicKey);
+    return db.requests.find((row) => row.id === requestId)!;
+}
+
+describe("one new device, one notice (BUG-0313)", () => {
+    it("tells the account once per session, through the session's own alert, and never shows the notice for it", async () => {
+        const first = await ask();
+        expect(db.alerts).toEqual([{ origin: "Chrome on Android", strict: false, sessionId: NEW_SESSION }]);
+        await server.answer(USER, OLD_SESSION, first.id, TRANSFER);
+        // The alert says it: no "New device added" on any other browser.
+        expect(await server.added(USER, OLD_SESSION)).toEqual([]);
+
+        // The same phone asks again with a new key - storage cleared, or catching up on a rotation.
+        const again = await ask();
+        expect(again.id).not.toBe(first.id);
+        expect(db.alerts).toHaveLength(1);
+        await server.answer(USER, OLD_SESSION, again.id, TRANSFER);
+        expect(await server.added(USER, OLD_SESSION)).toEqual([]);
+    });
+
+    it("remembers a session told before from its earlier request when it has no state row", async () => {
+        db.states.clear();
+        await ask();
+        const again = await ask();
+        expect(db.alerts).toHaveLength(1);
+        expect(again.announcedAt).toBeInstanceOf(Date);
+    });
+
+    it("shows the notice when no alert reached the bell, and It's mine on one browser keeps it off every browser and every later request", async () => {
+        db.alertLands = false;
+        const row = await ask();
+        await server.answer(USER, OLD_SESSION, row.id, TRANSFER);
+        const third = "0190f5f0-0000-7000-8000-0000000000c3";
+        expect((await server.added(USER, OLD_SESSION)).map((entry) => entry.requestId)).toEqual([row.id]);
+        expect((await server.added(USER, third)).map((entry) => entry.requestId)).toEqual([row.id]);
+
+        // The device itself cannot keep its own notice, nor can another account.
+        await expect(server.keep(USER, NEW_SESSION, row.id)).rejects.toMatchObject({ reason: "unknown" });
+        await expect(server.keep("someone-else", OLD_SESSION, row.id)).rejects.toMatchObject({ reason: "unknown" });
+
+        await server.keep(USER, OLD_SESSION, row.id);
+        expect(await server.added(USER, OLD_SESSION)).toEqual([]);
+        expect(await server.added(USER, third)).toEqual([]);
+
+        const later = await ask();
+        await server.answer(USER, OLD_SESSION, later.id, TRANSFER);
+        expect(db.alerts).toHaveLength(1);
+        expect(await server.added(USER, third)).toEqual([]);
+    });
+
+    it("a new session is a new device: it is announced", async () => {
+        await ask();
+        db.states.set(OLD_SESSION, { userId: USER, keyDeviceAnnouncedAt: null });
+        await ask(OLD_SESSION);
+        expect(db.alerts.map((alert) => alert.sessionId)).toEqual([NEW_SESSION, OLD_SESSION]);
+    });
+
+    it("in strict mode says so on every request, since each one waits for an approval", async () => {
+        const accountKey = account.generateAccountKey();
+        db.key = { akVersion: 1, signPublicKey: Buffer.from((await account.accountPublicKeys(accountKey)).signPublicKey) };
+        await server.setDeviceTrust(USER, await signedTrust(accountKey, "strict", 1));
+        await ask();
+        await ask();
+        expect(db.alerts.map((alert) => alert.strict)).toEqual([true, true]);
+    });
 });
 
 describe("device hand-over on the server", () => {

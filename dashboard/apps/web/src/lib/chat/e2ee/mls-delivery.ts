@@ -112,7 +112,7 @@ export async function registerDevice(
         // request raises the alert with where and when (`device-handover.ts`): one alert, not two.
         if (holdsAccountKey === false && (await prisma.chatAccountKey.count({ where: { userId } })) > 0) return;
         const others = await prisma.mlsDevice.count({ where: { userId, device: { not: device } } });
-        if (others > 0) await (await import("@/lib/notifications/security-events")).notifySealedDeviceAdded(userId, holdsAccountKey !== false);
+        if (others > 0) await (await import("@/lib/notifications/security-events")).notifySealedDeviceAdded(userId, holdsAccountKey !== false, sessionId);
     } catch (caught) {
         // Telling the account is never worth failing the device it is about.
         console.error("polaris: could not raise the new sealed-chat device alert:", caught);
