@@ -97,6 +97,9 @@ export function VideoViewer({
                     // without this the space bar scrolls the conversation
                     // underneath instead of pausing what is being watched.
                     keyboard="global"
+                    // The whole picture on any screen: the window's height less
+                    // the padding and the close button's row above it.
+                    maxVideoHeight="calc(100dvh - 6rem)"
                     className="overflow-hidden rounded-lg bg-black"
                 />
             </div>

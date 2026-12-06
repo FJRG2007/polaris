@@ -308,3 +308,4 @@ Security findings are not kept here; they live in
 | BUG-0319 | Toasts cover the bell and the account menu in the top bar | Shell | Fixed | dashboard/packages/ui/src/components/toast.tsx, dashboard/packages/ui/src/styles/tokens.css | 2026-12-06 |
 | BUG-0321 | The tagged-messages scan times out on a busy CI shard | CI | Fixed | dashboard/apps/web/test/i18n/tagged-messages.test.ts | 2026-12-06 |
 | BUG-0322 | "Generating static pages" sits for minutes in every dashboard build | CI | Explained, not changed | dashboard/apps/web/next.config.mjs | 2026-12-06 |
+| BUG-0327 | An opened video was cut off at the bottom on a smaller screen | Chat | Fixed | dashboard/apps/web/src/components/media-player.tsx | 2026-12-07 |

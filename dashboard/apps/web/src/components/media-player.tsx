@@ -129,6 +129,7 @@ export function MediaPlayer({
     poster,
     preload = "metadata",
     keyboard = "focused",
+    maxVideoHeight,
     className,
     onClick
 }: {
@@ -163,6 +164,14 @@ export function MediaPlayer({
      * of them.
      */
     preload?: "none" | "metadata" | "auto";
+    /**
+     * The tallest a video may be drawn, as a CSS length. A player is as wide as
+     * its box and as tall as the picture's shape makes it, so an upright video,
+     * or any video in a short window, ran off the bottom of a screen that holds
+     * it and was cut there (BUG-0327). Capped, the picture is letterboxed
+     * inside the box instead, and the controls stay on screen.
+     */
+    maxVideoHeight?: string;
     /**
      * Which keys the player answers to.
      *
@@ -308,7 +317,8 @@ export function MediaPlayer({
                     controls
                     playsInline
                     autoPlay={autoPlay}
-                    className="w-full"
+                    className="w-full object-contain"
+                    style={maxVideoHeight ? { maxHeight: maxVideoHeight } : undefined}
                 />
             ) : (
                 <audio
