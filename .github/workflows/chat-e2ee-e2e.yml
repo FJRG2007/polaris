@@ -171,16 +171,6 @@ jobs:
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
 
-      # The same key dashboard-ci.yml's build uses, so a run starts from main's warm copy.
-      - if: ${{ !inputs.next_artifact }}
-        uses: actions/cache@v6
-        with:
-          path: dashboard/apps/web/.next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-${{ github.sha }}
-          restore-keys: |
-            next-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-
-            next-${{ runner.os }}-
-
       - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
       - run: npm run db:generate
       - uses: ./.github/actions/workspace-packages
@@ -232,7 +222,8 @@ jobs:
         timeout-minutes: 50
         env:
           NODE_OPTIONS: --max-old-space-size=10240
-          POLARIS_BUILD_CPUS: "2"  # BUG-0308, see dashboard-ci.yml
+          POLARIS_BUILD_COMPILE_CACHE: "off"  # BUG-0308, see dashboard-ci.yml
+          POLARIS_BUILD_CPUS: "2"
           POLARIS_BUILD_SKIP_LINT: "1"
           POLARIS_BUILD_SKIP_TYPECHECK: "1"
           POLARIS_CORE_RS_REQUIRED: "1"

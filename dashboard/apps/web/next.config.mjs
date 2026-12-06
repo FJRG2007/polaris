@@ -138,11 +138,11 @@ const nextConfig = {
     //
     // After the compile, "Collecting page data" and "Generating static pages" run
     // in `experimental.cpus` worker processes (cores - 1 by default: 3 on a CI
-    // runner), each with Node's default heap, while this process collects the
-    // output traces beside them. That is the build's peak, and on a 16 GB runner
-    // it can push the box deep enough into swap that the runner stops answering
-    // (BUG-0308). POLARIS_BUILD_CPUS caps the workers where a CI job sets it;
-    // unset, Next picks as before.
+    // runner), each with Node's default heap. POLARIS_BUILD_CPUS caps them where a
+    // CI job sets it; unset, Next picks as before. They are not the build's peak:
+    // CI sampled them at about 1.3 GB each, against 14 GB for the server
+    // compilation's worker while it held a compile cache (see the `webpack` hook
+    // below, and BUG-0308).
     experimental: {
         serverActions: { bodySizeLimit: "32mb" },
         webpackBuildWorker: true,
@@ -544,7 +544,11 @@ const nextConfig = {
         // The image build (docker/Dockerfile) starts from an empty .next and never
         // keeps it, so a compile cache there is only written, never read. Holding
         // and serializing it is what pushed the compile past the memory of CI's
-        // runner and the box that builds an update.
+        // runner and the box that builds an update: Next keeps every cache entry in
+        // memory for the whole production compile (`maxMemoryGenerations:
+        // Infinity`) and writes them all at the end. Measured on one tree, 14.7 GB
+        // with the cache and 8.3 GB without. CI's builds turn it off too
+        // (BUG-0308). The compiled output is the same either way.
         if (!dev && process.env.POLARIS_BUILD_COMPILE_CACHE === "off") config.cache = false;
         return config;
     }
