@@ -12,11 +12,9 @@
  * always in.
  */
 
-import { signIn } from "@/lib/auth-client";
-import { useRouter } from "next/navigation";
 import { useZodForm } from "@/lib/use-zod-form";
 import { completeSetupAction } from "./actions";
-import { refusalMessage, signInRefusal } from "@/app/oauth/sign-in-refusal";
+import { enterDashboard, signInNewAccount } from "@/app/oauth/new-account-sign-in";
 import { useState, type FormEvent } from "react";
 import { EnrollView } from "@/app/oauth/enroll/enroll-view";
 import { usePasswordSafety } from "@/lib/use-password-safety";
@@ -36,7 +34,6 @@ export function SetupForm({
     tokenConfigured: boolean;
     initialToken: string;
 }) {
-    const router = useRouter();
     const t = useTranslations("auth");
     const tv = useTranslations("validation");
     const form = useZodForm(setupSchema);
@@ -82,19 +79,13 @@ export function SetupForm({
             setError(result.error);
             return;
         }
-        // Sign the new administrator straight in - no second login step.
-        const { error: signInError } = await signIn.email({
-            email: parsed.email,
-            password: parsed.password
-        });
-        // The account exists now, so any refusal is said here: moving on without
-        // a session only lands on the sign-in screen with nothing explained
-        // (BUG-0317). An address sign-in is refused on names where it works.
-        const refusal = signInRefusal(signInError);
-        if (refusal) {
-            console.warn("polaris: signing the new administrator in was refused:", signInError);
+        // Sign the new administrator straight in - no second login step. The
+        // account exists now, so a refusal is said here and the next submit
+        // only signs in (BUG-0317).
+        const refused = await signInNewAccount(parsed.email, parsed.password, t);
+        if (refused) {
             setPending(false);
-            setError(`${t("setup.signInRefused")} ${await refusalMessage(refusal, t)}`);
+            setError(`${t("setup.signInRefused")} ${refused}`);
             setSignInOwed(true);
             return;
         }
@@ -106,8 +97,7 @@ export function SetupForm({
             setEnrollment(owed);
             return;
         }
-        router.push("/");
-        router.refresh();
+        enterDashboard();
     }
 
     if (enrollment) {
@@ -117,10 +107,7 @@ export function SetupForm({
                 name={enrollment.name}
                 options={enrollment.options}
                 password={values.password}
-                onDone={() => {
-                    router.push("/");
-                    router.refresh();
-                }}
+                onDone={enterDashboard}
             />
         );
     }
