@@ -8,6 +8,7 @@
 
 import Link from "next/link";
 import { unwrap, useRemoteT } from "./i18n";
+import { ListEnd } from "./list-end";
 import { useCallback, useState } from "react";
 import * as actions from "../actions/computers";
 import { hostUi } from "@polaris/app-host/client";
@@ -31,17 +32,21 @@ export function ActivityScreen() {
     const reading = hostUi.liveRead.useLiveRead<Page>({ cacheKey: "remote-desktops:activity", load, intervalMs: 30_000 });
     const [older, setOlder] = useState<{ from: Page; rows: SessionRow[]; next: string | null } | null>(null);
     const [loadingMore, setLoadingMore] = useState(false);
+    const [moreFailed, setMoreFailed] = useState<string | null>(null);
     const first = reading.data;
     const extra = older && older.from === first ? older : null;
     const rows = first ? [...first.rows, ...(extra?.rows ?? [])] : null;
     const next = extra ? extra.next : (first?.next ?? null);
 
     const more = async () => {
-        if (!first || !next) return;
+        if (!first || !next || loadingMore) return;
         setLoadingMore(true);
+        setMoreFailed(null);
         try {
             const page = await unwrap(() => actions.listSessionsAction({ cursor: next }), t("errors.loadFailed"));
             setOlder({ from: first, rows: [...(extra?.rows ?? []), ...page.rows], next: page.next });
+        } catch (caught) {
+            setMoreFailed(caught instanceof Error ? caught.message : t("errors.loadFailed"));
         } finally {
             setLoadingMore(false);
         }
@@ -108,13 +113,7 @@ export function ActivityScreen() {
                     </table>
                 </div>
             )}
-            {next ? (
-                <div className="mt-3 flex justify-center">
-                    <Button variant="outline" onClick={() => void more()} disabled={loadingMore}>
-                        {t("activity.loadMore")}
-                    </Button>
-                </div>
-            ) : null}
+            <ListEnd hasMore={next !== null} loading={loadingMore} failed={moreFailed} onMore={() => void more()} retryLabel={t("actions.retry")} />
         </div>
     );
 }

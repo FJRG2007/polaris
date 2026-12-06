@@ -3,8 +3,8 @@
 /**
  * My computers: `/remote-desktops`. A table of the computers the reader may
  * use, searched, filtered, sorted and paged by the server so it reads the same
- * at five computers or five thousand; one click on a row opens it over the
- * whole window. The header and the toolbar paint at once, the first page from
+ * at five computers or five thousand, and growing as it is scrolled; one click
+ * on a row opens it over the whole window. The header and the toolbar paint at once, the first page from
  * what this tab kept last time for the same view, refreshed behind it.
  *
  * An administrator of the app also sees every computer and its address, adds,
@@ -21,6 +21,7 @@ import * as actions from "../actions/computers";
 import { hostUi } from "@polaris/app-host/client";
 import { ImportDialog } from "./import-dialog";
 import { ComputerDialog } from "./computer-dialog";
+import { ListEnd } from "./list-end";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { FileUp, Monitor, MoreHorizontal, Plus, SearchX, SquareTerminal } from "lucide-react";
 import * as model from "../model/computers";
@@ -88,6 +89,7 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
     const manager = reading.data?.manager ?? managerAtFirstPaint;
     const [more, setMore] = useState<MorePages | null>(null);
     const [loadingMore, setLoadingMore] = useState(false);
+    const [moreFailed, setMoreFailed] = useState<{ view: string; error: string } | null>(null);
     const extra = more?.view === view ? more : null;
     const first = reading.data?.computers ?? null;
     const computers = first ? [...first, ...(extra?.computers ?? []).filter((one) => !first.some((seen) => seen.id === one.id))] : null;
@@ -106,11 +108,12 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
     const loadMore = async () => {
         if (!next || loadingMore) return;
         setLoadingMore(true);
+        setMoreFailed(null);
         try {
             const page = await unwrap(() => actions.listComputersAction({ ...JSON.parse(view), cursor: next }), t("errors.loadFailed"));
             setMore({ view, computers: [...(extra?.computers ?? []), ...page.computers], next: page.next });
         } catch (caught) {
-            toast.show({ title: caught instanceof Error ? caught.message : t("errors.loadFailed") });
+            setMoreFailed({ view, error: caught instanceof Error ? caught.message : t("errors.loadFailed") });
         } finally {
             setLoadingMore(false);
         }
@@ -344,10 +347,14 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                             </table>
                         </div>
                     )}
-                    {next ? (
-                        <Button variant="outline" className="self-center" onClick={() => void loadMore()} aria-disabled={loadingMore}>
-                            {t("activity.loadMore")}
-                        </Button>
+                    {computers !== null && computers.length > 0 ? (
+                        <ListEnd
+                            hasMore={next !== null}
+                            loading={loadingMore}
+                            failed={moreFailed?.view === view ? moreFailed.error : null}
+                            onMore={() => void loadMore()}
+                            retryLabel={t("actions.retry")}
+                        />
                     ) : null}
                 </div>
             )}

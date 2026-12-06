@@ -150,7 +150,6 @@
         "minutes": "{count} min",
         "removed": "{name} (removed)",
         "empty": "Nobody has connected yet.",
-        "loadMore": "Load more",
         "outcome": {
             "requested": "Started",
             "connected": "Connected",
