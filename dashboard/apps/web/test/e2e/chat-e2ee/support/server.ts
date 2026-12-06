@@ -32,6 +32,15 @@ export async function keyPackagesOf(userId: string): Promise<number> {
     return prisma.mlsKeyPackage.count({ where: { userId } });
 }
 
+/**
+ * The bell alerts of `userId` that announce a device (one session's sign-in
+ * alert, rewritten in place once that device joins the encrypted chats), by
+ * their titles. One device is one row, however many times it asked for the key.
+ */
+export async function deviceAlertsOf(userId: string, titles: readonly string[]): Promise<number> {
+    return prisma.notification.count({ where: { userId, title: { in: [...titles] }, conditionKey: { startsWith: "session-device:" } } });
+}
+
 /** The dashboard's log, or null where this run does not keep one (outside the workflow). */
 export function serverLog(): string | null {
     const dir = process.env.E2E_ARTIFACTS_DIR;

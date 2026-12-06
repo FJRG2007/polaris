@@ -33,6 +33,7 @@ const messageFile = (namespace: string) =>
     JSON.parse(readFileSync(fileURLToPath(new URL(`../../../../messages/en-US/${namespace}.json`, import.meta.url)), "utf8")) as Messages;
 const chatMessages = messageFile("chat");
 const securityMessages = messageFile("accountSecurity");
+const noticeMessages = messageFile("notices");
 
 function lookUp(messages: Messages, key: string): unknown {
     let node: unknown = messages;
@@ -58,6 +59,13 @@ export function securityText(key: string): string {
     const node = lookUp(securityMessages, key);
     if (typeof node === "string") return node;
     throw new Error(`accountSecurity.${key} is not in messages/en-US/accountSecurity.json`);
+}
+
+/** One en-US bell alert string (notices.json) by its dotted key. */
+export function noticeText(key: string): string {
+    const node = lookUp(noticeMessages, key);
+    if (typeof node === "string") return node;
+    throw new Error(`notices.${key} is not in messages/en-US/notices.json`);
 }
 
 /** A template's text up to its first placeholder, for a label that names something. */

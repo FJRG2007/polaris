@@ -10,9 +10,10 @@
  * hand-over can bring it. The other device is a desktop browser holding it.
  *
  * - Convenient (the default): the phone opens the history with nothing typed
- *   and never shows the "locked" line with its Unlock (BUG-0307), both of the
- *   account's computers say "New device added" - not only the one that
- *   answered - and Remove on one signs the phone out and clears the other.
+ *   and never shows the "locked" line with its Unlock (BUG-0307). The account
+ *   hears of the phone once, on the bell: its sign-in alert is rewritten to say
+ *   it reads the encrypted chats, and no computer shows the separate corner
+ *   notice on top of it (BUG-0313).
  * - Convenient with no other device open: the phone says the history opens by
  *   itself once one is, and it does the moment the computer opens any page -
  *   not only chat - with nothing pressed on either (BUG-0307).
@@ -36,12 +37,12 @@ const WORDS = {
     convenient: session.securityText("deviceTrust.convenient"),
     strict: session.securityText("deviceTrust.strict"),
     added: session.securityText("deviceTrust.addedTitle"),
-    remove: session.securityText("deviceTrust.addedRemove"),
-    keep: session.securityText("deviceTrust.addedKeep"),
     approveTitle: session.securityText("deviceTrust.approveTitle"),
     approve: session.securityText("deviceTrust.approve"),
     confirmTitle: session.securityText("deviceTrust.confirmTitle"),
-    confirmAction: session.securityText("deviceTrust.confirmAction")
+    confirmAction: session.securityText("deviceTrust.confirmAction"),
+    alertAdded: session.noticeText("security.key_device_added"),
+    alertWaiting: session.noticeText("security.key_device_waiting")
 };
 
 /** How long a hand-over may take once both devices are on a page. */
@@ -90,8 +91,22 @@ async function watchWords(context: BrowserContext, words: string): Promise<void>
 
 const sawWords = (page: Page) => page.evaluate(() => (window as unknown as { __polarisSaw?: boolean }).__polarisSaw === true);
 
-/** The "New device added" notice about the phone (named by its system, which no computer here shares). */
+/** The corner "New device added" notice about the phone (named by its system, which no computer here shares). */
 const addedPhone = (page: Page) => page.getByRole("status", { name: WORDS.added }).filter({ hasText: /Android/ });
+
+/**
+ * The phone was announced once, on the bell, and not again in a corner notice
+ * of a computer (BUG-0313): the notice is only for a device whose alert never
+ * reached the bell. `titles` are the alert's wordings that count.
+ */
+async function announcedOnce(userId: string, computers: readonly Page[], titles: readonly string[], exactly = true): Promise<void> {
+    const rows = () => server.deviceAlertsOf(userId, titles);
+    if (exactly) await expect.poll(rows, { timeout: HANDOVER_BUDGET_MS, message: "bell alerts announcing the phone" }).toBe(1);
+    else await expect.poll(rows, { timeout: HANDOVER_BUDGET_MS, message: "bell alerts announcing the phone" }).toBeGreaterThanOrEqual(1);
+    // Every computer has looked at the pending list by now (they poll it); the notice must not be there.
+    await computers[0]!.waitForTimeout(QUIET_MS);
+    for (const page of computers) expect(await addedPhone(page).count(), "the corner notice on top of the bell alert").toBe(0);
+}
 
 async function chooseMode(page: Page, mode: string): Promise<void> {
     await page.goto("/account/security#device-trust");
@@ -137,7 +152,7 @@ afterAll(async () => {
 }, 120_000);
 
 describe("a new device of an account gets its key from the others", () => {
-    it("convenient: the phone opens the history with nothing typed, and Remove on the computer signs it out", async () => {
+    it("convenient: the phone opens the history with nothing typed, and the account hears of it once, on the bell", async () => {
         const channel = seed.channels.convenient;
         const tag = session.tag("tc");
         const history = [1, 2].map((n) => `${tag} before the phone ${n}`);
@@ -167,26 +182,12 @@ describe("a new device of an account gets its key from the others", () => {
         expect(await count(phone, WORDS.noKey), "rows still missing the key on the phone").toBe(0);
         expect(await sawWords(phone), `"${WORDS.locked}" shown on the phone while another device could hand the key over`).toBe(false);
 
-        // Both computers say so, with Remove, whichever of them handed it over.
-        const notice = addedPhone(desk);
-        const other = addedPhone(laptop);
-        await notice.waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
-        await other.waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
-        await notice.getByRole("button", { name: WORDS.remove, exact: true }).click();
-        await notice.waitFor({ state: "hidden", timeout: 30_000 });
-        // Removed from one, the notice leaves the other on its own.
-        await other.waitFor({ state: "hidden", timeout: HANDOVER_BUDGET_MS });
-
-        // Removed: the phone's session is over, and the next page it loads is the sign-in.
-        await expect
-            .poll(
-                async () => {
-                    await phone.goto(`/chat/c/${channel}`);
-                    return new URL(phone.url()).pathname;
-                },
-                { timeout: 30_000, message: "the removed phone's next page" }
-            )
-            .toMatch(/^\/oauth\/login/);
+        // One alert on the bell, however many computers answered, and no corner notice on either.
+        await announcedOnce(seed.users.gus, [desk, laptop], [WORDS.alertAdded]);
+        // Reloaded, still none: "announced" is the server's, not one page's memory.
+        await desk.reload();
+        await desk.waitForTimeout(QUIET_MS);
+        expect(await addedPhone(desk).count(), "the corner notice after a reload").toBe(0);
     }, 600_000);
 
     it("convenient, no other device open: the phone says it waits, and opens the history by itself once the computer opens any page", async () => {
@@ -229,7 +230,7 @@ describe("a new device of an account gets its key from the others", () => {
         expect(await count(phone, WORDS.noKey), "rows still missing the key on the phone").toBe(0);
         expect(await phone.getByText(WORDS.waiting).count(), "the waiting line once the key arrived").toBe(0);
         expect(await sawWords(phone), `"${WORDS.locked}" shown on the phone while it waited for a device`).toBe(false);
-        await addedPhone(back).waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
+        await announcedOnce(seed.users.kim, [back], [WORDS.alertAdded]);
     }, 600_000);
 
     it("strict: nothing reaches the phone until the computer approves it after the same code, and going back asks first", async () => {
@@ -281,11 +282,8 @@ describe("a new device of an account gets its key from the others", () => {
         for (const body of history) await session.seen(phone, body, HANDOVER_BUDGET_MS);
         report(`Strict: the phone opened ${history.length} earlier message(s) ${Date.now() - approvedAt} ms after the approval.`);
 
-        // The approving computer announces the phone too; kept, it goes.
-        const notice = addedPhone(desk);
-        await notice.waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
-        await notice.getByRole("button", { name: WORDS.keep, exact: true }).click();
-        await notice.waitFor({ state: "hidden", timeout: 30_000 });
+        // Strict alerts on the bell for each request it waits on; the corner notice stays away.
+        await announcedOnce(seed.users.ivo, [desk], [WORDS.alertWaiting, WORDS.alertAdded], false);
 
         // Back to convenient: said first, and only then saved.
         await chooseMode(desk, WORDS.convenient);
