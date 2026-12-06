@@ -2258,7 +2258,6 @@
             "horn": "Bocinazo"
         },
         "library": "Más sonidos",
-        "libraryMore": "Ver más",
         "libraryEmpty": "No hay sonidos.",
         "libraryFailed": "No se cargaron. Reintenta.",
         "libraryOffline": "Este servidor no tiene internet.",
@@ -2338,7 +2337,6 @@
         "myInstantsLink": "Sonido de este enlace",
         "myInstantsPreview": "Escuchar {name}",
         "myInstantsPick": "Usar",
-        "myInstantsMore": "Más resultados",
         "myInstantsRetry": "Reintentar",
         "fromMyInstants": "De MyInstants: {title}"
     },
