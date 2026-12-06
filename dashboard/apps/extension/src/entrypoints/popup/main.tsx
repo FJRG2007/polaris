@@ -1,4 +1,8 @@
 import "./style.css";
+import { installIpAccessFetch } from "@/lib/access-link";
+
+// Before anything asks a server: an address reached by an access link gets its credential.
+void installIpAccessFetch();
 import { App } from "./app";
 import { WordsProvider } from "./words";
 import { createRoot } from "react-dom/client";
