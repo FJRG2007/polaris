@@ -101,3 +101,17 @@ export async function decidePublicIp(input: {
     if (input.token && input.setupToken && input.secret && sameText(input.token, input.setupToken)) return "grant";
     return "pass";
 }
+
+/** "es" or "en", whichever the header ranks first; English when it names neither. */
+export function refusedLanguage(header: string | null): "es" | "en" {
+    const ranked = (header ?? "")
+        .split(",")
+        .map((part) => {
+            const [tag, ...params] = part.trim().toLowerCase().split(";");
+            const q = Number(params.find((param) => param.trim().startsWith("q="))?.trim().slice(2) ?? "1");
+            return { primary: (tag ?? "").split("-")[0], q: Number.isFinite(q) ? q : 0 };
+        })
+        .filter((entry) => (entry.primary === "es" || entry.primary === "en") && entry.q > 0)
+        .sort((a, b) => b.q - a.q);
+    return ranked[0]?.primary === "es" ? "es" : "en";
+}

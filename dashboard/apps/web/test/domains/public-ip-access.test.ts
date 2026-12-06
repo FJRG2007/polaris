@@ -9,7 +9,7 @@ import { parse } from "yaml";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderDashboardConfig } from "@/lib/domain-edge";
-import { decidePublicIp, publicIpv4Host, signIpAccess, verifyIpAccess, IP_ACCESS_MAX_AGE_S } from "@/lib/public-ip-access-token";
+import { decidePublicIp, refusedLanguage, publicIpv4Host, signIpAccess, verifyIpAccess, IP_ACCESS_MAX_AGE_S } from "@/lib/public-ip-access-token";
 
 const COMPOSE = readFileSync(new URL("../../../../docker/docker-compose.yml", import.meta.url), "utf8");
 
@@ -115,5 +115,15 @@ describe("the edge", () => {
 
     it("leaves the address open while there is no domain at all", () => {
         expect(renderDashboardConfig([])).toBe("# No routes.\n");
+    });
+});
+
+describe("the refusal's language", () => {
+    it("is the browser's first choice of the two shipped, English otherwise", () => {
+        expect(refusedLanguage("es-ES,es;q=0.9,en;q=0.8")).toBe("es");
+        expect(refusedLanguage("en-US,es;q=0.5")).toBe("en");
+        expect(refusedLanguage("fr-FR,es;q=0.7,en;q=0.6")).toBe("es");
+        expect(refusedLanguage("de-DE")).toBe("en");
+        expect(refusedLanguage(null)).toBe("en");
     });
 });

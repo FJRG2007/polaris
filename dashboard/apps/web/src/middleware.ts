@@ -31,7 +31,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { readWireCookies } from "@polaris/core/host-cookies";
 import { cspNonce, strictCsp } from "@/lib/integrity/csp";
 import { API_HOST_HEADER, apiCorsHeaders, isApiHostPath } from "@/lib/api-host";
-import { decidePublicIp, IP_ACCESS_COOKIE, IP_ACCESS_MAX_AGE_S, PUBLIC_IP_HEADER, signIpAccess } from "@/lib/public-ip-access-token";
+import enAuth from "../messages/en-US/auth.json";
+import esAuth from "../messages/es-ES/auth.json";
+import { decidePublicIp, refusedLanguage, IP_ACCESS_COOKIE, IP_ACCESS_MAX_AGE_S, PUBLIC_IP_HEADER, signIpAccess } from "@/lib/public-ip-access-token";
 
 const PATH_HEADER = "x-polaris-path";
 
@@ -47,7 +49,7 @@ export async function middleware(request: NextRequest) {
             cookie: request.cookies.get(IP_ACCESS_COOKIE)?.value,
             secret: process.env.POLARIS_AUTH_SECRET
         });
-        if (decision === "refuse") return publicIpRefused();
+        if (decision === "refuse") return publicIpRefused(request.headers.get("accept-language"));
         grant = decision === "grant";
     }
     const headers = new Headers(request.headers);
@@ -81,14 +83,19 @@ export async function middleware(request: NextRequest) {
  * whole point is that a scan of the address learns nothing about what is here.
  * The person who installed Polaris has the link that opens it.
  */
-function publicIpRefused(): NextResponse {
+function publicIpRefused(acceptLanguage: string | null): NextResponse {
+    // No account to read a language from: the browser's own first choice of the two shipped.
+    const spanish = refusedLanguage(acceptLanguage) === "es";
+    const words = (spanish ? esAuth : enAuth).publicIpRefused;
+    const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const body =
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex\"><title>403</title></head>" +
-        "<body style=\"font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;line-height:1.5\">" +
-        "<h1 style=\"font-size:1.25rem\">This address needs the setup link</h1>" +
-        "<p>Open the link the installer printed on the server once, in this browser. After that this address opens here.</p>" +
-        "</body></html>";
-    return new NextResponse(body, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+        `<!DOCTYPE html><html lang="${spanish ? "es" : "en"}"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>403</title></head>` +
+        `<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;line-height:1.5;overflow-wrap:anywhere">` +
+        `<h1 style="font-size:1.25rem">${escape(words.title)}</h1><p>${escape(words.body)}</p></body></html>`;
+    return new NextResponse(body, {
+        status: 403,
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", vary: "Accept-Language" }
+    });
 }
 
 /**
