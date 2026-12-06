@@ -91,9 +91,11 @@ final class PageHosts {
     }
 
     private static JSONObject check(HomeActivity activity, String address) throws JSONException {
-        String origin = ServerAddress.origin(address);
+        IpAccess.Typed typed = IpAccess.fromTyped(activity, address);
+        if (typed.error != null) return checked(false, typed.error);
+        String origin = ServerAddress.origin(typed.address);
         if (origin == null) return checked(false, activity.getString(R.string.server_invalid));
-        ServerProbe.Verdict verdict = ServerProbe.probe(origin);
+        ServerProbe.Verdict verdict = ServerProbe.probe(activity, origin);
         if (verdict == ServerProbe.Verdict.POLARIS) return checked(true, null);
         return checked(false, activity.getString(ServerActivity.reason(verdict)));
     }
@@ -104,7 +106,9 @@ final class PageHosts {
 
     /** Keeps a new host after checking it; the one open stays open, as on the desktop. */
     private static JSONObject add(HomeActivity activity, String address, String name) throws JSONException {
-        String origin = ServerAddress.origin(address);
+        IpAccess.Typed typed = IpAccess.fromTyped(activity, address);
+        if (typed.error != null) return refused(typed.error);
+        String origin = ServerAddress.origin(typed.address);
         if (origin == null) return refused(activity.getString(R.string.server_invalid));
         if (find(activity, origin) != null) return refused(activity.getString(R.string.hosts_taken));
         String problem = probeProblem(activity, origin);
@@ -132,7 +136,9 @@ final class PageHosts {
             throws JSONException {
         ServerStore.Host host = find(activity, origin);
         if (host == null) return refused("");
-        String next = ServerAddress.origin(address);
+        IpAccess.Typed typed = IpAccess.fromTyped(activity, address);
+        if (typed.error != null) return refused(typed.error);
+        String next = ServerAddress.origin(typed.address);
         if (next == null) return refused(activity.getString(R.string.server_invalid));
         String typed = cleanName(name);
         String old = host.name != null ? host.name : "";
@@ -163,6 +169,7 @@ final class PageHosts {
         activity.runOnUiThread(() -> {
             HostProfiles.clear(host);
             ServerStore.remove(activity, host.id);
+            IpAccess.forget(activity, host.origin);
             if (!current) return;
             if (ServerStore.active(activity) != null) {
                 HomeActivity.reopen(activity);
@@ -178,7 +185,7 @@ final class PageHosts {
     /** "online" for a Polaris that answers (or is starting), "offline" for anything else. Listed hosts only. */
     private static String status(HomeActivity activity, String origin) {
         if (find(activity, origin) == null) return "unknown";
-        ServerProbe.Verdict verdict = ServerProbe.probe(origin);
+        ServerProbe.Verdict verdict = ServerProbe.probe(activity, origin);
         return verdict == ServerProbe.Verdict.POLARIS || verdict == ServerProbe.Verdict.STARTING ? "online" : "offline";
     }
 
@@ -238,7 +245,7 @@ final class PageHosts {
 
     /** Null when a Polaris answers at the origin, else why not, in words. */
     private static String probeProblem(HomeActivity activity, String origin) {
-        ServerProbe.Verdict verdict = ServerProbe.probe(origin);
+        ServerProbe.Verdict verdict = ServerProbe.probe(activity, origin);
         return verdict == ServerProbe.Verdict.POLARIS ? null : activity.getString(ServerActivity.reason(verdict));
     }
 
