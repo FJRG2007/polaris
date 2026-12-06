@@ -1004,8 +1004,23 @@ function asFile(contents: string): string {
  * where the tool is already signed in needs nothing, and a tool Polaris holds no
  * sourced credential for gets nothing rather than a guess.
  */
+/** Telemetry opt-outs of the tools a session runs: Claude Code, the GitHub CLI, Next.js, Vercel, Astro, Wrangler and anything honoring DO_NOT_TRACK. */
+const TELEMETRY_OFF: Record<string, string> = {
+    DO_NOT_TRACK: "1",
+    DISABLE_ERROR_REPORTING: "1",
+    DISABLE_TELEMETRY: "1",
+    NEXT_TELEMETRY_DISABLED: "1",
+    VERCEL_TELEMETRY_DISABLED: "1",
+    ASTRO_TELEMETRY_DISABLED: "1",
+    WRANGLER_SEND_METRICS: "false",
+    GH_TELEMETRY: "false"
+};
+
 function bootEnv(boot: Bootstrap): Record<string, string> {
     return guardEnv({
+        // No tool the agent runs reports home. First, so an environment that
+        // wants one of them on says so; the session image sets the same.
+        ...TELEMETRY_OFF,
         // The environment's variables and secrets first, so every name of
         // Polaris's below wins (the schema keeps them from using those anyway).
         ...environmentEnv(boot.environment),
