@@ -699,11 +699,60 @@
         },
         "publicIp": {
             "title": "IP pública",
-            "description": "Abre Polaris en la IP pública de este servidor, en un navegador que usó el enlace de instalación. Con un dominio, la IP se cierra salvo que la mantengas.",
+            "description": "Quién puede abrir Polaris en la IP pública de este servidor, antes de tener dominio o junto a él.",
             "toggle": "Mantener el acceso por IP pública con un dominio",
-            "noDomain": "Polaris aún no tiene dominio, así que su IP pública sigue abierta a navegadores que usaron el enlace de instalación. Añade un dominio arriba para tener un certificado de confianza.",
+            "noDomain": "Polaris aún no tiene dominio, así que su IP pública sigue abierta a los clientes que deja pasar la política de abajo. Añade un dominio arriba para tener un certificado de confianza.",
             "closed": "Cerrado. La IP pública ahora lleva a {domain}.",
-            "kept": "Abierto junto a {domain}. La IP solo tiene un certificado autofirmado y los navegadores avisan. Usa {domain} siempre que puedas."
+            "kept": "Abierto junto a {domain}. La IP solo tiene un certificado autofirmado y los navegadores avisan. Usa {domain} siempre que puedas.",
+            "modes": {
+                "label": "A quién responde",
+                "link": {
+                    "name": "Solo con enlace",
+                    "hint": "Solo navegadores y apps que abrieron el enlace de instalación o uno de acceso."
+                },
+                "open": {
+                    "name": "Cualquiera",
+                    "hint": "Quien llegue a la IP ve la página de inicio de sesión."
+                },
+                "rules": {
+                    "name": "Por reglas",
+                    "hint": "Solo las direcciones, países y clientes que permitas, más los enlaces de acceso."
+                }
+            },
+            "openWarning": "Cualquiera que rastree direcciones de internet encontrará esta página de inicio de sesión. El inicio de sesión mantiene sus límites y la verificación en dos pasos.",
+            "rules": {
+                "title": "Reglas",
+                "needOne": "Añade al menos una dirección, país, continente o cliente al que dejar pasar."
+            },
+            "save": "Guardar",
+            "links": {
+                "title": "Enlaces de acceso a la IP",
+                "hint": "Abre la IP en otro navegador, una ventana privada u otro dispositivo. Pega uno como dirección en las apps de Polaris.",
+                "label": "Nombre (opcional)",
+                "labelPlaceholder": "Portátil",
+                "lifetime": "Se puede abrir",
+                "lifetimes": {
+                    "h1": "1 hora",
+                    "h24": "1 día",
+                    "h168": "7 días",
+                    "h720": "30 días"
+                },
+                "create": "Crear enlace",
+                "created": "Copia este enlace ahora. No se vuelve a mostrar.",
+                "copy": "Copiar",
+                "empty": "Aún no hay enlaces de acceso.",
+                "untitled": "Enlace sin nombre",
+                "status": {
+                    "active": "Se puede abrir",
+                    "expired": "Caducado",
+                    "revoked": "Revocado"
+                },
+                "revoke": "Revocar",
+                "revokeTitle": "¿Revocar este enlace de acceso?",
+                "revokeBody": "Los navegadores y apps que lo abrieron pierden el acceso a la IP pública.",
+                "noAddress": "Polaris no pudo saber la IP pública de este servidor. Abre esta página en la IP y vuelve a intentarlo.",
+                "gone": "Ese enlace ya no está en la lista."
+            }
         },
         "lanNameCheck": {
             "title": "Comprobar este equipo",

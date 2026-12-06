@@ -699,11 +699,60 @@
         },
         "publicIp": {
             "title": "Public IP access",
-            "description": "Opens Polaris on this server's public IP address, for a browser that used the setup link. Once Polaris has a domain, the IP closes unless you keep it.",
+            "description": "Who can open Polaris on this server's public IP address, before it has a domain or beside one.",
             "toggle": "Keep public IP access with a domain",
-            "noDomain": "Polaris has no domain yet, so its public IP stays open to browsers that used the setup link. Add a domain above to get a trusted certificate.",
+            "noDomain": "Polaris has no domain yet, so its public IP stays open to the clients the policy below lets in. Add a domain above to get a trusted certificate.",
             "closed": "Closed. The public IP now sends people to {domain}.",
-            "kept": "Open beside {domain}. The IP only has a self-signed certificate, so browsers warn on it. Use {domain} when you can."
+            "kept": "Open beside {domain}. The IP only has a self-signed certificate, so browsers warn on it. Use {domain} when you can.",
+            "modes": {
+                "label": "Who it answers to",
+                "link": {
+                    "name": "Access link only",
+                    "hint": "Only browsers and apps that opened the setup link or an access link."
+                },
+                "open": {
+                    "name": "Everybody",
+                    "hint": "Anyone who reaches the IP sees the sign-in page."
+                },
+                "rules": {
+                    "name": "By rules",
+                    "hint": "Only the addresses, countries and clients you allow, plus access links."
+                }
+            },
+            "openWarning": "Anyone scanning internet addresses will find this sign-in page. Sign-in keeps its rate limits and two-factor check.",
+            "rules": {
+                "title": "Rules",
+                "needOne": "Add at least one address, country, continent or client to let in."
+            },
+            "save": "Save",
+            "links": {
+                "title": "Access links for the IP",
+                "hint": "Open the IP in another browser, a private window or another device. Paste one as the address in the Polaris apps.",
+                "label": "Name (optional)",
+                "labelPlaceholder": "Laptop",
+                "lifetime": "Can be opened for",
+                "lifetimes": {
+                    "h1": "1 hour",
+                    "h24": "1 day",
+                    "h168": "7 days",
+                    "h720": "30 days"
+                },
+                "create": "Create link",
+                "created": "Copy this link now. It is not shown again.",
+                "copy": "Copy",
+                "empty": "No access links yet.",
+                "untitled": "Unnamed access link",
+                "status": {
+                    "active": "Can be opened",
+                    "expired": "Expired",
+                    "revoked": "Revoked"
+                },
+                "revoke": "Revoke",
+                "revokeTitle": "Revoke this access link?",
+                "revokeBody": "Browsers and apps that opened it lose access to the public IP.",
+                "noAddress": "Polaris could not tell this server's public IP. Open this page on the IP and try again.",
+                "gone": "That link is no longer on the list."
+            }
         },
         "lanNameCheck": {
             "title": "Check this device",

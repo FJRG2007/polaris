@@ -1,19 +1,47 @@
 "use client";
 
 /**
- * Whether this server's public IP address still opens Polaris once it has a
- * domain (lib/public-ip-access.ts). Before a domain there is nothing to
- * choose - the address is how the server is reached - so the switch only
- * applies with one, and the hint says which address to use.
+ * This server's public IP address (lib/public-ip-access.ts): who it answers to,
+ * the access links that open it in another browser or app, and whether it stays
+ * open once Polaris has a domain.
+ *
+ * The policy is a draft saved with one button, so a half-written rule never
+ * reaches the edge; the access links act at once, and a new one is shown a
+ * single time because only its id is kept.
  */
 
 import { useState } from "react";
 import { runAction } from "@/lib/run-action";
-import { setPublicIpKeptAction } from "./actions";
 import { PageSection } from "@/components/page-section";
+import { useConfirm } from "@/components/confirm-dialog";
+import { RelativeTime } from "@/components/relative-time";
 import type { PublicIpAccessView } from "@/lib/public-ip-access";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { cn, settingType, Skeleton, Switch, useOptimisticToggle } from "@polaris/ui";
+import { ClientRulesEditor } from "@/components/client-rules-editor";
+import { AccessRulesEditor, type AccessRulesValue } from "@/components/access-rules-editor";
+import { Button, CopyButton, cn, Input, SegmentedControl, settingType, Skeleton, Switch, useOptimisticToggle } from "@polaris/ui";
+import {
+    ACCESS_LINK_LIFETIMES,
+    DEFAULT_PUBLIC_IP_POLICY,
+    PUBLIC_IP_MODES,
+    publicIpPolicySchema,
+    type PublicIpMode,
+    type PublicIpPolicy
+} from "@/lib/public-ip-policy";
+import { createAccessLinkAction, revokeAccessLinkAction, setPublicIpKeptAction, setPublicIpPolicyAction } from "./actions";
+
+type Lifetime = (typeof ACCESS_LINK_LIFETIMES)[number];
+
+/** Same policy, ignoring the order of list entries, which carries no meaning. */
+function samePolicy(a: PublicIpPolicy, b: PublicIpPolicy): boolean {
+    if (a.mode !== b.mode) return false;
+    if (a.mode !== "rules") return true;
+    const key = (policy: PublicIpPolicy) =>
+        Object.entries(policy.rules)
+            .map(([name, list]) => `${name}=${[...list].sort().join(" ")}`)
+            .join(";");
+    return key(a) === key(b);
+}
 
 export function PublicIpAccessCard({
     view,
@@ -38,6 +66,7 @@ export function PublicIpAccessCard({
         { onRefused: setError }
     );
     const domain = view?.domain ?? "";
+    const saved = view?.policy ?? DEFAULT_PUBLIC_IP_POLICY;
 
     return (
         <PageSection
@@ -46,8 +75,8 @@ export function PublicIpAccessCard({
             description={t("domains.publicIp.description")}
             actions={
                 <Switch
-                    checked={keep}
-                    disabled={!view || !view.hasDomain}
+                    checked={keep || saved.mode !== "link"}
+                    disabled={!view || !view.hasDomain || saved.mode !== "link"}
                     onChange={toggle}
                     aria-label={t("domains.publicIp.toggle")}
                 />
@@ -56,11 +85,11 @@ export function PublicIpAccessCard({
             {!view ? (
                 <Skeleton className="h-4 w-64" />
             ) : (
-                <div className={cn(settingType.body, "flex min-w-0 flex-col gap-2")}>
+                <div className={cn(settingType.body, "flex min-w-0 flex-col gap-5")}>
                     <p className={cn(settingType.hint, "break-words")}>
                         {!view.hasDomain
                             ? t("domains.publicIp.noDomain")
-                            : keep
+                            : keep || saved.mode !== "link"
                               ? t("domains.publicIp.kept", { domain })
                               : t("domains.publicIp.closed", { domain })}
                     </p>
@@ -69,8 +98,222 @@ export function PublicIpAccessCard({
                             {error}
                         </p>
                     ) : null}
+                    {/* Keyed by what is saved, so a save from elsewhere resets the draft. */}
+                    <PolicyEditor key={JSON.stringify(saved)} saved={saved} onSaved={onSaved} />
+                    <AccessLinks view={view} onSaved={onSaved} />
                 </div>
             )}
         </PageSection>
+    );
+}
+
+function PolicyEditor({ saved, onSaved }: { saved: PublicIpPolicy; onSaved: (next: PublicIpAccessView) => void }) {
+    const t = useTranslations("admin");
+    const [draft, setDraft] = useState<PublicIpPolicy>(saved);
+    const [error, setError] = useState("");
+    const [saving, setSaving] = useState(false);
+    const valid = publicIpPolicySchema.safeParse(draft).success;
+    const dirty = !samePolicy(draft, saved);
+    const rules = draft.rules;
+    const network: AccessRulesValue = {
+        groupIds: [],
+        allowedCidrs: rules.allowedCidrs,
+        allowedCountries: rules.allowedCountries,
+        allowedContinents: rules.allowedContinents
+    };
+
+    async function save() {
+        if (!dirty || !valid || saving) return;
+        setSaving(true);
+        setError("");
+        const result = await runAction(() => setPublicIpPolicyAction(draft), setError);
+        setSaving(false);
+        if (result?.error) setError(result.error);
+        else if (result?.view) onSaved(result.view);
+    }
+
+    return (
+        <div className="flex min-w-0 flex-col gap-3">
+            <div role="radiogroup" aria-label={t("domains.publicIp.modes.label")} className="flex min-w-0 flex-col gap-2">
+                <span className="text-xs text-muted-foreground">{t("domains.publicIp.modes.label")}</span>
+                {PUBLIC_IP_MODES.map((mode: PublicIpMode) => (
+                    <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={draft.mode === mode}
+                        onClick={() => setDraft({ ...draft, mode })}
+                        className={cn(
+                            "flex min-w-0 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors",
+                            draft.mode === mode ? "border-primary bg-primary/10" : "border-border hover:bg-muted"
+                        )}
+                    >
+                        <span className="text-sm font-medium">{t(`domains.publicIp.modes.${mode}.name`)}</span>
+                        <span className="min-w-0 text-xs break-words text-muted-foreground">{t(`domains.publicIp.modes.${mode}.hint`)}</span>
+                    </button>
+                ))}
+            </div>
+            {draft.mode === "open" ? (
+                <p role="note" className="rounded-lg border border-warning-edge bg-warning-soft px-3 py-2 text-xs break-words text-warning-ink">
+                    {t("domains.publicIp.openWarning")}
+                </p>
+            ) : null}
+            {draft.mode === "rules" ? (
+                <div className="flex min-w-0 flex-col gap-3">
+                    <span className="text-xs text-muted-foreground">{t("domains.publicIp.rules.title")}</span>
+                    <AccessRulesEditor
+                        value={network}
+                        groups={[]}
+                        showGroups={false}
+                        onChange={(next) =>
+                            setDraft({
+                                ...draft,
+                                rules: {
+                                    ...rules,
+                                    allowedCidrs: next.allowedCidrs,
+                                    allowedCountries: next.allowedCountries,
+                                    allowedContinents: next.allowedContinents
+                                }
+                            })
+                        }
+                    />
+                    <ClientRulesEditor
+                        value={{ allowedUserAgents: rules.allowedUserAgents, deniedUserAgents: rules.deniedUserAgents }}
+                        onChange={(next) => setDraft({ ...draft, rules: { ...rules, ...next } })}
+                    />
+                    {!valid ? <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.rules.needOne")}</p> : null}
+                </div>
+            ) : null}
+            {error ? (
+                <p role="alert" className={settingType.error}>
+                    {error}
+                </p>
+            ) : null}
+            <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" size="sm" disabled={!dirty || !valid || saving} onClick={() => void save()}>
+                    {t("domains.publicIp.save")}
+                </Button>
+            </div>
+        </div>
+    );
+}
+
+function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (next: PublicIpAccessView) => void }) {
+    const t = useTranslations("admin");
+    const [confirm, confirmDialog] = useConfirm();
+    const [label, setLabel] = useState("");
+    const [hours, setHours] = useState<Lifetime>(24);
+    const [created, setCreated] = useState<string | null>(null);
+    const [error, setError] = useState("");
+    const [busy, setBusy] = useState(false);
+    const links = view.links ?? [];
+    const now = Date.now();
+
+    async function create() {
+        if (busy) return;
+        setBusy(true);
+        setError("");
+        const result = await runAction(() => createAccessLinkAction({ label: label.trim(), hours }), setError);
+        setBusy(false);
+        if (result?.error) setError(result.error);
+        if (result?.url) {
+            setCreated(result.url);
+            setLabel("");
+        }
+        if (result?.view) onSaved(result.view);
+    }
+
+    async function revoke(id: string) {
+        const sure = await confirm({
+            title: t("domains.publicIp.links.revokeTitle"),
+            description: t("domains.publicIp.links.revokeBody"),
+            confirmLabel: t("domains.publicIp.links.revoke"),
+            danger: true
+        });
+        if (!sure) return;
+        setError("");
+        const result = await runAction(() => revokeAccessLinkAction(id), setError);
+        if (result?.error) setError(result.error);
+        else if (result?.view) onSaved(result.view);
+    }
+
+    return (
+        <div className="flex min-w-0 flex-col gap-3">
+            {confirmDialog}
+            <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-sm font-medium">{t("domains.publicIp.links.title")}</span>
+                <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.links.hint")}</p>
+            </div>
+            <div className="flex min-w-0 flex-wrap items-end gap-2">
+                <label className="flex min-w-0 grow basis-40 flex-col gap-1">
+                    <span className="text-xs text-muted-foreground">{t("domains.publicIp.links.label")}</span>
+                    <Input
+                        value={label}
+                        maxLength={60}
+                        placeholder={t("domains.publicIp.links.labelPlaceholder")}
+                        onChange={(event) => setLabel(event.target.value)}
+                    />
+                </label>
+                <div className="flex min-w-0 flex-col gap-1">
+                    <span className="text-xs text-muted-foreground">{t("domains.publicIp.links.lifetime")}</span>
+                    <SegmentedControl<`${Lifetime}`>
+                        size="sm"
+                        aria-label={t("domains.publicIp.links.lifetime")}
+                        value={`${hours}`}
+                        onValueChange={(next) => setHours(Number(next) as Lifetime)}
+                        options={ACCESS_LINK_LIFETIMES.map((value) => ({
+                            value: `${value}` as `${Lifetime}`,
+                            label: t(`domains.publicIp.links.lifetimes.h${value}`)
+                        }))}
+                    />
+                </div>
+                <Button type="button" size="sm" disabled={busy} onClick={() => void create()}>
+                    {t("domains.publicIp.links.create")}
+                </Button>
+            </div>
+            {created ? (
+                <div role="status" className="flex min-w-0 flex-col gap-1 rounded-lg border border-border px-3 py-2">
+                    <p className="text-xs break-words text-muted-foreground">{t("domains.publicIp.links.created")}</p>
+                    <div className="flex min-w-0 items-center gap-2">
+                        <code className="min-w-0 truncate font-mono text-xs" title={created}>
+                            {created}
+                        </code>
+                        <CopyButton value={created} label={t("domains.publicIp.links.copy")} />
+                    </div>
+                </div>
+            ) : null}
+            {error ? (
+                <p role="alert" className={settingType.error}>
+                    {error}
+                </p>
+            ) : null}
+            {links.length === 0 ? (
+                <p className={settingType.hint}>{t("domains.publicIp.links.empty")}</p>
+            ) : (
+                <ul className="flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border">
+                    {links.map((link) => {
+                        const status = link.revoked ? "revoked" : Date.parse(link.expiresAt) <= now ? "expired" : "active";
+                        return (
+                            <li key={link.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                                <div className="flex min-w-0 grow basis-40 flex-col">
+                                    <span className="truncate text-sm" title={link.label || undefined}>
+                                        {link.label || t("domains.publicIp.links.untitled")}
+                                    </span>
+                                    <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                                        <span>{t(`domains.publicIp.links.status.${status}`)}</span>
+                                        <RelativeTime iso={link.createdAt} />
+                                    </span>
+                                </div>
+                                {!link.revoked ? (
+                                    <Button type="button" size="sm" variant="ghost" onClick={() => void revoke(link.id)}>
+                                        {t("domains.publicIp.links.revoke")}
+                                    </Button>
+                                ) : null}
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+        </div>
     );
 }
