@@ -66,7 +66,7 @@ export const publicIpPolicySchema = z
 
 export type PublicIpPolicy = z.output<typeof publicIpPolicySchema>;
 
-/** What an install that never chose has: today's behaviour. */
+/** What an install that never chose has: today's behavior. */
 export const DEFAULT_PUBLIC_IP_POLICY: PublicIpPolicy = { mode: "link", rules: EMPTY_PUBLIC_IP_RULES };
 
 /**

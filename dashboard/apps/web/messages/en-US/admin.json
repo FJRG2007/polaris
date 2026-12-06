@@ -740,6 +740,7 @@
                 "create": "Create link",
                 "created": "Copy this link now. It is not shown again.",
                 "copy": "Copy",
+                "done": "Done",
                 "empty": "No access links yet.",
                 "untitled": "Unnamed access link",
                 "status": {

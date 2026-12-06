@@ -6,11 +6,12 @@
  * open once Polaris has a domain.
  *
  * The policy is a draft saved with one button, so a half-written rule never
- * reaches the edge; the access links act at once, and a new one is shown a
- * single time because only its id is kept.
+ * reaches the edge; the access links act at once. A new one is made in a dialog
+ * and shown there a single time, because only its id is kept.
  */
 
 import { useState } from "react";
+import { Plus } from "lucide-react";
 import { runAction } from "@/lib/run-action";
 import { PageSection } from "@/components/page-section";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -19,7 +20,23 @@ import type { PublicIpAccessView } from "@/lib/public-ip-access";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ClientRulesEditor } from "@/components/client-rules-editor";
 import { AccessRulesEditor, type AccessRulesValue } from "@/components/access-rules-editor";
-import { Button, CopyButton, cn, Input, SegmentedControl, settingType, Skeleton, Switch, useOptimisticToggle } from "@polaris/ui";
+import {
+    Button,
+    CopyButton,
+    cn,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+    Input,
+    SegmentedControl,
+    settingType,
+    Skeleton,
+    Switch,
+    useOptimisticToggle,
+    useResetOnOpen
+} from "@polaris/ui";
 import {
     ACCESS_LINK_LIFETIMES,
     DEFAULT_PUBLIC_IP_POLICY,
@@ -204,6 +221,8 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
     const [label, setLabel] = useState("");
     const [hours, setHours] = useState<Lifetime>(24);
     const [created, setCreated] = useState<string | null>(null);
+    const [open, setOpen] = useState(false);
+    const [formError, setFormError] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const links = view.links ?? [];
@@ -212,15 +231,24 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
     async function create() {
         if (busy) return;
         setBusy(true);
-        setError("");
-        const result = await runAction(() => createAccessLinkAction({ label: label.trim(), hours }), setError);
+        setFormError("");
+        const result = await runAction(() => createAccessLinkAction({ label: label.trim(), hours }), setFormError);
         setBusy(false);
-        if (result?.error) setError(result.error);
-        if (result?.url) {
-            setCreated(result.url);
-            setLabel("");
-        }
+        if (result?.error) setFormError(result.error);
+        if (result?.url) setCreated(result.url);
         if (result?.view) onSaved(result.view);
+    }
+
+    // A new dialog starts empty, and the link the last one showed is gone.
+    useResetOnOpen(open, () => {
+        setLabel("");
+        setHours(24);
+        setCreated(null);
+        setFormError("");
+    });
+
+    function changeOpen(next: boolean) {
+        if (!busy) setOpen(next);
     }
 
     async function revoke(id: string) {
@@ -240,51 +268,90 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
     return (
         <div className="flex min-w-0 flex-col gap-3">
             {confirmDialog}
-            <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-sm font-medium">{t("domains.publicIp.links.title")}</span>
-                <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.links.hint")}</p>
-                {view.hasDomain && !view.keep && (view.policy?.mode ?? "link") === "link" ? (
-                    <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.links.closed")}</p>
-                ) : null}
-            </div>
-            <div className="flex min-w-0 flex-wrap items-end gap-2">
-                <label className="flex min-w-0 grow basis-40 flex-col gap-1">
-                    <span className="text-xs text-muted-foreground">{t("domains.publicIp.links.label")}</span>
-                    <Input
-                        value={label}
-                        maxLength={60}
-                        placeholder={t("domains.publicIp.links.labelPlaceholder")}
-                        onChange={(event) => setLabel(event.target.value)}
-                    />
-                </label>
-                <div className="flex min-w-0 flex-col gap-1">
-                    <span className="text-xs text-muted-foreground">{t("domains.publicIp.links.lifetime")}</span>
-                    <SegmentedControl<`${Lifetime}`>
-                        size="sm"
-                        aria-label={t("domains.publicIp.links.lifetime")}
-                        value={`${hours}`}
-                        onValueChange={(next) => setHours(Number(next) as Lifetime)}
-                        options={ACCESS_LINK_LIFETIMES.map((value) => ({
-                            value: `${value}` as `${Lifetime}`,
-                            label: t(`domains.publicIp.links.lifetimes.h${value}`)
-                        }))}
-                    />
+            <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                <div className="flex min-w-0 grow basis-60 flex-col gap-0.5">
+                    <span className="text-sm font-medium">{t("domains.publicIp.links.title")}</span>
+                    <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.links.hint")}</p>
+                    {view.hasDomain && !view.keep && (view.policy?.mode ?? "link") === "link" ? (
+                        <p className={cn(settingType.hint, "break-words")}>{t("domains.publicIp.links.closed")}</p>
+                    ) : null}
                 </div>
-                <Button type="button" size="sm" disabled={busy} onClick={() => void create()}>
+                <Button type="button" size="sm" onClick={() => changeOpen(true)}>
+                    <Plus className="size-4 shrink-0" />
                     {t("domains.publicIp.links.create")}
                 </Button>
             </div>
-            {created ? (
-                <div role="status" className="flex min-w-0 flex-col gap-1 rounded-lg border border-border px-3 py-2">
-                    <p className="text-xs break-words text-muted-foreground">{t("domains.publicIp.links.created")}</p>
-                    <div className="flex min-w-0 items-center gap-2">
-                        <code className="min-w-0 truncate font-mono text-xs" title={created}>
-                            {created}
-                        </code>
-                        <CopyButton value={created} label={t("domains.publicIp.links.copy")} />
-                    </div>
-                </div>
-            ) : null}
+            <Dialog open={open} onOpenChange={changeOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>{t("domains.publicIp.links.create")}</DialogTitle>
+                        <DialogDescription>{t("domains.publicIp.links.hint")}</DialogDescription>
+                    </DialogHeader>
+                    {created ? (
+                        <div className="flex min-w-0 flex-col gap-3">
+                            <div role="status" className="flex min-w-0 flex-col gap-1 rounded-lg border border-border px-3 py-2">
+                                <p className="text-xs break-words text-muted-foreground">{t("domains.publicIp.links.created")}</p>
+                                <div className="flex min-w-0 items-center gap-2">
+                                    <code className="min-w-0 truncate font-mono text-xs" title={created}>
+                                        {created}
+                                    </code>
+                                    <CopyButton value={created} label={t("domains.publicIp.links.copy")} />
+                                </div>
+                            </div>
+                            <div className="flex justify-end gap-2">
+                                <Button type="button" onClick={() => changeOpen(false)}>
+                                    {t("domains.publicIp.links.done")}
+                                </Button>
+                            </div>
+                        </div>
+                    ) : (
+                        <form
+                            className="flex min-w-0 flex-col gap-3"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                void create();
+                            }}
+                        >
+                            <label className="flex min-w-0 flex-col gap-1">
+                                <span className="text-xs text-muted-foreground">{t("domains.publicIp.links.label")}</span>
+                                <Input
+                                    autoFocus
+                                    value={label}
+                                    maxLength={60}
+                                    placeholder={t("domains.publicIp.links.labelPlaceholder")}
+                                    onChange={(event) => setLabel(event.target.value)}
+                                />
+                            </label>
+                            <div className="flex min-w-0 flex-col gap-1">
+                                <span className="text-xs text-muted-foreground">{t("domains.publicIp.links.lifetime")}</span>
+                                <SegmentedControl<`${Lifetime}`>
+                                    size="sm"
+                                    aria-label={t("domains.publicIp.links.lifetime")}
+                                    value={`${hours}`}
+                                    onValueChange={(next) => setHours(Number(next) as Lifetime)}
+                                    options={ACCESS_LINK_LIFETIMES.map((value) => ({
+                                        value: `${value}` as `${Lifetime}`,
+                                        label: t(`domains.publicIp.links.lifetimes.h${value}`)
+                                    }))}
+                                />
+                            </div>
+                            {formError ? (
+                                <p role="alert" className={settingType.error}>
+                                    {formError}
+                                </p>
+                            ) : null}
+                            <div className="flex flex-wrap justify-end gap-2">
+                                <Button type="button" variant="ghost" disabled={busy} onClick={() => changeOpen(false)}>
+                                    {t("domains.answers.cancel")}
+                                </Button>
+                                <Button type="submit" disabled={busy} aria-busy={busy}>
+                                    {t("domains.publicIp.links.create")}
+                                </Button>
+                            </div>
+                        </form>
+                    )}
+                </DialogContent>
+            </Dialog>
             {error ? (
                 <p role="alert" className={settingType.error}>
                     {error}

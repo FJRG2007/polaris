@@ -740,6 +740,7 @@
                 "create": "Crear enlace",
                 "created": "Copia este enlace ahora. No se vuelve a mostrar.",
                 "copy": "Copiar",
+                "done": "Listo",
                 "empty": "Aún no hay enlaces de acceso.",
                 "untitled": "Enlace sin nombre",
                 "status": {
