@@ -154,6 +154,11 @@
        1px border over a 3.5rem row (see BottomTabs). 0px everywhere it is not
        drawn - set below, from whether the bar is on the page. */
     --bottom-bar-height: 0px;
+    /* Where the toast stack starts: the top corner, clear of the desktop app's
+       window buttons - and, on a page with the top bar, under it (set below),
+       so a notice that stays until it is closed never covers the bell or the
+       account menu. */
+    --toast-top: calc(1rem + var(--window-controls-height) + var(--safe-top));
     /* Also the screen edges above and below the shell, and the phone's tab bar,
        so a screen that fills the window is never taller than what is left of it. */
     --notice-height: calc(
@@ -184,6 +189,10 @@
     :root:has([data-shell-tabs="global"]) {
         --bottom-bar-height: calc(3.5rem + 1px);
     }
+}
+
+:root:has(.app-titlebar) {
+    --toast-top: calc(0.5rem + var(--connection-banner-height) + var(--header-safe-top) + var(--header-height));
 }
 
 [dir="rtl"] {
