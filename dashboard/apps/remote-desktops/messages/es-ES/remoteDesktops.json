@@ -14,7 +14,8 @@
         "remove": "Quitar",
         "activity": "Registro",
         "back": "Mis equipos",
-        "retry": "Reintentar"
+        "retry": "Reintentar",
+        "import": "Importar"
     },
     "protocol": {
         "rdp": "Windows (RDP)",
@@ -54,6 +55,33 @@
         "title": "¿Quitar {name}?",
         "body": "Nadie podrá abrirlo desde aquí. El registro conserva su historial.",
         "confirm": "Quitar"
+    },
+    "import": {
+        "title": "Importar de Windows",
+        "body": "Elige los archivos .rdp que guardó Escritorio remoto de Windows. Cada uno será un equipo aquí.",
+        "drop": "Arrastra archivos .rdp",
+        "choose": "Elegir archivos",
+        "reading": "Leyendo archivos...",
+        "reach": "Polaris conecta desde su servidor, que debe llegar a cada dirección. Si llegas a ellas por la VPN de la empresa, Polaris también debe estar en esa red.",
+        "passwordNote": "Las contraseñas guardadas se quedan en Windows. Cada persona escribe la suya al conectar, o edita el equipo para guardarla.",
+        "notCarried": "No importado: {list}",
+        "already": "Ya añadido",
+        "noUser": "Sin usuario",
+        "selectAll": "Elegir todos",
+        "tooMany": "Solo {max} archivos a la vez. El resto no se ha añadido.",
+        "checkFailed": "No se pudo ver cuáles ya existen. Los repetidos se omiten igualmente.",
+        "submit": "{count, plural, one {Importar # equipo} other {Importar # equipos}}",
+        "importing": "Importando...",
+        "done": "{count, plural, one {# equipo añadido} other {# equipos añadidos}}",
+        "skipped": "{count, plural, one {# ya estaba añadido.} other {# ya estaban añadidos.}}",
+        "remove": "Quitar {name}",
+        "feature": {
+            "gateway": "RD Gateway",
+            "remoteApp": "RemoteApp",
+            "startProgram": "programa inicial",
+            "drives": "discos locales",
+            "devices": "dispositivos"
+        }
     },
     "session": {
         "connecting": "Conectando con {name}...",
@@ -102,6 +130,9 @@
         "hostLocal": "Esa dirección es el propio Polaris. Usa la del equipo.",
         "portInvalid": "Usa un puerto entre 1 y 65535.",
         "serverRequired": "Elige un servidor de Polaris.",
+        "fileTooLarge": "El archivo es demasiado grande para ser de Escritorio remoto.",
+        "notRdp": "No es un archivo de Escritorio remoto.",
+        "addressMissing": "El archivo no tiene dirección de equipo.",
         "notFound": "Este equipo ya no está disponible para ti.",
         "loadFailed": "No se pudieron cargar los equipos.",
         "checkInput": "Revisa los campos marcados.",

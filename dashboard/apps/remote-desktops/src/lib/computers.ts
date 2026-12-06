@@ -15,6 +15,7 @@ import { prisma } from "@polaris/db";
 import { own } from "./own-permission";
 import { host } from "@polaris/app-host";
 import { RemoteRefusal } from "./outcome";
+import { computerKey } from "../model/rdp-file";
 import {
     COMPUTER_SUBJECT,
     CONNECT_CAPABILITY,
@@ -61,7 +62,8 @@ function card(row: CardRow): ComputerCard {
         name: row.name,
         protocol: row.protocol as Protocol,
         description: row.description,
-        storedSignIn: row.protocol === "ssh" || row.username.length > 0 || row.encryptedSecret !== null,
+        // A user name with no password still asks for one when connecting.
+        storedSignIn: row.protocol === "ssh" || row.encryptedSecret !== null,
         lastUsedAt: row.lastUsedAt?.toISOString() ?? null
     };
 }
@@ -136,6 +138,50 @@ export async function saveComputer(user: SessionUser, input: ComputerInput): Pro
     return card(row);
 }
 
+/**
+ * Which of these computers are already here, by `computerKey` (address, port,
+ * user). One query over the candidates' addresses, so it costs the same at ten
+ * computers or ten thousand.
+ */
+export async function existingKeys(candidates: readonly { host: string; port: number; username: string }[]): Promise<Set<string>> {
+    const hosts = [...new Set(candidates.map((one) => one.host))].filter((one) => one.length > 0);
+    if (hosts.length === 0) return new Set();
+    const rows = await prisma.remoteComputer.findMany({ where: { host: { in: hosts } }, select: { host: true, port: true, username: true } });
+    const wanted = new Set(candidates.map(computerKey));
+    return new Set(rows.map(computerKey).filter((key) => wanted.has(key)));
+}
+
+/**
+ * Add several new computers (an import). Each goes through `saveComputer`, the
+ * one create path; one already here, or twice in the same import, is skipped.
+ * One that fails does not stop the rest: its position comes back in `failed`.
+ */
+export async function importComputers(
+    user: SessionUser,
+    inputs: readonly ComputerInput[]
+): Promise<{ created: ComputerCard[]; duplicates: number[]; failed: number[] }> {
+    const seen = await existingKeys(inputs);
+    const created: ComputerCard[] = [];
+    const duplicates: number[] = [];
+    const failed: number[] = [];
+    for (const [index, input] of inputs.entries()) {
+        // An SSH computer has no address of its own to be a duplicate by.
+        const key = input.host ? computerKey(input) : null;
+        if (key && seen.has(key)) {
+            duplicates.push(index);
+            continue;
+        }
+        if (key) seen.add(key);
+        try {
+            created.push(await saveComputer(user, { ...input, id: null }));
+        } catch (caught) {
+            console.error("polaris: an imported computer was not added:", caught);
+            failed.push(index);
+        }
+    }
+    return { created, duplicates, failed };
+}
+
 /** Remove a computer and every grant on it; its log stays, under its name. */
 export async function removeComputer(user: SessionUser, id: string): Promise<void> {
     const removed = await prisma.$transaction(async (tx) => {
@@ -199,7 +245,10 @@ export async function startSession(user: SessionUser, computerId: string): Promi
         username: row.username,
         password,
         domain: row.domain,
-        askSignIn: protocol === "rdp" ? row.username.length === 0 : row.encryptedSecret === null
+        // RDP signs in with a user name and a password; a saved user name alone (an
+        // imported .rdp file never brings its password) fills the form, it does not
+        // skip it.
+        askSignIn: row.encryptedSecret === null || (protocol === "rdp" && row.username.length === 0)
     };
 }
 

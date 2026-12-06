@@ -14,7 +14,8 @@
         "remove": "Remove",
         "activity": "Connection log",
         "back": "My computers",
-        "retry": "Try again"
+        "retry": "Try again",
+        "import": "Import"
     },
     "protocol": {
         "rdp": "Windows (RDP)",
@@ -54,6 +55,33 @@
         "title": "Remove {name}?",
         "body": "Nobody can open it from here any more. The connection log keeps its history.",
         "confirm": "Remove"
+    },
+    "import": {
+        "title": "Import from Windows",
+        "body": "Choose the .rdp files Windows Remote Desktop saved. Each one becomes a computer here.",
+        "drop": "Drag .rdp files here",
+        "choose": "Choose files",
+        "reading": "Reading files...",
+        "reach": "Polaris connects from its own server, so it has to reach each address. If you reach them over a company VPN, Polaris needs to be on that network too.",
+        "passwordNote": "Saved passwords stay in Windows. Each person types theirs when connecting, or edit the computer to save one.",
+        "notCarried": "Not imported: {list}",
+        "already": "Already added",
+        "noUser": "No user name",
+        "selectAll": "Select all",
+        "tooMany": "Only {max} files at a time. The rest were left out.",
+        "checkFailed": "Could not check which are already added. Duplicates are skipped anyway.",
+        "submit": "{count, plural, one {Import # computer} other {Import # computers}}",
+        "importing": "Importing...",
+        "done": "{count, plural, one {# computer added} other {# computers added}}",
+        "skipped": "{count, plural, one {# was already added.} other {# were already added.}}",
+        "remove": "Remove {name}",
+        "feature": {
+            "gateway": "RD Gateway",
+            "remoteApp": "RemoteApp",
+            "startProgram": "start program",
+            "drives": "local drives",
+            "devices": "local devices"
+        }
     },
     "session": {
         "connecting": "Connecting to {name}...",
@@ -102,6 +130,9 @@
         "hostLocal": "That address is this Polaris itself. Use the computer's own address.",
         "portInvalid": "Use a port from 1 to 65535.",
         "serverRequired": "Choose a Polaris server.",
+        "fileTooLarge": "The file is too large to be a Remote Desktop file.",
+        "notRdp": "This is not a Remote Desktop file.",
+        "addressMissing": "The file has no computer address.",
         "notFound": "This computer is no longer available to you.",
         "loadFailed": "The computers could not be loaded.",
         "checkInput": "Check the highlighted fields.",
