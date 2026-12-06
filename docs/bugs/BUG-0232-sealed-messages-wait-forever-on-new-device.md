@@ -248,6 +248,60 @@ join at epoch 1.
   sealed after it, with no account key and no sync first" (CI's MLS job: it
   needs the native binding).
 
+## A page rendered again on the client never showed the missing-key line
+
+Found by the browser scenarios, intermittently: `late-device.e2e.ts` a failed
+in runs 47463041288, 47362227148 and 47180808799, and b in 47362227148. A
+phone opened the sealed chat again and its rows said "Your chat key is not on
+this device", but no "Earlier messages are locked on this device" line came, so
+there was no Unlock to press (a: `restoreWithCode` timed out on the button; b:
+`expectKeyMissing` timed out on the line).
+
+A slow device was not the cause: in both traces the phone's device opened about
+three seconds after the load (`register-device`), then `read-sealed` and
+`request-history-keys` for epochs 0 and 1, so the rows were waiting and the
+device lacked the key - both conditions the line needs. What the failing loads
+share, and no passing load has, is React error #418 (a hydration mismatch) on
+that very load: Ben's phone at 02:37:13 in 47463041288, Ada's at 16:00:51 and
+Dax's at 16:01:57 in 47362227148. React then renders the page again on the
+client, in one commit, and runs a child's effects before its parent's:
+
+- `ChannelView` asked `sealsSendsIn` in an effect keyed on the conversation
+  only. Mounted with the chat provider, it ran before the provider's
+  `configureSealedChat`, while sealed chat was still off, and was answered "not
+  sealed". Nothing asked again, so `ChatKeyNotice` got `sealed={false}` for the
+  rest of the page and never drew the line, and `joinSealedOnOpen` was not
+  called.
+- The trace shows it: on a passing load the notice reads the key state
+  (`/api/e2ee/keys` `state`) right after the device opens and again when the
+  rows start waiting; on the failing loads there is no such read after
+  `register-device`, only the 20-second hand-over ask.
+
+Changed:
+
+- `sealed-active.ts` `useSealedChatActive`: sealed chat on or off read as a
+  store, so a screen draws again, and its effects run again, once it turns on.
+- `channel-view.tsx`: asks `sealsSendsIn` again when sealed chat turns on, so
+  the conversation counts as sealed, joins on opening, and shows the
+  missing-key line however the page was first rendered.
+- The same mount-time read was in every effect that opens or reads sealed
+  content: `useConversationSealed` and `useConversationPublic`
+  (`sealed-notice.tsx`), `useOpenedSealed` and `useOpenedLast`
+  (`opened-sealed.ts`), the sealed poll's votes (`poll-card.tsx`), the shared
+  media files (`shared-media.tsx`) and Polar's member row
+  (`polar-member-row.tsx`). Each now runs again once sealed chat turns on.
+- `sealed-notice.test.tsx`, "asks once sealed chat turns on in the effect of
+  the provider it was mounted with": the conversation and a provider that turns
+  sealed chat on in its own effect, mounted in one commit. It failed before the
+  change and passes after.
+
+Not changed here: the hydration mismatch itself. The error names a text
+mismatch without the element; the only text that differs between the server's
+HTML of the passing and the failing load of Ben's phone is the Chat tab's unread
+badge in the phone's bottom bar (3, then 1), which makes it the likely one, not
+a proven one. It only triggered this: the line no longer depends on how the
+page was first rendered.
+
 ## Verified
 
 - `test/chat/e2ee/mls-delivery.test.ts`: "counts an epoch its author sealed

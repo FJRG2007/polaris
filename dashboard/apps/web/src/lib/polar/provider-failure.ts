@@ -376,7 +376,10 @@ export const polarFailureSchema = z.object({
             })
         )
         .max(TRIED_MOST)
-        .optional()
+        .optional(),
+    /** The model was picked by hand and the person keeps picked models to
+     *  themselves (`pinnedFallsBack` off), so nothing else was asked. */
+    keptToPick: z.literal(true).optional()
 });
 export type PolarFailure = z.infer<typeof polarFailureSchema>;
 

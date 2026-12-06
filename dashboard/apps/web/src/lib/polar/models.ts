@@ -21,6 +21,7 @@ import { copilotModelsFor, type CopilotModel } from "@/lib/polar/copilot-models"
 import { cloudLanguageModel, cloudListsModel } from "@/lib/polar/cloud-models";
 import { isCloudProvider, readCloudSecret } from "@/lib/agents/cloud-credentials";
 import { wrapLanguageModel, type LanguageModel } from "ai";
+import { pickedStandsIn } from "@/lib/polar/turn-fallback";
 import { createGoogle } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
@@ -946,10 +947,13 @@ export async function resolvePolarModel(
     }
     // An exact pick is the model used and no other: nothing stands in for it
     // where the reader would not see that something did (BUG-0309).
-    if (!options.exact && (routing.pinnedFallsBack || options.fallBack)) {
+    // With picked models kept to themselves (`pinnedFallsBack` off) the free
+    // stand-in stays out too: the model picked answers, or the turn says why.
+    const standsIn = pickedStandsIn(options, routing.pinnedFallsBack);
+    if (standsIn) {
         entries.push(...(await fallbackEntries(userId, profile.fallbacks, catalogue, keysOf, needs)));
+        await endOnZen(entries, userId, granted, signals, catalogue);
     }
-    if (!options.exact) await endOnZen(entries, userId, granted, signals, catalogue);
     const steps = await planSteps(entries, async () => !(await polarLimitReached(userId)));
     return resolvedOf(
         steps,

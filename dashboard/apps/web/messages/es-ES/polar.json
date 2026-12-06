@@ -172,6 +172,8 @@
         "passedOver": "Probados antes: {list}.",
         "passedOverEntry": "{provider} ({reason})",
         "provider": {
+            "keptToPick": "Solo se preguntó a {model}, porque los modelos que eliges no pasan a otros.",
+            "keptToPickChange": "Dejar que pasen a otros",
             "key": "{provider} rechazó la clave que usó Polar. Puede ser incorrecta, estar revocada o no tener un permiso.",
             "credit": "{provider} dice que la cuenta de esta clave se ha quedado sin crédito. Añade crédito o un método de pago en su facturación.",
             "paid": "{provider} no tiene crédito en esta cuenta y este modelo no es gratuito. Elige un modelo gratuito o añade crédito.",
