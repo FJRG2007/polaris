@@ -1,8 +1,8 @@
 /**
- * One new device, one alert (BUG-0313): a session's sign-in alert, the alert of
- * the same device joining the sealed chats, and the alert of it being handed
- * the end-to-end key are one notice, named by the session, so the later ones
- * rewrite it in place - back to unread - instead of stacking beside it.
+ * One new device, one alert (BUG-0313): a session's sign-in alert and the strict
+ * mode alert of it being handed the end-to-end key are one notice, named by the
+ * session, so the later one rewrites it in place instead of stacking beside it.
+ * Convenient mode raises no key alert at all (BUG-0318).
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,9 +31,8 @@ describe("a device's notice on the bell", () => {
     it("the sign-in and the key hand-over of one session share one notice", async () => {
         await sessions.notifySessionOpened({ userId: "user-1", origin: "Safari on iOS", sessionId: SESSION });
         expect(await security.notifyKeyDeviceAdded("user-1", "Safari on iOS", new Date("2026-12-06T10:00:00Z"), false, SESSION)).toBe(true);
-        await security.notifySealedDeviceAdded("user-1", true, SESSION);
         const keys = sent.calls.map((call) => call.condition);
-        expect(keys).toEqual([sessions.deviceNoticeKey(SESSION), sessions.deviceNoticeKey(SESSION), sessions.deviceNoticeKey(SESSION)]);
+        expect(keys).toEqual([sessions.deviceNoticeKey(SESSION), sessions.deviceNoticeKey(SESSION)]);
         // The later ones bring the notice back to unread: it now says something new.
         expect(sent.calls.slice(1).every((call) => call.resurface === true)).toBe(true);
         expect(sent.calls[1]).toMatchObject({ title: "security.key_device_added", href: "/account/sessions" });
