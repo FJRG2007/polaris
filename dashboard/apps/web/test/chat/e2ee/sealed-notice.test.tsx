@@ -19,6 +19,7 @@ const sealed = vi.hoisted(() => ({
 
 vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
     sealedChatActive: () => sealed.active,
+    settleWaiting: () => undefined,
     publicUnsealed: async () => false,
     sealsSendsIn: async (channelId: string) => {
         sealed.asked.push(channelId);
