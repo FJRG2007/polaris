@@ -44,7 +44,8 @@ const CASES: { result: DialResult; expected: string }[] = [
     { result: { host: "pc", stage: "forward", code: "prohibited" }, expected: "jumpForward" },
     { result: { host: "pc", stage: "forward", code: "refused" }, expected: "refused" },
     { result: { host: "pc", stage: "forward", code: "failed" }, expected: "noAnswer" },
-    { result: { host: "pc", stage: "target", code: "EREFUSED_TARGET" }, expected: "noAnswer" }
+    { result: { host: "pc", stage: "target", code: "EREFUSED_TARGET" }, expected: "noAnswer" },
+    { result: { host: "100.101.1.2", stage: "connector", code: "ECONNREFUSED" }, expected: "connectorDown" }
 ];
 
 describe("why a computer is not reached", () => {
@@ -74,6 +75,7 @@ describe("why a computer is not reached", () => {
         expect(reachFix("refused")).toBe("editComputer");
         expect(reachFix("jumpLogin")).toBe("editPath");
         expect(reachFix("networkOff")).toBe("editPath");
+        expect(reachFix("connectorDown")).toBe("editPath");
         expect(reachFix("reachable")).toBe("none");
         expect(reachFix(null)).toBe("none");
     });
