@@ -15,6 +15,17 @@
 # ---------------------------------------------------------------------------
 FROM node:22-bookworm-slim AS deps
 
+# No tool reports home from here: Next.js, Vercel, Astro, Wrangler, the
+# GitHub CLI, Claude Code and anything else honoring DO_NOT_TRACK.
+ENV DO_NOT_TRACK=1 \
+    DISABLE_ERROR_REPORTING=1 \
+    DISABLE_TELEMETRY=1 \
+    NEXT_TELEMETRY_DISABLED=1 \
+    VERCEL_TELEMETRY_DISABLED=1 \
+    ASTRO_TELEMETRY_DISABLED=1 \
+    WRANGLER_SEND_METRICS=false \
+    GH_TELEMETRY=false
+
 # openssl lets Prisma detect the right engine (debian-openssl-3.0.x) at generate
 # time so the client matches the runner, which also has openssl 3.x on trixie.
 RUN apt-get update \
@@ -296,6 +307,17 @@ COPY --from=integrity-build /build/integrity /
 # Debian 13. Its 12 still ships util-linux, glibc, curl and libxml2 with
 # vulnerabilities it has no fix for, and the image scans flag every one.
 FROM node:22-trixie-slim AS runtime-base
+
+# No tool reports home from here: Next.js, Vercel, Astro, Wrangler, the
+# GitHub CLI, Claude Code and anything else honoring DO_NOT_TRACK.
+ENV DO_NOT_TRACK=1 \
+    DISABLE_ERROR_REPORTING=1 \
+    DISABLE_TELEMETRY=1 \
+    NEXT_TELEMETRY_DISABLED=1 \
+    VERCEL_TELEMETRY_DISABLED=1 \
+    ASTRO_TELEMETRY_DISABLED=1 \
+    WRANGLER_SEND_METRICS=false \
+    GH_TELEMETRY=false
 
 ENV NODE_ENV=production \
     # Next standalone server binds these; 0.0.0.0 so the proxy can reach it.
