@@ -106,9 +106,9 @@ final class PageHosts {
 
     /** Keeps a new host after checking it; the one open stays open, as on the desktop. */
     private static JSONObject add(HomeActivity activity, String address, String name) throws JSONException {
-        IpAccess.Typed typed = IpAccess.fromTyped(activity, address);
-        if (typed.error != null) return refused(typed.error);
-        String origin = ServerAddress.origin(typed.address);
+        IpAccess.Typed entry = IpAccess.fromTyped(activity, address);
+        if (entry.error != null) return refused(entry.error);
+        String origin = ServerAddress.origin(entry.address);
         if (origin == null) return refused(activity.getString(R.string.server_invalid));
         if (find(activity, origin) != null) return refused(activity.getString(R.string.hosts_taken));
         String problem = probeProblem(activity, origin);
@@ -136,9 +136,9 @@ final class PageHosts {
             throws JSONException {
         ServerStore.Host host = find(activity, origin);
         if (host == null) return refused("");
-        IpAccess.Typed typed = IpAccess.fromTyped(activity, address);
-        if (typed.error != null) return refused(typed.error);
-        String next = ServerAddress.origin(typed.address);
+        IpAccess.Typed entry = IpAccess.fromTyped(activity, address);
+        if (entry.error != null) return refused(entry.error);
+        String next = ServerAddress.origin(entry.address);
         if (next == null) return refused(activity.getString(R.string.server_invalid));
         String typed = cleanName(name);
         String old = host.name != null ? host.name : "";
