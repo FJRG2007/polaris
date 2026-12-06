@@ -270,8 +270,11 @@ describe("a new device of an account gets its key from the others", () => {
         const ask = desk.getByRole("dialog", { name: WORDS.signOutTitle });
         await ask.waitFor({ state: "visible", timeout: 30_000 });
         await ask.getByRole("button", { name: WORDS.signOutConfirm, exact: true }).click();
-        await session.confirmItIsYou(desk, signOut);
-        await signOut.waitFor({ state: "hidden", timeout: 30_000 });
+        // The phone's row by its markup, not its role: the "Confirm it is you" dialog hides the page
+        // behind it from the accessibility tree, which reads as the button gone before anything was proved.
+        const phoneRow = desk.locator("tr").filter({ has: desk.locator(`button[aria-label^="Sign "][aria-label*="${PHONE_SYSTEM}"]`) });
+        await session.confirmItIsYou(desk, phoneRow);
+        await phoneRow.waitFor({ state: "hidden", timeout: 30_000 });
 
         // Signed out: the phone's session is over, and the next page it loads is the sign-in.
         await expect
