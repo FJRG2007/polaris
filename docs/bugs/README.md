@@ -303,3 +303,4 @@ Security findings are not kept here; they live in
 | BUG-0314 | "Waiting for this message" rows and the waiting notice stay on a new device | Chat | Fixed | dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-12-06 |
 | BUG-0315 | A VPS install prints a polaris.local setup link, and its public IP refuses everything | Install | Fixed | dashboard/scripts/install.sh, dashboard/apps/web/src/lib/public-ip-access-token.ts | 2026-12-06 |
 | BUG-0316 | Every dashboard publish compiles the dashboard twice, and checks the Minecraft worlds for nothing | CI | Fixed | .github/workflows/dashboard-publish.yml, dashboard/docker/Dockerfile | 2026-12-06 |
+| BUG-0318 | A new device's sign-in alert comes back as "reads your encrypted chats", with a "New device added" notice under it | Chat | Fixed | dashboard/apps/web/src/lib/chat/e2ee/device-handover.ts | 2026-12-06 |

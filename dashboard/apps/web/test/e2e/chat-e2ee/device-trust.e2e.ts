@@ -10,10 +10,10 @@
  * hand-over can bring it. The other device is a desktop browser holding it.
  *
  * Every computer of the account is told of the phone once, on its
- * notification bell: the phone's sign-in alert, rewritten to say it reads the
- * encrypted chats, naming its system and opening on Account > Sessions where it
- * is signed out. With that alert on the bell, no separate "New device added"
- * notice shows as well (BUG-0313).
+ * notification bell: the phone's sign-in alert, naming its system and opening
+ * on Account > Sessions where it is signed out. Being handed the key adds
+ * nothing to it in convenient mode - no rewrite, no "New device added" notice
+ * (BUG-0313, BUG-0318).
  *
  * - Convenient (the default): the phone opens the history with nothing typed
  *   and never shows the "locked" line with its Unlock (BUG-0307), both of the
@@ -51,7 +51,9 @@ const WORDS = {
     confirmAction: session.securityText("deviceTrust.confirmAction"),
     signOutTitle: session.securityText("sessions.revoke.title"),
     signOutConfirm: session.securityText("sessions.revoke.confirm"),
-    /** The bell's alert for a device handed the key: its sign-in alert, rewritten. */
+    /** The bell's alert for the phone in convenient mode: its sign-in alert, left as it was (BUG-0318). */
+    phoneSignedIn: session.noticeText("session.opened"),
+    /** Its sign-in alert rewritten once a strict approval let it in. */
     phoneAdded: session.noticeText("security.key_device_added"),
     /** The same alert in strict mode, until somebody approves the device. */
     phoneWaiting: session.noticeText("security.key_device_waiting")
@@ -137,7 +139,7 @@ const addedPhone = (page: Page) => page.getByRole("status", { name: WORDS.added 
  * one row titled `title`, which opened says the phone's system and offers the
  * sessions page. Leaves the bell open on it, and answers that link.
  */
-async function phoneOnBell(page: Page, title = WORDS.phoneAdded): Promise<Locator> {
+async function phoneOnBell(page: Page, title = WORDS.phoneSignedIn): Promise<Locator> {
     await expect
         .poll(
             async () => {
@@ -258,7 +260,7 @@ describe("a new device of an account gets its key from the others", () => {
         // Both computers have the one alert, whichever of them handed the key over, and nothing on top of it.
         await phoneOnBell(laptop);
         await session.closeBell(laptop);
-        await toldOnce(seed.users.gus, WORDS.phoneAdded, [desk, laptop]);
+        await toldOnce(seed.users.gus, WORDS.phoneSignedIn, [desk, laptop]);
         // Reloaded, still none: "told" is the server's, not one page's memory.
         await desk.reload();
         await desk.waitForTimeout(QUIET_MS);
@@ -337,7 +339,7 @@ describe("a new device of an account gets its key from the others", () => {
         // Told while nobody was looking, the computer finds the alert on its bell when it comes back.
         await phoneOnBell(back);
         await session.closeBell(back);
-        await toldOnce(seed.users.kim, WORDS.phoneAdded, [back]);
+        await toldOnce(seed.users.kim, WORDS.phoneSignedIn, [back]);
     }, 600_000);
 
     it("strict: nothing reaches the phone until the computer approves it after the same code, and going back asks first", async () => {
@@ -395,7 +397,7 @@ describe("a new device of an account gets its key from the others", () => {
         report(`Strict: the phone opened ${history.length} earlier message(s) ${Date.now() - approvedAt} ms after the approval.`);
 
         // Approved, the same alert now says the phone reads the encrypted chats - no second one, nothing on top.
-        await phoneOnBell(desk);
+        await phoneOnBell(desk, WORDS.phoneAdded);
         await session.closeBell(desk);
         await toldOnce(seed.users.ivo, WORDS.phoneAdded, [desk]);
 
