@@ -1,4 +1,4 @@
-# BUG-0324: The desktop window stays frozen after its page crashes or hangs
+# BUG-0325: The desktop window stays frozen after its page crashes or hangs
 
 - Area: Desktop
 - Status: Fixed, watching
