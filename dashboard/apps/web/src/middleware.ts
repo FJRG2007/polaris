@@ -37,21 +37,39 @@ import { decidePublicIp, refusedLanguage, IP_ACCESS_COOKIE, IP_ACCESS_MAX_AGE_S,
 
 const PATH_HEADER = "x-polaris-path";
 
-export async function middleware(request: NextRequest) {
+export function middleware(request: NextRequest) {
     if (request.headers.get(API_HOST_HEADER) === "1") return apiHost(request);
     // Stamped by the edge: this arrived on the server's bare public address (lib/public-ip-access-token).
-    let grant = false;
-    if (request.headers.get(PUBLIC_IP_HEADER) === "1") {
-        const decision = await decidePublicIp({
-            path: request.nextUrl.pathname,
-            token: request.nextUrl.searchParams.get("token"),
-            setupToken: process.env.POLARIS_SETUP_TOKEN,
-            cookie: request.cookies.get(IP_ACCESS_COOKIE)?.value,
-            secret: process.env.POLARIS_AUTH_SECRET
+    // Only that path is async, so every other request is answered as before.
+    if (request.headers.get(PUBLIC_IP_HEADER) === "1") return publicIpGate(request);
+    return pass(request);
+}
+
+async function publicIpGate(request: NextRequest): Promise<NextResponse> {
+    const secret = process.env.POLARIS_AUTH_SECRET;
+    const decision = await decidePublicIp({
+        path: request.nextUrl.pathname,
+        token: request.nextUrl.searchParams.get("token"),
+        setupToken: process.env.POLARIS_SETUP_TOKEN,
+        cookie: request.cookies.get(IP_ACCESS_COOKIE)?.value,
+        secret
+    });
+    if (decision === "refuse") return publicIpRefused(request.headers.get("accept-language"));
+    const response = pass(request);
+    if (decision === "grant" && secret) {
+        response.cookies.set(IP_ACCESS_COOKIE, await signIpAccess(secret), {
+            httpOnly: true,
+            // The edge only lets the public address through on https (:80 redirects).
+            secure: true,
+            sameSite: "lax",
+            path: "/",
+            maxAge: IP_ACCESS_MAX_AGE_S
         });
-        if (decision === "refuse") return publicIpRefused(request.headers.get("accept-language"));
-        grant = decision === "grant";
     }
+    return response;
+}
+
+function pass(request: NextRequest): NextResponse {
     const headers = new Headers(request.headers);
     const read = readWireCookies(request.headers.get("cookie"));
     if (read.changed) {
@@ -65,16 +83,6 @@ export async function middleware(request: NextRequest) {
     headers.set("content-security-policy-report-only", policy);
     const response = NextResponse.next({ request: { headers } });
     response.headers.set("Content-Security-Policy-Report-Only", policy);
-    if (grant && process.env.POLARIS_AUTH_SECRET) {
-        response.cookies.set(IP_ACCESS_COOKIE, await signIpAccess(process.env.POLARIS_AUTH_SECRET), {
-            httpOnly: true,
-            // The edge only lets the public address through on https (:80 redirects).
-            secure: true,
-            sameSite: "lax",
-            path: "/",
-            maxAge: IP_ACCESS_MAX_AGE_S
-        });
-    }
     return response;
 }
 
