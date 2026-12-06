@@ -20,7 +20,6 @@
  */
 
 import { z } from "zod";
-import { storage } from "#imports";
 
 import { domainToOffer, IP_ACCESS_HEADER, IP_ACCESS_PATH, ipAccessHeaderFor, isIpv4Host, type AccessLink } from "@/lib/access-link-parse";
 
@@ -28,8 +27,20 @@ export { parseAccessLink } from "@/lib/access-link-parse";
 
 const entriesSchema = z.record(z.string(), z.string().min(1).max(512)).catch({});
 
-/** The credential kept per address. */
-const ENTRIES = storage.defineItem<Record<string, string>>("local:server.ipAccess", { fallback: {} });
+/**
+ * The credential kept per address, in `storage.local`. Read through the
+ * `browser` global rather than WXT's `#imports` so the popup's modules load in
+ * the unit tests, which stub `browser` by hand.
+ */
+const ENTRIES_KEY = "server.ipAccess";
+
+async function readEntries(): Promise<Record<string, string>> {
+    try {
+        return entriesSchema.parse((await browser.storage.local.get(ENTRIES_KEY))[ENTRIES_KEY] ?? {});
+    } catch {
+        return {};
+    }
+}
 
 let held: Record<string, string> = {};
 let watching = false;
@@ -40,11 +51,12 @@ let watching = false;
  * asks a server anything (the popup's address check), before they ask.
  */
 export async function installIpAccessFetch(): Promise<void> {
-    held = entriesSchema.parse(await ENTRIES.getValue().catch(() => ({})));
+    held = await readEntries();
     if (watching) return;
     watching = true;
-    ENTRIES.watch((next) => {
-        held = entriesSchema.parse(next ?? {});
+    browser.storage.onChanged.addListener((changes, area) => {
+        const change = changes[ENTRIES_KEY];
+        if (area === "local" && change) held = entriesSchema.parse(change.newValue ?? {});
     });
     const plain = globalThis.fetch.bind(globalThis);
     globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
@@ -82,9 +94,9 @@ export async function redeemAccessLink(link: AccessLink, signal?: AbortSignal): 
     }
     const reply = redeemReplySchema.safeParse(await response.json().catch(() => null));
     if (!response.ok || !reply.success) return "refused";
-    const next = { ...entriesSchema.parse(await ENTRIES.getValue().catch(() => ({}))), [link.origin]: reply.data.credential };
+    const next = { ...(await readEntries()), [link.origin]: reply.data.credential };
     held = next;
-    await ENTRIES.setValue(next);
+    await browser.storage.local.set({ [ENTRIES_KEY]: next });
     return "ok";
 }
 
