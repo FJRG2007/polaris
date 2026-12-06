@@ -19,19 +19,30 @@ import { wordsFor } from "./notice-words";
 const SESSIONS_HREF = "/account/sessions";
 
 /**
+ * The one notice a session's device has on the bell (BUG-0313): its sign-in
+ * opens it, and what the device does next - joining the sealed chats, being
+ * handed the end-to-end key - rewrites that same notice instead of raising
+ * another, so one new device reads as one alert.
+ */
+export function deviceNoticeKey(sessionId: string): string {
+    return `session-device:${sessionId}`;
+}
+
+/**
  * Raise the alert for a session that has just become usable. Called where a
  * sign-in completes, and where one waiting for approval is let in - never for a
  * session still sitting at the approval screen, which has its own alert and is
  * not yet holding anything.
  */
-export async function notifySessionOpened(input: { userId: string; origin: string }): Promise<void> {
+export async function notifySessionOpened(input: { userId: string; origin: string; sessionId?: string }): Promise<void> {
     const t = await wordsFor(input.userId, "notices");
     await notify({
         userId: input.userId,
         event: "account.session.opened",
         title: t("session.opened"),
         body: input.origin,
-        href: SESSIONS_HREF
+        href: SESSIONS_HREF,
+        ...(input.sessionId ? { condition: deviceNoticeKey(input.sessionId) } : {})
     });
 }
 

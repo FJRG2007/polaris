@@ -108,6 +108,11 @@ env:
   # Requests once their address has pulled enough - and then every image job
   # fails at its first FROM. Google's public cache of Docker Hub is asked first;
   # an image it does not hold falls through to Docker Hub as before.
+  # The Docker builds set their own (dashboard/docker/Dockerfile); these cover
+  # the tools the runner itself runs.
+  DO_NOT_TRACK: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+  GH_TELEMETRY: "false"
   BUILDKITD_CONFIG: |
     [registry."docker.io"]
       mirrors = ["mirror.gcr.io"]
@@ -147,6 +152,8 @@ jobs:
       vpn: ${{ steps.filter.outputs.vpn }}
       vision: ${{ steps.filter.outputs.vision }}
       face: ${{ steps.filter.outputs.face }}
+      # Whether a Minecraft world under resources/minecraft-worlds changed.
+      worlds: ${{ steps.filter.outputs.worlds }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -170,7 +177,7 @@ jobs:
           # What that version's image is built from, recorded on the image so the
           # tag is never moved to a build of other sources.
           echo "tunnel_inputs=$(python3 .github/scripts/tunnel-inputs.py HEAD)" >> "$GITHUB_OUTPUT"
-          all() { out web true; out extension true; out mdns true; out hostd true; out tunnel true; out updater true; out guard true; out hytale true; out relay true; out matter true; out broker true; out dnsblock true; out session true; out vpn true; out vision true; out face true; }
+          all() { out web true; out extension true; out mdns true; out hostd true; out tunnel true; out updater true; out guard true; out hytale true; out relay true; out matter true; out broker true; out dnsblock true; out session true; out vpn true; out vision true; out face true; out worlds true; }
           # Measured from the last run that published, not from the push before
           # this one. A run that failed its suites or was cancelled built nothing
           # that got tagged, so its changes are still unpublished - and measured
@@ -338,6 +345,10 @@ jobs:
             fi
           fi
           out web "$web"
+          # The worlds are artifacts of their own, read by nothing but the Game
+          # servers app; a dashboard publish that did not touch one has nothing
+          # to check or upload for them.
+          { wf || has '^dashboard/resources/minecraft-worlds/'; } && out worlds true || out worlds false
           out apps "$apps"
           out app_dirs "$app_dirs"
           measure mdns
@@ -602,6 +613,7 @@ jobs:
             POLARIS_APP_BUNDLES=publish
             POLARIS_BUILD_SKIP_LINT=1
             POLARIS_BUILD_SKIP_TYPECHECK=1
+            POLARIS_CORE_RS_REQUIRED=1
           cache-from: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:web
           outputs: type=local,dest=${{ runner.temp }}/app-bundles
       # The digest of every file of code this image serves, from the same build:
@@ -652,7 +664,7 @@ jobs:
       # built on it. Content-addressed, so a world that did not change is only
       # checked, never uploaded again.
       - name: Publish the Minecraft worlds
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && needs.changes.outputs.worlds == 'true'
         env:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -33,6 +33,8 @@ const messageFile = (namespace: string) =>
     JSON.parse(readFileSync(fileURLToPath(new URL(`../../../../messages/en-US/${namespace}.json`, import.meta.url)), "utf8")) as Messages;
 const chatMessages = messageFile("chat");
 const securityMessages = messageFile("accountSecurity");
+const noticeMessages = messageFile("notices");
+const componentMessages = messageFile("components");
 
 function lookUp(messages: Messages, key: string): unknown {
     let node: unknown = messages;
@@ -58,6 +60,20 @@ export function securityText(key: string): string {
     const node = lookUp(securityMessages, key);
     if (typeof node === "string") return node;
     throw new Error(`accountSecurity.${key} is not in messages/en-US/accountSecurity.json`);
+}
+
+/** One en-US bell alert string (notices.json) by its dotted key. */
+export function noticeText(key: string): string {
+    const node = lookUp(noticeMessages, key);
+    if (typeof node === "string") return node;
+    throw new Error(`notices.${key} is not in messages/en-US/notices.json`);
+}
+
+/** One en-US shared-component string (the bell, the sessions table, the proof dialog) by its dotted key. */
+export function componentText(key: string): string {
+    const node = lookUp(componentMessages, key);
+    if (typeof node === "string") return node;
+    throw new Error(`components.${key} is not in messages/en-US/components.json`);
 }
 
 /** A template's text up to its first placeholder, for a label that names something. */
@@ -355,4 +371,67 @@ export function traceRequests(page: Page): (from: number, to: number) => string[
         traced
             .filter((entry) => entry.start >= from && entry.start <= to)
             .map((entry) => `${entry.what} ${entry.start - from}-${entry.end === null ? "?" : entry.end - from}`);
+}
+
+/**
+ * The top bar's notification bell, opened as a person does: one press, and
+ * its menu of the latest notices. Answers the menu.
+ */
+export async function openBell(page: Page): Promise<Locator> {
+    const menu = page.getByRole("menu", { name: componentText("bell.heading") });
+    if (await menu.isVisible()) return menu;
+    // "Notifications", or "Notifications (2 unread)": the label carries the count.
+    const bell = page.getByRole("button", { name: /^Notifications( \(\d+ unread\))?$/ }).first();
+    // Pressed again while it does not open: a page just loaded draws the bell before its handler
+    // is attached, and that first press goes nowhere.
+    const until = Date.now() + 30_000;
+    for (;;) {
+        await bell.click();
+        const opened = await menu.waitFor({ state: "visible", timeout: 5_000 }).then(
+            () => true,
+            () => false
+        );
+        if (opened) return menu;
+        if (Date.now() > until) throw new Error("the bell's menu did not open");
+    }
+}
+
+/** The bell's menu closed again, the way it was opened. */
+export async function closeBell(page: Page): Promise<void> {
+    const menu = page.getByRole("menu", { name: componentText("bell.heading") });
+    if (!(await menu.isVisible())) return;
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden", timeout: 10_000 });
+}
+
+/** The rows of the open bell titled `title` - the row itself, not its "Mark as read" beside it. */
+export function bellRows(menu: Locator, title: string): Locator {
+    return menu.locator('[role="menuitem"][aria-expanded]').filter({ hasText: title });
+}
+
+/**
+ * Answer "Confirm it is you" with the account's password if the screen asks
+ * for it (Account > Sessions asks before signing a device out, unless a proof
+ * from the last two minutes stands). `asked` is what leaves the screen once
+ * the action ran with no proof asked. Answers whether it asked.
+ */
+export async function confirmItIsYou(page: Page, asked: Locator): Promise<boolean> {
+    if (!PASSWORD) throw new Error("E2E_PASSWORD is not set");
+    const proof = page.getByRole("dialog", { name: componentText("stepUp.gate.deviceSecurity.title") });
+    // Whichever comes first; the other one's wait is settled too, so it never rejects unheard.
+    const shown = await Promise.race([
+        proof.waitFor({ state: "visible", timeout: 30_000 }).then(
+            () => true,
+            () => false
+        ),
+        asked.waitFor({ state: "hidden", timeout: 30_000 }).then(
+            () => false,
+            () => false
+        )
+    ]);
+    if (!shown) return false;
+    await proof.locator('input[autocomplete="current-password"]').fill(PASSWORD);
+    await proof.getByRole("button", { name: componentText("actions.confirm"), exact: true }).click();
+    await proof.waitFor({ state: "hidden", timeout: 30_000 });
+    return true;
 }

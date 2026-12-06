@@ -629,6 +629,7 @@ export async function decideLoginApproval(
         // is announced - the alert raised when it was created said it was waiting.
         await notifySessionOpened({
             userId,
+            sessionId,
             origin: describeOrigin(
                 state.ip,
                 state.country,
