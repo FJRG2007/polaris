@@ -13,6 +13,7 @@ import { unwrap, useRemoteT } from "./i18n";
 import * as actions from "../actions/computers";
 import { FileUp, Monitor, X } from "lucide-react";
 import type { ComputerCard } from "../model/computers";
+import { hostUi } from "@polaris/app-host/client";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { RDP_FILE_MAX_BYTES, RDP_IMPORT_MAX_FILES, computerKey, parseRdpFile, type RdpEntry } from "../model/rdp-file";
 import { Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Skeleton, useToast } from "@polaris/ui";
@@ -40,7 +41,7 @@ async function readEntry(file: File): Promise<RdpEntry> {
 export function ImportDialog({ onOpenChange, onImported }: { onOpenChange: (open: boolean) => void; onImported: (computers: ComputerCard[]) => void }) {
     const t = useRemoteT();
     const toast = useToast();
-    const picker = useRef<HTMLInputElement>(null);
+    const [chooseFiles, chooser] = hostUi.filePicker.useChooseFiles();
     const live = useRef(true);
     const nextId = useRef(0);
     const [rows, setRows] = useState<Row[]>([]);
@@ -167,24 +168,16 @@ export function ImportDialog({ onOpenChange, onImported }: { onOpenChange: (open
                                 dragging ? "border-primary bg-primary/5" : "border-border"
                             }`}
                         >
-                            <input
-                                ref={picker}
-                                type="file"
-                                multiple
-                                accept=".rdp,application/x-rdp"
-                                className="hidden"
-                                onChange={(event) => {
-                                    const files = [...(event.target.files ?? [])];
-                                    event.target.value = "";
-                                    void add(files);
-                                }}
-                            />
                             <FileUp className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                             <span className="min-w-0 text-muted-foreground">{t("import.drop")}</span>
-                            <Button type="button" variant="outline" size="sm" aria-disabled={busy} onClick={() => !busy && picker.current?.click()}>
+                            <Button type="button" variant="outline" size="sm" aria-disabled={busy} onClick={() => {
+                                    if (busy) return;
+                                    void chooseFiles({ accept: ".rdp,application/x-rdp", multiple: true, local: true, onFailed: setNotice }).then((files) => add(files));
+                                }}>
                                 {t("import.choose")}
                             </Button>
                         </div>
+                        {chooser}
                         <p className="text-xs text-muted-foreground">{t("import.reach")}</p>
                         {notice ? <p className="text-xs text-warning">{notice}</p> : null}
                         {rows.length > 0 ? (
