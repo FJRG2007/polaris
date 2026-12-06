@@ -30,6 +30,17 @@ REPO_URL="${POLARIS_REPO_URL:-https://github.com/FJRG2007/polaris.git}"
 INSTALL_DIR="${POLARIS_INSTALL_DIR:-/opt/polaris}"
 
 log() { printf 'polaris: %s\n' "$1"; }
+
+# After pulling an existing checkout the installer re-execs the fresh copy of
+# itself, which walks the same path again. Only the first pass says so.
+log_once() { [ -n "${POLARIS_INSTALL_REEXEC:-}" ] || log "$1"; }
+
+# Running the installer over an existing install is an update; say how to do it
+# next time without the download.
+update_hint() {
+    [ "${1:-}" = 1 ] || return 0
+    log "next time, 'polaris update' (or 'plr update') does the same"
+}
 err() { printf 'polaris: %s\n' "$1" >&2; }
 
 # Durable store for generated deployment secrets. The database lives in a
@@ -680,12 +691,13 @@ main() {
         running_dir=$(existing_deployment_dir)
         if [ -n "$running_dir" ] && [ -f "$running_dir/docker-compose.yml" ]; then
             INSTALL_DIR=$(cd "$running_dir/../.." && pwd)
-            log "found the running Polaris deployment at $INSTALL_DIR; updating it in place"
+            log_once "found the running Polaris deployment at $INSTALL_DIR; updating it in place"
         fi
         need git "install git so the installer can fetch the Polaris repository"
         if [ -d "$INSTALL_DIR/.git" ]; then
-            log "updating existing checkout in $INSTALL_DIR"
-            git -C "$INSTALL_DIR" pull --ff-only
+            log_once "updating existing checkout in $INSTALL_DIR"
+            # The re-exec'd pass runs from what the first pass just pulled.
+            [ -n "${POLARIS_INSTALL_REEXEC:-}" ] || git -C "$INSTALL_DIR" pull --ff-only
             # The pull may have updated THIS script. A shell keeps executing the
             # version it already parsed, so any fix in the new installer would only
             # take effect one run later. Re-exec the freshly pulled copy once (a
@@ -710,6 +722,7 @@ main() {
         err "review .env and set POLARIS_SITE_ADDRESS / POLARIS_APP_URL to your domain"
     else
         log ".env present; reconciling any new settings"
+        existing_install=1
         # Capture the current durable secrets before touching anything, so this
         # host's existing master key survives a future .env loss.
         seed_store_from_env ".env"
@@ -860,6 +873,7 @@ main() {
         printf 'polaris: ----------------------------------------------------------\n\n' >&2
     fi
     log "check status with: polaris status"
+    update_hint "${existing_install:-}"
 }
 
 # Sourced as a library (update.sh), or run as the installer.

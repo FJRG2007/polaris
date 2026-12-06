@@ -108,5 +108,24 @@ case "$out" in "  https://polaris.example.org/oauth/setup?token=tok") ok "setup_
 out=$(setup_links tok "" "")
 case "$out" in "  http://polaris.local/oauth/setup?token=tok") ok "setup_links: no address known still prints the LAN name" ;; *) bad "setup_links with nothing known said: $out" ;; esac
 
+# One-line functions: extract() reads up to a closing brace on its own line.
+eval "$(grep -E '^(log|log_once)\(\) \{' "$install_sh")"
+eval "$(extract update_hint)"
+# Re-running the installer over an install pulls, then re-execs the pulled copy,
+# which walks the same path: the second pass must not say it all again.
+out=$(unset POLARIS_INSTALL_REEXEC; log_once "updating existing checkout in /opt/polaris")
+case "$out" in "polaris: updating existing checkout in /opt/polaris") ok "log_once: the first pass announces the update" ;; *) bad "log_once on the first pass said: $out" ;; esac
+out=$(POLARIS_INSTALL_REEXEC=1 log_once "updating existing checkout in /opt/polaris")
+case "$out" in "") ok "log_once: the re-exec'd pass stays quiet" ;; *) bad "log_once on the re-exec'd pass said: $out" ;; esac
+reexec_guards=$(grep -c 'POLARIS_INSTALL_REEXEC:-}" ] || git -C' "$install_sh")
+if [ "$reexec_guards" -eq 1 ]; then ok "install.sh: the re-exec'd pass does not pull again"; else bad "install.sh: the re-exec'd pass pulls again"; fi
+announced=$(grep -c '^ *log "\(found the running Polaris deployment\|updating existing checkout\)' "$install_sh" || true)
+if [ "$announced" -eq 0 ]; then ok "install.sh: both update notices go through log_once"; else bad "install.sh: $announced update notice(s) bypass log_once"; fi
+# Over an existing install the run ends by naming the command for next time.
+out=$(update_hint 1)
+case "$out" in *"'polaris update' (or 'plr update')"*) ok "update_hint: an update names polaris update and plr update" ;; *) bad "update_hint on an update said: $out" ;; esac
+out=$(update_hint "")
+case "$out" in "") ok "update_hint: a fresh install says nothing" ;; *) bad "update_hint on a fresh install said: $out" ;; esac
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
