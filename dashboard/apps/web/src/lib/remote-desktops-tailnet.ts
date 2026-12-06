@@ -38,6 +38,9 @@ import { HostdPorts } from "@/lib/deploy/ports-hostd";
 import { shortHash, type ComposeSpec } from "@polaris/deploy";
 import { parseStatus } from "@/lib/tailscale/tailscale-model";
 
+/** The same check the path form makes (`model/networks.ts`), kept beside the one place the value becomes an argument. */
+const LOGIN_SERVER = /^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/-]*)?$/;
+
 const IMAGE = "tailscale/tailscale:stable";
 const STATE_VOLUME = "state";
 const STATE_DIR = "/var/lib/tailscale";
@@ -100,6 +103,9 @@ export function connectorHostname(name: string): string {
  * and on the two private networks only.
  */
 export function connectorSpec(pathId: string, settings: ConnectorSettings): ComposeSpec {
+    // Checked again here, where it becomes an argument: a stored value that
+    // could split into a second flag never reaches `tailscale up`.
+    if (settings.loginServer !== null && !LOGIN_SERVER.test(settings.loginServer)) throw new Error("invalid control server address");
     const names = connectorNames(pathId);
     const up = ["--accept-routes"];
     if (settings.loginServer) up.push(`--login-server=${settings.loginServer}`);

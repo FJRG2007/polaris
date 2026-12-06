@@ -68,7 +68,9 @@ export interface PathDraft {
 export function normalizeLoginServer(raw: string): string {
     const value = String(raw ?? "").trim().replace(/\/+$/, "");
     if (!value) return "";
-    return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+    const full = /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+    // Scheme and host are case-insensitive; one stored form.
+    return full.replace(/^([a-z][a-z0-9+.-]*:\/\/[^/]*)/i, (head) => head.toLowerCase());
 }
 
 /** The one normalizer, before every check on both sides. Secrets are never trimmed inside. */
@@ -122,14 +124,15 @@ export function normalizePath(raw: PathDraft): PathDraft {
 /** Tailscale's `tskey-auth-...` and Headscale's hex keys alike: no spaces, nothing to escape. */
 const AUTH_KEY = /^[A-Za-z0-9_:-]{16,256}$/;
 
-/** Whether a control server address is one a connector can sign in at: https, a host, nothing after it but a path. Pure. */
+/**
+ * A control server address a connector can sign in at: https, a host, an
+ * optional port and plain path. Nothing that could split into a second
+ * argument when it is handed to `tailscale up` - no space, no quote, no query.
+ */
+export const LOGIN_SERVER = /^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/-]*)?$/;
+
 function loginServerOk(value: string): boolean {
-    try {
-        const url = new URL(value);
-        return url.protocol === "https:" && url.hostname.length > 0 && !url.username && !url.password && !url.search && !url.hash;
-    } catch {
-        return false;
-    }
+    return LOGIN_SERVER.test(value);
 }
 
 const USERNAME = /^[^\s:@/\\]{1,64}$/;

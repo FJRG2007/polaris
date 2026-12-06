@@ -217,6 +217,15 @@ container down (its state volume stays, listed under Volumes, with no sign-in in
 it). A session or a check through a connector that is not connected is answered
 `connectorDown` before anything is dialed.
 
+An auth key, like the Admin > Domains Tailscale component's, reaches the
+container as `TS_AUTHKEY`, so it is in the compose file hostd writes under its
+deploy root, readable by root on the host, and stays there after the path is
+removed (hostd removes only application compose directories). `TS_AUTH_ONCE`
+means it is spent once; a one-off or expiring key, or the login link, leaves
+nothing reusable behind. The control server address becomes a `tailscale up`
+argument, so it is checked against one strict pattern (`LOGIN_SERVER`) on the
+form, on the server and again where the argument is built.
+
 The gateway sends the computer's address as a SOCKS5 IPv4 address, or as a name
 (an IPv6 address, a MagicDNS name) for the connector to resolve on the tailnet.
 A literal loopback or link-local address, or `localhost`, is refused: through
