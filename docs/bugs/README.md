@@ -300,3 +300,4 @@ Security findings are not kept here; they live in
 | BUG-0311 | Polar's picker offers voice and transcription models as chat models | Polar | Fixed, watching | dashboard/apps/web/src/lib/agents/endpoint-models.ts | 2026-12-05 |
 | BUG-0312 | The tunnel's satellite throughput test fails at random on CI | CI | Watching | crates/polaris-tunnel/tests/review.rs | 2026-12-05 |
 | BUG-0313 | "New device added" kept coming back after "It's mine", beside the sign-in alert | Chat | Fixed, watching | dashboard/apps/web/src/lib/chat/e2ee/device-handover.ts, dashboard/apps/web/src/components/device-key-handover.tsx, dashboard/apps/web/src/lib/notifications/security-events.ts | 2026-12-06 |
+| BUG-0314 | "Waiting for this message" rows and the waiting notice stay on a new device | Chat | Fixed | dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-12-06 |

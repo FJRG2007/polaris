@@ -21,6 +21,7 @@ const sealed = vi.hoisted(() => ({
 
 vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
     sealedChatActive: () => sealed.active,
+    settleWaiting: () => undefined,
     onSealedChatActive: (listener: () => void) => {
         sealed.listeners.add(listener);
         return () => void sealed.listeners.delete(listener);
