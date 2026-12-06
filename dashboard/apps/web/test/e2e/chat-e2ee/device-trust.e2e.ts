@@ -81,6 +81,11 @@ function report(line: string): void {
 async function newContext(phone: boolean): Promise<BrowserContext> {
     const context = phone ? await session.phoneContext(browser) : await session.personContext(browser);
     await context.tracing.start({ screenshots: true, snapshots: true });
+    // The first-run tour offer is a toast that stays until answered, over the header and its bell:
+    // marked as already offered for every seeded account, as a returning browser has it.
+    await context.addInitScript((ids: string[]) => {
+        for (const id of ids) window.localStorage.setItem(`polaris.tour.overview.${id}`, "1");
+    }, Object.values(seed.users));
     contexts.push(context);
     return context;
 }
