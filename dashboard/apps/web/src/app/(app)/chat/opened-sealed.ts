@@ -10,6 +10,7 @@
 
 import type { LinkPreviewView } from "@/lib/chat/link-preview";
 import { useEffect, useMemo, useState } from "react";
+import { useSealedChatActive } from "./sealed-active";
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
 import type { ChatAttachmentView, ChatMessageView } from "@/lib/chat/messages";
 import type { ChatPollView } from "@/lib/chat/polls";
@@ -202,6 +203,8 @@ export function useOpenedSealed(
     const [version, setVersion] = useState(0);
     // Bumped when keys reach this account in one of these conversations: what waited on them is opened again.
     const [keyed, setKeyed] = useState(0);
+    // Read as a store: rows mounted before sealed chat turned on are opened once it does (BUG-0232).
+    const active = useSealedChatActive();
     useEffect(() => {
         const here = new Set(messages.map((message) => message.channelId));
         return sealedChat.onKeysArrived((channelId) => {
@@ -209,7 +212,7 @@ export function useOpenedSealed(
         });
     }, [messages]);
     useEffect(() => {
-        if (!sealedChat.sealedChatActive()) return;
+        if (!active) return;
         const wanted = unopened(messages);
         if (!wanted.size) return;
         let live = true;
@@ -223,10 +226,10 @@ export function useOpenedSealed(
         return () => {
             live = false;
         };
-    }, [messages, keyed]);
+    }, [active, messages, keyed]);
     // The files of opened messages, fetched and opened once each; a row draws one when it lands.
     useEffect(() => {
-        if (!sealedChat.sealedChatActive()) return;
+        if (!active) return;
         let live = true;
         for (const ref of unopenedFiles(messages, sealedChat.openedContent, wanted))
             void sealedFiles.openSealedFile(ref).then((url) => {
@@ -235,10 +238,10 @@ export function useOpenedSealed(
         return () => {
             live = false;
         };
-    }, [messages, version, wanted]);
+    }, [active, messages, version, wanted]);
     // A still for each opened sealed video (opened here, prefetched, or the sender's own), taken once.
     useEffect(() => {
-        if (!sealedChat.sealedChatActive()) return;
+        if (!active) return;
         let live = true;
         for (const { ref, url } of stillsToTake(messages))
             void takeSealedStill(ref, url).then((still) => {
@@ -247,11 +250,11 @@ export function useOpenedSealed(
         return () => {
             live = false;
         };
-    }, [messages, version]);
+    }, [active, messages, version]);
     // The sealed reaction sets on these messages, read and opened again whenever the rows change
     // (a reaction anywhere publishes a change that brings new rows), at most a page of messages per read.
     useEffect(() => {
-        if (!sealedChat.sealedChatActive()) return;
+        if (!active) return;
         sealedReactions.noteSealedReactions(messages);
         const wanted = new Map<string, string[]>();
         for (const message of messages)
@@ -269,7 +272,7 @@ export function useOpenedSealed(
         return () => {
             live = false;
         };
-    }, [messages]);
+    }, [active, messages]);
     // `version` is what says the cache moved.
     return useMemo(() => {
         const shown = withOpened(messages, sealedChat.openedContent);
@@ -300,8 +303,9 @@ export function useOpenedLast<T extends { readonly body: string; readonly sealed
     const id = last?.sealedId;
     const editedAt = last?.sealedEditedAt;
     const [version, setVersion] = useState(0);
+    const active = useSealedChatActive();
     useEffect(() => {
-        if (!id || !sealedChat.sealedChatActive() || sealedChat.openedContent(id, editedAt) !== undefined) return;
+        if (!id || !active || sealedChat.openedContent(id, editedAt) !== undefined) return;
         let live = true;
         sealedChat
             .openSealed(channelId, [{ id, editedAt }])
@@ -312,7 +316,7 @@ export function useOpenedLast<T extends { readonly body: string; readonly sealed
         return () => {
             live = false;
         };
-    }, [channelId, id, editedAt]);
+    }, [active, channelId, id, editedAt]);
     return useMemo(() => {
         if (!last || !id) return last;
         const content = sealedChat.openedContent(id, editedAt);
