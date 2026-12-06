@@ -5,7 +5,8 @@
  * one click opens it over the whole window. The header paints at once, the
  * tiles from what this tab kept last time, refreshed behind them.
  *
- * An administrator of the app also sees every computer, adds and edits them,
+ * An administrator of the app also sees every computer, adds, imports (from
+ * Windows Remote Desktop files) and edits them,
  * shares each with people, teams and roles (Polaris's one share dialog), and
  * opens the connection log.
  */
@@ -16,9 +17,10 @@ import { unwrap, useRemoteT } from "./i18n";
 import { useCallback, useState } from "react";
 import * as actions from "../actions/computers";
 import { hostUi } from "@polaris/app-host/client";
+import { ImportDialog } from "./import-dialog";
 import { ComputerDialog } from "./computer-dialog";
 import { COMPUTER_SUBJECT, type ComputerCard } from "../model/computers";
-import { History, Monitor, MoreHorizontal, Plus, SquareTerminal } from "lucide-react";
+import { FileUp, History, Monitor, MoreHorizontal, Plus, SquareTerminal } from "lucide-react";
 import {
     Button,
     DropdownMenu,
@@ -51,12 +53,19 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
     const computers = reading.data?.computers ?? null;
     const [editing, setEditing] = useState<{ id: string | null } | null>(null);
     const [sharing, setSharing] = useState<ComputerCard | null>(null);
+    const [importing, setImporting] = useState(false);
 
     const saved = (computer: ComputerCard) => {
         const list = computers ?? [];
         const next = list.some((one) => one.id === computer.id)
             ? list.map((one) => (one.id === computer.id ? computer : one))
             : [...list, computer].sort((a, b) => a.name.localeCompare(b.name));
+        reading.replace({ computers: next, manager });
+    };
+
+    const imported = (added: ComputerCard[]) => {
+        const known = new Set(added.map((one) => one.id));
+        const next = [...(computers ?? []).filter((one) => !known.has(one.id)), ...added].sort((a, b) => a.name.localeCompare(b.name));
         reading.replace({ computers: next, manager });
     };
 
@@ -93,6 +102,10 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                                     {t("actions.activity")}
                                 </Link>
                             </Button>
+                            <Button variant="outline" size="sm" onClick={() => setImporting(true)}>
+                                <FileUp className="size-4 shrink-0" aria-hidden />
+                                {t("actions.import")}
+                            </Button>
                             <Button size="sm" onClick={() => setEditing({ id: null })}>
                                 <Plus className="size-4 shrink-0" aria-hidden />
                                 {t("actions.add")}
@@ -120,10 +133,16 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                     description={manager ? t("empty.manageBody") : t("empty.body")}
                     action={
                         manager ? (
-                            <Button onClick={() => setEditing({ id: null })}>
-                                <Plus className="size-4 shrink-0" aria-hidden />
-                                {t("actions.add")}
-                            </Button>
+                            <div className="flex flex-wrap justify-center gap-2">
+                                <Button variant="outline" onClick={() => setImporting(true)}>
+                                    <FileUp className="size-4 shrink-0" aria-hidden />
+                                    {t("actions.import")}
+                                </Button>
+                                <Button onClick={() => setEditing({ id: null })}>
+                                    <Plus className="size-4 shrink-0" aria-hidden />
+                                    {t("actions.add")}
+                                </Button>
+                            </div>
                         ) : undefined
                     }
                 />
@@ -196,6 +215,7 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                     }}
                 />
             ) : null}
+            {importing ? <ImportDialog onOpenChange={(open) => !open && setImporting(false)} onImported={imported} /> : null}
             {sharing ? (
                 <ShareDialog
                     open

@@ -23,6 +23,7 @@ Checked against `docs/app-boundaries.md`:
 | Area | What |
 | --- | --- |
 | Computers | Add, edit, remove (`remote-desktops.manage`). RDP, VNC, or SSH (opens a Polaris server's terminal). |
+| Import | Windows Remote Desktop files (`.rdp`, UTF-16LE or UTF-8): address, port, user name and domain become an RDP computer (`model/rdp-file.ts`). The file's saved password (`password 51`, DPAPI, opens only for the Windows account that saved it) is never read; the person types it when connecting. RD Gateway, RemoteApp, a start program and drive or device redirection are named as not imported. Already-added computers (same address, port and user) are skipped on both sides. |
 | Sign-in | Saved user name and password, password sealed with the master key (`@polaris/storage` `encryptSecret`, the same as every other credential). Empty: each person types their own; never kept. |
 | Sharing | Polaris's one share dialog: an `AccessGrant` on `remote-desktops.computer` (capability `connect`) to a person, team or role, with its date range, weekly window and use count. |
 | Permissions | `remote-desktops.use` (rail entry, sees shared computers), `remote-desktops.manage` (implies use; every computer, sharing, the log). Granted through roles and Users > Capabilities. |
