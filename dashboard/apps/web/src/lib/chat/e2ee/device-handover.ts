@@ -127,28 +127,58 @@ export async function openRequest(
         await prisma.e2eeDeviceKeyRequest.deleteMany({ where: { userId, OR: [{ newDeviceId }, { expiresAt: { lt: now } }] } });
         const open = await prisma.e2eeDeviceKeyRequest.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, skip: MAX_OPEN_REQUESTS - 1, select: { id: true } });
         if (open.length) await prisma.e2eeDeviceKeyRequest.deleteMany({ where: { id: { in: open.map((row) => row.id) } } });
+        // The same session asking again - its storage cleared, a rotation it catches up on - is
+        // the device the account was already told of: no second alert, no second notice (BUG-0313).
+        const announcedAt = await sessionAnnounced(userId, sessionId);
         const row = await prisma.e2eeDeviceKeyRequest.create({
-            data: { userId, sessionId, newDeviceId, publicKey: Buffer.from(publicKey), origin: await originOf(sessionId), expiresAt },
+            data: { userId, sessionId, newDeviceId, publicKey: Buffer.from(publicKey), origin: await originOf(sessionId), expiresAt, announcedAt },
             select: { id: true, origin: true }
         });
         requestId = row.id;
         created = true;
-        await notifyNewDevice(userId, row.origin, now, (await serverMode(userId)) === "strict");
+        const strict = (await serverMode(userId)) === "strict";
+        // Strict says so every time: nothing reaches the device until somebody approves it.
+        if (!announcedAt || strict) {
+            const told = await notifyNewDevice(userId, row.origin, now, strict, sessionId);
+            if (told && !announcedAt) await markAnnounced(userId, sessionId, now);
+        }
     }
     announce(userId);
     const otherSessions = await prisma.session.count({ where: { userId, id: { not: sessionId }, expiresAt: { gt: now } } });
     return { requestId, created, otherSessions };
 }
 
-/** "New device added" on every other device of the account, with where and when, linking to where it is removed. */
-async function notifyNewDevice(userId: string, origin: string, at: Date, strict: boolean): Promise<void> {
+/**
+ * "New device added" on every other device of the account, with where and
+ * when, linking to where it is removed: the session's sign-in alert, rewritten
+ * to say so. Answers whether the bell holds it.
+ */
+async function notifyNewDevice(userId: string, origin: string, at: Date, strict: boolean, sessionId: string, resurface = true): Promise<boolean> {
     try {
         const events = await import("@/lib/notifications/security-events");
-        await events.notifyKeyDeviceAdded(userId, origin, at, strict);
+        return await events.notifyKeyDeviceAdded(userId, origin, at, strict, sessionId, resurface);
     } catch (caught) {
         // Telling the account is never worth failing the device it is about.
         console.error("polaris: could not raise the new key device alert:", caught);
+        return false;
     }
+}
+
+/**
+ * When the account was told of this session's key device, or null: kept on the
+ * session, and read from its earlier requests for a session with no state row.
+ */
+export async function sessionAnnounced(userId: string, sessionId: string): Promise<Date | null> {
+    const state = await prisma.sessionState.findUnique({ where: { sessionId }, select: { userId: true, keyDeviceAnnouncedAt: true } });
+    if (state?.userId === userId && state.keyDeviceAnnouncedAt) return state.keyDeviceAnnouncedAt;
+    const earlier = await prisma.e2eeDeviceKeyRequest.findFirst({ where: { userId, sessionId, announcedAt: { not: null } }, select: { announcedAt: true } });
+    return earlier?.announcedAt ?? null;
+}
+
+/** The account was told of this session's key device: no notice for any request of it, this one or later. */
+async function markAnnounced(userId: string, sessionId: string, at: Date): Promise<void> {
+    await prisma.e2eeDeviceKeyRequest.updateMany({ where: { userId, sessionId, announcedAt: null }, data: { announcedAt: at } });
+    await prisma.sessionState.updateMany({ where: { sessionId, userId, keyDeviceAnnouncedAt: null }, data: { keyDeviceAnnouncedAt: at } });
 }
 
 /** What the new device reads back: the sealed key, a refusal, or nothing yet. */
@@ -203,14 +233,23 @@ export interface AddedView {
 }
 
 /**
- * Devices handed the account key in the last `ADDED_NOTICE_MS`, other than the
- * caller's own session, newest first: every other open device of the account
- * says "New device added" with Remove, not only the one that answered. A
- * removed device's session ended, which deleted its request, so it is not here.
+ * Devices handed the account key in the last `ADDED_NOTICE_MS` that the account
+ * was not told of otherwise, other than the caller's own session, newest
+ * first: every other open device of the account says "New device added" with
+ * Remove, not only the one that answered. Not here (BUG-0313): a device whose
+ * alert reached the bell (that alert says it), one somebody kept with "It's
+ * mine" on any browser (`keep`), and a later request of a session already
+ * told. A removed device's session ended, which deleted its request.
  */
 export async function added(userId: string, sessionId: string, now = new Date()): Promise<AddedView[]> {
     const rows = await prisma.e2eeDeviceKeyRequest.findMany({
-        where: { userId, sessionId: { not: sessionId }, deniedAt: null, answeredAt: { gt: new Date(now.getTime() - ADDED_NOTICE_MS) } },
+        where: {
+            userId,
+            sessionId: { not: sessionId },
+            deniedAt: null,
+            announcedAt: null,
+            answeredAt: { gt: new Date(now.getTime() - ADDED_NOTICE_MS) }
+        },
         orderBy: { answeredAt: "desc" },
         take: MAX_OPEN_REQUESTS,
         select: { id: true, origin: true, answeredAt: true }
@@ -227,10 +266,11 @@ export async function added(userId: string, sessionId: string, now = new Date())
 export async function answer(userId: string, sessionId: string, requestId: string, transfer: QrKeyTransfer, confirmedCode?: string): Promise<void> {
     const row = await prisma.e2eeDeviceKeyRequest.findFirst({
         where: { id: requestId, userId, sessionId: { not: sessionId } },
-        select: { newDeviceId: true, publicKey: true }
+        select: { newDeviceId: true, publicKey: true, sessionId: true, origin: true }
     });
     if (!row) throw new HandoverRefusal("unknown");
-    if ((await serverMode(userId)) === "strict") {
+    const strict = (await serverMode(userId)) === "strict";
+    if (strict) {
         const code = await handover.handoverCode(await offerCommitment(requestId, row.newDeviceId, new Uint8Array(row.publicKey)));
         if (confirmedCode !== code) throw new HandoverRefusal("code");
     }
@@ -245,6 +285,9 @@ export async function answer(userId: string, sessionId: string, requestId: strin
         }
     });
     if (written.count === 0) throw new HandoverRefusal("answered");
+    // Strict told the account it was waiting; approved, that same notice now says it reads the
+    // encrypted chats, rather than "waiting" for good. Not back to unread: somebody just approved it.
+    if (strict && (await notifyNewDevice(userId, row.origin, new Date(), false, row.sessionId, false))) await markAnnounced(userId, row.sessionId, new Date());
     announce(userId);
 }
 
@@ -255,6 +298,19 @@ export async function deny(userId: string, sessionId: string, requestId: string)
         data: { deniedAt: new Date() }
     });
     if (written.count === 0) throw new HandoverRefusal("unknown");
+    announce(userId);
+}
+
+/**
+ * "It's mine" on the "New device added" notice: kept for the account, so no
+ * other browser of it shows the notice again, and for the session, so no later
+ * request of that device does either. Only from another session of the
+ * account, like Remove.
+ */
+export async function keep(userId: string, sessionId: string, requestId: string, now = new Date()): Promise<void> {
+    const row = await prisma.e2eeDeviceKeyRequest.findFirst({ where: { id: requestId, userId, sessionId: { not: sessionId } }, select: { sessionId: true } });
+    if (!row) throw new HandoverRefusal("unknown");
+    await markAnnounced(userId, row.sessionId, now);
     announce(userId);
 }
 

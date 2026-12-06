@@ -1023,11 +1023,22 @@ devices:
    the relayed key, the transcript signed with the account signing key. The new
    browser keeps it only once it is the account's published and logged key,
    exactly as after a QR scan.
-3. "New device added" with Remove shows on the device that answered, and a
-   notification lands on every device. Remove (`handover-remove`) ends that
-   session, which retires its MLS device in every group and, since it had been
-   handed `AK`, asks the account for a rotation. Signing out or ending a session
-   anywhere does the same (`sessionsEnded`).
+3. The account is told once per device (BUG-0313). The request's alert
+   rewrites that session's own sign-in alert in place (`deviceNoticeKey`, one
+   condition per session) to say the device reads the encrypted chats, links
+   to the sessions page where it is removed, and is not mailed or pushed a
+   second time. Only a device whose alert did not reach the bell gets the
+   "New device added" notice with Remove on the account's other browsers.
+   The session is then marked announced (`SessionState.keyDeviceAnnouncedAt`,
+   and `announcedAt` on the request), so a later request of the same session -
+   its storage cleared by Safari, a rotation it catches up on - raises
+   nothing; strict mode still says so each time. "It's mine" (`handover-keep`)
+   marks the session announced for the whole account. Remove
+   (`handover-remove`) ends that session, which retires its MLS device in
+   every group and, since it had been handed `AK`, asks the account for a
+   rotation. Signing out or ending a session anywhere does the same
+   (`sessionsEnded`). A browser whose own key store did not answer a read does
+   not ask at all: that is not "no key here".
 
 What the new device says while it waits (BUG-0307): in convenient mode the line
 above the composer says earlier messages open by themselves once one of the

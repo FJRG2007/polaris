@@ -330,6 +330,9 @@ async function handleHandover(user: { id: string; sessionId: string; viewingAs?:
             case "handover-remove":
                 await handover.remove(user.id, user.sessionId, body.requestId);
                 return json({ ok: true });
+            case "handover-keep":
+                await handover.keep(user.id, user.sessionId, body.requestId);
+                return json({ ok: true });
             case "device-trust":
                 return json({ trust: await trustView(user.id) });
             case "set-device-trust":

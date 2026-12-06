@@ -138,6 +138,8 @@ describe("a session that is not provably a continuation", () => {
         await guardSession(input);
         expect(notices.notifySessionOpened).toHaveBeenCalledWith({
             userId: "user-1",
+            // The session names the one notice its device keeps on the bell (BUG-0313).
+            sessionId: "moved-1",
             origin: "Brave on Windows - 192.168.1.20"
         });
         expect(db.rateLimitCounter.deleteMany).not.toHaveBeenCalled();

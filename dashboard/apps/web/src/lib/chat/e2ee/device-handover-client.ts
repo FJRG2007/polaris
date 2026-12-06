@@ -104,7 +104,10 @@ async function deviceIdOf(seed: Uint8Array): Promise<string> {
 async function offerOf(userId: string): Promise<qr.QrOffer> {
     const store = keys.deviceStore();
     const slot = handoverSlot(userId);
-    const kept = await deviceLock.openDeviceLock(store, slot).catch(() => null);
+    // A store that did not answer throws here, and nothing is asked: a fresh seed over one that
+    // is still there would be a new device id, announced as a new device (BUG-0313).
+    const record = await store.read(slot);
+    const kept = record ? await deviceLock.openDeviceLock(store, slot).catch(() => null) : null;
     let seed = kept?.accountKey ?? null;
     if (!seed || seed.length !== handover.OFFER_SEED_BYTES) {
         seed = handover.newOfferSeed().seed;
@@ -128,7 +131,26 @@ export interface OpenRequest {
     readonly otherSessions: number;
 }
 
-/** Ask the account's other devices for its key; null when this browser holds it, or sealed chat is not served. */
+/**
+ * Whether this browser's device lock store answered at all. Safari on iOS can
+ * lose its IndexedDB connection after the page went to the background ("Connection
+ * to Indexed Database server lost", WebKit bugs 197050 and 273827), and every
+ * read then fails until a reload; that is not "no key here" (BUG-0313).
+ */
+async function lockStoreAnswers(userId: string): Promise<boolean> {
+    try {
+        await keys.deviceStore().read(userId);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Ask the account's other devices for its key; null when this browser holds
+ * it, when its own key store did not answer (asked again on the next look), or
+ * when sealed chat is not served.
+ */
 export async function requestKey(): Promise<OpenRequest | null> {
     const state = await keys.keyState();
     if (!state?.accountKey) return null;
@@ -137,6 +159,7 @@ export async function requestKey(): Promise<OpenRequest | null> {
         held.accountKey.fill(0);
         return null;
     }
+    if (!(await lockStoreAnswers(state.userId))) return null;
     const offer = await offerOf(state.userId);
     const answer = await post<{ requestId: string; otherSessions: number; trust: ServedTrust | null }>({
         op: "handover-request",
@@ -253,6 +276,11 @@ export async function approve(request: PendingRequest, approverDeviceId: string,
 /** "Not mine": the request closes with no key. */
 export async function deny(requestId: string): Promise<boolean> {
     return (await post<{ ok: true }>({ op: "handover-deny", requestId })).data !== null;
+}
+
+/** "It's mine": no browser of the account shows that device's notice again, nor a later request of it. */
+export async function keep(requestId: string): Promise<boolean> {
+    return (await post<{ ok: true }>({ op: "handover-keep", requestId })).data !== null;
 }
 
 /** "Remove": the request's session ends, its device leaves every group, and a key it was handed asks for a rotation. */

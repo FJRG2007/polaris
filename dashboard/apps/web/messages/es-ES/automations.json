@@ -937,7 +937,7 @@
         "reasons": {
             "bellRead": "se guardó ya leído, porque su página estaba abierta",
             "bellOff": "este evento está desactivado en la campana",
-            "bellRefused": "el evento no se conoce",
+            "bellRefused": "no se pudo guardar",
             "quietHours": "retenido en horas de silencio",
             "noMailChannel": "este Polaris no tiene canal de correo",
             "noAddress": "la cuenta no tiene una dirección confirmada",
