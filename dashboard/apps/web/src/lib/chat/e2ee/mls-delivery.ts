@@ -71,28 +71,13 @@ export class MlsDeliveryRefusal extends Error {
     }
 }
 
-/** Whether the session's key request already announced its device; unknown reads as no, so it is announced rather than not at all. */
-async function keyDeviceAnnounced(userId: string, sessionId: string): Promise<boolean> {
-    try {
-        return (await (await import("./device-handover")).sessionAnnounced(userId, sessionId)) !== null;
-    } catch {
-        return false;
-    }
-}
-
 /**
  * Record (or refresh) a device and the protocol version it declares.
  *
- * A device the account did not have, joining one it already had, tells the
- * account (docs/chat-e2ee-mls.md, "Device hygiene"): a new device reads every
- * sealed conversation from then on, so it is the one change worth hearing about
- * at once - the same alert WhatsApp and Signal raise for a linked device. The
- * account's first device says nothing (that is just turning sealed chat on), and
- * neither do the members the server runs, whose device registers on every act.
- * A browser signed out or removed that comes back is new again, and says so.
- * `holdsAccountKey` is the device's own word on whether it has the account's
- * chat key (BUG-0232): without it the alert says earlier messages will not open
- * there yet. It only changes the wording; the alert is raised either way.
+ * A new device raises no notice here: the session that registers it signed in,
+ * and that sign-in alert is the one notice the account gets about it
+ * (BUG-0318). `holdsAccountKey` is the device's own word on whether it has the
+ * account's chat key (BUG-0232), no longer read here and kept for the callers.
  * `client` is what the request said it was, kept so the account's device list
  * can name the device after its session ends (`sealed-device-names.ts`); left as
  * it was when absent.
@@ -102,12 +87,11 @@ export async function registerDevice(
     device: string,
     signatureKey: Uint8Array,
     e2eeVersion: number,
-    holdsAccountKey?: boolean,
+    _holdsAccountKey?: boolean,
     sessionId?: string,
     client?: DeviceClient
 ): Promise<void> {
     const now = new Date();
-    const known = await prisma.mlsDevice.findUnique({ where: { userId_device: { userId, device } }, select: { userId: true } });
     // The session that registers it binds it: once that session ends, the device is retired (`retiredDevices`).
     const bound = { ...(sessionId ? { sessionId } : {}), ...(client?.userAgent ? clientColumns(client) : {}) };
     await prisma.mlsDevice.upsert({
@@ -115,20 +99,8 @@ export async function registerDevice(
         create: { userId, device, signatureKey: Buffer.from(signatureKey), e2eeVersion, lastSeenAt: now, ...bound },
         update: { signatureKey: Buffer.from(signatureKey), e2eeVersion, lastSeenAt: now, ...bound }
     });
-    if (known || SERVICE_ACCOUNT_IDS.includes(userId)) return;
-    try {
-        // A device without the account's key asks the account's other devices for it, and that
-        // request raises the alert with where and when (`device-handover.ts`): one alert, not two.
-        if (holdsAccountKey === false && (await prisma.chatAccountKey.count({ where: { userId } })) > 0) return;
-        // Its key request told the account already, in the very notice this one would rewrite: that
-        // one keeps saying where and when, whichever of the two reached the server first (BUG-0313).
-        if (sessionId && (await keyDeviceAnnounced(userId, sessionId))) return;
-        const others = await prisma.mlsDevice.count({ where: { userId, device: { not: device } } });
-        if (others > 0) await (await import("@/lib/notifications/security-events")).notifySealedDeviceAdded(userId, holdsAccountKey !== false, sessionId);
-    } catch (caught) {
-        // Telling the account is never worth failing the device it is about.
-        console.error("polaris: could not raise the new sealed-chat device alert:", caught);
-    }
+    // No notice of its own: the session's sign-in alert already told the account of
+    // this device, and a second one - or that one rewritten - is noise (BUG-0318).
 }
 
 /**

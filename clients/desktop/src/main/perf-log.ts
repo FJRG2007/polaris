@@ -28,6 +28,12 @@ export const PERF_LOG_LINES_PER_MINUTE = 60;
 /** A main-process 99th percentile delay worth a line. */
 export const LOOP_LAG_MS = 250;
 
+/**
+ * One delay worth a line on its own: a single stall of seconds is one sample
+ * among hundreds in a look, too few to move the 99th percentile.
+ */
+export const LOOP_STALL_MS = 1_000;
+
 /** How often the main process's delay is looked at. */
 export const LOOP_CHECK_MS = 10_000;
 
@@ -141,19 +147,20 @@ export function activeSummary(resources: readonly string[]): string {
 
 /**
  * One look at the main process's delay since the last: a line when its 99th
- * percentile reached `threshold`, then a fresh count. The histogram counts in
+ * percentile reached `threshold` or one delay reached `stall`, then a fresh count. The histogram counts in
  * nanoseconds.
  */
 export function checkLoop(
     histogram: DelayHistogram,
     log: Pick<PerfLog, "write">,
     active: () => readonly string[],
-    threshold: number = LOOP_LAG_MS
+    threshold: number = LOOP_LAG_MS,
+    stall: number = LOOP_STALL_MS
 ): boolean {
     const p99 = histogram.percentile(99) / 1e6;
     const max = histogram.max / 1e6;
     histogram.reset();
-    if (!(p99 >= threshold)) return false;
+    if (!(p99 >= threshold) && !(max >= stall)) return false;
     let waiting = "";
     try {
         waiting = activeSummary(active());

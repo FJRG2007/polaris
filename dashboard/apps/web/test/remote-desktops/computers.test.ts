@@ -77,6 +77,12 @@ vi.mock("@polaris/db", () => {
                     return pick(row);
                 })
             },
+            // Nobody here has a login of their own saved (saved-logins.test.ts covers those).
+            remoteSavedLogin: {
+                findMany: vi.fn(async () => []),
+                findUnique: vi.fn(async () => null),
+                deleteMany: vi.fn(async () => ({ count: 0 }))
+            },
             remoteDesktopSession: {
                 create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
                     const row = { id: `0190b9f6-0000-7000-8000-00000000050${state.sessions.length}`, ...data };

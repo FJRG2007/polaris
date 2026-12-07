@@ -169,10 +169,15 @@ export type SessionStart =
           readonly domain: string;
           /** No saved sign-in: ask the person for theirs. */
           readonly askSignIn: boolean;
+          /**
+           * The user name of this person's own saved sign-in for the computer,
+           * when it has one and no shared sign-in takes its place; null otherwise.
+           */
+          readonly savedLogin: string | null;
       }
     | { readonly kind: "terminal"; readonly name: string; readonly href: string };
 
-export const OUTCOMES = ["requested", "connected", "ended", "unreachable", "failed"] as const;
+export const OUTCOMES = ["requested", "connected", "ended", "unreachable", "failed", "loginSaved", "loginForgotten"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 
 export interface SessionRow {
@@ -185,4 +190,19 @@ export interface SessionRow {
     readonly connectedAt: string | null;
     readonly endedAt: string | null;
     readonly outcome: Outcome;
+    /** The session signed in with the person's own saved sign-in. */
+    readonly savedLogin: boolean;
 }
+
+/**
+ * A person's own sign-in, kept for one computer ("Remember for this
+ * computer"). Normalized like the form: the user name trimmed, the
+ * password never.
+ */
+export const savedLoginSchema = z.object({
+    id: z.string().uuid(),
+    username: z.string().trim().max(120),
+    password: z.string().min(1).max(256)
+});
+
+export type SavedLoginInput = z.infer<typeof savedLoginSchema>;
