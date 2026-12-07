@@ -25,6 +25,7 @@ import { checkRound, readBuffet, tierGroup, wasteTotal } from "../model/buffet";
 import { priceAt, readDayPrices } from "../model/menu-days";
 import { createHash } from "node:crypto";
 import { chooseSet, readSetMenu, SET_STATUS, type SetDish } from "../model/set-menus";
+import { firedLines } from "../model/void-approval";
 import { modifierGroupSchema } from "../model/schemas";
 import { effectiveRate, readRates } from "../model/tax-presets";
 import { Prisma, prisma } from "@polaris/db";
@@ -50,8 +51,10 @@ import {
     applyReprice,
     areaOfOrder,
     areaOfTable,
+    hoursOf,
     itemsInArea,
     previewReprice,
+    pricesOf,
     repriceOrder,
     type MovePreview
 } from "./pricing";
@@ -61,7 +64,8 @@ import {
     readSchedule,
     onSaleNow,
     venueZone,
-    type Channel
+    type Channel,
+    type Schedule
 } from "../model/availability";
 import {
     briefsOf,
@@ -247,6 +251,8 @@ export interface ServiceArea {
     readonly minimumSpend: number;
     /** Product id -> the area's own price. */
     readonly prices: Record<string, number>;
+    /** Product id -> the hours it is sold in this area, on top of its own. Absent on a cached copy from before. */
+    readonly hours?: Record<string, Schedule>;
     readonly name?: string;
     /** A delivery-only brand: offered on a takeaway or a delivery. */
     readonly brand?: boolean;
@@ -388,9 +394,10 @@ export async function readService(venueId: string): Promise<ServiceView> {
                     surchargeKind: true,
                     surchargeValue: true,
                     minimumSpend: true,
+                    // Its own prices, and the hours it gave a product of its own ("not on the terrace after 16:00").
                     overrides: {
-                        where: { price: { not: null } },
-                        select: { productId: true, price: true },
+                        where: { OR: [{ price: { not: null } }, { NOT: { schedule: { equals: Prisma.AnyNull } } }] },
+                        select: { productId: true, price: true, schedule: true },
                         take: 5000
                     }
                 },
@@ -524,7 +531,8 @@ export async function readService(venueId: string): Promise<ServiceView> {
         }),
         areas: areas.map(({ overrides, ...a }) => ({
             ...a,
-            prices: Object.fromEntries(overrides.map((o) => [o.productId, o.price as number]))
+            prices: pricesOf(overrides),
+            hours: hoursOf(overrides)
         })),
         manualOffers: offers
             .filter((o) => o.manual)
@@ -828,7 +836,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
         if (!p || !item) throw new HospitalityRefusal("orders.soldOut");
         // Named, so the waiter takes that one off and sends the rest: the round stays on their screen.
         if (!item.available) throw new HospitalityRefusal("orders.soldOutNamed", { name: p.name });
-        if (!item.listed || !onSaleNow(readSchedule(p.schedule), readSchedule(p.category.schedule), clock, channel))
+        if (!item.listed || !onSaleNow(readSchedule(p.schedule), readSchedule(p.category.schedule), clock, channel, item.hours))
             throw new HospitalityRefusal("orders.unavailableNamed", { name: p.name });
         const setMenu = readSetMenu(p.setMenu);
         if (setMenu) return setRows(line, p, item.price, setMenu);
@@ -2191,10 +2199,8 @@ export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve
     if (order.status === "void") return null;
     if (!LIVE.includes(order.status)) throw new HospitalityRefusal("orders.closed");
     if (order._count.payments > 0) throw new HospitalityRefusal("orders.voidPaid");
-    // A set menu's own line counts once its dishes are under way; its dishes count as any line.
-    const fired = order.lines.filter((l) =>
-        l.status === SET_STATUS ? l.sentAt !== null : l.status !== "pending"
-    ).length;
+    // A set menu's own line counts once its dishes are under way; its dishes count as any line (model/void-approval).
+    const fired = firedLines(order.lines).length;
     if (fired > 0 && !input.reason) throw new HospitalityRefusal("orders.voidReason");
     const approvedBy = fired > 0 ? await approve(order.venueId) : null;
     const shift = await prisma.hospitalityShift.findFirst({

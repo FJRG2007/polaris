@@ -56,9 +56,9 @@ describe.each(["light", "dark"])("hospitality kitchen screen (%s)", (theme) => {
         const late = screen.getByRole("article", { name: "Table 2" });
         const overdue = screen.getByRole("article", { name: "Table 3" });
         expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("kitchen.count:3");
-        expect(calm.querySelector("header")!.className).toContain("bg-green-600/10");
-        expect(late.querySelector("header")!.className).toContain("bg-amber-400");
-        expect(overdue.querySelector("header")!.className).toContain("bg-red-600");
+        expect(calm.querySelector("header")!.className).toContain("bg-success-soft");
+        expect(late.querySelector("header")!.className).toContain("bg-warning-solid");
+        expect(overdue.querySelector("header")!.className).toContain("bg-danger-solid");
         // The wait is written, not only colored, and the quantity lines up in tabular figures.
         expect(within(overdue).getByText("kitchen.minutes:25").closest("span")!.className).toContain("tabular-nums");
         expect(within(calm).getByText("2").className).toContain("tabular-nums");

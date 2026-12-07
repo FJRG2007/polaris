@@ -31,7 +31,7 @@ import { tellZClosed } from "./manager-alerts";
 import { publishHospitalityChange } from "./live";
 import { callWhenReady } from "./pickup";
 import { briefsOf, kitchenMoves, type DeliveryBrief } from "./delivery";
-import { channelOf } from "../model/availability";
+import { channelOf, type Channel } from "../model/availability";
 import { tellGuestsReady } from "./pickup-push";
 import { repriceOrder } from "./pricing";
 import { shiftGiftSales, spendGiftCard, spendVoucher } from "./gift-cards";
@@ -58,6 +58,8 @@ export interface KitchenTicket {
     readonly note?: string;
     /** A delivery: where it goes and when it is wanted (null: as soon as possible). Absent for any other order. */
     readonly delivery?: { readonly address: string; readonly wantedAt: string | null } | null;
+    /** Dine in, takeaway or delivery (model/order-type): the band the kitchen tells it by. Absent on a cached copy. */
+    readonly type?: Channel;
     readonly lines: ReadonlyArray<{
         id: string;
         name: string;
@@ -143,6 +145,7 @@ export async function readKitchen(
             table: (line.order.tableId && tableName.get(line.order.tableId)) || line.order.label,
             waiterName: line.order.waiterName,
             allergies: allergenList(line.order.allergies),
+            type: channelOf(line.order),
             delivery: deliveries.has(line.orderId)
                 ? {
                       address: deliveries.get(line.orderId)!.address,

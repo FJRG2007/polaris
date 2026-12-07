@@ -498,7 +498,8 @@ export interface PolarCodeComputer {
     readonly kind?: "computer" | "server";
     /** A computer whose desktop app starts Polaris's own agent; absent or
      *  false for an older app, where the engine is offered disabled. */
-    readonly native?: boolean;
+    readonly native?: boolean;    /** A computer its owner turned off; absent on an older answer. */
+    readonly off?: boolean;
 }
 
 /** How many of the person's servers the picker lists. */
@@ -518,10 +519,11 @@ export async function polarCodeComputers(user: SessionUser): Promise<PolarCodeCo
         })
     ]);
     return [
-        ...computers.map(({ id, name, online, nativeAgent }) => ({
+        ...computers.map(({ id, name, online, off, nativeAgent }) => ({
             id,
             name,
             online,
+            off,
             kind: "computer" as const,
             native: nativeAgent
         })),

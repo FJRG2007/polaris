@@ -10,6 +10,7 @@
  * the paper never disagrees with the till.
  */
 
+import type { Channel } from "./availability";
 import { modifierLabel } from "./modifiers";
 import { splitBasisKey, type MethodCount, type ShiftReport } from "./cash";
 import type { Discount, PricedModifier } from "./pricing";
@@ -58,6 +59,8 @@ export interface PrintOrder {
     readonly place: string;
     /** A takeaway's number, the one the customer is called by; null at a table. */
     readonly pickupNo?: number | null;
+    /** Dine in, takeaway or delivery (model/order-type); absent where the caller did not say. */
+    readonly channel?: Channel;
     /** The delivery-only brand a takeaway or delivery was sold as; absent or null for none. */
     readonly brand?: string | null;
     readonly covers: number;
@@ -127,6 +130,8 @@ export interface TicketWords {
     readonly takeaway?: string;
     /** "DELIVERY", over the customer's name on a station order; the delivery's labels below. */
     readonly delivery?: string;
+    /** "DINE IN", "TAKEAWAY", "DELIVERY": the order's type, large at the top of a station order. */
+    readonly orderType?: (type: Channel) => string;
     readonly customer?: string;
     readonly phone?: string;
     readonly address?: string;
@@ -373,6 +378,19 @@ export function deliverySlip(input: Omit<OrderTicketInput, "words"> & { readonly
     };
 }
 
+/**
+ * The order's type at the top of a station order, large and framed so it
+ * reads from across the pass ("*** TAKEAWAY ***"): every type when the order
+ * says which it is; otherwise the takeaway and delivery lines it always had.
+ */
+function typeBanner(order: PrintOrder, words: TicketWords): NonNullable<TicketDocumentInput["header"]> {
+    if (order.channel && words.orderType) return [{ text: `*** ${words.orderType(order.channel)} ***`.slice(0, 200), bold: true, large: true, align: "center" }];
+    return [
+        ...(order.pickupNo && words.takeaway ? [{ text: words.takeaway, bold: true, align: "center" as const }] : []),
+        ...(order.delivery && words.delivery ? [{ text: words.delivery, bold: true, large: true, align: "center" as const }] : [])
+    ];
+}
+
 export interface KitchenTicketInput {
     readonly stationName: string;
     readonly order: PrintOrder;
@@ -400,8 +418,7 @@ export function kitchenTicket(input: KitchenTicketInput): TicketDocumentInput {
             { text: input.stationName, bold: true, align: "center" },
             // The kitchen packs each brand in its own bag.
             ...brandBanner(order),
-            ...(order.pickupNo && words.takeaway ? [{ text: words.takeaway, bold: true, align: "center" as const }] : []),
-            ...(order.delivery && words.delivery ? [{ text: words.delivery, bold: true, large: true, align: "center" as const }] : []),
+            ...typeBanner(order, words),
             { text: order.place || "-", bold: true, large: true, align: "center" },
             // The kitchen packs for the road and cooks for the time asked.
             ...(order.delivery ? [{ text: order.delivery.address.slice(0, 500), align: "center" as const }, ...(order.delivery.wanted ? [{ text: order.delivery.wanted, bold: true, large: true, align: "center" as const }] : [])] : []),

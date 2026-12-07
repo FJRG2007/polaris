@@ -40,6 +40,7 @@ export function ticketWords(t: HospitalityTranslator, tenders: readonly Tender[]
         pickup: t("print.order.pickup"),
         takeaway: t("print.order.takeaway"),
         delivery: t("delivery.ticket.banner"),
+        orderType: (type) => t(`print.order.types.${type}`),
         customer: t("delivery.ticket.customer"),
         phone: t("delivery.ticket.phone"),
         address: t("delivery.ticket.address"),

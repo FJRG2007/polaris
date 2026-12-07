@@ -267,7 +267,7 @@ export function Ordering(props: {
                     <>
                         {props.top}
                         {notice && !open ? (
-                            <p role="status" className={cn("rounded-lg border p-3 text-sm", notice.tone === "error" ? "border-danger/40 bg-danger/5" : "bg-background")}>
+                            <p role="status" className={cn("rounded-lg border p-3 text-sm", notice.tone === "error" ? "border-danger-edge bg-danger-soft" : "bg-background")}>
                                 {notice.text}
                             </p>
                         ) : null}
@@ -352,7 +352,7 @@ export function Ordering(props: {
                             </label>
                         ) : null}
                         {notice ? (
-                            <p role="alert" className={cn("text-sm", notice.tone === "error" ? "text-danger" : "text-muted-foreground")}>{notice.text}</p>
+                            <p role="alert" className={cn("text-sm", notice.tone === "error" ? "text-danger-ink" : "text-muted-foreground")}>{notice.text}</p>
                         ) : null}
                         <div className="flex min-w-0 items-baseline justify-between gap-2 border-t pt-3">
                             <span className="font-medium">{words.total}</span>
@@ -383,7 +383,7 @@ export function GuestRounds(props: { rounds: readonly GuestRoundView[]; words: G
                             <span
                                 className={cn(
                                     "shrink-0 rounded px-1.5 text-xs font-semibold",
-                                    round.state === "rejected" ? "bg-danger/10 text-danger" : round.state === "ready" ? "bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-300" : "bg-muted"
+                                    round.state === "rejected" ? "bg-danger-soft text-danger-ink" : round.state === "ready" ? "bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-300" : "bg-muted"
                                 )}
                             >
                                 {words.state[round.state]}
