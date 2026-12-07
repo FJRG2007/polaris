@@ -116,6 +116,13 @@ describe("documented answers pass this version's schemas", () => {
         const parsed = Contract.cloudErrorSchema.parse(routes.linkTokenNoAssignedName.response);
         expect(Contract.CLOUD_ERROR_CODES).toContain(parsed.error);
     });
+
+    it("polling answers the link once approved, and a pending error with its interval before that", () => {
+        expect(Contract.linkTokenResponseSchema.safeParse(routes.linkPoll.response).success).toBe(true);
+        const pending = Contract.cloudErrorSchema.parse(routes.linkPollPending.response);
+        expect(pending.error).toBe("authorization_pending");
+        expect(pending.interval).toBe(2);
+    });
 });
 
 describe("requests this version sends have the documented shape", () => {

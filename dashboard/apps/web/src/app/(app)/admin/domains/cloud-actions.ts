@@ -69,6 +69,32 @@ export async function completeCloudLinkAction(input: unknown): Promise<CloudResu
     });
 }
 
+export interface CloudPollResult extends CloudResult {
+    /** What the poll found; `pending` carries the seconds to wait before the next one. */
+    readonly poll: Cloud.CloudPoll | null;
+}
+
+/** Ask once whether the waiting link was approved, and finish it if so. The card
+ *  calls this on a timer while a link waits, so approval needs nothing typed. */
+export async function pollCloudLinkAction(): Promise<CloudPollResult> {
+    const actor = await requireAdmin();
+    const t = await getTranslations("admin");
+    let poll: Cloud.CloudPoll;
+    try {
+        poll = await Cloud.pollCloudLink();
+    } catch (error) {
+        console.error("polaris: Polaris Cloud:", error instanceof Error ? error.message : error);
+        return { view: null, error: t("domains.cloud.failed"), poll: null };
+    }
+    if (poll.state === "linked") {
+        await recordAudit({ actorId: actor.id, action: "cloud.link", targetType: "setting", targetId: "polaris-cloud" }).catch(() => undefined);
+        // The first heartbeat and the certificate order, now rather than on the next tick.
+        void runScheduledJob("polaris-cloud").catch(() => undefined);
+    }
+    const error = poll.state !== "closed" ? null : poll.code === "noAssignedName" ? t("domains.cloud.noAssignedName") : poll.message;
+    return { view: await Cloud.cloudView(), error, poll };
+}
+
 export async function cancelCloudLinkAction(): Promise<CloudResult> {
     const actor = await requireAdmin();
     return settle(actor.id, null, () => Cloud.cancelCloudLink());
