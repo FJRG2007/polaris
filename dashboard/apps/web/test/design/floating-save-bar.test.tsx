@@ -31,7 +31,9 @@ const NOT_A_SAVE_BAR = new Set([
     // The footer of a dialog's scrolling body, inside the dialog's own edges.
     "apps/hospitality/src/screens/pricing-panel.tsx",
     // The "jump to the latest message" button over a conversation.
-    "apps/web/src/app/(app)/chat/channel-view.tsx"
+    "apps/web/src/app/(app)/chat/channel-view.tsx",
+    // The POS quantity strip (1-9) floating over the product grid.
+    "apps/hospitality/src/screens/pda-browse.tsx"
 ]);
 
 const STICKY_BOTTOM = /\bsticky\b[^"`]*\bbottom-/;
