@@ -34,7 +34,7 @@ export function FloorSearch(props: { value: string; onChange: (value: string) =>
                 }}
                 placeholder={t("floor.searchHint")}
                 aria-label={t("floor.search")}
-                inputMode="numeric"
+                inputMode="search"
                 enterKeyHint="search"
                 autoCapitalize="none"
                 autoCorrect="off"

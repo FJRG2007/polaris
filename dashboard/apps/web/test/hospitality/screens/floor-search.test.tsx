@@ -21,12 +21,12 @@ const { FloorPlan } = await import("@polaris-app/hospitality/src/screens/floor-p
 afterEach(cleanup);
 
 describe("hospitality floor search", () => {
-    it("opens the numeric keyboard and takes the one match on Enter", () => {
+    it("opens a keyboard for numbers and names, and takes the one match on Enter", () => {
         const onChange = vi.fn();
         const onSubmit = vi.fn(() => true);
         render(<FloorSearch value="12" onChange={onChange} onSubmit={onSubmit} />);
         const field = screen.getByRole("searchbox", { name: "floor.search" }) as HTMLInputElement;
-        expect(field.inputMode).toBe("numeric");
+        expect(field.inputMode).toBe("search");
         fireEvent.keyDown(field, { key: "Enter" });
         expect(onSubmit).toHaveBeenCalledOnce();
         expect(onChange).toHaveBeenCalledWith("");
