@@ -16,7 +16,9 @@ describe("hospitality order action bar", () => {
     it("offers Back always, and nothing that needs a check before there is one", () => {
         const fresh = bar.orderActions({ ...base, hasOrder: false, left: 0 });
         expect(fresh.back).toBe(true);
-        for (const action of ["discount", "split", "bill", "charge", "remove", "removeAll", "duplicate", "notes", "send"] as const) expect(fresh[action]).toBe(false);
+        for (const action of ["discount", "split", "bill", "charge", "remove", "removeAll", "duplicate", "send"] as const) expect(fresh[action]).toBe(false);
+        // A note for the kitchen can be written before there is a check; it travels with the first send.
+        expect(fresh.notes).toBe(true);
         expect(bar.blockedReason("split", { ...base, hasOrder: false })).toBe("needsOrder");
         expect(bar.blockedReason("remove", { ...base, hasOrder: false })).toBe("chooseLine");
         expect(bar.blockedReason("removeAll", { ...base, hasOrder: false })).toBe("empty");
@@ -78,11 +80,12 @@ describe("hospitality order action bar", () => {
         expect(bar.blockedReason("duplicate", base)).toBe("chooseLine");
     });
 
-    it("opens kitchen notes on an item not sent yet only", () => {
+    it("opens an item's note on one not sent yet, and the check's note with nothing chosen", () => {
         expect(bar.orderActions({ ...base, chosen: draft }).notes).toBe(true);
         expect(bar.orderActions({ ...base, chosen: sent }).notes).toBe(false);
         expect(bar.blockedReason("notes", { ...base, chosen: sent })).toBe("notesUnsent");
-        expect(bar.blockedReason("notes", base)).toBe("chooseLine");
+        expect(bar.orderActions(base).notes).toBe(true);
+        expect(bar.blockedReason("notes", base)).toBeNull();
     });
 
     it("gives a reason for every action that is off, and none for one that is on", () => {

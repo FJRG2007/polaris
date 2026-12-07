@@ -24,7 +24,7 @@
 
 import { TOUCH } from "./touch";
 import { TicketsSkeleton } from "./skeleton-shapes";
-import { Bell, BellOff, Check, Clock, Timer, Undo2 } from "lucide-react";
+import { Bell, BellOff, Check, Clock, StickyNote, Timer, Undo2 } from "lucide-react";
 import type { KitchenTicket } from "../lib/till";
 import type { StationMessage } from "../lib/kitchen-messages";
 import { expectedMinutes, pendingTotals, runningLate, type KitchenPace } from "../model/kitchen-stats";
@@ -232,6 +232,12 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                                 </header>
                                 {ticket.delivery ? <DeliveryStrip address={ticket.delivery.address} wantedAt={ticket.delivery.wantedAt} large /> : null}
                                 <AllergyBanner allergies={ticket.allergies ?? []} className={mode === "basic" ? "text-lg 2xl:text-2xl" : "2xl:text-xl"} />
+                                {ticket.note ? (
+                                    <p data-check-note className={cn("flex min-w-0 items-start gap-2 border-b bg-muted px-3 py-1.5 font-semibold text-warning-ink", mode === "basic" ? "text-lg 2xl:text-2xl" : "2xl:text-xl")}>
+                                        <StickyNote className="mt-0.5 size-4 shrink-0 2xl:size-6" aria-label={t("checkNote.label")} />
+                                        <span className="min-w-0 flex-[1_1_8rem] whitespace-pre-wrap break-words">{ticket.note}</span>
+                                    </p>
+                                ) : null}
                                 <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
                                     {byCourse(ticket.lines).flatMap((group, _i, groups) => [
                                         ...(groups.length > 1

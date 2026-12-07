@@ -83,7 +83,8 @@ export function orderActions(state: OrderActionState, untouched = false): OrderA
         remove: removeKind(chosen) !== null,
         removeAll: removeAllKind(state, untouched) !== null,
         duplicate: chosen !== null && (chosen.kind === "draft" ? !chosen.setMenu : chosen.status !== "void" && !chosen.setMenu && chosen.onMenu),
-        notes: chosen?.kind === "draft",
+        // A draft chosen: its own note; nothing chosen: the note on the whole check.
+        notes: chosen === null || chosen.kind === "draft",
         bill: settled,
         send: !state.sending && !nothingToSend,
         charge: settled
@@ -110,7 +111,7 @@ export function blockedReason(action: OrderAction, state: OrderActionState, unto
         case "duplicate":
             return state.chosen ? "cannotCopy" : "chooseLine";
         case "notes":
-            return state.chosen ? "notesUnsent" : "chooseLine";
+            return "notesUnsent";
         case "removeAll":
             return state.paid > 0 ? "paidAlready" : "empty";
         case "send":

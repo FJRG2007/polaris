@@ -3764,6 +3764,21 @@
         "holdHint": "Waits on the check until you fire its course.",
         "done": "Done"
     },
+    "checkNote": {
+        "title": "Note on the check",
+        "hint": "Printed on the next tickets of the station it is for.",
+        "placeholder": "All mains at once, birthday cake...",
+        "label": "Check note",
+        "edit": "Change the check note",
+        "for": "For",
+        "targets": {
+            "all": "Everyone",
+            "kitchen": "Kitchen",
+            "bar": "Bar"
+        },
+        "clear": "Remove",
+        "done": "Done"
+    },
     "billSplit": {
         "title": "Split the bill",
         "of": "Splitting {amount}",

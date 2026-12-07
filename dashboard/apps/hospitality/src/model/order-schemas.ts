@@ -9,6 +9,7 @@ import { ALLERGEN_KEYS, allergenList } from "./allergens";
 import { PIN_ROLES } from "./discount-limits";
 import { deliveryDetails } from "./delivery-schemas";
 import { setPickSchema } from "./set-menus";
+import { NOTE_TARGETS } from "./check-note";
 
 const id = z.string().uuid();
 
@@ -115,6 +116,10 @@ export const allergiesInput = z.object({
     allergies: z.array(z.enum(ALLERGEN_KEYS)).max(14).transform((list) => allergenList(list))
 });
 export type AllergiesInput = z.infer<typeof allergiesInput>;
+
+/** A note on the whole check and the station it is for; an empty note clears it. */
+export const orderNoteInput = z.object({ orderId: id, note: z.string().trim().max(200), target: z.enum(NOTE_TARGETS) });
+export type OrderNoteInput = z.infer<typeof orderNoteInput>;
 
 export const lineSeatInput = z.object({ lineId: id, seat: z.number().int().min(0).max(99) });
 export type LineSeatInput = z.infer<typeof lineSeatInput>;

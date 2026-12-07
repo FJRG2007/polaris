@@ -57,7 +57,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bike } from "lucide-react";
-import { Beer, ArrowLeft, ArrowRightLeft, BadgePercent, Ban, BellRing, CopyPlus, Euro, ListX, MessageSquareText, Split, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
+import { Beer, ArrowLeft, ArrowRightLeft, BadgePercent, Ban, BellRing, CopyPlus, Euro, ListX, MessageSquareText, Split, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, StickyNote, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, PaidPickup, RoomView, ServiceArea, ServiceView, TableView } from "../lib/orders";
 import { areaOfRoom, draftPrice, minimumLeft, onSaleAt } from "../model/check-view";
 import { venueZone } from "../model/availability";
@@ -71,6 +71,7 @@ import { LoadFailed, NoVenue } from "./states";
 import { DeliveryDialog } from "./delivery-dialog";
 import { OrderActionBar, type BarAction } from "./order-action-bar";
 import { KitchenNotesSheet } from "./kitchen-notes-sheet";
+import { CheckNoteSheet, type CheckNote } from "./check-note-sheet";
 import { BillSplitDialog } from "./bill-split-dialog";
 import { newPlan, planShares, type SplitPlan } from "../model/bill-split";
 import * as bar from "../model/order-actions";
@@ -697,6 +698,32 @@ function OrderPanel(props: {
      * this device and go out in order when it is back, and a replay adds nothing
      * twice. The drafts leave the screen only once they are safely queued.
      */
+    /** The note on the whole check just written here, shown until the check read back carries it; before the check exists it waits for the first send. */
+    const [heldNote, setHeldNote] = useState<CheckNote | null>(null);
+    const [checkNoting, setCheckNoting] = useState(false);
+    const storedNote: CheckNote = { note: props.order?.note ?? "", target: props.order?.noteTarget ?? "all" };
+    const checkNote = heldNote ?? storedNote;
+    const storedNoteKey = `${storedNote.target}:${storedNote.note}`;
+    useEffect(() => setHeldNote((h) => (h && props.order && `${h.target}:${h.note}` === storedNoteKey ? null : h)), [storedNoteKey, props.order]);
+    const saveCheckNote = (next: CheckNote) => {
+        setCheckNoting(false);
+        if (next.note === checkNote.note && next.target === checkNote.target) return;
+        setHeldNote(next);
+        const orderId = props.order?.id ?? offline.orderId;
+        if (!orderId) return;
+        const op = { id: `note:${crypto.randomUUID()}`, kind: "note", payload: { orderId, note: next.note, target: next.target } };
+        queue
+            .submit([op])
+            .then((result) => {
+                if (refusedAny(result, [op.id])) throw new Error(t("errors.saveFailed"));
+                if (result.left > 0) toast.show({ title: t("offline.queued") });
+                else props.onChanged();
+            })
+            .catch((caught: Error) => {
+                setHeldNote(null);
+                toast.show({ title: t("errors.saveFailed"), body: caught.message });
+            });
+    };
     const send = async () => {
         if (sending || (drafts.length === 0 && !firesSomething)) return;
         const gone = drafts.find((d) => soldOut.has(d.product.id));
@@ -711,6 +738,8 @@ function OrderPanel(props: {
                 ...(props.order || offline.orderId
                     ? []
                     : [{ id: `open:${orderId}`, kind: "open", payload: { id: orderId, venueId: props.venueId, tableId: props.takeaway ? null : props.table.id, covers, takeaway: Boolean(props.takeaway) && !props.delivery && !barTab, ...(barTab && props.tab ? { label: props.tab } : {}), ...(props.delivery ? { delivery: props.delivery } : {}), ...(brand && !barTab ? { areaId: brand.id } : {}) } }]),
+                // A note written before the check existed: saved right after it opens, so it is on the first ticket.
+                ...(!props.order && !offline.orderId && heldNote?.note ? [{ id: `note:${crypto.randomUUID()}`, kind: "note", payload: { orderId, note: heldNote.note, target: heldNote.target } }] : []),
                 ...(drafts.length
                     ? [{
                           id: `add:${drafts[0]?.id ?? orderId}`,
@@ -723,7 +752,7 @@ function OrderPanel(props: {
             ];
             const result = await queue.submit(ops);
             // Refused (an item ran out while it was on the screen): the round stays, to take that one off and send again.
-            if (!refusedAny(result, ops.filter((op) => op.kind !== "send").map((op) => op.id))) setDrafts([]);
+            if (!refusedAny(result, ops.filter((op) => op.kind !== "send" && op.kind !== "note").map((op) => op.id))) setDrafts([]);
             if (result.left > 0) toast.show({ title: t("offline.queued") });
             else if (result.refused.length === 0) {
                 toast.show({ title: t("order.sent") });
@@ -925,7 +954,7 @@ function OrderPanel(props: {
         { id: "remove", icon: Trash2, label: t("orderActions.remove"), danger: true, disabled: !can.remove, reason: reasonOf("remove"), onClick: removeChosen },
         { id: "removeAll", icon: ListX, label: t("orderActions.removeAll"), danger: true, disabled: !can.removeAll, reason: reasonOf("removeAll"), onClick: removeAll },
         { id: "duplicate", icon: CopyPlus, label: t("orderActions.duplicate"), disabled: !can.duplicate, reason: reasonOf("duplicate"), onClick: duplicateChosen },
-        { id: "notes", icon: MessageSquareText, label: t("orderActions.notes"), disabled: !can.notes, reason: reasonOf("notes"), onClick: () => chosenDraft && setNoting(chosenDraft.id) },
+        { id: "notes", icon: MessageSquareText, label: t("orderActions.notes"), disabled: !can.notes, reason: reasonOf("notes"), onClick: () => (chosenDraft ? setNoting(chosenDraft.id) : setCheckNoting(true)) },
         { id: "bill", icon: Receipt, label: t("order.bill"), disabled: !can.bill, reason: reasonOf("bill"), onClick: () => void askBill() },
         // Shown while a course is held even with new items: a button that came and went would move the bar under the finger.
         ...(held !== null ? [{ id: "fireNext", icon: SkipForward, label: t("courses.fireNext", { course: t(`order.courses.${courseKey(held)}`) }), disabled: sending || drafts.length > 0, reason: drafts.length > 0 ? t("orderActions.sendFirst") : undefined, onClick: () => void fireNext() }] : []),
@@ -1056,6 +1085,16 @@ function OrderPanel(props: {
                 </div>
             ) : null}
             </div>
+            {checkNote.note ? (
+                // The note on the whole check, and which station it goes to; tapped, it is changed or taken off.
+                <div className="flex min-w-0 items-center gap-2 border-b px-3 py-1.5" data-check-note>
+                    <Button className={cn("h-auto min-w-0 max-w-full flex-[1_1_16rem] justify-start text-start", TOUCH)} size="sm" variant="ghost" onClick={() => setCheckNoting(true)} title={checkNote.note} aria-label={t("checkNote.edit")}>
+                        <StickyNote aria-hidden className="text-warning-ink" />
+                        <span className="min-w-0 flex-1 truncate">{checkNote.note}</span>
+                        <Badge variant="neutral" className="shrink-0">{t(`checkNote.targets.${checkNote.target}`)}</Badge>
+                    </Button>
+                </div>
+            ) : null}
             {props.order ? (
                 <AllergyBanner allergies={allergies}>
                     <Button className={TOUCH} size="sm" variant="outline" onClick={() => setAllergic(true)}>
@@ -1440,6 +1479,7 @@ function OrderPanel(props: {
                     {...(props.takeaway && !barTab ? {} : { onMoveItems: () => { setSplitting(false); setMoving(true); } })}
                 />
             ) : null}
+            {checkNoting ? <CheckNoteSheet initial={checkNote} onClose={() => setCheckNoting(false)} onSave={saveCheckNote} /> : null}
             {notingDraft ? (
                 <KitchenNotesSheet
                     name={notingDraft.product.name}

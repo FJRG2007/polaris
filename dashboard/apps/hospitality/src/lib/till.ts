@@ -36,7 +36,9 @@ import { tellGuestsReady } from "./pickup-push";
 import { repriceOrder } from "./pricing";
 import { shiftGiftSales, spendGiftCard, spendVoucher } from "./gift-cards";
 import { takeStock } from "./stock";
-import { passStepOf } from "./stations";
+import { loadStations, passStepOf } from "./stations";
+import { stationKindOf } from "../model/stations";
+import { noteFor, readNoteTarget } from "../model/check-note";
 import { cashSettlement, discountOf, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
 import { kicksDrawerNow, methodCounts, methodTakings, readCounts, shiftReport, type ShiftReport, type TipSplit } from "../model/cash";
 import { shiftVoids } from "./voids";
@@ -52,6 +54,8 @@ export interface KitchenTicket {
     readonly waiterName: string;
     /** What the guests said they cannot eat (allergen keys). */
     readonly allergies: Allergen[];
+    /** The check's note, when it is for this station's kind (or for every station). Absent on a cached copy. */
+    readonly note?: string;
     /** A delivery: where it goes and when it is wanted (null: as soon as possible). Absent for any other order. */
     readonly delivery?: { readonly address: string; readonly wantedAt: string | null } | null;
     readonly lines: ReadonlyArray<{
@@ -94,7 +98,9 @@ export async function readKitchen(
                     label: true,
                     waiterName: true,
                     allergies: true,
-                    channel: true
+                    channel: true,
+                    note: true,
+                    noteTarget: true
                 }
             }
         },
@@ -112,7 +118,8 @@ export async function readKitchen(
             lines.flatMap((l) => (l.productId && l.order.allergies.length > 0 ? [l.productId] : []))
         )
     ];
-    const [tables, products, deliveries] = await Promise.all([
+    const noted = lines.some((l) => l.order.note);
+    const [tables, products, deliveries, own] = await Promise.all([
         prisma.hospitalityTable.findMany({
             where: { id: { in: tableIds } },
             select: { id: true, name: true }
@@ -123,7 +130,9 @@ export async function readKitchen(
                   select: { id: true, allergens: true }
               })
             : [],
-        deliveryIds.length > 0 ? briefsOf(deliveryIds) : new Map<string, DeliveryBrief>()
+        deliveryIds.length > 0 ? briefsOf(deliveryIds) : new Map<string, DeliveryBrief>(),
+        // Which station is the kitchen and which the bar, only when a check has a note to route.
+        noted ? loadStations(prisma, venueId) : []
     ]);
     const tableName = new Map(tables.map((x) => [x.id, x.name]));
     const contains = new Map(products.map((p) => [p.id, p.allergens]));
@@ -163,7 +172,17 @@ export async function readKitchen(
         });
         tickets.set(line.orderId, ticket);
     }
-    return [...tickets.values()];
+    if (!noted) return [...tickets.values()];
+    const orderOf = new Map(lines.map((l) => [l.orderId, l.order]));
+    const stationsOf = new Map<string, Set<string>>();
+    for (const line of lines) stationsOf.set(line.orderId, (stationsOf.get(line.orderId) ?? new Set()).add(line.station));
+    // A note for the bar stays off the kitchen's screen, and the other way round.
+    return [...tickets.values()].map((ticket) => {
+        const order = orderOf.get(ticket.orderId)!;
+        const kinds = [...(stationsOf.get(ticket.orderId) ?? [])].map((key) => stationKindOf(key, own));
+        const note = noteFor(order.note, readNoteTarget(order.noteTarget), kinds);
+        return note ? { ...ticket, note } : ticket;
+    });
 }
 
 interface MovingLine {

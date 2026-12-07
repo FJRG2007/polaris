@@ -75,12 +75,14 @@ import {
 import { prepModesFor, routerFor } from "./stations";
 import { callWhenReady } from "./pickup";
 import { DIRECT } from "../model/stations";
+import { readNoteTarget, type NoteTarget } from "../model/check-note";
 import type { DeliveryTerms } from "../model/delivery";
 import { surchargeOf } from "../model/promotions";
 import { allocate, unitWithModifiers } from "../model/pricing";
 import type {
     AddLinesInput,
     AllergiesInput,
+    OrderNoteInput,
     BuffetRoundInput,
     BuffetWasteInput,
     FloorInput,
@@ -175,6 +177,8 @@ export interface OrderView {
     readonly waiterId: string | null;
     readonly staffId: string | null;
     readonly note: string;
+    /** Which stations the check's note goes to; absent on a cached copy (read as everyone). */
+    readonly noteTarget?: NoteTarget;
     readonly openedAt: string;
     readonly discount: Discount | null;
     readonly lines: LineView[];
@@ -489,6 +493,7 @@ export async function readService(venueId: string): Promise<ServiceView> {
                 waiterId: order.waiterId,
                 staffId: order.staffId,
                 note: order.note,
+                noteTarget: readNoteTarget(order.noteTarget),
                 openedAt: order.openedAt.toISOString(),
                 discount,
                 lines,
@@ -1457,6 +1462,37 @@ export async function setAllergies(input: AllergiesInput, actor: Actor): Promise
             subjectId: order.id,
             kind: "order.allergies",
             payload: { from, to: input.allergies }
+        });
+    });
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
+}
+
+/**
+ * A note on the whole check ("all the mains at once", "birthday at table 4")
+ * and the station it is for. The next ticket fired to that station prints it,
+ * and its kitchen screen shows it; an empty note clears it.
+ */
+export async function setOrderNote(input: OrderNoteInput, actor: Actor): Promise<void> {
+    const order = await liveOrder(input.orderId, actor);
+    const before = await prisma.hospitalityOrder.findUniqueOrThrow({
+        where: { id: order.id },
+        select: { note: true, noteTarget: true }
+    });
+    const target = input.note ? input.target : "all";
+    if (before.note === input.note && readNoteTarget(before.noteTarget) === target) return;
+    await prisma.$transaction(async (tx) => {
+        await touchOrder(tx, order.id, actor);
+        await tx.hospitalityOrder.update({
+            where: { id: order.id },
+            data: { note: input.note, noteTarget: target }
+        });
+        await audit(tx, actor, {
+            venueId: order.venueId,
+            orderId: order.id,
+            subjectId: order.id,
+            kind: "order.note",
+            payload: { from: before.note, to: input.note, target }
         });
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });

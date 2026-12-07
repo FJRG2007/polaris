@@ -22,7 +22,8 @@
  */
 
 import { loadStations } from "./stations";
-import { DIRECT, DIRECT_ROUTE, stationLabel, stationPrepMode, stepsOf } from "../model/stations";
+import { DIRECT, DIRECT_ROUTE, stationKindOf, stationLabel, stationPrepMode, stepsOf } from "../model/stations";
+import { noteFor, readNoteTarget } from "../model/check-note";
 import { prisma } from "@polaris/db";
 import type { Actor } from "./audit";
 import { hospitalityT, type HospitalityTranslator } from "./i18n";
@@ -462,7 +463,7 @@ export async function printableOrder(orderId: string) {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
         select: {
-            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, serviceBp: true, version: true, closedAt: true, channel: true, areaId: true,
+            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, noteTarget: true, discount: true, taxIncluded: true, serviceBp: true, version: true, closedAt: true, channel: true, areaId: true,
             lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true, promoOff: true, promoName: true, surcharge: true, setOf: true, setName: true }, orderBy: { createdAt: "asc" } },
             payments: { select: { method: true, amount: true, rounding: true, tip: true, tendered: true }, orderBy: { createdAt: "asc" } }
         }
@@ -705,7 +706,9 @@ export async function printKitchen(orderId: string, lineIds: readonly string[], 
     const label = (station: string) => stationLabel(station, own, (kind) => t(`stations.${kind}`));
     for (const paper of kitchenPapers([...byStation.keys()], stations, copies, combinesStations(venue.printers))) {
         const lines = paper.stations.flatMap((station) => byStation.get(station) ?? []);
-        const document = templated(venue, "kitchen", kitchenTicket({ stationName: paper.stations.map(label).join(" + "), order: print, lines, locale, at: new Date(), words }), t);
+        // A note for the bar stays off the kitchen's paper, and the other way round.
+        const note = noteFor(print.note, readNoteTarget(order.noteTarget), paper.stations.map((station) => stationKindOf(station, own)));
+        const document = templated(venue, "kitchen", kitchenTicket({ stationName: paper.stations.map(label).join(" + "), order: { ...print, note }, lines, locale, at: new Date(), words }), t);
         const ids = lines.map((l) => l.id).sort().join(",");
         // A station's own printer keeps the key it always had, so a paper queued before an update never prints twice.
         const alone = paper.stations.length === 1 && stations[paper.stations[0]!] === paper.printerId;

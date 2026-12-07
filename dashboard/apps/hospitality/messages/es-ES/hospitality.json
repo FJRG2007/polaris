@@ -3764,6 +3764,21 @@
         "holdHint": "Espera en la cuenta hasta que marches su plato.",
         "done": "Hecho"
     },
+    "checkNote": {
+        "title": "Nota de la cuenta",
+        "hint": "Se imprime en los próximos tickets de su puesto.",
+        "placeholder": "Todos los segundos a la vez, tarta...",
+        "label": "Nota de la cuenta",
+        "edit": "Cambiar la nota de la cuenta",
+        "for": "Para",
+        "targets": {
+            "all": "Todos",
+            "kitchen": "Cocina",
+            "bar": "Barra"
+        },
+        "clear": "Quitar",
+        "done": "Listo"
+    },
     "billSplit": {
         "title": "Dividir la cuenta",
         "of": "Se divide {amount}",
