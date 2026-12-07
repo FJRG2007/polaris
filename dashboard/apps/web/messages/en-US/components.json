@@ -2724,5 +2724,11 @@
             "reason": "Reason",
             "error": "Error"
         }
+    },
+    "publicIpDomain": {
+        "title": "Polaris now has a domain: {domain}",
+        "body": "This page is open on the public IP, which only has a self-signed certificate. You sign in again on the domain.",
+        "switch": "Switch",
+        "dismiss": "Dismiss"
     }
 }

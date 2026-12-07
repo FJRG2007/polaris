@@ -18,6 +18,7 @@
  */
 
 import { cn } from "../lib/cn";
+import { useOverflowMarquee } from "../lib/overflow-marquee";
 import { FLOATING_MOTION } from "../lib/motion";
 import { useUiStrings } from "../lib/ui-strings";
 import { Check, ChevronDown } from "lucide-react";
@@ -58,7 +59,9 @@ SelectTrigger.displayName = "SelectTrigger";
 export const SelectContent = forwardRef<
     ElementRef<typeof RadixSelect.Content>,
     ComponentPropsWithoutRef<typeof RadixSelect.Content>
->(({ className, children, position = "popper", collisionPadding = 10, ...props }, ref) => (
+>(({ className, children, position = "popper", collisionPadding = 10, ...props }, ref) => {
+    useOverflowMarquee();
+    return (
     <RadixSelect.Portal>
         <RadixSelect.Content
             ref={ref}
@@ -83,7 +86,8 @@ export const SelectContent = forwardRef<
             </RadixSelect.Viewport>
         </RadixSelect.Content>
     </RadixSelect.Portal>
-));
+    );
+});
 SelectContent.displayName = "SelectContent";
 
 export const SelectLabel = forwardRef<
@@ -120,7 +124,9 @@ export const SelectItem = forwardRef<
     >
         {/* Icon as a flex sibling so it sits beside the label, never stacked above it. */}
         {icon != null && <span className="flex shrink-0 items-center">{icon}</span>}
-        <RadixSelect.ItemText>{children}</RadixSelect.ItemText>
+        {/* Cut at the menu's edge when it is longer than the menu may grow;
+            the rest slides into view while the row is active. */}
+        <RadixSelect.ItemText className="min-w-0 truncate">{children}</RadixSelect.ItemText>
         <RadixSelect.ItemIndicator className="absolute end-2 flex items-center">
             <Check className="size-4 text-primary" />
         </RadixSelect.ItemIndicator>
