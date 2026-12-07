@@ -3081,7 +3081,7 @@ export function ChannelView({
                         >
                             {[...unsent, ...changes.filter((change) => change.state === "failed")].map((entry: ChatQueued) => (
                                 <div key={entry.key} className="flex min-w-0 items-center gap-2">
-                                    <AlertCircle className="size-3.5 shrink-0 text-destructive" />
+                                    <AlertCircle className="size-3.5 shrink-0 text-danger" />
                                     <span
                                         className="min-w-0 flex-1 truncate"
                                         title={entry.reason || ("body" in entry ? entry.body : undefined)}

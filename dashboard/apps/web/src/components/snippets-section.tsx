@@ -225,7 +225,7 @@ function SnippetDialog({ store, snippet, onClose }: { store: Snippets; snippet: 
                         </Labeled>
                     </div>
                     {refused ? (
-                        <p role="alert" className="text-xs text-destructive">
+                        <p role="alert" className="text-xs text-danger">
                             {refused}
                         </p>
                     ) : null}

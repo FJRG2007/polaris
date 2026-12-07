@@ -74,7 +74,7 @@ function Labeled({
             <span>{label}</span>
             {children}
             {error ? (
-                <span className="block text-xs text-destructive">{error}</span>
+                <span className="block text-xs text-danger">{error}</span>
             ) : hint ? (
                 <span className="block text-xs text-muted-foreground">{hint}</span>
             ) : null}
@@ -539,7 +539,7 @@ function RateFields({
                     {t("webhook.addLimit")}
                 </Button>
             )}
-            {bad ? <span className="block text-xs text-destructive">{t("webhook.checkValue")}</span> : null}
+            {bad ? <span className="block text-xs text-danger">{t("webhook.checkValue")}</span> : null}
         </div>
     );
 }
@@ -800,7 +800,7 @@ function Deliveries({
                                     <span
                                         className={cn(
                                             "shrink-0 rounded px-1.5 font-mono",
-                                            refused ? "bg-destructive-soft text-destructive" : "bg-success-soft text-success"
+                                            refused ? "bg-danger-soft text-danger" : "bg-success-soft text-success"
                                         )}
                                     >
                                         {row.status}
@@ -814,7 +814,7 @@ function Deliveries({
                                     </span>
                                 </div>
                                 <span
-                                    className={cn("min-w-0 truncate", refused ? "text-destructive" : "text-muted-foreground")}
+                                    className={cn("min-w-0 truncate", refused ? "text-danger" : "text-muted-foreground")}
                                     title={row.userAgent ? `${reason} - ${row.userAgent}` : reason}
                                 >
                                     {row.detail ? `${reason}: ${row.detail}` : reason}
@@ -1063,7 +1063,7 @@ export function WebhookFields({
             <Advanced view={view} issues={issues} set={set} form={form !== null} />
             {form ? <Submissions detail={detail} nodeId={node.id} saved={saved} /> : null}
             <Deliveries rows={rows} loading={loading} onRefresh={() => void load()} />
-            {issues.size > 0 ? <p className="text-xs text-destructive">{t("webhook.fixFields")}</p> : null}
+            {issues.size > 0 ? <p className="text-xs text-danger">{t("webhook.fixFields")}</p> : null}
         </div>
     );
 }

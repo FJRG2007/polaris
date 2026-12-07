@@ -250,7 +250,7 @@ export function DocumentMode({
                     </Button>
                 </section>
             )}
-            {error ? <p className="text-xs text-destructive">{error}</p> : null}
+            {error ? <p className="text-xs text-danger">{error}</p> : null}
         </div>
     );
 }

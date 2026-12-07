@@ -143,7 +143,7 @@ export function LoadFailed({ message, onRetry }: { message: string; onRetry: () 
     return (
         <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 p-4 text-sm"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger-edge p-4 text-sm"
         >
             <span className="min-w-0">{message}</span>
             <Button variant="outline" size="sm" onClick={onRetry}>

@@ -179,7 +179,7 @@ export function CodeAccountSwitch({
                             );
                         })}
                     </div>
-                    {failed ? <p className="text-xs text-destructive">{t("session.account.loadFailed")}</p> : null}
+                    {failed ? <p className="text-xs text-danger">{t("session.account.loadFailed")}</p> : null}
                     <DialogFooter>
                         <Button type="button" variant="ghost" disabled={saving} onClick={() => setOpen(false)}>
                             {t("session.account.cancel")}

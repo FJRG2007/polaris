@@ -326,7 +326,7 @@ export function AskCard({
                     </span>
                 ) : null}
             </div>
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+            {error ? <p className="text-sm text-danger">{error}</p> : null}
         </section>
     );
 }
@@ -385,7 +385,7 @@ export function CodePlan({
                     </Button>
                 )}
             </div>
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+            {error ? <p className="text-sm text-danger">{error}</p> : null}
         </section>
     );
 }

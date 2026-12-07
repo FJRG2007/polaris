@@ -28,7 +28,7 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 function Bar({ percent, tone }: { percent: number; tone: "ok" | "near" | "over" }) {
     return (
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="presentation">
-            <div className={cn("h-full rounded-full", tone === "over" ? "bg-destructive" : tone === "near" ? "bg-amber-500" : "bg-primary")} style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
+            <div className={cn("h-full rounded-full", tone === "over" ? "bg-danger" : tone === "near" ? "bg-amber-500" : "bg-primary")} style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
         </div>
     );
 }
@@ -199,7 +199,7 @@ export function ExtraList({ tab, plan, manager, onDialog, onChanged }: { tab: Ex
                     </>,
                     <>
                         <span className="tabular-nums">{money(venture.valueCents, venture.currency)}</span>
-                        <span className={cn("text-xs tabular-nums", venture.gainCents < 0 ? "text-destructive" : "text-muted-foreground")}>{t("plan.risk.gain", { amount: money(venture.gainCents, venture.currency) })}</span>
+                        <span className={cn("text-xs tabular-nums", venture.gainCents < 0 ? "text-danger" : "text-muted-foreground")}>{t("plan.risk.gain", { amount: money(venture.gainCents, venture.currency) })}</span>
                     </>,
                     <>
                         <Button size="sm" variant="outline" onClick={() => onDialog({ kind: "entry", venture })}>
