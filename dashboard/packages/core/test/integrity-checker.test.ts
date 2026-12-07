@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { createIntegrityChecker, memoryBuilds, readFiles } from "../src/integrity";
+import { MISSING_MANIFEST_TTL_MS, createIntegrityChecker, memoryBuilds, readFiles } from "../src/integrity";
 
 const ORIGIN = "https://polaris.example";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -70,6 +70,28 @@ describe("shared integrity checker", () => {
         await checker.check(ORIGIN, files);
         await checker.check(ORIGIN, files);
         expect(fetch.mock.calls.filter(([url]) => url.endsWith(`${STAMP}.json`))).toHaveLength(1);
+    });
+
+    it("asks again for a build GitHub had no manifest for, once a minute has passed (BUG-0330)", async () => {
+        // The manifest appears after the server already runs the build: the
+        // first answer is 404, a later one is the manifest.
+        let published = false;
+        const fetch = vi.fn(async (url: string) => {
+            if (url.endsWith("/api/version")) return json({ build: STAMP });
+            if (url.endsWith(`${STAMP}.json`)) return published ? json(MANIFEST) : new Response("", { status: 404 });
+            return new Response("", { status: 404 });
+        });
+        let clock = 0;
+        const checker = createIntegrityChecker(fetch, memoryBuilds(), () => clock);
+        const files = [{ path: "/_next/static/chunks/a.js", digest: A }];
+        expect((await checker.check(ORIGIN, files)).kind).toBe("unverifiable");
+
+        published = true;
+        clock += MISSING_MANIFEST_TTL_MS - 1;
+        expect((await checker.check(ORIGIN, files)).kind).toBe("unverifiable");
+        clock += 1;
+        expect(await checker.check(ORIGIN, files)).toEqual({ kind: "verified", build: STAMP, checked: 1 });
+        expect(fetch.mock.calls.filter(([url]) => url.endsWith(`${STAMP}.json`))).toHaveLength(2);
     });
 
     it("takes only well-formed files from a page", () => {

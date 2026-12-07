@@ -315,3 +315,4 @@ Security findings are not kept here; they live in
 | BUG-0326 | A soundboard search with no matches said "Sounds couldn't load" | Chat | Fixed | dashboard/apps/web/src/lib/chat/myinstants-client.ts | 2026-12-06 |
 | BUG-0327 | An opened video was cut off at the bottom on a smaller screen | Chat | Fixed | dashboard/apps/web/src/components/media-player.tsx | 2026-12-07 |
 | BUG-0328 | A call notice cannot be closed, and a refused camera is said in English | Chat | Fixed | dashboard/apps/web/src/app/(app)/chat/call-notice-strip.tsx, dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts, dashboard/apps/web/src/app/(app)/chat/call-media.ts | 2026-12-07 |
+| BUG-0330 | A server that updated before its build's manifest was published warned that its pages were changed | Integrity | Fixed | .github/workflows/dashboard-publish.yml, dashboard/packages/core/src/integrity.ts | 2026-12-07 |
