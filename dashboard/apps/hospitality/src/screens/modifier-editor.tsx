@@ -93,6 +93,39 @@ export function ModifierEditor(props: { value: readonly GroupDraft[]; check: Dra
                 >
                     <Plus aria-hidden /> {t("modifiers.addExtras")}
                 </Button>
+                {/* The two a kitchen asks for most: how the meat is cooked (one, always) and the sauces (a few, free to skip). */}
+                <Button
+                    type="button"
+                    variant="outline"
+                    className={TOUCH}
+                    disabled={full}
+                    onClick={() =>
+                        add({
+                            name: t("modifiers.cooking.name"),
+                            required: true,
+                            max: 1,
+                            options: (["rare", "mediumRare", "medium", "wellDone"] as const).map((key) => ({ id: newId(), name: t(`modifiers.cooking.${key}`), price: "" }))
+                        })
+                    }
+                >
+                    <Plus aria-hidden /> {t("modifiers.addCooking")}
+                </Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    className={TOUCH}
+                    disabled={full}
+                    onClick={() =>
+                        add({
+                            name: t("modifiers.sauces.name"),
+                            required: false,
+                            max: 3,
+                            options: (["ketchup", "mayo", "aioli", "bbq"] as const).map((key) => ({ id: newId(), name: t(`modifiers.sauces.${key}`), price: "" }))
+                        })
+                    }
+                >
+                    <Plus aria-hidden /> {t("modifiers.addSauces")}
+                </Button>
             </div>
         </fieldset>
     );

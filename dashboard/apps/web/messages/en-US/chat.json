@@ -1980,6 +1980,10 @@
         "rejoin": "Rejoin call",
         "followsFrom": "Caused by the first notice",
         "serverLost": "This call lost the call server. Nothing more will be heard until it is back.",
+        "micUnpublishable": "This device could not put its microphone on the call, so nobody else can hear it. Leaving the call and joining again usually clears it.",
+        "videoMadeSmaller": "This device cannot encode video at the size it was sending, so the video has been made smaller. Closing other applications, or choosing a lower video quality, gives it back.",
+        "serverUnreachable": "This call could not reach the call server. It may be starting up, or an administrator may need to look at it.",
+        "deviceNotOpened": "Polaris could not open that device. Pick another one, or close the application using it.",
         "short": {
             "serverLost": "Disconnected from the call",
             "reconnecting": "Reconnecting to the call",

@@ -384,9 +384,20 @@ export const polarFailureSchema = z.object({
 export type PolarFailure = z.infer<typeof polarFailureSchema>;
 
 /** Why a turn on the person's own Claude subscription did not answer: the
- *  runner's machine words (`chat.event` errors), and `offline` for no
- *  computer to run it on. Each is a `polar.claudeSubscription` sentence. */
-export const SUBSCRIPTION_FAILURES = ["signed-out", "rate-limited", "not-installed", "failed", "offline"] as const;
+ *  runner's machine words (`chat.event` errors), `offline` for nowhere to run
+ *  it (no computer online and no subscription linked), and for a turn run on
+ *  the server, `relink` (the linked subscription was refused) and
+ *  `server-unavailable` (Claude Code could not be prepared there). Each is a
+ *  `polar.claudeSubscription` sentence. */
+export const SUBSCRIPTION_FAILURES = [
+    "signed-out",
+    "rate-limited",
+    "not-installed",
+    "failed",
+    "offline",
+    "relink",
+    "server-unavailable"
+] as const;
 export type SubscriptionFailure = (typeof SUBSCRIPTION_FAILURES)[number];
 
 export const subscriptionFailureSchema = z.object({

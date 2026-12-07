@@ -200,6 +200,13 @@ export function PolarFailureNotice({
                         {t("errors.provider.keptToPickChange")}
                     </Link>
                 ) : null}
+                {stored?.code === "subscription" && (stored.reason === "offline" || stored.reason === "relink") ? (
+                    <Link href="/polar/settings/providers" className="font-medium underline">
+                        {stored.reason === "relink"
+                            ? t("claudeSubscription.signInAgain")
+                            : t("claudeSubscription.signIn")}
+                    </Link>
+                ) : null}
                 {retry ? (
                     <button type="button" className="font-medium underline" onClick={retry}>
                         {t("errors.provider.retry")}
