@@ -154,6 +154,8 @@ jobs:
       face: ${{ steps.filter.outputs.face }}
       # Whether a Minecraft world under resources/minecraft-worlds changed.
       worlds: ${{ steps.filter.outputs.worlds }}
+      # Whether the curated AI provider table or its feed writer changed.
+      providers: ${{ steps.filter.outputs.providers }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -177,7 +179,7 @@ jobs:
           # What that version's image is built from, recorded on the image so the
           # tag is never moved to a build of other sources.
           echo "tunnel_inputs=$(python3 .github/scripts/tunnel-inputs.py HEAD)" >> "$GITHUB_OUTPUT"
-          all() { out web true; out extension true; out mdns true; out hostd true; out tunnel true; out updater true; out guard true; out hytale true; out relay true; out matter true; out broker true; out dnsblock true; out session true; out vpn true; out vision true; out face true; out worlds true; }
+          all() { out web true; out extension true; out mdns true; out hostd true; out tunnel true; out updater true; out guard true; out hytale true; out relay true; out matter true; out broker true; out dnsblock true; out session true; out vpn true; out vision true; out face true; out worlds true; out providers true; }
           # Measured from the last run that published, not from the push before
           # this one. A run that failed its suites or was cancelled built nothing
           # that got tagged, so its changes are still unpublished - and measured
@@ -268,6 +270,9 @@ jobs:
             if [ "$BASE" != "$BEFORE" ]; then echo "$1: measured from $BASE, where it was last published."; fi
           }
           wf() { has '^\.github/workflows/dashboard-publish\.yml$'; }
+          # The signed AI provider feed is written from one table; measured from
+          # the push base like the app catalogue, since nothing tags it.
+          if has '^dashboard/apps/web/src/lib/integrations/(model-providers|provider-record)\.ts$|^dashboard/scripts/provider-catalog\.mjs$' || wf; then out providers true; else out providers false; fi
           # The browser extension lives in this repository and in no image. The
           # Dockerfile installs `apps/web` alone and the runtime stage copies
           # nothing of the extension, so a change to it yields a byte-different
@@ -1713,6 +1718,49 @@ jobs:
           # sees a pair that does not check out and keeps the copy it holds.
           gh release upload app-catalog -R "$GITHUB_REPOSITORY" --clobber catalog.json
           gh release upload app-catalog -R "$GITHUB_REPOSITORY" --clobber catalog.json.sig
+
+  # The signed AI provider feed (apps/web/src/lib/integrations/provider-feed.ts):
+  # the curated provider table the image carries, signed with the add-ons key
+  # and put on the `app-catalog` release beside the app catalogue. An installed
+  # Polaris reads it daily, so a provider added, deprecated or removed on main
+  # reaches it without an image update. Independent of the images: it names no
+  # bundle, so it waits only on the suites that test the table.
+  provider-catalog:
+    needs: [changes, dashboard-checks, dashboard-ci]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.changes.outputs.providers == 'true' && (needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped') && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            dashboard/apps/web/src/lib/integrations/model-providers.ts
+            dashboard/scripts/provider-catalog.mjs
+            dashboard/scripts/test/provider-catalog.test.mjs
+          sparse-checkout-cone-mode: false
+      # 24: reads the table's TypeScript with Node's own type stripping.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: node --test dashboard/scripts/test/provider-catalog.test.mjs
+      - name: Build and sign the feed
+        env:
+          DEVICE_ADDONS_SIGNING_KEY: ${{ secrets.DEVICE_ADDONS_SIGNING_KEY }}
+        run: node dashboard/scripts/provider-catalog.mjs "$RUNNER_TEMP/provider-catalog"
+      - name: Publish on the app-catalog release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ runner.temp }}/provider-catalog
+        run: |
+          if ! gh release view app-catalog -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create app-catalog -R "$GITHUB_REPOSITORY" --title "App catalogue" --notes "The signed catalogue of Polaris apps an install can add without an update. Updated by CI." --latest=false
+          fi
+          # The feed first, its signature after it: a reader between the two
+          # sees a pair that does not check out and keeps the copy it holds.
+          gh release upload app-catalog -R "$GITHUB_REPOSITORY" --clobber ai-providers.json
+          gh release upload app-catalog -R "$GITHUB_REPOSITORY" --clobber ai-providers.json.sig
 
   integrity:
     needs: [web, dashboard-checks, dashboard-ci]

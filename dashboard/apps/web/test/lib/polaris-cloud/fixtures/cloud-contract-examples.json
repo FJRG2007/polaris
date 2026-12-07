@@ -1,0 +1,109 @@
+{
+    "linkRequest": {
+        "method": "POST",
+        "path": "/link/requests",
+        "request": {
+            "publicKeyJwk": { "kty": "OKP", "crv": "Ed25519", "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" },
+            "codeChallenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+            "codeChallengeMethod": "S256",
+            "redirectUri": "https://home.example.com/api/admin/cloud/callback",
+            "state": "q2vX9Jm0bR4tZ8nW1pL6sY3cK7dF5hA0",
+            "label": "Polaris (home.example.com)",
+            "version": "2026.12.1",
+            "edition": "full"
+        },
+        "status": 201,
+        "response": {
+            "requestId": "0190a7c2-6d6e-4c1a-9f00-00000000000a",
+            "authorizeUrl": "https://panel.example/link?request=0190a7c2-6d6e-4c1a-9f00-00000000000a",
+            "expiresAt": "2026-12-07T10:10:00.000Z",
+            "expiresIn": 600
+        }
+    },
+    "linkToken": {
+        "method": "POST",
+        "path": "/link/token",
+        "request": {
+            "requestId": "0190a7c2-6d6e-4c1a-9f00-00000000000a",
+            "code": "ABCD2345EFGH",
+            "codeVerifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        },
+        "status": 200,
+        "response": {
+            "instanceId": "0190a7c2-6d6e-4c1a-9f00-00000000000b",
+            "name": "x",
+            "hostname": "x.onpolaris.app",
+            "apiBaseUrl": "https://api.onpolaris.app/v1",
+            "heartbeatIntervalSeconds": 300
+        }
+    },
+    "linkTokenNoAssignedName": {
+        "method": "POST",
+        "path": "/link/token",
+        "request": {
+            "requestId": "0190a7c2-6d6e-4c1a-9f00-00000000000a",
+            "code": "ABCD2345EFGH",
+            "codeVerifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        },
+        "status": 403,
+        "response": {
+            "error": "noAssignedName",
+            "message": "No Polaris Cloud name is assigned to this account yet. Names are given by whoever runs Polaris Cloud: ask them to assign one to the email you sign in with."
+        }
+    },
+    "heartbeat": {
+        "method": "PUT",
+        "path": "/instance/heartbeat",
+        "request": { "version": "2026.12.1", "edition": "full", "ipv4": "93.184.216.34" },
+        "status": 200,
+        "response": {
+            "addresses": { "ipv4": "93.184.216.34", "ipv6": null },
+            "published": true,
+            "heartbeatIntervalSeconds": 300
+        }
+    },
+    "instance": {
+        "method": "GET",
+        "path": "/instance",
+        "status": 200,
+        "response": {
+            "instanceId": "0190a7c2-6d6e-4c1a-9f00-00000000000b",
+            "label": "Polaris (home.example.com)",
+            "status": "active",
+            "suspendedReason": null,
+            "plan": "free",
+            "limits": { "instances": 1, "names": 1, "gameRecords": 20, "acmeChallenges": 4 },
+            "name": "x",
+            "nameStatus": "active",
+            "hostname": "x.onpolaris.app",
+            "routeMode": "direct",
+            "addresses": { "ipv4": "93.184.216.34", "ipv6": null },
+            "lastSeenAt": "2026-12-07T10:05:00.000Z",
+            "minecraft": [{ "label": "survival", "port": 25570, "hostname": "survival.mc.x.onpolaris.app" }],
+            "pendingAcmeChallenges": 0,
+            "warnings": [],
+            "heartbeatIntervalSeconds": 300,
+            "dashboardUrl": "https://panel.example/overview"
+        }
+    },
+    "games": {
+        "method": "PUT",
+        "path": "/instance/games",
+        "request": { "minecraft": [{ "label": "survival", "port": 25570 }] },
+        "status": 200,
+        "response": { "minecraft": [{ "label": "survival", "port": 25570, "hostname": "survival.mc.x.onpolaris.app" }] }
+    },
+    "acmeChallenge": {
+        "method": "POST",
+        "path": "/acme/challenges",
+        "request": { "fqdn": "_acme-challenge.x.onpolaris.app", "value": "LoqXcYV8q5ONbJQxbmR7SCTNo3tiAXDfowyjxAjEuX0" },
+        "status": 201,
+        "response": {
+            "id": "0190a7c2-6d6e-4c1a-9f00-00000000000c",
+            "fqdn": "_acme-challenge.x.onpolaris.app",
+            "value": "LoqXcYV8q5ONbJQxbmR7SCTNo3tiAXDfowyjxAjEuX0",
+            "ttl": 60,
+            "expiresAt": "2026-12-07T10:35:00.000Z"
+        }
+    }
+}

@@ -94,5 +94,5 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 }
 
 function Figure({ text, tone }: { text: string; tone?: "in" | "out" }) {
-    return <p className={`truncate font-mono text-xl tabular-nums ${tone === "out" ? "text-destructive" : tone === "in" ? "text-emerald-600 dark:text-emerald-400" : ""}`} title={text}>{text}</p>;
+    return <p className={`truncate font-mono text-xl tabular-nums ${tone === "out" ? "text-danger" : tone === "in" ? "text-emerald-600 dark:text-emerald-400" : ""}`} title={text}>{text}</p>;
 }

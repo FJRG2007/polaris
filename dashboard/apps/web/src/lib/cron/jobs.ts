@@ -1024,6 +1024,19 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () => (await import("@/lib/domain-address-sync")).syncZoneAddress()
     },
     {
+        key: "polaris-cloud",
+        // Two minutes: an address change reaches the instance's Polaris Cloud name
+        // within that. A pass on an instance that is not linked reads one setting
+        // and makes no call; a linked one probes the address and only talks to the
+        // service when the address moved or a sparse keep-alive is due.
+        everyMs: 2 * MINUTE,
+        // Leased, and long enough for a certificate order (DNS settle and Let's
+        // Encrypt's validation) to finish inside it: two web containers during an
+        // update must not order twice.
+        leaseMs: 10 * MINUTE,
+        run: async () => (await import("@/lib/polaris-cloud/service")).runCloudPass()
+    },
+    {
         key: "backup-access",
         // Every minute: three failed checks in a row move the domain to the backup
         // path, so this is what sets how long visitors wait. A quiet pass is two

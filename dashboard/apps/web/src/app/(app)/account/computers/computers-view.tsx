@@ -191,7 +191,7 @@ export function ComputersView({ initial }: { initial: ComputerView[] }) {
                                         <Pencil className="size-4" aria-hidden />
                                         {t("computers.rename.button")}
                                     </DropdownMenuItem>
-                                    <DropdownMenuItem onSelect={() => void revoke(computer)} className="text-destructive">
+                                    <DropdownMenuItem onSelect={() => void revoke(computer)} className="text-danger">
                                         <Trash2 className="size-4" aria-hidden />
                                         {t("computers.revoke.confirm")}
                                     </DropdownMenuItem>

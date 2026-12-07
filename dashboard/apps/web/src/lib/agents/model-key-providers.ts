@@ -17,6 +17,7 @@ import { PROVIDER_ALIASES } from "@/lib/integrations/provider-aliases";
 import { MODEL_INTEGRATIONS, type FreeTier } from "@/lib/integrations/registry";
 import { providerIsCheckable } from "@/lib/agents/provider-key-check";
 import { catalogProvider } from "@/lib/integrations/provider-catalog-snapshot";
+import type { LifecycleReason, ProviderLifecycle } from "@/lib/integrations/provider-record";
 
 /** One provider, as the dialog and the table need it. */
 export interface ProviderRow {
@@ -38,8 +39,35 @@ export interface ProviderRow {
      *  a provider that bills from the first token. */
     freeTier: FreeTier | null;
     /** The logo to draw when the slug is not one (an agent's sign-in): the
-     *  agent's own id. */
+     *  agent's own id, or the logo key a catalog record names. */
     logo?: string;
+    /** Where the provider is in its life, for the notice beside its keys.
+     *  Null for an active one. */
+    lifecycle?: ProviderRowLifecycle | null;
+    /** The reader already holds a key for it (the picker lists those first). */
+    connected?: boolean;
+}
+
+/** A deprecated or removed provider, as a notice words it. */
+export interface ProviderRowLifecycle {
+    state: "deprecated" | "removed";
+    since: string;
+    reason: LifecycleReason;
+    /** The provider to move to, by slug and name. */
+    replacement: { slug: string; name: string } | null;
+}
+
+/** A lifecycle as the notice needs it, the replacement named. */
+export function rowLifecycle(status: ProviderLifecycle | null | undefined): ProviderRowLifecycle | null {
+    if (!status) return null;
+    return {
+        state: status.state,
+        since: status.since,
+        reason: status.reason,
+        replacement: status.replacement
+            ? { slug: status.replacement, name: modelProviderName(status.replacement) }
+            : null
+    };
 }
 
 /**
@@ -50,7 +78,13 @@ export interface ProviderRow {
  */
 export function providerRow(
     slug: string,
-    fallback?: { name: string; freeTier: FreeTier | null }
+    fallback?: {
+        name: string;
+        freeTier: FreeTier | null;
+        logo?: string | null;
+        status?: ProviderLifecycle | null;
+        connected?: boolean;
+    }
 ): ProviderRow {
     const builtin = MODEL_INTEGRATIONS.find((entry) => entry.slug === slug);
     const stored = builtin ? undefined : catalogProvider(slug);
@@ -63,7 +97,14 @@ export function providerRow(
         createUrl: builtin?.setupLinks?.[0]?.url ?? stored?.keyUrl ?? null,
         isGateway: slug === GATEWAY_SLUG,
         checkable: providerIsCheckable(slug),
-        freeTier: builtin?.freeTier ?? stored?.free ?? fallback?.freeTier ?? null
+        freeTier: builtin?.freeTier ?? stored?.free ?? fallback?.freeTier ?? null,
+        ...((stored?.logo ?? fallback?.logo) ? { logo: (stored?.logo ?? fallback?.logo)! } : {}),
+        // The store's answer when the row came from it (null is "active"),
+        // else the snapshot's.
+        lifecycle: rowLifecycle(
+            builtin ? null : fallback && "status" in fallback ? fallback.status : stored?.status
+        ),
+        ...(fallback?.connected ? { connected: true } : {})
     };
 }
 
