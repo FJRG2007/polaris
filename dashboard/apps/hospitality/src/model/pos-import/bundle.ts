@@ -18,7 +18,7 @@
 
 import { z } from "zod";
 import { STATION_KINDS } from "../stations";
-import { setMenuSchema } from "../set-menus";
+import { SET_KINDS } from "../set-menus";
 import { ALLERGEN_KEYS } from "../allergens";
 import { PIN_ROLES } from "../discount-limits";
 import { TABLE_SHAPES, managerPin } from "../order-schemas";
@@ -76,7 +76,7 @@ export const posModifierSetSchema = z.object({
 });
 
 export const posSetMenuSchema = z.object({
-    kind: setMenuSchema.shape.kind,
+    kind: z.enum(SET_KINDS).optional(),
     courses: z
         .array(
             z.object({
