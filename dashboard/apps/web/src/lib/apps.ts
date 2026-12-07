@@ -1055,7 +1055,10 @@ const ADMIN_AREAS: AppSubapp[] = [
                     "tailscale",
                     "relay",
                     "cgnat",
-                    "backup access"
+                    "backup access",
+                    "polaris cloud",
+                    "onpolaris",
+                    "free domain"
                 ]
             },
             {
