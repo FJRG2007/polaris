@@ -38,11 +38,16 @@ import { HospitalityRefusal } from "./outcome";
 import { refundTicket } from "../model/refund-ticket";
 import type { TicketDocumentInput } from "../model/print-contract";
 import type { Codepage, CommandSet, PrinterTransport } from "../model/print-schemas";
-import type { PrintDelivery, PrintLine, PrintOrder, SlipWords, TicketWords } from "../model/order-tickets";
+import type { PrintDelivery, PrintLine, PrintOrder, SlipWords } from "../model/order-tickets";
 import { billTicket, deliverySlip, kitchenTicket, receiptTicket, shiftTicket, testPage, xTicket } from "../model/order-tickets";
 import { addressLine, deliveryPayment, mapLink } from "../model/delivery";
 import { validZone, venueZone } from "../model/availability";
 import type { ShiftReport } from "../model/cash";
+import { ticketLabels, ticketWords } from "../model/ticket-words";
+import { applyTemplate, readTemplates, type TemplateKind } from "../model/ticket-templates";
+import { kickWithReceipt, paymentPlan, readCashDrawer, type ReceiptChoice } from "../model/cash-drawer";
+import { voidTicket } from "../model/void-ticket";
+import { kitchenPapers } from "../model/kitchen-papers";
 
 export interface PrinterView {
     readonly id: string;
@@ -102,9 +107,13 @@ export interface VenuePrinting {
     readonly stationLabels?: Record<string, string>;
     /** The backup of each printer that has one, only where both are still there. */
     readonly backup: Record<string, string>;
+    /** The extra printers each station's order also prints on. Missing from an older server. */
+    readonly copies?: Record<string, string[]>;
+    /** One paper per printer for every station on it, instead of one per station. Missing from an older server. */
+    readonly combine?: boolean;
 }
 
-type PrinterMap = { till?: string | null; stations?: Record<string, string>; backup?: Record<string, string> };
+type PrinterMap = { till?: string | null; stations?: Record<string, string>; backup?: Record<string, string>; copies?: Record<string, string[]>; combine?: boolean };
 
 function printerMap(value: unknown): PrinterMap {
     return value && typeof value === "object" && !Array.isArray(value) ? (value as PrinterMap) : {};
@@ -122,6 +131,24 @@ function stationMap(map: PrinterMap): Record<string, string> {
 function backupMap(map: PrinterMap): Record<string, string> {
     return stringRecord(map.backup);
 }
+
+/** The extra printers each station's order also prints on (a second copy at the pass, say), read total. */
+export function copiesMap(value: unknown): Record<string, string[]> {
+    const raw = printerMap(value).copies;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    return Object.fromEntries(
+        Object.entries(raw).flatMap(([station, list]) => {
+            const ids = Array.isArray(list) ? [...new Set(list.filter((x): x is string => typeof x === "string"))].slice(0, 4) : [];
+            return ids.length ? [[station, ids]] : [];
+        })
+    );
+}
+
+/** One paper per printer with every station's lines on it (true), or one per station (false, the default). */
+export function combinesStations(value: unknown): boolean {
+    return printerMap(value).combine === true;
+}
+
 
 /** A problem that keeps the paper from coming out. Low paper still prints. */
 export function printerDown(problem: string | null | undefined): boolean {
@@ -155,7 +182,9 @@ export async function readVenuePrinting(venueId: string): Promise<VenuePrinting>
         stations: Object.fromEntries(Object.entries(stationMap(map)).filter(([, id]) => known.has(id))),
         stationNames: names,
         stationLabels: Object.fromEntries(names.map((key) => [key, stationLabel(key, own, (kind) => t(`stations.${kind}`))])),
-        backup: Object.fromEntries(Object.entries(backupMap(map)).filter(([from, to]) => from !== to && known.has(from) && known.has(to)))
+        backup: Object.fromEntries(Object.entries(backupMap(map)).filter(([from, to]) => from !== to && known.has(from) && known.has(to))),
+        copies: Object.fromEntries(Object.entries(copiesMap(map)).map(([station, ids]) => [station, ids.filter((id) => known.has(id))])),
+        combine: combinesStations(map)
     };
 }
 
@@ -251,6 +280,11 @@ export async function setBackupPrinter(venueId: string, printerId: string, backu
 
 /** `backup`: it came out, on the backup printer, because the usual one could not take it. */
 export type PrintOutcome = "printed" | "backup" | "noPrinter" | "busy" | "noDrawer";
+
+/** A paper with the venue's template for its kind applied; the waiter row is found by its printed label. */
+function templated(venue: { ticketTemplates?: unknown }, kind: TemplateKind, document: TicketDocumentInput, t: HospitalityTranslator): TicketDocumentInput {
+    return applyTemplate(document, readTemplates(venue.ticketTemplates)[kind], t("print.order.waiter"));
+}
 
 type Labels = ReturnType<typeof ticketLabels>;
 
@@ -381,42 +415,6 @@ export async function printRefundQuietly(refundId: string, actor: Actor): Promis
         return null;
     }
 }
-export function ticketWords(t: HospitalityTranslator, tenders: readonly Tender[] = []): TicketWords {
-    return {
-        receiptTitle: t("print.order.receiptTitle"),
-        billTitle: t("print.order.billTitle"),
-        ticket: t("print.order.ticket"),
-        date: t("print.refund.date"),
-        table: t("print.order.table"),
-        covers: t("print.order.covers"),
-        waiter: t("print.order.waiter"),
-        note: t("print.order.note"),
-        paidSoFar: t("print.order.paidSoFar"),
-        due: t("print.order.due"),
-        discount: t("print.order.discount"),
-        rounding: t("print.order.rounding"),
-        surcharge: t("order.surcharge"),
-        service: t("order.service"),
-        allergy: (list) => t("allergy.ticket", { list }),
-        tax: (rate) => t("print.order.tax", { rate }),
-        method: (method) => methodLabel(method, tenders, t),
-        tipLine: (rate) => t("pay.tipLine", { rate }),
-        tipSuggested: t("pay.tipSuggested"),
-        course: (course) => (course >= 0 && course <= 3 ? t(`order.courses.${course}` as never) : String(course)),
-        seat: (seat) => t("seats.seat", { seat }),
-        remake: t("remake.ticket"),
-        inSet: (name) => t("setMenu.ticket", { name }),
-        without: (name) => t("extras.without", { name }),
-        pickup: t("print.order.pickup"),
-        takeaway: t("print.order.takeaway"),
-        delivery: t("delivery.ticket.banner"),
-        customer: t("delivery.ticket.customer"),
-        phone: t("delivery.ticket.phone"),
-        address: t("delivery.ticket.address"),
-        wanted: t("delivery.ticket.wanted"),
-        deliveryNote: t("delivery.ticket.notes")
-    };
-}
 
 export function slipWords(t: HospitalityTranslator, tenders: readonly Tender[] = []): SlipWords {
     return {
@@ -431,18 +429,8 @@ export function slipWords(t: HospitalityTranslator, tenders: readonly Tender[] =
     };
 }
 
-export function ticketLabels(t: HospitalityTranslator) {
-    return {
-        subtotal: t("print.labels.subtotal"),
-        total: t("print.order.total"),
-        tip: t("print.labels.tip"),
-        change: t("print.labels.change"),
-        voided: t("print.labels.voided"),
-        taxBase: (rate: string, base: string) => t("print.labels.taxBase", { rate, base })
-    };
-}
 
-const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true, tipsEnabled: true, tipPercents: true, invoiceRequestDays: true, country: true } as const;
+const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true, tipsEnabled: true, tipPercents: true, invoiceRequestDays: true, country: true, ticketTemplates: true, cashDrawer: true } as const;
 
 /**
  * The locale a venue's papers are printed with: the words stay in the language
@@ -534,13 +522,15 @@ function send(venuePrinters: unknown, printerId: string, document: TicketDocumen
  * however often it is asked (the key is the check's id); `again` makes a
  * copy, which never opens the drawer.
  */
-export async function printReceipt(orderId: string, actor: Actor, again: boolean): Promise<PrintOutcome> {
+export async function printReceipt(orderId: string, actor: Actor, again: boolean, kick: boolean = !again): Promise<PrintOutcome> {
     const { order, venue, print } = await orderForPrint(orderId, actor);
     if (order.status !== "paid") throw new HospitalityRefusal("print.notPaid");
     const till = printerMap(venue.printers).till;
     if (!till) return "noPrinter";
-    const [t, locale, link] = await Promise.all([hospitalityT(), ticketLocale(venue.country), quietly("receipt link", () => receiptLink(orderId))]);
-    const document = receiptTicket({ venue, order: print, locale, at: order.closedAt ?? new Date(), words: ticketWords(t, readTenders(venue.tenders)), kickDrawer: !again, drawer: (m) => inDrawer(m, readTenders(venue.tenders)) });
+    const template = readTemplates(venue.ticketTemplates).receipt;
+    const [t, locale, link] = await Promise.all([hospitalityT(), ticketLocale(venue.country), template.qr ? quietly("receipt link", () => receiptLink(orderId)) : null]);
+    const plain = receiptTicket({ venue, order: print, locale, at: order.closedAt ?? new Date(), words: ticketWords(t, readTenders(venue.tenders)), kickDrawer: kick && !again, drawer: (m) => inDrawer(m, readTenders(venue.tenders)) });
+    const document = templated(venue, "receipt", plain, t);
     // The QR opens the same receipt on the customer's phone; a link that could not be made prints without it.
     // A takeaway's QR is also how the guest hears it is ready (`lib/pickup-push`), so the paper says so.
     // A venue that takes invoice requests online (lib/invoices) says the QR is where to ask.
@@ -621,7 +611,7 @@ export async function printBill(orderId: string, actor: Actor, again: boolean): 
     const till = printerMap(venue.printers).till;
     if (!till) return "noPrinter";
     const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue.country)]);
-    const document = billTicket({ venue, order: print, locale, at: new Date(), words: ticketWords(t, readTenders(venue.tenders)), tips: billTips(venue) });
+    const document = templated(venue, "receipt", billTicket({ venue, order: print, locale, at: new Date(), words: ticketWords(t, readTenders(venue.tenders)), tips: billTips(venue) }), t);
     return send(venue.printers, till, document, t, again ? `bill:${orderId}:${randomUUID()}` : `bill:${orderId}:${order.version}`);
 }
 
@@ -654,7 +644,7 @@ export async function printShift(
     if (!till) return "noPrinter";
     const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue.country)]);
     const tenders = readTenders(venue.tenders);
-    const document = shiftTicket({ venue, locale, report: input.report, shift: input.shift, carried: input.carried, copy: again, say: (key, values) => t(key as never, values), method: (m) => methodLabel(m, tenders, t) });
+    const document = templated(venue, "report", shiftTicket({ venue, locale, report: input.report, shift: input.shift, carried: input.carried, copy: again, say: (key, values) => t(key as never, values), method: (m) => methodLabel(m, tenders, t) }), t);
     return send(venue.printers, till, document, t, again ? `z:${input.shiftId}:${randomUUID()}` : `z:${input.shiftId}`);
 }
 
@@ -668,7 +658,7 @@ export async function printX(input: { venueId: string; shiftId: string; report: 
     if (!till) return "noPrinter";
     const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue.country)]);
     const tenders = readTenders(venue.tenders);
-    const document = xTicket({ venue, locale, report: input.report, shift: input.shift, open: input.open, at: new Date(), say: (key, values) => t(key as never, values), method: (m) => methodLabel(m, tenders, t) });
+    const document = templated(venue, "report", xTicket({ venue, locale, report: input.report, shift: input.shift, open: input.open, at: new Date(), say: (key, values) => t(key as never, values), method: (m) => methodLabel(m, tenders, t) }), t);
     return send(venue.printers, till, document, t, `x:${input.shiftId}:${randomUUID()}`);
 }
 
@@ -693,6 +683,7 @@ export async function printKitchen(orderId: string, lineIds: readonly string[], 
     if (lineIds.length === 0) return {};
     const { venue, print, order } = await orderForPrint(orderId, actor);
     const stations = stationMap(printerMap(venue.printers));
+    const copies = copiesMap(venue.printers);
     const fired = new Set(lineIds);
     const byStation = new Map<string, PrintLine[]>();
     for (const line of print.lines) {
@@ -711,16 +702,27 @@ export async function printKitchen(orderId: string, lineIds: readonly string[], 
     if (![...byStation.keys()].some((station) => stations[station])) return outcomes;
     const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue.country)]);
     const words = ticketWords(t, readTenders(venue.tenders));
-    for (const [station, lines] of byStation) {
-        const printerId = stations[station];
-        if (!printerId) continue;
-        const stationName = stationLabel(station, own, (kind) => t(`stations.${kind}`));
-        const document = kitchenTicket({ stationName, order: print, lines, locale, at: new Date(), words });
+    const label = (station: string) => stationLabel(station, own, (kind) => t(`stations.${kind}`));
+    for (const paper of kitchenPapers([...byStation.keys()], stations, copies, combinesStations(venue.printers))) {
+        const lines = paper.stations.flatMap((station) => byStation.get(station) ?? []);
+        const document = templated(venue, "kitchen", kitchenTicket({ stationName: paper.stations.map(label).join(" + "), order: print, lines, locale, at: new Date(), words }), t);
         const ids = lines.map((l) => l.id).sort().join(",");
-        const key = `kitchen:${station}:${createHash("sha256").update(ids).digest("hex").slice(0, 40)}${again ? `:${randomUUID()}` : ""}`;
-        outcomes[station] = await send(venue.printers, printerId, document, t, key);
+        // A station's own printer keeps the key it always had, so a paper queued before an update never prints twice.
+        const alone = paper.stations.length === 1 && stations[paper.stations[0]!] === paper.printerId;
+        const scope = alone ? paper.stations[0] : `${paper.stations.join("+")}@${paper.printerId}`;
+        const key = `kitchen:${scope}:${createHash("sha256").update(ids).digest("hex").slice(0, 40)}${again ? `:${randomUUID()}` : ""}`;
+        const outcome = await send(venue.printers, paper.printerId, document, t, key);
+        // A station reads as printed only when every paper it is on came out.
+        for (const station of paper.stations) outcomes[station] = worse(outcomes[station], outcome);
     }
     return outcomes;
+}
+
+const OUTCOME_RANK: Readonly<Record<KitchenOutcome, number>> = { printed: 0, backup: 1, busy: 2, noDrawer: 2, noPrinter: 3, unset: 3 };
+
+/** Of two papers' outcomes, the one the waiter must hear about. */
+export function worse(before: KitchenOutcome | undefined, now: KitchenOutcome): KitchenOutcome {
+    return before === undefined || OUTCOME_RANK[now] > OUTCOME_RANK[before] ? now : before;
 }
 
 /** The automatic papers (a receipt on paying, an order on firing): best-effort, logged, never thrown. */
@@ -740,11 +742,86 @@ export async function quietly<T>(what: string, print: () => Promise<T>): Promise
  * also a venue with no drawer to open.
  */
 export async function kickDrawer(venueId: string, key: string): Promise<PrintOutcome> {
-    const venue = await prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } });
-    const till = printerMap(venue.printers).till;
-    if (!till) return "noPrinter";
-    const result = await host.receiptPrinters.openDrawer(till, key);
+    const venue = await prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true, cashDrawer: true } });
+    const drawer = readCashDrawer(venue.cashDrawer);
+    // Opened with its key, or by a cash machine: nothing here can pulse it.
+    if (drawer.mode === "manual" || drawer.mode === "external") return "noDrawer";
+    const target = drawer.printerId ?? printerMap(venue.printers).till;
+    if (!target) return "noPrinter";
+    const result = await host.receiptPrinters.openDrawer(target, key);
     return result.ok ? "printed" : refusedAs(result);
+}
+
+/** What paying a check printed and opened, as the venue's drawer settings say (model/cash-drawer). */
+export interface PaidPapers {
+    /** The receipt, when it printed on paying; null when it was not to print then (or failed quietly). */
+    readonly printed: PrintOutcome | null;
+    readonly receipt: ReceiptChoice;
+    /** Offer a full invoice now. */
+    readonly invoice: boolean;
+    /** The drawer's own pulse, when the receipt did not carry it (another printer, no receipt). */
+    readonly drawer: PrintOutcome | null;
+    /** The drawer opens with its key: the screen says so. */
+    readonly byHand: boolean;
+}
+
+/**
+ * The papers of a check just paid: the receipt when the venue prints it on
+ * paying, and the drawer opened when a method that opens it was used - on the
+ * receipt's own pulse when it prints on the drawer's printer, else on a pulse
+ * of its own. Each keyed by the check, so a retried payment never prints or
+ * opens twice. Best-effort: never thrown.
+ */
+export async function paidPapers(orderId: string, actor: Actor): Promise<PaidPapers> {
+    const { venue, print, order } = await orderForPrint(orderId, actor);
+    const tenders = readTenders(venue.tenders);
+    const change = print.payments.reduce((sum, p) => sum + Math.max(0, (p.tendered ?? 0) - p.amount - p.tip), 0);
+    const methods = print.payments.filter((p) => p.amount > 0 || p.tip > 0).map((p) => p.method);
+    const plan = paymentPlan(readCashDrawer(venue.cashDrawer), methods, change > 0, (m) => inDrawer(m, tenders));
+    const withReceipt = kickWithReceipt(plan, printerMap(venue.printers).till ?? null);
+    const printed = plan.receipt === "always" ? await quietly("receipt", () => printReceipt(orderId, actor, false, withReceipt)) : null;
+    const drawer = plan.kick && !withReceipt ? await quietly("drawer", () => kickDrawer(order.venueId, `pay:${orderId}`)) : null;
+    return { printed, receipt: plan.receipt, invoice: plan.invoice, drawer, byHand: plan.byHand };
+}
+
+/**
+ * The VOID paper at each station that had a printed order for lines now taken
+ * off: one per station printer (and its copies), keyed by the removal so a
+ * retried one never prints two. A station with only a screen drops the line
+ * there and gets no paper. Best-effort.
+ */
+export async function printVoid(input: { orderId: string; lines: readonly PrintLine[]; reason: string; by: string; key: string }, actor: Actor): Promise<KitchenPrint> {
+    const sent = input.lines.filter((l) => l.station !== DIRECT && l.status !== "pending");
+    if (sent.length === 0) return {};
+    const { venue, print, order } = await orderForPrint(input.orderId, actor);
+    const stations = stationMap(printerMap(venue.printers));
+    const byStation = new Map<string, PrintLine[]>();
+    for (const line of sent) if (stations[line.station]) byStation.set(line.station, [...(byStation.get(line.station) ?? []), line]);
+    if (byStation.size === 0) return {};
+    const [t, locale, own] = await Promise.all([hospitalityT(), ticketLocale(venue.country), loadStations(prisma, order.venueId)]);
+    const words = ticketWords(t, readTenders(venue.tenders));
+    const template = readTemplates(venue.ticketTemplates).void;
+    const outcomes: KitchenPrint = {};
+    for (const paper of kitchenPapers([...byStation.keys()], stations, copiesMap(venue.printers), combinesStations(venue.printers))) {
+        const lines = paper.stations.flatMap((station) => byStation.get(station) ?? []);
+        const stationName = paper.stations.map((station) => stationLabel(station, own, (kind) => t(`stations.${kind}`))).join(" + ");
+        const document = applyTemplate(
+            voidTicket({
+                stationName,
+                order: print,
+                lines,
+                reason: input.reason,
+                by: input.by,
+                locale,
+                at: new Date(),
+                words: { date: words.date, course: words.course, without: words.without, title: t("voids.ticketTitle"), reason: t("voids.reason"), by: t("voids.by") }
+            }),
+            template
+        );
+        const outcome = await send(venue.printers, paper.printerId, document, t, `void:${input.key}:${paper.printerId}`);
+        for (const station of paper.stations) outcomes[station] = worse(outcomes[station], outcome);
+    }
+    return outcomes;
 }
 
 /** A test page on one printer, naming it, so the one on the counter is sure to be the one chosen. */
@@ -770,3 +847,21 @@ export async function printTestPage(printerId: string): Promise<PrintOutcome> {
     const result = await host.receiptPrinters.printTicket(printerId, document, ticketLabels(t), `test:${randomUUID()}`);
     return result.ok ? "printed" : refusedAs(result);
 }
+
+/**
+ * A part of a check paid (one guest of a split bill): the drawer opens for it
+ * as for a whole check, with no receipt yet (that prints when the check
+ * closes). Keyed by the payment, so a retried part never opens it twice.
+ */
+export async function partPaidDrawer(orderId: string, actor: Actor, payments: ReadonlyArray<{ id: string; method: string; amount: number; tip: number; tendered: number }>): Promise<{ drawer: PrintOutcome | null; byHand: boolean }> {
+    const { venue, order } = await orderForPrint(orderId, actor);
+    const tenders = readTenders(venue.tenders);
+    const change = payments.some((p) => p.tendered > p.amount + p.tip);
+    const plan = paymentPlan(readCashDrawer(venue.cashDrawer), payments.map((p) => p.method), change, (m) => inDrawer(m, tenders));
+    if (!plan.kick) return { drawer: null, byHand: plan.byHand };
+    const key = `pay:${orderId}:${payments.map((p) => p.id).sort().join(",")}`;
+    return { drawer: await quietly("drawer", () => kickDrawer(order.venueId, key)), byHand: false };
+}
+
+/** Moved to model/ticket-words so the template preview draws with the same words; kept here for every importer. */
+export { ticketLabels, ticketWords };

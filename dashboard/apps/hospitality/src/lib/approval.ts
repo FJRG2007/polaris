@@ -25,8 +25,12 @@ import { own } from "./own-permission";
 export interface Approver {
     readonly id: string;
     readonly name: string;
-    /** "account": a signed-in manager; "pin": a staff PIN typed on this device. */
-    readonly via: "account" | "pin";
+    /**
+     * "account": a signed-in manager; "pin": a staff PIN typed on this device;
+     * "self": the venue does not ask a manager for this (its void approval is
+     * off), so whoever took the step is the one on record.
+     */
+    readonly via: "account" | "pin" | "self";
 }
 
 /** Asks for the approval only when the step needs it, so the lib can be tested without a session. */
@@ -101,6 +105,22 @@ export function approver(actor: Actor, pin: string | undefined): Approve {
         if (await isManagerAccount(actor)) return { id: actor.id, name: actor.name, via: "account" };
         if (!pin) throw new HospitalityRefusal("approval.needed");
         return byPin(actor, venueId, pin, (role) => role === "manager", "approval.notManager");
+    };
+}
+
+/**
+ * The say-so on voiding what the kitchen already has. A venue asks a
+ * manager's PIN for it only when it turned that on (`voidApproval`, off by
+ * default, as the owner asked): otherwise the reason is enough, and the
+ * person who voided is recorded as having approved it. Every void is in the
+ * log either way (model/void-log).
+ */
+export function voidApprover(actor: Actor, pin: string | undefined): Approve {
+    const manager = approver(actor, pin);
+    return async (venueId) => {
+        const venue = await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { voidApproval: true } });
+        if (venue?.voidApproval) return manager(venueId);
+        return { id: actor.id, name: actor.name, via: "self" };
     };
 }
 

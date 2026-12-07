@@ -2195,6 +2195,119 @@
         "failed": "El cajón no se abrió: la impresora de caja no responde. Vuelve a intentarlo en un momento.",
         "noDrawer": "Queda en el registro. Esta impresora imprime con su driver y no abre el cajón: ábrelo con su llave."
     },
+    "voids": {
+        "ticketTitle": "ANULADO",
+        "reason": "Motivo",
+        "by": "Por",
+        "zTitle": "Anulaciones y ajustes",
+        "zRow": "{kind} ({count})",
+        "kinds": {
+            "lineVoid": "Producto anulado",
+            "checkVoid": "Cuenta anulada",
+            "reopen": "Cobro reabierto",
+            "refund": "Devolución",
+            "comp": "Invitación",
+            "discount": "Descuento",
+            "walkout": "Sin pagar"
+        },
+        "title": "Anulaciones y ajustes",
+        "byPerson": "Quién",
+        "everyone": "Todos",
+        "hint": "Productos quitados tras enviarse, cuentas anuladas y reabiertas, devoluciones, invitaciones, descuentos y mesas sin pagar, del registro que nadie edita.",
+        "empty": "Nada anulado, devuelto ni descontado estos días.",
+        "notRecorded": "Sin importe",
+        "approvedBy": "autoriza {name}",
+        "more": "Ver más"
+    },
+    "count": {
+        "expectedOf": "{method} previsto",
+        "countedOf": "{method} contado",
+        "otherMethods": "Otras formas de pago",
+        "otherMethodsHint": "Escribe lo que marca el datáfono o cada extracto en este turno. Deja vacío lo que no cuentes."
+    },
+    "drawerSetup": {
+        "title": "Cajón portamonedas",
+        "hint": "Dónde está el cajón y qué pasa al cobrar con cada forma de pago.",
+        "where": "Dónde está el cajón",
+        "modes": {
+            "printer": "En la impresora",
+            "standalone": "Independiente",
+            "manual": "Se abre a mano",
+            "external": "Otro programa"
+        },
+        "modeHints": {
+            "printer": "Conectado a una impresora de tickets, que lo abre.",
+            "standalone": "Su propia caja USB o serie, añadida como impresora.",
+            "manual": "Se abre con su llave. La pantalla lo recuerda.",
+            "external": "Lo gestiona un cajón inteligente u otro programa."
+        },
+        "device": "Dispositivo del cajón",
+        "printer": "Impresora a la que va",
+        "tillPrinter": "La impresora de caja",
+        "pickDevice": "Elige el dispositivo",
+        "deviceNeeded": "Elige el dispositivo para guardar.",
+        "noPrinters": "Añade antes la impresora o el dispositivo en Impresoras.",
+        "onPayment": "Al cobrar una cuenta",
+        "onPaymentHint": "Para cada forma de pago: abrir el cajón, imprimir el ticket, ofrecer factura.",
+        "opensDrawer": "Abre el cajón",
+        "offersInvoice": "Ofrece factura",
+        "receipt": "Ticket",
+        "receipts": {
+            "always": "Imprimir",
+            "ask": "Al tocar",
+            "never": "No imprimir"
+        },
+        "voidApproval": "Anular pide PIN de encargado",
+        "voidApprovalHint": "Quitar lo que ya tiene cocina pide un encargado. Apagado: basta el motivo. Toda anulación queda registrada igual.",
+        "openByHand": "Abre el cajón con su llave.",
+        "receiptOnTap": "Toca para imprimir el ticket.",
+        "printReceipt": "Imprimir ticket"
+    },
+    "templates": {
+        "title": "Plantillas de ticket",
+        "hint": "Tus líneas, el tamaño del nombre y las copias de cada papel. Totales y datos legales siempre salen.",
+        "kinds": {
+            "receipt": "Ticket",
+            "kitchen": "Cocina y barra",
+            "void": "Anulación",
+            "report": "Informe X y Z"
+        },
+        "header": "Líneas arriba",
+        "footer": "Líneas abajo",
+        "linesHint": "Hasta {lines} líneas de {chars} caracteres.",
+        "bigName": "Nombre grande",
+        "switches": {
+            "waiter": "Nombre del camarero",
+            "taxes": "Desglose de IVA",
+            "qr": "QR al ticket",
+            "buzz": "Pitido al imprimir"
+        },
+        "taxesHint": "Déjalo activo salvo que tu normativa permita el total sin él.",
+        "copies": "Copias",
+        "save": "Guardar plantilla",
+        "reset": "Volver al original",
+        "saved": "Plantilla guardada",
+        "preview": "Vista previa",
+        "previewOf": "Vista previa del papel de {kind}",
+        "previewFailed": "No se pudo dibujar la vista previa.",
+        "sample": {
+            "drink": "Cerveza",
+            "dish": "Calamares",
+            "side": "Patatas",
+            "table": "Mesa 12",
+            "waiter": "Ana"
+        }
+    },
+    "splitPrint": {
+        "title": "Tickets separados",
+        "hint": "Cada estación imprime lo suyo en su impresora: bebidas y comida salen en tickets distintos.",
+        "combine": "Un ticket por impresora",
+        "combineOn": "Las estaciones que comparten impresora sacan un ticket juntas.",
+        "combineOff": "Cada estación saca su ticket, aunque compartan impresora.",
+        "noPrinter": "Esta estación no tiene impresora elegida arriba.",
+        "alsoOn": "Imprimir también una copia en",
+        "onePrinter": "Añade otra impresora para sacar copias."
+    },
     "delivery": {
         "new": "Reparto",
         "title": "Reparto: {name}",

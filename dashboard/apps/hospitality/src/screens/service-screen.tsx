@@ -44,7 +44,8 @@ import { minutesSince } from "../model/floor";
 import { useDeviceCan } from "./device-grants";
 import { markBilledAction, printBillAction, printReceiptAction, reopenOrderAction, walkOutAction } from "../actions/till";
 import type { KitchenPrint } from "../lib/printing";
-import { useKitchenPrintNotice, usePrintNotice } from "./print-notice";
+import { useKitchenPrintNotice, usePaidNotice, usePrintNotice } from "./print-notice";
+import { useInvoiceOffer } from "./invoice-dialog";
 import { lineGross, lineTotal, orderTotals } from "../model/pricing";
 import type { MenuView, ProductView } from "../lib/catalog";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
@@ -450,6 +451,8 @@ function OrderPanel(props: {
     const t = useHospitalityT();
     const toast = useToast();
     const notice = usePrintNotice();
+    const paidNotice = usePaidNotice();
+    const invoices = useInvoiceOffer();
     const venue = props.menu.venues.find((v) => v.id === props.venueId);
     const money = useMoney(venue?.currency ?? "EUR");
     const [chosen, setCategory] = useState(props.menu.categories[0]?.id ?? null);
@@ -1310,10 +1313,10 @@ function OrderPanel(props: {
                     tenders={venue?.tenders ?? []}
                     tipPercents={offeredTips(venue)}
                     onClose={() => { setPaying(false); props.onChanged(); }}
-                    onPaid={(ticketNo, printed) => {
+                    onPaid={(ticketNo, printed, extras) => {
                         const orderId = props.order!.id;
                         setPaying(false);
-                        notice(t("pay.done", { ticket: ticketNo ?? "" }), "receipt", printed, () => printReceiptAction({ orderId }));
+                        paidNotice(t("pay.done", { ticket: ticketNo ?? "" }), printed, extras, () => printReceiptAction({ orderId }), () => invoices.offer(orderId, ticketNo));
                         props.onChanged();
                         if (props.takeaway && props.order?.pickupNo && props.onPaidTakeaway) props.onPaidTakeaway(orderId);
                         else props.onClose();
@@ -1363,12 +1366,14 @@ function OrderPanel(props: {
                     onSaved={props.onChanged}
                 />
             ) : null}
+            {invoices.dialog}
             {voiding && props.order ? (
                 <ApprovalDialog
                     title={t("void.title")}
                     body={<p className="text-sm text-muted-foreground">{t("void.hint")}</p>}
                     confirmLabel={t("void.confirm")}
                     manager={props.manager}
+                    needsApproval={venue?.voidApproval === true}
                     reasons={voidReasons}
                     onClose={() => setVoiding(false)}
                     run={(reason, pin) =>
@@ -1429,6 +1434,7 @@ function OrderPanel(props: {
                     body={<p className="text-sm text-muted-foreground">{t("orders.removeSentHint")}</p>}
                     confirmLabel={t("order.remove")}
                     manager={props.manager}
+                    needsApproval={venue?.voidApproval === true}
                     reasons={voidReasons}
                     onClose={() => setRemoving(null)}
                     run={(reason, pin) => remove(removing, reason, pin).finally(props.onChanged)}

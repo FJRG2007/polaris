@@ -2195,6 +2195,119 @@
         "failed": "The drawer did not open: the till printer is not answering. Try again in a moment.",
         "noDrawer": "Kept in the log. This till printer prints through its driver and cannot open a drawer: open it with its key."
     },
+    "voids": {
+        "ticketTitle": "VOID",
+        "reason": "Reason",
+        "by": "By",
+        "zTitle": "Voids and adjustments",
+        "zRow": "{kind} ({count})",
+        "kinds": {
+            "lineVoid": "Item voided",
+            "checkVoid": "Check voided",
+            "reopen": "Paid check reopened",
+            "refund": "Refund",
+            "comp": "Comp",
+            "discount": "Discount",
+            "walkout": "Walk-out"
+        },
+        "title": "Voids and adjustments",
+        "byPerson": "Who",
+        "everyone": "Everyone",
+        "hint": "Items taken off after they were sent, voided and reopened checks, refunds, comps, discounts and walk-outs, from the log nobody can edit.",
+        "empty": "Nothing voided, refunded or discounted on these days.",
+        "notRecorded": "Not recorded",
+        "approvedBy": "approved by {name}",
+        "more": "Show more"
+    },
+    "count": {
+        "expectedOf": "{method} expected",
+        "countedOf": "{method} counted",
+        "otherMethods": "Other ways to pay",
+        "otherMethodsHint": "Type what the card terminal or each statement shows for this shift. Leave empty what you do not count."
+    },
+    "drawerSetup": {
+        "title": "Cash drawer",
+        "hint": "Where the drawer is, and what happens when each way to pay is used.",
+        "where": "Where the drawer is",
+        "modes": {
+            "printer": "In the ticket printer",
+            "standalone": "On its own",
+            "manual": "Opened by hand",
+            "external": "Another program"
+        },
+        "modeHints": {
+            "printer": "Plugged into a ticket printer, which opens it.",
+            "standalone": "Its own USB or serial box, added as a printer.",
+            "manual": "Opened with its key. The screen reminds you.",
+            "external": "A cash machine or another program runs it."
+        },
+        "device": "Drawer device",
+        "printer": "Printer it is plugged into",
+        "tillPrinter": "The till printer",
+        "pickDevice": "Choose the device",
+        "deviceNeeded": "Choose the device to save this.",
+        "noPrinters": "Add the printer or device in Printers first.",
+        "onPayment": "When a check is paid",
+        "onPaymentHint": "For each way to pay: open the drawer, print the receipt, offer a full invoice.",
+        "opensDrawer": "Opens the drawer",
+        "offersInvoice": "Offers an invoice",
+        "receipt": "Receipt",
+        "receipts": {
+            "always": "Print it",
+            "ask": "Print on a tap",
+            "never": "Do not print"
+        },
+        "voidApproval": "Voids need a manager PIN",
+        "voidApprovalHint": "Taking off what the kitchen already has asks for a manager. Off: the reason is enough. Every void is logged either way.",
+        "openByHand": "Open the drawer with its key.",
+        "receiptOnTap": "Tap to print the receipt.",
+        "printReceipt": "Print receipt"
+    },
+    "templates": {
+        "title": "Ticket templates",
+        "hint": "Your own lines, the name size and copies for each paper. Totals and legal details always print.",
+        "kinds": {
+            "receipt": "Receipt",
+            "kitchen": "Kitchen and bar",
+            "void": "Void",
+            "report": "X and Z report"
+        },
+        "header": "Lines at the top",
+        "footer": "Lines at the bottom",
+        "linesHint": "Up to {lines} lines of {chars} characters.",
+        "bigName": "Large name",
+        "switches": {
+            "waiter": "Waiter's name",
+            "taxes": "Tax breakdown",
+            "qr": "QR to the receipt",
+            "buzz": "Beep on printing"
+        },
+        "taxesHint": "Leave on unless your tax rules allow a total without it.",
+        "copies": "Copies",
+        "save": "Save template",
+        "reset": "Back to default",
+        "saved": "Template saved",
+        "preview": "Preview",
+        "previewOf": "Preview of the {kind} paper",
+        "previewFailed": "The preview could not be drawn.",
+        "sample": {
+            "drink": "Beer",
+            "dish": "Grilled squid",
+            "side": "Fries",
+            "table": "Table 12",
+            "waiter": "Ana"
+        }
+    },
+    "splitPrint": {
+        "title": "Split tickets",
+        "hint": "Each station prints its own items on its printer, so drinks and food come out as separate tickets.",
+        "combine": "One ticket per printer",
+        "combineOn": "Stations that share a printer print one ticket together.",
+        "combineOff": "Each station prints its own ticket, even on a shared printer.",
+        "noPrinter": "No printer chosen for this station above.",
+        "alsoOn": "Also print a copy on",
+        "onePrinter": "Add another printer to print copies."
+    },
     "delivery": {
         "new": "Delivery",
         "title": "Delivery: {name}",
