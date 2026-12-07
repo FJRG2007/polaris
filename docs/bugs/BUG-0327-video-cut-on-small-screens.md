@@ -22,6 +22,12 @@ not scroll.
 ## Fix
 
 `MediaPlayer` takes `maxVideoHeight`; the video is capped to it and the picture
-is letterboxed inside (`object-contain`), so the whole frame and the controls
-stay on screen. Set in the chat video viewer (window height less its padding),
-the clip dialog, the Drive viewer and an attached clip drawn in place.
+keeps its shape inside (`object-contain`) - never stretched or cropped - so the
+whole frame and the controls stay on screen. Full screen is not capped. Set in
+the chat video viewer, the clip dialog, the Drive viewer and an attached clip
+drawn in place.
+
+The chat viewer also sizes the player to the video's shape (`onShape`), the
+way WhatsApp, Telegram and Discord open a video: an upright clip opens as a
+narrow player that fits the window's height, not a narrow picture between wide
+black bars.
