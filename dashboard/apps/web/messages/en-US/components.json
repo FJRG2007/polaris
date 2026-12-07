@@ -2749,5 +2749,9 @@
         "body": "This page is open on the public IP, which only has a self-signed certificate. You sign in again on the domain.",
         "switch": "Switch",
         "dismiss": "Dismiss"
+    },
+    "headerScopes": {
+        "title": "Choose what to show",
+        "open": "Change what is shown: {current}"
     }
 }
