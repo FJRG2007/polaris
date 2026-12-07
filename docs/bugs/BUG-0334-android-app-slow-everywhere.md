@@ -141,7 +141,7 @@ No phone was used: there is no device and no Android toolchain on the
 development machine. Nothing here was measured on a phone - not the scroll and
 tap latency before or after, not the paint cost of the decorations, not the
 startup time. The causes above are read from the code and from Chrome's
-documented behaviour, not from a trace. The connection count (6) was not
+documented behavior, not from a trace. The connection count (6) was not
 checked against the owner's address.
 
 To confirm on the phone:
