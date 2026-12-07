@@ -18,7 +18,8 @@ const db = vi.hoisted(() => ({
     orderUpdated: vi.fn(async () => ({})),
     failures: 0,
     managers: [] as { id: string; name: string; role?: string; pinHash: string | null }[],
-    canManage: false
+    canManage: false,
+    voidApproval: true as boolean | null
 }));
 
 vi.mock("@polaris/db", () => {
@@ -34,6 +35,7 @@ vi.mock("@polaris/db", () => {
             hospitalityShift: { findFirst: vi.fn(async () => ({ id: "0196f1d2-0000-7000-8000-0000000000s1" })) },
             hospitalityAuditEvent: { count: vi.fn(async () => db.failures) },
             hospitalityStaff: { findMany: vi.fn(async () => db.managers) },
+            hospitalityVenue: { findUnique: vi.fn(async () => (db.voidApproval === null ? null : { voidApproval: db.voidApproval })) },
             $transaction: vi.fn(async (run: (t: unknown) => Promise<unknown>) => run(tx))
         }
     };
@@ -46,7 +48,7 @@ vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChan
 vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({ ...(await load<object>()), audit: db.audit, touchOrder: vi.fn(async () => undefined) }));
 
 const orders = await import("@polaris-app/hospitality/src/lib/orders");
-const { approver } = await import("@polaris-app/hospitality/src/lib/approval");
+const { approver, voidApprover } = await import("@polaris-app/hospitality/src/lib/approval");
 const { managerInput, voidInput, weakPin } = await import("@polaris-app/hospitality/src/model/order-schemas");
 
 const waiter = { id: "u", name: "Ana" };
@@ -163,5 +165,25 @@ describe("hospitality manager approval", () => {
         for (const pin of ["2580", "1357", "90210"]) expect(weakPin(pin)).toBe(false);
         expect(managerInput.safeParse({ venueId: ORDER, name: "Lola", pin: "1234" }).success).toBe(false);
         expect(managerInput.safeParse({ venueId: ORDER, name: "Lola", pin: "2580" }).success).toBe(true);
+    });
+});
+
+describe("hospitality void approval setting", () => {
+    beforeEach(() => {
+        db.failures = 0;
+        db.canManage = false;
+        db.managers = [{ id: "m1", name: "Lola", role: "manager", pinHash: "hash:2580" }];
+        db.audit.mockClear();
+    });
+
+    it("asks a manager's PIN where the venue has it on, as every venue did before the setting", async () => {
+        db.voidApproval = true;
+        await expect(voidApprover(device, undefined)("v")).rejects.toThrow("approval.needed");
+        await expect(voidApprover(device, "2580")("v")).resolves.toEqual({ id: "m1", name: "Lola", via: "pin" });
+    });
+
+    it("takes the reason alone where it is off, and records who voided", async () => {
+        db.voidApproval = false;
+        await expect(voidApprover(device, undefined)("v")).resolves.toEqual({ id: device.id, name: "Bar tablet", via: "self" });
     });
 });
