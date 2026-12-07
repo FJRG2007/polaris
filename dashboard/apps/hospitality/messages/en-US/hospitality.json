@@ -3788,5 +3788,12 @@
         "table": "Table",
         "products": "Products",
         "order": "Order"
+    },
+    "posImport": {
+        "gone": "This import is no longer here. Start it again from the file.",
+        "notReady": "The file has not finished uploading. Send the rest of it, then try again.",
+        "done": "This import was already added or undone. Start a new one to bring the file in again.",
+        "chunk": "Part {index} of the file arrived out of order. Send the parts in order, starting from part {expected}.",
+        "file": "This file could not be read as an export from another point of sale. Export it again, or save it as a spreadsheet."
     }
 }

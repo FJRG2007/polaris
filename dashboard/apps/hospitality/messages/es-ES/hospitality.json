@@ -3788,5 +3788,12 @@
         "table": "Mesa",
         "products": "Productos",
         "order": "Comanda"
+    },
+    "posImport": {
+        "gone": "Esta importación ya no existe. Vuelve a empezar desde el archivo.",
+        "notReady": "El archivo aún no se ha subido entero. Envía el resto y vuelve a intentarlo.",
+        "done": "Esta importación ya se añadió o se deshizo. Empieza una nueva para volver a traer el archivo.",
+        "chunk": "La parte {index} del archivo llegó fuera de orden. Envía las partes en orden, desde la parte {expected}.",
+        "file": "Este archivo no se puede leer como una exportación de otro TPV. Expórtalo de nuevo o guárdalo como hoja de cálculo."
     }
 }
