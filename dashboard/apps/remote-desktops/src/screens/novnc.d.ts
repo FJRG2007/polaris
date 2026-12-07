@@ -13,6 +13,7 @@ declare module "@novnc/novnc" {
         );
         scaleViewport: boolean;
         resizeSession: boolean;
+        focusOnClick: boolean;
         disconnect(): void;
         sendCtrlAltDel(): void;
         sendKey(keysym: number, code: string | null, down?: boolean): void;

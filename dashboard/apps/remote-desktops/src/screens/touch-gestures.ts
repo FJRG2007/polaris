@@ -150,15 +150,15 @@ function twoFingers(state: GestureState, a: Point, b: Point, now: number): Gestu
 /** Fingers touched down; `touches` is every finger now on the glass. */
 export function touchStart(state: GestureState, touches: readonly Point[], now: number): Step {
     const phase = state.phase;
-    if (touches.length === 1 && phase.kind === "idle") {
-        const [at] = touches;
+    const [at, other] = touches;
+    if (touches.length === 1 && at && phase.kind === "idle") {
         const armed = state.mode === "trackpad" && now - state.lastTap <= TAP_DRAG_MS;
         return { state: { ...state, phase: { kind: "pending", start: at, last: at, at: now, armed } }, out: [] };
     }
-    if (touches.length === 2 && (phase.kind === "pending" || phase.kind === "dragging" || phase.kind === "idle")) {
+    if (touches.length === 2 && at && other && (phase.kind === "pending" || phase.kind === "dragging" || phase.kind === "idle")) {
         // A drag the second finger interrupts lets go of the button first.
         const out: GestureOutput[] = phase.kind === "dragging" ? [{ kind: "up", at: pointerAt(state, phase.last), button: 0 }] : [];
-        return { state: twoFingers(state, touches[0], touches[1], now), out };
+        return { state: twoFingers(state, at, other, now), out };
     }
     // A third finger, or one landing on a gesture that is over: nothing more happens.
     return { state: { ...state, phase: phase.kind === "idle" && touches.length === 0 ? phase : { kind: "spent" } }, out: [] };
@@ -171,8 +171,8 @@ function pointerAt(state: GestureState, finger: Point): Point {
 
 export function touchMove(state: GestureState, touches: readonly Point[]): Step {
     const phase = state.phase;
-    if (phase.kind === "pending" && touches.length === 1) {
-        const [at] = touches;
+    const [at, other] = touches;
+    if (phase.kind === "pending" && touches.length === 1 && at) {
         if (state.mode === "trackpad") {
             const cursor = {
                 x: clamp(state.cursor.x + at.x - phase.last.x, 0, state.size.width),
@@ -192,8 +192,7 @@ export function touchMove(state: GestureState, touches: readonly Point[]): Step 
             out: [{ kind: "move", at: phase.start }, { kind: "down", at: phase.start, button: 0 }, { kind: "move", at }]
         };
     }
-    if (phase.kind === "dragging" && touches.length === 1) {
-        const [at] = touches;
+    if (phase.kind === "dragging" && touches.length === 1 && at) {
         if (state.mode !== "trackpad") return { state: { ...state, phase: { kind: "dragging", last: at } }, out: [{ kind: "move", at }] };
         const cursor = {
             x: clamp(state.cursor.x + at.x - phase.last.x, 0, state.size.width),
@@ -201,7 +200,7 @@ export function touchMove(state: GestureState, touches: readonly Point[]): Step 
         };
         return { state: { ...state, cursor, phase: { kind: "dragging", last: at } }, out: [{ kind: "cursor", at: cursor }, { kind: "move", at: cursor }] };
     }
-    if (phase.kind === "two" && touches.length === 2) return twoMove(state, phase, touches[0], touches[1]);
+    if (phase.kind === "two" && touches.length === 2 && at && other) return twoMove(state, phase, at, other);
     return { state, out: [] };
 }
 

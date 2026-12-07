@@ -29,8 +29,10 @@
 import Link from "next/link";
 import { ReachNote } from "./reach-note";
 import { RouteDialog } from "./route-dialog";
+import { remoteSize, resizeTarget, settle, type RemoteSize } from "./viewport-fit";
 import { ComputerDialog } from "./computer-dialog";
 import { VirtualKeyboard } from "./virtual-keyboard";
+import { PhoneToolbar, TrackpadCursor, useCoarsePointer, useTouchControls } from "./phone-session";
 import { SessionOptionsDialog } from "./session-options-dialog";
 import { useKeyboardCapture, type CapturedKey, type CaptureStatus } from "./keyboard-capture";
 import { loadSessionOptionsAction } from "../actions/session-options";
@@ -94,6 +96,9 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     const [phase, setPhase] = useState<Phase>({ kind: "starting" });
     const [fullscreen, setFullscreen] = useState(false);
     const stage = useRef<HTMLDivElement>(null);
+    const viewport = useRef<HTMLDivElement>(null);
+    // The size the remote desktop was last asked for, so a resize that changes nothing sends nothing.
+    const asked = useRef<RemoteSize | null>(null);
     const frame = useRef<HTMLDivElement>(null);
     const engine = useRef<Engine | null>(null);
     const [fixing, setFixing] = useState<"route" | "computer" | null>(null);
@@ -144,6 +149,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
             if (!container) return;
             container.replaceChildren();
             setPhase({ kind: "connecting", start: session });
+            asked.current = remoteSize(container.clientWidth, container.clientHeight);
             const options = {
                 container,
                 url: gatewayUrl(session.path, window.location),
@@ -152,8 +158,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                 username: session.username,
                 password: session.password,
                 domain: session.domain,
-                width: Math.max(640, Math.round(container.clientWidth)),
-                height: Math.max(480, Math.round(container.clientHeight)),
+                ...remoteSize(container.clientWidth, container.clientHeight),
                 session: rdpSettings(optionsRef.current)
             };
             // What is shown as saved once this session ends: what it signed in with,
@@ -237,21 +242,22 @@ export function SessionScreen({ computerId }: { computerId: string }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [computerId]);
 
-    // The desktop follows the window, settled for a moment so a drag is one request.
+    // The desktop follows its box - a window resize, a phone turned, the toolbar appearing -
+    // settled for a moment so a drag or a rotation is one request.
     useEffect(() => {
-        if (phase.kind !== "open") return;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const onResize = () => {
-            clearTimeout(timer);
-            timer = setTimeout(() => {
-                const box = stage.current;
-                if (box) engine.current?.resize(Math.round(box.clientWidth), Math.round(box.clientHeight));
-            }, 300);
-        };
-        window.addEventListener("resize", onResize);
+        const box = viewport.current;
+        if (phase.kind !== "open" || !box || typeof ResizeObserver === "undefined") return;
+        const pending = settle((size) => engine.current?.resize(size.width, size.height));
+        const observer = new ResizeObserver(() => {
+            const next = resizeTarget(box.clientWidth, box.clientHeight, asked.current);
+            if (!next) return;
+            asked.current = next;
+            pending.push(next);
+        });
+        observer.observe(box);
         return () => {
-            clearTimeout(timer);
-            window.removeEventListener("resize", onResize);
+            observer.disconnect();
+            pending.cancel();
         };
     }, [phase.kind]);
 
@@ -287,6 +293,8 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     const live = phase.kind === "open";
     const send = useCallback((key: CapturedKey) => engine.current?.sendKey(key), []);
     const capture = useKeyboardCapture({ wanted: options.keyboardCapture, live, fullscreen, send });
+    const coarse = useCoarsePointer();
+    const touch = useTouchControls(viewport, engine, live && coarse);
 
     return (
         <div ref={frame} className={clearWindowControls("fixed inset-0 z-50 flex flex-col bg-background")}>
@@ -316,7 +324,14 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                 </Button>
             </div>
             <div className="relative min-h-0 flex-1 bg-black">
-                <div ref={stage} className="absolute inset-0 overflow-hidden" />
+                <div ref={viewport} className={live && coarse ? "absolute inset-0 touch-none overflow-hidden" : "absolute inset-0 overflow-hidden"}>
+                    <div
+                        ref={stage}
+                        className="absolute inset-0 origin-top-left overflow-hidden"
+                        style={touch.view.zoom === 1 && touch.view.x === 0 && touch.view.y === 0 ? undefined : { transform: `translate(${touch.view.x}px, ${touch.view.y}px) scale(${touch.view.zoom})` }}
+                    />
+                    {live && coarse ? <TrackpadCursor at={touch.cursor} /> : null}
+                </div>
                 {phase.kind === "starting" || phase.kind === "connecting" ? (
                     <Overlay>
                         <Loader2 className="size-6 shrink-0 animate-spin text-muted-foreground" aria-hidden />
@@ -408,6 +423,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                     </Overlay>
                 ) : null}
             </div>
+            {live && coarse ? <PhoneToolbar engine={engine} controls={touch} /> : null}
         </div>
     );
 }

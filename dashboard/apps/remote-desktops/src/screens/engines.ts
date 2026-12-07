@@ -279,6 +279,8 @@ export async function openVnc(options: EngineOptions, events: EngineEvents): Pro
     });
     rfb.scaleViewport = true;
     rfb.resizeSession = true;
+    // A tap would focus the canvas and close the phone keyboard that is typing into the hidden field.
+    rfb.focusOnClick = !coarsePointer();
     let connected = false;
     let ending = false;
     let refused = false;
