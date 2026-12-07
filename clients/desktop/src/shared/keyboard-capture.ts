@@ -76,7 +76,7 @@ export function parseHookLine(line: string): HookLine | null {
     const parts = text.split(" ");
     if (parts.length !== 4 || (parts[0] !== "d" && parts[0] !== "u")) return null;
     if (!parts.slice(1).every((part) => NUMBER.test(part))) return null;
-    const [virtualKey, scanCode, flags] = parts.slice(1).map(Number);
+    const [virtualKey = 0, scanCode = 0, flags = 0] = parts.slice(1).map(Number);
     const code = codeForKey(virtualKey, scanCode, flags);
     return code ? { kind: "key", key: { code, down: parts[0] === "d" } } : null;
 }
