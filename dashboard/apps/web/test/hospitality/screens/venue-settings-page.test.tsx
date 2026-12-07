@@ -144,6 +144,17 @@ describe("venue settings as the rail's page (BUG-0200, BUG-0201, BUG-0202)", () 
         expect(save().getAttribute("aria-disabled")).toBe("true");
     });
 
+    it("asks the country and its tax region apart, and the currency from Polaris' list", async () => {
+        render(<SettingsScreen />);
+        await screen.findByDisplayValue("Mi local");
+        expect(screen.getByLabelText("venue.country", { selector: "button" }).textContent).toContain("venue.countries.ES");
+        // Spain has three tax territories: the region is its own choice, the Peninsula's IVA by default.
+        expect(screen.getByLabelText("venue.taxRegion", { selector: "button" }).textContent).toContain("venue.regions.ES:IVA");
+        // Chosen, never typed: the currency is a picker named in the reader's language.
+        expect(screen.getByLabelText("venue.currency", { selector: "button" }).textContent).toContain("EUR - Euro");
+        expect(screen.queryByRole("textbox", { name: /venue\.currency/ })).toBeNull();
+    });
+
     it("will not save without a name", async () => {
         render(<SettingsScreen />);
         await screen.findByDisplayValue("Mi local");

@@ -19,6 +19,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { PolarCodeBranches, PolarCodeComputer } from "@/lib/polar/code";
 import { readPoll } from "@/lib/poll-fetch";
 import { desktopBridge } from "@/lib/desktop-bridge";
+import { ComputersEmpty, openComputersDialog } from "@/components/polar/computers/computers-dialog";
 import { MODEL_TRIGGER, type ModelEffort } from "@/components/polar/elements/model-selector";
 import * as core from "@polaris/core";
 import * as acpProviders from "@/lib/agents/acp/providers";
@@ -673,7 +674,7 @@ export function useCodeComputers(enabled: boolean): PolarCodeComputer[] | null {
 /**
  * Where a new task runs: on Polaris, on one of the person's own computers
  * through its runner, or on one of their servers. Offline ones are listed,
- * disabled, with why; a person with no computer is pointed at pairing one.
+ * disabled, with why; a person with no computer is told how to get one.
  */
 export function CodePlacePicker({
     computers,
@@ -712,8 +713,9 @@ export function CodePlacePicker({
     );
 }
 
-/** Polaris and the person's computers as menu rows, with the link to pair
- *  one, for the picker and the start options. */
+/** Polaris and the person's computers as menu rows, with Your computers
+ *  (or how to get one when there is none), for the picker and the start
+ *  options. */
 export function CodePlaceItems({
     computers,
     value,
@@ -760,9 +762,11 @@ export function CodePlaceItems({
                                     ? computer.online
                                         ? t("code.place.server")
                                         : t("code.place.serverOffline")
-                                    : computer.online
-                                      ? t("code.place.online")
-                                      : t("code.place.offline")}
+                                    : computer.off
+                                      ? t("computers.list.off")
+                                      : computer.online
+                                        ? t("code.place.online")
+                                        : t("code.place.offline")}
                             </span>
                         </span>
                         <Mark on={computer.id === value} />
@@ -770,13 +774,14 @@ export function CodePlaceItems({
                 ))
             )}
             <SheetMenuSeparator />
-            <SheetMenuItem asChild>
-                <Link href="/account/computers">
-                    <Plus className="size-4 shrink-0" aria-hidden />
-                    <span className="truncate">
-                        {computers && computers.length > 0 ? t("code.place.manage") : t("code.place.pair")}
-                    </span>
-                </Link>
+            {computers !== null && !computers.some((computer) => computer.kind !== "server") ? (
+                <div className="px-2 py-1.5">
+                    <ComputersEmpty compact />
+                </div>
+            ) : null}
+            <SheetMenuItem onSelect={openComputersDialog}>
+                <Laptop className="size-4 shrink-0" aria-hidden />
+                <span className="truncate">{t("code.place.manage")}</span>
             </SheetMenuItem>
         </>
     );

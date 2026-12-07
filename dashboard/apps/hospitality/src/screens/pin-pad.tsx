@@ -55,7 +55,7 @@ export function PinPad(props: {
                 onChange={(e) => props.onPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
             />
             {props.error ? (
-                <p id={props.errorId} role="alert" className="text-sm text-destructive">{props.error}</p>
+                <p id={props.errorId} role="alert" className="text-sm text-danger-ink">{props.error}</p>
             ) : null}
             <div className="grid grid-cols-3 gap-2">
                 {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (

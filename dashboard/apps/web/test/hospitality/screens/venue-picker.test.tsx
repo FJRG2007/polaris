@@ -56,6 +56,7 @@ vi.mock("@polaris-app/hospitality/src/actions/venues", () => ({
 }));
 
 const { VenuePicker, NEW_VENUE_OPTION } = await import("@polaris-app/hospitality/src/screens/venue-picker");
+const { announceVenueSaved } = await import("@polaris-app/hospitality/src/screens/venue-events");
 const { NewOptionIcon } = await import("@polaris/ui");
 
 /** The + every picker's "New ..." entry carries (Deploy's project and environment, Places'). */
@@ -191,6 +192,41 @@ describe("the venue picker in the app bar", () => {
         page();
         await waitFor(() => expect(trigger().textContent).toContain("Bar Playa"));
         expect(server.asked).toEqual([B]);
+    });
+});
+
+describe("after the venue is renamed in Settings (BUG-0331)", () => {
+    it("names it the new way at once, in the bar, the list and the kept pick", async () => {
+        page();
+        await waitFor(() => expect(trigger().textContent).toContain("Bar Centro"));
+        // The list was read once under the old name: it is cached for the next open.
+        fireEvent.keyDown(trigger(), { key: "ArrowDown" });
+        expect(await within(await screen.findByRole("menu")).findByText("Bar Centro")).toBeTruthy();
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        server.venues = [
+            { id: A, name: "Bar Centro Nuevo" },
+            { id: B, name: "Bar Playa" }
+        ];
+        const asked = server.asked.length;
+        act(() => announceVenueSaved({ id: A, name: "Bar Centro Nuevo" }));
+        await waitFor(() => expect(trigger().textContent).toContain("Bar Centro Nuevo"));
+        // No second trip to the server for the name, and the copy a new tab starts from is the new one.
+        expect(server.asked.length).toBe(asked);
+        expect(window.sessionStorage.getItem("hospitality:venue-pick")).toContain("Bar Centro Nuevo");
+        // The list is read again rather than drawn from the cache that still had the old name.
+        const pagesBefore = server.pages.length;
+        fireEvent.keyDown(trigger(), { key: "ArrowDown" });
+        const menu = await screen.findByRole("menu");
+        expect(await within(menu).findByText("Bar Centro Nuevo")).toBeTruthy();
+        expect(server.pages.length).toBeGreaterThan(pagesBefore);
+    });
+
+    it("leaves the bar alone when another venue is renamed", async () => {
+        page();
+        await waitFor(() => expect(trigger().textContent).toContain("Bar Centro"));
+        act(() => announceVenueSaved({ id: B, name: "Bar Playa Sur" }));
+        expect(trigger().textContent).toContain("Bar Centro");
+        expect(trigger().textContent).not.toContain("Playa");
     });
 });
 

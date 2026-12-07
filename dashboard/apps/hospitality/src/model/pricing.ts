@@ -36,6 +36,8 @@ export interface PricedModifier {
     readonly remove?: boolean;
     /** Made at a station of its own, where a line of its own carries it. */
     readonly station?: string;
+    /** What was typed for an "Other" option ("Other: extra crispy"). */
+    readonly text?: string;
 }
 
 export interface PricedLine {

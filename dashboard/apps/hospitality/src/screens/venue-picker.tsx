@@ -15,7 +15,8 @@
  * with its +, as in Deploy's - and opens the dialog over the open screen.
  */
 
-import { Skeleton } from "@polaris/ui";
+import { Skeleton, dropAsyncOptions } from "@polaris/ui";
+import { onVenueSaved } from "./venue-events";
 import { useHospitalityT } from "./i18n";
 import { hostUi } from "@polaris/app-host/client";
 import { Suspense, useEffect, useState } from "react";
@@ -78,6 +79,9 @@ function keepPick(pick: VenuePick): void {
     }
 }
 
+/** The picker's page cache: dropped when a venue is renamed, so its list names it the new way. */
+const OPTIONS_CACHE = "hospitality-venues";
+
 /** The control's width in the bar and in the narrow sheet: the standard's, beside Deploy's and the firewall's. */
 const CONTROL = "h-8 min-w-0 flex-1 font-medium tb-md:w-60 tb-md:min-w-[15rem] tb-md:flex-none";
 
@@ -124,6 +128,21 @@ function Picker({ manager }: { manager: boolean }) {
         };
     }, [asked]);
 
+    // A venue renamed in Settings, here or in another tab: the bar names it the new way at once (BUG-0331).
+    useEffect(
+        () =>
+            onVenueSaved((saved) => {
+                dropAsyncOptions(OPTIONS_CACHE);
+                setPick((before) => {
+                    if (!before?.venue || before.venue.id !== saved.id || before.venue.name === saved.name) return before;
+                    const next: VenuePick = { ...before, venue: { id: saved.id, name: saved.name } };
+                    keepPick(next);
+                    return next;
+                });
+            }),
+        []
+    );
+
     function choose(id: string, item: { id: string; name: string } | null) {
         if (id === NEW_VENUE_OPTION) {
             const params = new URLSearchParams(search.toString());
@@ -149,7 +168,7 @@ function Picker({ manager }: { manager: boolean }) {
             <PagedPicker<{ id: string; name: string }>
                 read={venueOptionsAction}
                 scope={{}}
-                cache="hospitality-venues"
+                cache={OPTIONS_CACHE}
                 value={pick.venue?.id ?? null}
                 selectedLabel={pick.venue?.name}
                 create={manager ? { value: NEW_VENUE_OPTION, label: t("venue.new") } : undefined}

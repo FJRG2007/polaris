@@ -20,7 +20,10 @@
  */
 
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import * as handover from "@/lib/chat/e2ee/device-handover-client";
+import type * as handover from "@/lib/chat/e2ee/device-handover-client";
+
+/** The key exchange and its post-quantum crypto load after the page, not with the shell. */
+const loadHandover = () => import("@/lib/chat/e2ee/device-handover-client");
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, settingType } from "@polaris/ui";
 
@@ -101,14 +104,14 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
             const first = !askedOnce;
             askedOnce = true;
             if (first) setRequestState({ kind: "asking" });
-            const asked = await handover.requestKey().catch(() => null);
+            const asked = await loadHandover().then((client) => client.requestKey()).catch(() => null);
             if (asked) {
                 open.current = asked;
                 setRequestState({ kind: "waiting", mode: asked.mode, code: asked.code, otherSessions: asked.otherSessions });
             } else if (first) setRequestState({ kind: "none" });
         }
         if (open.current) {
-            const result = await handover.collectKey(open.current);
+            const result = await (await loadHandover()).collectKey(open.current);
             if (result === "kept" || result === "gone") {
                 open.current = null;
                 setRequestState({ kind: result === "kept" ? "kept" : "none" });
@@ -116,7 +119,7 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
             return;
         }
         // A browser holding the key: answer the others.
-        const pending = await handover.pendingRequests();
+        const pending = await (await loadHandover()).pendingRequests();
         if (!pending) return;
         // A request answered or refused on another device stops asking here.
         const stillOpen = new Set(pending.requests.map((request) => request.requestId));
@@ -130,7 +133,7 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
                 setAsks((current) => [...current, request]);
                 continue;
             }
-            const result = await handover.approve(request, device);
+            const result = await (await loadHandover()).approve(request, device);
             if (result === "approved" || result === "answered") seen.current.add(request.requestId);
         }
     }, [userId]);
@@ -147,7 +150,8 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
         try {
             do {
                 again.current = false;
-                await once();
+                // The client's code not arriving (offline) is the next look's to retry.
+                await once().catch(() => undefined);
             } while (again.current);
         } finally {
             running.current = false;
@@ -178,7 +182,7 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
         setBusy(true);
         setError(null);
         const device = await approverDeviceId(userId);
-        const ok = approved ? device !== null && (await handover.approve(asking, device, asking.code)) === "approved" : await handover.deny(asking.requestId);
+        const ok = approved ? device !== null && (await (await loadHandover()).approve(asking, device, asking.code)) === "approved" : await (await loadHandover()).deny(asking.requestId);
         setBusy(false);
         if (!ok) return setError(t("deviceTrust.failed"));
         setAsks((current) => current.slice(1));

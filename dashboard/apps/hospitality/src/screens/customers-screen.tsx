@@ -421,7 +421,7 @@ function NumberField(props: { label: string; value: string; onChange: (v: string
         <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium">{props.label}</span>
             <Input inputMode="numeric" value={props.value} onChange={(e) => props.onChange(e.target.value)} aria-invalid={!props.ok} />
-            {!props.ok ? <span className="text-xs text-destructive">{t("errors.checkInput")}</span> : props.hint ? <span className={HINT}>{props.hint}</span> : null}
+            {!props.ok ? <span className="text-xs text-danger-ink">{t("errors.checkInput")}</span> : props.hint ? <span className={HINT}>{props.hint}</span> : null}
         </label>
     );
 }

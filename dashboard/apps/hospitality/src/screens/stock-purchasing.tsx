@@ -124,7 +124,7 @@ function SupplierDialog(props: { supplier: SupplierView | null; onClose: () => v
                 <Field label={t("stock.supplier.email")}><Input value={form.email} onChange={set("email")} maxLength={160} inputMode="email" aria-invalid={!emailOk || undefined} /></Field>
             </div>
             <Field label={t("stock.supplier.note")}><Textarea value={form.note} onChange={set("note")} maxLength={500} rows={2} /></Field>
-            {s ? <Button type="button" variant="outline" className="self-start text-destructive" onClick={() => void archive()}>{t("stock.supplier.archive")}</Button> : null}
+            {s ? <Button type="button" variant="outline" className="self-start text-danger-ink" onClick={() => void archive()}>{t("stock.supplier.archive")}</Button> : null}
         </FormDialog>
     );
 }
@@ -400,7 +400,7 @@ function PurchaseDialog(props: { id: string | null; venue: StockVenue; onClose: 
                 </div>
                 <DialogFooter className="mt-4 shrink-0 flex-wrap gap-2">
                     {order && ["draft", "sent", "partial"].includes(order.status) ? (
-                        <Button type="button" variant="ghost" className="text-destructive" disabled={busy} onClick={cancel}>{t("stock.purchase.cancelOrder")}</Button>
+                        <Button type="button" variant="ghost" className="text-danger-ink" disabled={busy} onClick={cancel}>{t("stock.purchase.cancelOrder")}</Button>
                     ) : null}
                     <Button type="button" variant="ghost" onClick={props.onClose}>{t("actions.close")}</Button>
                     {editable ? (

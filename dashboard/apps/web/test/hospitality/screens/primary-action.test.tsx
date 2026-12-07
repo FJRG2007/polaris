@@ -22,7 +22,8 @@ afterEach(() => cleanup());
 describe("hospitality primary actions", () => {
     it.each([
         "floor-plan.tsx",
-        "service-screen.tsx",
+        // The order screen's Send / Charge are pinned in its action bar.
+        "order-action-bar.tsx",
         "kitchen-screen.tsx",
         "expo-screen.tsx",
         "station-messages.tsx",
@@ -38,13 +39,20 @@ describe("hospitality primary actions", () => {
         expect(read(file)).toContain("data-primary-action");
     });
 
+    it("pins the order screen's Send or Charge, filled, in its action bar", () => {
+        const service = read("service-screen.tsx");
+        expect(service).toContain("<OrderActionBar");
+        expect(service).toContain("filled: nothingToSend");
+        expect(service).toMatch(/id: "send", [^\n]*filled: true/);
+    });
+
     it("keeps the price editors' Save pinned under their scrolling body", () => {
         const pricing = read("pricing-panel.tsx");
         expect(pricing).toMatch(/const FOOT = "sticky bottom-0/);
         expect(pricing.match(/<div className=\{FOOT\}>/g)?.length).toBe(3);
     });
 
-    it("never paints a room switch or a report period in the action colour", () => {
+    it("never paints a room switch or a report period in the action color", () => {
         expect(read("service-screen.tsx")).not.toContain('variant={r.id === room.id ? "primary"');
         expect(read("reports-screen.tsx")).not.toContain('variant={query.preset === preset ? "primary"');
     });
@@ -74,5 +82,23 @@ describe("hospitality phone hint", () => {
     it("sits under the tab strip in the dashboard and on a linked device", () => {
         expect(read("frame.tsx")).toContain("<PhoneHint hint={props.hint} />");
         expect(read("device-screens.tsx")).toContain("<PhoneHint hint=");
+    });
+
+    it("gives its line to the product list on the order screen", () => {
+        render(<PhoneHint hint="Toca un producto" />);
+        expect(screen.getByText("Toca un producto").className).toContain("[body:has([data-order-screen])_&]:hidden");
+        expect(read("service-screen.tsx")).toContain("<section data-order-screen ");
+    });
+});
+
+describe("hospitality phone height for the product list", () => {
+    it("keeps the layout choice in this device's settings, not in a toolbar", () => {
+        expect(read("menu-screen.tsx")).not.toContain("setMode(");
+        const view = read("view-menu.tsx");
+        expect(view).toContain('<span className="max-md:sr-only">{t("view.button")}</span>');
+    });
+
+    it("lays the category chips in one row that scrolls sideways", () => {
+        expect(read("pda-browse.tsx")).not.toContain("grid-rows-2");
     });
 });

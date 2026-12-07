@@ -20,9 +20,15 @@ import { roundCents } from "./pricing";
 export const ROUNDING_RULES = ["none", "step5", "step10", "step50", "step100", "end9", "end99"] as const;
 export type RoundingRule = (typeof ROUNDING_RULES)[number];
 
+export const BULK_KINDS = ["percent", "amount", "set"] as const;
+
 export interface BulkChange {
-    /** percent: `value` in basis points (500 = +5 %, -1000 = -10 %). amount: `value` in cents. */
-    readonly kind: "percent" | "amount";
+    /**
+     * percent: `value` in basis points (500 = +5 %, -1000 = -10 %). amount:
+     * `value` in cents added (or taken off). set: every price becomes `value`
+     * cents, as typed - the rounding rule does not touch a price set by hand.
+     */
+    readonly kind: (typeof BULK_KINDS)[number];
     readonly value: number;
     readonly rule: RoundingRule;
 }
@@ -45,6 +51,7 @@ export function roundPrice(raw: number, rule: RoundingRule): number {
 }
 
 export function applyBulkChange(price: number, change: BulkChange): number {
+    if (change.kind === "set") return Math.max(0, Math.round(change.value));
     const raw = change.kind === "percent" ? price + roundCents((price * change.value) / 10_000) : price + change.value;
     return roundPrice(Math.max(0, raw), change.rule);
 }
@@ -53,6 +60,8 @@ export function applyBulkChange(price: number, change: BulkChange): number {
 export interface BulkSelection {
     readonly categoryIds?: readonly string[];
     readonly search?: string;
+    /** The products picked one by one on the menu; given, nothing else is covered. */
+    readonly productIds?: ReadonlySet<string>;
     /** Products the person took out of the list by hand. */
     readonly excluded?: ReadonlySet<string>;
 }
@@ -83,6 +92,7 @@ export function selectProducts<P extends PricedProduct>(products: readonly P[], 
     const search = foldText(selection.search ?? "");
     return products.filter(
         (p) =>
+            (!selection.productIds || selection.productIds.has(p.id)) &&
             (!categories || categories.has(p.categoryId)) &&
             (!search || foldText(p.name).includes(search) || (p.sku ?? "").toLowerCase().includes(search))
     );

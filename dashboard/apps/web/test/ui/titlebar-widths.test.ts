@@ -47,7 +47,7 @@ describe("the top bar's widths", () => {
         const palette = read("apps/web/src/components/command-palette.tsx");
         expect(palette).toContain("tb-sm:size-9 tb-sm:border tb-sm:border-border tb-sm:bg-surface tb-lg:w-full");
         expect(palette).toContain('<span className="hidden flex-1 truncate text-start text-sm tb-lg:block">');
-        const polar = read("apps/web/src/components/polar/polar-panel.tsx");
+        const polar = read("apps/web/src/components/polar/polar-state.tsx");
         expect(polar).toContain('<span className="hidden tb-lg:inline">{t("toggle.label")}</span>');
         expect(polar).toContain("text-foreground-subtle tb-xl:inline");
         const scope = read("apps/web/src/components/scope-switcher.tsx");
