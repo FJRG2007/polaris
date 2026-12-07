@@ -91,7 +91,12 @@ export const orderOnly = z.object({ orderId: id });
 
 export const shiftOpenInput = z.object({ venueId: id, float: cents });
 
-export const shiftCloseInput = z.object({ venueId: id, counted: cents });
+/** Counted at the close: the drawer's cash, and what each other way to pay shows (a card terminal's batch), when counted. */
+export const shiftCloseInput = z.object({
+    venueId: id,
+    counted: cents,
+    methods: z.record(z.string().trim().min(1).max(60), z.number().int().min(-100_000_000).max(100_000_000)).refine((m) => Object.keys(m).length <= 20).default({})
+});
 export const shiftOnly = z.object({ shiftId: id });
 
 /** A page of a venue's past Z reports: `before` is the last Z number already shown. */

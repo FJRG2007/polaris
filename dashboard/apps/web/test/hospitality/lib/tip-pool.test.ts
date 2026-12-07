@@ -83,7 +83,9 @@ describe("the tip pool at the close", () => {
         expect(closed.report.tipSplit).toMatchObject({ rule: "none", mode: "equal", amount: 1001 });
         expect(closed.report.tipSplit.shares.map((x) => x.name)).toEqual(["Ana", "Till 1"]);
         expect(db.staff).not.toHaveBeenCalled();
-        expect(db.actors).not.toHaveBeenCalled();
+        // The audit trail is read for the shift's voids, never for who acted during it.
+        const queries = db.actors.mock.calls as unknown as Array<[{ where: Record<string, unknown> }]>;
+        expect(queries.filter(([q]) => "actorName" in q.where)).toEqual([]);
     });
 
     it("shares the pool by points among the profiles that worked the shift", async () => {
