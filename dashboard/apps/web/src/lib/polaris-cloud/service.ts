@@ -15,8 +15,11 @@
  *    comes back to this dashboard by redirect when the dashboard is on a public
  *    https address, or is shown on the approval page for them to paste here when
  *    the dashboard is only reachable on the local network.
- * 3. `completeCloudLink` exchanges the code with the verifier and stores the
- *    credential.
+ * 3. `pollCloudLink` asks the service, with the verifier alone, whether the
+ *    request has been approved (the device flow, RFC 8628), so the link finishes
+ *    on its own from any address the dashboard is opened on. `completeCloudLink`
+ *    exchanges a pasted or redirected code instead - the fallback, and the only
+ *    way with a service that predates polling.
  *
  * After that, `runCloudPass` runs on the scheduler (`lib/cron/jobs.ts`).
  */
@@ -32,6 +35,7 @@ import {
     linkCodeSchema,
     linkRequestResponseSchema,
     linkTokenResponseSchema,
+    type LinkTokenResponse,
     type CloudEdition,
     type CloudErrorCode
 } from "./contract";
@@ -211,6 +215,11 @@ export async function completeCloudLink(rawCode: unknown, state?: string): Promi
             error instanceof CloudApiError ? error.code : null
         );
     }
+    return storeLink(pending, token);
+}
+
+/** Keep the credential the service just issued and point the edge at the new name. */
+async function storeLink(pending: Store.StoredPending, token: LinkTokenResponse): Promise<Store.StoredLink> {
     const link: Store.StoredLink = {
         instanceId: token.instanceId,
         name: token.name,
@@ -224,6 +233,73 @@ export async function completeCloudLink(rawCode: unknown, state?: string): Promi
     await Store.writeStatus({ ...Store.EMPTY_STATUS, intervalSeconds: token.heartbeatIntervalSeconds });
     await republish();
     return link;
+}
+
+/** Answers that end a link request for good: the next try starts with Link again. */
+const POLL_CLOSING: readonly CloudErrorCode[] = [
+    "access_denied",
+    "expired_token",
+    "alreadyUsed",
+    "invalidGrant",
+    "keyAlreadyLinked",
+    "noAssignedName",
+    "expired",
+    "denied"
+];
+
+/** The poll interval when the service names none, as RFC 8628 suggests. */
+const DEFAULT_POLL_SECONDS = 5;
+
+export type CloudPoll =
+    | { readonly state: "linked" }
+    | { readonly state: "pending"; readonly intervalSeconds: number }
+    /** The service predates polling: finish with the code instead. */
+    | { readonly state: "unsupported" }
+    | { readonly state: "closed"; readonly message: string; readonly code: CloudErrorCode | null };
+
+/**
+ * Ask once whether the waiting request has been approved, and finish the link if
+ * it has. Needs no code: the PKCE verifier only this instance holds proves the
+ * request is its own, so approval reaches an instance on any address, even one
+ * the approval page could never redirect back to.
+ */
+export async function pollCloudLink(): Promise<CloudPoll> {
+    const pending = await Store.readPending();
+    if (!pending) {
+        const link = await Store.readLink();
+        return link && !link.revoked
+            ? { state: "linked" }
+            : { state: "closed", message: "There is no link waiting. Start again with Link.", code: null };
+    }
+    if (Date.parse(pending.expiresAt) <= Date.now()) {
+        await Store.writePending(null);
+        return { state: "closed", message: "The approval took too long and expired. Start again with Link.", code: "expired_token" };
+    }
+    let token;
+    try {
+        token = await cloudCall({
+            method: "POST",
+            path: "/link/token",
+            body: { requestId: pending.requestId, codeVerifier: Store.unseal(pending.verifier) },
+            schema: linkTokenResponseSchema
+        });
+    } catch (error) {
+        if (!(error instanceof CloudApiError)) throw error;
+        if (error.code === "authorization_pending" || error.code === "slow_down" || error.transient) {
+            return { state: "pending", intervalSeconds: error.interval ?? DEFAULT_POLL_SECONDS };
+        }
+        // An older service has no polling: it wants the code it requires, or has no such route.
+        if (error.code === "invalidRequest" || error.code === "notFound") return { state: "unsupported" };
+        if (POLL_CLOSING.includes(error.code)) {
+            // Another tab, or a pasted code, may have finished the link a moment ago.
+            const link = await Store.readLink();
+            if (error.code === "alreadyUsed" && link && !link.revoked) return { state: "linked" };
+            await Store.writePending(null);
+        }
+        return { state: "closed", message: error.message, code: error.code };
+    }
+    await storeLink(pending, token);
+    return { state: "linked" };
 }
 
 export async function cancelCloudLink(): Promise<void> {

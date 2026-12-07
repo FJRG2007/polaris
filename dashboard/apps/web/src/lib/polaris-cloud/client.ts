@@ -35,7 +35,9 @@ export class CloudApiError extends Error {
     constructor(
         readonly code: CloudErrorCode,
         message: string,
-        readonly status: number | null = null
+        readonly status: number | null = null,
+        /** Seconds the service asked to wait before polling again, when it said. */
+        readonly interval: number | null = null
     ) {
         super(message);
         this.name = "CloudApiError";
@@ -125,7 +127,8 @@ export async function cloudCall<T extends z.ZodTypeAny>(call: CloudCall<T>): Pro
         const parsed = cloudErrorSchema.safeParse(await response.json().catch(() => null));
         const code = (parsed.success && codeOf(parsed.data.error)) || fallback.code;
         const message = (parsed.success && parsed.data.message?.trim()) || fallback.message;
-        throw new CloudApiError(code, message.slice(0, MESSAGE_MAX), response.status);
+        const interval = (parsed.success && parsed.data.interval) || null;
+        throw new CloudApiError(code, message.slice(0, MESSAGE_MAX), response.status, interval);
     }
     if (!call.schema || response.status === 204) return undefined as z.infer<T>;
     const parsed = call.schema.safeParse(await response.json().catch(() => null));

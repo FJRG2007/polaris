@@ -4,14 +4,15 @@
  * Polaris Cloud: a free `<name>.onpolaris.app` address that follows this server's
  * public address, with its own certificate. Off until an admin links it.
  *
- * Linking opens the approval page in the admin's account. On a public https
- * address the approval comes straight back here; on a local address the page shows
- * a code to paste into this card. Once linked, the card shows the address, what it
+ * Linking opens the approval page in the admin's account. While the request waits,
+ * this card asks the service every few seconds whether it was approved and finishes
+ * by itself, from any address (RFC 8628 device-flow polling). Typing the code the
+ * page shows stays as a fallback, and is the only way on a service too old to poll. Once linked, the card shows the address, what it
  * points at, the certificate and the game servers published under it, all from
  * what the scheduled pass last saw - the screen never waits on the service.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as actions from "./cloud-actions";
 import { runAction } from "@/lib/run-action";
 import { useSearchParams } from "next/navigation";
@@ -25,6 +26,8 @@ import { Button, cn, ConfirmDeleteDialog, CopyButton, Input, settingType, Skelet
 const STATUS_URL = "/api/admin/cloud";
 const POLL_MS = 5_000;
 const SETTLED_POLL_MS = 60_000;
+/** The shortest wait between two approval checks; the service can ask for longer. */
+const LINK_POLL_MS = 3_000;
 /** Where the approval comes back to on this page. */
 export const CLOUD_SECTION_ID = "polaris-cloud";
 
@@ -41,6 +44,9 @@ export function CloudCard() {
     const [code, setCode] = useState("");
     const [confirm, setConfirm] = useState(false);
     const [eager, setEager] = useState(false);
+    // Off once the service turns out not to answer the check: the code is the way then.
+    const [auto, setAuto] = useState(true);
+    const [showCode, setShowCode] = useState(false);
     const live = useLiveResource<CloudView>({
         url: STATUS_URL,
         cacheKey: "admin.polaris-cloud",
@@ -55,6 +61,60 @@ export function CloudCard() {
           (view.state === "linked" && (!view.lastHeartbeatAt || !view.certificate.expiresAt))
         : false;
     if (moving !== eager) setEager(moving);
+    const replaceRef = useRef(live.replace);
+    replaceRef.current = live.replace;
+    const waitingUntil = view?.state === "pending" && view.pending ? view.pending.expiresAt : null;
+
+    // Ask whether the link was approved: every few seconds while it waits, never
+    // while the tab is hidden, and never past the request's expiry.
+    useEffect(() => {
+        if (!waitingUntil || !auto) return;
+        const expires = Date.parse(waitingUntil);
+        let stopped = false;
+        let parked = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const schedule = (seconds: number) => {
+            if (stopped || Date.now() >= expires) return;
+            timer = setTimeout(() => void check(), Math.max(LINK_POLL_MS, seconds * 1000));
+        };
+        const check = async () => {
+            timer = undefined;
+            if (stopped || Date.now() >= expires) return;
+            if (document.visibilityState === "hidden") {
+                parked = true;
+                return;
+            }
+            let result: actions.CloudPollResult | null = null;
+            try {
+                result = await actions.pollCloudLinkAction();
+            } catch {
+                result = null;
+            }
+            if (stopped) return;
+            if (result?.view) replaceRef.current(result.view);
+            const poll = result?.poll;
+            if (!poll) return schedule(LINK_POLL_MS / 1000);
+            if (poll.state === "pending") return schedule(poll.intervalSeconds);
+            if (poll.state === "unsupported") {
+                setAuto(false);
+                setShowCode(true);
+                return;
+            }
+            if (poll.state === "closed" && result?.error) setError(result.error);
+        };
+        const onVisible = () => {
+            if (document.visibilityState !== "visible" || !parked || stopped) return;
+            parked = false;
+            void check();
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        schedule(LINK_POLL_MS / 1000);
+        return () => {
+            stopped = true;
+            if (timer) clearTimeout(timer);
+            document.removeEventListener("visibilitychange", onVisible);
+        };
+    }, [waitingUntil, auto]);
 
     async function run(call: () => Promise<actions.CloudResult>): Promise<actions.CloudResult | null> {
         setBusy(true);
@@ -116,10 +176,14 @@ export function CloudCard() {
                     {view.state === "pending" && view.pending ? (
                         <div className="flex flex-col gap-3">
                             <p className={settingType.hint}>
-                                {view.pending.redirect ? t("domains.cloud.pendingRedirect") : t("domains.cloud.pendingPaste")}{" "}
-                                <RelativeTime iso={view.pending.expiresAt} />
+                                {auto ? t("domains.cloud.pendingAuto") : t("domains.cloud.pendingPaste")} <RelativeTime iso={view.pending.expiresAt} />
                             </p>
-                            <div>
+                            {auto ? (
+                                <p role="status" className="text-muted-foreground">
+                                    {t("domains.cloud.waiting")}
+                                </p>
+                            ) : null}
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                                 <a
                                     href={view.pending.authorizeUrl}
                                     target="_blank"
@@ -128,33 +192,45 @@ export function CloudCard() {
                                 >
                                     {t("domains.cloud.openApproval")}
                                 </a>
+                                {!showCode ? (
+                                    <button type="button" className="text-primary hover:underline" aria-expanded={false} onClick={() => setShowCode(true)}>
+                                        {t("domains.cloud.haveCode")}
+                                    </button>
+                                ) : null}
+                                {!showCode ? (
+                                    <Button size="sm" type="button" variant="secondary" disabled={busy} onClick={() => void run(() => actions.cancelCloudLinkAction())}>
+                                        {t("domains.cloud.cancel")}
+                                    </Button>
+                                ) : null}
                             </div>
-                            <form
-                                className="flex flex-wrap items-end gap-2"
-                                onSubmit={(event) => {
-                                    event.preventDefault();
-                                    if (codeReady && !busy) void finish();
-                                }}
-                            >
-                                <label className="flex min-w-0 flex-col gap-1">
-                                    <span className={settingType.title}>{t("domains.cloud.codeLabel")} *</span>
-                                    <Input
-                                        value={code}
-                                        onChange={(event) => setCode(event.target.value.toUpperCase())}
-                                        placeholder="XXXX-XXXX-XXXX"
-                                        autoComplete="one-time-code"
-                                        spellCheck={false}
-                                        maxLength={20}
-                                        className="w-48 font-mono"
-                                    />
-                                </label>
-                                <Button size="sm" type="submit" disabled={busy} aria-disabled={!codeReady} title={!codeReady ? t("domains.cloud.codeHint") : undefined}>
-                                    {t("domains.cloud.finish")}
-                                </Button>
-                                <Button size="sm" type="button" variant="secondary" disabled={busy} onClick={() => void run(() => actions.cancelCloudLinkAction())}>
-                                    {t("domains.cloud.cancel")}
-                                </Button>
-                            </form>
+                            {showCode ? (
+                                <form
+                                    className="flex flex-wrap items-end gap-2"
+                                    onSubmit={(event) => {
+                                        event.preventDefault();
+                                        if (codeReady && !busy) void finish();
+                                    }}
+                                >
+                                    <label className="flex min-w-0 flex-col gap-1">
+                                        <span className={settingType.title}>{t("domains.cloud.codeLabel")} *</span>
+                                        <Input
+                                            value={code}
+                                            onChange={(event) => setCode(event.target.value.toUpperCase())}
+                                            placeholder="XXXX-XXXX-XXXX"
+                                            autoComplete="one-time-code"
+                                            spellCheck={false}
+                                            maxLength={20}
+                                            className="w-48 font-mono"
+                                        />
+                                    </label>
+                                    <Button size="sm" type="submit" disabled={busy} aria-disabled={!codeReady} title={!codeReady ? t("domains.cloud.codeHint") : undefined}>
+                                        {t("domains.cloud.finish")}
+                                    </Button>
+                                    <Button size="sm" type="button" variant="secondary" disabled={busy} onClick={() => void run(() => actions.cancelCloudLinkAction())}>
+                                        {t("domains.cloud.cancel")}
+                                    </Button>
+                                </form>
+                            ) : null}
                         </div>
                     ) : null}
 

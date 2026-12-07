@@ -55,6 +55,8 @@ interface Fake {
     calls: { method: string; path: string; body: unknown }[];
     revoked: boolean;
     jtis: Set<string>;
+    /** What a poll (a token request with no code) finds on the service's side. */
+    poll: "pending" | "approved" | "denied" | "used" | "older";
 }
 
 let fake: Fake;
@@ -95,7 +97,13 @@ async function handle(url: string, init: RequestInit): Promise<Response> {
     }
     if (path === "/link/token") {
         const verifier = String(body?.codeVerifier);
-        if (createHash("sha256").update(verifier).digest("base64url") !== fake.challenge || body?.code !== CODE) {
+        if (body?.code === undefined && fake.poll !== "approved") {
+            if (fake.poll === "older") return json({ error: "invalidRequest", message: "code is required." }, 400);
+            if (fake.poll === "denied") return json({ error: "access_denied", message: "The link was declined." }, 400);
+            if (fake.poll === "used") return json({ error: "alreadyUsed", message: "This request was already used." }, 400);
+            return json({ error: "authorization_pending", message: "Waiting for approval.", interval: 2 }, 400);
+        }
+        if (createHash("sha256").update(verifier).digest("base64url") !== fake.challenge || (body?.code !== undefined && body.code !== CODE)) {
             return json({ error: "invalidGrant", message: "That code is not right." }, 400);
         }
         return json({
@@ -157,11 +165,14 @@ beforeEach(() => {
     orderCertificate.mockClear();
     removeCertificate.mockClear();
     syncDashboardRoute.mockClear();
-    fake = { challenge: null, jwk: null, linkBody: null, calls: [], revoked: false, jtis: new Set() };
+    fake = { challenge: null, jwk: null, linkBody: null, calls: [], revoked: false, jtis: new Set(), poll: "pending" };
     vi.stubGlobal("fetch", vi.fn(handle));
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
 
 async function linked(): Promise<void> {
     await Cloud.startCloudLink("http://192.168.1.20:3000");
@@ -215,6 +226,60 @@ describe("linking", () => {
     it("refuses to start a second link while linked", async () => {
         await linked();
         await expect(Cloud.startCloudLink("http://polaris.local")).rejects.toThrow(/already linked/);
+    });
+});
+
+describe("linking by polling, with no code", () => {
+    it("keeps waiting at the service's interval until approval, then links on its own", async () => {
+        await Cloud.startCloudLink("http://192.168.1.20:3000");
+        expect(await Cloud.pollCloudLink()).toEqual({ state: "pending", intervalSeconds: 2 });
+        const poll = fake.calls.at(-1);
+        expect(poll?.path).toBe("/link/token");
+        expect(Object.keys(poll?.body as object).sort()).toEqual(["codeVerifier", "requestId"]);
+
+        fake.poll = "approved";
+        expect(await Cloud.pollCloudLink()).toEqual({ state: "linked" });
+        const view = await Cloud.cloudView();
+        expect(view.state).toBe("linked");
+        expect(view.hostname).toBe("myhome.onpolaris.app");
+        expect(settings.get("cloud.link")).toContain("sealed:-----BEGIN PRIVATE KEY-----");
+    });
+
+    it("tells an older service apart, and leaves the request open for a pasted code", async () => {
+        fake.poll = "older";
+        await Cloud.startCloudLink("http://polaris.local");
+        expect(await Cloud.pollCloudLink()).toEqual({ state: "unsupported" });
+        expect((await Cloud.cloudView()).state).toBe("pending");
+        await Cloud.completeCloudLink("abcd-2345-efgh");
+        expect((await Cloud.cloudView()).state).toBe("linked");
+    });
+
+    it("closes the request when it is declined", async () => {
+        fake.poll = "denied";
+        await Cloud.startCloudLink("http://polaris.local");
+        expect(await Cloud.pollCloudLink()).toMatchObject({ state: "closed", code: "access_denied", message: "The link was declined." });
+        expect((await Cloud.cloudView()).state).toBe("unlinked");
+    });
+
+    it("counts a pasted code that won the race as linked", async () => {
+        await Cloud.startCloudLink("http://polaris.local");
+        const waiting = new Map(settings);
+        await Cloud.completeCloudLink("abcd-2345-efgh");
+        // The poll read the pending request just before the code finished the link.
+        for (const [key, value] of waiting) if (!settings.has(key)) settings.set(key, value);
+        fake.poll = "used";
+        expect(await Cloud.pollCloudLink()).toEqual({ state: "linked" });
+        expect((await Cloud.cloudView()).state).toBe("linked");
+    });
+
+    it("stops at its own expiry without asking the service", async () => {
+        await Cloud.startCloudLink("http://polaris.local");
+        const before = fake.calls.length;
+        const now = Date.now();
+        vi.spyOn(Date, "now").mockReturnValue(now + 601_000);
+        expect(await Cloud.pollCloudLink()).toMatchObject({ state: "closed", code: "expired_token" });
+        expect(fake.calls.length).toBe(before);
+        expect((await Cloud.cloudView()).state).toBe("unlinked");
     });
 });
 

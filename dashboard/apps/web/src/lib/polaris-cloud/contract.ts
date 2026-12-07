@@ -47,7 +47,12 @@ export const CLOUD_ERROR_CODES = [
     "denied",
     "alreadyUsed",
     "conflict",
-    "unavailable"
+    "unavailable",
+    // The device-flow answers to polling `/link/token` without a code (RFC 8628 3.5).
+    "authorization_pending",
+    "slow_down",
+    "access_denied",
+    "expired_token"
 ] as const;
 export type CloudErrorCode = (typeof CLOUD_ERROR_CODES)[number];
 
@@ -78,7 +83,9 @@ const intervalSchema = z.number().int().positive().max(7 * 24 * 60 * 60);
 
 export const cloudErrorSchema = z.object({
     error: z.string().max(64),
-    message: z.string().max(500).optional()
+    message: z.string().max(500).optional(),
+    /** Seconds to wait before polling again, on the device-flow answers. */
+    interval: z.number().int().positive().max(60).optional()
 });
 
 export const linkRequestResponseSchema = z.object({

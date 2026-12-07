@@ -30,7 +30,7 @@ would for a domain of the operator's own.
 
 ## Linking
 
-Authorization Code with PKCE (`service.ts`):
+Authorization Code with PKCE, finished by polling (`service.ts`):
 
 1. Link makes the key pair and a PKCE verifier, pushes the request (public key,
    code challenge, edition, a label) and opens the approval page the service
@@ -45,6 +45,23 @@ Authorization Code with PKCE (`service.ts`):
      a `.local` name or plain http. The code is bound to this instance by the PKCE
      verifier only this instance holds.
 4. The code and verifier are exchanged for the instance id and the name.
+
+While the request waits, the card does not need the code at all: about every
+three seconds it calls `pollCloudLinkAction`, which sends the stored request id
+and the sealed verifier to `POST /link/token` once, server-side (RFC 8628
+device-flow polling, `pollCloudLink`). The service answers 400
+`authorization_pending` or `slow_down` with the seconds to wait (`interval`)
+until the admin approves, then the same body the code exchange returns, and the
+card switches to the linked view. It stops at the request's expiry, on
+`access_denied` or `expired_token`, and when the card unmounts, and it pauses
+while the tab is hidden. This works from any address - a LAN IP, plain http, a
+`.local` name, approval on another device - because nothing has to come back to
+the browser.
+
+Typing the code stays as a fallback behind "Have a code?". A service too old to
+poll answers 404 or 400 `invalidRequest`; the card then stops polling and opens
+the code form, with no error shown. If the poll and a typed code race, the loser
+gets `alreadyUsed` and the poll reports linked when the link is already stored.
 
 A pending request lives ten minutes (`cloud.pending`). A code that can never work
 again (expired, denied, used, `noAssignedName`) closes it, so the next try starts
