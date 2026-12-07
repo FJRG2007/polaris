@@ -538,11 +538,6 @@
         "minimumLeft": "{amount} to reach the minimum",
         "offers": "Offers",
         "offersNone": "No manual offers or codes at this venue.",
-        "showLines": "Order ({count})",
-        "showMenu": "Menu",
-        "categoriesBack": "All categories",
-        "productCount": "{count, plural, one {# item} other {# items}}",
-        "orderBar": "Order, {count, plural, one {# item} other {# items}}, {total}",
         "quantityNext": "How many",
         "quantityTimes": "{count} x next item",
         "taxes": "Tax amount",
@@ -3787,5 +3782,11 @@
         "charge": "Charge",
         "paid": "Paid",
         "moveItems": "Move items to another table"
+    },
+    "pda": {
+        "tabs": "Order screen",
+        "table": "Table",
+        "products": "Products",
+        "order": "Order"
     }
 }

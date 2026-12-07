@@ -538,11 +538,6 @@
         "minimumLeft": "Faltan {amount} para el mínimo",
         "offers": "Ofertas",
         "offersNone": "No hay ofertas manuales ni códigos en este local.",
-        "showLines": "Pedido ({count})",
-        "showMenu": "Carta",
-        "categoriesBack": "Todas las familias",
-        "productCount": "{count, plural, one {# producto} other {# productos}}",
-        "orderBar": "Pedido, {count, plural, one {# producto} other {# productos}}, {total}",
         "quantityNext": "Cuántos",
         "quantityTimes": "{count} x siguiente",
         "taxes": "Impuestos",
@@ -3787,5 +3782,11 @@
         "charge": "Cobrar",
         "paid": "Cobrada",
         "moveItems": "Pasar platos a otra mesa"
+    },
+    "pda": {
+        "tabs": "Comandero",
+        "table": "Mesa",
+        "products": "Productos",
+        "order": "Comanda"
     }
 }

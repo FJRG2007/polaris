@@ -11,10 +11,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { THEME_IDS } from "@polaris/core";
 import { describe, expect, it } from "vitest";
+import { CATEGORY_FILL, CATEGORY_INK, SWATCH } from "@polaris-app/hospitality/src/screens/swatch";
 
 const tokens = fs.readFileSync(path.resolve(__dirname, "../../../../../packages/ui/src/styles/tokens.css"), "utf8");
 const screens = path.resolve(__dirname, "../../../../hospitality/src/screens");
-const NEW_FILES = ["order-action-bar.tsx", "kitchen-notes-sheet.tsx", "bill-split-dialog.tsx"];
+const NEW_FILES = ["order-action-bar.tsx", "kitchen-notes-sheet.tsx", "bill-split-dialog.tsx", "pda-browse.tsx"];
 
 /** The declarations of the first rule whose selector is exactly `selector`, braces counted. */
 function block(selector: string, from = 0): Record<string, string> {
@@ -100,12 +101,29 @@ describe("hospitality order screen in every theme", () => {
         });
     }
 
-    it("draws the new parts in tokens only: no palette colours, hex values or elevated panels", () => {
+    it("draws the new parts in tokens only: no palette colors, hex values or elevated panels", () => {
         for (const file of NEW_FILES) {
             const text = fs.readFileSync(path.join(screens, file), "utf8");
             expect(text, file).not.toMatch(/\b(?:text|bg|border|ring)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|white|black)(?:-\d{2,3})?\b/);
             expect(text, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
             expect(text, file).not.toContain("bg-elevated");
         }
+    });
+});
+
+describe("hospitality category tokens", () => {
+    it("gives every category color a fill", () => {
+        expect(Object.keys(CATEGORY_FILL).sort()).toEqual(Object.keys(SWATCH).sort());
+    });
+
+    // A chip or a photo-less tile carries its own fill and ink, so its label reads the same in every theme.
+    for (const [hue, fill] of Object.entries(CATEGORY_FILL)) {
+        it(`keeps the label on ${hue} at AA`, () => {
+            expect(contrast(CATEGORY_INK, fill)).toBeGreaterThanOrEqual(4.5);
+        });
+    }
+
+    it("rings the open category in theme ink that stands out in every theme", () => {
+        for (const [theme, values] of Object.entries(THEMES)) expect(contrast(values.foreground!, values.background!), theme).toBeGreaterThanOrEqual(4.5);
     });
 });

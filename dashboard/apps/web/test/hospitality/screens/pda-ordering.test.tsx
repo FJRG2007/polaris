@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /**
- * Taking an order on a phone the way handhelds of the trade do it: the table
- * opens on its categories as tiles, a tile opens that category's products, a
- * product with a cooking point asks for it, and the waiter lands back on the
- * products with the order bar under them counting the new line and its total.
- * The bar opens the whole order; "All categories" goes back to the tiles.
+ * Taking an order on a phone the way restaurant handhelds do it: three tabs
+ * (Table, Products, Order), a strip of categories in their own colors, and
+ * the products as big tiles - the photo filling the tile, or the category's
+ * icon and color with the name large when there is none - where one tap adds.
+ * The Order tab counts the lines; the header carries the total.
  *
  * jsdom draws no CSS, so what a phone hides is read off the `max-sm:hidden`
  * and `hidden` classes; the widths themselves were measured in Chromium.
@@ -47,10 +47,10 @@ const menu = {
     venueId: VENUE,
     venues: [{ id: VENUE, currency: "EUR", pricesIncludeTax: true, tenders: [] }],
     categories: [
-        { id: "c-drinks", name: "Refrescos", color: "sky", station: "bar" },
+        { id: "c-drinks", name: "Refrescos", color: "sky", station: "bar", icon: "cup-soda" },
         { id: "c-meat", name: "Carnes", color: "red", station: "kitchen" }
     ],
-    products: [product("p-cola", "c-drinks", "Cola", 250), product("p-water", "c-drinks", "Agua", 150), product("p-steak", "c-meat", "Entrecot", 2290, [cooking])]
+    products: [{ ...product("p-cola", "c-drinks", "Cola", 250), imageUrl: "/media/cola.webp" }, product("p-water", "c-drinks", "Agua", 150), product("p-steak", "c-meat", "Entrecot", 2290, [cooking])]
 };
 const service = {
     rooms: [{ id: "dining", name: "Sala", areaId: null, tables: [{ id: "t1", roomId: "dining", name: "1", x: 1, y: 1, width: 2, height: 2, shape: "square", seats: 2, dirtySince: null }] }],
@@ -74,12 +74,20 @@ beforeEach(() => {
     globalThis.localStorage?.clear?.();
 });
 
-const tiles = () => document.querySelector<HTMLElement>("[data-pda-categories]")!;
-const crumb = () => document.querySelector<HTMLElement>("[data-pda-crumb]")!;
+const tabs = () => screen.getByRole("tablist", { name: "pda.tabs" });
+const tab = (pane: string) => within(tabs()).getByRole("tab", { name: new RegExp(`pda\\.${pane}`) });
+const chips = () => document.querySelector<HTMLElement>("[data-category-chips]")!;
 const grid = () => document.querySelector<HTMLElement>("[data-touch-grid]")!;
-const bar = () => document.querySelector<HTMLElement>("[data-order-bar]");
 const lines = () => screen.getByRole("list", { name: "order.lines" });
-const phoneHides = (el: Element) => el.className.split(/\s+/).some((c) => c === "max-sm:hidden" || c === "hidden");
+const tile = (name: RegExp) => within(grid()).getByRole("button", { name });
+const count = () => tab("order").querySelector("[data-pda-count]")?.textContent ?? "0";
+/** What a phone hides: the element or any parent carries `max-sm:hidden` or `hidden`. */
+const phoneHides = (el: Element | null): boolean => {
+    for (let node = el; node; node = node.parentElement) {
+        if (node.className && typeof node.className === "string" && node.className.split(/\s+/).some((c) => c === "max-sm:hidden" || c === "hidden")) return true;
+    }
+    return false;
+};
 
 async function openTable() {
     render(<ServiceScreen manager={false} />);
@@ -87,92 +95,102 @@ async function openTable() {
 }
 
 describe("hospitality phone ordering", () => {
-    it("opens a table on its categories as tiles, with the products and the chips row out of a phone's way", async () => {
+    it("opens a table on Products: three tabs, the colored chips and the first category's tiles", async () => {
         await openTable();
-        expect(phoneHides(tiles())).toBe(false);
-        expect(within(tiles()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Refrescosorder.productCount:2", "Carnesorder.productCount:1"]);
-        expect(phoneHides(grid())).toBe(true);
-        expect(phoneHides(crumb())).toBe(true);
-        const chips = [...document.querySelectorAll("[role=group][aria-label='menu.categories']")].find((g) => !g.hasAttribute("data-pda-categories"))!;
-        expect(phoneHides(chips)).toBe(true);
-        // The order is one tap away from the start, and the full sums and secondary actions wait inside it.
-        expect(bar()?.getAttribute("aria-label")).toMatch(/^order\.orderBar:0\|/);
+        expect(within(tabs()).getAllByRole("tab").map((t) => t.getAttribute("data-pda-tab"))).toEqual(["table", "products", "order"]);
+        expect(tab("products").getAttribute("aria-selected")).toBe("true");
+        expect(phoneHides(chips())).toBe(false);
+        const [drinks, meat] = within(chips()).getAllByRole("button");
+        // Color and text: every chip names its category, and the open one is pressed.
+        expect(drinks!.textContent).toBe("Refrescos");
+        expect(drinks!.getAttribute("aria-pressed")).toBe("true");
+        expect(meat!.getAttribute("aria-pressed")).toBe("false");
+        expect(drinks!.style.backgroundColor).not.toBe(meat!.style.backgroundColor);
+        expect(phoneHides(grid())).toBe(false);
+        expect([...grid().querySelectorAll("[data-product-tile]")].map((b) => b.getAttribute("title"))).toEqual(["Cola", "Agua"]);
         expect(phoneHides(lines())).toBe(true);
+        expect(count()).toBe("0");
     });
 
-    it("goes category -> product -> cooking point -> back to the products, and the bar counts the line", async () => {
+    it("adds with one tap, asks a cooking point only when the product has one, and counts on the Order tab", async () => {
         await openTable();
-        fireEvent.click(within(tiles()).getByRole("button", { name: /Carnes/ }));
-        expect(phoneHides(tiles())).toBe(true);
-        expect(phoneHides(crumb())).toBe(false);
-        expect(within(crumb()).getByText("Carnes")).toBeTruthy();
-        expect(phoneHides(grid())).toBe(false);
-
-        fireEvent.click(within(grid()).getByRole("button", { name: /Entrecot/ }));
+        fireEvent.click(tile(/Cola/));
+        expect(count()).toBe("1");
+        fireEvent.click(within(chips()).getByRole("button", { name: /Carnes/ }));
+        expect(within(chips()).getByRole("button", { name: /Carnes/ }).getAttribute("aria-pressed")).toBe("true");
+        fireEvent.click(tile(/Entrecot/));
         const dialog = await screen.findByRole("dialog");
         const add = within(dialog).getByRole("button", { name: /order\.add/ });
         expect((add as HTMLButtonElement).disabled).toBe(true);
         fireEvent.click(within(dialog).getByRole("button", { name: /Medium/ }));
-        expect((add as HTMLButtonElement).disabled).toBe(false);
         fireEvent.click(add);
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-
-        // Back on the same category's products, ready for the next one.
+        // Back on the same category's products, ready for the next one; the header carries the total.
         expect(phoneHides(grid())).toBe(false);
-        expect(within(crumb()).getByText("Carnes")).toBeTruthy();
-        expect(bar()?.getAttribute("aria-label")).toMatch(/^order\.orderBar:1\|/);
-        expect(bar()?.textContent).toContain("22.90");
+        expect(count()).toBe("2");
+        expect(screen.getByTestId("order-total-head").textContent).toContain("25.40");
     });
 
-    it("opens the whole order from the bar and goes back to the menu where the waiter was", async () => {
+    it("moves between Table, Products and Order, keeping the category the waiter was in", async () => {
         await openTable();
-        fireEvent.click(within(tiles()).getByRole("button", { name: /Refrescos/ }));
-        fireEvent.click(within(grid()).getByRole("button", { name: /Cola/ }));
-        fireEvent.click(within(grid()).getByRole("button", { name: /Cola/ }));
-        expect(bar()?.getAttribute("aria-label")).toMatch(/^order\.orderBar:1\|/);
+        fireEvent.click(within(chips()).getByRole("button", { name: /Refrescos/ }));
+        fireEvent.click(tile(/Cola/));
+        fireEvent.click(tile(/Cola/));
 
-        fireEvent.click(bar()!);
+        fireEvent.click(tab("order"));
+        expect(tab("order").getAttribute("aria-selected")).toBe("true");
         expect(phoneHides(lines())).toBe(false);
         expect(within(lines()).getByText("Cola")).toBeTruthy();
         expect(phoneHides(grid())).toBe(true);
-        expect(bar()).toBeNull();
+        expect(phoneHides(chips())).toBe(true);
+        expect(phoneHides(screen.getByTestId("order-total"))).toBe(false);
         expect(screen.getByTestId("order-total").textContent).toContain("5.00");
 
-        fireEvent.click(screen.getByRole("button", { name: "order.showMenu" }));
-        expect(phoneHides(grid())).toBe(false);
-        expect(within(crumb()).getByText("Refrescos")).toBeTruthy();
-
-        fireEvent.click(within(crumb()).getByRole("button", { name: /order\.categoriesBack/ }));
-        expect(phoneHides(tiles())).toBe(false);
+        fireEvent.click(tab("table"));
+        expect(phoneHides(screen.getByRole("button", { name: "order.moreGuests" }))).toBe(false);
         expect(phoneHides(grid())).toBe(true);
+        expect(phoneHides(lines())).toBe(true);
+
+        fireEvent.click(tab("products"));
+        expect(phoneHides(screen.getByRole("button", { name: "order.moreGuests" }))).toBe(true);
+        expect(phoneHides(grid())).toBe(false);
+        expect(within(chips()).getByRole("button", { name: /Refrescos/ }).getAttribute("aria-pressed")).toBe("true");
     });
 
-    it("searches the whole menu from the tiles, without a category open", async () => {
+    it("moves between the tabs with the arrow keys", async () => {
         await openTable();
-        fireEvent.change(screen.getByRole("searchbox"), { target: { value: "agua" } });
-        expect(phoneHides(tiles())).toBe(true);
-        expect(phoneHides(grid())).toBe(false);
-        expect([...grid().querySelectorAll(":scope > button")].map((b) => b.textContent)).toEqual([expect.stringContaining("Agua")]);
+        fireEvent.keyDown(tab("products"), { key: "ArrowRight" });
+        expect(tab("order").getAttribute("aria-selected")).toBe("true");
+        expect(document.activeElement).toBe(tab("order"));
+        fireEvent.keyDown(tab("order"), { key: "ArrowRight" });
+        expect(tab("table").getAttribute("aria-selected")).toBe("true");
+        fireEvent.keyDown(tab("table"), { key: "ArrowLeft" });
+        expect(tab("order").getAttribute("aria-selected")).toBe("true");
+    });
+
+    it("searches the whole menu, whatever category is open", async () => {
+        await openTable();
+        fireEvent.change(screen.getByRole("searchbox"), { target: { value: "entre" } });
+        expect([...grid().querySelectorAll("[data-product-tile]")].map((b) => b.getAttribute("title"))).toEqual(["Entrecot"]);
+        expect(within(chips()).getAllByRole("button").every((b) => b.getAttribute("aria-pressed") === "false")).toBe(true);
     });
 
     it("puts the next product on as many times as the strip says, then goes back to one", async () => {
         await openTable();
-        fireEvent.click(within(tiles()).getByRole("button", { name: /Refrescos/ }));
         const strip = screen.getByRole("group", { name: "order.quantityNext" });
         fireEvent.click(within(strip).getByRole("button", { name: "order.quantityTimes:3" }));
-        fireEvent.click(within(grid()).getByRole("button", { name: /Cola/ }));
+        fireEvent.click(tile(/Cola/));
         expect(within(strip).getByRole("button", { name: "order.quantityTimes:1" }).getAttribute("aria-pressed")).toBe("true");
-        fireEvent.click(within(grid()).getByRole("button", { name: /Cola/ }));
+        fireEvent.click(tile(/Cola/));
         // 3 + 1 Colas at 2.50: one line of four, 10.00 in whole cents.
-        fireEvent.click(bar()!);
+        fireEvent.click(tab("order"));
         expect(screen.getByTestId("order-total").textContent).toContain("10.00");
         expect(within(lines()).getByText("4")).toBeTruthy();
     });
 
     it("chooses an item on the check and duplicates, notes and removes it from the action bar", async () => {
         await openTable();
-        fireEvent.click(within(tiles()).getByRole("button", { name: /Refrescos/ }));
-        fireEvent.click(within(grid()).getByRole("button", { name: /Cola/ }));
+        fireEvent.click(tile(/Cola/));
         const actions = screen.getByRole("navigation", { name: "orderActions.bar" });
         const action = (id: string) => actions.querySelector<HTMLElement>(`[data-bar-action="${id}"]`)!;
         // Nothing chosen: the line actions are there, off, and say why.
@@ -199,5 +217,37 @@ describe("hospitality phone ordering", () => {
         // The round itself comes off with Remove all.
         fireEvent.click(action("removeAll"));
         expect(within(lines()).queryByText("Cola")).toBeNull();
+    });
+});
+
+describe("hospitality product tiles", () => {
+    it("fills a tile with the product's photo, sized and lazy, the name on a band under it", async () => {
+        await openTable();
+        const cola = tile(/Cola/);
+        expect(cola.getAttribute("data-product-tile")).toBe("photo");
+        const img = cola.querySelector("img")!;
+        expect(img.getAttribute("src")).toBe("/media/cola.webp");
+        expect(img.getAttribute("loading")).toBe("lazy");
+        expect([img.getAttribute("width"), img.getAttribute("height")]).toEqual(["320", "240"]);
+        // The box keeps its shape before the photo arrives: no layout shift.
+        expect(img.parentElement!.className).toContain("aspect-[4/3]");
+        expect(cola.textContent).toContain("Cola");
+    });
+
+    it("draws the category's icon and color with the name large when there is no photo, or the photo fails", async () => {
+        await openTable();
+        const water = tile(/Agua/);
+        expect(water.getAttribute("data-product-tile")).toBe("plain");
+        expect(water.querySelector("img")).toBeNull();
+        expect(water.querySelector("svg")).not.toBeNull();
+        expect(water.style.backgroundColor).not.toBe("");
+        expect(water.textContent).toContain("Agua");
+
+        fireEvent.error(tile(/Cola/).querySelector("img")!);
+        const cola = tile(/Cola/);
+        expect(cola.getAttribute("data-product-tile")).toBe("plain");
+        expect(cola.querySelector("img")).toBeNull();
+        expect(cola.querySelector("svg")).not.toBeNull();
+        expect(cola.textContent).toContain("Cola");
     });
 });

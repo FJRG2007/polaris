@@ -12,10 +12,10 @@
  */
 
 import { ReceiptQrButton } from "./receipt-qr";
-import { CategoryCrumb, CategoryRail, CategoryTiles, QuantityStrip } from "./pda-browse";
+import { CategoryChips, CategoryRail, PdaTabs, ProductTile, QuantityStrip, type PdaPane } from "./pda-browse";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { HINT, TOUCH, TOUCH_ROW, TOUCH_TALL, WIDE } from "./touch";
-import { SOLID, SWATCH, categoryColor } from "./swatch";
+import { categoryColor } from "./swatch";
 import { FloorEditor, FloorPlan } from "./floor-plan";
 import { NoRooms, RoomTools } from "./room-tools";
 import { GuestRequests, waitingTables } from "./guest-requests";
@@ -57,7 +57,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bike } from "lucide-react";
-import { Beer, ArrowLeft, ArrowRightLeft, BadgePercent, Ban, BellRing, CopyPlus, Euro, ListX, MessageSquareText, Split, LayoutGrid, ListOrdered, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
+import { Beer, ArrowLeft, ArrowRightLeft, BadgePercent, Ban, BellRing, CopyPlus, Euro, ListX, MessageSquareText, Split, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, PaidPickup, RoomView, ServiceArea, ServiceView, TableView } from "../lib/orders";
 import { areaOfRoom, draftPrice, minimumLeft, onSaleAt } from "../model/check-view";
 import { venueZone } from "../model/availability";
@@ -495,10 +495,12 @@ function OrderPanel(props: {
     const categoryHours = useMemo(() => new Map(props.menu.categories.map((c) => [c.id, c.schedule ?? null])), [props.menu.categories]);
     const onSale = (p: ProductView) => onSaleAt(p.schedule, zone, channel, now, categoryHours.get(p.categoryId));
     const [offering, setOffering] = useState(false);
-    /** On a phone the menu and the check take turns at the full height (Square, Toast Go): this is the check's turn. */
-    const [viewLines, setViewLines] = useState(false);
-    /** On a phone, a category is open (its products) instead of the category tiles (screens/pda-browse). */
-    const [browsing, setBrowsing] = useState(false);
+    /** On a phone the table, the menu and the check take turns at the full height under three tabs (screens/pda-browse). */
+    const [pane, setPane] = useState<PdaPane>("products");
+    const viewLines = pane === "order";
+    const viewTable = pane === "table";
+    /** A phone off the menu: the table's details or the order are open instead. */
+    const offMenu = pane !== "products";
     /** "3 x": how many the next product tapped goes on as, picked on the strip over the menu; back to one after it. */
     const [times, setTimes] = useState(1);
     const [course, setCourse] = useState(0);
@@ -560,13 +562,8 @@ function OrderPanel(props: {
         : props.menu.categories.find((c) => c.id === category)?.handOrdered
           ? inCategory
           : mostSoldFirst(inCategory);
-    /** A phone shows the category tiles: nothing searched, no category opened, and more than one to choose from. */
-    const tiles = !searching && !browsing && props.menu.categories.length > 1;
-    const countsByCategory = useMemo(() => {
-        const counts = new Map<string, number>();
-        for (const p of props.menu.products) counts.set(p.categoryId, (counts.get(p.categoryId) ?? 0) + 1);
-        return counts;
-    }, [props.menu.products]);
+    /** Each category's icon, drawn on its products that have no photo. */
+    const iconOf = useMemo(() => new Map(props.menu.categories.map((c) => [c.id, c.icon])), [props.menu.categories]);
     const sent = props.order?.lines.filter((l) => l.status !== "void") ?? [];
     /** The check as it reads: a set menu's dishes sit under its line, not as lines of their own. */
     const shown = sent.filter((l) => !l.setOf || l.remakeOf);
@@ -1004,7 +1001,7 @@ function OrderPanel(props: {
                     <PickupButtons order={props.order} onChanged={props.onChanged} onClose={props.onClose} />
                 ) : null}
                 {/* Guests, course and seat share one row: on a handheld every line of height is menu the waiter does not see. */}
-                <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:flex-nowrap">
+                <div className={cn("flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:flex-nowrap", !viewTable && "max-sm:hidden")}>
                     <span className={cn("shrink-0 items-center gap-1 rounded-lg border px-0.5", props.takeaway ? "hidden" : "flex")} role="group" aria-label={t("floor.covers", { count: covers })}>
                         <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.fewerGuests")} disabled={covers <= 1} onClick={() => changeCovers(covers - 1)}>
                             <Minus aria-hidden />
@@ -1038,6 +1035,8 @@ function OrderPanel(props: {
                     ) : null}
                 </div>
             </header>
+            <PdaTabs pane={pane} onPane={setPane} count={shown.length + drafts.length + queuedDrafts.length} waiting={queue.waiting} />
+            <div className={cn("contents", !viewTable && "max-sm:hidden")}>
             {isDelivery ? (
                 <DeliveryStrip
                     address={props.order?.delivery?.address ?? (props.delivery ? addressLine(props.delivery) : "")}
@@ -1056,6 +1055,7 @@ function OrderPanel(props: {
                     </Button>
                 </div>
             ) : null}
+            </div>
             {props.order ? (
                 <AllergyBanner allergies={allergies}>
                     <Button className={TOUCH} size="sm" variant="outline" onClick={() => setAllergic(true)}>
@@ -1064,7 +1064,7 @@ function OrderPanel(props: {
                 </AllergyBanner>
             ) : null}
             </div>
-            <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 lg:[grid-area:chips]", viewLines && "max-sm:hidden")}>
+            <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 lg:[grid-area:chips]", offMenu && "max-sm:hidden")}>
             {props.takeaway && !barTab && brands.length > 0 ? (
                 // Which brand this order is for: picked before the first round, then fixed (its menu, prices and papers).
                 <div className="flex min-w-0 items-center gap-2 overflow-x-auto" role="group" aria-label={t("brands.pick")}>
@@ -1093,41 +1093,16 @@ function OrderPanel(props: {
             </ProductSearch>
             {/* The category open, named large over its products, where the rail beside it says which one is lit. */}
             {!searching && category ? <h3 className="hidden truncate text-2xl font-bold lg:block" title={categoryName(category)}>{categoryName(category)}</h3> : null}
-            <div className="flex min-w-0 gap-2 overflow-x-auto max-sm:hidden lg:hidden" role="group" aria-label={t("menu.categories")}>
-                {props.menu.categories.map((c) => {
-                    // The current category is ink, not the violet of Send: one filled color per screen.
-                    const current = !searching && c.id === category;
-                    return (
-                        <Button
-                            className={cn("shrink-0", TOUCH, current && "border-foreground bg-foreground text-background hover:border-foreground hover:bg-foreground/90")}
-                            key={c.id}
-                            size={props.basic ? "lg" : "sm"}
-                            variant="outline"
-                            aria-pressed={current}
-                            onClick={() => { setCategory(c.id); setQuery(""); }}
-                        >
-                            {c.imageUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img src={c.imageUrl} alt="" aria-hidden className={cn("shrink-0 rounded-full object-cover", props.basic ? "size-7" : "size-5")} />
-                            ) : (
-                                <span className={cn("size-2.5 shrink-0 rounded-full", SWATCH[categoryColor(props.menu.categories, c.id)])} aria-hidden />
-                            )}
-                            <span className="max-w-48 truncate" title={c.name}>{c.name}</span>
-                        </Button>
-                    );
-                })}
-            </div>
+            <CategoryChips className="lg:hidden" categories={props.menu.categories} current={searching ? null : category} basic={props.basic} onPick={(id) => { setCategory(id); setQuery(""); }} />
             </div>
             <CategoryRail categories={props.menu.categories} current={searching ? null : category} basic={props.basic} onPick={(id) => { setCategory(id); setQuery(""); }} />
-            <CategoryTiles categories={props.menu.categories} counts={countsByCategory} basic={props.basic} hidden={!tiles || viewLines} onPick={(id) => { setCategory(id); setBrowsing(true); }} />
-            <CategoryCrumb name={category ? categoryName(category) : null} hidden={tiles || viewLines || searching || props.menu.categories.length <= 1} onBack={() => setBrowsing(false)} />
             {searching && products.length === 0 ? (
-                <div className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto lg:[grid-area:menu]", viewLines && "max-sm:hidden")}>
+                <div className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto lg:[grid-area:menu]", offMenu && "max-sm:hidden")}>
                     <NoMatch query={query} onClear={() => setQuery("")} />
                 </div>
             ) : null}
             {!searching && products.length === 0 ? (
-                <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center lg:[grid-area:menu]", (viewLines || tiles) && "max-sm:hidden")}>
+                <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center lg:[grid-area:menu]", offMenu && "max-sm:hidden")}>
                     <p className="font-medium">{t("menu.empty")}</p>
                     {props.manager ? (
                         <>
@@ -1139,42 +1114,28 @@ function OrderPanel(props: {
                     ) : null}
                 </div>
             ) : null}
-            <div data-touch-grid className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 lg:[grid-area:menu]", props.basic ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5", products.length === 0 && "hidden", viewLines && "max-sm:hidden", tiles && "max-sm:hidden")}>
+            <div data-touch-grid className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 lg:[grid-area:menu]", props.basic ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 min-[400px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-5", products.length === 0 && "hidden", offMenu && "max-sm:hidden")}>
                 {products.map((p) => {
                     const selling = p.available && onSale(p);
+                    const clash = allergenClash(p.allergens, allergies);
                     return (
-                    <button
-                        key={p.id}
-                        type="button"
-                        disabled={!selling}
-                        onClick={() => add(p)}
-                        className={cn(
-                            // Price small at the top, the name bold at the bottom: the shape a waiter's eye reads in a tap.
-                            "relative isolate flex min-w-0 flex-col justify-between gap-2 overflow-hidden rounded-xl border p-2.5 text-start transition-transform duration-100 active:scale-[0.97] disabled:cursor-not-allowed motion-reduce:active:scale-100",
-                            p.imageUrl ? "border-transparent bg-neutral-800 text-white" : SOLID[categoryColor(props.menu.categories, p.categoryId)],
-                            props.basic ? "min-h-28 text-base" : "min-h-24 text-sm",
-                            !selling && "opacity-50 saturate-0"
-                        )}
-                    >
-                        {/* A product with a photo shows it: a new waiter finds it by sight before by name. The shade under the words keeps them readable on any photo. */}
-                        {p.imageUrl ? (
-                            <>
-                                <img src={p.imageUrl} alt="" loading="lazy" className="absolute inset-0 -z-10 size-full object-cover" onError={(e) => { e.currentTarget.hidden = true; }} />
-                                <span className="absolute inset-0 -z-10 bg-gradient-to-t from-black/85 via-black/45 to-black/30" aria-hidden />
-                            </>
-                        ) : null}
-                        <span className={cn("self-end whitespace-nowrap text-xs font-semibold tabular-nums", props.basic && "text-sm")}>{!p.available ? t("menu.soldOut") : !selling ? t("schedule.notNow") : p.openPrice ? t("product.openPriceShort") : money(area?.prices[p.id] ?? p.price)}</span>
-                        <span className="flex min-w-0 flex-col gap-1">
-                            <span className="line-clamp-2 w-full whitespace-normal break-words font-bold leading-tight" title={p.name}>
-                                <Highlight text={p.name} query={query} />
-                            </span>
-                            {allergenClash(p.allergens, allergies).length > 0 ? (
-                                <span className="self-start rounded-md bg-white px-1.5 py-0.5 dark:bg-black">
-                                    <ClashMark clash={allergenClash(p.allergens, allergies)} />
+                        <ProductTile
+                            key={p.id}
+                            imageUrl={p.imageUrl}
+                            hue={categoryColor(props.menu.categories, p.categoryId)}
+                            icon={iconOf.get(p.categoryId)}
+                            name={<Highlight text={p.name} query={query} />}
+                            title={p.name}
+                            price={!p.available ? t("menu.soldOut") : !selling ? t("schedule.notNow") : p.openPrice ? t("product.openPriceShort") : money(area?.prices[p.id] ?? p.price)}
+                            selling={selling}
+                            basic={props.basic}
+                            onAdd={() => add(p)}
+                            note={clash.length > 0 ? (
+                                <span className="self-start rounded-md bg-background px-1.5 py-0.5 text-foreground">
+                                    <ClashMark clash={clash} />
                                 </span>
-                            ) : null}
-                        </span>
-                    </button>
+                            ) : undefined}
+                        />
                     );
                 })}
                 {/* Floats at the foot of the menu as it scrolls, as on the counter POS screens: pick 3, tap the product. */}
@@ -1332,9 +1293,9 @@ function OrderPanel(props: {
                     </div>
                 ))}
             </div>
-            <footer className="flex min-w-0 shrink-0 flex-col gap-2 border-t bg-background p-3 sm:gap-3 lg:border-s lg:[grid-area:foot]">
-                {/* A phone picking from the menu reads the total on the order bar below; the full sums come with the order. */}
-                <dl className={cn("flex min-w-0 flex-col gap-1", !viewLines && "max-sm:hidden")}>
+            <footer className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-t bg-background p-3 sm:gap-3 lg:border-s lg:[grid-area:foot]", !viewLines && "max-sm:hidden")}>
+                {/* A phone picking from the menu reads the total in the header; the full sums come with the Order tab. */}
+                <dl className="flex min-w-0 flex-col gap-1">
                     <TotalRow show={preview.promotions > 0} label={t("order.promotion")} value={`-${money(preview.promotions)}`} saving />
                     <TotalRow show={preview.surcharges > 0} label={t("order.surcharge")} value={money(preview.surcharges)} />
                     <TotalRow show={preview.service > 0} label={t("order.service")} value={money(preview.service)} />
@@ -1360,11 +1321,7 @@ function OrderPanel(props: {
                     ) : null}
                     <div className="flex min-w-0 items-baseline justify-between gap-3">
                         <dt className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-sm font-medium text-muted-foreground">
-                            <span className="truncate max-sm:hidden">{t("order.total")}</span>
-                            <Button className={cn("sm:hidden", TOUCH)} variant="outline" aria-pressed={viewLines} onClick={() => setViewLines(!viewLines)}>
-                                {viewLines ? <LayoutGrid aria-hidden /> : <ListOrdered aria-hidden />}
-                                {viewLines ? t("order.showMenu") : t("order.showLines", { count: shown.length + drafts.length + queuedDrafts.length })}
-                            </Button>
+                            <span className="truncate">{t("order.total")}</span>
                             {queue.waiting > 0 ? (
                                 <Badge className="shrink-0" title={t("offline.waitingHint")}>
                                     {t("offline.waiting", { count: queue.waiting })}
@@ -1375,24 +1332,6 @@ function OrderPanel(props: {
                         <dd className="shrink-0 whitespace-nowrap text-2xl font-semibold tabular-nums max-[360px]:text-xl" data-testid="order-total">{money(preview.total)}</dd>
                     </div>
                 </dl>
-                {viewLines ? null : (
-                    <div className="flex min-w-0 sm:hidden">
-                        <Button
-                            className={cn("min-w-0 flex-1 justify-between", TOUCH)}
-                            variant="outline"
-                            data-order-bar
-                            aria-label={t("order.orderBar", { count: shown.length + drafts.length + queuedDrafts.length, total: money(preview.total) })}
-                            onClick={() => setViewLines(true)}
-                        >
-                            <span className="flex min-w-0 items-center gap-1.5">
-                                <ListOrdered aria-hidden />
-                                <span className="tabular-nums">{shown.length + drafts.length + queuedDrafts.length}</span>
-                                {queue.waiting > 0 ? <Badge className="shrink-0" title={t("offline.waitingHint")}>{queue.waiting}</Badge> : null}
-                            </span>
-                            <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums">{money(preview.total)}</span>
-                        </Button>
-                    </div>
-                )}
             </footer>
             <OrderActionBar label={t("orderActions.bar")} actions={barActions} primary={barPrimary} className="lg:[grid-area:bar]">
                 {props.order ? (
