@@ -13,7 +13,7 @@
 import { DIRECT_ROUTE, type StationChoice } from "../model/stations";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowUpDown, BadgePercent, Ban, Check, Clock, Copy, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
+import { ArrowUpDown, BadgePercent, Ban, Check, Clock, Copy, FolderInput, Square, SquareCheck, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
 import {
     Button,
     Checkbox,
@@ -70,6 +70,7 @@ import { chosenVenue } from "./venue-choice";
 import { PricingDialog } from "./pricing-panel";
 import { ScheduleField, scheduleText } from "./schedule-field";
 import { CategoryIcon } from "./category-icon";
+import { BulkEditDialog, type BulkEditMode } from "./bulk-edit-dialog";
 import { setScheduleAction } from "../actions/pricing";
 import type { Schedule } from "../model/availability";
 import { TOUCH } from "./touch";
@@ -137,6 +138,15 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     /** The categories and products being put in an order of the manager's own. */
     const [arranging, setArranging] = useState(false);
     const [query, setQuery] = useState("");
+    /** Products picked for one change to all of them; null when the menu is not being picked from. */
+    const [picked, setPicked] = useState<Set<string> | null>(null);
+    const [bulk, setBulk] = useState<BulkEditMode | "prices" | null>(null);
+    const togglePick = (id: string) =>
+        setPicked((set) => {
+            const next = new Set(set ?? []);
+            if (!next.delete(id)) next.add(id);
+            return next;
+        });
 
     const load = useCallback(() => {
         unwrap(() => readMenuAction({ venueId }), t("errors.loadFailed"))
@@ -274,6 +284,11 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                 <Landmark aria-hidden /> {t("venue.settings")}
                                             </DropdownMenuItem>
                                         ) : null}
+                                        {menu.products.length > 0 ? (
+                                            <DropdownMenuItem onSelect={() => setPicked(new Set())}>
+                                                <SquareCheck aria-hidden /> {t("bulkEdit.select")}
+                                            </DropdownMenuItem>
+                                        ) : null}
                                         <DropdownMenuItem onSelect={() => setPricing(true)}>
                                             <Percent aria-hidden /> {t("menu.prices")}
                                         </DropdownMenuItem>
@@ -381,8 +396,10 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                         {section.products.map((p) => (
                                             <div
                                                 key={p.id}
+                                                data-picked={picked?.has(p.id) || undefined}
                                                 className={cn(
                                                     "flex min-w-0 flex-col overflow-hidden rounded-lg border",
+                                                    picked?.has(p.id) && "ring-2 ring-primary ring-offset-2 ring-offset-background",
                                                     // Sold out: the tile goes gray and its words go muted, but
                                                     // the button that brings it back keeps full contrast.
                                                     p.available ? TILE_TINT[categoryColor(categories, p.categoryId)] : "border-dashed bg-muted/40"
@@ -404,6 +421,18 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                     {p.allergens.length ? (
                                                         <AllergenIcons allergens={p.allergens} name={(a) => t(`allergens.${a}`)} />
                                                     ) : null}
+                                                    {picked ? (
+                                                        <Button
+                                                            size={basic ? "lg" : "sm"}
+                                                            variant={picked.has(p.id) ? "primary" : "outline"}
+                                                            className={cn("mt-auto min-w-0", TOUCH)}
+                                                            aria-pressed={picked.has(p.id)}
+                                                            aria-label={t("bulkEdit.pick", { name: p.name })}
+                                                            onClick={() => togglePick(p.id)}
+                                                        >
+                                                            {picked.has(p.id) ? <SquareCheck aria-hidden /> : <Square aria-hidden />}
+                                                        </Button>
+                                                    ) : (
                                                     <div className="mt-auto flex gap-1 pt-1">
                                                         <Button
                                                             size={basic ? "lg" : "sm"}
@@ -420,6 +449,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                             </Button>
                                                         ) : null}
                                                     </div>
+                                                    )}
                                                 </div>
                                             </div>
                                         ))}
@@ -431,6 +461,36 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                 </>
             )}
 
+            {picked && menu ? (
+                <div
+                    role="toolbar"
+                    aria-label={t("bulkEdit.picked", { count: picked.size })}
+                    data-bulk-bar
+                    className="sticky bottom-0 z-20 -mx-4 mt-4 flex min-w-0 flex-wrap items-center gap-2 border-t bg-background px-4 py-3 shadow-sm sm:-mx-6 sm:px-6"
+                >
+                    <span className="me-auto min-w-0 truncate text-sm font-medium" aria-live="polite">{t("bulkEdit.picked", { count: picked.size })}</span>
+                    <Button variant="ghost" className={TOUCH} onClick={() => setPicked(new Set([...picked, ...shown.map((p) => p.id)]))}>
+                        {t("bulkEdit.selectAll")}
+                    </Button>
+                    {picked.size > 0 ? (
+                        <>
+                            <Button variant="ghost" className={TOUCH} onClick={() => setPicked(new Set())}>{t("bulkEdit.clear")}</Button>
+                            <Button variant="outline" className={TOUCH} onClick={() => setBulk("prices")}><Percent aria-hidden /> {t("bulkEdit.prices")}</Button>
+                            <Button variant="outline" className={TOUCH} onClick={() => setBulk("move")}><FolderInput aria-hidden /> {t("bulkEdit.move")}</Button>
+                            <Button variant="outline" className={TOUCH} onClick={() => setBulk("soldOut")}><Ban aria-hidden /> {t("bulkEdit.soldOut")}</Button>
+                            <Button variant="outline" className={TOUCH} onClick={() => setBulk("backOn")}><Check aria-hidden /> {t("bulkEdit.backOn")}</Button>
+                            <Button variant="outline" className={TOUCH} onClick={() => setBulk("tax")}><Landmark aria-hidden /> {t("bulkEdit.tax")}</Button>
+                            <Button variant="outline" className={TOUCH} onClick={() => setBulk("hours")}><Clock aria-hidden /> {t("bulkEdit.hours")}</Button>
+                        </>
+                    ) : null}
+                    <Button className={TOUCH} onClick={() => setPicked(null)}>{t("bulkEdit.done")}</Button>
+                </div>
+            ) : null}
+            {bulk === "prices" && picked && menu ? (
+                <BulkPriceDialog menu={menu} money={money} productIds={picked} onClose={() => setBulk(null)} onSaved={load} />
+            ) : bulk && picked && menu ? (
+                <BulkEditDialog mode={bulk} menu={menu} picked={picked} onClose={() => setBulk(null)} onSaved={load} />
+            ) : null}
             {editing && menu ? (
                 <ProductDialog
                     key={typeof editing === "string" ? editing : editing.id}

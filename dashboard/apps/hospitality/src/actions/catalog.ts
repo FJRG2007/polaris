@@ -8,11 +8,13 @@
 
 import { z } from "zod";
 import * as catalog from "../lib/catalog";
+import * as bulk from "../lib/catalog-bulk";
 import { ownVenue } from "../lib/audit";
 import { hospitalityT } from "../lib/i18n";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import {
     availabilityInput,
+    bulkEditInput,
     bulkPriceApplyInput,
     bulkPriceInput,
     categoryDeleteInput,
@@ -131,6 +133,19 @@ export async function applyBulkPriceAction(raw: unknown): Promise<Outcome<{ chan
     const input = bulkPriceApplyInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", (user) => catalog.applyBulkPrice(input.data, user));
+}
+
+/** One change to several products picked on the menu, recorded so it can be undone. */
+export async function bulkEditAction(raw: unknown): Promise<Outcome<{ changed: number; changeId: string }>> {
+    const input = bulkEditInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => bulk.applyBulkEdit(input.data, user));
+}
+
+export async function undoBulkEditAction(raw: unknown): Promise<Outcome<{ reverted: number }>> {
+    const input = undoChangeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => bulk.undoBulkEdit(input.data.changeId, user));
 }
 
 export async function lastPriceChangeAction(): Promise<Outcome<{ last: catalog.PriceChangeView | null }>> {

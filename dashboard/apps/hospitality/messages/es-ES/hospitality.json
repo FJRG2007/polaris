@@ -243,7 +243,6 @@
         "apply": "Aplicar",
         "which": "Productos",
         "how": "Cambiar en",
-        "percent": "Porcentaje",
         "amount": "Importe",
         "value": "Cuánto",
         "hint": "Usa un signo menos para bajar. Desmarca un producto para dejarlo igual. Los precios propios de un local no cambian.",
@@ -272,7 +271,12 @@
         "last": "Último cambio: {count, plural, one {# precio} other {# precios}}, por {name}",
         "moved": "Un precio cambió mientras mirabas. Revisa la lista y aplica de nuevo.",
         "undoGone": "Ese cambio ya no se puede deshacer.",
-        "undoDone": "Ese cambio ya se deshizo."
+        "undoDone": "Ese cambio ya se deshizo.",
+        "kinds": {
+            "percent": "Porcentaje (+/-)",
+            "amount": "Importe (+/-)",
+            "set": "Precio nuevo"
+        }
     },
     "import": {
         "title": "Importar carta",
@@ -3505,5 +3509,36 @@
         "back": "Vuelve a haber",
         "outDone": "{name} agotado",
         "backDone": "Vuelve a haber {name}"
+    },
+    "bulkEdit": {
+        "picked": "{count, plural, one {# producto elegido} other {# productos elegidos}}",
+        "select": "Elegir productos",
+        "selectAll": "Elegir los visibles",
+        "clear": "Quitar",
+        "done": "Listo",
+        "prices": "Precios",
+        "move": "Mover",
+        "soldOut": "Agotado",
+        "backOn": "Hay",
+        "tax": "Impuesto",
+        "hours": "Horario",
+        "pick": "Elegir {name}",
+        "title": {
+            "move": "Mover a una familia",
+            "soldOut": "Marcar agotados",
+            "backOn": "Volver a vender",
+            "tax": "Cambiar el impuesto",
+            "hours": "Cambiar el horario"
+        },
+        "category": "Familia",
+        "taxClass": "Tipo de impuesto",
+        "ownRate": "Cada uno con su tipo",
+        "affects": "Cambiarán estos:",
+        "apply": "Aplicar a {count}",
+        "applied": "{count, plural, one {# producto cambiado} other {# productos cambiados}}",
+        "undo": "Deshacer",
+        "undone": "{count, plural, one {# producto restaurado} other {# productos restaurados}}",
+        "categoryGone": "Esa familia ya no está en la carta. Elige otra.",
+        "venueOnly": "Solo en {venue}."
     }
 }

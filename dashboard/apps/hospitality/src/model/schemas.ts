@@ -5,7 +5,7 @@
 
 import { z } from "zod";
 import { ALLERGEN_KEYS } from "./allergens";
-import { ROUNDING_RULES } from "./bulk-price";
+import { BULK_KINDS, ROUNDING_RULES } from "./bulk-price";
 import { IMPORT_FIELDS, IMPORT_SOURCES } from "./catalog-import";
 import { TAX_CLASSES } from "./tax-presets";
 import { limitsSchema } from "./discount-limits";
@@ -224,12 +224,12 @@ export const productSaveInput = productInput.extend({ confirmDuplicate: z.boolea
 
 /** A bulk price change exactly as previewed: each product with the price the person saw. */
 export const bulkPriceApplyInput = z.object({
-    kind: z.enum(["percent", "amount"]),
-    /** Basis points for percent, cents for amount. */
-    value: z.number().int().min(-100_000).max(100_000).refine((v) => v !== 0),
+    kind: z.enum(BULK_KINDS),
+    /** Basis points for percent, cents for amount, the new price in cents for set (which may be 0: free). */
+    value: z.number().int().min(-100_000).max(100_000),
     rule: z.enum(ROUNDING_RULES),
     seen: z.array(z.object({ id, price: cents })).min(1).max(5000)
-});
+}).refine((change) => (change.kind === "set" ? change.value >= 0 : change.value !== 0));
 export type BulkPriceApplyInput = z.infer<typeof bulkPriceApplyInput>;
 
 export const undoChangeInput = z.object({ changeId: id });
@@ -282,3 +282,22 @@ export type ModifierSetInput = z.infer<typeof modifierSetInput>;
 
 /** An option sold out ("86") at a venue, or back. */
 export const optionSoldOutInput = z.object({ venueId: id, optionId: z.string().min(1).max(40), soldOut: z.boolean() });
+
+/**
+ * The same change to several products picked on the menu: a category to move
+ * them to, sold out or back on at a venue, a tax class, selling hours. At
+ * least one is given; what is left out is not touched.
+ */
+export const bulkEditInput = z
+    .object({
+        ids: z.array(id).min(1).max(1000),
+        categoryId: id.optional(),
+        /** Sold out (false) or back on (true) at `venueId`, as the menu's own button does. */
+        available: z.boolean().optional(),
+        venueId: id.nullable().optional(),
+        taxClass: z.enum(TAX_CLASSES).nullable().optional(),
+        schedule: scheduleSchema.nullable().optional()
+    })
+    .refine((edit) => edit.categoryId !== undefined || edit.available !== undefined || edit.taxClass !== undefined || edit.schedule !== undefined)
+    .refine((edit) => edit.available === undefined || typeof edit.venueId === "string");
+export type BulkEditInput = z.infer<typeof bulkEditInput>;

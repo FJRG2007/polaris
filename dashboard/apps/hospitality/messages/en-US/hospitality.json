@@ -243,7 +243,6 @@
         "apply": "Apply",
         "which": "Products",
         "how": "Change by",
-        "percent": "Percent",
         "amount": "Amount",
         "value": "How much",
         "hint": "Use a minus sign to lower prices. Untick a product to leave it as it is. Prices a venue sets for itself do not change.",
@@ -272,7 +271,12 @@
         "last": "Last change: {count, plural, one {# price} other {# prices}}, by {name}",
         "moved": "A price changed while you were looking. Check the list again and apply.",
         "undoGone": "That change can no longer be undone.",
-        "undoDone": "That change was already undone."
+        "undoDone": "That change was already undone.",
+        "kinds": {
+            "percent": "Percent (+/-)",
+            "amount": "Amount (+/-)",
+            "set": "New price"
+        }
     },
     "import": {
         "title": "Import menu",
@@ -3505,5 +3509,36 @@
         "back": "Back in stock",
         "outDone": "{name} is sold out",
         "backDone": "{name} is back in stock"
+    },
+    "bulkEdit": {
+        "picked": "{count, plural, one {# item picked} other {# items picked}}",
+        "select": "Select items",
+        "selectAll": "Select all shown",
+        "clear": "Clear",
+        "done": "Done",
+        "prices": "Prices",
+        "move": "Move",
+        "soldOut": "Sold out",
+        "backOn": "Back on",
+        "tax": "Tax",
+        "hours": "Hours",
+        "pick": "Pick {name}",
+        "title": {
+            "move": "Move to a category",
+            "soldOut": "Mark sold out",
+            "backOn": "Put back on sale",
+            "tax": "Change the tax",
+            "hours": "Change selling hours"
+        },
+        "category": "Category",
+        "taxClass": "Tax class",
+        "ownRate": "Each keeps its own rate",
+        "affects": "These will change:",
+        "apply": "Apply to {count}",
+        "applied": "{count, plural, one {# item changed} other {# items changed}}",
+        "undo": "Undo",
+        "undone": "{count, plural, one {# item put back} other {# items put back}}",
+        "categoryGone": "That category is no longer on the menu. Pick another.",
+        "venueOnly": "Only at {venue}."
     }
 }
