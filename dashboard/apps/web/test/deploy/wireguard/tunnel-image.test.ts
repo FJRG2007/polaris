@@ -168,7 +168,7 @@ describe("the tunnel daemon's image", () => {
             expect(step("tag", "Tag the app bundles").if).toContain(
                 "steps.tunnel.outputs.ready == 'true'"
             );
-            expect(publish.jobs.tag.steps.at(-1)?.if).toContain(
+            expect(step("tag", "Report a dashboard held back for its tunnel daemon").if).toContain(
                 "steps.tunnel.outputs.ready == 'false'"
             );
         });

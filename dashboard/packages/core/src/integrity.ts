@@ -107,6 +107,13 @@ export const MAX_FILES = 2_000;
 const TIMEOUT_MS = 10_000;
 /** A few servers, a few builds each, between restarts. */
 const CACHE_ENTRIES = 8;
+/**
+ * How long GitHub's "no manifest for this build" is believed before it is asked
+ * again. Not for good: a build's manifest can appear after a server already runs
+ * it, and an answer kept for the life of the checker held every page of that
+ * server to "changed" until the browser restarted (docs/bugs/BUG-0330).
+ */
+export const MISSING_MANIFEST_TTL_MS = 60_000;
 
 /** How many of a server's recent builds are remembered: the one it runs, the
  *  one an update is replacing, and a little slack for a rollback. */
@@ -188,11 +195,15 @@ export interface IntegrityChecker {
  */
 export function createIntegrityChecker(
     fetcher: IntegrityFetch = (url, init) => fetch(url, init),
-    builds: BuildMemory = memoryBuilds()
+    builds: BuildMemory = memoryBuilds(),
+    now: () => number = Date.now
 ): IntegrityChecker {
-    /** A manifest per stamp; null is "GitHub has none for it", kept like an answer. */
+    /** A manifest per stamp, kept for good: a build never changes. */
     const manifests = new Map<string, IntegrityManifest | null>();
+    /** When GitHub last said it has no manifest for a stamp. */
+    const missing = new Map<string, number>();
     const remember = (stamp: string, manifest: IntegrityManifest | null): void => {
+        missing.delete(stamp);
         manifests.delete(stamp);
         manifests.set(stamp, manifest);
         while (manifests.size > CACHE_ENTRIES) manifests.delete(manifests.keys().next().value as string);
@@ -215,14 +226,19 @@ export function createIntegrityChecker(
     };
     const manifest = async (build: string): Promise<IntegrityManifest | null> => {
         if (manifests.has(build)) return manifests.get(build) ?? null;
+        const askedAt = missing.get(build);
+        if (askedAt !== undefined && now() - askedAt < MISSING_MANIFEST_TTL_MS) return null;
         const response = await fetcher(manifestUrl(build), {
             credentials: "omit",
             referrerPolicy: "no-referrer",
             signal: AbortSignal.timeout(TIMEOUT_MS)
         });
-        // Only a definite "there is none" is remembered; a failure is asked again.
+        // A definite "there is none" is believed for a while; a failure is asked
+        // again at once.
         if (response.status === 404) {
-            remember(build, null);
+            missing.delete(build);
+            missing.set(build, now());
+            while (missing.size > CACHE_ENTRIES) missing.delete(missing.keys().next().value as string);
             return null;
         }
         if (!response.ok) throw new Error(`manifest answered ${response.status}`);
