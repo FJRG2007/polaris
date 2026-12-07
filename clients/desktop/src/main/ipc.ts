@@ -11,6 +11,7 @@
 import { registerPluginIpc } from "./plugins/electron";
 import { registerDiscordIpc } from "./discord/electron";
 import { registerReceiptPrinterIpc } from "./receipt-printers-electron";
+import { registerRemoteDesktopIpc } from "./remote-desktop-electron";
 import { z } from "zod";
 import { readHostPath, type HostPageOutcome, type LocalSettingsState } from "@/shared/settings-route";
 import { overlayHeight, titleBarColorsSchema } from "@/shared/title-bar";
@@ -283,6 +284,7 @@ export function registerIpc(host: IpcHost): void {
     const from = (event: IpcMainInvokeEvent, kind: WindowKind): boolean => kindOf(event.sender) === kind;
     registerPluginIpc(fromPolaris, (path) => host.showPolaris(path));
     registerReceiptPrinterIpc(fromPolaris);
+    registerRemoteDesktopIpc(fromPolaris);
     registerDiscordIpc(fromPolaris);
 
     ipcMain.handle(CHANNELS.notify, async (event, raw: unknown): Promise<boolean> => {

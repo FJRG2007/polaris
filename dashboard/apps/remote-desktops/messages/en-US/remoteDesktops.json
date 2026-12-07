@@ -146,7 +146,10 @@
         "ctrlAltDel": "Ctrl+Alt+Del",
         "disconnect": "Disconnect",
         "ended": "You disconnected from {name}.",
-        "reconnect": "Connect again"
+        "reconnect": "Connect again",
+        "direct": "Direct from this computer",
+        "directHint": "Open it through your own network instead of the Polaris server.",
+        "directNoApp": "The Polaris server can't reach this computer. The Polaris desktop app can open it straight from your own computer."
     },
     "failure": {
         "unreachable": "{name} is off or cannot be reached. Check it is switched on and on the office network, then try again.",
@@ -293,7 +296,7 @@
         "removeTitle": "Remove {name}?",
         "removeBody": "Computers that use it go back to connecting directly.",
         "readOnly": "Managed by its owner",
-        "tailscaleHint": "Polaris joins the tailnet as its own machine and connects to computers on it.",
+        "tailscaleHint": "Polaris joins the tailnet as its own machine, which adds one device to it. The Polaris desktop app can also open a computer straight from yours.",
         "loginServer": "Headscale server",
         "loginServerHint": "Only for Headscale. Leave empty for Tailscale.",
         "authKeyField": "Tailnet auth key",
@@ -307,6 +310,7 @@
             "off": "Not running",
             "starting": "Starting...",
             "needs-login": "Waiting for sign-in",
+            "needs-approval": "Signed in - waiting for approval on the tailnet",
             "connected": "Connected",
             "stopped": "Stopped",
             "limited": "Not available in this edition",
