@@ -34,7 +34,7 @@ import { PhotoGrid, type PhotoGridHandle } from "./photo-grid";
 import { ViewerStepper, useSwipeToStep } from "./viewer-stepper";
 import { isMediaFolder, fileSteps, steppedFile } from "@/lib/drive-media";
 import { rememberViewMode, rememberedViewMode, type DriveViewMode } from "./view-mode";
-import { usePolarContext } from "@/components/polar/polar-panel";
+import { usePolarContext } from "@/components/polar/polar-state";
 import * as flying from "@polaris/ui/image-flight";
 import { useDriveInsights } from "./use-drive-insights";
 import { SelectionZipMenu } from "./selection-zip-menu";

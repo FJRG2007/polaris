@@ -43,7 +43,7 @@ import { areaOfTable, itemsInArea, type AreaPricing } from "./pricing";
 import * as printing from "./printing";
 import { guestPicture } from "./public-menu";
 import { projectMenu, type PublicMenu } from "../model/public-menu";
-import { clockAt, readSchedule, soldNow, venueZone, type Channel } from "../model/availability";
+import { clockAt, onSaleNow, readSchedule, venueZone, type Channel } from "../model/availability";
 import { modifierGroupSchema } from "../model/schemas";
 import {
     checkRound,
@@ -268,7 +268,7 @@ async function orderMenu(place: Place, now: number): Promise<PublicMenu> {
     if (kept && now - kept.at < FRESH_MS) return kept.menu;
     const [categories, products] = await Promise.all([
         prisma.hospitalityCategory.findMany({
-            select: { id: true, name: true, color: true, imageUrl: true, translations: true },
+            select: { id: true, name: true, color: true, imageUrl: true, translations: true, schedule: true },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 500
         }),
@@ -424,6 +424,7 @@ async function catalogFor(
             available: true,
             areaId: true,
             schedule: true,
+            category: { select: { schedule: true } },
             modifiers: true,
             setMenu: true,
             openPrice: true,
@@ -446,7 +447,7 @@ async function catalogFor(
             const item = items.get(p.id);
             const onSale =
                 Boolean(item?.listed) &&
-                soldNow(readSchedule(p.schedule), clock, place.channel) &&
+                onSaleNow(readSchedule(p.schedule), readSchedule(p.category.schedule), clock, place.channel, item?.hours) &&
                 selfOrderable(p);
             const price = item?.price ?? p.price;
             return [

@@ -55,8 +55,10 @@ import {
     saveAreaAction,
     saveChargesAction,
     savePromotionAction,
+    setAreaHoursAction,
     setAreaPricesAction
 } from "../actions/pricing";
+import { AreaHoursButton, AreaHoursEditor, AreaHoursText } from "./area-hours";
 
 type Tab = "areas" | "promotions" | "charges";
 const DAYS = [1, 2, 3, 4, 5, 6, 0] as const;
@@ -187,43 +189,6 @@ export function HoursFields(props: {
                 </div>
             </fieldset>
         </div>
-    );
-}
-
-/** A product's selling hours: "Always" by default; the rest only once it is turned off. */
-export function ScheduleField(props: {
-    value: Schedule | null;
-    onChange: (next: Schedule | null) => void;
-}) {
-    const t = useHospitalityT();
-    const always = props.value === null;
-    return (
-        <fieldset className="flex min-w-0 flex-col gap-2">
-            <div className="flex min-w-0 items-center justify-between gap-3">
-                <legend className="text-sm font-medium">{t("schedule.title")}</legend>
-                <label className={`flex min-h-8 items-center gap-2 text-sm ${TOUCH_ROW}`}>
-                    {t("schedule.always")}
-                    <Switch
-                        checked={always}
-                        onChange={(on: boolean) =>
-                            props.onChange(
-                                on ? null : { days: [], from: null, to: null, channels: [] }
-                            )
-                        }
-                        aria-label={t("schedule.always")}
-                    />
-                </label>
-            </div>
-            {props.value ? (
-                <HoursFields
-                    days={props.value.days}
-                    from={props.value.from}
-                    to={props.value.to}
-                    channels={props.value.channels}
-                    onChange={props.onChange}
-                />
-            ) : null}
-        </fieldset>
     );
 }
 
@@ -699,6 +664,9 @@ function AreaPrices(props: {
     const toast = useToast();
     const format = useHospitalityFormat();
     const [own, setOwn] = useState<Record<string, number>>(props.area.prices);
+    // The hours each product has in this area, on top of its own; `editing` is the row whose editor is open.
+    const [hours, setHours] = useState<Record<string, Schedule>>(props.area.hours ?? {});
+    const [editing, setEditing] = useState<string | null>(null);
     const [search, setSearch] = useState("");
     const [bulk, setBulk] = useState("");
     const [undo, setUndo] = useState<Array<{ productId: string; price: number | null }> | null>(
@@ -741,6 +709,21 @@ function AreaPrices(props: {
                 props.onFail(caught);
             })
             .finally(() => setBusy(false));
+    };
+    /** Saves a product's hours here optimistically; a refusal puts them back. */
+    const saveHours = (productId: string, schedule: Schedule | null) => {
+        const previous = hours;
+        const next = { ...hours };
+        if (schedule === null) delete next[productId];
+        else next[productId] = schedule;
+        setHours(next);
+        setEditing(null);
+        unwrap(() => setAreaHoursAction({ areaId: props.area.id, productId, schedule }), t("errors.saveFailed"))
+            .then(() => toast.show({ title: schedule ? t("areas.hoursSaved") : t("areas.hoursCleared") }))
+            .catch((caught: Error) => {
+                setHours(previous);
+                props.onFail(caught);
+            });
     };
     const apply = () => {
         if (preview.length === 0 || busy) return;
@@ -811,10 +794,8 @@ function AreaPrices(props: {
                 {shown.map((p) => {
                     const after = preview.find((r) => r.productId === p.id)?.after;
                     return (
-                        <li
-                            key={p.id}
-                            className={`flex min-h-10 min-w-0 items-center gap-2 border-b py-1 last:border-b-0 ${TOUCH_TALL}`}
-                        >
+                        <li key={p.id} className="flex min-w-0 flex-col gap-2 border-b py-1 last:border-b-0">
+                        <div className={`flex min-h-10 min-w-0 items-center gap-2 ${TOUCH_TALL}`}>
                             <span className="min-w-0 flex-1">
                                 <span className="block truncate font-medium" title={p.name}>
                                     {p.name}
@@ -823,7 +804,9 @@ function AreaPrices(props: {
                                     {t("areas.inherit")} {props.money(p.price)}
                                     {after !== undefined ? ` -> ${props.money(after)}` : ""}
                                 </span>
+                                <AreaHoursText value={hours[p.id]} />
                             </span>
+                            <AreaHoursButton name={p.name} set={hours[p.id] !== undefined} open={editing === p.id} onClick={() => setEditing(editing === p.id ? null : p.id)} />
                             <PriceInput
                                 key={`${p.id}:${own[p.id] ?? ""}`}
                                 label={p.name}
@@ -850,6 +833,10 @@ function AreaPrices(props: {
                             ) : (
                                 <span className={`size-8 shrink-0 ${TOUCH}`} aria-hidden />
                             )}
+                        </div>
+                        {editing === p.id ? (
+                            <AreaHoursEditor value={hours[p.id] ?? null} onSave={(next) => saveHours(p.id, next)} onCancel={() => setEditing(null)} />
+                        ) : null}
                         </li>
                     );
                 })}

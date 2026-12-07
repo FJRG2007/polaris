@@ -115,7 +115,7 @@ async function buildMenu(slug: string, now: number): Promise<PublicMenu | null> 
     if (!venue) return null;
     const [categories, products, overrides] = await Promise.all([
         prisma.hospitalityCategory.findMany({
-            select: { id: true, name: true, color: true, imageUrl: true, translations: true },
+            select: { id: true, name: true, color: true, imageUrl: true, translations: true, schedule: true },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 500
         }),

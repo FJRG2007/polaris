@@ -10,9 +10,16 @@
  * per course, so the cook sees what goes out first. Held courses never reach
  * here: they stay pending on the check until "Fire next" sends them.
  *
+ * Drawn only with the design system's tokens, so every theme (dark, light,
+ * system, midnight, graphite) gets the same contrast.
+ *
  * Read from across a kitchen: on a TV-sized screen (2xl, 1536 px and up) the
  * type grows to what a cook reads at two or three meters, and dish names wrap
  * instead of being cut.
+ *
+ * Each ticket carries a band in its order type's color with its icon and
+ * word (dine in, takeaway, delivery: model/order-type), so a cook sorts what
+ * goes in a bag from what goes to a table without reading the name.
  *
  * Above the tickets: how many of each dish are on the go across all of them
  * (Numier's dishes in preparation), what the station took over the last hour,
@@ -30,6 +37,7 @@ import type { StationMessage } from "../lib/kitchen-messages";
 import { expectedMinutes, pendingTotals, runningLate, type KitchenPace } from "../model/kitchen-stats";
 import { chime, useSoundOn, useWakeLock } from "./chime";
 import { MessageButton, MessageStrip } from "./station-messages";
+import { SoldOutButton } from "./sold-out-panel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readKitchenScreenAction } from "../actions/till";
 import { useOfflineQueue } from "./offline";
@@ -39,6 +47,8 @@ import { chosenVenue } from "./venue-choice";
 import { LoadFailed, StepNote } from "./states";
 import { AllergyBanner, ClashMark } from "./allergy-banner";
 import { DeliveryStrip } from "./delivery-parts";
+import { OrderTypeBand } from "./order-type-band";
+import { orderTypeOf } from "../model/order-type";
 import type { StationChoice } from "../model/stations";
 import { byCourse, courseKey } from "../model/courses";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Select, cn, settingType, useToast } from "@polaris/ui";
@@ -176,6 +186,7 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                     {sound ? <Bell aria-hidden /> : <BellOff aria-hidden />}
                 </Button>
                 <MessageButton venueId={venueId} at={at} messages={messages} onSent={load} />
+                <SoldOutButton venueId={venueId} />
                 {undo ? (
                     <Button className={TOUCH} variant="outline" onClick={() => { bump(undo, false); setUndo(null); }}>
                         <Undo2 aria-hidden /> {t("kitchen.undo")}
@@ -208,26 +219,28 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                                 key={ticket.orderId}
                                 className={cn(
                                     "flex max-h-[80dvh] min-w-0 flex-col overflow-hidden rounded-lg border bg-background shadow-sm",
-                                    waited >= 20 ? "border-red-600" : waited >= 10 ? "border-amber-500" : "border-border"
+                                    waited >= 20 ? "border-danger-solid" : waited >= 10 ? "border-warning-solid" : "border-border"
                                 )}
                                 aria-label={ticket.table}
                             >
                                 <header
                                     className={cn(
                                         "flex min-w-0 shrink-0 items-center gap-3 border-b px-3 py-2",
-                                        waited >= 20 ? "bg-red-600 text-white" : waited >= 10 ? "bg-amber-400 text-amber-950" : "bg-green-600/10 text-foreground"
+                                        waited >= 20 ? "bg-danger-solid text-danger-foreground" : waited >= 10 ? "bg-warning-solid text-warning-foreground" : "bg-success-soft text-foreground"
                                     )}
                                 >
                                     <span className={cn("min-w-0 flex-1 truncate font-bold", mode === "basic" ? "text-2xl" : "text-lg 2xl:text-3xl")} title={ticket.table}>
                                         {ticket.table}
                                     </span>
                                     {behind ? (
-                                        <span data-behind className="shrink-0 rounded bg-background px-1.5 text-xs font-bold uppercase text-red-700 2xl:text-base dark:text-red-400" title={t("kitchen.behindHint", { count: expected ?? 0 })}>
+                                        <span data-behind className="shrink-0 rounded bg-background px-1.5 text-xs font-bold uppercase text-foreground ring-1 ring-danger 2xl:text-base" title={t("kitchen.behindHint", { count: expected ?? 0 })}>
                                             {t("kitchen.behind")}
                                         </span>
                                     ) : null}
                                     <span className="flex shrink-0 items-center gap-1 font-semibold tabular-nums 2xl:text-2xl"><Clock className="size-4 2xl:size-6" aria-hidden /> {t("kitchen.minutes", { count: waited })}</span>
                                 </header>
+                                {/* A copy cached before tickets carried their type shows none rather than a guess. */}
+                                {ticket.type || ticket.delivery ? <OrderTypeBand type={orderTypeOf({ type: ticket.type, channel: ticket.delivery ? "delivery" : null })} large={mode === "basic"} /> : null}
                                 {ticket.delivery ? <DeliveryStrip address={ticket.delivery.address} wantedAt={ticket.delivery.wantedAt} large /> : null}
                                 <AllergyBanner allergies={ticket.allergies ?? []} className={mode === "basic" ? "text-lg 2xl:text-2xl" : "2xl:text-xl"} />
                                 <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
@@ -251,12 +264,12 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                                                     <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                                                         <span className="min-w-0 break-words font-medium">{line.name}</span>
                                                         {line.seat > 0 ? <span className="shrink-0 rounded border px-1 text-xs tabular-nums 2xl:text-base">{t("seats.short", { seat: line.seat })}</span> : null}
-                                                        {line.remake ? <span className="shrink-0 rounded bg-amber-100 px-1 text-xs font-bold text-amber-900 2xl:text-base dark:bg-amber-900/40 dark:text-amber-200">{t("remake.badge")}</span> : null}
+                                                        {line.remake ? <span className="shrink-0 rounded bg-warning-soft px-1 text-xs font-bold text-warning-ink 2xl:text-base">{t("remake.badge")}</span> : null}
                                                     </span>
-                                                    {line.set ? <span className="truncate text-xs font-medium text-sky-800 dark:text-sky-300 2xl:text-lg" title={line.set}>{t("setMenu.ticket", { name: line.set })}</span> : null}
+                                                    {line.set ? <span className="truncate border-s-2 border-primary ps-1 text-xs font-medium text-foreground 2xl:text-lg" title={line.set}>{t("setMenu.ticket", { name: line.set })}</span> : null}
                                                     <ClashMark clash={line.clash ?? []} />
                                                     {line.modifiers.length ? <span className="text-sm text-muted-foreground 2xl:text-xl">{line.modifiers.join(", ")}</span> : null}
-                                                    {line.note ? <span className="text-sm font-medium text-amber-700 dark:text-amber-400 2xl:text-xl">{line.note}</span> : null}
+                                                    {line.note ? <span className="text-sm font-medium text-warning-ink 2xl:text-xl">{line.note}</span> : null}
                                                 </span>
                                             </button>
                                         </li>

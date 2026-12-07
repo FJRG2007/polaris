@@ -28,7 +28,7 @@ export const GET = apiRoute({ scope: "hospitality.use", weight: "read" }, async 
     return {
         body: {
             venue: { id: venue.id, name: venue.name, currency: venue.currency, pricesIncludeTax: venue.pricesIncludeTax },
-            categories: menu.categories.map((c) => ({ id: c.id, name: c.name, color: c.color, station: c.station, imageUrl: c.imageUrl ?? null, translations: c.translations ?? {} })),
+            categories: menu.categories.map((c) => ({ id: c.id, name: c.name, color: c.color, icon: c.icon ?? "utensils", station: c.station, imageUrl: c.imageUrl ?? null, translations: c.translations ?? {}, schedule: c.schedule ?? null })),
             data: page.map((p) => ({
                 id: p.id,
                 categoryId: p.categoryId,

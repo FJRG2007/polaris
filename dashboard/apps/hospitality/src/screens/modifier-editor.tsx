@@ -180,7 +180,7 @@ function GroupCard(props: {
                     <Trash2 aria-hidden />
                 </Button>
             </div>
-            {props.check.group === "name" ? <p className="text-sm text-destructive">{t("modifiers.problems.groupName")}</p> : null}
+            {props.check.group === "name" ? <p className="text-sm text-danger-ink">{t("modifiers.problems.groupName")}</p> : null}
             <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
                 <label className={`flex min-h-8 items-center gap-2 text-sm ${TOUCH_ROW}`}>
                     <Checkbox checked={g.required} onChange={(e) => props.onChange({ ...g, required: e.target.checked })} />
@@ -219,7 +219,7 @@ function GroupCard(props: {
                     />
                 ))}
             </ul>
-            {props.check.group === "options" ? <p className="text-sm text-destructive">{t("modifiers.problems.options")}</p> : null}
+            {props.check.group === "options" ? <p className="text-sm text-danger-ink">{t("modifiers.problems.options")}</p> : null}
             <p className="text-xs text-muted-foreground">{t("modifiers.priceHint")}</p>
             <Button
                 type="button"
@@ -274,7 +274,7 @@ function OptionRow(props: { option: OptionDraft; problem: string | null; onChang
                     <Trash2 aria-hidden />
                 </Button>
             </div>
-            {problem && problem !== "name" ? <p className="text-sm text-destructive">{t(problem === "placePrice" ? "modifiers.problems.price" : `modifiers.problems.${problem as "price" | "repeated"}`)}</p> : null}
+            {problem && problem !== "name" ? <p className="text-sm text-danger-ink">{t(problem === "placePrice" ? "modifiers.problems.price" : `modifiers.problems.${problem as "price" | "repeated"}`)}</p> : null}
             {open ? (
                 <div className="ms-2 flex min-w-0 flex-col gap-3 border-s border-border ps-3">
                     <label className={`flex min-h-8 items-center gap-2 text-sm ${TOUCH_ROW}`}>

@@ -75,7 +75,7 @@ export function LocalModelsInstall({
     /** Read the machine again now; the caller polls faster while `busy` holds. */
     onChanged: () => void;
 }) {
-    const t = placeWords(useTranslations("account"), place);
+    const t = placeWords(useTranslations("polar"), place);
     const [catalogue, setCatalogue] = useState<core.ModelCatalogue>(core.BUNDLED_MODEL_CATALOGUE);
     const [pending, setPending] = useState<Pending>({});
     const [error, setError] = useState<string | null>(null);

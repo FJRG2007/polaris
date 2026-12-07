@@ -20,7 +20,7 @@
  * instead of drawing all of it again for every tab (BUG-0333).
  */
 
-import { PolarRecord } from "@/components/polar/polar-panel";
+import { PolarRecord } from "@/components/polar/polar-state";
 import { cache, type ReactNode } from "react";
 import { findApp } from "@/lib/apps/catalog";
 import { notFound, redirect } from "next/navigation";

@@ -16,7 +16,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 
 const polar = { allowed: true, ask: vi.fn() };
 
-vi.mock("@/components/polar/polar-panel", () => ({ usePolar: () => polar }));
+vi.mock("@/components/polar/polar-state", () => ({ usePolar: () => polar }));
 // The translation provider asks for the app router, which a test render has none of.
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 

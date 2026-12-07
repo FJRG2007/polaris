@@ -6,7 +6,9 @@
  *  screen; between a phone and the width the rail fits beside the page, it
  *  stays a drawer. */
 
-import { MobileNav } from "@polaris/ui";
+import { Menu } from "lucide-react";
+import { MobileNav, useUiStrings } from "@polaris/ui";
+import { usePageNavOpener } from "@/components/page-nav-drawer";
 import { usePathname } from "next/navigation";
 import { usePhone } from "@/components/use-phone";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -38,6 +40,8 @@ export function AppNavDrawer({
     isAdmin?: boolean;
 }) {
     const pathname = usePathname();
+    const pageOpener = usePageNavOpener();
+    const words = useUiStrings();
     const phone = usePhone();
     const desktop = useDesktopAppSettings();
     const phoneApp = usePhoneAppSettings();
@@ -56,6 +60,19 @@ export function AppNavDrawer({
             : sections.some(
                   (section) => !section.hidden && sectionOffered(section, { isAdmin, held, installed, desktop, phone: phoneApp })
               );
+    // A page with a sidebar of its own (Polar's chats) opens that from here.
+    if (pageOpener)
+        return (
+            <button
+                type="button"
+                data-page-nav=""
+                onClick={pageOpener}
+                aria-label={words.openNavigation}
+                className="-ms-1 grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+                <Menu className="size-5" aria-hidden />
+            </button>
+        );
     if (!hasRail) return null;
     // The screen's title is the app it lists; the Overview lists the apps.
     const title = subapp
