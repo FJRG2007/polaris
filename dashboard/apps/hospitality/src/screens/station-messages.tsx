@@ -195,7 +195,7 @@ function MessageDialog(props: { venueId: string | null; from: MessagePlace; sent
                             {t("messages.sendShort")}
                         </Button>
                     </form>
-                    {tooLong ? <p className="text-sm text-destructive">{t("messages.tooLong", { count: MESSAGE_MAX })}</p> : null}
+                    {tooLong ? <p className="text-sm text-danger">{t("messages.tooLong", { count: MESSAGE_MAX })}</p> : null}
                     {props.sent.length > 0 ? (
                         <section className="flex min-w-0 flex-col gap-1" aria-label={t("messages.lastSent")}>
                             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("messages.lastSent")}</h3>

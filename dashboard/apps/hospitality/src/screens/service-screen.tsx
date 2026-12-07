@@ -1182,7 +1182,7 @@ function OrderPanel(props: {
                                 {t("modifiers.addExtras")}
                             </Button>
                         ) : null}
-                        {soldOut.has(d.product.id) || d.set.some((pick) => soldOut.has(pick.productId)) ? <span className="shrink-0 rounded bg-destructive/10 px-1.5 text-xs font-semibold text-destructive">{t("menu.soldOut")}</span> : null}
+                        {soldOut.has(d.product.id) || d.set.some((pick) => soldOut.has(pick.productId)) ? <span className="shrink-0 rounded bg-danger/10 px-1.5 text-xs font-semibold text-danger">{t("menu.soldOut")}</span> : null}
                         {d.seat > 0 ? <span className="shrink-0 text-xs">{t("seats.short", { seat: d.seat })}</span> : null}
                         {d.product.setMenu ? null : <span className="shrink-0 text-xs">{t(`order.courses.${courseKey(d.course)}`)}</span>}
                         {d.product.openPrice ? (

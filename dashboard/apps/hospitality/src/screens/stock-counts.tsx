@@ -69,7 +69,7 @@ export function CountsSection({ venueId }: { venueId: string | null }) {
                                     <span className="block truncate font-medium">{c.category || t("stock.count.everything")}</span>
                                     <span className={cn(settingType.small, "block truncate text-muted-foreground")}>{t("stock.count.line", { date: format.dateTime(c.createdAt), name: c.byName, counted: c.counted, lines: c.lines })}</span>
                                 </span>
-                                {c.status === "applied" ? <span className={cn("shrink-0 tabular-nums", c.value < 0 && "text-destructive")}>{format.money(c.value, view.venue.currency)}</span> : null}
+                                {c.status === "applied" ? <span className={cn("shrink-0 tabular-nums", c.value < 0 && "text-danger")}>{format.money(c.value, view.venue.currency)}</span> : null}
                                 <Badge variant={c.status === "open" ? "primary" : c.status === "applied" ? "success" : "neutral"} className="shrink-0">{t(`stock.count.status.${c.status === "applied" || c.status === "canceled" ? c.status : "open"}`)}</Badge>
                             </button>
                         </li>
@@ -127,7 +127,7 @@ function CountSheet({ id, onBack }: { id: string; onBack: () => void }) {
                         {view ? t("stock.count.progress", { counted: view.count.counted, lines: view.count.lines }) : " "}
                     </p>
                 </div>
-                {view ? <span className={cn("shrink-0 font-semibold tabular-nums", view.count.value < 0 && "text-destructive")} title={t("stock.count.varianceTotal")}>{money(view.count.value)}</span> : null}
+                {view ? <span className={cn("shrink-0 font-semibold tabular-nums", view.count.value < 0 && "text-danger")} title={t("stock.count.varianceTotal")}>{money(view.count.value)}</span> : null}
             </header>
             {open ? (
                 <div className="flex min-w-0 flex-wrap gap-2">
@@ -217,7 +217,7 @@ function CountRow(props: {
                 <span className="w-10 text-sm text-muted-foreground">{t(`stock.unitShort.${line.unit}`)}</span>
             </div>
             {line.variance !== null ? (
-                <p className={cn("w-full text-end text-sm tabular-nums", line.variance < 0 ? "text-destructive" : line.variance > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>
+                <p className={cn("w-full text-end text-sm tabular-nums", line.variance < 0 ? "text-danger" : line.variance > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>
                     {t("stock.count.variance", { amount: props.qty(line.variance, line.unit), value: props.money(line.value ?? 0) })}
                 </p>
             ) : null}

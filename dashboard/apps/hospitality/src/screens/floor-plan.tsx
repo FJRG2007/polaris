@@ -597,7 +597,7 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
             ) : (
                 <p className="text-sm text-muted-foreground">{t("floor.editHint")}</p>
             )}
-            {blocked ? <p className="text-sm font-medium text-destructive" role="status">{blocked}</p> : null}
+            {blocked ? <p className="text-sm font-medium text-danger" role="status">{blocked}</p> : null}
             <div ref={frame} className="relative min-h-80 min-w-0 flex-1 overflow-auto rounded-lg border border-dashed">
                 {tables.length === 0 ? (
                     // A new room starts empty: the first thing to do in it is right in the middle.
@@ -664,7 +664,7 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
                             }}
                         >
                             {chairsOf(x).map((c, i) => <circle key={i} cx={c.cx} cy={c.cy} r={0.28} strokeWidth={0.06} className="fill-muted stroke-border" />)}
-                            <TableShape table={x} className={clashing.has(x.key) ? "fill-destructive/15 stroke-destructive" : picked === x.key ? "fill-primary/15 stroke-primary" : "fill-background stroke-foreground/40"} />
+                            <TableShape table={x} className={clashing.has(x.key) ? "fill-danger/15 stroke-danger" : picked === x.key ? "fill-primary/15 stroke-primary" : "fill-background stroke-foreground/40"} />
                             <text x={x.x + x.width / 2} y={x.y + x.height / 2 + 0.2} textAnchor="middle" fontSize={0.6} className="pointer-events-none fill-foreground font-semibold">
                                 {clip(x.name, Math.max(3, Math.floor(x.width * 2.4)))}
                             </text>

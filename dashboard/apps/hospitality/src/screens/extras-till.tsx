@@ -60,7 +60,7 @@ export function BuffetBar(props: {
         <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 ps-8 text-xs">
             <span className="shrink-0">{t("buffet.people", { count: props.people })}</span>
             {left !== null ? (
-                <span className={cn("flex shrink-0 items-center gap-1 rounded px-1.5 font-semibold", left === 0 ? "bg-destructive/10 text-destructive" : left <= 10 ? "bg-amber-500/15 text-amber-800 dark:text-amber-300" : "text-muted-foreground")}>
+                <span className={cn("flex shrink-0 items-center gap-1 rounded px-1.5 font-semibold", left === 0 ? "bg-danger/10 text-danger" : left <= 10 ? "bg-amber-500/15 text-amber-800 dark:text-amber-300" : "text-muted-foreground")}>
                     <Clock className="size-3.5" aria-hidden /> {left === 0 ? t("buffet.timeUp") : t("buffet.left", { count: left })}
                 </span>
             ) : null}
@@ -139,7 +139,7 @@ function RoundDialog(props: { orderId: string; product: ProductView & { readonly
                 </DialogHeader>
                 <div className="flex min-w-0 items-center justify-between gap-2 text-sm">
                     <span>{t("buffet.people", { count: props.people })}</span>
-                    {limit !== null ? <span className={cn("tabular-nums", total > limit && "font-semibold text-destructive")}>{`${total} / ${limit}`}</span> : null}
+                    {limit !== null ? <span className={cn("tabular-nums", total > limit && "font-semibold text-danger")}>{`${total} / ${limit}`}</span> : null}
                 </div>
                 <ul className="-mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-1">
                     {dishes.map((dish) => {
