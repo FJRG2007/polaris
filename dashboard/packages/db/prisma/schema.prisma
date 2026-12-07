@@ -21923,6 +21923,56 @@ model HospitalityCatalogChange {
     @@index([at])
 }
 
+// What an import from another till (Maitre, Numier, a spreadsheet) made of each
+// of its codes, per venue: a second import of the same file finds every code
+// here and adds nothing, and an undo knows exactly which rows were its own.
+model HospitalityImportKey {
+    id       String   @id @default(uuid(7)) @db.Uuid
+    venueId  String   @db.Uuid
+    // maitre, numier, generic.
+    source   String
+    // category, product, room, table, station, staff, customer.
+    entity   String
+    // The code in the other program's file.
+    code     String
+    // The id of the Polaris row it became, or matched.
+    targetId String   @db.Uuid
+    // The import that recorded it; null once that import is undone or for a match it did not create.
+    runId    String?  @db.Uuid
+    at       DateTime @default(now())
+
+    @@unique([venueId, source, entity, code])
+    @@index([runId])
+}
+
+// One import from another till: the file arrives in chunks (parts), is
+// previewed, then committed once and undone at most once.
+model HospitalityImportRun {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    venueId      String    @db.Uuid
+    source       String
+    actorId      String?   @db.Uuid
+    actorName    String    @default("")
+    // uploading, committed, undone.
+    status       String    @default("uploading")
+    // The upload's chunks in order, cleared on commit.
+    parts        String[]  @default([])
+    received     Int       @default(0)
+    // How many chunks the upload announced; ready once received reaches it.
+    total        Int       @default(0)
+    // The menu import's catalog change, for its undo.
+    menuChangeId String?   @db.Uuid
+    // { room: [ids], table: [ids], station: [ids], staff: [ids], customer: [ids] }.
+    created      Json      @default("{}")
+    // What the commit did, as shown back on the import screen.
+    summary      Json      @default("{}")
+    at           DateTime  @default(now())
+    committedAt  DateTime?
+    undoneAt     DateTime?
+
+    @@index([venueId, at])
+}
+
 // Stock (inventario): ingredients and goods for resale, counted per venue. The
 // on-hand quantity of an item at a venue is the sum of its movements, which are
 // append-only (a trigger refuses edits and deletes) and kept summed in
