@@ -1571,6 +1571,28 @@
                                     "es-ES": "saldo"
                                 }
                             ]
+                        },
+                        {
+                            "label": {
+                                "en-US": "Import from another POS",
+                                "es-ES": "Importar desde otro TPV"
+                            },
+                            "path": "/hospitality/settings/import",
+                            "icon": "FileInput",
+                            "permission": "hospitality.manage",
+                            "keywords": [
+                                {
+                                    "en-US": "import",
+                                    "es-ES": "importar"
+                                },
+                                {
+                                    "en-US": "migrate",
+                                    "es-ES": "migrar"
+                                },
+                                {
+                                    "en-US": "csv"
+                                }
+                            ]
                         }
                     ]
                 }

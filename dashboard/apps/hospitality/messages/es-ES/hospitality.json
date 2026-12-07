@@ -3186,7 +3186,8 @@
         "printers": "Impresoras",
         "guests": "Carta y pedidos de clientes",
         "extras": "Menús y extras",
-        "gifts": "Tarjetas regalo y vales"
+        "gifts": "Tarjetas regalo y vales",
+        "import": "Importar desde otro TPV"
     },
     "roomsPage": {
         "title": "Salas",
@@ -3794,6 +3795,60 @@
         "notReady": "El archivo aún no se ha subido entero. Envía el resto y vuelve a intentarlo.",
         "done": "Esta importación ya se añadió o se deshizo. Empieza una nueva para volver a traer el archivo.",
         "chunk": "La parte {index} del archivo llegó fuera de orden. Envía las partes en orden, desde la parte {expected}.",
-        "file": "Este archivo no se puede leer como una exportación de otro TPV. Expórtalo de nuevo o guárdalo como hoja de cálculo."
+        "file": "Este archivo no se puede leer como una exportación de otro TPV. Expórtalo de nuevo o guárdalo como hoja de cálculo.",
+        "last": "Última importación",
+        "retry": "Reintentar",
+        "none": "Aún no has importado nada",
+        "noneHint": "Trae la carta, las mesas, el personal y los clientes desde el TPV que usabas antes.",
+        "new": "Nueva importación",
+        "hint": "Exporta desde tu TPV anterior y elige aquí los archivos. Verás qué cambia antes de añadir nada.",
+        "from": "Exportado desde",
+        "source": {
+            "maitre": "Maitre",
+            "numier": "Numier",
+            "generic": "Otro TPV"
+        },
+        "files": "Archivos",
+        "choose": "Elegir archivos",
+        "sheet": {
+            "products": "Productos",
+            "tables": "Mesas",
+            "staff": "Personal",
+            "customers": "Clientes"
+        },
+        "sheetOf": "Qué contiene {name}",
+        "twice": "Hay dos archivos marcados como {sheet}. Elige uno distinto para cada archivo.",
+        "tooBig": "Estos archivos son demasiado grandes para una sola vez. Divídelos e impórtalos de uno en uno.",
+        "uploading": "Subiendo",
+        "progress": "{sent} de {total}",
+        "reading": "Leyendo los archivos",
+        "read": "Revisar archivos",
+        "readAgain": "Revisar de nuevo",
+        "others": "Además, {stations} puestos, {staff} personas de personal y {customers} clientes",
+        "more": "{count, plural, one {Y # producto más} other {Y # productos más}}",
+        "issues": "{count, plural, one {# fila con un problema} other {# filas con un problema}}",
+        "issue": "{sheet}, fila {row}: {reason}",
+        "reason": {
+            "name": "no tiene nombre",
+            "price": "no se pudo leer el precio o el impuesto",
+            "category": "no se pudo leer la categoría",
+            "table": "la mesa no tiene nombre",
+            "duplicate": "repite una fila anterior",
+            "pin": "el PIN no tiene de 4 a 8 cifras y no se puso",
+            "limit": "la importación no admite más de estos"
+        },
+        "unread": "Columnas de {sheet} que no se usaron: {columns}.",
+        "add": "Añadir a este local",
+        "adding": "Añadiendo",
+        "added": "Importación añadida",
+        "summary": "{added} añadidos, {repriced} precios fijados, {skipped} omitidos, {stations} puestos, {staff} personal, {customers} clientes",
+        "undoTitle": "¿Deshacer la última importación?",
+        "undoHint": "Se quita lo que añadió. Los clientes, y lo que siga en una cuenta abierta, se conservan.",
+        "state": {
+            "committing": "Añadiendo",
+            "committed": "Añadida",
+            "undoing": "Deshaciendo",
+            "undone": "Deshecha"
+        }
     }
 }
