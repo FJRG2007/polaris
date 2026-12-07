@@ -98,7 +98,7 @@ export function InvoiceBookPanel(props: { venueId: string; preset: ReportPreset;
                 <ExportMenu disabled={!book || book.invoices.length === 0} onExport={(format) => void exportAs(format)} />
             </div>
             {failed && book === undefined ? (
-                <p role="alert" className="text-sm text-destructive">{failed}</p>
+                <p role="alert" className="text-sm text-danger-ink">{failed}</p>
             ) : book === undefined ? (
                 <ListSkeleton count={2} />
             ) : book.invoices.length === 0 ? (
