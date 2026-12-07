@@ -232,7 +232,7 @@ export function PhoneKeyboardField({ field, engine, label }: { field: RefObject<
             autoCorrect="off"
             spellCheck={false}
             // 16px keeps iOS from zooming the page when the field takes focus.
-            className="pointer-events-none fixed bottom-0 left-0 size-px resize-none overflow-hidden border-0 bg-transparent p-0 text-base text-transparent opacity-0"
+            className="pointer-events-none fixed bottom-0 start-0 size-px resize-none overflow-hidden border-0 bg-transparent p-0 text-base text-transparent opacity-0"
             onFocus={(event) => reset(event.currentTarget)}
             onInput={onInput}
             onKeyDown={onKeyDown}
