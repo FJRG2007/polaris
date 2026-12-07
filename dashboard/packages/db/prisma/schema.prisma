@@ -22640,8 +22640,6 @@ model RemoteDesktopSession {
     requestedAt DateTime       @default(now())
     connectedAt DateTime?
     endedAt     DateTime?
-    // requested | connected | ended | unreachable | failed
-    outcome     String         @default("requested")
     // Why it ended without a desktop, or was lost (model/reach.ts SESSION_REASONS).
     reason      String?
     // The network path it traveled; the gateway asks for its sign-in by session.
