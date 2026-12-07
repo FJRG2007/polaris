@@ -86,7 +86,7 @@ describe("hospitality past Z reports", () => {
         const page = await till.closedShifts("v");
         expect(page.more).toBe(true);
         expect(page.shifts).toHaveLength(till.CLOSED_PAGE);
-        expect(page.shifts[0]).toEqual({ shiftId: "s100", zNumber: 100, openedAt: "2026-11-29T09:00:00.000Z", closedAt: "2026-11-29T23:00:00.000Z", closedByName: "Lola", counted: 10_000, expected: 10_050 });
+        expect(page.shifts[0]).toEqual({ shiftId: "s100", zNumber: 100, openedAt: "2026-11-29T09:00:00.000Z", closedAt: "2026-11-29T23:00:00.000Z", closedByName: "Lola", counted: 10_000, expected: 10_050, methodsDifference: 0, methodsCounted: 0 });
         const query = db.findMany.mock.calls[0]![0] as { where: Record<string, unknown>; orderBy: unknown; take: number };
         expect(query.where).toMatchObject({ venueId: "v", closedAt: { not: null } });
         expect(query.orderBy).toEqual({ zNumber: "desc" });
