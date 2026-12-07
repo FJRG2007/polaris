@@ -327,7 +327,7 @@
     },
     "copyFallback": {
         "title": "Copy it by hand",
-        "description": "This browser blocked the copy. The text is selected: press and hold it and choose Copy, or use your keyboard's copy shortcut.",
+        "description": "The copy was blocked. The text is selected: press and hold it and choose Copy, or use your keyboard's copy shortcut.",
         "valueLabel": "Text to copy",
         "copy": "Copy",
         "close": "Close",
