@@ -9,6 +9,7 @@
 
 import { prisma } from "@polaris/db";
 import { hospitalityT } from "./i18n";
+import { hospitalityImportMcpTools } from "./mcp-import-tools";
 import { readReport } from "./reports";
 import { changeBp } from "../model/report-shape";
 import { reportInput } from "../model/report-ranges";
@@ -118,5 +119,6 @@ const sales: AppMcpToolHandler = async (input) => {
 export const hospitalityMcpTools: Readonly<Record<string, AppMcpToolHandler>> = {
     hospitality_open_orders: openOrders,
     hospitality_product_availability: availability,
-    hospitality_sales: sales
+    hospitality_sales: sales,
+    ...hospitalityImportMcpTools
 };

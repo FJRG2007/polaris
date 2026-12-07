@@ -16,7 +16,7 @@
  */
 
 import { Select } from "@polaris/ui";
-import { HeaderPortal } from "@/components/header-portal";
+import { HeaderPortal, type HeaderScope } from "@/components/header-portal";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PagedPicker } from "@/components/paged-picker";
@@ -96,23 +96,9 @@ export function ScopePicker({
         <span className="whitespace-nowrap text-sm text-muted-foreground">{t("picker.none")}</span>
     );
 
-    return (
-        <>
-            {/* In the top bar where there is room beside the app switcher, and at the
-                top of the page where there is not - the same controls, never both. */}
-            <HeaderPortal>
-                <span className="hidden text-muted-foreground/40 tb-md:inline">/</span>
-                <span className="hidden items-center gap-2 tb-md:flex">
-                    {kindSelect}
-                    {targetSelect ? <span className="text-muted-foreground/40">/</span> : null}
-                    {targetSelect}
-                </span>
-            </HeaderPortal>
+    const scopes: HeaderScope[] = [{ key: "kind", label: t("picker.scope"), control: kindSelect, value: scopeKindLabel(t, kind) }];
+    if (targetSelect) scopes.push({ key: "target", label: t("picker.target"), control: targetSelect, value: id ? label : t("picker.none") });
 
-            <div className="flex items-center gap-2 md:hidden under-tb-md:flex">
-                {kindSelect}
-                {targetSelect}
-            </div>
-        </>
-    );
+    // The bar draws them inline where it has room and behind one button where it does not.
+    return <HeaderPortal scopes={scopes} />;
 }

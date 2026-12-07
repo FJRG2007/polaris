@@ -102,6 +102,7 @@ import {
     Trash2
 } from "lucide-react";
 import * as polls from "./deploy-polls";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 // Grouped the way the picker reads: relational, key-value, documents, search,
 // analytics, object storage, messaging.
@@ -880,7 +881,7 @@ export function CopyRow({
     const shown = secret ? value.replace(/:\/\/([^:]*):[^@]*@/, "://$1:********@") : value;
 
     function copy() {
-        void navigator.clipboard.writeText(copyValue ?? value).then(() => {
+        void writeClipboardText(copyValue ?? value).then(() => {
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
         });

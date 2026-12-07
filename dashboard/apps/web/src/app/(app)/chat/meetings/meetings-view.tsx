@@ -197,12 +197,12 @@ export function MeetingsView() {
     };
 
     const copyLink = async (meeting: MeetingSummary) => {
-        await copyText(`${baseUrl}/m/${meeting.guestToken}`);
+        if (!(await copyText(`${baseUrl}/m/${meeting.guestToken}`))) return;
         toast.show({ key: "meeting-copy", title: t("meetings.linkCopied") });
     };
 
     const copyInvitation = async (meeting: MeetingSummary) => {
-        await copyText(invitationText(meeting));
+        if (!(await copyText(invitationText(meeting)))) return;
         toast.show({ key: "meeting-copy", title: t("meetings.invitationCopied") });
     };
 

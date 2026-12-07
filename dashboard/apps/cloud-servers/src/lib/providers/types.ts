@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import type { FirewallRule } from "../firewall-rules";
 
 export const PROVIDERS = [
     "digitalocean",
@@ -145,6 +146,13 @@ export interface ProviderAdapter {
     /** The published price of a size in a region; null when the provider has no
      *  price API, which the screen says rather than estimating. */
     monthlyCost(region: string, size: string): Promise<SizeChoice | null>;
+    /**
+     * Make the provider firewall in front of this machine allow exactly these
+     * rules, over IPv4 and IPv6, among the rules Polaris added; rules it did not
+     * add are never touched. Idempotent. Absent where Polaris puts no provider
+     * firewall in front of the machines it creates.
+     */
+    syncFirewall?(ref: MachineRef, rules: readonly FirewallRule[]): Promise<void>;
 }
 
 /** A machine name every provider accepts: a lowercase hostname label. */

@@ -76,6 +76,7 @@ import {
     MenuSearch,
     menuSearchMatches
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface TaskCommands {
     readonly task: TaskRow;
@@ -141,9 +142,8 @@ function taskLink(baseUrl: string, taskId: string): string {
 }
 
 async function copy(value: string): Promise<void> {
-    if (!navigator.clipboard) return;
     try {
-        await navigator.clipboard.writeText(value);
+        await writeClipboardText(value);
     } catch {
         // Refused on an insecure origin or an unfocused document. Nothing to say.
     }

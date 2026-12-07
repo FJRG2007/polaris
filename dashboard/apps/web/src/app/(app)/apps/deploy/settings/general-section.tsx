@@ -24,6 +24,7 @@ import {
     setProjectVisibilityAction,
     updateProjectGeneralAction
 } from "../project-actions";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const VISIBILITY_LABELS = {
     private: "general.visibility.private",
@@ -90,7 +91,7 @@ export function GeneralSection({
     }
 
     function copyId() {
-        void navigator.clipboard?.writeText(settings.id).then(() => {
+        void writeClipboardText(settings.id).then(() => {
             setCopied(true);
             window.setTimeout(() => setCopied(false), 1500);
         });

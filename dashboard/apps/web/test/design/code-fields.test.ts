@@ -37,6 +37,7 @@ const NOT_CODE: Record<string, { count: number; why: string }> = {
     "web/src/app/(app)/drive/viewer/markdown-view.tsx": { count: 1, why: "a whole Markdown document; Find selects matches in the native box" },
     "web/src/app/(app)/drive/viewer/text-editor.tsx": { count: 1, why: "plain-text files; code files open in the code viewer" },
     "web/src/app/(app)/network-filter/fields.tsx": { count: 1, why: "a list of domains and patterns" },
+    "web/src/components/copy-fallback.tsx": { count: 1, why: "any value a copy was refused for, often a secret" },
     "web/src/app/(app)/vault/recovery-codes.tsx": { count: 1, why: "recovery codes" },
     "web/src/app/(app)/vault/item-dialog.tsx": { count: 2, why: "an SSH key pair" },
     "web/src/app/(app)/vault/sends/sends-view.tsx": { count: 1, why: "a secret text" },

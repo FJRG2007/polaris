@@ -77,11 +77,11 @@ describe("the top bar's widths", () => {
 });
 
 /**
- * A page that portals a control into the bar (`HeaderPortal`) and keeps a copy
- * of it in the page for when the bar has no room: the bar's copy switches on
- * the bar's own width, and the page copy at the same point through
- * `under-tb-*`. With `md:` on both, the desktop app's bar clipped the bar copy
- * while the page copy stayed hidden (BUG-0025).
+ * A page puts its choosers into the bar (`HeaderPortal`) as `scopes`, and the bar
+ * alone decides how they show: inline from the bar's own md width, and under it
+ * one compact button that opens them. A page that also kept a copy of its own for
+ * a narrow bar drifted from the bar's (BUG-0025: with `md:` on both, the desktop
+ * app's bar clipped one copy while the other stayed hidden), so none keeps one.
  */
 describe("controls portalled into the top bar", () => {
     const SCREEN = /(?<![\w-])(sm|md|lg|xl|2xl):[\w[\]().%/-]+/g;
@@ -89,44 +89,31 @@ describe("controls portalled into the top bar", () => {
         readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
             entry.isDirectory() ? walk(join(dir, entry.name)) : entry.name.endsWith(".tsx") ? [join(dir, entry.name)] : []
         );
-    const users = walk(join(DASHBOARD, "apps/web/src"))
+    const users = [...walk(join(DASHBOARD, "apps/web/src")), ...walk(join(DASHBOARD, "apps/hospitality/src"))]
         .map((path) => ({ path, source: readFileSync(path, "utf8") }))
-        .filter(({ source }) => source.includes("<HeaderPortal>"));
+        .filter(({ path, source }) => source.includes("<HeaderPortal") && !path.replace(/\\/g, "/").endsWith("components/header-portal.tsx"));
 
     it("are found", () => {
-        expect(users.length).toBeGreaterThanOrEqual(3);
+        expect(users.length).toBeGreaterThanOrEqual(4);
+    });
+
+    it("switch inline and narrow by the bar's width, in one place", () => {
+        const portal = read("apps/web/src/components/header-portal.tsx");
+        expect(portal).toMatch(/data-header-scopes-inline="" className="hidden [^"]*tb-md:flex"/);
+        expect(portal).toMatch(/data-header-scopes-trigger="" className="[^"]*tb-md:hidden"/);
     });
 
     for (const { path, source } of users) {
         const name = path.slice(DASHBOARD.length + 1).replace(/\\/g, "/");
-        it(`${name} switches by the bar's width`, () => {
-            const blocks = [...source.matchAll(/<HeaderPortal>([\s\S]*?)<\/HeaderPortal>/g)].map((match) => match[1]!);
-            expect(blocks.length).toBeGreaterThan(0);
-            // The portal's markup and every element it places by name.
-            const placed = blocks.flatMap((block) => [...block.matchAll(/\{(\w+)\}/g)].map((match) => match[1]!));
-            const parts = [...blocks];
-            for (const id of placed) {
-                const definition = source.match(new RegExp(`const ${id} =([\\s\\S]*?)\\n\\s*(?:const|return|function)\\b`));
-                if (definition) parts.push(definition[1]!);
-            }
-            for (const part of parts) {
-                for (const [, classes] of part.matchAll(/className="([^"]*)"/g)) {
+        it(`${name} hands its choosers to the bar and keeps no copy of its own`, () => {
+            expect(source, name).toContain("scopes=");
+            expect(source, name).not.toMatch(/under-tb-(sm|md|lg|xl|2xl):/);
+            // What goes into the bar as it is never picks by the window's width.
+            for (const [, block] of source.matchAll(/<HeaderPortal>([\s\S]*?)<\/HeaderPortal>/g)) {
+                for (const [, classes] of block!.matchAll(/className="([^"]*)"/g)) {
                     expect(classes!.match(SCREEN) ?? [], `${name}: "${classes}"`).toEqual([]);
                 }
             }
-            // The page copy, hidden at the width the bar's copy shows at, comes
-            // back while the bar is narrower than it.
-            const shownAt = new Set(blocks.flatMap((block) => [...block.matchAll(/(?<![\w-])tb-(sm|md|lg|xl|2xl):/g)].map((match) => match[1]!)));
-            expect(shownAt.size).toBeGreaterThan(0);
-            let copies = 0;
-            for (const [, classes] of source.matchAll(/className="([^"]*)"/g)) {
-                for (const [, screen] of classes!.matchAll(/(?<![\w-])(sm|md|lg|xl|2xl):hidden\b/g)) {
-                    if (!shownAt.has(screen!)) continue;
-                    copies += 1;
-                    expect(classes, name).toMatch(new RegExp(`(?<![\\w-])under-tb-${screen}:(flex|block|inline|inline-flex|grid)\\b`));
-                }
-            }
-            expect(copies, name).toBeGreaterThan(0);
         });
     }
 });

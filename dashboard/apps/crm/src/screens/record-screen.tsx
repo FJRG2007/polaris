@@ -28,6 +28,7 @@ import type { InputValue } from "../model/values";
 import { CellDisplay, RefChip } from "./cell-display";
 import { recordHref, recordSubjectId } from "../model/related";
 import type { RecordOpening } from "../lib/record-page";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const { ShareDialog } = hostUi.accessShareDialog;
 import { useFavorite } from "./use-favorite";
@@ -136,8 +137,7 @@ export function RecordScreen({ object, id, panel = false, onSaved }: RecordScree
     );
 
     const copyLink = () => {
-        void navigator.clipboard
-            ?.writeText(new URL(recordHref(object, id), window.location.origin).toString())
+        void writeClipboardText(new URL(recordHref(object, id), window.location.origin).toString())
             .then(() => toast.show({ title: t("record.linkCopied") }))
             .catch(() => undefined);
     };

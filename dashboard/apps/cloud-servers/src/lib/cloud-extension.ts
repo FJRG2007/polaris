@@ -26,6 +26,13 @@ export const cloudServersExtension: AppExtension = {
             everyMs: 60 * MINUTE,
             leaseMs: 30 * MINUTE,
             run: async () => (await import("./service")).refreshAll()
+        },
+        {
+            key: "cloud-servers-firewall",
+            // Ports opened on a server reach its provider firewall within a minute.
+            everyMs: MINUTE,
+            leaseMs: 5 * MINUTE,
+            run: async () => (await import("./service")).syncFirewalls()
         }
     ]
 };

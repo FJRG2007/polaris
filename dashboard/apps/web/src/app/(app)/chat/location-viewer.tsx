@@ -24,6 +24,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { TileMap, type MapPoint } from "@/components/map/tile-map";
 import { directionsUrl, mapsPlatform, placeUrl } from "@/lib/maps-links";
 import { Dialog, DialogClose, DialogContent, DialogTitle, useToast } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const STYLE_LABEL = { map: "location.styleMap", hybrid: "location.styleHybrid", satellite: "location.styleSatellite" } as const;
 
@@ -103,8 +104,7 @@ export function useSharePlace(): (point: MapPoint, title: string) => void {
             void navigator.share({ title, url }).catch(() => undefined);
             return;
         }
-        void navigator.clipboard
-            ?.writeText(url)
+        void writeClipboardText(url)
             .then(() => toast.show({ title: t("location.linkCopied") }))
             .catch(() => openLink(url));
     };

@@ -24,6 +24,7 @@ import type { CatalogEntry, EmojiCategory, SkinTone } from "@/lib/emoji/catalog"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { GRID_COLUMNS, gridEntries, gridRows, gridSections, rowOf, stepGrid, type GridRow, type SectionKey } from "@/lib/emoji/grid";
 import { NO_PREFERENCES, readPreferences, toggledFavorite, withRecent, writePreferences, type EmojiPreferences } from "@/lib/emoji/preferences";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 type Translate = ReturnType<typeof useTranslations>;
 
@@ -122,7 +123,7 @@ export function useEmojiSymbols(query: string, host: EmojiSymbolsHost) {
 
     const copy = useCallback(
         (text: string, done: string) => {
-            void navigator.clipboard.writeText(text).then(
+            void writeClipboardText(text).then(
                 () => host.notify(done),
                 () => host.notify(t("search.emoji.copyFailed"))
             );

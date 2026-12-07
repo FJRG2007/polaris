@@ -25,7 +25,7 @@ import { resolveVenue } from "../lib/catalog";
 import { readOpenChecks, type OpenCheck } from "../lib/service-load";
 import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
-import { backupPrinterInput, deviceJobsInput, printerInput, printerOnly, printerUpdateInput, printRefundInput, settleJobInput, stationPrinterInput, tillPrinterInput } from "../model/print-schemas";
+import { backupPrinterInput, deviceJobsInput, printerInput, printerOnly, printerUpdateInput, printRefundInput, reassignInput, settleJobInput, stationPrinterInput, tillPrinterInput, virtualOnly, virtualPrinterInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import { accountInput, cashMoveInput, closedShiftsInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, noSaleInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOnly, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
 
@@ -309,6 +309,34 @@ export async function printTestPageAction(raw: unknown): Promise<Outcome<{ print
     const input = printerOnly.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async () => ({ printed: await printing.printTestPage(input.data.printerId) }));
+}
+
+/** A virtual printer ("Grill", "Pastry") made or changed. */
+export async function saveVirtualPrinterAction(raw: unknown): Promise<Outcome<{ id: string }>> {
+    const input = virtualPrinterInput.safeParse(raw);
+    if (!input.success) return invalid();
+    const { venueId, ...fields } = input.data;
+    return outcome("hospitality.manage", async () => ({ id: await printing.saveVirtualPrinter(venueId, fields) }));
+}
+
+export async function removeVirtualPrinterAction(raw: unknown): Promise<Outcome<{ removed: true }>> {
+    const input = virtualOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => (await printing.removeVirtualPrinter(input.data.venueId, input.data.virtualId), { removed: true as const }));
+}
+
+/** Everything printing on one printer moved onto another, for one that broke. */
+export async function reassignPrinterAction(raw: unknown): Promise<Outcome<{ moved: number }>> {
+    const input = reassignInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => printing.reassignPrinter(input.data.venueId, input.data.from, input.data.to));
+}
+
+/** A test page headed by a virtual printer's name, where its orders go. */
+export async function printVirtualTestPageAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
+    const input = virtualOnly.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ printed: await printing.printVirtualTestPage(input.data.venueId, input.data.virtualId) }));
 }
 
 /** Another copy of a paid check's receipt (never opens the drawer). */

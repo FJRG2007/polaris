@@ -204,6 +204,7 @@ import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/previ
 import { PickedChips } from "@/components/preview/picked-chips";
 import { promptTitle } from "@/lib/agents/session-title-text";
 import dynamic from "next/dynamic";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** `/memory`'s panel: loaded when it is opened, with the server actions it calls. */
 const RepoMemorySection = dynamic(
@@ -1828,8 +1829,7 @@ function CodeThread({
         );
         const answer = index === null ? undefined : answers.at(-index);
         if (!answer) return setError(t("slash.code.copyNone"));
-        void navigator.clipboard
-            .writeText(answer.text)
+        void writeClipboardText(answer.text)
             .then(() => setInfo(t("slash.code.copied")))
             .catch(() => setError(t("slash.code.copyFailed")));
     };

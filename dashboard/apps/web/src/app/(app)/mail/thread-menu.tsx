@@ -68,6 +68,7 @@ import {
     Trash2,
     Undo2
 } from "lucide-react";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export function ThreadContextMenu({
     thread,
@@ -137,7 +138,7 @@ export function ThreadContextMenu({
 
     async function copy(what: string, said: string): Promise<void> {
         try {
-            await navigator.clipboard.writeText(what);
+            await writeClipboardText(what);
             toast.show({ title: said });
         } catch {
             // A browser that refuses the clipboard is not something the reader

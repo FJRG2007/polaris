@@ -1,0 +1,129 @@
+// @vitest-environment jsdom
+
+/**
+ * The one clipboard write: a fetched value goes in as a promise during the tap
+ * (what Safari on an iPhone requires), a page with no clipboard API copies
+ * through a hidden textarea it removes at once, and a copy that fails says so
+ * and hands the value to the copy-it-by-hand dialog.
+ */
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { copyText, onManualCopy, writeClipboardText } from "../src/lib/clipboard";
+
+class FakeClipboardItem {
+    constructor(readonly items: Record<string, Promise<Blob> | Blob>) {}
+}
+
+function setClipboard(clipboard: Partial<Clipboard> | undefined) {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
+}
+
+function setExecCommand(result: boolean | (() => boolean)) {
+    const run = vi.fn(typeof result === "function" ? result : () => result);
+    Object.defineProperty(document, "execCommand", { configurable: true, value: run });
+    return run;
+}
+
+afterEach(() => {
+    setClipboard(undefined);
+    vi.unstubAllGlobals();
+    document.body.innerHTML = "";
+});
+
+describe("copyText", () => {
+    it("starts the write during the tap when the value is still a promise", async () => {
+        vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+        const write = vi.fn((_items: FakeClipboardItem[]) => Promise.resolve());
+        const writeText = vi.fn(() => Promise.resolve());
+        setClipboard({ write, writeText } as unknown as Clipboard);
+        let resolve!: (text: string) => void;
+        const pending = new Promise<string>((done) => (resolve = done));
+
+        const copied = copyText(pending);
+        // Synchronous: nothing has been awaited yet, the gesture is still live.
+        expect(write).toHaveBeenCalledTimes(1);
+        resolve("invite-link");
+        await expect(copied).resolves.toBe(true);
+
+        const blob = await write.mock.calls[0]![0][0]!.items["text/plain"];
+        await expect((blob as Blob).text()).resolves.toBe("invite-link");
+        expect(writeText).not.toHaveBeenCalled();
+    });
+
+    it("writes a plain value with writeText", async () => {
+        const writeText = vi.fn(() => Promise.resolve());
+        setClipboard({ writeText } as unknown as Clipboard);
+        await expect(copyText("secret")).resolves.toBe(true);
+        expect(writeText).toHaveBeenCalledWith("secret");
+    });
+
+    it("copies through a hidden textarea it removes when there is no clipboard API", async () => {
+        setClipboard(undefined);
+        let selected = "";
+        const exec = setExecCommand(() => {
+            const field = document.querySelector("textarea");
+            selected = field?.value ?? "";
+            return true;
+        });
+
+        await expect(copyText("vault-password")).resolves.toBe(true);
+        expect(exec).toHaveBeenCalledWith("copy");
+        expect(selected).toBe("vault-password");
+        expect(document.querySelector("textarea")).toBeNull();
+        expect(document.body.innerHTML).not.toContain("vault-password");
+    });
+
+    it("falls back to the textarea when writeText is refused", async () => {
+        setClipboard({ writeText: () => Promise.reject(new DOMException("no", "NotAllowedError")) } as unknown as Clipboard);
+        setExecCommand(true);
+        await expect(copyText("value")).resolves.toBe(true);
+    });
+
+    it("tries the host clipboard before giving up", async () => {
+        setClipboard(undefined);
+        setExecCommand(false);
+        const fallback = vi.fn(() => true);
+        await expect(copyText("value", { fallback })).resolves.toBe(true);
+        expect(fallback).toHaveBeenCalledWith("value");
+    });
+
+    it("reports a failure and hands the value to the manual-copy dialog", async () => {
+        setClipboard({ writeText: () => Promise.reject(new Error("refused")) } as unknown as Clipboard);
+        setExecCommand(false);
+        const listener = vi.fn();
+        const stop = onManualCopy(listener);
+        try {
+            await expect(copyText("token")).resolves.toBe(false);
+            expect(listener).toHaveBeenCalledWith("token");
+
+            listener.mockClear();
+            await expect(copyText("token", { silent: true })).resolves.toBe(false);
+            expect(listener).not.toHaveBeenCalled();
+        } finally {
+            stop();
+        }
+        expect(document.querySelector("textarea")).toBeNull();
+    });
+
+    it("falls back when the promise write is refused, and fails on a rejected value", async () => {
+        vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+        const writeText = vi.fn(() => Promise.resolve());
+        setClipboard({ write: () => Promise.reject(new Error("no")), writeText } as unknown as Clipboard);
+        await expect(copyText(Promise.resolve("late"))).resolves.toBe(true);
+        expect(writeText).toHaveBeenCalledWith("late");
+
+        setExecCommand(false);
+        await expect(copyText(Promise.reject(new Error("fetch failed")), { silent: true })).resolves.toBe(false);
+    });
+});
+
+describe("writeClipboardText", () => {
+    it("resolves on a copy and rejects when nothing was copied", async () => {
+        setClipboard({ writeText: () => Promise.resolve() } as unknown as Clipboard);
+        await expect(writeClipboardText("ok")).resolves.toBeUndefined();
+
+        setClipboard(undefined);
+        setExecCommand(false);
+        await expect(writeClipboardText("no", { silent: true })).rejects.toThrow();
+    });
+});
