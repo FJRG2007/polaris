@@ -45,11 +45,7 @@
         "roundTo": "A {amount}",
         "countries": {
             "ES": "España",
-            "ES-CN": "Canarias",
-            "ES-CE": "Ceuta y Melilla",
-            "PT": "Portugal (continente)",
-            "PT-30": "Madeira",
-            "PT-20": "Azores",
+            "PT": "Portugal",
             "FR": "Francia",
             "IT": "Italia",
             "DE": "Alemania",
@@ -69,6 +65,16 @@
             "CA": "Canadá",
             "MX": "México"
         },
+        "taxRegion": "Zona fiscal",
+        "regions": {
+            "ES": "Península y Baleares ({tax})",
+            "ES-CN": "Canarias ({tax})",
+            "ES-CE": "Ceuta y Melilla ({tax})",
+            "PT": "Continente ({tax})",
+            "PT-30": "Madeira ({tax})",
+            "PT-20": "Azores ({tax})"
+        },
+        "pickCurrency": "Elige una moneda",
         "freeAfterPaying": "Liberar mesa al pagar",
         "freeOn": "Una mesa pagada queda libre al momento.",
         "freeOff": "Una mesa pagada espera a que alguien la limpie.",

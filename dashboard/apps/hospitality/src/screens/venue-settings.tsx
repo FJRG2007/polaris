@@ -30,6 +30,7 @@ import {
 import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
 import { saveVenueAction } from "../actions/catalog";
 import { announceVenueSaved } from "./venue-events";
+import { CurrencyField, TaxPlaceFields } from "./place-fields";
 import { ManagersPanel } from "./managers-panel";
 import { ViewPrefsFields } from "./view-menu";
 import { StaffPanel } from "./staff-panel";
@@ -215,11 +216,6 @@ function VenueSettings(props: {
         (!tipsEnabled || (tipPercents !== null && tipPool !== null)) &&
         (!invoicing || invoiceSettingsReady(invoice, v.ticketPrefix));
     const known = (PRESET_COUNTRIES as readonly string[]).includes(country);
-    const options = [
-        ...PRESET_COUNTRIES.map((code) => ({ value: code, label: t(`venue.countries.${code}`) })),
-        ...(country && !known ? [{ value: country, label: country }] : []),
-        { value: "", label: t("venue.otherCountry") }
-    ];
 
     // What Save sends, built once: the page compares it with what was last saved.
     const body = {
@@ -311,18 +307,9 @@ function VenueSettings(props: {
                         </span>
                     </Field>
                 </fieldset>
-                <div className="grid grid-cols-2 gap-3">
-                    <Field label={t("venue.country")}>
-                        <Select value={country} onValueChange={pickCountry} options={options} />
-                    </Field>
-                    <Field label={`${t("venue.currency")} *`}>
-                        <Input
-                            value={currency}
-                            onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-                            maxLength={3}
-                            autoCapitalize="characters"
-                        />
-                    </Field>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <TaxPlaceFields value={country} onChange={pickCountry} />
+                    <CurrencyField value={currency} onChange={setCurrency} required />
                 </div>
                 {!known ? (
                     <p className="text-sm text-muted-foreground">{t("venue.noPreset")}</p>
