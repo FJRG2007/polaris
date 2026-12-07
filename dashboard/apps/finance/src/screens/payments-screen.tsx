@@ -300,7 +300,7 @@ export function PaymentsScreen({ manager }: { manager: boolean }) {
                             <span className="truncate text-xs text-muted-foreground">{t("payments.toCollect")}</span>
                             <span className="tabular-nums text-emerald-600 dark:text-emerald-400">{money(total.inCents, total.currency)}</span>
                             <span className="truncate text-xs text-muted-foreground">{t("payments.toPay")}</span>
-                            <span className="tabular-nums text-destructive">{money(total.outCents, total.currency)}</span>
+                            <span className="tabular-nums text-danger">{money(total.outCents, total.currency)}</span>
                         </div>
                     ))}
                 </div>
@@ -429,7 +429,7 @@ function PaymentDialog({ dialog, groups, onClose, onSaved }: { dialog: Dialog; g
                     </Field>
                 </div>
                 {verdict ? (
-                    <p className={`text-sm ${verdict.problems.length ? "text-destructive" : "text-emerald-600 dark:text-emerald-400"}`} role="status">
+                    <p className={`text-sm ${verdict.problems.length ? "text-danger" : "text-emerald-600 dark:text-emerald-400"}`} role="status">
                         {verdict.problems.length ? verdict.problems.map((problem) => t(`payments.problem.${problem}`)).join(" ") : t("payments.fits")}
                         {verdict.availableCents !== null ? ` ${t("payments.availableNow", { amount: money(verdict.availableCents, provider.currency) })}` : ""}
                     </p>

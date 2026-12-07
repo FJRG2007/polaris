@@ -58,7 +58,10 @@ describe("integration logos", () => {
  * Empty: every seeded provider's mark was found (`PROVIDER_FILES` in
  * `components/logos.tsx` names where each came from).
  */
-const MONOGRAM_PROVIDERS: string[] = [];
+const MONOGRAM_PROVIDERS: string[] = [
+    // Added before its official mark was sourced; the brand-logos work wires it.
+    "oneaiapikey"
+];
 // Every cataloged agent has a mark: Aider and Crush are drawn from the files
 // Agent Orchestrator ships for them, like the agents added from its catalog.
 const MONOGRAM_AGENTS: string[] = [];

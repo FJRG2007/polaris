@@ -140,14 +140,14 @@ export function NukiLocalDialog({
                                 ))}
                             </ul>
                             {!state.reachable && (
-                                <p className="text-destructive">{t("nukiLocal.unreachable")}</p>
+                                <p className="text-danger">{t("nukiLocal.unreachable")}</p>
                             )}
                             {connected.length > 0 && (
                                 <p className="text-foreground-subtle">{t("nukiLocal.fallback")}</p>
                             )}
                         </>
                     )}
-                    {error && <p className="text-destructive">{error}</p>}
+                    {error && <p className="text-danger">{error}</p>}
                 </div>
             </DialogContent>
         </Dialog>

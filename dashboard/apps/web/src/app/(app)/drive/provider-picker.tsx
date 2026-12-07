@@ -133,7 +133,7 @@ export function ProviderPicker({
                     }}
                     placeholder={t("connection.picker.search")}
                     aria-label={t("connection.picker.search")}
-                    className="h-9 w-full min-w-0 rounded-md border border-input bg-background ps-8 pe-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-9 w-full min-w-0 rounded-md border border-border-strong bg-background ps-8 pe-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
             </label>
 

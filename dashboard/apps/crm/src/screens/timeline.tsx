@@ -148,7 +148,7 @@ export function Timeline({ object, id, page, fields }: TimelineProps) {
                 <ol className="flex flex-col divide-y divide-border">{events.map(line)}</ol>
             )}
             {error ? (
-                <p role="alert" className="px-3 pb-2 text-[0.75rem] text-destructive">
+                <p role="alert" className="px-3 pb-2 text-[0.75rem] text-danger">
                     {error}
                 </p>
             ) : null}

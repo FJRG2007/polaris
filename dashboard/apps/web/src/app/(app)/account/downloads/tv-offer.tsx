@@ -393,7 +393,7 @@ function InstallSteps({
                         role="status"
                         className={cn(
                             settingType.body,
-                            state.phase === "done" ? "text-foreground" : "text-destructive"
+                            state.phase === "done" ? "text-foreground" : "text-danger"
                         )}
                     >
                         {t(`downloads.tv.dialog.outcomes.${outcome}` as never)}

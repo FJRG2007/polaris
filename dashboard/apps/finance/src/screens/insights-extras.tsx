@@ -50,7 +50,7 @@ export function PeriodChart() {
                             <div key={one.key} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${one.key}: ${t("insights.inOut", { income: money(one.incomeCents, data.currency), expense: money(one.expenseCents, data.currency) })}`}>
                                 <div className="flex h-32 w-full items-end justify-center gap-0.5">
                                     <div className="w-1/2 max-w-4 rounded-t bg-emerald-500/80" style={{ height: `${(one.incomeCents / top) * 100}%` }} />
-                                    <div className="w-1/2 max-w-4 rounded-t bg-destructive/70" style={{ height: `${(one.expenseCents / top) * 100}%` }} />
+                                    <div className="w-1/2 max-w-4 rounded-t bg-danger/70" style={{ height: `${(one.expenseCents / top) * 100}%` }} />
                                 </div>
                                 <span className="w-full truncate text-center text-[10px] tabular-nums text-muted-foreground">{label(one.key)}</span>
                             </div>
@@ -58,7 +58,7 @@ export function PeriodChart() {
                     </div>
                     <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
                         <span className="flex items-center gap-1"><span className="size-2 rounded-sm bg-emerald-500/80" aria-hidden />{t("insights.legendIn")}</span>
-                        <span className="flex items-center gap-1"><span className="size-2 rounded-sm bg-destructive/70" aria-hidden />{t("insights.legendOut")}</span>
+                        <span className="flex items-center gap-1"><span className="size-2 rounded-sm bg-danger/70" aria-hidden />{t("insights.legendOut")}</span>
                     </div>
                     {data.categories.length ? (
                         <ul className="flex flex-col gap-1.5 text-sm">

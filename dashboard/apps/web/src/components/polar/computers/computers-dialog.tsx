@@ -292,7 +292,7 @@ function ComputerRow({
                         <Power className="size-4" aria-hidden />
                         {computer.off ? t("computers.off.on") : t("computers.off.button")}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={onForget} className="text-destructive">
+                    <DropdownMenuItem onSelect={onForget} className="text-danger">
                         <Trash2 className="size-4" aria-hidden />
                         {t("computers.revoke.confirm")}
                     </DropdownMenuItem>
