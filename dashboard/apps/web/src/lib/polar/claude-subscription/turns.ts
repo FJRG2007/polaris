@@ -10,9 +10,10 @@
  * the runner the turn was sent to, so a runner can never write into somebody
  * else's chat.
  *
- * Offered only while such a runner is online (`subscriptionRunnerFor`), with
- * the note that Anthropic does not officially support subscriptions in other
- * apps (`polar.claudeSubscription.note`).
+ * Preferred while such a runner is online (`subscriptionRunnerFor`); with
+ * none, the turn runs on the server instead (`route.ts`, `server-turns.ts`).
+ * Always with the note that Anthropic does not officially support
+ * subscriptions in other apps (`polar.claudeSubscription.note`).
  *
  * The registry is per process. An event that reaches a node with no such turn
  * is published on the runner bus (`computer-bus.ts`) and the node holding the
