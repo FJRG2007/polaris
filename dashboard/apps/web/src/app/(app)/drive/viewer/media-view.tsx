@@ -44,7 +44,14 @@ export function MediaView({
             )}
         >
             <div ref={look.targetRef} className="size-full">
-                <MediaPlayer src={src} kind={kind} download={download} className="p-4" />
+                <MediaPlayer
+                    src={src}
+                    kind={kind}
+                    download={download}
+                    // The viewer's toolbar sits above it.
+                    maxVideoHeight="calc(100dvh - 9rem)"
+                    className="p-4"
+                />
             </div>
             {/* Only once the wheel has been used: a button that says 1.0x says
                 nothing, and a control over a video that nobody has touched is

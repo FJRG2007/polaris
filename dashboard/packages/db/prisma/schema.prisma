@@ -33,6 +33,8 @@ datasource db {
 
 model User {
     pushSubscriptions PushSubscription[]
+    remoteNetworkPaths RemoteNetworkPath[]
+    remoteComputerRoutes RemoteComputerRoute[]
     chatGroupInvitesSent     ChatGroupInvite[] @relation("ChatGroupInviter")
     chatGroupInvitesReceived ChatGroupInvite[] @relation("ChatGroupInvitee")
     polarThreads      PolarThread[]
@@ -7148,6 +7150,7 @@ model PublicIpChange {
 // ORGANIZATION_POLICY in @polaris/core).
 model Organization {
     cloudAccounts     CloudAccount[]
+    remoteNetworkPaths RemoteNetworkPath[]
     automations       Automation[]
     automationSecrets AutomationSecret[]
     automationFolders AutomationFolder[]
@@ -22539,11 +22542,68 @@ model RemoteComputer {
     createdAt    DateTime  @default(now())
     updatedAt    DateTime  @updatedAt
     lastUsedAt   DateTime?
+    // The network path everybody reaches it through; null is Direct.
+    pathId       String?   @db.Uuid
+    path         RemoteNetworkPath? @relation(fields: [pathId], references: [id], onDelete: SetNull)
+    // The last reachability check of that way in: reachable, or why not
+    // (model/reach.ts REACH_PROBLEMS), and when.
+    reachState   String?
+    reachCheckedAt DateTime?
 
     sessions     RemoteDesktopSession[]
+    routes       RemoteComputerRoute[]
     savedLogins  RemoteSavedLogin[]
 
     @@index([name])
+    @@index([pathId])
+}
+
+// How this Polaris reaches computers it cannot dial directly: an SSH jump host
+// today. Owned by one person (personal), an organization or the instance.
+model RemoteNetworkPath {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    // personal | organization | instance
+    scope        String
+    ownerId      String?   @db.Uuid
+    owner        User?     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    orgId        String?   @db.Uuid
+    org          Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+    name         String
+    // ssh | tailscale | wireguard | polaris-vpn
+    kind         String
+    // Non-secret settings of the kind (ssh: host, port, username, authMethod,
+    // hostKeys pinned when it was saved).
+    config       Json      @default("{}")
+    // The password or private key (and passphrase), sealed under the master key.
+    encryptedSecret Bytes?
+    secretNonce  Bytes?
+    secretKeyId  String?
+    createdById  String?   @db.Uuid
+    createdAt    DateTime  @default(now())
+    updatedAt    DateTime  @updatedAt
+
+    computers    RemoteComputer[]
+    routes       RemoteComputerRoute[]
+
+    @@index([scope, ownerId])
+    @@index([scope, orgId])
+}
+
+// One person's own way to a computer, over the computer's default.
+model RemoteComputerRoute {
+    userId       String    @db.Uuid
+    user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    computerId   String    @db.Uuid
+    computer     RemoteComputer @relation(fields: [computerId], references: [id], onDelete: Cascade)
+    pathId       String    @db.Uuid
+    path         RemoteNetworkPath @relation(fields: [pathId], references: [id], onDelete: Cascade)
+    reachState   String?
+    reachCheckedAt DateTime?
+    createdAt    DateTime  @default(now())
+
+    @@id([userId, computerId])
+    @@index([pathId])
+    @@index([computerId])
 }
 
 // One person's own sign-in for one computer, saved from the connect dialog
@@ -22582,6 +22642,14 @@ model RemoteDesktopSession {
     requestedAt DateTime       @default(now())
     connectedAt DateTime?
     endedAt     DateTime?
+    // Why it ended without a desktop, or was lost (model/reach.ts SESSION_REASONS).
+    reason      String?
+    // The network path it traveled; the gateway asks for its sign-in by session.
+    pathId      String?        @db.Uuid
+    pathName    String         @default("")
+    // The gateway's last word on a live session, so one it never closed (a
+    // restart) is ended at the time it was last seen, not left open.
+    lastSeenAt  DateTime?
     // requested | connected | ended | unreachable | refused | failed, or a
     // saved sign-in's own entry: loginSaved | loginForgotten
     outcome     String         @default("requested")
