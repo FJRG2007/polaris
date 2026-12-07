@@ -135,7 +135,7 @@ import { useUnlockKeepAlive } from "./lock-keepalive";
 import { placed } from "./ring-back";
 import { fetchLiveCall } from "./chat-polls";
 import { liveWithoutDeparted, useDepartures } from "./call-departures";
-import { usePolarContext } from "@/components/polar/polar-panel";
+import { usePolarContext } from "@/components/polar/polar-state";
 import * as polls from "./chat-reads";
 import * as chatCache from "@/lib/chat/offline/chat-cache";
 import * as reads from "./message-reads";

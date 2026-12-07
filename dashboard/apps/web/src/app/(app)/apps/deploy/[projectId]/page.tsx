@@ -17,7 +17,7 @@ import { elsewhereByService, refreshStale } from "@/lib/deploy/external-services
 import { serviceAttention } from "@/lib/deploy/project-glance";
 import type { TunnelDomain } from "@/lib/deploy/tunnel-domains";
 import { requirePermission, userHasManage } from "@/lib/session";
-import { PolarRecord } from "@/components/polar/polar-panel";
+import { PolarRecord } from "@/components/polar/polar-state";
 import { listActiveTunnelDomains } from "@/lib/deploy/tunnel-domains";
 import {
     containerPortOf,

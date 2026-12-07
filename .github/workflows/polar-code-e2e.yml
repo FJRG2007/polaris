@@ -70,9 +70,13 @@ on:
 permissions:
   contents: read
 
+# A newer commit of a pull request cancels the run of the one before. On main a
+# running check is never canceled - its result is what that commit is read by -
+# but pushes that land while it runs wait as one: GitHub keeps a single pending
+# run per group, the newest, which checks everything the skipped ones brought.
 concurrency:
   group: polar-code-e2e-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"

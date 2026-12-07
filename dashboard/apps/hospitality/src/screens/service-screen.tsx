@@ -12,10 +12,10 @@
  */
 
 import { ReceiptQrButton } from "./receipt-qr";
-import { CategoryCrumb, CategoryRail, CategoryTiles, QuantityStrip } from "./pda-browse";
+import { CategoryChips, CategoryRail, PdaTabs, ProductTile, QuantityStrip, type PdaPane } from "./pda-browse";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { HINT, TOUCH, TOUCH_ROW, TOUCH_TALL, WIDE } from "./touch";
-import { SOLID, SWATCH, categoryColor } from "./swatch";
+import { categoryColor } from "./swatch";
 import { FloorEditor, FloorPlan } from "./floor-plan";
 import { NoRooms, RoomTools } from "./room-tools";
 import { GuestRequests, waitingTables } from "./guest-requests";
@@ -57,12 +57,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bike } from "lucide-react";
-import { Beer, ArrowLeft, ArrowRightLeft, BadgePercent, Ban, BellRing, CopyPlus, Euro, ListX, MessageSquareText, Split, LayoutGrid, ListOrdered, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
+import { Beer, ArrowLeft, ArrowRightLeft, BadgePercent, Ban, BellRing, CopyPlus, Euro, ListX, MessageSquareText, Split, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, StickyNote, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, PaidPickup, RoomView, ServiceArea, ServiceView, TableView } from "../lib/orders";
 import { areaOfRoom, draftPrice, minimumLeft, onSaleAt } from "../model/check-view";
 import { venueZone } from "../model/availability";
 import { OffersDialog, type ManualOffer } from "./offers-dialog";
 import { CheckCustomerDialog } from "./check-customer";
+import { FloorSearch } from "./floor-search";
+import { checkFound, floorMatch, tableFound } from "../model/floor-search";
 import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Select, cn, settingType, useToast } from "@polaris/ui";
 import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setAllergiesAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { refusedAny, sendOrQueue, useOfflineQueue } from "./offline";
@@ -71,6 +73,7 @@ import { LoadFailed, NoVenue } from "./states";
 import { DeliveryDialog } from "./delivery-dialog";
 import { OrderActionBar, type BarAction } from "./order-action-bar";
 import { KitchenNotesSheet } from "./kitchen-notes-sheet";
+import { CheckNoteSheet, type CheckNote } from "./check-note-sheet";
 import { BillSplitDialog } from "./bill-split-dialog";
 import { newPlan, planShares, type SplitPlan } from "../model/bill-split";
 import * as bar from "../model/order-actions";
@@ -108,6 +111,8 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const [failed, setFailed] = useState<string | null>(null);
     const [me, setMe] = useState<string | null>(() => readCache<string>("me"));
     const [mineOnly, setMineOnly] = useState(false);
+    /** What the floor search holds: tables and checks it does not find step back or leave the strip. */
+    const [query, setQuery] = useState("");
     const venueId = menu?.venueId ?? null;
     // What the kitchen and the bar said to the floor ("no queda pan"), and the waiter's own word to them.
     const [floorMessages, reloadMessages] = useFloorMessages(venueId);
@@ -213,6 +218,29 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     if (!venueId) return <NoVenue manager={manager} />;
     if (!room) return <NoRooms venueId={venueId} manager={manager} onAdded={(id) => { setRoomId(id); setEditing(true); load(); }} />;
 
+    // The search narrows what is already on screen; nothing is asked of the server.
+    const searching = !editing && query.trim().replace(/#/g, "") !== "";
+    const shownTabs = searching ? barTabs.filter((o) => checkFound(query, o)) : barTabs;
+    const shownDeliveries = searching ? deliveries.filter((o) => checkFound(query, o)) : deliveries;
+    const shownTakeaways = searching ? takeaways.filter((o) => checkFound(query, o)) : takeaways;
+    const shownPaid = searching ? paidPickups.filter((p) => floorMatch(query, [], p.pickupNo)) : paidPickups;
+    const foundHere = searching ? room.tables.filter((x) => tableFound(query, x, byTable.get(x.id))) : [];
+    /** Tables the search finds in the other rooms: one tap opens the room and the table. */
+    const foundElsewhere = searching ? service.rooms.filter((r) => r.id !== room.id).flatMap((r) => r.tables.filter((x) => tableFound(query, x, byTable.get(x.id))).map((x) => ({ room: r, table: x }))) : [];
+    // A delivery with a pickup number sits in both lists: counted once.
+    const checksFound = [...new Map([...shownTabs, ...shownDeliveries, ...shownTakeaways].map((o) => [o.id, o])).values()];
+    const foundCount = foundHere.length + foundElsewhere.length + checksFound.length + shownPaid.length;
+    /** Enter in the search: the one thing it finds opens; true when it did. */
+    const takeOnlyMatch = () => {
+        if (!searching || foundCount !== 1) return false;
+        const elsewhere = foundElsewhere[0];
+        if (foundHere[0]) pick({ table: foundHere[0].id });
+        else if (elsewhere) { setRoomId(elsewhere.room.id); pick({ table: elsewhere.table.id }); }
+        else if (checksFound[0]) pick({ takeaway: checksFound[0].id });
+        else if (shownPaid[0]) pick({ paid: shownPaid[0].id });
+        return true;
+    };
+
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
             <section className={cn("min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4", table || paidPickup ? "hidden" : "flex")}>
@@ -224,6 +252,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             </Button>
                         ))}
                     </div>
+                    {editing ? null : <FloorSearch value={query} onChange={setQuery} onSubmit={takeOnlyMatch} />}
                     {editing && manager ? <RoomTools venueId={venueId} rooms={service.rooms} room={room} byTable={byTable} onRooms={showRooms} onPick={setRoomId} /> : null}
                     {editing ? null : (
                         <Button className={cn(TOUCH, WIDE)} variant="outline" size={basic ? "lg" : "md"} onClick={() => pick({ takeaway: crypto.randomUUID() })}>
@@ -235,7 +264,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <Beer aria-hidden /> {t("barTabs.new")}
                         </Button>
                     )}
-                    {editing ? null : barTabs.map((o) => (
+                    {editing ? null : shownTabs.map((o) => (
                         <Button
                             className={cn(TOUCH, WIDE)}
                             key={o.id}
@@ -254,7 +283,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <Bike aria-hidden /> {t("delivery.new")}
                         </Button>
                     )}
-                    {editing ? null : deliveries.map((o) => (
+                    {editing ? null : shownDeliveries.map((o) => (
                         <Button
                             className={cn(TOUCH, WIDE)}
                             key={o.id}
@@ -268,7 +297,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <span className="max-w-28 truncate">{o.delivery?.name ?? o.label}</span>
                         </Button>
                     ))}
-                    {editing ? null : takeaways.map((o) => (
+                    {editing ? null : shownTakeaways.map((o) => (
                         <Button
                             className={cn(TOUCH, WIDE)}
                             key={o.id}
@@ -281,7 +310,21 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <span className="tabular-nums">#{o.pickupNo}</span>
                         </Button>
                     ))}
-                    {editing ? null : paidPickups.map((p) => (
+                    {editing ? null : foundElsewhere.slice(0, 12).map(({ room: r, table: x }) => (
+                        <Button
+                            className={cn(TOUCH, WIDE)}
+                            key={x.id}
+                            variant="ghost"
+                            size={basic ? "lg" : "md"}
+                            aria-label={t("floor.searchOtherRoom", { table: x.name, room: r.name })}
+                            title={t("floor.searchOtherRoom", { table: x.name, room: r.name })}
+                            onClick={() => { setRoomId(r.id); pick({ table: x.id }); }}
+                        >
+                            <span className="max-w-28 truncate">{x.name}</span>
+                            <span className="max-w-24 truncate text-muted-foreground">{r.name}</span>
+                        </Button>
+                    ))}
+                    {editing ? null : shownPaid.map((p) => (
                         <Button
                             className={cn(TOUCH, WIDE)}
                             key={p.id}
@@ -294,7 +337,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <span className="tabular-nums">#{p.pickupNo}</span>
                         </Button>
                     ))}
-                    <div className="ms-auto flex shrink-0 flex-wrap items-center gap-1">
+                    <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1">
                     {me && !editing && (mineOnly || service.orders.some((o) => o.waiterId === me)) ? (
                         <Button className={cn(TOUCH, WIDE)} variant={mineOnly ? "secondary" : "ghost"} aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
                             <User aria-hidden /> {t("floor.mine")}
@@ -313,6 +356,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     ) : null}
                     </div>
                 </div>
+                {searching && foundCount === 0 ? <NoMatch query={query.trim()} text={t("floor.searchNone", { query: query.trim() })} onClear={() => setQuery("")} /> : null}
                 {!editing ? <MessageStrip at="floor" messages={floorMessages} onChange={reloadMessages} sound /> : null}
                 {!editing ? <GuestRequests venueId={venueId} currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} onQueue={setGuestQueue} onChanged={load} /> : null}
                 {editing ? (
@@ -332,7 +376,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                         action={manager ? <Button className={TOUCH} onClick={() => setEditing(true)}><Move aria-hidden /> {t("floor.edit")}</Button> : undefined}
                     />
                 ) : (
-                    <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={(id) => pick({ table: id })} onClean={clean} onCloseEmpty={closeEmpty} mine={mineOnly ? me : null} guest={guestTables} />
+                    <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={(id) => pick({ table: id })} onClean={clean} onCloseEmpty={closeEmpty} mine={mineOnly ? me : null} guest={guestTables} query={searching ? query : ""} />
                 )}
             </section>
             {table ? (
@@ -398,6 +442,8 @@ interface Draft {
     /** The guest it is for (1, 2...), 0 when shared. */
     seat: number;
     modifierIds: string[];
+    /** The words typed for "Other" options, by option id. */
+    modifierTexts?: Record<string, string>;
     note: string;
     /** The dishes chosen when the product is a set menu. */
     set: SetPick[];
@@ -410,7 +456,7 @@ interface Draft {
  * a set menu's are the dishes chosen with their supplements.
  */
 function draftModifiers(d: Draft, products: readonly ProductView[], groups: readonly ModifierChoiceGroup[], context: ChoiceContext) {
-    const own = chooseModifiers(groups, d.modifierIds, context);
+    const own = chooseModifiers(groups, d.modifierIds, context, d.modifierTexts);
     if (d.product.setMenu) {
         const byId = new Map(products.map((p) => [p.id, p]));
         const choice = chooseSet(d.product.setMenu, d.set, (id) => dishFrom(byId.get(id)), new Date().getDay());
@@ -495,10 +541,12 @@ function OrderPanel(props: {
     const categoryHours = useMemo(() => new Map(props.menu.categories.map((c) => [c.id, c.schedule ?? null])), [props.menu.categories]);
     const onSale = (p: ProductView) => onSaleAt(p.schedule, zone, channel, now, categoryHours.get(p.categoryId), area?.hours?.[p.id]);
     const [offering, setOffering] = useState(false);
-    /** On a phone the menu and the check take turns at the full height (Square, Toast Go): this is the check's turn. */
-    const [viewLines, setViewLines] = useState(false);
-    /** On a phone, a category is open (its products) instead of the category tiles (screens/pda-browse). */
-    const [browsing, setBrowsing] = useState(false);
+    /** On a phone the table, the menu and the check take turns at the full height under three tabs (screens/pda-browse). */
+    const [pane, setPane] = useState<PdaPane>("products");
+    const viewLines = pane === "order";
+    const viewTable = pane === "table";
+    /** A phone off the menu: the table's details or the order are open instead. */
+    const offMenu = pane !== "products";
     /** "3 x": how many the next product tapped goes on as, picked on the strip over the menu; back to one after it. */
     const [times, setTimes] = useState(1);
     const [course, setCourse] = useState(0);
@@ -560,13 +608,8 @@ function OrderPanel(props: {
         : props.menu.categories.find((c) => c.id === category)?.handOrdered
           ? inCategory
           : mostSoldFirst(inCategory);
-    /** A phone shows the category tiles: nothing searched, no category opened, and more than one to choose from. */
-    const tiles = !searching && !browsing && props.menu.categories.length > 1;
-    const countsByCategory = useMemo(() => {
-        const counts = new Map<string, number>();
-        for (const p of props.menu.products) counts.set(p.categoryId, (counts.get(p.categoryId) ?? 0) + 1);
-        return counts;
-    }, [props.menu.products]);
+    /** Each category's icon, drawn on its products that have no photo. */
+    const iconOf = useMemo(() => new Map(props.menu.categories.map((c) => [c.id, c.icon])), [props.menu.categories]);
     const sent = props.order?.lines.filter((l) => l.status !== "void") ?? [];
     /** The check as it reads: a set menu's dishes sit under its line, not as lines of their own. */
     const shown = sent.filter((l) => !l.setOf || l.remakeOf);
@@ -700,6 +743,34 @@ function OrderPanel(props: {
      * this device and go out in order when it is back, and a replay adds nothing
      * twice. The drafts leave the screen only once they are safely queued.
      */
+    /** The note on the whole check just written here, shown until the check read back carries it; before the check exists it waits for the first send. */
+    const [heldNote, setHeldNote] = useState<CheckNote | null>(null);
+    const [checkNoting, setCheckNoting] = useState(false);
+    /** Something on the check reached a station: the note went out on those tickets and is not changed after. */
+    const checkSent = props.order?.lines.some((l) => Boolean(l.sentAt)) ?? false;
+    const storedNote: CheckNote = { note: props.order?.note ?? "", target: props.order?.noteTarget ?? "all" };
+    const checkNote = heldNote ?? storedNote;
+    const storedNoteKey = `${storedNote.target}:${storedNote.note}`;
+    useEffect(() => setHeldNote((h) => (h && props.order && `${h.target}:${h.note}` === storedNoteKey ? null : h)), [storedNoteKey, props.order]);
+    const saveCheckNote = (next: CheckNote) => {
+        setCheckNoting(false);
+        if (next.note === checkNote.note && next.target === checkNote.target) return;
+        setHeldNote(next);
+        const orderId = props.order?.id ?? offline.orderId;
+        if (!orderId) return;
+        const op = { id: `note:${crypto.randomUUID()}`, kind: "note", payload: { orderId, note: next.note, target: next.target } };
+        queue
+            .submit([op])
+            .then((result) => {
+                if (refusedAny(result, [op.id])) throw new Error(t("errors.saveFailed"));
+                if (result.left > 0) toast.show({ title: t("offline.queued") });
+                else props.onChanged();
+            })
+            .catch((caught: Error) => {
+                setHeldNote(null);
+                toast.show({ title: t("errors.saveFailed"), body: caught.message });
+            });
+    };
     const send = async () => {
         if (sending || (drafts.length === 0 && !firesSomething)) return;
         const gone = drafts.find((d) => soldOut.has(d.product.id));
@@ -714,11 +785,13 @@ function OrderPanel(props: {
                 ...(props.order || offline.orderId
                     ? []
                     : [{ id: `open:${orderId}`, kind: "open", payload: { id: orderId, venueId: props.venueId, tableId: props.takeaway ? null : props.table.id, covers, takeaway: Boolean(props.takeaway) && !props.delivery && !barTab, ...(barTab && props.tab ? { label: props.tab } : {}), ...(props.delivery ? { delivery: props.delivery } : {}), ...(brand && !barTab ? { areaId: brand.id } : {}) } }]),
+                // A note written before the check existed: saved right after it opens, so it is on the first ticket.
+                ...(!props.order && !offline.orderId && heldNote?.note ? [{ id: `note:${crypto.randomUUID()}`, kind: "note", payload: { orderId, note: heldNote.note, target: heldNote.target } }] : []),
                 ...(drafts.length
                     ? [{
                           id: `add:${drafts[0]?.id ?? orderId}`,
                           kind: "add",
-                          payload: { orderId, lines: drafts.map((d) => ({ id: d.id, productId: d.product.id, quantity: d.quantity, course: d.course, held: d.held ?? false, seat: d.seat, modifierIds: d.modifierIds, note: d.note, set: d.set, ...(d.price !== undefined ? { price: d.price } : {}) })) }
+                          payload: { orderId, lines: drafts.map((d) => ({ id: d.id, productId: d.product.id, quantity: d.quantity, course: d.course, held: d.held ?? false, seat: d.seat, modifierIds: d.modifierIds, ...(d.modifierTexts && Object.keys(d.modifierTexts).length > 0 ? { modifierTexts: d.modifierTexts } : {}), note: d.note, set: d.set, ...(d.price !== undefined ? { price: d.price } : {}) })) }
                       }]
                     : []),
                 // Later courses wait on the check for "Fire next" (model/courses).
@@ -726,7 +799,7 @@ function OrderPanel(props: {
             ];
             const result = await queue.submit(ops);
             // Refused (an item ran out while it was on the screen): the round stays, to take that one off and send again.
-            if (!refusedAny(result, ops.filter((op) => op.kind !== "send").map((op) => op.id))) setDrafts([]);
+            if (!refusedAny(result, ops.filter((op) => op.kind !== "send" && op.kind !== "note").map((op) => op.id))) setDrafts([]);
             if (result.left > 0) toast.show({ title: t("offline.queued") });
             else if (result.refused.length === 0) {
                 toast.show({ title: t("order.sent") });
@@ -858,7 +931,7 @@ function OrderPanel(props: {
           ? { kind: "line", status: chosenLine.status, setMenu: chosenLine.status === SET_STATUS, unsent: unsent(chosenLine), onMenu: copyOf(chosenLine) !== null }
           : null;
     const left = props.order ? Math.max(0, props.order.totals.total - props.order.paid) : 0;
-    const actionState: bar.OrderActionState = { hasOrder: Boolean(props.order), drafts: drafts.length, left, paid: props.order?.paid ?? 0, firesSomething, sending, chosen: chosenState };
+    const actionState: bar.OrderActionState = { hasOrder: Boolean(props.order), drafts: drafts.length, left, paid: props.order?.paid ?? 0, firesSomething, sending, chosen: chosenState, checkSent };
     const can = bar.orderActions(actionState, closable);
     const reasonOf = (action: bar.OrderAction) => {
         const reason = bar.blockedReason(action, actionState, closable);
@@ -928,7 +1001,7 @@ function OrderPanel(props: {
         { id: "remove", icon: Trash2, label: t("orderActions.remove"), danger: true, disabled: !can.remove, reason: reasonOf("remove"), onClick: removeChosen },
         { id: "removeAll", icon: ListX, label: t("orderActions.removeAll"), danger: true, disabled: !can.removeAll, reason: reasonOf("removeAll"), onClick: removeAll },
         { id: "duplicate", icon: CopyPlus, label: t("orderActions.duplicate"), disabled: !can.duplicate, reason: reasonOf("duplicate"), onClick: duplicateChosen },
-        { id: "notes", icon: MessageSquareText, label: t("orderActions.notes"), disabled: !can.notes, reason: reasonOf("notes"), onClick: () => chosenDraft && setNoting(chosenDraft.id) },
+        { id: "notes", icon: MessageSquareText, label: t("orderActions.notes"), disabled: !can.notes, reason: reasonOf("notes"), onClick: () => (chosenDraft ? setNoting(chosenDraft.id) : setCheckNoting(true)) },
         { id: "bill", icon: Receipt, label: t("order.bill"), disabled: !can.bill, reason: reasonOf("bill"), onClick: () => void askBill() },
         // Shown while a course is held even with new items: a button that came and went would move the bar under the finger.
         ...(held !== null ? [{ id: "fireNext", icon: SkipForward, label: t("courses.fireNext", { course: t(`order.courses.${courseKey(held)}`) }), disabled: sending || drafts.length > 0, reason: drafts.length > 0 ? t("orderActions.sendFirst") : undefined, onClick: () => void fireNext() }] : []),
@@ -942,7 +1015,7 @@ function OrderPanel(props: {
     return (
         // An open table takes the whole screen, as on Toast and Lightspeed: on a tablet the menu fills the
         // left and the check the right; on a handheld they stack. "Back to the floor" returns to the plan.
-        <section className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background lg:grid lg:grid-cols-[minmax(8rem,11rem)_minmax(0,1fr)_26rem] lg:grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] lg:[grid-template-areas:'top_top_top'_'rail_chips_lines'_'rail_menu_lines'_'rail_menu_foot'_'bar_bar_bar']">
+        <section data-order-screen className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background lg:grid lg:grid-cols-[minmax(8rem,11rem)_minmax(0,1fr)_26rem] lg:grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] lg:[grid-template-areas:'top_top_top'_'rail_chips_lines'_'rail_menu_lines'_'rail_menu_foot'_'bar_bar_bar']">
             <div className="contents lg:block lg:min-w-0 lg:[grid-area:top]">
             {!props.order && props.table.dirtySince ? (
                 <div className="flex min-w-0 items-center gap-2 border-b bg-stone-500/10 p-2">
@@ -1004,7 +1077,7 @@ function OrderPanel(props: {
                     <PickupButtons order={props.order} onChanged={props.onChanged} onClose={props.onClose} />
                 ) : null}
                 {/* Guests, course and seat share one row: on a handheld every line of height is menu the waiter does not see. */}
-                <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:flex-nowrap">
+                <div className={cn("flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:flex-nowrap", !viewTable && "max-sm:hidden")}>
                     <span className={cn("shrink-0 items-center gap-1 rounded-lg border px-0.5", props.takeaway ? "hidden" : "flex")} role="group" aria-label={t("floor.covers", { count: covers })}>
                         <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.fewerGuests")} disabled={covers <= 1} onClick={() => changeCovers(covers - 1)}>
                             <Minus aria-hidden />
@@ -1038,6 +1111,8 @@ function OrderPanel(props: {
                     ) : null}
                 </div>
             </header>
+            <PdaTabs pane={pane} onPane={setPane} count={shown.length + drafts.length + queuedDrafts.length} waiting={queue.waiting} />
+            <div className={cn("contents", !viewTable && "max-sm:hidden")}>
             {isDelivery ? (
                 <DeliveryStrip
                     address={props.order?.delivery?.address ?? (props.delivery ? addressLine(props.delivery) : "")}
@@ -1056,6 +1131,26 @@ function OrderPanel(props: {
                     </Button>
                 </div>
             ) : null}
+            </div>
+            {checkNote.note ? (
+                // The note on the whole check, and which station it goes to; tapped, it is changed or taken off.
+                <div className="flex min-w-0 items-center gap-2 border-b px-3 py-1.5" data-check-note>
+                    {checkSent ? (
+                        // Sent: the tickets carry it as it was, so it reads here and is no longer changed.
+                        <div className="flex min-w-0 max-w-full flex-[1_1_16rem] items-center gap-2 text-sm" title={checkNote.note} aria-label={t("checkNote.sent", { note: checkNote.note })} data-check-note-locked>
+                            <StickyNote aria-hidden className="size-4 shrink-0 text-warning-ink" />
+                            <span className="min-w-0 flex-1 truncate">{checkNote.note}</span>
+                            <Badge variant="neutral" className="shrink-0">{t(`checkNote.targets.${checkNote.target}`)}</Badge>
+                        </div>
+                    ) : (
+                        <Button className={cn("h-auto min-w-0 max-w-full flex-[1_1_16rem] justify-start text-start", TOUCH)} size="sm" variant="ghost" onClick={() => setCheckNoting(true)} title={checkNote.note} aria-label={t("checkNote.edit")}>
+                            <StickyNote aria-hidden className="text-warning-ink" />
+                            <span className="min-w-0 flex-1 truncate">{checkNote.note}</span>
+                            <Badge variant="neutral" className="shrink-0">{t(`checkNote.targets.${checkNote.target}`)}</Badge>
+                        </Button>
+                    )}
+                </div>
+            ) : null}
             {props.order ? (
                 <AllergyBanner allergies={allergies}>
                     <Button className={TOUCH} size="sm" variant="outline" onClick={() => setAllergic(true)}>
@@ -1064,7 +1159,7 @@ function OrderPanel(props: {
                 </AllergyBanner>
             ) : null}
             </div>
-            <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 lg:[grid-area:chips]", viewLines && "max-sm:hidden")}>
+            <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 max-sm:gap-1.5 max-sm:py-1.5 lg:[grid-area:chips]", offMenu && "max-sm:hidden")}>
             {props.takeaway && !barTab && brands.length > 0 ? (
                 // Which brand this order is for: picked before the first round, then fixed (its menu, prices and papers).
                 <div className="flex min-w-0 items-center gap-2 overflow-x-auto" role="group" aria-label={t("brands.pick")}>
@@ -1093,41 +1188,16 @@ function OrderPanel(props: {
             </ProductSearch>
             {/* The category open, named large over its products, where the rail beside it says which one is lit. */}
             {!searching && category ? <h3 className="hidden truncate text-2xl font-bold lg:block" title={categoryName(category)}>{categoryName(category)}</h3> : null}
-            <div className="flex min-w-0 gap-2 overflow-x-auto max-sm:hidden lg:hidden" role="group" aria-label={t("menu.categories")}>
-                {props.menu.categories.map((c) => {
-                    // The current category is ink, not the violet of Send: one filled color per screen.
-                    const current = !searching && c.id === category;
-                    return (
-                        <Button
-                            className={cn("shrink-0", TOUCH, current && "border-foreground bg-foreground text-background hover:border-foreground hover:bg-foreground/90")}
-                            key={c.id}
-                            size={props.basic ? "lg" : "sm"}
-                            variant="outline"
-                            aria-pressed={current}
-                            onClick={() => { setCategory(c.id); setQuery(""); }}
-                        >
-                            {c.imageUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img src={c.imageUrl} alt="" aria-hidden className={cn("shrink-0 rounded-full object-cover", props.basic ? "size-7" : "size-5")} />
-                            ) : (
-                                <span className={cn("size-2.5 shrink-0 rounded-full", SWATCH[categoryColor(props.menu.categories, c.id)])} aria-hidden />
-                            )}
-                            <span className="max-w-48 truncate" title={c.name}>{c.name}</span>
-                        </Button>
-                    );
-                })}
-            </div>
+            <CategoryChips className="lg:hidden" categories={props.menu.categories} current={searching ? null : category} basic={props.basic} onPick={(id) => { setCategory(id); setQuery(""); }} />
             </div>
             <CategoryRail categories={props.menu.categories} current={searching ? null : category} basic={props.basic} onPick={(id) => { setCategory(id); setQuery(""); }} />
-            <CategoryTiles categories={props.menu.categories} counts={countsByCategory} basic={props.basic} hidden={!tiles || viewLines} onPick={(id) => { setCategory(id); setBrowsing(true); }} />
-            <CategoryCrumb name={category ? categoryName(category) : null} hidden={tiles || viewLines || searching || props.menu.categories.length <= 1} onBack={() => setBrowsing(false)} />
             {searching && products.length === 0 ? (
-                <div className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto lg:[grid-area:menu]", viewLines && "max-sm:hidden")}>
+                <div className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto lg:[grid-area:menu]", offMenu && "max-sm:hidden")}>
                     <NoMatch query={query} onClear={() => setQuery("")} />
                 </div>
             ) : null}
             {!searching && products.length === 0 ? (
-                <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center lg:[grid-area:menu]", (viewLines || tiles) && "max-sm:hidden")}>
+                <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center lg:[grid-area:menu]", offMenu && "max-sm:hidden")}>
                     <p className="font-medium">{t("menu.empty")}</p>
                     {props.manager ? (
                         <>
@@ -1139,42 +1209,28 @@ function OrderPanel(props: {
                     ) : null}
                 </div>
             ) : null}
-            <div data-touch-grid className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 lg:[grid-area:menu]", props.basic ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5", products.length === 0 && "hidden", viewLines && "max-sm:hidden", tiles && "max-sm:hidden")}>
+            <div data-touch-grid className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 lg:[grid-area:menu]", props.basic ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 min-[400px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-5", products.length === 0 && "hidden", offMenu && "max-sm:hidden")}>
                 {products.map((p) => {
                     const selling = p.available && onSale(p);
+                    const clash = allergenClash(p.allergens, allergies);
                     return (
-                    <button
-                        key={p.id}
-                        type="button"
-                        disabled={!selling}
-                        onClick={() => add(p)}
-                        className={cn(
-                            // Price small at the top, the name bold at the bottom: the shape a waiter's eye reads in a tap.
-                            "relative isolate flex min-w-0 flex-col justify-between gap-2 overflow-hidden rounded-xl border p-2.5 text-start transition-transform duration-100 active:scale-[0.97] disabled:cursor-not-allowed motion-reduce:active:scale-100",
-                            p.imageUrl ? "border-transparent bg-neutral-800 text-white" : SOLID[categoryColor(props.menu.categories, p.categoryId)],
-                            props.basic ? "min-h-28 text-base" : "min-h-24 text-sm",
-                            !selling && "opacity-50 saturate-0"
-                        )}
-                    >
-                        {/* A product with a photo shows it: a new waiter finds it by sight before by name. The shade under the words keeps them readable on any photo. */}
-                        {p.imageUrl ? (
-                            <>
-                                <img src={p.imageUrl} alt="" loading="lazy" className="absolute inset-0 -z-10 size-full object-cover" onError={(e) => { e.currentTarget.hidden = true; }} />
-                                <span className="absolute inset-0 -z-10 bg-gradient-to-t from-black/85 via-black/45 to-black/30" aria-hidden />
-                            </>
-                        ) : null}
-                        <span className={cn("self-end whitespace-nowrap text-xs font-semibold tabular-nums", props.basic && "text-sm")}>{!p.available ? t("menu.soldOut") : !selling ? t("schedule.notNow") : p.openPrice ? t("product.openPriceShort") : money(area?.prices[p.id] ?? p.price)}</span>
-                        <span className="flex min-w-0 flex-col gap-1">
-                            <span className="line-clamp-2 w-full whitespace-normal break-words font-bold leading-tight" title={p.name}>
-                                <Highlight text={p.name} query={query} />
-                            </span>
-                            {allergenClash(p.allergens, allergies).length > 0 ? (
-                                <span className="self-start rounded-md bg-white px-1.5 py-0.5 dark:bg-black">
-                                    <ClashMark clash={allergenClash(p.allergens, allergies)} />
+                        <ProductTile
+                            key={p.id}
+                            imageUrl={p.imageUrl}
+                            hue={categoryColor(props.menu.categories, p.categoryId)}
+                            icon={iconOf.get(p.categoryId)}
+                            name={<Highlight text={p.name} query={query} />}
+                            title={p.name}
+                            price={!p.available ? t("menu.soldOut") : !selling ? t("schedule.notNow") : p.openPrice ? t("product.openPriceShort") : money(area?.prices[p.id] ?? p.price)}
+                            selling={selling}
+                            basic={props.basic}
+                            onAdd={() => add(p)}
+                            note={clash.length > 0 ? (
+                                <span className="self-start rounded-md bg-background px-1.5 py-0.5 text-foreground">
+                                    <ClashMark clash={clash} />
                                 </span>
-                            ) : null}
-                        </span>
-                    </button>
+                            ) : undefined}
+                        />
                     );
                 })}
                 {/* Floats at the foot of the menu as it scrolls, as on the counter POS screens: pick 3, tap the product. */}
@@ -1288,6 +1344,12 @@ function OrderPanel(props: {
                         >
                             <LineName name={d.product.name} extras={[...modifiersOf(d).map((m) => modifierLabel(m, without)), d.held ? t("kitchenNotes.hold") : "", d.note]} clash={clashOfDraft(d)} />
                         </button>
+                        {chosenDraft?.id === d.id ? (
+                            // The chosen line's note is one tap away on every screen, not only behind the action bar.
+                            <Button className={cn("shrink-0", TOUCH)} variant="ghost" size="icon" aria-label={t("order.noteLine", { name: d.product.name })} title={t("order.noteLine", { name: d.product.name })} data-line-note onClick={() => setNoting(d.id)}>
+                                <MessageSquareText aria-hidden />
+                            </Button>
+                        ) : null}
                         {(() => {
                             const meal = mealOf(d);
                             const combo = meal ? props.menu.products.find((x) => x.id === meal.setId) : undefined;
@@ -1332,9 +1394,9 @@ function OrderPanel(props: {
                     </div>
                 ))}
             </div>
-            <footer className="flex min-w-0 shrink-0 flex-col gap-2 border-t bg-background p-3 sm:gap-3 lg:border-s lg:[grid-area:foot]">
-                {/* A phone picking from the menu reads the total on the order bar below; the full sums come with the order. */}
-                <dl className={cn("flex min-w-0 flex-col gap-1", !viewLines && "max-sm:hidden")}>
+            <footer className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-t bg-background p-3 sm:gap-3 lg:border-s lg:[grid-area:foot]", !viewLines && "max-sm:hidden")}>
+                {/* A phone picking from the menu reads the total in the header; the full sums come with the Order tab. */}
+                <dl className="flex min-w-0 flex-col gap-1">
                     <TotalRow show={preview.promotions > 0} label={t("order.promotion")} value={`-${money(preview.promotions)}`} saving />
                     <TotalRow show={preview.surcharges > 0} label={t("order.surcharge")} value={money(preview.surcharges)} />
                     <TotalRow show={preview.service > 0} label={t("order.service")} value={money(preview.service)} />
@@ -1360,11 +1422,7 @@ function OrderPanel(props: {
                     ) : null}
                     <div className="flex min-w-0 items-baseline justify-between gap-3">
                         <dt className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-sm font-medium text-muted-foreground">
-                            <span className="truncate max-sm:hidden">{t("order.total")}</span>
-                            <Button className={cn("sm:hidden", TOUCH)} variant="outline" aria-pressed={viewLines} onClick={() => setViewLines(!viewLines)}>
-                                {viewLines ? <LayoutGrid aria-hidden /> : <ListOrdered aria-hidden />}
-                                {viewLines ? t("order.showMenu") : t("order.showLines", { count: shown.length + drafts.length + queuedDrafts.length })}
-                            </Button>
+                            <span className="truncate">{t("order.total")}</span>
                             {queue.waiting > 0 ? (
                                 <Badge className="shrink-0" title={t("offline.waitingHint")}>
                                     {t("offline.waiting", { count: queue.waiting })}
@@ -1375,24 +1433,6 @@ function OrderPanel(props: {
                         <dd className="shrink-0 whitespace-nowrap text-2xl font-semibold tabular-nums max-[360px]:text-xl" data-testid="order-total">{money(preview.total)}</dd>
                     </div>
                 </dl>
-                {viewLines ? null : (
-                    <div className="flex min-w-0 sm:hidden">
-                        <Button
-                            className={cn("min-w-0 flex-1 justify-between", TOUCH)}
-                            variant="outline"
-                            data-order-bar
-                            aria-label={t("order.orderBar", { count: shown.length + drafts.length + queuedDrafts.length, total: money(preview.total) })}
-                            onClick={() => setViewLines(true)}
-                        >
-                            <span className="flex min-w-0 items-center gap-1.5">
-                                <ListOrdered aria-hidden />
-                                <span className="tabular-nums">{shown.length + drafts.length + queuedDrafts.length}</span>
-                                {queue.waiting > 0 ? <Badge className="shrink-0" title={t("offline.waitingHint")}>{queue.waiting}</Badge> : null}
-                            </span>
-                            <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums">{money(preview.total)}</span>
-                        </Button>
-                    </div>
-                )}
             </footer>
             <OrderActionBar label={t("orderActions.bar")} actions={barActions} primary={barPrimary} className="lg:[grid-area:bar]">
                 {props.order ? (
@@ -1501,6 +1541,7 @@ function OrderPanel(props: {
                     {...(props.takeaway && !barTab ? {} : { onMoveItems: () => { setSplitting(false); setMoving(true); } })}
                 />
             ) : null}
+            {checkNoting ? <CheckNoteSheet initial={checkNote} onClose={() => setCheckNoting(false)} onSave={saveCheckNote} /> : null}
             {notingDraft ? (
                 <KitchenNotesSheet
                     name={notingDraft.product.name}
@@ -1660,16 +1701,17 @@ function OrderPanel(props: {
                     groups={groupsOf(picking.product)}
                     context={context}
                     modifierIds={picking.draft?.modifierIds ?? []}
+                    modifierTexts={picking.draft?.modifierTexts}
                     note={picking.draft?.note ?? ""}
                     money={money}
                     onClose={() => setPicking(null)}
-                    onConfirm={(modifierIds, note) => {
+                    onConfirm={(modifierIds, note, modifierTexts) => {
                         const editing = picking.draft;
                         const typed = picking.price;
                         setDrafts((all) =>
                             editing
-                                ? all.map((d) => (d.id === editing.id ? { ...d, modifierIds, note } : d))
-                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: picking.quantity ?? 1, course, seat, modifierIds, note, set: [], ...(typed !== undefined ? { price: typed } : {}) }]
+                                ? all.map((d) => (d.id === editing.id ? { ...d, modifierIds, modifierTexts, note } : d))
+                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: picking.quantity ?? 1, course, seat, modifierIds, modifierTexts, note, set: [], ...(typed !== undefined ? { price: typed } : {}) }]
                         );
                         setPicking(null);
                     }}

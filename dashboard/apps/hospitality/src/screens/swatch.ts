@@ -34,23 +34,36 @@ export const TILE_TINT: Record<string, string> = {
 };
 
 /**
- * A category's own tile on the order screen: the solid hue with white ink, in
- * both themes. The 700 shade keeps white text at AA (4.5:1 or more) for every
- * hue, so a waiter finds drinks by color and still reads every name.
+ * A category's own color on the order screen (its chips, its rail, a product
+ * tile with no photo): a solid fill with white ink. These are the category
+ * tokens - HSL triples, the way the theme tokens are written - and each fill
+ * keeps the white label at AA (4.5:1 or more), so the label reads the same in
+ * every theme (dark, light, system, midnight, graphite); the theme only draws
+ * the ring around the open one. They live with the app, not in the shared
+ * token sheet, so a venue gets them with the app and no host update.
  */
-export const SOLID: Record<string, string> = {
-    slate: "border-slate-700 bg-slate-700 text-white",
-    red: "border-red-700 bg-red-700 text-white",
-    orange: "border-orange-700 bg-orange-700 text-white",
-    amber: "border-amber-700 bg-amber-700 text-white",
-    lime: "border-lime-700 bg-lime-700 text-white",
-    green: "border-green-700 bg-green-700 text-white",
-    teal: "border-teal-700 bg-teal-700 text-white",
-    sky: "border-sky-700 bg-sky-700 text-white",
-    blue: "border-blue-700 bg-blue-700 text-white",
-    violet: "border-violet-700 bg-violet-700 text-white",
-    pink: "border-pink-700 bg-pink-700 text-white"
+export const CATEGORY_FILL: Readonly<Record<string, string>> = {
+    slate: "215 25% 27%",
+    red: "0 74% 42%",
+    orange: "17 88% 40%",
+    amber: "26 90% 37%",
+    lime: "85 78% 27%",
+    green: "142 72% 29%",
+    teal: "175 77% 26%",
+    sky: "201 96% 32%",
+    blue: "224 76% 48%",
+    violet: "263 70% 50%",
+    pink: "336 78% 42%"
 };
+
+/** The ink on every category fill. */
+export const CATEGORY_INK = "0 0% 100%";
+
+/** The inline colors of a category's fill and its label (an unknown hue draws as slate). */
+export function categoryStyle(hue: string): { backgroundColor: string; borderColor: string; color: string } {
+    const fill = `hsl(${CATEGORY_FILL[hue] ?? CATEGORY_FILL.slate})`;
+    return { backgroundColor: fill, borderColor: fill, color: `hsl(${CATEGORY_INK})` };
+}
 
 /** The order a category without a color of its own takes one in: neighbors never share a hue. */
 const ROTATION = ["orange", "sky", "green", "violet", "amber", "teal", "pink", "blue", "lime", "red"] as const;

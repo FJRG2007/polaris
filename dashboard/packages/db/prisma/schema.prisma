@@ -1190,11 +1190,19 @@ model AgentRunner {
     relayNode     String?
     connectedAt   DateTime?
     lastSeenAt    DateTime?
+    // A random key the desktop app keeps for this Polaris, so the computer
+    // pairing itself again lands on the same row instead of a new one. Null
+    // for a computer paired before it was kept. Not a credential.
+    deviceKey     String?
+    // Turned off by its owner: its credential is refused and it does not pair
+    // itself again until turned back on.
+    disabledAt    DateTime?
     createdAt     DateTime @default(now())
     updatedAt     DateTime @updatedAt
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+    @@unique([userId, deviceKey])
     @@index([userId])
 }
 
@@ -20950,6 +20958,8 @@ model HospitalityOrder {
     // The whole order's discount: { kind, value, reason } or null.
     discount   Json?
     note       String    @default("")
+    // Who the check's note is for: "all", "kitchen" or "bar".
+    noteTarget String    @default("all")
     // The simplified invoice number, given when the order is paid ("T2026-000123").
     // Each venue numbers its own series, so it is unique within the venue (below).
     ticketNo   String?

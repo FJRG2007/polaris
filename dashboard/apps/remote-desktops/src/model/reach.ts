@@ -80,7 +80,6 @@ export interface DialResult {
     readonly code: string;
 }
 
-const NO_ANSWER = new Set(["ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "EHOSTDOWN", "ENETDOWN", "ECONNRESET", "EPIPE"]);
 const NOT_FOUND = new Set(["ENOTFOUND", "EAI_AGAIN", "EAI_NONAME", "EAI_FAIL"]);
 
 /** One dial's verdict. Pure, and the one table every screen and the gateway agree on. */
@@ -100,8 +99,9 @@ export function classifyDial(result: DialResult): ReachState {
     }
     if (result.code === "ECONNREFUSED") return "refused";
     if (NOT_FOUND.has(result.code)) return meshAddress(result.host) ? "privateNetwork" : "unresolved";
-    if (NO_ANSWER.has(result.code)) return meshAddress(result.host) ? "privateNetwork" : "noAnswer";
-    return "noAnswer";
+    // Any other silence from a mesh address (a timeout under another name, an
+    // aborted dial) is the same story: this server is not on that network.
+    return meshAddress(result.host) ? "privateNetwork" : "noAnswer";
 }
 
 /** What the screen offers next to a problem: the button that fixes it. */

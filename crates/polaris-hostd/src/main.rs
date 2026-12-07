@@ -11,6 +11,7 @@
 //! only plus serde, static-musl friendly, and every input treated as hostile
 //! because this process runs effectively as root.
 
+mod addresses;
 mod config;
 mod deploy;
 mod deploy_dirs;

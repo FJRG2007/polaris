@@ -340,6 +340,21 @@ export class HostdClient {
     }
 
     /**
+     * The addresses on the host's own interfaces (the dashboard only sees its
+     * docker bridge). Null from a daemon that predates the call.
+     */
+    public async hostAddresses(): Promise<string[] | null> {
+        const response = await this.call("GET", "/v1/host/addresses");
+        if (response.status === 404) return null;
+        if (response.status !== 200) {
+            throw new Error(`hostd address reading failed (${response.status})`);
+        }
+        const parsed = JSON.parse(response.body) as { addresses?: unknown };
+        if (!Array.isArray(parsed.addresses)) return null;
+        return parsed.addresses.filter((entry): entry is string => typeof entry === "string");
+    }
+
+    /**
      * Every UPS on this host's USB bus with its NUT variables. Null from a
      * daemon that predates the call; `available: false` from one whose image
      * has no NUT yet.
