@@ -1774,12 +1774,12 @@
             "repeated": "This option is already in the group.",
             "price": "Type a price like 0.50 or -1.00."
         },
-        "addSides": "Sides",
+        "addSides": "Side dishes",
         "addWithout": "Without...",
         "addCustom": "Custom group",
         "custom": "Options",
         "sides": {
-            "name": "Side",
+            "name": "Side dish",
             "fries": "Fries",
             "salad": "Salad",
             "rice": "Rice",

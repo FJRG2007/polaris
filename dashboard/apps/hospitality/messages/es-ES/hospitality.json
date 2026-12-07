@@ -1780,7 +1780,7 @@
         "custom": "Opciones",
         "sides": {
             "name": "Guarnición",
-            "fries": "Patatas fritas",
+            "fries": "Patatas",
             "salad": "Ensalada",
             "rice": "Arroz",
             "vegetables": "Verduras"
@@ -3382,7 +3382,7 @@
         "otherMissing": "Escribe qué quiere el cliente en Otro.",
         "other": "Lo escribe el cliente (Otro)",
         "setsEmpty": "Aún no hay grupos compartidos. Crea uno aquí y queda puesto en este producto.",
-        "setCreate": "Nuevo grupo compartido"
+        "setCreate": "Nuevo grupo común"
     },
     "buffet": {
         "badge": "Buffet",
@@ -3829,8 +3829,8 @@
         "title": "Nota de la cuenta",
         "hint": "Sale en los primeros tickets de su puesto y no cambia una vez enviada la cuenta.",
         "placeholder": "Todos los segundos a la vez, tarta...",
-        "label": "Nota de la cuenta",
-        "edit": "Cambiar la nota de la cuenta",
+        "label": "Nota general",
+        "edit": "Cambiar nota general",
         "sent": "Nota de la cuenta, enviada: {note}",
         "for": "Para",
         "targets": {
