@@ -146,14 +146,12 @@ export interface DeviceLimits {
 }
 
 export async function listDevices(venueId: string): Promise<DeviceView[]> {
-    // enigma: cast until the generated client carries the limit columns.
-    const rows: Array<{ id: string; name: string; role: string; lastSeenAt: Date | null; createdAt: Date } & Partial<DeviceLimits>> =
-        await prisma.hospitalityDevice.findMany({
-            where: { venueId, revokedAt: null },
-            orderBy: { createdAt: "asc" },
-            select: { id: true, name: true, role: true, lastSeenAt: true, createdAt: true, maxOpenTables: true, maxDiscountBp: true } as object,
-            take: 500
-        });
+    const rows = await prisma.hospitalityDevice.findMany({
+        where: { venueId, revokedAt: null },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, name: true, role: true, lastSeenAt: true, createdAt: true, maxOpenTables: true, maxDiscountBp: true },
+        take: 500
+    });
     return rows.map((d) => ({
         id: d.id,
         name: d.name,
@@ -186,7 +184,7 @@ export async function setDeviceRole(id: string, role: DeviceRole, actorId: strin
 export async function setDeviceLimits(id: string, limits: DeviceLimits, actorId: string): Promise<void> {
     await prisma.hospitalityDevice.updateMany({
         where: { id, revokedAt: null },
-        data: { maxOpenTables: limits.maxOpenTables, maxDiscountBp: limits.maxDiscountBp } as object
+        data: { maxOpenTables: limits.maxOpenTables, maxDiscountBp: limits.maxDiscountBp }
     });
     await changed(id, actorId);
 }
