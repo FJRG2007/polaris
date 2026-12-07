@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DRINK_WORDS, FOOD_WORDS, defaultRoute } from "@polaris-app/hospitality/src/model/stations";
 
-const sql = readFileSync(join(process.cwd(), "../../packages/db/prisma/migrations/20290208000000_hospitality_drinks_to_bar/migration.sql"), "utf8");
+const sql = readFileSync(join(process.cwd(), "../../packages/db/prisma/migrations/20290208000200_hospitality_drinks_to_bar/migration.sql"), "utf8");
 const code = sql.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n");
 
 /** The two alternations the statement matches: the drinks words, then the food words. */
