@@ -58,8 +58,10 @@ export async function registerNode(): Promise<void> {
     // The AI provider catalog: seeded from code and read into memory before
     // the first run asks which key a model needs. Never throws; a store that
     // cannot be read leaves the seed table in place.
-    const { ensureProviderCatalog } = await import("./lib/integrations/provider-catalog");
-    void ensureProviderCatalog();
+    // Then the signed provider feed, behind it, so a provider published after
+    // this image was built is offered without an update.
+    const { ensureProviderCatalog, refreshCuratedProviders } = await import("./lib/integrations/provider-catalog");
+    void ensureProviderCatalog().then(() => refreshCuratedProviders());
     // The release list and store listings Downloads draws from, read once now so
     // the first visit after a restart - which an update is - paints from memory
     // instead of waiting on GitHub. Never throws.

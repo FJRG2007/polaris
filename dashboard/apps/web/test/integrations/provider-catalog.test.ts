@@ -19,6 +19,8 @@ function matches(row: Stored, where: any): boolean {
         const value = row[key];
         if (cond && typeof cond === "object") {
             if ("in" in cond) return cond.in.includes(value);
+            if ("notIn" in cond) return !cond.notIn.includes(value);
+            if ("gt" in cond) return (value as any) > cond.gt;
             if ("not" in cond) return cond.not === null ? value != null : value !== cond.not;
             if ("contains" in cond) return String(value).includes(cond.contains);
         }
@@ -30,8 +32,12 @@ const modelProviderEntry = {
     findMany: async ({ where, skip = 0, take = Infinity, orderBy }: any) => {
         let rows = [...table.values()].filter((row) => matches(row, where));
         if (orderBy) {
+            // Code-point order, which is what `gt` compares by below: the same
+            // order on both sides, as the database's collation is for both.
+            const cmp = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
             rows = rows.sort(
-                (a: any, b: any) => a.rank - b.rank || String(a.name).localeCompare(String(b.name))
+                (a: any, b: any) =>
+                    a.rank - b.rank || cmp(String(a.name), String(b.name)) || cmp(a.slug, b.slug)
             );
         }
         return rows.slice(skip, skip + take);
@@ -42,6 +48,16 @@ const modelProviderEntry = {
         return Promise.resolve();
     },
     create: async ({ data }: any) => table.set(data.slug, data),
+    updateMany: async ({ where, data }: any) => {
+        let count = 0;
+        for (const row of [...table.values()]) {
+            if (matches(row, where)) {
+                table.set(row.slug, { ...row, ...data });
+                count += 1;
+            }
+        }
+        return { count };
+    },
     deleteMany: async ({ where }: any) => {
         let count = 0;
         for (const row of [...table.values()]) {
@@ -149,6 +165,12 @@ describe("the public index", () => {
         await catalog.storeProviderIndex({ alpha: entry("alpha"), beta: entry("beta") }, "etag-1");
         await catalog.storeProviderIndex({ alpha: entry("alpha") }, "etag-2");
         expect([...table.keys()].sort()).toEqual(["alpha", "beta"]);
+        // Kept, but retired: its keys still run, nobody new is offered it.
+        expect(table.get("beta")).toMatchObject({ status: "deprecated", statusReason: "unlisted" });
+        expect(table.get("alpha")).toMatchObject({ status: "active" });
+        // And it comes back the day the index lists it again.
+        await catalog.storeProviderIndex({ alpha: entry("alpha"), beta: entry("beta") }, "etag-3");
+        expect(table.get("beta")).toMatchObject({ status: "active", statusReason: null });
     });
 });
 
@@ -195,10 +217,10 @@ describe("the picker", () => {
         await catalog.seedProviderCatalog();
         const first = await catalog.searchProviderCatalog({ take: 10 });
         expect(first.hits).toHaveLength(10);
-        expect(first.next).toBe(10);
+        expect(first.next).toEqual(expect.any(String));
         // The hand-written providers come first.
         expect(first.hits[0]!.source).toBe("builtin");
-        const second = await catalog.searchProviderCatalog({ take: 10, offset: first.next! });
+        const second = await catalog.searchProviderCatalog({ take: 10, cursor: first.next! });
         expect(second.hits.map((hit) => hit.slug)).not.toContain(first.hits[0]!.slug);
 
         const found = await catalog.searchProviderCatalog({ query: "Coarena" });
@@ -254,5 +276,127 @@ describe("Coarena", () => {
             npm: "@ai-sdk/openai-compatible",
             options: { baseURL: "https://coarena.ai/api/v1" }
         });
+    });
+});
+
+describe("paging at scale", () => {
+    const fill = (count: number) => {
+        for (let i = 0; i < count; i += 1) {
+            const slug = `p${String(i).padStart(4, "0")}`;
+            // Ties on rank and name, so only the slug orders them.
+            table.set(slug, { slug, name: i % 3 === 0 ? "Same" : `Provider ${i}`, kind: "listed", source: "index", rank: 200, status: "active", searchText: slug, freeKind: null, freeNote: null, logo: null, statusSince: null, statusReason: null, replacedBy: null });
+        }
+    };
+
+    it("walks every row once by keyset cursor, ties included", async () => {
+        fill(137);
+        const seen: string[] = [];
+        let cursor: string | null = null;
+        for (let pages = 0; pages < 20; pages += 1) {
+            const page: Awaited<ReturnType<typeof catalog.searchProviderCatalog>> =
+                await catalog.searchProviderCatalog({ take: 25, cursor });
+            seen.push(...page.hits.map((hit) => hit.slug));
+            cursor = page.next;
+            if (!cursor) break;
+        }
+        expect(seen).toHaveLength(137);
+        expect(new Set(seen).size).toBe(137);
+    });
+
+    it("answers nothing for a cursor that was not one it wrote", async () => {
+        fill(5);
+        expect(await catalog.searchProviderCatalog({ cursor: "not-a-cursor" })).toEqual({ hits: [], next: null });
+        expect(catalog.decodeProviderCursor(Buffer.from('["x",1]').toString("base64url"))).toBeNull();
+    });
+});
+
+describe("the lifecycle", () => {
+    const retire = (slug: string, status: "deprecated" | "removed", replacedBy: string | null = null) =>
+        table.set(slug, { ...table.get(slug)!, status, statusSince: "2026-12-01", statusReason: "shutdown", replacedBy });
+
+    it("hides a retired provider from a new connection, and lists it first to whoever has a key", async () => {
+        await catalog.seedProviderCatalog();
+        retire("coarena", "deprecated", "numes");
+        const fresh = await catalog.searchProviderCatalog({ query: "coarena" });
+        expect(fresh.hits).toEqual([]);
+        const holder = await catalog.searchProviderCatalog({ query: "", connected: ["coarena", "mistral"], take: 5 });
+        expect(holder.hits.slice(0, 2).map((hit) => hit.slug).sort()).toEqual(["coarena", "mistral"]);
+        expect(holder.hits.every((hit, index) => hit.connected === index < 2)).toBe(true);
+        expect(holder.hits.find((hit) => hit.slug === "coarena")!.status).toEqual({
+            state: "deprecated",
+            since: "2026-12-01",
+            reason: "shutdown",
+            replacement: "numes"
+        });
+        // Not listed twice on the first page, nor again on the next.
+        expect(holder.hits.filter((hit) => hit.slug === "mistral")).toHaveLength(1);
+        const next = await catalog.searchProviderCatalog({ connected: ["mistral"], cursor: holder.next! });
+        expect(next.hits.map((hit) => hit.slug)).not.toContain("mistral");
+    });
+
+    it("keeps a deprecated provider running, and hands a removed one to no run", async () => {
+        await catalog.seedProviderCatalog();
+        retire("coarena", "deprecated");
+        retire("numes", "removed");
+        await catalog.loadProviderCatalog();
+        expect(providerForModel("coarena/claude-sonnet-5-5")?.envVar).toBe("COARENA_API_KEY");
+        expect(modelProviders().some((provider) => provider.slug === "numes")).toBe(false);
+        // Nor does chat reach it by its endpoint.
+        expect(snapshot.catalogEndpoint("numes")).toBeNull();
+        expect(snapshot.catalogEndpoint("coarena")).not.toBeNull();
+        // Still readable, with why, for the keys screen.
+        expect(snapshot.catalogProvider("numes")?.status).toMatchObject({ state: "removed", reason: "shutdown" });
+        const { isStorableProvider } = await import("../../src/lib/agents/model-keys");
+        expect(isStorableProvider("numes")).toBe(false);
+        expect(isStorableProvider("coarena")).toBe(true);
+    });
+
+    it("reads an unknown stored reason as unsupported rather than failing", () => {
+        expect(
+            catalog.lifecycleOf({ status: "removed", statusSince: null, statusReason: "aliens", replacedBy: null })
+        ).toEqual({ state: "removed", since: "", reason: "unsupported" });
+        expect(catalog.lifecycleOf({ status: "active", statusSince: null, statusReason: null, replacedBy: null })).toBeUndefined();
+    });
+});
+
+describe("One AI API Key", () => {
+    const record = MODEL_PROVIDER_SEEDS.find((seed) => seed.slug === "oneaiapikey")!;
+
+    it("is reached by its documented endpoints with a Bearer key", () => {
+        expect(record).toMatchObject({
+            name: "One AI API Key",
+            kind: "gateway",
+            outsideIndex: true,
+            baseUrl: "https://api.oneaiapikey.com/v1",
+            wire: "openai",
+            anthropicBaseUrl: "https://api.oneaiapikey.com",
+            envVar: "ONEAIAPIKEY_API_KEY",
+            defaultModel: { slug: "oneaiapikey/gpt-6-luna:free" }
+        });
+        // No badge: its free models and its paid-plan rule for API keys disagree.
+        expect(record.free).toBeUndefined();
+        expect(snapshot.catalogEndpoint("oneaiapikey")).toEqual({ api: "openai", baseUrl: "https://api.oneaiapikey.com/v1" });
+    });
+
+    it("checks a key at its model list, which refuses a missing one", () => {
+        expect(record.probe).toBe("https://api.oneaiapikey.com/v1/models");
+        expect(providerIsCheckable("oneaiapikey")).toBe(true);
+    });
+
+    it("is found by name and by site, and runs in chat and Code", async () => {
+        await catalog.seedProviderCatalog();
+        for (const query of ["one ai", "oneaiapikey.com", "oneaiapikey"]) {
+            const found = await catalog.searchProviderCatalog({ query });
+            expect(found.hits.map((hit) => hit.slug), query).toContain("oneaiapikey");
+        }
+        expect(providerForModel("oneaiapikey/gpt-6-luna:free")?.envVar).toBe("ONEAIAPIKEY_API_KEY");
+        const config = opencodeModelConfig({
+            provider: "oneaiapikey",
+            model: "gpt-6-luna:free",
+            secret: "k",
+            baseUrl: null,
+            gatewayModel: null
+        }) as any;
+        expect(config.provider.oneaiapikey).toMatchObject({ options: { baseURL: "https://api.oneaiapikey.com/v1" } });
     });
 });

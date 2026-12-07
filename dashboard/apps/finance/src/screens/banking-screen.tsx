@@ -297,7 +297,7 @@ function EnableBankingDialog(props: { connectionId: string | null; onClose: () =
             </Field>
             <Field label={t("banking.enableBanking.bank")} required>
                 {banks.data === null ? (
-                    banks.error ? <p className="text-sm text-destructive">{banks.error}</p> : <RowsSkeleton rows={1} />
+                    banks.error ? <p className="text-sm text-danger">{banks.error}</p> : <RowsSkeleton rows={1} />
                 ) : banks.data.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("banking.enableBanking.noBanks")}</p>
                 ) : (

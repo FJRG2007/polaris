@@ -160,7 +160,7 @@ export function ShareLinksCard({ scope, siteId }: { scope: AnalyticsScope; siteI
                         />
                     </div>
                 </div>
-                {shortPassword && <p className="text-sm text-destructive">{t("share.passwordShort")}</p>}
+                {shortPassword && <p className="text-sm text-danger">{t("share.passwordShort")}</p>}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <label className="flex min-w-0 items-center gap-2 text-sm">
                         <Switch
@@ -175,7 +175,7 @@ export function ShareLinksCard({ scope, siteId }: { scope: AnalyticsScope; siteI
                         {t("share.create")}
                     </Button>
                 </div>
-                {failure && <p className="text-sm text-destructive">{failure}</p>}
+                {failure && <p className="text-sm text-danger">{failure}</p>}
 
                 {links === null ? (
                     <Skeleton className="h-16 w-full" />

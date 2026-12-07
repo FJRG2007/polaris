@@ -414,13 +414,13 @@ function CloudDialog({ provider, name, onClose }: { provider: CloudProvider; nam
                                 <span className="text-muted-foreground text-xs">{t("aiKeys.cloud.deploymentsHint")}</span>
                             ) : null}
                             {invalid.has(field.key) ? (
-                                <span className="text-destructive text-xs">
+                                <span className="text-danger text-xs">
                                     {t(`aiKeys.cloud.fieldInvalid.${field.key}`)}
                                 </span>
                             ) : null}
                         </label>
                     ))}
-                    {failure ? <p className="text-destructive text-sm">{failure}</p> : null}
+                    {failure ? <p className="text-danger text-sm">{failure}</p> : null}
                 </div>
                 <DialogFooter>
                     <Button variant="ghost" onClick={onClose}>

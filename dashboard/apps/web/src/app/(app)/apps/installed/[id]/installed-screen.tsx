@@ -12,9 +12,16 @@
  * Somebody invited to moderate one server reaches it without holding a single
  * global grant, and somebody who holds one everywhere still does not reach a
  * server that was never theirs.
+ *
+ * The frame is drawn by the `[id]` layout, and each screen's route only checks
+ * that its slug is one this viewer may open (`InstalledAppTab`). The panel reads
+ * the slug from the address, so moving between a server's screens keeps the
+ * heading, the status and the panel mounted - a console stays connected -
+ * instead of drawing all of it again for every tab (BUG-0333).
  */
 
 import { PolarRecord } from "@/components/polar/polar-state";
+import { cache, type ReactNode } from "react";
 import { findApp } from "@/lib/apps/catalog";
 import { notFound, redirect } from "next/navigation";
 import { requireUser, userHasManage } from "@/lib/session";
@@ -29,16 +36,13 @@ import { InstalledAppDashboard } from "./installed-app-dashboard";
 import { gamePermissionsFor, installRef } from "@/lib/apps/install-access";
 import { getInstalledApp, getInstalledAppSettings } from "@/lib/apps/install-service";
 
-export async function InstalledAppScreen({
-    params,
-    gameRoute = false
-}: {
-    params: Promise<{ id: string; tab?: string[] }>;
-    /** Drawn at /game-servers. A game server opened at the old address moves there;
-     *  anything else has no screen at the new one. */
-    gameRoute?: boolean;
-}) {
-    const [user, { id, tab }] = await Promise.all([requireUser(), params]);
+/**
+ * Who is asking, what they hold on this install, and the install itself - or
+ * not found. Asked once per request: the layout and the route of one request
+ * both need it.
+ */
+const resolveInstalled = cache(async (id: string, gameRoute: boolean) => {
+    const user = await requireUser();
     // Everything the viewer holds on this install is asked at once. Each is its
     // own round trip and none depends on another, so in turn they were the
     // longest wait on the page; the answers are only acted on below, in the same
@@ -76,16 +80,65 @@ export async function InstalledAppScreen({
     // owner's: "manage this server" was never an offer to take it away.
     const canManage = held.includes("games.manage") || deployManage.length > 0;
     const canRemove = access.isOwner || user.isAdmin;
-    // An unknown slug is a mistyped link, not an error worth a page of its own.
-    // Only a game server has screens; anything else is its shell and nothing more.
-    const slug = tab?.[0] ?? "";
     // Which game it is decides which screens exist at all: ARK has no world to
     // regenerate and no Modrinth to install from, so those slugs are not screens
     // that are merely hidden here - they are screens this server does not have.
     const gameId = gameOfServer(app.catalogId)?.id ?? null;
-    if (gameId && !gameRoute) redirect(gameTabHref(id, tab?.join("/") ?? ""));
     if (!gameId && gameRoute) notFound();
+    return { user, access, settingsRead, app, held, canManage, canRemove, gameId };
+});
+
+type Resolved = Awaited<ReturnType<typeof resolveInstalled>>;
+
+function checkTab(id: string, tab: string[] | undefined, { held, gameId }: Resolved, gameRoute: boolean): void {
+    // An unknown slug is a mistyped link, not an error worth a page of its own.
+    // Only a game server has screens; anything else is its shell and nothing more.
+    const slug = tab?.[0] ?? "";
+    if (gameId && !gameRoute) redirect(gameTabHref(id, tab?.join("/") ?? ""));
     if (slug && !isGameTab(slug, gameId)) notFound();
+    // A screen they do not hold reads the same as one that is not there. Hiding the
+    // tab is what the bar does; this is what makes the URL agree with it.
+    if (slug && !canOpenGameTab(slug, held, gameId)) notFound();
+}
+
+/**
+ * The checks one screen of an installed app makes before it is shown: the
+ * address it belongs at, and a slug that is one of this server's screens and
+ * one the viewer may open. Draws nothing: the layout's frame draws the screen.
+ */
+export async function InstalledAppTab({
+    params,
+    gameRoute = false
+}: {
+    params: Promise<{ id: string; tab?: string[] }>;
+    gameRoute?: boolean;
+}) {
+    const { id, tab } = await params;
+    checkTab(id, tab, await resolveInstalled(id, gameRoute), gameRoute);
+    return null;
+}
+
+export async function InstalledAppScreen({
+    params,
+    gameRoute = false,
+    children
+}: {
+    params: Promise<{ id: string; tab?: string[] }>;
+    /** Drawn at /game-servers. A game server opened at the old address moves there;
+     *  anything else has no screen at the new one. */
+    gameRoute?: boolean;
+    /** The screen's route, when this is drawn as the layout's frame. A layout is
+     *  not handed the slug, so the checks on it are the route's (`InstalledAppTab`). */
+    children?: ReactNode;
+}) {
+    const { id, tab } = await params;
+    const resolved = await resolveInstalled(id, gameRoute);
+    const { user, access, settingsRead, app, held, canManage, canRemove, gameId } = resolved;
+    const asFrame = children !== undefined;
+    // A game server at its old address: the route moves it on with the screen it
+    // asked for, which the frame cannot see.
+    if (asFrame && gameId && !gameRoute) return children;
+    if (!asFrame) checkTab(id, tab, resolved, gameRoute);
     // Duplicating a game server takes what creating one does (instance-wide
     // games.manage) and what removing this one does (owner or administrator) -
     // the rule the game app's own duplicate action enforces. Offered to whoever
@@ -98,10 +151,6 @@ export async function InstalledAppScreen({
                   ? ({ allowed: false, reason: "not-owner" } as const)
                   : ({ allowed: true } as const)
             : null;
-    // A screen they do not hold reads the same as one that is not there. Hiding the
-    // tab is what the bar does; this is what makes the URL agree with it.
-    if (slug && !canOpenGameTab(slug, held, gameId)) notFound();
-
     // What the app was deployed with, so its panel can paint its settings without
     // waiting on a request of its own. Both are detail on a page whose job is to
     // manage the install, so neither may take it down: an app that cannot be
@@ -132,6 +181,7 @@ export async function InstalledAppScreen({
                 canRemove={canRemove}
                 duplicate={duplicate}
             />
+            {children}
         </Messages>
     );
 }

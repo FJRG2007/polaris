@@ -11,7 +11,7 @@
  */
 
 import { modifierLabel } from "./modifiers";
-import { splitBasisKey, type ShiftReport } from "./cash";
+import { splitBasisKey, type MethodCount, type ShiftReport } from "./cash";
 import type { Discount, PricedModifier } from "./pricing";
 import type { TicketDocumentInput } from "./print-contract";
 import { discountOf, lineGross, lineOff, lineSurcharge, lineTotal, orderTotals } from "./pricing";
@@ -469,7 +469,7 @@ export interface ShiftTicketInput {
     readonly venue: VenueHeader;
     readonly locale: string;
     readonly report: ShiftReport;
-    readonly shift: { readonly zNumber: number; readonly openedAt: Date; readonly closedAt: Date; readonly openedByName: string; readonly closedByName: string; readonly counted: number; readonly expected: number };
+    readonly shift: { readonly zNumber: number; readonly openedAt: Date; readonly closedAt: Date; readonly openedByName: string; readonly closedByName: string; readonly counted: number; readonly expected: number; readonly methods?: readonly MethodCount[] };
     /** Checks left open at the close, taken by the next shift. */
     readonly carried: { readonly count: number; readonly due: number };
     readonly copy: boolean;
@@ -489,6 +489,15 @@ export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
         { label: say("till.expected"), amount: shift.expected },
         { label: say("till.counted"), amount: shift.counted, bold: true },
         { label: say(shift.counted - shift.expected < 0 ? "till.short" : "till.over"), amount: Math.abs(shift.counted - shift.expected), bold: true },
+        // Each other way to pay counted at the close (a card terminal's batch): expected, counted, and off by how much.
+        ...(shift.methods ?? []).flatMap((m) => {
+            const name = (input.method ?? ((x: string) => say(`pay.methods.${methodKey(x)}`)))(m.method);
+            return [
+                { label: say("count.expectedOf", { method: name }), amount: m.expected },
+                { label: say("count.countedOf", { method: name }), amount: m.counted, bold: true },
+                ...(m.difference !== 0 ? [{ label: say(m.difference < 0 ? "till.short" : "till.over"), amount: Math.abs(m.difference), bold: true }] : [])
+            ];
+        }),
         ...(input.carried.count ? [{ label: say("till.carried", { count: input.carried.count }), amount: input.carried.due }] : [])
     ];
     return {
@@ -589,6 +598,8 @@ function reportRows(report: ShiftReport, say: ShiftSay, locale: string, named?: 
         { label: say("till.in"), amount: report.cashIn },
         { label: say("till.out"), amount: report.cashOut },
         ...(report.drops.count ? [{ label: say("till.drops", { count: report.drops.count }), amount: report.drops.amount }] : []),
-        ...report.taxes.map((x) => ({ label: say("till.tax", { rate: percent(locale, x.rateBp) }), amount: x.amount }))
+        ...report.taxes.map((x) => ({ label: say("till.tax", { rate: percent(locale, x.rateBp) }), amount: x.amount })),
+        // The shift's voids, refunds, comps and discounts per kind, as the owner's report lists them one by one.
+        ...(report.voids?.length ? [{ label: say("voids.zTitle"), bold: true }, ...report.voids.map((v) => ({ label: say("voids.zRow", { kind: say(`voids.kinds.${v.kind}`), count: v.count }), amount: v.amount }))] : [])
     ];
 }

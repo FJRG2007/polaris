@@ -3,9 +3,9 @@
  *
  * A seam rather than calls straight into one DNS host, because the order does not
  * care where the zone lives - only that an answer can be published at a name and
- * taken away again. Cloudflare is the one implemented, since it is the DNS host
- * Polaris already holds a token for; another is one more entry here, not a change
- * to the order.
+ * taken away again. Cloudflare is the one an owner can pick, since it is the DNS
+ * host Polaris already holds a token for; another is one more entry here, not a
+ * change to the order. Polaris Cloud answers for the instance's own free name.
  */
 
 import { createTxtRecord, deleteDnsRecord, resolveZoneForHostname } from "@/lib/integrations/cloudflare-api";
@@ -13,8 +13,16 @@ import { createTxtRecord, deleteDnsRecord, resolveZoneForHostname } from "@/lib/
 export const DNS01_PROVIDERS = ["cloudflare"] as const;
 export type Dns01ProviderKind = (typeof DNS01_PROVIDERS)[number];
 
+/**
+ * Every source of DNS-01 answers. `DNS01_PROVIDERS` are the ones an owner picks and
+ * hands a credential to; Polaris Cloud is not one of those - it answers only for the
+ * instance's own `<name>.onpolaris.app`, with the instance's own credential
+ * (`lib/polaris-cloud/certificate.ts`).
+ */
+export type Dns01SourceKind = Dns01ProviderKind | "polaris-cloud";
+
 export interface Dns01Provider {
-    readonly kind: Dns01ProviderKind;
+    readonly kind: Dns01SourceKind;
     /** Publish one answer at `name`, beside any already there, and return what
      *  removes exactly that one. */
     present(name: string, value: string): Promise<string>;

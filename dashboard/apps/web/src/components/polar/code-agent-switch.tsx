@@ -156,7 +156,7 @@ export function CodeAgentSwitch({
                                 disabled={switching}
                             />
                         )}
-                        {failed ? <p className="text-xs text-destructive">{t("session.switch.loadFailed")}</p> : null}
+                        {failed ? <p className="text-xs text-danger">{t("session.switch.loadFailed")}</p> : null}
                     </div>
                     <DialogFooter>
                         <Button type="button" variant="ghost" disabled={switching} onClick={() => setOpen(false)}>

@@ -264,6 +264,9 @@ describe("the work Polaris runs on a schedule", () => {
             // other's writes of what the provider said.
             "polar-key-budgets",
             "polar-key-probe",
+            // Two dashboards during an update would each send the heartbeat and
+            // could each order the same Polaris Cloud certificate.
+            "polaris-cloud",
             // Two passes would each repoint the same records to the new address
             // and each announce that it moved.
             "public-ip-follow",

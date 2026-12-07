@@ -157,3 +157,16 @@ export function InvoiceDialog(props: { orderId: string; ticketNo: string | null;
         </Dialog>
     );
 }
+
+/**
+ * The invoice offered right after paying (the venue's drawer settings turn it
+ * on per way to pay): `offer` opens the same dialog as the paid check's
+ * "Invoice" button; render `dialog` once on the screen.
+ */
+export function useInvoiceOffer() {
+    const [open, setOpen] = useState<{ orderId: string; ticketNo: string | null } | null>(null);
+    return {
+        dialog: open ? <InvoiceDialog orderId={open.orderId} ticketNo={open.ticketNo} onClose={() => setOpen(null)} /> : null,
+        offer: (orderId: string, ticketNo: string | null) => setOpen({ orderId, ticketNo })
+    };
+}

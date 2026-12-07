@@ -159,8 +159,8 @@ export function ModelPicker({
                 ) : null}
             </button>
 
-            {/* bg-card, not bg-popover: there is no popover color in the preset,
-                so that class paints nothing and the list comes out see-through
+            {/* bg-card: the preset has no popover color, so a class naming one
+                paints nothing and the list comes out see-through
                 over whatever is under it. */}
             {open ? (
                 <div className="bg-elevated absolute z-50 mt-1 w-full rounded-md border border-border-strong shadow-popover">

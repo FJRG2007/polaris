@@ -15,7 +15,7 @@ import * as staff from "../lib/staff";
 import * as pickup from "../lib/pickup";
 import { listVenues, resolveVenue } from "../lib/catalog";
 import type { CallingBoard } from "../model/pickup";
-import { approver } from "../lib/approval";
+import { voidApprover } from "../lib/approval";
 import { printKitchenInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import { hospitalityT } from "../lib/i18n";
@@ -125,7 +125,16 @@ export async function printKitchenAction(raw: unknown): Promise<Outcome<{ printe
 export async function removeLineAction(raw: unknown): Promise<Outcome<object>> {
     const input = removeLineInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await orders.removeLine(input.data.lineId, user, input.data.version, input.data.reason, approver(user, input.data.pin)), {}), "service");
+    return outcome(
+        "hospitality.use",
+        async (user) => {
+            const voided = await orders.removeLine(input.data.lineId, user, input.data.version, input.data.reason, voidApprover(user, input.data.pin));
+            // The stations that printed it get a VOID paper; a printer that is off never undoes the removal.
+            if (voided) await printing.quietly("void ticket", () => printing.printVoid({ ...voided, by: user.name }, user));
+            return {};
+        },
+        "service"
+    );
 }
 
 /** Undo of a removed line, put back from the audit trail. */
@@ -173,7 +182,15 @@ export async function readServingStaffAction(raw: unknown): Promise<Outcome<{ st
 export async function voidOrderAction(raw: unknown): Promise<Outcome<object>> {
     const input = voidInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await orders.voidOrder(input.data, user, approver(user, input.data.pin)), {}), "service");
+    return outcome(
+        "hospitality.use",
+        async (user) => {
+            const voided = await orders.voidOrder(input.data, user, voidApprover(user, input.data.pin));
+            if (voided) await printing.quietly("void ticket", () => printing.printVoid({ ...voided, by: user.name }, user));
+            return {};
+        },
+        "service"
+    );
 }
 
 /** The managers whose PIN approves a step on a shared device. */

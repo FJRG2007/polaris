@@ -9610,7 +9610,20 @@ model ModelProviderEntry {
     // free | trial, and its one-line note (never a number).
     freeKind         String?
     freeNote         String?
+    // A key the shared logo lookup knows, when it is not the slug.
+    logo             String?
+    // active | deprecated | removed. Deprecated still runs for whoever holds a
+    // key and is no longer offered to new connections; removed is handed to no
+    // run, and its stored keys stay readable.
+    status           String   @default("active")
+    // The day it changed (YYYY-MM-DD), why (a code the screens word), and the
+    // provider to move to.
+    statusSince      String?
+    statusReason     String?
+    replacedBy       String?
     // Lowercased name, slug and aliases, which the server-side search matches.
+    // Also carries a trigram index where the database has pg_trgm (created by
+    // the migration, not declared here, since it is optional).
     searchText       String   @default("")
     createdById      String?  @db.Uuid
     createdAt        DateTime @default(now())
@@ -9620,6 +9633,8 @@ model ModelProviderEntry {
     @@index([freeKind])
     @@index([source])
     @@index([rank, name])
+    // The picker's keyset pages: active rows, in listing order.
+    @@index([status, rank, name, slug])
 }
 
 // The public index's last download, as the provider refresh remembers it: the
@@ -9631,6 +9646,9 @@ model ModelProviderIndexState {
     refreshedAt DateTime?
     providers   Int       @default(0)
     lastError   String?
+    // For the signed provider feed (id "feed"): when the copy held was issued,
+    // so an older signed copy is never taken over a newer one.
+    issued      DateTime?
     updatedAt   DateTime  @updatedAt
 }
 
@@ -21176,6 +21194,9 @@ model HospitalityShift {
     expected     Int?
     // The Z report's number in its venue, given at close.
     zNumber      Int?
+    // What was counted for each way to pay other than cash (a card terminal's batch total):
+    // { card: 12000 }, in cents. Null: only the drawer was counted.
+    counts       Json?
 
     moves HospitalityCashMove[]
 
@@ -21425,8 +21446,16 @@ model HospitalityVenue {
     // The venue whose customers and loyalty program this one shares (a group of
     // venues); null: its own. Only a venue with none of its own can be shared.
     loyaltyGroupId    String? @db.Uuid
-    // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
+    // Printer ids of the printer layer: { till, stations: { kitchen, bar }, copies, combine }.
     printers     Json?
+    // Where the cash drawer is and what a payment does (model/cash-drawer): { mode, printerId,
+    // methods: { cash: { drawer, receipt, invoice } } }. Null: wired to the till printer, cash opens it.
+    cashDrawer        Json?
+    // Voiding what the kitchen already has asks a manager's PIN (true) or only the reason (false).
+    // Venues that existed before the setting were migrated to true (they always asked); new ones start false.
+    voidApproval      Boolean @default(false)
+    // Ticket templates per paper (model/ticket-templates): { receipt, kitchen, void, report }. Null: the defaults.
+    ticketTemplates   Json?
     // Archived (a venue a merge left empty): out of the pickers and new sales; its history stays readable.
     archivedAt   DateTime?
     position     Float    @default(0)
