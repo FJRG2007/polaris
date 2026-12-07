@@ -149,7 +149,74 @@
         "reconnect": "Connect again",
         "direct": "Direct from this computer",
         "directHint": "Open it through your own network instead of the Polaris server.",
-        "directNoApp": "The Polaris server can't reach this computer. The Polaris desktop app can open it straight from your own computer."
+        "directNoApp": "The Polaris server can't reach this computer. The Polaris desktop app can open it straight from your own computer.",
+        "keyboard": {
+            "open": "Keys",
+            "hint": "Send keys your own computer keeps for itself.",
+            "shortcuts": "Shortcuts",
+            "functionKeys": "Function keys"
+        },
+        "capture": {
+            "active": "All keys",
+            "activeHint": "Every key goes to the remote computer. Ctrl+Alt+Home gives them back.",
+            "unsupported": "Some keys",
+            "unsupportedHint": "{surface, select, app {This app keeps system shortcuts. Send them from Keys.} other {This browser keeps system shortcuts. Send them from Keys.}}",
+            "needsFullscreen": "Full screen",
+            "needsFullscreenHint": "Go full screen to send every key, Windows key included.",
+            "released": "Take keys",
+            "releasedHint": "Your computer has its keys back. Click to send them again."
+        },
+        "options": {
+            "open": "Options",
+            "title": "Options for {name}",
+            "audio": "Remote sound",
+            "audioHere": "Play here",
+            "audioOff": "Off",
+            "vncAudio": "VNC sends no sound.",
+            "volume": "Volume",
+            "layout": "Keyboard layout",
+            "layoutHint": "The layout the remote computer reads your keys in.",
+            "layoutServer": "Remote computer's own",
+            "capture": "Send every key",
+            "captureHint": "The Windows key and system shortcuts go to the remote computer. Ctrl+Alt+Home gives them back.",
+            "clipboard": "Shared clipboard",
+            "clipboardHint": "Copy here, paste there, and back.",
+            "redirections": "Your devices",
+            "redirect": {
+                "clipboard": "Clipboard",
+                "audioHere": "Sound played here",
+                "printers": "Printers",
+                "audioRemote": "Sound played there",
+                "microphone": "Microphone",
+                "drives": "Drives and folders",
+                "usb": "USB devices",
+                "smartCards": "Smart cards"
+            },
+            "unsupported": {
+                "printers": "A browser cannot reach your printers.",
+                "audioRemote": "Sound stays here; it is not played on the remote computer.",
+                "microphone": "Your microphone is not sent yet.",
+                "drives": "A browser cannot share your drives. Use Drive to move files.",
+                "usb": "A browser cannot pass USB devices through.",
+                "smartCards": "A browser cannot reach a card reader."
+            },
+            "notOnVnc": "Not over VNC.",
+            "available": "available",
+            "notAvailable": "not available",
+            "unavailable": {
+                "audio": "This session could not play sound here.",
+                "keyboardLayout": "This session uses the remote computer's layout."
+            },
+            "scope": {
+                "label": "Save for",
+                "hint": "The default covers computers with no options of their own.",
+                "computer": "This computer",
+                "default": "All computers"
+            },
+            "save": "Save",
+            "saved": "Options saved",
+            "savedNext": "Options saved. They apply when you connect again."
+        }
     },
     "failure": {
         "unreachable": "{name} is off or cannot be reached. Check it is switched on and on the office network, then try again.",

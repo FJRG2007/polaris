@@ -18,6 +18,7 @@ import { readRelaunch } from "@/shared/relaunch";
 import { readUpdateReady } from "@/shared/update-ready";
 import { readUpdateCheck } from "@/shared/update-check";
 import type { CallHotkey } from "@/shared/call-hotkeys";
+import type { CapturedKey } from "@/shared/keyboard-capture";
 import type { ReleaseInstallProgress } from "@/shared/release-install";
 import type { CallPageAction, VoiceAction } from "@/shared/voice-widget";
 import {
@@ -112,6 +113,19 @@ const bridge: PolarisDesktop = {
     notify: (input) => ipcRenderer.invoke(CHANNELS.notify, input),
     closeNotice: (tag) => ipcRenderer.invoke(CHANNELS.closeNotice, tag),
     protectFromCapture: (on) => ipcRenderer.invoke(CHANNELS.protectFromCapture, on),
+    keyboardCapture: {
+        set: (on) => ipcRenderer.invoke(CHANNELS.keyboardCaptureSet, on),
+        onKey: (listener) => {
+            const heard = (_event: unknown, key: CapturedKey) => listener(key);
+            ipcRenderer.on(CHANNELS.keyboardCaptureKey, heard);
+            return () => { ipcRenderer.removeListener(CHANNELS.keyboardCaptureKey, heard); };
+        },
+        onRelease: (listener) => {
+            const heard = () => listener();
+            ipcRenderer.on(CHANNELS.keyboardCaptureRelease, heard);
+            return () => { ipcRenderer.removeListener(CHANNELS.keyboardCaptureRelease, heard); };
+        }
+    },
     onNoticeReply: (listener) => {
         const heard = (_event: unknown, reply: NoticeReply) => listener(reply);
         ipcRenderer.on(CHANNELS.noticeReply, heard);

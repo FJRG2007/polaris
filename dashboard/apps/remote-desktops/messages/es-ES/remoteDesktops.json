@@ -149,7 +149,74 @@
         "reconnect": "Volver a conectar",
         "direct": "Directo desde este equipo",
         "directHint": "Ábrelo por tu propia red en lugar de por el servidor de Polaris.",
-        "directNoApp": "El servidor de Polaris no llega a este equipo. La app de escritorio de Polaris puede abrirlo directamente desde el tuyo."
+        "directNoApp": "El servidor de Polaris no llega a este equipo. La app de escritorio de Polaris puede abrirlo directamente desde el tuyo.",
+        "keyboard": {
+            "open": "Teclas",
+            "hint": "Envía teclas que tu propio equipo se queda.",
+            "shortcuts": "Atajos",
+            "functionKeys": "Teclas de función"
+        },
+        "capture": {
+            "active": "Todas",
+            "activeHint": "Cada tecla va al equipo remoto. Ctrl+Alt+Inicio te las devuelve.",
+            "unsupported": "Algunas",
+            "unsupportedHint": "{surface, select, app {Esta app se queda los atajos. Envíalos desde Teclas.} other {Este navegador se queda los atajos. Envíalos desde Teclas.}}",
+            "needsFullscreen": "Pantalla total",
+            "needsFullscreenHint": "Pon pantalla total para enviar cada tecla, la de Windows incluida.",
+            "released": "Tomar teclas",
+            "releasedHint": "Tu equipo tiene sus teclas. Pulsa para volver a enviarlas."
+        },
+        "options": {
+            "open": "Opciones",
+            "title": "Opciones de {name}",
+            "audio": "Sonido remoto",
+            "audioHere": "Oír aquí",
+            "audioOff": "No",
+            "vncAudio": "VNC no envía sonido.",
+            "volume": "Volumen",
+            "layout": "Distribución",
+            "layoutHint": "Cómo lee tus teclas el equipo remoto.",
+            "layoutServer": "La del equipo remoto",
+            "capture": "Enviar cada tecla",
+            "captureHint": "La tecla Windows y los atajos van al equipo remoto. Ctrl+Alt+Inicio te los devuelve.",
+            "clipboard": "Portapapeles común",
+            "clipboardHint": "Copia aquí, pega allí, y al revés.",
+            "redirections": "Tus equipos",
+            "redirect": {
+                "clipboard": "Portapapeles",
+                "audioHere": "Sonido aquí",
+                "printers": "Impresoras",
+                "audioRemote": "Sonido allí",
+                "microphone": "Micrófono",
+                "drives": "Discos y carpetas",
+                "usb": "Equipos USB",
+                "smartCards": "Smartcards"
+            },
+            "unsupported": {
+                "printers": "Un navegador no llega a tus impresoras.",
+                "audioRemote": "El sonido se oye aquí, no en el equipo remoto.",
+                "microphone": "Tu micrófono aún no se envía.",
+                "drives": "Un navegador no comparte discos. Usa Drive para mover archivos.",
+                "usb": "Un navegador no puede pasar dispositivos USB.",
+                "smartCards": "Un navegador no llega a un lector de tarjetas."
+            },
+            "notOnVnc": "No por VNC.",
+            "available": "disponible",
+            "notAvailable": "no disponible",
+            "unavailable": {
+                "audio": "Esta sesión no pudo dar sonido aquí.",
+                "keyboardLayout": "Esta sesión usa la distribución del equipo remoto."
+            },
+            "scope": {
+                "label": "Aplicar a",
+                "hint": "La predeterminada vale para equipos sin opciones propias.",
+                "computer": "Este equipo",
+                "default": "Todos"
+            },
+            "save": "Guardar",
+            "saved": "Guardado",
+            "savedNext": "Opciones guardadas. Se aplican al volver a conectar."
+        }
     },
     "failure": {
         "unreachable": "{name} está apagado o no se alcanza. Comprueba que está encendido y en la red de la oficina.",

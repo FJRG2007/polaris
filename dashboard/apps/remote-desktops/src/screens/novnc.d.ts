@@ -15,6 +15,7 @@ declare module "@novnc/novnc" {
         resizeSession: boolean;
         disconnect(): void;
         sendCtrlAltDel(): void;
+        sendKey(keysym: number, code: string | null, down?: boolean): void;
         clipboardPasteFrom(text: string): void;
         sendCredentials(credentials: { username?: string; password?: string }): void;
     }

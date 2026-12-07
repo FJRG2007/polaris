@@ -10,10 +10,20 @@
  * megabytes, and the list of computers never pays for it.
  */
 
+import type { RdpSettings } from "../model/session-options";
+import { keyFor, type CapturedKey } from "./keyboard-capture";
+
 export type Failure = "unreachable" | "refused" | "tls" | "lost" | "expired";
+
+/** A connect option the client loaded in this page cannot honor. */
+export type Unavailable = "audio" | "keyboardLayout";
 
 export interface Engine {
     ctrlAltDel(): void;
+    /** One key, by `KeyboardEvent.code`: the on-screen keyboard and the desktop app's capture. */
+    sendKey(key: CapturedKey): void;
+    /** What was asked for at connect and this client could not do. */
+    readonly unavailable: readonly Unavailable[];
     /** The window changed size: ask the computer for that size. */
     resize(width: number, height: number): void;
     disconnect(): void;
@@ -36,6 +46,8 @@ export interface EngineOptions {
     readonly domain: string;
     readonly width: number;
     readonly height: number;
+    /** The person's connect options; VNC reads only the clipboard. */
+    readonly session: RdpSettings;
 }
 
 /** The gateway's address on the page's own origin. */
@@ -68,10 +80,10 @@ export function rdpFailure(error: unknown): Failure {
 }
 
 export async function openRdp(options: EngineOptions, events: EngineEvents): Promise<Engine> {
-    const [{ Backend, init, displayControl }] = await Promise.all([
-        import("@devolutions/iron-remote-desktop-rdp"),
-        import("@devolutions/iron-remote-desktop")
-    ]);
+    const [rdp] = await Promise.all([import("@devolutions/iron-remote-desktop-rdp"), import("@devolutions/iron-remote-desktop")]);
+    const { Backend, init, displayControl } = rdp;
+    // Not every IronRDP build has a sound channel or a layout setting: use them only when this one does.
+    const optional = rdp as unknown as Record<string, unknown>;
     await init("WARN");
     const element = document.createElement("iron-remote-desktop") as HTMLElement & { module: unknown };
     element.setAttribute("scale", "fit");
@@ -88,9 +100,10 @@ export async function openRdp(options: EngineOptions, events: EngineEvents): Pro
     options.container.appendChild(element);
     const ui = await ready;
     let ending = false;
-    ui.setEnableClipboard(true);
-    ui.setEnableAutoClipboard(true);
-    const builder = ui
+    ui.setEnableClipboard(options.session.clipboard);
+    ui.setEnableAutoClipboard(options.session.clipboard);
+    const unavailable: Unavailable[] = [];
+    let builder = ui
         .configBuilder()
         .withDestination(options.destination)
         .withProxyAddress(options.url)
@@ -100,6 +113,18 @@ export async function openRdp(options: EngineOptions, events: EngineEvents): Pro
         .withServerDomain(options.domain)
         .withDesktopSize({ width: options.width, height: options.height })
         .withExtension(displayControl(true));
+    const extend = builder as unknown as Record<string, unknown>;
+    if (options.session.audioGain !== null) {
+        const audio = optional.audioPlayback;
+        if (typeof audio === "function") builder = builder.withExtension((audio as (gain: number) => never)(options.session.audioGain));
+        else unavailable.push("audio");
+    }
+    if (options.session.keyboardLayout !== 0) {
+        const layout = optional.keyboardLayout;
+        if (typeof layout === "function") builder = builder.withExtension((layout as (id: number) => never)(options.session.keyboardLayout));
+        else if (typeof extend.withKeyboardLayout === "function") builder = (extend.withKeyboardLayout as (id: number) => typeof builder).call(builder, options.session.keyboardLayout);
+        else unavailable.push("keyboardLayout");
+    }
     try {
         const session = await ui.connect(builder.build());
         ui.setVisibility(true);
@@ -111,10 +136,18 @@ export async function openRdp(options: EngineOptions, events: EngineEvents): Pro
     } catch (error) {
         element.remove();
         events.ended(rdpFailure(error));
-        return { ctrlAltDel() {}, resize() {}, disconnect() {} };
+        return { ctrlAltDel() {}, sendKey() {}, unavailable, resize() {}, disconnect() {} };
     }
+    // The component reads keys from its own canvas: hand it the same events a keyboard would.
+    const target = () => element.shadowRoot?.querySelector("canvas") ?? element;
     return {
         ctrlAltDel: () => ui.ctrlAltDel(),
+        sendKey: (key) => {
+            const known = keyFor(key.code);
+            if (!known) return;
+            target().dispatchEvent(new KeyboardEvent(key.down ? "keydown" : "keyup", { code: key.code, key: known.key, bubbles: true, cancelable: true, composed: true }));
+        },
+        unavailable,
         resize: (width, height) => ui.resize(width, height),
         disconnect: () => {
             ending = true;
@@ -146,10 +179,13 @@ export async function openVnc(options: EngineOptions, events: EngineEvents): Pro
         refused = true;
         rfb.disconnect();
     });
-    rfb.addEventListener("clipboard", (event: Event) => {
-        const text = (event as CustomEvent<{ text: string }>).detail.text;
-        void navigator.clipboard?.writeText(text).catch(() => {});
-    });
+    const clipboard = options.session.clipboard;
+    if (clipboard) {
+        rfb.addEventListener("clipboard", (event: Event) => {
+            const text = (event as CustomEvent<{ text: string }>).detail.text;
+            void navigator.clipboard?.writeText(text).catch(() => {});
+        });
+    }
     rfb.addEventListener("disconnect", (event: Event) => {
         const clean = (event as CustomEvent<{ clean: boolean }>).detail.clean;
         if (ending) return events.ended(null);
@@ -164,9 +200,15 @@ export async function openVnc(options: EngineOptions, events: EngineEvents): Pro
             .then((text) => text && rfb.clipboardPasteFrom(text))
             .catch(() => {});
     };
-    window.addEventListener("focus", paste);
+    if (clipboard) window.addEventListener("focus", paste);
     return {
         ctrlAltDel: () => rfb.sendCtrlAltDel(),
+        sendKey: (key) => {
+            const known = keyFor(key.code);
+            if (known) rfb.sendKey(known.keysym, key.code, key.down);
+        },
+        // VNC has no sound or layout to ask for; the dialog says so.
+        unavailable: [],
         // noVNC follows its container and asks the computer to match (`resizeSession`).
         resize: () => {},
         disconnect: () => {
