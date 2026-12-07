@@ -738,7 +738,7 @@ function ProductDialog(props: {
     );
     const setCheck = useMemo(() => checkSetDrafts(courses), [courses]);
     // Shared groups, prices by day, "Make it a meal", buffet, and a set menu's kind (screens/product-extras).
-    const extras = useProductExtras({ product: p, asSet: props.asSet === true, products: props.products, categories: props.categories, sets: props.sets, typed: format.typed });
+    const extras = useProductExtras({ product: p, asSet: props.asSet === true, products: props.products, categories: props.categories, sets: props.sets, typed: format.typed, routes: routeOptions(t, props.stations, null) });
     // Areas an option can be priced in: read once the dialog is open; until then (or unreadable) venues alone.
     const [areas, setAreas] = useState<Array<{ id: string; name: string; venueId: string }>>([]);
     useEffect(() => {

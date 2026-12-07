@@ -57,7 +57,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bike } from "lucide-react";
-import { Beer, ArrowLeft, ArrowRightLeft, BadgePercent, Ban, BellRing, CopyPlus, Euro, ListX, MessageSquareText, Split, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
+import { Beer, ArrowLeft, ArrowRightLeft, BadgePercent, Ban, BellRing, CopyPlus, Euro, ListX, MessageSquareText, Split, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, StickyNote, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, PaidPickup, RoomView, ServiceArea, ServiceView, TableView } from "../lib/orders";
 import { areaOfRoom, draftPrice, minimumLeft, onSaleAt } from "../model/check-view";
 import { venueZone } from "../model/availability";
@@ -73,6 +73,7 @@ import { LoadFailed, NoVenue } from "./states";
 import { DeliveryDialog } from "./delivery-dialog";
 import { OrderActionBar, type BarAction } from "./order-action-bar";
 import { KitchenNotesSheet } from "./kitchen-notes-sheet";
+import { CheckNoteSheet, type CheckNote } from "./check-note-sheet";
 import { BillSplitDialog } from "./bill-split-dialog";
 import { newPlan, planShares, type SplitPlan } from "../model/bill-split";
 import * as bar from "../model/order-actions";
@@ -441,6 +442,8 @@ interface Draft {
     /** The guest it is for (1, 2...), 0 when shared. */
     seat: number;
     modifierIds: string[];
+    /** The words typed for "Other" options, by option id. */
+    modifierTexts?: Record<string, string>;
     note: string;
     /** The dishes chosen when the product is a set menu. */
     set: SetPick[];
@@ -453,7 +456,7 @@ interface Draft {
  * a set menu's are the dishes chosen with their supplements.
  */
 function draftModifiers(d: Draft, products: readonly ProductView[], groups: readonly ModifierChoiceGroup[], context: ChoiceContext) {
-    const own = chooseModifiers(groups, d.modifierIds, context);
+    const own = chooseModifiers(groups, d.modifierIds, context, d.modifierTexts);
     if (d.product.setMenu) {
         const byId = new Map(products.map((p) => [p.id, p]));
         const choice = chooseSet(d.product.setMenu, d.set, (id) => dishFrom(byId.get(id)), new Date().getDay());
@@ -740,6 +743,34 @@ function OrderPanel(props: {
      * this device and go out in order when it is back, and a replay adds nothing
      * twice. The drafts leave the screen only once they are safely queued.
      */
+    /** The note on the whole check just written here, shown until the check read back carries it; before the check exists it waits for the first send. */
+    const [heldNote, setHeldNote] = useState<CheckNote | null>(null);
+    const [checkNoting, setCheckNoting] = useState(false);
+    /** Something on the check reached a station: the note went out on those tickets and is not changed after. */
+    const checkSent = props.order?.lines.some((l) => Boolean(l.sentAt)) ?? false;
+    const storedNote: CheckNote = { note: props.order?.note ?? "", target: props.order?.noteTarget ?? "all" };
+    const checkNote = heldNote ?? storedNote;
+    const storedNoteKey = `${storedNote.target}:${storedNote.note}`;
+    useEffect(() => setHeldNote((h) => (h && props.order && `${h.target}:${h.note}` === storedNoteKey ? null : h)), [storedNoteKey, props.order]);
+    const saveCheckNote = (next: CheckNote) => {
+        setCheckNoting(false);
+        if (next.note === checkNote.note && next.target === checkNote.target) return;
+        setHeldNote(next);
+        const orderId = props.order?.id ?? offline.orderId;
+        if (!orderId) return;
+        const op = { id: `note:${crypto.randomUUID()}`, kind: "note", payload: { orderId, note: next.note, target: next.target } };
+        queue
+            .submit([op])
+            .then((result) => {
+                if (refusedAny(result, [op.id])) throw new Error(t("errors.saveFailed"));
+                if (result.left > 0) toast.show({ title: t("offline.queued") });
+                else props.onChanged();
+            })
+            .catch((caught: Error) => {
+                setHeldNote(null);
+                toast.show({ title: t("errors.saveFailed"), body: caught.message });
+            });
+    };
     const send = async () => {
         if (sending || (drafts.length === 0 && !firesSomething)) return;
         const gone = drafts.find((d) => soldOut.has(d.product.id));
@@ -754,11 +785,13 @@ function OrderPanel(props: {
                 ...(props.order || offline.orderId
                     ? []
                     : [{ id: `open:${orderId}`, kind: "open", payload: { id: orderId, venueId: props.venueId, tableId: props.takeaway ? null : props.table.id, covers, takeaway: Boolean(props.takeaway) && !props.delivery && !barTab, ...(barTab && props.tab ? { label: props.tab } : {}), ...(props.delivery ? { delivery: props.delivery } : {}), ...(brand && !barTab ? { areaId: brand.id } : {}) } }]),
+                // A note written before the check existed: saved right after it opens, so it is on the first ticket.
+                ...(!props.order && !offline.orderId && heldNote?.note ? [{ id: `note:${crypto.randomUUID()}`, kind: "note", payload: { orderId, note: heldNote.note, target: heldNote.target } }] : []),
                 ...(drafts.length
                     ? [{
                           id: `add:${drafts[0]?.id ?? orderId}`,
                           kind: "add",
-                          payload: { orderId, lines: drafts.map((d) => ({ id: d.id, productId: d.product.id, quantity: d.quantity, course: d.course, held: d.held ?? false, seat: d.seat, modifierIds: d.modifierIds, note: d.note, set: d.set, ...(d.price !== undefined ? { price: d.price } : {}) })) }
+                          payload: { orderId, lines: drafts.map((d) => ({ id: d.id, productId: d.product.id, quantity: d.quantity, course: d.course, held: d.held ?? false, seat: d.seat, modifierIds: d.modifierIds, ...(d.modifierTexts && Object.keys(d.modifierTexts).length > 0 ? { modifierTexts: d.modifierTexts } : {}), note: d.note, set: d.set, ...(d.price !== undefined ? { price: d.price } : {}) })) }
                       }]
                     : []),
                 // Later courses wait on the check for "Fire next" (model/courses).
@@ -766,7 +799,7 @@ function OrderPanel(props: {
             ];
             const result = await queue.submit(ops);
             // Refused (an item ran out while it was on the screen): the round stays, to take that one off and send again.
-            if (!refusedAny(result, ops.filter((op) => op.kind !== "send").map((op) => op.id))) setDrafts([]);
+            if (!refusedAny(result, ops.filter((op) => op.kind !== "send" && op.kind !== "note").map((op) => op.id))) setDrafts([]);
             if (result.left > 0) toast.show({ title: t("offline.queued") });
             else if (result.refused.length === 0) {
                 toast.show({ title: t("order.sent") });
@@ -898,7 +931,7 @@ function OrderPanel(props: {
           ? { kind: "line", status: chosenLine.status, setMenu: chosenLine.status === SET_STATUS, unsent: unsent(chosenLine), onMenu: copyOf(chosenLine) !== null }
           : null;
     const left = props.order ? Math.max(0, props.order.totals.total - props.order.paid) : 0;
-    const actionState: bar.OrderActionState = { hasOrder: Boolean(props.order), drafts: drafts.length, left, paid: props.order?.paid ?? 0, firesSomething, sending, chosen: chosenState };
+    const actionState: bar.OrderActionState = { hasOrder: Boolean(props.order), drafts: drafts.length, left, paid: props.order?.paid ?? 0, firesSomething, sending, chosen: chosenState, checkSent };
     const can = bar.orderActions(actionState, closable);
     const reasonOf = (action: bar.OrderAction) => {
         const reason = bar.blockedReason(action, actionState, closable);
@@ -968,7 +1001,7 @@ function OrderPanel(props: {
         { id: "remove", icon: Trash2, label: t("orderActions.remove"), danger: true, disabled: !can.remove, reason: reasonOf("remove"), onClick: removeChosen },
         { id: "removeAll", icon: ListX, label: t("orderActions.removeAll"), danger: true, disabled: !can.removeAll, reason: reasonOf("removeAll"), onClick: removeAll },
         { id: "duplicate", icon: CopyPlus, label: t("orderActions.duplicate"), disabled: !can.duplicate, reason: reasonOf("duplicate"), onClick: duplicateChosen },
-        { id: "notes", icon: MessageSquareText, label: t("orderActions.notes"), disabled: !can.notes, reason: reasonOf("notes"), onClick: () => chosenDraft && setNoting(chosenDraft.id) },
+        { id: "notes", icon: MessageSquareText, label: t("orderActions.notes"), disabled: !can.notes, reason: reasonOf("notes"), onClick: () => (chosenDraft ? setNoting(chosenDraft.id) : setCheckNoting(true)) },
         { id: "bill", icon: Receipt, label: t("order.bill"), disabled: !can.bill, reason: reasonOf("bill"), onClick: () => void askBill() },
         // Shown while a course is held even with new items: a button that came and went would move the bar under the finger.
         ...(held !== null ? [{ id: "fireNext", icon: SkipForward, label: t("courses.fireNext", { course: t(`order.courses.${courseKey(held)}`) }), disabled: sending || drafts.length > 0, reason: drafts.length > 0 ? t("orderActions.sendFirst") : undefined, onClick: () => void fireNext() }] : []),
@@ -1099,6 +1132,25 @@ function OrderPanel(props: {
                 </div>
             ) : null}
             </div>
+            {checkNote.note ? (
+                // The note on the whole check, and which station it goes to; tapped, it is changed or taken off.
+                <div className="flex min-w-0 items-center gap-2 border-b px-3 py-1.5" data-check-note>
+                    {checkSent ? (
+                        // Sent: the tickets carry it as it was, so it reads here and is no longer changed.
+                        <div className="flex min-w-0 max-w-full flex-[1_1_16rem] items-center gap-2 text-sm" title={checkNote.note} aria-label={t("checkNote.sent", { note: checkNote.note })} data-check-note-locked>
+                            <StickyNote aria-hidden className="size-4 shrink-0 text-warning-ink" />
+                            <span className="min-w-0 flex-1 truncate">{checkNote.note}</span>
+                            <Badge variant="neutral" className="shrink-0">{t(`checkNote.targets.${checkNote.target}`)}</Badge>
+                        </div>
+                    ) : (
+                        <Button className={cn("h-auto min-w-0 max-w-full flex-[1_1_16rem] justify-start text-start", TOUCH)} size="sm" variant="ghost" onClick={() => setCheckNoting(true)} title={checkNote.note} aria-label={t("checkNote.edit")}>
+                            <StickyNote aria-hidden className="text-warning-ink" />
+                            <span className="min-w-0 flex-1 truncate">{checkNote.note}</span>
+                            <Badge variant="neutral" className="shrink-0">{t(`checkNote.targets.${checkNote.target}`)}</Badge>
+                        </Button>
+                    )}
+                </div>
+            ) : null}
             {props.order ? (
                 <AllergyBanner allergies={allergies}>
                     <Button className={TOUCH} size="sm" variant="outline" onClick={() => setAllergic(true)}>
@@ -1292,6 +1344,12 @@ function OrderPanel(props: {
                         >
                             <LineName name={d.product.name} extras={[...modifiersOf(d).map((m) => modifierLabel(m, without)), d.held ? t("kitchenNotes.hold") : "", d.note]} clash={clashOfDraft(d)} />
                         </button>
+                        {chosenDraft?.id === d.id ? (
+                            // The chosen line's note is one tap away on every screen, not only behind the action bar.
+                            <Button className={cn("shrink-0", TOUCH)} variant="ghost" size="icon" aria-label={t("order.noteLine", { name: d.product.name })} title={t("order.noteLine", { name: d.product.name })} data-line-note onClick={() => setNoting(d.id)}>
+                                <MessageSquareText aria-hidden />
+                            </Button>
+                        ) : null}
                         {(() => {
                             const meal = mealOf(d);
                             const combo = meal ? props.menu.products.find((x) => x.id === meal.setId) : undefined;
@@ -1483,6 +1541,7 @@ function OrderPanel(props: {
                     {...(props.takeaway && !barTab ? {} : { onMoveItems: () => { setSplitting(false); setMoving(true); } })}
                 />
             ) : null}
+            {checkNoting ? <CheckNoteSheet initial={checkNote} onClose={() => setCheckNoting(false)} onSave={saveCheckNote} /> : null}
             {notingDraft ? (
                 <KitchenNotesSheet
                     name={notingDraft.product.name}
@@ -1642,16 +1701,17 @@ function OrderPanel(props: {
                     groups={groupsOf(picking.product)}
                     context={context}
                     modifierIds={picking.draft?.modifierIds ?? []}
+                    modifierTexts={picking.draft?.modifierTexts}
                     note={picking.draft?.note ?? ""}
                     money={money}
                     onClose={() => setPicking(null)}
-                    onConfirm={(modifierIds, note) => {
+                    onConfirm={(modifierIds, note, modifierTexts) => {
                         const editing = picking.draft;
                         const typed = picking.price;
                         setDrafts((all) =>
                             editing
-                                ? all.map((d) => (d.id === editing.id ? { ...d, modifierIds, note } : d))
-                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: picking.quantity ?? 1, course, seat, modifierIds, note, set: [], ...(typed !== undefined ? { price: typed } : {}) }]
+                                ? all.map((d) => (d.id === editing.id ? { ...d, modifierIds, modifierTexts, note } : d))
+                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: picking.quantity ?? 1, course, seat, modifierIds, modifierTexts, note, set: [], ...(typed !== undefined ? { price: typed } : {}) }]
                         );
                         setPicking(null);
                     }}

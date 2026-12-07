@@ -522,6 +522,7 @@
         "add": "Add",
         "more": "One more",
         "change": "Change {name}",
+        "noteLine": "Note for {name}",
         "move": "Move",
         "fewerGuests": "Fewer guests",
         "moreGuests": "More guests",
@@ -551,6 +552,7 @@
         "tableGone": "That table is no longer on the floor.",
         "gone": "That order is no longer there.",
         "closed": "That order is already closed.",
+        "noteSent": "The check was sent, so its note stays as it went out.",
         "soldOut": "Something on it is sold out.",
         "modifiers": "Pick the options this one needs.",
         "tableBusy": "A table you removed still has an open order.",
@@ -1771,6 +1773,24 @@
             "options": "Add at least one option.",
             "repeated": "This option is already in the group.",
             "price": "Type a price like 0.50 or -1.00."
+        },
+        "addSides": "Side dishes",
+        "addWithout": "Without...",
+        "addCustom": "Custom group",
+        "custom": "Options",
+        "sides": {
+            "name": "Side dish",
+            "fries": "Fries",
+            "salad": "Salad",
+            "rice": "Rice",
+            "vegetables": "Vegetables"
+        },
+        "without": {
+            "name": "Leave out",
+            "onion": "Onion",
+            "salt": "Salt",
+            "cheese": "Cheese",
+            "gluten": "Gluten"
         }
     },
     "staff": {
@@ -3360,7 +3380,13 @@
         "freeLeft": "{count} free",
         "sharedBadge": "Shared",
         "saved": "Saved",
-        "deleted": "Deleted"
+        "deleted": "Deleted",
+        "otherAsk": "What should it be?",
+        "otherText": "Words for {name}",
+        "otherMissing": "Type what the guest wants for Other.",
+        "other": "Guest types it (Other)",
+        "setsEmpty": "No shared groups yet. Make one here and it is attached to this product.",
+        "setCreate": "New shared group"
     },
     "buffet": {
         "badge": "Buffet",
@@ -3790,6 +3816,7 @@
         "paidAlready": "This check already has payments",
         "cannotCopy": "This item cannot be copied",
         "notesUnsent": "Notes go on items not sent yet",
+        "noteSent": "The check went out with its note",
         "roundCleared": "{count, plural, one {# new item removed} other {# new items removed}}",
         "duplicated": "{name} added again",
         "chosen": "{name}, chosen",
@@ -3800,6 +3827,22 @@
         "hint": "What the kitchen reads on the ticket and the screen.",
         "hold": "Send later",
         "holdHint": "Waits on the check until you fire its course.",
+        "done": "Done"
+    },
+    "checkNote": {
+        "title": "Note on the check",
+        "hint": "Printed on the first tickets of the station it is for, and fixed once the check is sent.",
+        "placeholder": "All mains at once, birthday cake...",
+        "label": "Check note",
+        "edit": "Change the check note",
+        "sent": "Check note, sent: {note}",
+        "for": "For",
+        "targets": {
+            "all": "Everyone",
+            "kitchen": "Kitchen",
+            "bar": "Bar"
+        },
+        "clear": "Remove",
         "done": "Done"
     },
     "billSplit": {

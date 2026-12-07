@@ -20958,6 +20958,8 @@ model HospitalityOrder {
     // The whole order's discount: { kind, value, reason } or null.
     discount   Json?
     note       String    @default("")
+    // Who the check's note is for: "all", "kitchen" or "bar".
+    noteTarget String    @default("all")
     // The simplified invoice number, given when the order is paid ("T2026-000123").
     // Each venue numbers its own series, so it is unique within the venue (below).
     ticketNo   String?

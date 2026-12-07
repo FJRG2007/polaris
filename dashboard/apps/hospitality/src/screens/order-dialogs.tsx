@@ -13,7 +13,7 @@ import type { ProductView } from "../lib/catalog";
 import type { OrderView, RoomView } from "../lib/orders";
 import { ArrowRightLeft, Check, Delete, Minus, Plus } from "lucide-react";
 import { centsOf, digitsOf, pressKey } from "../model/open-price";
-import { chooseModifiers, countOf, openGroups, optionPrice, stepModifier, toggleModifier, type ChoiceContext, type ModifierChoiceGroup } from "../model/modifiers";
+import { OTHER_TEXT_MAX, chooseModifiers, countOf, openGroups, optionPrice, otherText, stepModifier, toggleModifier, type ChoiceContext, type ModifierChoiceGroup } from "../model/modifiers";
 import { QUICK_NOTES, hasQuickNote, toggleQuickNote } from "../model/quick-notes";
 import { moveOrderAction, splitOrderAction } from "../actions/orders";
 import { previewMoveAction } from "../actions/pricing";
@@ -25,24 +25,34 @@ import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, cn, us
  * is chosen. A group that opens after an option shows once it is chosen; an
  * option that can be chosen again has - and +; a sold-out one cannot be
  * tapped. `groups` and `context` are the till's (screens/extras-till): the
- * product's own and shared groups, priced where the check is.
+ * product's own and shared groups, priced where the check is. An "Other"
+ * option, once chosen, asks for its words underneath, and Add waits for them.
  */
 export function LineDialog(props: {
     product: ProductView;
     groups?: readonly ModifierChoiceGroup[];
     context?: ChoiceContext;
     modifierIds: string[];
+    /** The words typed before for "Other" options, by option id. */
+    modifierTexts?: Readonly<Record<string, string>>;
     note: string;
     money: (cents: number) => string;
     onClose: () => void;
-    onConfirm: (modifierIds: string[], note: string) => void;
+    onConfirm: (modifierIds: string[], note: string, modifierTexts: Record<string, string>) => void;
 }) {
     const t = useHospitalityT();
     const [ids, setIds] = useState(props.modifierIds);
+    const [texts, setTexts] = useState<Record<string, string>>(() => ({ ...props.modifierTexts }));
     const [note, setNote] = useState(props.note);
     const groups = props.groups ?? props.product.modifiers;
     const context = props.context;
-    const choice = chooseModifiers(groups, ids, context);
+    const choice = chooseModifiers(groups, ids, context, texts);
+    // Only the words of an "Other" still chosen travel with the line.
+    const chosenTexts = () => {
+        const out: Record<string, string> = {};
+        for (const group of groups) for (const option of group.options) if (option.other && ids.includes(option.id) && otherText(texts[option.id])) out[option.id] = otherText(texts[option.id]);
+        return out;
+    };
     const open = openGroups(groups, ids);
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
@@ -98,10 +108,24 @@ export function LineDialog(props: {
                                                         </Button>
                                                     </div>
                                                 ) : null}
+                                                {option.other && on ? (
+                                                    <Input
+                                                        value={texts[option.id] ?? ""}
+                                                        maxLength={OTHER_TEXT_MAX}
+                                                        autoFocus={!texts[option.id]}
+                                                        onChange={(e) => setTexts((current) => ({ ...current, [option.id]: e.target.value }))}
+                                                        placeholder={t("extras.otherAsk")}
+                                                        aria-label={t("extras.otherText", { name: option.name })}
+                                                        aria-invalid={!choice.ok && choice.missingText === option.id ? true : undefined}
+                                                    />
+                                                ) : null}
                                             </div>
                                         );
                                     })}
                                 </div>
+                                {!choice.ok && choice.missingText && group.options.some((o) => o.id === choice.missingText) ? (
+                                    <p className="text-xs text-amber-700 dark:text-amber-400">{t("extras.otherMissing")}</p>
+                                ) : null}
                             </fieldset>
                         );
                     })}
@@ -118,7 +142,7 @@ export function LineDialog(props: {
                         })}
                     </div>
                 </div>
-                <Button className={`mt-4 shrink-0 ${TOUCH}`} data-primary-action disabled={!choice.ok} onClick={() => choice.ok && props.onConfirm(ids, note.trim())}>
+                <Button className={`mt-4 shrink-0 ${TOUCH}`} data-primary-action disabled={!choice.ok} onClick={() => choice.ok && props.onConfirm(ids, note.trim(), chosenTexts())}>
                     <Check aria-hidden /> {t("order.add")}
                 </Button>
             </DialogContent>
