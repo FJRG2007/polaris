@@ -30,7 +30,7 @@ import type { SigninStatus } from "@/lib/agents/signin-status";
 import { machineLoginCheck, machineLoginEnv } from "@/lib/agents/machine-login-config";
 import { RelativeTime } from "@/components/relative-time";
 import type { ModelKeyView } from "@/lib/agents/model-keys";
-import type { ProviderRow } from "@/lib/agents/model-key-providers";
+import type { ProviderRow, ProviderRowLifecycle } from "@/lib/agents/model-key-providers";
 import type { BulkKeyResult, KeyActionResult } from "@/lib/agents/model-key-actions";
 import { SelectionBar } from "@/components/selection-bar";
 import { anthropicWorkspaceIdSchema, modelKeyNameSchema } from "@polaris/core";
@@ -1147,6 +1147,41 @@ function DeploymentRow({
  * fixes it. Signed in says nothing - the row being listed is what that means -
  * and neither does a login nobody could check yet.
  */
+/**
+ * Beside a key whose provider is being retired or is gone: one word on the row,
+ * the whole sentence (why, and where to move) on hover and to a screen reader.
+ */
+function LifecycleBadge({
+    lifecycle,
+    provider,
+    t
+}: {
+    lifecycle: ProviderRowLifecycle;
+    provider: string;
+    t: NamespaceTranslator<"components">;
+}) {
+    const reason = t(`modelKeys.lifecycle.reason.${lifecycle.reason}`);
+    const sentence = [
+        t(lifecycle.state === "removed" ? "modelKeys.lifecycle.removedNote" : "modelKeys.lifecycle.deprecatedNote", {
+            provider,
+            reason
+        }),
+        lifecycle.replacement ? t("modelKeys.lifecycle.moveTo", { replacement: lifecycle.replacement.name }) : null
+    ]
+        .filter(Boolean)
+        .join(" ");
+    return (
+        <Badge
+            variant={lifecycle.state === "removed" ? "danger" : "warning"}
+            className="shrink-0"
+            title={sentence}
+        >
+            <span aria-hidden>{t(`modelKeys.lifecycle.${lifecycle.state}`)}</span>
+            <span className="sr-only">{sentence}</span>
+        </Badge>
+    );
+}
+
 function MachineProblem({
     status,
     onSignIn,
@@ -1331,6 +1366,9 @@ function KeyRow({
                         </Badge>
                     ) : null}
                     {row.enabled ? null : <Badge className="shrink-0">{t("modelKeys.off")}</Badge>}
+                    {provider?.lifecycle ? (
+                        <LifecycleBadge lifecycle={provider.lifecycle} provider={label} t={t} />
+                    ) : null}
                     {/* The standing rides with the name below sm, where its own
                         column is dropped; a ready key says nothing there. */}
                     {machine && machine.status?.state === "out" ? (

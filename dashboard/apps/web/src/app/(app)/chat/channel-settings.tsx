@@ -429,7 +429,7 @@ export function ChannelSettings({ channelId }: { channelId: string }) {
                         <div
                             role="status"
                             className={cn(
-                                "pointer-events-auto flex w-full max-w-2xl flex-wrap items-center gap-2 rounded-lg border border-border bg-popover px-3 py-2 shadow-lg transition-colors",
+                                "pointer-events-auto flex w-full max-w-2xl flex-wrap items-center gap-2 rounded-lg border border-border bg-elevated px-3 py-2 shadow-lg transition-colors",
                                 nudge && "border-danger bg-danger-soft"
                             )}
                         >

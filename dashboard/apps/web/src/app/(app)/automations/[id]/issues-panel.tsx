@@ -63,7 +63,7 @@ export function IssuesPanel({
                                 aria-label={t(`issues.${issue.severity}`)}
                                 className={cn(
                                     "mt-0.5 size-3.5 shrink-0",
-                                    issue.severity === "error" ? "text-destructive" : "text-warning-ink"
+                                    issue.severity === "error" ? "text-danger" : "text-warning-ink"
                                 )}
                             />
                             <span className="min-w-0 break-words">

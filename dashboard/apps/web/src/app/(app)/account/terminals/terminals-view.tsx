@@ -143,7 +143,7 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
                                 <Share2 className="size-4" aria-hidden />
                                 {t("terminals.share")}
                             </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => void revoke(terminal)} className="text-destructive">
+                            <DropdownMenuItem onSelect={() => void revoke(terminal)} className="text-danger">
                                 <Trash2 className="size-4" aria-hidden />
                                 {t("terminals.revoke.confirm")}
                             </DropdownMenuItem>

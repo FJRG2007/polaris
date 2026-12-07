@@ -564,7 +564,7 @@ export function BatchDialog(props: { invoices: readonly InvoiceView[]; batches: 
             }}
         >
             <p className="text-sm">{t("invoices.batchSummary", { count: props.invoices.length, amount: money(total, currency) })}</p>
-            {refusal ? <p className="text-sm text-destructive">{t(`invoices.refused.${refusal}`)}</p> : null}
+            {refusal ? <p className="text-sm text-danger">{t(`invoices.refused.${refusal}`)}</p> : null}
             {open.length > 0 ? (
                 <Field label={t("invoices.batchJoin")}>
                     <Select value={target} onValueChange={setTarget} options={[{ value: NONE, label: t("invoices.batchNew") }, ...open.map((batch) => ({ value: batch.id, label: t("invoices.batchTitle", { reference: batch.reference }) }))]} />

@@ -83,7 +83,7 @@ const KIND_ICONS: Record<core.OfficeKind, typeof FileText> = {
 /** The color each kind carries, which is the whole of how a list of five kinds
  *  is scanned. Deliberately the same five everywhere they appear. */
 const KIND_TONES: Record<core.OfficeKind, string> = {
-    doc: "text-info",
+    doc: "text-blue-400",
     sheet: "text-success",
     slides: "text-warning",
     diagram: "text-primary",

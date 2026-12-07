@@ -109,7 +109,7 @@ export function AlertSettingsCard({ scope, siteId }: { scope: AnalyticsScope; si
                 <p className="text-sm text-muted-foreground">{t("alerts.intro")}</p>
                 {!draft ? (
                     failure ? (
-                        <p className="text-sm text-destructive">{failure}</p>
+                        <p className="text-sm text-danger">{failure}</p>
                     ) : (
                         <Skeleton className="h-24 w-full" />
                     )
@@ -156,8 +156,8 @@ export function AlertSettingsCard({ scope, siteId }: { scope: AnalyticsScope; si
                                 />
                             </div>
                         </div>
-                        {invalid && <p className="text-sm text-destructive">{t("alerts.invalid")}</p>}
-                        {failure && <p className="text-sm text-destructive">{failure}</p>}
+                        {invalid && <p className="text-sm text-danger">{t("alerts.invalid")}</p>}
+                        {failure && <p className="text-sm text-danger">{failure}</p>}
                         <div className="flex items-center gap-2">
                             <Button size="sm" onClick={save} disabled={!dirty || invalid || pending}>
                                 {t("alerts.save")}

@@ -143,7 +143,7 @@ export function SessionReviewerPanel({ session }: { session: SessionView }) {
                     </div>
                 ) : null}
             </div>
-            {error ? <p className="text-xs text-destructive">{error}</p> : null}
+            {error ? <p className="text-xs text-danger">{error}</p> : null}
             {view.cli && !latest ? (
                 <p className="text-xs text-muted-foreground">{t("session.reviewer.none")}</p>
             ) : null}
@@ -166,7 +166,7 @@ export function SessionReviewerPanel({ session }: { session: SessionView }) {
                                 </summary>
                                 <div className="mt-2 flex min-w-0 flex-col gap-2">
                                     {review.error ? (
-                                        <p className="text-xs text-destructive">
+                                        <p className="text-xs text-danger">
                                             {t(`session.reviewer.errors.${errorKey(review.error)}`)}
                                         </p>
                                     ) : null}

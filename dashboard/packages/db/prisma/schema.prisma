@@ -9610,7 +9610,20 @@ model ModelProviderEntry {
     // free | trial, and its one-line note (never a number).
     freeKind         String?
     freeNote         String?
+    // A key the shared logo lookup knows, when it is not the slug.
+    logo             String?
+    // active | deprecated | removed. Deprecated still runs for whoever holds a
+    // key and is no longer offered to new connections; removed is handed to no
+    // run, and its stored keys stay readable.
+    status           String   @default("active")
+    // The day it changed (YYYY-MM-DD), why (a code the screens word), and the
+    // provider to move to.
+    statusSince      String?
+    statusReason     String?
+    replacedBy       String?
     // Lowercased name, slug and aliases, which the server-side search matches.
+    // Also carries a trigram index where the database has pg_trgm (created by
+    // the migration, not declared here, since it is optional).
     searchText       String   @default("")
     createdById      String?  @db.Uuid
     createdAt        DateTime @default(now())
@@ -9620,6 +9633,8 @@ model ModelProviderEntry {
     @@index([freeKind])
     @@index([source])
     @@index([rank, name])
+    // The picker's keyset pages: active rows, in listing order.
+    @@index([status, rank, name, slug])
 }
 
 // The public index's last download, as the provider refresh remembers it: the
@@ -9631,6 +9646,9 @@ model ModelProviderIndexState {
     refreshedAt DateTime?
     providers   Int       @default(0)
     lastError   String?
+    // For the signed provider feed (id "feed"): when the copy held was issued,
+    // so an older signed copy is never taken over a newer one.
+    issued      DateTime?
     updatedAt   DateTime  @updatedAt
 }
 

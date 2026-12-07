@@ -112,7 +112,7 @@ export function BalanceDialog({ account, manager, onClose, onChanged }: { accoun
                     <section className="flex flex-col gap-2">
                         <h3 className="text-sm font-semibold">{t("balance.running")}</h3>
                         {data === null ? (
-                            history.error ? <p className="text-sm text-destructive">{history.error}</p> : <RowsSkeleton rows={5} />
+                            history.error ? <p className="text-sm text-danger">{history.error}</p> : <RowsSkeleton rows={5} />
                         ) : data.rows.length === 0 ? (
                             <p className="text-sm text-muted-foreground">{t("balance.noMovements")}</p>
                         ) : (
