@@ -63,6 +63,8 @@ import { areaOfRoom, draftPrice, minimumLeft, onSaleAt } from "../model/check-vi
 import { venueZone } from "../model/availability";
 import { OffersDialog, type ManualOffer } from "./offers-dialog";
 import { CheckCustomerDialog } from "./check-customer";
+import { FloorSearch } from "./floor-search";
+import { checkFound, floorMatch, tableFound } from "../model/floor-search";
 import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Select, cn, settingType, useToast } from "@polaris/ui";
 import { callOrderAction, collectOrderAction, markTableCleanAction, readServiceScreenAction, remakeLineAction, removeLineAction, setAllergiesAction, setCoversAction, setLineSeatAction, restoreLineAction, saveFloorAction, voidOrderAction } from "../actions/orders";
 import { refusedAny, sendOrQueue, useOfflineQueue } from "./offline";
@@ -108,6 +110,8 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const [failed, setFailed] = useState<string | null>(null);
     const [me, setMe] = useState<string | null>(() => readCache<string>("me"));
     const [mineOnly, setMineOnly] = useState(false);
+    /** What the floor search holds: tables and checks it does not find step back or leave the strip. */
+    const [query, setQuery] = useState("");
     const venueId = menu?.venueId ?? null;
     // What the kitchen and the bar said to the floor ("no queda pan"), and the waiter's own word to them.
     const [floorMessages, reloadMessages] = useFloorMessages(venueId);
@@ -213,6 +217,29 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     if (!venueId) return <NoVenue manager={manager} />;
     if (!room) return <NoRooms venueId={venueId} manager={manager} onAdded={(id) => { setRoomId(id); setEditing(true); load(); }} />;
 
+    // The search narrows what is already on screen; nothing is asked of the server.
+    const searching = !editing && query.trim().replace(/#/g, "") !== "";
+    const shownTabs = searching ? barTabs.filter((o) => checkFound(query, o)) : barTabs;
+    const shownDeliveries = searching ? deliveries.filter((o) => checkFound(query, o)) : deliveries;
+    const shownTakeaways = searching ? takeaways.filter((o) => checkFound(query, o)) : takeaways;
+    const shownPaid = searching ? paidPickups.filter((p) => floorMatch(query, [], p.pickupNo)) : paidPickups;
+    const foundHere = searching ? room.tables.filter((x) => tableFound(query, x, byTable.get(x.id))) : [];
+    /** Tables the search finds in the other rooms: one tap opens the room and the table. */
+    const foundElsewhere = searching ? service.rooms.filter((r) => r.id !== room.id).flatMap((r) => r.tables.filter((x) => tableFound(query, x, byTable.get(x.id))).map((x) => ({ room: r, table: x }))) : [];
+    // A delivery with a pickup number sits in both lists: counted once.
+    const checksFound = [...new Map([...shownTabs, ...shownDeliveries, ...shownTakeaways].map((o) => [o.id, o])).values()];
+    const foundCount = foundHere.length + foundElsewhere.length + checksFound.length + shownPaid.length;
+    /** Enter in the search: the one thing it finds opens; true when it did. */
+    const takeOnlyMatch = () => {
+        if (!searching || foundCount !== 1) return false;
+        const elsewhere = foundElsewhere[0];
+        if (foundHere[0]) pick({ table: foundHere[0].id });
+        else if (elsewhere) { setRoomId(elsewhere.room.id); pick({ table: elsewhere.table.id }); }
+        else if (checksFound[0]) pick({ takeaway: checksFound[0].id });
+        else if (shownPaid[0]) pick({ paid: shownPaid[0].id });
+        return true;
+    };
+
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
             <section className={cn("min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4", table || paidPickup ? "hidden" : "flex")}>
@@ -224,6 +251,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             </Button>
                         ))}
                     </div>
+                    {editing ? null : <FloorSearch value={query} onChange={setQuery} onSubmit={takeOnlyMatch} />}
                     {editing && manager ? <RoomTools venueId={venueId} rooms={service.rooms} room={room} byTable={byTable} onRooms={showRooms} onPick={setRoomId} /> : null}
                     {editing ? null : (
                         <Button className={cn(TOUCH, WIDE)} variant="outline" size={basic ? "lg" : "md"} onClick={() => pick({ takeaway: crypto.randomUUID() })}>
@@ -235,7 +263,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <Beer aria-hidden /> {t("barTabs.new")}
                         </Button>
                     )}
-                    {editing ? null : barTabs.map((o) => (
+                    {editing ? null : shownTabs.map((o) => (
                         <Button
                             className={cn(TOUCH, WIDE)}
                             key={o.id}
@@ -254,7 +282,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <Bike aria-hidden /> {t("delivery.new")}
                         </Button>
                     )}
-                    {editing ? null : deliveries.map((o) => (
+                    {editing ? null : shownDeliveries.map((o) => (
                         <Button
                             className={cn(TOUCH, WIDE)}
                             key={o.id}
@@ -268,7 +296,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <span className="max-w-28 truncate">{o.delivery?.name ?? o.label}</span>
                         </Button>
                     ))}
-                    {editing ? null : takeaways.map((o) => (
+                    {editing ? null : shownTakeaways.map((o) => (
                         <Button
                             className={cn(TOUCH, WIDE)}
                             key={o.id}
@@ -281,7 +309,21 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <span className="tabular-nums">#{o.pickupNo}</span>
                         </Button>
                     ))}
-                    {editing ? null : paidPickups.map((p) => (
+                    {editing ? null : foundElsewhere.slice(0, 12).map(({ room: r, table: x }) => (
+                        <Button
+                            className={cn(TOUCH, WIDE)}
+                            key={x.id}
+                            variant="ghost"
+                            size={basic ? "lg" : "md"}
+                            aria-label={t("floor.searchOtherRoom", { table: x.name, room: r.name })}
+                            title={t("floor.searchOtherRoom", { table: x.name, room: r.name })}
+                            onClick={() => { setRoomId(r.id); pick({ table: x.id }); }}
+                        >
+                            <span className="max-w-28 truncate">{x.name}</span>
+                            <span className="max-w-24 truncate text-muted-foreground">{r.name}</span>
+                        </Button>
+                    ))}
+                    {editing ? null : shownPaid.map((p) => (
                         <Button
                             className={cn(TOUCH, WIDE)}
                             key={p.id}
@@ -294,7 +336,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <span className="tabular-nums">#{p.pickupNo}</span>
                         </Button>
                     ))}
-                    <div className="ms-auto flex shrink-0 flex-wrap items-center gap-1">
+                    <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1">
                     {me && !editing && (mineOnly || service.orders.some((o) => o.waiterId === me)) ? (
                         <Button className={cn(TOUCH, WIDE)} variant={mineOnly ? "secondary" : "ghost"} aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
                             <User aria-hidden /> {t("floor.mine")}
@@ -313,6 +355,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     ) : null}
                     </div>
                 </div>
+                {searching && foundCount === 0 ? <NoMatch query={query.trim()} text={t("floor.searchNone", { query: query.trim() })} onClear={() => setQuery("")} /> : null}
                 {!editing ? <MessageStrip at="floor" messages={floorMessages} onChange={reloadMessages} sound /> : null}
                 {!editing ? <GuestRequests venueId={venueId} currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} onQueue={setGuestQueue} onChanged={load} /> : null}
                 {editing ? (
@@ -332,7 +375,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                         action={manager ? <Button className={TOUCH} onClick={() => setEditing(true)}><Move aria-hidden /> {t("floor.edit")}</Button> : undefined}
                     />
                 ) : (
-                    <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={(id) => pick({ table: id })} onClean={clean} onCloseEmpty={closeEmpty} mine={mineOnly ? me : null} guest={guestTables} />
+                    <FloorPlan currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} room={room} byTable={byTable} basic={basic} selected={tableId} onPick={(id) => pick({ table: id })} onClean={clean} onCloseEmpty={closeEmpty} mine={mineOnly ? me : null} guest={guestTables} query={searching ? query : ""} />
                 )}
             </section>
             {table ? (
@@ -939,7 +982,7 @@ function OrderPanel(props: {
     return (
         // An open table takes the whole screen, as on Toast and Lightspeed: on a tablet the menu fills the
         // left and the check the right; on a handheld they stack. "Back to the floor" returns to the plan.
-        <section className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background lg:grid lg:grid-cols-[minmax(8rem,11rem)_minmax(0,1fr)_26rem] lg:grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] lg:[grid-template-areas:'top_top_top'_'rail_chips_lines'_'rail_menu_lines'_'rail_menu_foot'_'bar_bar_bar']">
+        <section data-order-screen className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background lg:grid lg:grid-cols-[minmax(8rem,11rem)_minmax(0,1fr)_26rem] lg:grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] lg:[grid-template-areas:'top_top_top'_'rail_chips_lines'_'rail_menu_lines'_'rail_menu_foot'_'bar_bar_bar']">
             <div className="contents lg:block lg:min-w-0 lg:[grid-area:top]">
             {!props.order && props.table.dirtySince ? (
                 <div className="flex min-w-0 items-center gap-2 border-b bg-stone-500/10 p-2">
@@ -1064,7 +1107,7 @@ function OrderPanel(props: {
                 </AllergyBanner>
             ) : null}
             </div>
-            <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 lg:[grid-area:chips]", offMenu && "max-sm:hidden")}>
+            <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 max-sm:gap-1.5 max-sm:py-1.5 lg:[grid-area:chips]", offMenu && "max-sm:hidden")}>
             {props.takeaway && !barTab && brands.length > 0 ? (
                 // Which brand this order is for: picked before the first round, then fixed (its menu, prices and papers).
                 <div className="flex min-w-0 items-center gap-2 overflow-x-auto" role="group" aria-label={t("brands.pick")}>

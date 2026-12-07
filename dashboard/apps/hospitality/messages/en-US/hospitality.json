@@ -11,10 +11,6 @@
         "save": "Save",
         "close": "Close"
     },
-    "mode": {
-        "standard": "Standard view",
-        "basic": "Simple view"
-    },
     "venue": {
         "new": "New venue",
         "create": "Create venue",
@@ -416,6 +412,10 @@
         "setUp": "Set up the venue"
     },
     "floor": {
+        "search": "Find a table or check",
+        "searchHint": "Table, number or name",
+        "searchNone": "Nothing on the floor matches \"{query}\"",
+        "searchOtherRoom": "{table} in {room}",
         "edit": "Edit floor",
         "done": "Done",
         "table": "Table",
@@ -2037,8 +2037,8 @@
         "readyTitle": "{no} is ready"
     },
     "view": {
-        "button": "View",
-        "title": "This screen",
+        "button": "Device",
+        "title": "This device",
         "saved": "Saved on this device only.",
         "mode": "Layout",
         "standard": "Standard",
@@ -2051,7 +2051,11 @@
         "touchOff": "Off",
         "touchHint": "Bigger buttons and more room for a finger. Auto turns it on for touch screens.",
         "touchActive": "Touch is on for this screen.",
-        "touchInactive": "Touch is off for this screen."
+        "touchInactive": "Touch is off for this screen.",
+        "connection": "Address",
+        "connectionOpened": "As opened",
+        "connectionLan": "Local network",
+        "connectionHint": "As opened keeps the address this device was linked on. Local network moves it to the venue's own address when one answers."
     },
     "hint": {
         "service": "Tap a table to take its order",

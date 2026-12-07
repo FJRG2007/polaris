@@ -11,10 +11,6 @@
         "save": "Guardar",
         "close": "Cerrar"
     },
-    "mode": {
-        "standard": "Vista normal",
-        "basic": "Vista simple"
-    },
     "venue": {
         "new": "Nuevo local",
         "create": "Crear local",
@@ -416,6 +412,10 @@
         "setUp": "Preparar el local"
     },
     "floor": {
+        "search": "Buscar mesa o cuenta",
+        "searchHint": "Mesa, número o nombre",
+        "searchNone": "Nada en la sala coincide con \"{query}\"",
+        "searchOtherRoom": "{table} en {room}",
         "edit": "Editar sala",
         "done": "Listo",
         "table": "Mesa",
@@ -2037,8 +2037,8 @@
         "readyTitle": "{no} está listo"
     },
     "view": {
-        "button": "Vista",
-        "title": "Esta pantalla",
+        "button": "Equipo",
+        "title": "Este equipo",
         "saved": "Solo se guarda en este equipo.",
         "mode": "Diseño",
         "standard": "Estándar",
@@ -2051,7 +2051,11 @@
         "touchOff": "No",
         "touchHint": "Botones más grandes y más espacio para el dedo. Automático lo activa en pantallas táctiles.",
         "touchActive": "Táctil activado en esta pantalla.",
-        "touchInactive": "Táctil desactivado en esta pantalla."
+        "touchInactive": "Táctil desactivado en esta pantalla.",
+        "connection": "Dirección",
+        "connectionOpened": "Al abrir",
+        "connectionLan": "Red local",
+        "connectionHint": "Como se abrió mantiene la dirección con la que se vinculó. Red local la pasa a la dirección del local si responde."
     },
     "hint": {
         "service": "Toca una mesa para tomar nota",
