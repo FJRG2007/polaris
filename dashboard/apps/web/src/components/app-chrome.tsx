@@ -62,7 +62,7 @@ import { MessageToasts } from "@/components/message-toasts";
 import { TransfersView } from "@/components/transfers/transfers-view";
 import { CommandPalette } from "@/components/command-palette";
 import { SelectionMenu } from "@/components/selection-menu";
-import { PolarAside, PolarProvider, PolarToggle } from "@/components/polar/polar-panel";
+import { PolarAside, PolarProvider, PolarToggle } from "@/components/polar/polar-state";
 import { polarAccessFor } from "@/lib/polar/access";
 import { PresenceProvider } from "@/components/presence-store";
 import { ProfileStyleProvider } from "@/components/profile-style-store";

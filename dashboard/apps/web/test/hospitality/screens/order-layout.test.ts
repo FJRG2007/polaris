@@ -26,7 +26,7 @@ describe("hospitality order screen layout", () => {
     });
 
     it("never cuts the check total to an ellipsis", () => {
-        const total = source.slice(source.indexOf("<dd", source.indexOf('max-sm:hidden">{t("order.total")}')), source.indexOf('data-testid="order-total"'));
+        const total = source.slice(source.indexOf("<dd", source.indexOf('truncate">{t("order.total")}')), source.indexOf('data-testid="order-total"'));
         expect(total).toContain("shrink-0");
         expect(total).toContain("whitespace-nowrap");
         expect(total).not.toContain("truncate");
@@ -39,10 +39,11 @@ describe("hospitality order screen layout", () => {
 
     // BUG-0123: on a 360x740 phone the menu was 144 px tall under the check, and
     // a button that appeared or vanished with new items moved it under the finger.
-    it("gives a phone the menu or the check at full height, one at a time", () => {
-        expect(source).toContain('viewLines && "max-sm:hidden"');
+    it("gives a phone the table, the menu or the check at full height, one at a time, under three tabs", () => {
+        expect(source).toContain('offMenu && "max-sm:hidden"');
         expect(source).toContain('viewLines ? "max-sm:min-h-0 max-sm:flex-1" : "max-sm:hidden"');
-        expect(source).toContain('t("order.showLines", { count: shown.length + drafts.length + queuedDrafts.length })');
+        expect(source).toContain("<PdaTabs pane={pane} onPane={setPane} count={shown.length + drafts.length + queuedDrafts.length}");
+        expect(browse).toContain('role="tablist"');
     });
 
     it("never resizes the menu when an item is added", () => {
