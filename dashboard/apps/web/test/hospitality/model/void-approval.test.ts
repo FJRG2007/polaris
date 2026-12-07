@@ -1,5 +1,5 @@
 /**
- * The delivery board's cancel honours the venue's void-PIN setting exactly as
+ * The delivery board's cancel honors the venue's void-PIN setting exactly as
  * the table's check does (owner, 2026-12-07): a PIN only when the kitchen
  * already has something of it and the venue keeps void approval on, never for
  * a signed-in manager; and "fired" is the one definition the server's void

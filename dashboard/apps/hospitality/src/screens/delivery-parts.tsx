@@ -51,7 +51,7 @@ export function DeliveryStrip(props: {
     const t = useHospitalityT();
     const wanted = useWantedText();
     return (
-        <div data-delivery className={cn("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-sky-500/10 px-3 py-1.5 text-sm", props.large && "2xl:text-xl")}>
+        <div data-delivery className={cn("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-primary/10 px-3 py-1.5 text-sm", props.large && "2xl:text-xl")}>
             <span className="flex shrink-0 items-center gap-1 font-bold uppercase">
                 <Bike className="size-4" aria-hidden /> {t("delivery.ticket.banner")}
             </span>
@@ -66,7 +66,7 @@ export function DeliveryStrip(props: {
             ) : null}
             {props.payment ? <span className="shrink-0 text-muted-foreground">{t(`delivery.payments.${props.payment}`)}</span> : null}
             {props.money && props.missing ? (
-                <span className="shrink-0 font-medium text-amber-800 dark:text-amber-300" role="status">{t("delivery.check.minimum", { amount: props.money(props.missing) })}</span>
+                <span className="shrink-0 font-medium text-warning-ink" role="status">{t("delivery.check.minimum", { amount: props.money(props.missing) })}</span>
             ) : props.money && props.toFree ? (
                 <span className="shrink-0 text-muted-foreground">{t("delivery.check.toFree", { amount: props.money(props.toFree) })}</span>
             ) : null}

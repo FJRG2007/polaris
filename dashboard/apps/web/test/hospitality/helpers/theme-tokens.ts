@@ -1,5 +1,5 @@
 /**
- * The design system's colour tokens as every theme a person can pick resolves
+ * The design system's color tokens as every theme a person can pick resolves
  * them (`THEME_IDS`: dark, light, system, midnight, graphite), read from
  * `packages/ui/src/styles/tokens.css` itself, and the WCAG contrast of a text
  * token on a fill token (a tint laid over the surface under it). "system"
@@ -12,16 +12,16 @@ import { readFileSync } from "node:fs";
 import { THEME_IDS } from "@polaris/core";
 
 type Rgb = readonly [number, number, number];
-/** A token's colour and its own alpha (the `-soft` and `-edge` tokens carry one). */
-type Colour = { readonly rgb: Rgb; readonly alpha: number };
+/** A token's color and its own alpha (the `-soft` and `-edge` tokens carry one). */
+type Color = { readonly rgb: Rgb; readonly alpha: number };
 
 const css = readFileSync(join(process.cwd(), "../../packages/ui/src/styles/tokens.css"), "utf8");
 
-function block(selector: string): Record<string, Colour> {
+function block(selector: string): Record<string, Color> {
     const start = css.indexOf(`${selector} {`);
     if (start < 0) throw new Error(`tokens.css has no ${selector}`);
     const body = css.slice(start, css.indexOf("}", start));
-    const out: Record<string, Colour> = {};
+    const out: Record<string, Color> = {};
     for (const m of body.matchAll(/--([a-z0-9-]+):\s*(?:hsl\()?([0-9.]+) ([0-9.]+)% ([0-9.]+)%(?: \/ ([0-9.]+))?\)?;/g))
         out[m[1]!] = { rgb: hslToRgb(Number(m[2]), Number(m[3]), Number(m[4])), alpha: m[5] ? Number(m[5]) : 1 };
     return out;
@@ -40,7 +40,7 @@ const dark = block(":root");
 const light = { ...dark, ...block(":root.light") };
 
 /** Every theme a person can pick, by the name the check reports; system appears as both of its faces. */
-export const THEMES: Readonly<Record<string, Record<string, Colour>>> = {
+export const THEMES: Readonly<Record<string, Record<string, Color>>> = {
     dark,
     light,
     "system (dark machine)": dark,
@@ -61,7 +61,7 @@ function over(top: Rgb, alpha: number, under: Rgb): Rgb {
     return [0, 1, 2].map((i) => top[i]! * alpha + under[i]! * (1 - alpha)) as unknown as Rgb;
 }
 
-export function hasToken(theme: Record<string, Colour>, name: string): boolean {
+export function hasToken(theme: Record<string, Color>, name: string): boolean {
     return theme[name] !== undefined;
 }
 
@@ -69,7 +69,7 @@ export function hasToken(theme: Record<string, Colour>, name: string): boolean {
  * The contrast of `text` on `fill` (at `alpha` times the fill token's own
  * alpha) laid over `surface`, in one theme.
  */
-export function tokenContrast(theme: Record<string, Colour>, text: string, fill: string, alpha = 1, surface = "background"): number {
+export function tokenContrast(theme: Record<string, Color>, text: string, fill: string, alpha = 1, surface = "background"): number {
     const t = theme[text];
     const f = theme[fill];
     const s = theme[surface];

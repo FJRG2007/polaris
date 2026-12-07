@@ -1,6 +1,6 @@
 /**
  * Kitchen tickets by order type (owner, 2026-12-07): every type an order has
- * gets a look, an icon and a word - never the colour alone - drawn only with
+ * gets a look, an icon and a word - never the color alone - drawn only with
  * design tokens and kept at WCAG AA in every theme a person can pick (dark,
  * light, system both ways, midnight, graphite), and a printed station order
  * says the type large at the top.
@@ -16,7 +16,7 @@ import { COVERED_THEMES, THEMES, hasToken, tokenContrast } from "../helpers/them
 
 const messages = (locale: string) => JSON.parse(readFileSync(join(process.cwd(), `../hospitality/messages/${locale}/hospitality.json`), "utf8"));
 
-describe("the colouring map", () => {
+describe("the coloring map", () => {
     it("covers every order type there is", () => {
         expect([...ORDER_TYPES].sort()).toEqual([...CHANNELS].sort());
         for (const type of ORDER_TYPES) expect(ORDER_TYPE_STYLE[type]).toBeDefined();
@@ -29,7 +29,7 @@ describe("the colouring map", () => {
         expect(new Set(styles.map((s) => s.label)).size).toBe(ORDER_TYPES.length);
     });
 
-    it("resolves to design tokens only: no palette colour, no hex, no per-theme override", () => {
+    it("resolves to design tokens only: no palette color, no hex, no per-theme override", () => {
         const tokenClass = /^(?:ring-(?:2|inset)|(?:bg|text|ring|border)-(?:foreground|background|primary|primary-foreground|accent|accent-foreground|muted|muted-foreground|card|success|warning|danger)(?:-(?:ink|soft|edge|solid|foreground))?(?:\/\d+)?)$/;
         for (const type of ORDER_TYPES) {
             const style = ORDER_TYPE_STYLE[type];

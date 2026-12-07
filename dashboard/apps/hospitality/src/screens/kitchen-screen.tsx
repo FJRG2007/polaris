@@ -17,7 +17,7 @@
  * type grows to what a cook reads at two or three meters, and dish names wrap
  * instead of being cut.
  *
- * Each ticket carries a band in its order type's colour with its icon and
+ * Each ticket carries a band in its order type's color with its icon and
  * word (dine in, takeaway, delivery: model/order-type), so a cook sorts what
  * goes in a bag from what goes to a table without reading the name.
  *
@@ -266,7 +266,7 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                                                         {line.seat > 0 ? <span className="shrink-0 rounded border px-1 text-xs tabular-nums 2xl:text-base">{t("seats.short", { seat: line.seat })}</span> : null}
                                                         {line.remake ? <span className="shrink-0 rounded bg-warning-soft px-1 text-xs font-bold text-warning-ink 2xl:text-base">{t("remake.badge")}</span> : null}
                                                     </span>
-                                                    {line.set ? <span className="truncate text-xs font-medium text-primary 2xl:text-lg" title={line.set}>{t("setMenu.ticket", { name: line.set })}</span> : null}
+                                                    {line.set ? <span className="truncate border-s-2 border-primary ps-1 text-xs font-medium text-foreground 2xl:text-lg" title={line.set}>{t("setMenu.ticket", { name: line.set })}</span> : null}
                                                     <ClashMark clash={line.clash ?? []} />
                                                     {line.modifiers.length ? <span className="text-sm text-muted-foreground 2xl:text-xl">{line.modifiers.join(", ")}</span> : null}
                                                     {line.note ? <span className="text-sm font-medium text-warning-ink 2xl:text-xl">{line.note}</span> : null}

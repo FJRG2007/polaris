@@ -9,7 +9,7 @@
  * Also the payment and discount dialogs the order panel opens.
  */
 
-import { HINT, TOUCH, TOUCH_ROW } from "./touch";
+import { HINT, TOUCH, TOUCH_ROW, TOUCH_TALL } from "./touch";
 import { LinesSkeleton } from "./skeleton-shapes";
 import { useMoney } from "./menu-screen";
 import { parsePrice } from "../model/catalog-csv";
@@ -109,7 +109,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                 <VoidSummary voids={closed.report.voids} money={money} />
                 <Report report={closed.report} money={money} tenders={venue.tenders ?? []} />
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <p role="status" className={cn(settingType.small, "min-w-0 flex-[1_1_16rem]", closed.printed === "printed" || closed.printed === "backup" ? "text-muted-foreground" : "text-destructive")}>
+                    <p role="status" className={cn(settingType.small, "min-w-0 flex-[1_1_16rem]", closed.printed === "printed" || closed.printed === "backup" ? "text-muted-foreground" : "text-danger-ink")}>
                         {closed.printed === "printed" || closed.printed === "backup" ? t("till.zPrinted") : `${t("till.zNotPrinted")} ${t(`print.slip.${closed.printed ?? "failed"}`)}`}
                     </p>
                     <Button className={TOUCH} variant="outline" disabled={reprinting} onClick={() => {
@@ -715,8 +715,8 @@ export function PayDialog(props: {
                                         onClick={() => (tile.flow ? tile.flow() : setMethod(tile.method))}
                                         data-pay-method={tile.method}
                                         className={cn(
-                                            "flex min-h-16 min-w-0 flex-col items-start justify-between gap-1 rounded-lg border px-3 py-2 text-start text-sm font-medium text-foreground transition-colors hover:bg-muted/50 disabled:opacity-60",
-                                            TOUCH,
+                                            "flex min-w-0 flex-col items-start justify-between gap-1 rounded-lg border px-3 py-2 text-start text-sm font-medium text-foreground transition-colors hover:bg-muted/50 disabled:opacity-60",
+                                            TOUCH_TALL,
                                             !tile.flow && method === tile.method ? "border-primary bg-primary/10 ring-2 ring-primary" : "border-border bg-background"
                                         )}
                                     >
@@ -778,7 +778,7 @@ export function PayDialog(props: {
                                 </div>
                             ) : null}
                             {!plan.ok && plan.reason === "short" ? <p className="text-sm font-medium text-danger-ink">{t("pay.short", { amount: money(plan.short) })}</p> : null}
-                            <Button className={cn(TOUCH, "h-14 w-full text-lg")} size="lg" data-primary-action data-pay-charge disabled={pending || !plan.ok} onClick={charge}>
+                            <Button className={cn(TOUCH_TALL, "w-full text-base font-semibold")} data-primary-action data-pay-charge disabled={pending || !plan.ok} onClick={charge}>
                                 <span className="min-w-0 truncate">{t("pay.charge", { amount: money(plan.total) })}</span>
                             </Button>
                             {due < left ? <p className="text-sm text-muted-foreground">{t("pay.partial", { amount: money(left - due) })}</p> : null}

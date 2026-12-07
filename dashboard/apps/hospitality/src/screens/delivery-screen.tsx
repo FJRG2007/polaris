@@ -244,7 +244,7 @@ function Card(props: {
                 <span className="text-muted-foreground">{t("delivery.board.items", { count: card.items })}</span>
                 <span className="font-semibold tabular-nums">{money(card.total)}</span>
                 {card.paid || card.payment === "paid" ? (
-                    <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">{card.paid ? t("delivery.board.paid") : t("delivery.payments.paid")}</Badge>
+                    <Badge className="bg-success-soft text-success-ink">{card.paid ? t("delivery.board.paid") : t("delivery.payments.paid")}</Badge>
                 ) : (
                     <span className="min-w-0 truncate" title={t(`delivery.payments.${card.payment}`)}>
                         {t("delivery.board.collect", { amount: money(card.collect) })} - {t(`delivery.payments.${card.payment}`)}
@@ -313,7 +313,7 @@ function Finished({ card, currency }: { card: DeliveryCard; currency: string }) 
     return (
         <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
             <span className="min-w-0 flex-1 truncate font-medium" title={card.address}>{card.name}</span>
-            <Badge className={card.status === "delivered" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground"}>{t(`delivery.statuses.${card.status}`)}</Badge>
+            <Badge className={card.status === "delivered" ? "bg-success-soft text-success-ink" : "bg-muted text-muted-foreground"}>{t(`delivery.statuses.${card.status}`)}</Badge>
             {at ? <span className="tabular-nums text-muted-foreground">{format.time(at)}</span> : null}
             {card.driverName ? <span className="flex items-center gap-1"><Bike className="size-4" aria-hidden /> {card.driverName}</span> : null}
             <span className="tabular-nums">{money(card.total)}</span>

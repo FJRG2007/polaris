@@ -41,7 +41,7 @@ describe("area hours on top of the product's own", () => {
         expect(onSaleNow(lunchOnly, null, at(6, "20:00"), "dineIn", weekends)).toBe(false);
     });
 
-    it("honours the area hours' channels", () => {
+    it("honors the area hours' channels", () => {
         const terraceDineIn = scheduleFrom([{ days: [], from: null, to: null }], ["dineIn"]);
         expect(onSaleNow(null, null, at(1, "12:00"), "dineIn", terraceDineIn)).toBe(true);
         expect(onSaleNow(null, null, at(1, "12:00"), "takeaway", terraceDineIn)).toBe(false);

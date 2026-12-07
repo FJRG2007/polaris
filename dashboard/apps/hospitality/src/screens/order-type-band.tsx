@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * The band that says what kind of order a ticket is: its colour, its icon and
+ * The band that says what kind of order a ticket is: its color, its icon and
  * its word together (model/order-type), so it reads from across a kitchen and
- * never by colour alone.
+ * never by color alone.
  */
 
 import { Bike, ShoppingBag, UtensilsCrossed } from "lucide-react";

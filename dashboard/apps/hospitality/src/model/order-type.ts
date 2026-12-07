@@ -2,14 +2,14 @@
  * The type of an order as the kitchen tells it apart at a glance: eaten at a
  * table, taken away, or taken to the customer (model/availability `CHANNELS`,
  * the only types an order has). Each type has a look, an icon and a word -
- * never the colour alone, so a cook who cannot tell one tint from another
+ * never the color alone, so a cook who cannot tell one tint from another
  * still reads "Delivery" - and a printed ticket says the type in large letters.
  *
  * The bands are drawn only with the design system's tokens, so they follow
  * every theme there is (dark, light, system, midnight, graphite): a solid
  * neutral band for a table, a solid primary one for a takeaway, a primary
  * tint with a primary edge for a delivery. The three stay clear of the status
- * colours a ticket's header already uses for how long it has waited (success,
+ * colors a ticket's header already uses for how long it has waited (success,
  * warning, danger). `tokens` names the pair each band is read in, and the
  * tests measure it at WCAG AA (4.5:1) in every theme from the tokens' own
  * values.
