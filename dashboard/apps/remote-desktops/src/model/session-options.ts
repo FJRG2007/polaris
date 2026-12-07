@@ -1,7 +1,7 @@
 /**
  * What a person chooses before a session opens: where the sound plays, the
  * keyboard layout the remote computer is told, whether the system shortcuts go
- * to it, and which of their things it may reach. Kept per person, for one
+ * to it, and whether it may reach their clipboard. Kept per person, for one
  * computer or as their default for all of them; the code below is the default
  * when neither is stored.
  *
@@ -49,8 +49,7 @@ export const sessionOptionsSchema = z.object({
         .refine((id) => LAYOUT_IDS.has(id))
         .default(0),
     keyboardCapture: z.boolean().default(true),
-    clipboard: z.boolean().default(true),
-    printers: z.boolean().default(false)
+    clipboard: z.boolean().default(true)
 });
 
 export type SessionOptions = z.output<typeof sessionOptionsSchema>;
@@ -79,15 +78,13 @@ export interface RdpSettings {
     readonly keyboardLayout: number;
     /** Play the remote computer's sound here, at this gain (0..1); null: no sound channel. */
     readonly audioGain: number | null;
-    readonly printers: boolean;
 }
 
 export function rdpSettings(options: SessionOptions): RdpSettings {
     return {
         clipboard: options.clipboard,
         keyboardLayout: options.keyboardLayout,
-        audioGain: options.audio === "here" ? options.volume / 100 : null,
-        printers: options.printers
+        audioGain: options.audio === "here" ? options.volume / 100 : null
     };
 }
 
@@ -99,12 +96,13 @@ export function vncSettings(options: SessionOptions): { readonly clipboard: bool
 /**
  * Every redirection a person might expect from Remote Desktop Connection, and
  * whether a browser session here does it. `reason` is the message key that
- * says why not.
+ * says why not. `detected`: offered only when the RDP client loaded in the
+ * page has it, and the session says so when it does not.
  */
 export const REDIRECTIONS = [
     { id: "clipboard", supported: true, protocols: ["rdp", "vnc"] },
-    { id: "audioHere", supported: true, protocols: ["rdp"] },
-    { id: "printers", supported: true, protocols: ["rdp"] },
+    { id: "audioHere", supported: true, detected: true, protocols: ["rdp"] },
+    { id: "printers", supported: false, reason: "printers" },
     { id: "audioRemote", supported: false, reason: "audioRemote" },
     { id: "microphone", supported: false, reason: "microphone" },
     { id: "drives", supported: false, reason: "drives" },

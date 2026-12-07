@@ -49,7 +49,7 @@ describe("stored session options", () => {
 
     it("updates in place, and a new default clears this computer's own row", async () => {
         await saveSessionOptions(user, { computerId: PC, scope: "computer", options: DEFAULT_SESSION_OPTIONS });
-        await saveSessionOptions(user, { computerId: PC, scope: "computer", options: { ...DEFAULT_SESSION_OPTIONS, printers: true } });
+        await saveSessionOptions(user, { computerId: PC, scope: "computer", options: { ...DEFAULT_SESSION_OPTIONS, clipboard: false } });
         expect(state.rows).toHaveLength(1);
         await saveSessionOptions(user, { computerId: PC, scope: "default", options: DEFAULT_SESSION_OPTIONS });
         expect(state.rows.map((row) => row.computerId)).toEqual([null]);

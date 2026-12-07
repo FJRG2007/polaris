@@ -17,16 +17,12 @@ import {
 
 describe("session options", () => {
     it("defaults with nothing stored", () => {
-        expect(DEFAULT_SESSION_OPTIONS).toEqual({ audio: "here", volume: 80, keyboardLayout: 0, keyboardCapture: true, clipboard: true, printers: false });
+        expect(DEFAULT_SESSION_OPTIONS).toEqual({ audio: "here", volume: 80, keyboardLayout: 0, keyboardCapture: true, clipboard: true });
         for (const raw of [undefined, null, "x", 3, [], {}]) expect(normalizeSessionOptions(raw)).toEqual(DEFAULT_SESSION_OPTIONS);
     });
 
     it("keeps the valid fields of a stale row and resets the rest", () => {
-        expect(normalizeSessionOptions({ audio: "remote", volume: 30, keyboardLayout: 0x0abc, printers: true, extra: 1 })).toEqual({
-            ...DEFAULT_SESSION_OPTIONS,
-            volume: 30,
-            printers: true
-        });
+        expect(normalizeSessionOptions({ audio: "remote", volume: 30, keyboardLayout: 0x0abc, printers: true, extra: 1 })).toEqual({ ...DEFAULT_SESSION_OPTIONS, volume: 30 });
         expect(normalizeSessionOptions({ volume: 101, clipboard: "yes" })).toEqual(DEFAULT_SESSION_OPTIONS);
     });
 
@@ -36,13 +32,8 @@ describe("session options", () => {
     });
 
     it("maps to RDP settings", () => {
-        expect(rdpSettings(DEFAULT_SESSION_OPTIONS)).toEqual({ clipboard: true, keyboardLayout: 0, audioGain: 0.8, printers: false });
-        expect(rdpSettings({ ...DEFAULT_SESSION_OPTIONS, audio: "off", clipboard: false, keyboardLayout: 0x0407, printers: true })).toEqual({
-            clipboard: false,
-            keyboardLayout: 0x0407,
-            audioGain: null,
-            printers: true
-        });
+        expect(rdpSettings(DEFAULT_SESSION_OPTIONS)).toEqual({ clipboard: true, keyboardLayout: 0, audioGain: 0.8 });
+        expect(rdpSettings({ ...DEFAULT_SESSION_OPTIONS, audio: "off", clipboard: false, keyboardLayout: 0x0407 })).toEqual({ clipboard: false, keyboardLayout: 0x0407, audioGain: null });
         expect(rdpSettings({ ...DEFAULT_SESSION_OPTIONS, volume: 0 }).audioGain).toBe(0);
     });
 
@@ -53,6 +44,6 @@ describe("session options", () => {
     it("lists unique layouts and an honest redirection table", () => {
         expect(new Set(KEYBOARD_LAYOUTS.map((layout) => layout.id)).size).toBe(KEYBOARD_LAYOUTS.length);
         const unsupported = REDIRECTIONS.filter((item) => !item.supported).map((item) => item.id);
-        expect(unsupported).toEqual(["audioRemote", "microphone", "drives", "usb", "smartCards"]);
+        expect(unsupported).toEqual(["printers", "audioRemote", "microphone", "drives", "usb", "smartCards"]);
     });
 });
