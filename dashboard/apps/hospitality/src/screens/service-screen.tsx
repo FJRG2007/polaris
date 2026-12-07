@@ -294,7 +294,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                             <span className="tabular-nums">#{p.pickupNo}</span>
                         </Button>
                     ))}
-                    <div className="ms-auto flex shrink-0 flex-wrap items-center gap-1">
+                    <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1">
                     {me && !editing && (mineOnly || service.orders.some((o) => o.waiterId === me)) ? (
                         <Button className={cn(TOUCH, WIDE)} variant={mineOnly ? "secondary" : "ghost"} aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
                             <User aria-hidden /> {t("floor.mine")}

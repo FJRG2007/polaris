@@ -282,7 +282,7 @@ function ZoomBar({ zoom, setZoom, children }: { zoom: number; setZoom: (z: numbe
     return (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
             {children}
-            <div className="ms-auto flex shrink-0 items-center gap-1">
+            <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1">
                 <Button className={cn(TOUCH, WIDE_ICON)} variant="outline" size="icon" aria-label={t("floor.zoomOut")} title={t("floor.zoomOut")} disabled={zoom <= 1} onClick={() => setZoom(Math.max(1, zoom / 1.25))}>
                     <ZoomOut aria-hidden />
                 </Button>
