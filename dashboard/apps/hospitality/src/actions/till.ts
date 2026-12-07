@@ -79,14 +79,20 @@ export async function markBilledAction(raw: unknown): Promise<Outcome<{ printed:
     }, "pay");
 }
 
-export async function payAction(raw: unknown): Promise<Outcome<{ closed: boolean; ticketNo: string | null; due: number; printed: printing.PrintOutcome | null }>> {
+export async function payAction(raw: unknown): Promise<
+    Outcome<{ closed: boolean; ticketNo: string | null; due: number; printed: printing.PrintOutcome | null; receipt?: "always" | "ask" | "never"; invoice?: boolean; drawer?: printing.PrintOutcome | null; byHand?: boolean }>
+> {
     const input = payInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => {
         const paid = await till.pay(input.data, user);
-        // The receipt prints once per check (keyed by it), so a retried payment never prints a second.
-        const printed = paid.closed ? await printing.quietly("receipt", () => printing.printReceipt(input.data.orderId, user, false)) : null;
-        return { ...paid, printed };
+        // The receipt and the drawer follow the venue's settings, each keyed by the check (or the part paid), so a retried payment never prints or opens twice.
+        if (!paid.closed) {
+            const part = await printing.quietly("drawer", () => printing.partPaidDrawer(input.data.orderId, user, input.data.payments));
+            return { ...paid, printed: null, drawer: part?.drawer ?? null, byHand: part?.byHand ?? false };
+        }
+        const papers = await printing.quietly("receipt", () => printing.paidPapers(input.data.orderId, user));
+        return { ...paid, printed: papers?.printed ?? null, receipt: papers?.receipt ?? "always", invoice: papers?.invoice ?? false, drawer: papers?.drawer ?? null, byHand: papers?.byHand ?? false };
     }, "pay");
 }
 
@@ -134,7 +140,7 @@ export async function closeShiftAction(
 ): Promise<Outcome<{ closed: Awaited<ReturnType<typeof till.closeShift>> }>> {
     const input = shiftCloseInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => ({ closed: await till.closeShift(input.data.venueId, input.data.counted, user) }));
+    return outcome("hospitality.manage", async (user) => ({ closed: await till.closeShift(input.data.venueId, input.data.counted, user, input.data.methods) }));
 }
 
 /** The Z of a closed shift, printed again on the till printer. */
