@@ -136,12 +136,12 @@ export async function openRequest(
         });
         requestId = row.id;
         created = true;
-        const strict = (await serverMode(userId)) === "strict";
-        // Strict says so every time: nothing reaches the device until somebody approves it.
-        if (!announcedAt || strict) {
-            const told = await notifyNewDevice(userId, row.origin, now, strict, sessionId);
-            if (told && !announcedAt) await markAnnounced(userId, sessionId, now);
-        }
+        // Convenient: the session's sign-in alert already told the account of this
+        // device, and that is the one notice it gets - no rewrite that puts it back
+        // to unread, no second notice (BUG-0318). Strict says so every time, since
+        // nothing reaches the device until somebody approves it.
+        if ((await serverMode(userId)) === "strict") await notifyNewDevice(userId, row.origin, now, true, sessionId);
+        else if (!announcedAt) await markAnnounced(userId, sessionId, now);
     }
     announce(userId);
     const otherSessions = await prisma.session.count({ where: { userId, id: { not: sessionId }, expiresAt: { gt: now } } });
@@ -222,9 +222,6 @@ export async function pending(userId: string, sessionId: string, now = new Date(
         .map((row) => ({ requestId: row.id, newDeviceId: row.newDeviceId, publicKey: new Uint8Array(row.publicKey), origin: row.origin, createdAt: row.createdAt }));
 }
 
-/** How long a device handed the key is announced as "New device added" on the account's other devices. */
-export const ADDED_NOTICE_MS = 24 * 60 * 60_000;
-
 /** A device handed the key lately, as the account's other devices announce it. */
 export interface AddedView {
     readonly requestId: string;
@@ -233,28 +230,12 @@ export interface AddedView {
 }
 
 /**
- * Devices handed the account key in the last `ADDED_NOTICE_MS` that the account
- * was not told of otherwise, other than the caller's own session, newest
- * first: every other open device of the account says "New device added" with
- * Remove, not only the one that answered. Not here (BUG-0313): a device whose
- * alert reached the bell (that alert says it), one somebody kept with "It's
- * mine" on any browser (`keep`), and a later request of a session already
- * told. A removed device's session ended, which deleted its request.
+ * Retired (BUG-0318): a new device's sign-in alert is the one notice the
+ * account gets, so no browser shows "New device added" any more. Kept, always
+ * empty, for a tab still running the page from before.
  */
-export async function added(userId: string, sessionId: string, now = new Date()): Promise<AddedView[]> {
-    const rows = await prisma.e2eeDeviceKeyRequest.findMany({
-        where: {
-            userId,
-            sessionId: { not: sessionId },
-            deniedAt: null,
-            announcedAt: null,
-            answeredAt: { gt: new Date(now.getTime() - ADDED_NOTICE_MS) }
-        },
-        orderBy: { answeredAt: "desc" },
-        take: MAX_OPEN_REQUESTS,
-        select: { id: true, origin: true, answeredAt: true }
-    });
-    return rows.map((row) => ({ requestId: row.id, origin: row.origin, answeredAt: row.answeredAt! }));
+export async function added(_userId: string, _sessionId: string): Promise<AddedView[]> {
+    return [];
 }
 
 /**

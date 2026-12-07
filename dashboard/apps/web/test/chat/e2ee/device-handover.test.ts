@@ -2,9 +2,8 @@
  * The server half of a new device reaching the account key
  * (`device-handover.ts`): strict answers carry the compared code, the first
  * answer wins, the mode moves only on a newer signed revision, Remove ends
- * the request's session, and every other device is told of a device handed the key -
- * once per device: by its sign-in alert when that landed, by the notice otherwise,
- * and never again for a later request of the same session (BUG-0313).
+ * the request's session, and a device handed the key raises nothing beyond its
+ * sign-in alert in convenient mode (BUG-0318); strict says it waits.
  */
 
 import * as account from "@polaris/chat-crypto/account-key";
@@ -152,57 +151,33 @@ async function ask(sessionId = NEW_SESSION): Promise<Request> {
     return db.requests.find((row) => row.id === requestId)!;
 }
 
-describe("one new device, one notice (BUG-0313)", () => {
-    it("tells the account once per session, through the session's own alert, and never shows the notice for it", async () => {
+describe("one new device, one notice: its sign-in alert (BUG-0313, BUG-0318)", () => {
+    it("in convenient mode raises nothing of its own and marks the session told, for this request and every later one", async () => {
         const first = await ask();
-        expect(db.alerts).toEqual([{ origin: "Chrome on Android", strict: false, sessionId: NEW_SESSION }]);
+        expect(db.alerts).toEqual([]);
+        expect(first.announcedAt).toBeInstanceOf(Date);
+        expect(db.states.get(NEW_SESSION)?.keyDeviceAnnouncedAt).toBeInstanceOf(Date);
         await server.answer(USER, OLD_SESSION, first.id, TRANSFER);
-        // The alert says it: no "New device added" on any other browser.
-        expect(await server.added(USER, OLD_SESSION)).toEqual([]);
 
         // The same phone asks again with a new key - storage cleared, or catching up on a rotation.
         const again = await ask();
         expect(again.id).not.toBe(first.id);
-        expect(db.alerts).toHaveLength(1);
-        await server.answer(USER, OLD_SESSION, again.id, TRANSFER);
-        expect(await server.added(USER, OLD_SESSION)).toEqual([]);
-    });
-
-    it("remembers a session told before from its earlier request when it has no state row", async () => {
-        db.states.clear();
-        await ask();
-        const again = await ask();
-        expect(db.alerts).toHaveLength(1);
         expect(again.announcedAt).toBeInstanceOf(Date);
+        expect(db.alerts).toEqual([]);
     });
 
-    it("shows the notice when no alert reached the bell, and It's mine on one browser keeps it off every browser and every later request", async () => {
-        db.alertLands = false;
-        const row = await ask();
-        await server.answer(USER, OLD_SESSION, row.id, TRANSFER);
-        const third = "0190f5f0-0000-7000-8000-0000000000c3";
-        expect((await server.added(USER, OLD_SESSION)).map((entry) => entry.requestId)).toEqual([row.id]);
-        expect((await server.added(USER, third)).map((entry) => entry.requestId)).toEqual([row.id]);
-
-        // The device itself cannot keep its own notice, nor can another account.
-        await expect(server.keep(USER, NEW_SESSION, row.id)).rejects.toMatchObject({ reason: "unknown" });
-        await expect(server.keep("someone-else", OLD_SESSION, row.id)).rejects.toMatchObject({ reason: "unknown" });
-
-        await server.keep(USER, OLD_SESSION, row.id);
-        expect(await server.added(USER, OLD_SESSION)).toEqual([]);
-        expect(await server.added(USER, third)).toEqual([]);
-
-        const later = await ask();
-        await server.answer(USER, OLD_SESSION, later.id, TRANSFER);
-        expect(db.alerts).toHaveLength(1);
-        expect(await server.added(USER, third)).toEqual([]);
-    });
-
-    it("a new session is a new device: it is announced", async () => {
+    it("a new session is no different: still nothing beyond its sign-in alert", async () => {
         await ask();
         db.states.set(OLD_SESSION, { userId: USER, keyDeviceAnnouncedAt: null });
         await ask(OLD_SESSION);
-        expect(db.alerts.map((alert) => alert.sessionId)).toEqual([NEW_SESSION, OLD_SESSION]);
+        expect(db.alerts).toEqual([]);
+    });
+
+    it("never lists a device for the retired \"New device added\" notice", async () => {
+        const row = await ask();
+        await server.answer(USER, OLD_SESSION, row.id, TRANSFER);
+        expect(await server.added(USER, OLD_SESSION)).toEqual([]);
+        expect(await server.added(USER, "0190f5f0-0000-7000-8000-0000000000c3")).toEqual([]);
     });
 
     it("in strict mode says so on every request, since each one waits for an approval", async () => {
@@ -270,21 +245,6 @@ describe("device hand-over on the server", () => {
         // A device cannot remove itself through this path, nor another account's request.
         await expect(server.remove(USER, NEW_SESSION, row.id)).rejects.toMatchObject({ reason: "unknown" });
         await expect(server.remove("someone-else", OLD_SESSION, row.id)).rejects.toMatchObject({ reason: "unknown" });
-    });
-
-    it("lists a device handed the key to every other session for a day, and not once refused or to itself", async () => {
-        const row = await request();
-        const now = new Date();
-        expect(await server.added(USER, OLD_SESSION, now)).toEqual([]);
-        await server.answer(USER, OLD_SESSION, row.id, TRANSFER);
-        const third = "0190f5f0-0000-7000-8000-0000000000c3";
-        for (const session of [OLD_SESSION, third]) {
-            expect(await server.added(USER, session, now)).toEqual([{ requestId: row.id, origin: "Chrome on Android", answeredAt: row.answeredAt }]);
-        }
-        expect(await server.added(USER, NEW_SESSION, now)).toEqual([]);
-        expect(await server.added(USER, third, new Date(now.getTime() + server.ADDED_NOTICE_MS + 1_000))).toEqual([]);
-        row.deniedAt = new Date();
-        expect(await server.added(USER, third, now)).toEqual([]);
     });
 });
 

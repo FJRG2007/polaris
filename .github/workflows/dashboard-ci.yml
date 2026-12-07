@@ -731,13 +731,14 @@ jobs:
       # 1.3 GB each; POLARIS_BUILD_CPUS keeps them to two.
       #
       # The build also prints memory, swap, memory pressure and the five largest
-      # processes once a minute, so a build that stalls again leaves its numbers
-      # in the log that streamed before the runner went.
+      # processes (with the CPU time each has used, which tells a busy process from
+      # one waiting on another) once a minute, so a build that stalls again leaves
+      # its numbers in the log that streamed before the runner went.
       - name: Build
         run: |
           sample() {
             echo "[memory $(date -u +%T)] $(free -m | awk '/^Mem:/ { printf "used %s MB, available %s MB", $3, $7 } /^Swap:/ { printf ", swap used %s MB", $3 }'), pressure $(awk '/^some/ { print $2 }' /proc/pressure/memory 2>/dev/null || echo n/a)"
-            ps -eo rss=,pid=,etime=,args= --sort=-rss | head -n 5 | awk '{ printf "[memory]   %6d MB  pid %-7s %-11s ", $1 / 1024, $2, $3; $1 = $2 = $3 = ""; gsub(/[^ ]*node_modules\//, ""); print substr($0, 4, 160) }'
+            ps -eo rss=,pid=,etime=,time=,args= --sort=-rss | head -n 5 | awk '{ printf "[memory]   %6d MB  pid %-7s %-11s cpu %-9s ", $1 / 1024, $2, $3, $4; $1 = $2 = $3 = $4 = ""; gsub(/[^ ]*node_modules\//, ""); print substr($0, 5, 160) }'
           }
           sample || true
           ( while sleep 60; do sample || true; done ) &

@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Input, Skeleton } from "@polaris/ui";
 import { Loader2, Plus, RotateCw, Volume2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { ScrollMore } from "./scroll-more";
 
 /** How long typing has to pause before a search is sent. */
 const DEBOUNCE_MS = 450;
@@ -95,6 +96,7 @@ export function MyInstantsPanel({
     const [attempt, setAttempt] = useState(0);
     const files = useRef(new Map<string, MyInstantsPick>());
     const player = useRef<HTMLAudioElement | null>(null);
+    const scroller = useRef<HTMLDivElement>(null);
 
     const link = mi.parseMyInstantsLink(text);
     const scopeKey = "spaceId" in scope ? `s:${scope.spaceId}` : `m:${scope.meetingId}`;
@@ -256,7 +258,7 @@ export function MyInstantsPanel({
                 maxLength={2048}
                 onChange={(event) => setText(event.target.value)}
             />
-            <div className="max-h-56 min-w-0 overflow-y-auto overscroll-contain rounded-lg border border-border">
+            <div ref={scroller} className="max-h-56 min-w-0 overflow-y-auto overscroll-contain rounded-lg border border-border">
                 {link ? (
                     <ul>{row(`link:${text.trim()}`, t("soundboardSettings.myInstantsLink"), { link: text.trim() })}</ul>
                 ) : !searching ? (
@@ -278,19 +280,8 @@ export function MyInstantsPanel({
                         {results.map((result) => row(`slug:${result.slug}`, result.name, { slug: result.slug }))}
                     </ul>
                 )}
-                {searching && hasMore && results.length > 0 && (
-                    <div className="border-t border-border p-1.5">
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            className="w-full"
-                            disabled={loading}
-                            onClick={() => setPage((current) => current + 1)}
-                        >
-                            {loading && <Loader2 className="size-3.5 shrink-0 animate-spin" />}
-                            {t("soundboardSettings.myInstantsMore")}
-                        </Button>
-                    </div>
+                {searching && hasMore && results.length > 0 && !failure && (
+                    <ScrollMore root={scroller} loading={loading} onMore={() => setPage((current) => current + 1)} />
                 )}
             </div>
             {failure && (

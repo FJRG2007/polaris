@@ -2258,7 +2258,6 @@
             "horn": "Air horn"
         },
         "library": "More sounds",
-        "libraryMore": "Show more",
         "libraryEmpty": "No sounds found.",
         "libraryFailed": "Sounds couldn't load. Try again.",
         "libraryOffline": "No internet on this server right now.",
@@ -2338,7 +2337,6 @@
         "myInstantsLink": "Sound from this link",
         "myInstantsPreview": "Listen to {name}",
         "myInstantsPick": "Use",
-        "myInstantsMore": "More results",
         "myInstantsRetry": "Try again",
         "fromMyInstants": "From MyInstants: {title}"
     },

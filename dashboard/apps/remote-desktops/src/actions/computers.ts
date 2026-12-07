@@ -17,6 +17,7 @@ import {
     computerSchema,
     computerQuerySchema,
     normalizeComputer,
+    savedLoginSchema,
     type ComputerCard,
     type ComputerPage,
     type ComputerDraft,
@@ -105,8 +106,27 @@ export async function removeComputerAction(raw: unknown): Promise<Outcome<{ remo
     });
 }
 
+/** `ask`: the person wants to type a sign-in this time, so their saved one is left closed. */
+const connectInput = idInput.extend({ ask: z.boolean().default(false) });
+
 export async function connectAction(raw: unknown): Promise<Outcome<{ session: SessionStart }>> {
-    return outcome("remote-desktops.use", async (user) => ({ session: await computers.startSession(user, parse(idInput, raw).id) }));
+    return outcome("remote-desktops.use", async (user) => {
+        const input = parse(connectInput, raw);
+        return { session: await computers.startSession(user, input.id, { ask: input.ask }) };
+    });
+}
+
+/** Remember the caller's own sign-in for a computer they may open ("Remember for this computer"). */
+export async function saveLoginAction(raw: unknown): Promise<Outcome<{ username: string }>> {
+    return outcome("remote-desktops.use", async (user) => computers.saveLogin(user, parse(savedLoginSchema, raw)));
+}
+
+/** Forget the caller's own saved sign-in for a computer; nobody else's. */
+export async function forgetLoginAction(raw: unknown): Promise<Outcome<{ forgotten: true }>> {
+    return outcome("remote-desktops.use", async (user) => {
+        await computers.forgetLogin(user, parse(idInput, raw).id);
+        return { forgotten: true as const };
+    });
 }
 
 export async function sessionFailedAction(raw: unknown): Promise<Outcome<{ settled: true }>> {

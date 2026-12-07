@@ -57,9 +57,13 @@ export function computerWhere(query: ComputerQuery, scope: ListScope): Where {
     if (query.protocol !== "all") and.push({ protocol: query.protocol });
     if (query.used === "used") and.push({ lastUsedAt: { not: null } });
     if (query.used === "never") and.push({ lastUsedAt: null });
-    // The same rule as the card's `storedSignIn`: SSH opens a Polaris server's own terminal.
-    if (query.signIn === "saved") and.push({ OR: [{ protocol: "ssh" }, { encryptedSecret: { not: null } }] });
-    if (query.signIn === "own") and.push({ protocol: { not: "ssh" } }, { encryptedSecret: null });
+    // The same rule as the card's `storedSignIn`: SSH opens a Polaris server's own
+    // terminal, and a sign-in this person saved for themselves counts as saved.
+    const ownSaved = { savedLogins: { some: { userId: scope.userId } } };
+    if (query.signIn === "saved") and.push({ OR: [{ protocol: "ssh" }, { encryptedSecret: { not: null } }, ownSaved] });
+    if (query.signIn === "own") {
+        and.push({ protocol: { not: "ssh" } }, { encryptedSecret: null }, { savedLogins: { none: { userId: scope.userId } } });
+    }
     if (scope.manager && query.access === "mine") and.push({ createdById: scope.userId });
     const where: Where = {};
     // Someone who is not an administrator sees only what is shared with them.

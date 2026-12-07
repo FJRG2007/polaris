@@ -22,6 +22,8 @@ function matches(row: Row, where: Row): boolean {
         if (condition instanceof Date || typeof condition !== "object") return same(value, condition);
         return Object.entries(condition as Row).every(([op, operand]) => {
             if (op === "mode") return true;
+            if (op === "some") return (value as Row[]).some((related) => matches(related, operand as Row));
+            if (op === "none") return !(value as Row[]).some((related) => matches(related, operand as Row));
             if (op === "not") return operand === null ? value !== null : !same(value, operand);
             if (op === "in") return (operand as unknown[]).includes(value);
             if (op === "contains") return String(value).toLowerCase().includes(String(operand).toLowerCase());
@@ -74,6 +76,8 @@ const ROWS: Row[] = Array.from({ length: 23 }, (_, index) => ({
     host: index % 3 === 2 ? "" : `10.0.0.${index % 5}`,
     encryptedSecret: index % 2 === 0 ? new Uint8Array([1]) : null,
     createdById: index % 4 === 0 ? "me" : "other",
+    // Sign-ins people saved for themselves: one of mine, one of someone else's.
+    savedLogins: index === 3 ? [{ userId: "me" }] : index === 7 ? [{ userId: "other" }] : [],
     lastUsedAt: index % 2 === 0 ? null : new Date(Date.UTC(2026, 0, 1 + (index % 4)))
 }));
 
@@ -150,8 +154,11 @@ describe("filtering the computer list", () => {
         expect(ids({ protocol: "ssh" })).toEqual(expected((row) => row.protocol === "ssh"));
         expect(ids({ used: "never" })).toEqual(expected((row) => row.lastUsedAt === null));
         expect(ids({ used: "used" })).toEqual(expected((row) => row.lastUsedAt !== null));
-        expect(ids({ signIn: "saved" })).toEqual(expected((row) => row.protocol === "ssh" || row.encryptedSecret !== null));
-        expect(ids({ signIn: "own" })).toEqual(expected((row) => row.protocol !== "ssh" && row.encryptedSecret === null));
+        const mineSaved = (row: Row) => (row.savedLogins as Row[]).some((login) => login.userId === "me");
+        expect(ids({ signIn: "saved" })).toEqual(expected((row) => row.protocol === "ssh" || row.encryptedSecret !== null || mineSaved(row)));
+        expect(ids({ signIn: "own" })).toEqual(expected((row) => row.protocol !== "ssh" && row.encryptedSecret === null && !mineSaved(row)));
+        expect(ids({ signIn: "saved" })).toContain(id(4));
+        expect(ids({ signIn: "own" })).toContain(id(8));
         expect(ids({ access: "mine" })).toEqual(expected((row) => row.createdById === "me"));
         const sharedIds = [id(2), id(5)];
         expect(ids({ access: "shared" }, { ...MANAGER, sharedIds })).toEqual(sharedIds);

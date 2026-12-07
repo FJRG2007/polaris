@@ -136,6 +136,18 @@ export function onClipsChanged(listener: () => void): () => void {
     return () => listeners.delete(listener);
 }
 
+/**
+ * Clips still being fetched, by channel: a MyInstants sound is played whole
+ * rather than cut, so it can take seconds to arrive, and its cue must not be
+ * gone by the time it starts (BUG-0324).
+ */
+const fetching = new Map<string, symbol>();
+
+/** Whether this person's sound is still on its way or still sounding here. */
+export function clipBusy(channel: string): boolean {
+    return playing.has(channel) || fetching.has(channel);
+}
+
 /** Whether anything is playing here - from `channel` alone when one is named. */
 export function clipsPlaying(channel?: string): boolean {
     return channel === undefined ? playing.size > 0 : playing.has(channel);
@@ -166,8 +178,21 @@ async function start(
     if (volume <= 0) return null;
     const clip = clipFor(ref, url);
     if (!clip) return null;
-    const src = await clip;
-    const element = await take(ref, src);
+    const token = Symbol(ref);
+    fetching.set(channel, token);
+    const fetched = () => {
+        if (fetching.get(channel) !== token) return;
+        fetching.delete(channel);
+        changed();
+    };
+    let element: HTMLAudioElement;
+    try {
+        element = await take(ref, await clip);
+    } catch (caught) {
+        fetched();
+        throw caught;
+    }
+    if (fetching.get(channel) === token) fetching.delete(channel);
     playing.get(channel)?.pause();
     element.volume = Math.min(1, Math.max(0, volume));
     playing.set(channel, element);

@@ -78,7 +78,7 @@
         "password": "Contraseña",
         "passwordKeep": "Déjala vacía para mantener la guardada.",
         "forgetPassword": "Olvidar la contraseña guardada",
-        "signInHint": "Deja el acceso vacío y cada persona escribe el suyo al conectar.",
+        "signInHint": "Deja el acceso vacío y cada persona escribe el suyo al conectar, y puede guardarlo para sí.",
         "server": "Servidor Polaris",
         "serverHint": "Su terminal se abre para quien puede usar ese servidor.",
         "note": "Nota",
@@ -122,7 +122,16 @@
     "session": {
         "connecting": "Conectando con {name}...",
         "signInTitle": "Entrar en {name}",
-        "signInBody": "Escribe tu usuario y contraseña de este equipo. No se guardan.",
+        "signInBody": "Escribe tu usuario y contraseña de este equipo.",
+        "savedRefused": "{name} no aceptó tu acceso guardado. Escríbelo de nuevo.",
+        "remember": "Recordar en este equipo",
+        "rememberHint": "Solo tú puedes usarlo. Se guarda cuando el equipo lo acepta.",
+        "savedLogin": "Acceso guardado: {user}",
+        "savedPassword": "Clave guardada",
+        "changeLogin": "Cambiar",
+        "forgetLogin": "Olvidar",
+        "loginSaved": "Acceso guardado en este equipo",
+        "loginForgotten": "Acceso de {name} olvidado",
         "connect": "Conectar",
         "fullscreen": "Pantalla total",
         "exitFullscreen": "Volver al tamaño",
@@ -146,6 +155,7 @@
         "person": "Persona",
         "computer": "Equipo",
         "result": "Resultado",
+        "savedLogin": "con acceso guardado",
         "duration": "Duración",
         "minutes": "{count} min",
         "removed": "{name} (quitado)",
@@ -155,7 +165,9 @@
             "connected": "Conectada",
             "ended": "Fin",
             "unreachable": "Inalcanzable",
-            "failed": "Fallida"
+            "failed": "Fallida",
+            "loginSaved": "Acceso guardado",
+            "loginForgotten": "Acceso olvidado"
         }
     },
     "errors": {

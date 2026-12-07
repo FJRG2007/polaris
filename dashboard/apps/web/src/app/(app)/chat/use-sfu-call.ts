@@ -81,7 +81,7 @@ import {
     watchMic,
     type MicTrouble
 } from "./mic-watch";
-import { ownEcho, playClip, stopClips } from "./soundboard-player";
+import { clipBusy, onClipsChanged, ownEcho, playClip, stopClips } from "./soundboard-player";
 import { soundboardPrefs } from "./soundboard-prefs";
 import {
     playbackVolume,
@@ -187,6 +187,10 @@ const LISTEN_AFTER_MS = 400;
 /** How long arrivals and departures are gathered into one toast. The chime is
  *  not held for it. */
 const ARRIVAL_BATCH_MS = 600;
+
+/** The longest a sound's cue waits on the sound: longer than the slowest
+ *  MyInstants fetch plus the fifteen seconds such a sound may play. */
+const SOUND_CUE_MAX_MS = 30_000;
 
 /** How often a shared screen's frames are counted for starving, and the
  *  slowest rung judged: at 5 fps a dropped frame is the point of the rung. */
@@ -2686,8 +2690,21 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      */
     const show = useCallback((shown: ShownReaction) => {
         setReactions((current) => [...current, shown]);
+        const sweep = () => setReactions((current) => current.filter((entry) => entry.id !== shown.id));
         setTimeout(() => {
-            setReactions((current) => current.filter((entry) => entry.id !== shown.id));
+            // A sound's cue stays for as long as the sound is still coming or
+            // still sounding here: a MyInstants one is fetched whole and can
+            // start after the three seconds are up (BUG-0324).
+            if (!shown.sound || !clipBusy(shown.from)) return sweep();
+            const stop = onClipsChanged(() => {
+                if (clipBusy(shown.from)) return;
+                stop();
+                sweep();
+            });
+            setTimeout(() => {
+                stop();
+                sweep();
+            }, SOUND_CUE_MAX_MS);
         }, REACTION_FOR_MS);
     }, []);
 

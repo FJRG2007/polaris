@@ -13,31 +13,16 @@
 # commit. Split so CI can keep the first in its layer cache without the second
 # (see `ci-cache` below); the layers are the same ones a single stage made.
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS deps
-
-# No tool reports home from here: Next.js, Vercel, Astro, Wrangler, the
-# GitHub CLI, Claude Code and anything else honoring DO_NOT_TRACK.
-ENV DO_NOT_TRACK=1 \
-    DISABLE_ERROR_REPORTING=1 \
-    DISABLE_TELEMETRY=1 \
-    NEXT_TELEMETRY_DISABLED=1 \
-    VERCEL_TELEMETRY_DISABLED=1 \
-    ASTRO_TELEMETRY_DISABLED=1 \
-    WRANGLER_SEND_METRICS=false \
-    GH_TELEMETRY=false
-
-# openssl lets Prisma detect the right engine (debian-openssl-3.0.x) at generate
-# time so the client matches the runner, which also has openssl 3.x on trixie.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends openssl ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+# Manifests - the workspace manifests and lockfile `deps` installs from, with
+# each member's own `version` set to one constant (docker/neutral-versions.mjs).
+# Most lockfile changes on main only raise a member's version, and each one used
+# to rerun `npm ci` and export a new dependency layer to the registry cache; now
+# the `deps` layer below sees the same input until a dependency really changes.
+# The builder's `COPY . .` restores the real files.
+FROM node:22-bookworm-slim AS manifests
 
 WORKDIR /build
 
-# Dependency layer: copy only the workspace manifests + lockfile first so the
-# `npm ci` layer is cached and re-runs ONLY when dependencies change, not on every
-# source edit (the old `COPY . .` before install invalidated it on any file change).
-# The npm cache mount avoids re-downloading even when the layer does rebuild.
 COPY package.json package-lock.json ./
 COPY apps/web/package.json ./apps/web/
 COPY apps/calendar/package.json ./apps/calendar/
@@ -94,6 +79,35 @@ COPY packages/vault-crypto/package.json ./packages/vault-crypto/
 # ci` fails the lockfile-consistency check, even though the web image never builds
 # it - it ships as its own image.
 COPY services/edge-guard/package.json ./services/edge-guard/
+
+COPY docker/neutral-versions.mjs /neutral-versions.mjs
+RUN node /neutral-versions.mjs
+
+FROM node:22-bookworm-slim AS deps
+
+# No tool reports home from here: Next.js, Vercel, Astro, Wrangler, the
+# GitHub CLI, Claude Code and anything else honoring DO_NOT_TRACK.
+ENV DO_NOT_TRACK=1 \
+    DISABLE_ERROR_REPORTING=1 \
+    DISABLE_TELEMETRY=1 \
+    NEXT_TELEMETRY_DISABLED=1 \
+    VERCEL_TELEMETRY_DISABLED=1 \
+    ASTRO_TELEMETRY_DISABLED=1 \
+    WRANGLER_SEND_METRICS=false \
+    GH_TELEMETRY=false
+
+# openssl lets Prisma detect the right engine (debian-openssl-3.0.x) at generate
+# time so the client matches the runner, which also has openssl 3.x on trixie.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+
+# Only the manifests and the lockfile, so the `npm ci` layer is cached and
+# re-runs ONLY when dependencies change, not on every source edit (the old
+# `COPY . .` before install invalidated it on any file change).
+COPY --from=manifests /build/ ./
 
 # Dependency patches (patch-package) must be present before install: the root
 # `postinstall` runs `patch-package`, which applies patches/*.patch to node_modules
