@@ -137,7 +137,9 @@ export const modifierOptionSchema = z.object({
     station: z.string().trim().max(40).nullable().optional().transform((v) => v || undefined),
     allergens: z.array(z.enum(ALLERGEN_KEYS)).max(14).optional(),
     /** Keyed by an area's or a venue's id. */
-    prices: z.record(id, optionPrice).optional().refine((p) => p === undefined || Object.keys(p).length <= 50)
+    prices: z.record(id, optionPrice).optional().refine((p) => p === undefined || Object.keys(p).length <= 50),
+    /** "Other": the waiter types what the guest asked for (model/modifiers). */
+    other: z.boolean().optional()
 });
 
 export const modifierGroupSchema = z.object({

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { indexLedger, reportRow } from "./bug-ledger-index.mjs";
+import { collectReports, indexLedger, reportRow } from "./bug-ledger-index.mjs";
 
 const readme = [
     "# Bug ledger",
@@ -44,4 +44,14 @@ test("nothing to add leaves the file untouched", () => {
     const { text, added } = indexLedger(readme, new Map([["BUG-0003", "# x\n"]]));
     assert.deepEqual(added, []);
     assert.equal(text, readme);
+});
+
+test("a follow-up file never stands in for the report it continues", () => {
+    const reports = collectReports([
+        ["BUG-0334-a-follow-up.md", "# BUG-0334 (continued): more\n"],
+        ["BUG-0334-the-report.md", "# BUG-0334: The report\n- Status: Fixed\n"],
+        ["BUG-0335-only-follow-up.md", "# BUG-0335 (continued): alone\n"]
+    ]);
+    assert.equal(reports.get("BUG-0334"), "# BUG-0334: The report\n- Status: Fixed\n");
+    assert.equal(reports.get("BUG-0335"), "# BUG-0335 (continued): alone\n");
 });

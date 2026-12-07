@@ -102,7 +102,7 @@ export function GiftCardsPanel(props: { venueId: string; venueName: string; curr
                         { value: "voucher", label: report ? `${t("gift.vouchers")} (${report.vouchersLive})` : t("gift.vouchers") }
                     ]}
                 />
-                <div className="ms-auto flex shrink-0 gap-2">
+                <div className="ms-auto flex min-w-0 max-w-full flex-wrap justify-end gap-2">
                     {kind === "giftCard" ? (
                         <Button className={TOUCH} onClick={() => setMaking("sell")}><Gift aria-hidden /> {t("gift.sell")}</Button>
                     ) : (

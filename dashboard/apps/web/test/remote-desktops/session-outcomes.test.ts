@@ -150,6 +150,19 @@ describe("what the browser saw", () => {
         expect(row).toMatchObject({ outcome: "unreachable", reason: "jumpLogin" });
     });
 
+    it("reads silence from a Tailscale address as a network this server is not on", async () => {
+        state.computers[0]!.host = "100.100.10.20";
+        const row = session();
+        expect(await computers.settleSession(USER, PC, "noAnswer")).toBe("privateNetwork");
+        expect(row).toMatchObject({ reason: "privateNetwork" });
+    });
+
+    it("keeps silence from a plain address as nothing answering", async () => {
+        state.computers[0]!.host = "203.0.113.7";
+        session();
+        expect(await computers.settleSession(USER, PC, "noAnswer")).toBe("noAnswer");
+    });
+
     it("closes a row the gateway never answered for as Failed with the browser's reason", async () => {
         const row = session();
         expect(await computers.settleSession(USER, PC, "expired")).toBe("expired");
