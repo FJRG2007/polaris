@@ -34,6 +34,9 @@ import { ViewPrefsFields } from "./view-menu";
 import { StaffPanel } from "./staff-panel";
 import { STAFF_MODES, type StaffMode } from "../model/staff-mode";
 import { PrintersPanel } from "./printers-panel";
+import { KitchenSplitPanel } from "./kitchen-split-panel";
+import { TicketTemplatesPanel } from "./ticket-templates-panel";
+import { CashDrawerPanel } from "./cash-drawer-panel";
 import { ServicePanel } from "./service-settings";
 import { RoomsPanel } from "./rooms-settings";
 import {
@@ -458,6 +461,8 @@ function VenueSettings(props: {
                         ) : null}
                     </>
                 ) : null}
+                {/* Saves on its own, switch by switch: outside the page's Save. */}
+                <CashDrawerPanel venueId={v.id} />
             </>
         ),
         invoicing: (
@@ -500,6 +505,8 @@ function VenueSettings(props: {
         printers: (
             <>
                 <PrintersPanel venueId={v.id} />
+                <KitchenSplitPanel venueId={v.id} />
+                <TicketTemplatesPanel venueId={v.id} />
             </>
         ),
         gifts: <GiftCardsPanel venueId={v.id} venueName={v.name} currency={v.currency} />,

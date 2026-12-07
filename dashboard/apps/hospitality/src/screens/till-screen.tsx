@@ -37,7 +37,9 @@ import { GiftCardPay } from "./gift-card-pay";
 import { GiftSaleButton } from "./gift-card-issue";
 import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, Printer, Smartphone, Wallet, X } from "lucide-react";
 import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, reprintZAction, setDiscountAction } from "../actions/till";
-import { usePrintNotice } from "./print-notice";
+import { usePaidNotice, paidExtras, type PaidExtras } from "./print-notice";
+import { useInvoiceOffer } from "./invoice-dialog";
+import { ClosedMethods, MethodCountFields, VoidSummary, typedCounts } from "./close-counts";
 import { PastZReports, PrintXButton } from "./past-z-reports";
 import { DrawerButton, drawerWords } from "./drawer-button";
 import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
@@ -50,13 +52,15 @@ type Closed = Awaited<ReturnType<typeof closeShift>>;
 export function TillScreen({ manager }: { manager: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
-    const notice = usePrintNotice();
+    const paidNotice = usePaidNotice();
+    const invoices = useInvoiceOffer();
     // `country`, the tenders and the tip settings are missing from a venue cached before they were read.
     const [venue, setVenue] = useState<{ id: string; currency: string; cashRoundingCents: number; country?: string; tenders?: Tender[]; tipsEnabled?: boolean; tipPercents?: number[] } | null>(null);
     const [till, setTill] = useState<Till | undefined>(undefined);
     const [float, setFloat] = useState("");
     const [move, setMove] = useState({ kind: "out", amount: "", reason: "" });
     const [count, setCount] = useState("");
+    const [methodCount, setMethodCount] = useState<Record<string, string>>({});
     const [closed, setClosed] = useState<Closed | null>(null);
     // Closing with checks still open asks first: they pass to the next shift, outside this Z.
     const [confirmClose, setConfirmClose] = useState(false);
@@ -100,6 +104,8 @@ export function TillScreen({ manager }: { manager: boolean }) {
                 <Row label={t("till.expected")} value={money(closed.expected)} />
                 <Row label={closed.difference < 0 ? t("till.short") : t("till.over")} value={money(Math.abs(closed.difference))} strong />
                 {closed.carried.count ? <Row label={t("till.carried", { count: closed.carried.count })} value={money(closed.carried.due)} /> : null}
+                <ClosedMethods methods={closed.methods} tenders={venue.tenders ?? []} money={money} />
+                <VoidSummary voids={closed.report.voids} money={money} />
                 <Report report={closed.report} money={money} tenders={venue.tenders ?? []} />
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
                     <p role="status" className={cn(settingType.small, "min-w-0 flex-[1_1_16rem]", closed.printed === "printed" || closed.printed === "backup" ? "text-muted-foreground" : "text-destructive")}>
@@ -141,10 +147,12 @@ export function TillScreen({ manager }: { manager: boolean }) {
 
     const moveCents = parsePrice(move.amount);
     const countCents = parsePrice(count);
+    const methodCents = typedCounts(methodCount);
     const closeNow = () =>
         countCents !== null &&
-        unwrap(() => closeShiftAction({ venueId: venue.id, counted: countCents }), t("errors.saveFailed"))
-            .then((x) => { setConfirmClose(false); setClosed(x.closed); setCount(""); })
+        methodCents !== null &&
+        unwrap(() => closeShiftAction({ venueId: venue.id, counted: countCents, methods: methodCents }), t("errors.saveFailed"))
+            .then((x) => { setConfirmClose(false); setClosed(x.closed); setCount(""); setMethodCount({}); })
             .catch(fail);
     return (
         <div className="mx-auto grid w-full max-w-5xl items-start gap-6 p-4 sm:p-6 lg:grid-cols-2">
@@ -161,6 +169,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     }
                 />
                 <Report report={till.report} money={money} tenders={venue.tenders ?? []} hideExpected />
+                <VoidSummary voids={till.report.voids} money={money} />
                 {manager ? (
                     <div className="flex min-w-0 justify-start">
                         <PrintXButton venueId={venue.id} />
@@ -172,6 +181,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     <GiftSaleButton venueId={venue.id} money={money} onSold={load} />
                 </div>
             </section>
+            {invoices.dialog}
             {collecting && venue ? (
                 <PayDialog
                     order={collecting}
@@ -183,10 +193,10 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     tenders={venue.tenders ?? []}
                     tipPercents={offeredTips(venue)}
                     onClose={() => { setCollecting(null); load(); }}
-                    onPaid={(ticketNo, printed) => {
+                    onPaid={(ticketNo, printed, extras) => {
                         const orderId = collecting.id;
                         setCollecting(null);
-                        notice(t("pay.done", { ticket: ticketNo ?? "" }), "receipt", printed, () => printReceiptAction({ orderId }));
+                        paidNotice(t("pay.done", { ticket: ticketNo ?? "" }), printed, extras, () => printReceiptAction({ orderId }), () => invoices.offer(orderId, ticketNo));
                         load();
                     }}
                 />
@@ -236,9 +246,10 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     <h3 className="text-base font-semibold">{t("till.closeTitle")}</h3>
                     <p className="text-sm text-muted-foreground">{t("till.closeHint")}</p>
                     <Input inputMode="decimal" value={count} onChange={(e) => setCount(e.target.value)} placeholder="0,00" aria-label={t("till.counted")} />
+                    <MethodCountFields methods={till.report.methodsExpected ?? []} tenders={venue.tenders ?? []} value={methodCount} onChange={setMethodCount} />
                     <Button className={TOUCH}
                         data-primary-action={checks.length === 0 || undefined}
-                        disabled={countCents === null}
+                        disabled={countCents === null || methodCents === null}
                         onClick={() => (checks.length > 0 ? setConfirmClose(true) : closeNow())}
                     >
                         {t("till.close")}
@@ -420,7 +431,7 @@ export function PayDialog(props: {
     manager?: boolean;
     onTillOpened?: () => void;
     onClose: () => void;
-    onPaid: (ticketNo: string | null, printed: PrintOutcome | null) => void;
+    onPaid: (ticketNo: string | null, printed: PrintOutcome | null, extras?: PaidExtras) => void;
 }) {
     const t = useHospitalityT();
     const toast = useToast();
@@ -504,7 +515,7 @@ export function PayDialog(props: {
             }
             // Sent from the queue: ask again (the same id changes nothing) for the ticket number.
             const answer = await unwrap(() => payAction(payload), t("errors.saveFailed"));
-            if (answer.closed) props.onPaid(answer.ticketNo, answer.printed);
+            if (answer.closed) props.onPaid(answer.ticketNo, answer.printed, paidExtras(answer));
             else props.onClose();
         };
         const direct = async () => {
@@ -517,7 +528,7 @@ export function PayDialog(props: {
             }
             if (!answer.ok) throw new Error(answer.error);
             change();
-            if (answer.closed) props.onPaid(answer.ticketNo, answer.printed);
+            if (answer.closed) props.onPaid(answer.ticketNo, answer.printed, paidExtras(answer));
             else props.onClose();
         };
         (props.queue.waiting > 0 ? queued() : direct())

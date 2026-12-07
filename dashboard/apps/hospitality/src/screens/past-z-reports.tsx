@@ -112,6 +112,11 @@ export function PastZReports({ venueId, money, refreshKey }: { venueId: string; 
                         <span className={cn("shrink-0 tabular-nums", difference < 0 ? "text-destructive" : "text-muted-foreground")}>
                             {`${t(difference < 0 ? "till.short" : "till.over")} ${money(Math.abs(difference))}`}
                         </span>
+                        {shift.methodsCounted ? (
+                            <span className={cn("shrink-0 tabular-nums", (shift.methodsDifference ?? 0) < 0 ? "text-destructive" : "text-muted-foreground")}>
+                                {`${t("count.otherMethods")}: ${t((shift.methodsDifference ?? 0) < 0 ? "till.short" : "till.over")} ${money(Math.abs(shift.methodsDifference ?? 0))}`}
+                            </span>
+                        ) : null}
                         <Button className={TOUCH} variant="outline" disabled={printing === shift.shiftId} onClick={() => reprint(shift)}>
                             <Printer aria-hidden /> {t("till.zPrintAgain")}
                         </Button>

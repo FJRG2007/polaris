@@ -21176,6 +21176,9 @@ model HospitalityShift {
     expected     Int?
     // The Z report's number in its venue, given at close.
     zNumber      Int?
+    // What was counted for each way to pay other than cash (a card terminal's batch total):
+    // { card: 12000 }, in cents. Null: only the drawer was counted.
+    counts       Json?
 
     moves HospitalityCashMove[]
 
@@ -21425,8 +21428,16 @@ model HospitalityVenue {
     // The venue whose customers and loyalty program this one shares (a group of
     // venues); null: its own. Only a venue with none of its own can be shared.
     loyaltyGroupId    String? @db.Uuid
-    // Printer ids of the printer layer: { till, stations: { kitchen, bar } }.
+    // Printer ids of the printer layer: { till, stations: { kitchen, bar }, copies, combine }.
     printers     Json?
+    // Where the cash drawer is and what a payment does (model/cash-drawer): { mode, printerId,
+    // methods: { cash: { drawer, receipt, invoice } } }. Null: wired to the till printer, cash opens it.
+    cashDrawer        Json?
+    // Voiding what the kitchen already has asks a manager's PIN (true) or only the reason (false).
+    // Venues that existed before the setting were migrated to true (they always asked); new ones start false.
+    voidApproval      Boolean @default(false)
+    // Ticket templates per paper (model/ticket-templates): { receipt, kitchen, void, report }. Null: the defaults.
+    ticketTemplates   Json?
     // Archived (a venue a merge left empty): out of the pickers and new sales; its history stays readable.
     archivedAt   DateTime?
     position     Float    @default(0)

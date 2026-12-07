@@ -13,7 +13,7 @@ import * as delivery from "../lib/delivery";
 import * as orders from "../lib/orders";
 import * as printing from "../lib/printing";
 import * as till from "../lib/till";
-import { approver } from "../lib/approval";
+import { voidApprover } from "../lib/approval";
 import { ownVenue } from "../lib/audit";
 import { resolveVenue } from "../lib/catalog";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
@@ -70,7 +70,8 @@ export async function cancelDeliveryAction(raw: unknown): Promise<Outcome<object
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => {
         await delivery.cancellable(input.data.orderId, user);
-        await orders.voidOrder({ orderId: input.data.orderId, reason: input.data.reason, pin: input.data.pin }, user, approver(user, input.data.pin));
+        const voided = await orders.voidOrder({ orderId: input.data.orderId, reason: input.data.reason, pin: input.data.pin }, user, voidApprover(user, input.data.pin));
+        if (voided) await printing.quietly("void ticket", () => printing.printVoid({ ...voided, by: user.name }, user));
         return {};
     }, "service");
 }
