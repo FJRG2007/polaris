@@ -192,7 +192,7 @@ export function MinecraftSeasonal({
                 {view?.on && view.mobsNeedRestart && (
                     <p className="text-xs text-muted-foreground">{t("seasonal.mobsNeedRestart")}</p>
                 )}
-                {error && <p className="text-xs text-destructive">{error}</p>}
+                {error && <p className="text-xs text-danger">{error}</p>}
             </CardBody>
         </Card>
     );

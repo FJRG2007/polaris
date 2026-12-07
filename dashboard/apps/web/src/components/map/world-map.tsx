@@ -561,7 +561,7 @@ function DrawnMap({
             {hover ? (
                 <div
                     role="tooltip"
-                    className="pointer-events-none absolute z-10 max-w-[16rem] truncate rounded-md bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md ring-1 ring-border"
+                    className="pointer-events-none absolute z-10 max-w-[16rem] truncate rounded-md bg-elevated px-2.5 py-1.5 text-xs text-foreground shadow-md ring-1 ring-border"
                     style={{
                         top: Math.max(0, hover.y - 40),
                         // Flip to the left of the pointer in the right third, so it never runs off the card.

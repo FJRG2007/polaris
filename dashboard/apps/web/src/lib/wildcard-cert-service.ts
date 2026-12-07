@@ -208,7 +208,7 @@ export async function ensureWildcardCertificate(): Promise<WildcardCertState> {
 
     try {
         const { certificate, key } = await orderWildcard(base, token);
-        await publish(certificate, key);
+        await publishCertificateFiles(WILDCARD_FILES, certificate, key);
         await setSetting(ISSUED_FOR_SETTING, base);
         await setSetting(LAST_ERROR_SETTING, null);
         // Re-render the routes so the covered zone's plain HTTP starts redirecting now
@@ -243,20 +243,33 @@ async function orderWildcard(
     });
 }
 
+/** The three files one DNS-issued certificate is published as. */
+export interface CertificateFiles {
+    readonly crt: string;
+    readonly key: string;
+    readonly tls: string;
+}
+
+const WILDCARD_FILES: CertificateFiles = { crt: DYNAMIC_CRT, key: DYNAMIC_KEY, tls: DYNAMIC_TLS };
+
 /**
- * Write the certificate where the edge reads it.
+ * Write a certificate where the edge reads it, under file names of its own.
  *
  * Only `tls.certificates`, never a default: the edge picks by SNI, so this covers every
  * name under the base and leaves everything else - the LAN names on the local CA, a
  * hostname with its own certificate - exactly as it was.
  */
-async function publish(certificate: string, key: string): Promise<void> {
+export async function publishCertificateFiles(
+    files: CertificateFiles,
+    certificate: string,
+    key: string
+): Promise<void> {
     const dyn = dynamicDir();
-    const crtPath = join(dyn, DYNAMIC_CRT);
-    const keyPath = join(dyn, DYNAMIC_KEY);
+    const crtPath = join(dyn, files.crt);
+    const keyPath = join(dyn, files.key);
     await mkdir(dyn, { recursive: true });
-    await writeDynamicFile(DYNAMIC_CRT, certificate);
-    await writeDynamicFile(DYNAMIC_KEY, key, { mode: 0o600 });
+    await writeDynamicFile(files.crt, certificate);
+    await writeDynamicFile(files.key, key, { mode: 0o600 });
     const tls = [
         "tls:",
         "  certificates:",
@@ -264,7 +277,7 @@ async function publish(certificate: string, key: string): Promise<void> {
         `      keyFile: ${keyPath}`,
         ""
     ].join("\n");
-    await writeDynamicFile(DYNAMIC_TLS, tls);
+    await writeDynamicFile(files.tls, tls);
 }
 
 /** Check daily, which is often enough for a 90-day certificate renewed at 30 days

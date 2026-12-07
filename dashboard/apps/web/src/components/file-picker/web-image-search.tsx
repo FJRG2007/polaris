@@ -332,7 +332,7 @@ export function WebImageSearch({
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border p-2">
                 <p className="min-w-0 flex-[1_1_16rem] truncate text-[12px] text-muted-foreground" aria-live="polite">
                     {pickProblem ? (
-                        <span className="text-destructive">{pickProblem}</span>
+                        <span className="text-danger">{pickProblem}</span>
                     ) : last ? (
                         <Credit image={last} />
                     ) : (
