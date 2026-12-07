@@ -421,7 +421,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                 <Button
                                                     size="sm"
                                                     variant="ghost"
-                                                    className={cn("ml-auto shrink-0", TOUCH)}
+                                                    className={cn("ms-auto shrink-0", TOUCH)}
                                                     aria-pressed={section.products.every((p) => picked.has(p.id))}
                                                     onClick={() => toggleSection(section.products.map((p) => p.id))}
                                                 >

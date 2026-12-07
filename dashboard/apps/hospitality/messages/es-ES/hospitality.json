@@ -3762,7 +3762,7 @@
         "pick": "Elegir {name}",
         "station": "Impresora",
         "followCategory": "Cada uno según su familia",
-        "pickCategory": "Elegir todos",
+        "pickCategory": "Marcar todo",
         "unpickCategory": "Quitar todos",
         "title": {
             "move": "Mover a una familia",

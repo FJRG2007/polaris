@@ -36,6 +36,7 @@ import { probe, retryAddress, withRetry, reportPartFailure } from "@/components/
 import * as receiptPrint from "@polaris/core/receipt-print";
 import * as documentReader from "@polaris/core/document-reader";
 import * as catalogSearch from "@polaris/core/catalog-search";
+import * as moneyInput from "@polaris/core/money-input";
 import * as instanceFallback from "@polaris/core/instance-fallback";
 
 type Router = { push: (href: string) => void; refresh: () => void };
@@ -44,6 +45,7 @@ const MODULES: Record<string, object> = {
     "@polaris/app-host/client": hostClient,
     "@polaris/core": core,
     "@polaris/core/catalog-search": catalogSearch,
+    "@polaris/core/money-input": moneyInput,
     "@polaris/core/document-reader": documentReader,
     "@polaris/core/instance-fallback": instanceFallback,
     "@polaris/core/receipt-print": receiptPrint,
