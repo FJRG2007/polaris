@@ -176,9 +176,9 @@
             "functionKeys": "Teclas de función"
         },
         "capture": {
-            "active": "Todas las teclas",
+            "active": "Todas",
             "activeHint": "Cada tecla va al equipo remoto. Ctrl+Alt+Inicio te las devuelve.",
-            "unsupported": "Algunas teclas",
+            "unsupported": "Algunas",
             "unsupportedHint": "{surface, select, app {Esta app se queda los atajos. Envíalos desde Teclas.} other {Este navegador se queda los atajos. Envíalos desde Teclas.}}",
             "needsFullscreen": "Pantalla total",
             "needsFullscreenHint": "Pon pantalla total para enviar cada tecla, la de Windows incluida.",
@@ -200,7 +200,7 @@
             "captureHint": "La tecla Windows y los atajos van al equipo remoto. Ctrl+Alt+Inicio te los devuelve.",
             "clipboard": "Portapapeles común",
             "clipboardHint": "Copia aquí, pega allí, y al revés.",
-            "redirections": "Tus dispositivos",
+            "redirections": "Tus equipos",
             "redirect": {
                 "clipboard": "Portapapeles",
                 "audioHere": "Sonido aquí",
@@ -208,8 +208,8 @@
                 "audioRemote": "Sonido allí",
                 "microphone": "Micrófono",
                 "drives": "Discos y carpetas",
-                "usb": "Dispositivos USB",
-                "smartCards": "Tarjetas inteligentes"
+                "usb": "Equipos USB",
+                "smartCards": "Smartcards"
             },
             "unsupported": {
                 "printers": "Un navegador no llega a tus impresoras.",
@@ -227,13 +227,13 @@
                 "keyboardLayout": "Esta sesión usa la distribución del equipo remoto."
             },
             "scope": {
-                "label": "Guardar para",
+                "label": "Aplicar a",
                 "hint": "La predeterminada vale para equipos sin opciones propias.",
                 "computer": "Este equipo",
                 "default": "Todos"
             },
             "save": "Guardar",
-            "saved": "Opciones guardadas",
+            "saved": "Guardado",
             "savedNext": "Opciones guardadas. Se aplican al volver a conectar."
         }
     },
