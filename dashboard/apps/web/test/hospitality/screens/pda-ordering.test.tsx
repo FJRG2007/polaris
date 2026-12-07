@@ -170,7 +170,7 @@ describe("hospitality phone ordering", () => {
 
     it("searches the whole menu, whatever category is open", async () => {
         await openTable();
-        fireEvent.change(screen.getByRole("searchbox"), { target: { value: "entre" } });
+        fireEvent.change(screen.getByRole("searchbox", { name: "search.label" }), { target: { value: "entre" } });
         expect([...grid().querySelectorAll("[data-product-tile]")].map((b) => b.getAttribute("title"))).toEqual(["Entrecot"]);
         expect(within(chips()).getAllByRole("button").every((b) => b.getAttribute("aria-pressed") === "false")).toBe(true);
     });

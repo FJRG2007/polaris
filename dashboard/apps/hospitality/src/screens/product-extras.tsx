@@ -11,6 +11,7 @@
  */
 
 import { useHospitalityT } from "./i18n";
+import { SetDialog } from "./extras-panel";
 import { TOUCH, TOUCH_ROW } from "./touch";
 import { Plus, Trash2 } from "lucide-react";
 import { parsePrice } from "../model/catalog-csv";
@@ -103,10 +104,16 @@ export function useProductExtras(props: {
     categories: readonly CategoryView[];
     sets: readonly ModifierSetView[];
     typed: (cents: number) => string;
+    /** Where a new shared group's options can be routed (kitchen, bar, own stations). */
+    routes?: Array<{ value: string; label: string }>;
 }): ProductExtras {
     const t = useHospitalityT();
     const p = props.product;
     const [sets, setSets] = useState<string[]>(() => p?.modifierSets ?? []);
+    // Sets made from this dialog: attached at once, and offered until the menu reloads with them.
+    const [created, setCreated] = useState<Array<{ id: string; name: string }>>([]);
+    const [making, setMaking] = useState(false);
+    const offered = useMemo(() => [...props.sets, ...created.filter((c) => !props.sets.some((s) => s.id === c.id))], [props.sets, created]);
     const [rules, setRules] = useState<DayDraft[]>(() =>
         (p?.dayPrices ?? []).map((r) => ({ key: crypto.randomUUID(), days: r.days, from: clockText(r.from), to: clockText(r.to), price: props.typed(r.price) }))
     );
@@ -201,9 +208,9 @@ export function useProductExtras(props: {
                                 <Input value={rule.to} placeholder="16:00" aria-label={t("dayPrices.to")} inputMode="numeric" aria-invalid={parsed.to === undefined || undefined} onChange={(e) => setRule(index, { ...rule, to: e.target.value })} />
                                 <Input value={rule.price} placeholder="0,00" aria-label={t("dayPrices.price")} inputMode="decimal" aria-invalid={(rule.price !== "" && parsed.price === null) || undefined} onChange={(e) => setRule(index, { ...rule, price: e.target.value })} />
                             </div>
-                            {rule.days.length === 0 ? <p className="text-sm text-danger">{t("dayPrices.problems.days")}</p> : null}
-                            {parsed.from === undefined || parsed.to === undefined ? <p className="text-sm text-danger">{t("dayPrices.problems.time")}</p> : null}
-                            {rule.price !== "" && parsed.price === null ? <p className="text-sm text-danger">{t("dayPrices.problems.price")}</p> : null}
+                            {rule.days.length === 0 ? <p className="text-sm text-danger-ink">{t("dayPrices.problems.days")}</p> : null}
+                            {parsed.from === undefined || parsed.to === undefined ? <p className="text-sm text-danger-ink">{t("dayPrices.problems.time")}</p> : null}
+                            {rule.price !== "" && parsed.price === null ? <p className="text-sm text-danger-ink">{t("dayPrices.problems.price")}</p> : null}
                             <Button type="button" variant="ghost" className={cn("self-start", TOUCH)} onClick={() => setRules(rules.filter((_, i) => i !== index))}>
                                 <Trash2 aria-hidden /> {t("dayPrices.remove")}
                             </Button>
@@ -231,22 +238,38 @@ export function useProductExtras(props: {
                     <span className="text-xs text-muted-foreground">{t("menuKinds.upsellHint")}</span>
                 </label>
             ) : null}
-            {props.sets.length > 0 ? (
-                <fieldset className="flex min-w-0 flex-col gap-2">
-                    <legend className="mb-1 text-sm font-medium">{t("extras.shared")}</legend>
-                    <p className="text-xs text-muted-foreground">{t("extras.sharedHint")}</p>
-                    <div className="flex min-w-0 flex-wrap gap-1.5">
-                        {props.sets.map((set) => {
-                            const on = sets.includes(set.id);
-                            return (
-                                <Button key={set.id} type="button" size="sm" variant={on ? "primary" : "outline"} aria-pressed={on} className={cn("min-w-0 max-w-full", TOUCH)} onClick={() => setSets(on ? sets.filter((s) => s !== set.id) : [...sets, set.id].slice(0, 10))}>
-                                    <span className="truncate" title={set.name}>{set.name}</span>
-                                </Button>
-                            );
-                        })}
+            <fieldset className="flex min-w-0 flex-col gap-2">
+                <legend className="mb-1 text-sm font-medium">{t("extras.shared")}</legend>
+                <p className="text-xs text-muted-foreground">{offered.length > 0 ? t("extras.sharedHint") : t("extras.setsEmpty")}</p>
+                <div className="flex min-w-0 flex-wrap gap-1.5">
+                    {offered.map((set) => {
+                        const on = sets.includes(set.id);
+                        return (
+                            <Button key={set.id} type="button" size="sm" variant={on ? "primary" : "outline"} aria-pressed={on} className={cn("min-w-0 max-w-full", TOUCH)} onClick={() => setSets(on ? sets.filter((s) => s !== set.id) : [...sets, set.id].slice(0, 10))}>
+                                <span className="truncate" title={set.name}>{set.name}</span>
+                            </Button>
+                        );
+                    })}
+                    <Button type="button" size="sm" variant="ghost" className={cn("min-w-0 max-w-full", TOUCH)} onClick={() => setMaking(true)}>
+                        <Plus className="size-4 shrink-0" aria-hidden />
+                        <span className="truncate">{t("extras.setCreate")}</span>
+                    </Button>
+                </div>
+                {making ? (
+                    // The set's own form is portalled, but its submit still bubbles through React to the product's form.
+                    <div className="contents" onSubmit={(event) => event.stopPropagation()}>
+                        <SetDialog
+                            set={null}
+                            routes={props.routes ?? []}
+                            onClose={() => setMaking(false)}
+                            onSaved={(saved) => {
+                                setCreated((list) => [...list, saved]);
+                                setSets((list) => (list.includes(saved.id) ? list : [...list, saved.id].slice(0, 10)));
+                            }}
+                        />
                     </div>
-                </fieldset>
-            ) : null}
+                ) : null}
+            </fieldset>
             {props.asSet ? null : (
                 <fieldset className="flex min-w-0 flex-col gap-3">
                     <legend className="mb-1 text-sm font-medium">{t("buffet.title")}</legend>
@@ -273,7 +296,7 @@ export function useProductExtras(props: {
                                     </Button>
                                 </div>
                             ))}
-                            {!tiersOk ? <p className="text-sm text-danger">{t("buffet.problems.tier")}</p> : null}
+                            {!tiersOk ? <p className="text-sm text-danger-ink">{t("buffet.problems.tier")}</p> : null}
                             <Button
                                 type="button"
                                 variant="ghost"
@@ -320,7 +343,7 @@ export function useProductExtras(props: {
 
     return {
         fields,
-        payload: { modifierSets: sets.filter((id) => props.sets.some((s) => s.id === id)), dayPrices, upsellId: upsellId && combos.some((c) => c.id === upsellId) ? upsellId : null, buffet },
+        payload: { modifierSets: sets.filter((id) => offered.some((s) => s.id === id)), dayPrices, upsellId: upsellId && combos.some((c) => c.id === upsellId) ? upsellId : null, buffet },
         setExtras: { kind, ...(minQuantity > 1 ? { minQuantity } : {}) },
         isBuffet,
         ok,

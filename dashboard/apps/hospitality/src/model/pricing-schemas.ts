@@ -46,6 +46,10 @@ export type ChargesInput = z.infer<typeof chargesInput>;
 
 export const scheduleInput = z.object({ productId: id, schedule: scheduleSchema.nullable() });
 
+/** A product's hours in one area, on top of its own; null takes them off (it sells whenever the product does). */
+export const areaHoursInput = z.object({ areaId: id, productId: id, schedule: scheduleSchema.nullable() });
+export type AreaHoursInput = z.infer<typeof areaHoursInput>;
+
 export const orderPromosInput = z.object({
     orderId: id,
     code: z.string().trim().toUpperCase().max(30).default(""),

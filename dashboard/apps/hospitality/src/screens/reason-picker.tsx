@@ -18,7 +18,7 @@ const REMAKE_DEFAULTS = ["reasons.remake.sentBack", "reasons.remake.dropped", "r
 const DRAWER_DEFAULTS = ["reasons.drawer.change", "reasons.drawer.checkNote", "reasons.drawer.correction", "reasons.drawer.count"] as const;
 
 /** The reasons a venue offers to void ("void"), to comp and discount ("comp"), and for a walk-out, a remake and a no sale (built in only). */
-export function useReasons(venue: VenueView | undefined, kind: "void" | "comp" | "walkout" | "remake" | "drawer"): string[] {
+export function useReasons(venue: Pick<Partial<VenueView>, "voidReasons" | "compReasons"> | null | undefined, kind: "void" | "comp" | "walkout" | "remake" | "drawer"): string[] {
     const t = useHospitalityT();
     if (kind === "drawer") return DRAWER_DEFAULTS.map((key) => t(key));
     if (kind === "walkout") return WALKOUT_DEFAULTS.map((key) => t(key));

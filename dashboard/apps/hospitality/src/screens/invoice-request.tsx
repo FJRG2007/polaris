@@ -70,7 +70,7 @@ export function InvoiceRequest(props: { token: string; locale: string; words: In
                     }}
                 >
                     <CustomerFields value={draft} onChange={setDraft} words={words.fields} locale={props.locale} tried={tried} disabled={busy} />
-                    {failure ? <p role="alert" className="text-sm text-danger">{failure}</p> : null}
+                    {failure ? <p role="alert" className="text-sm text-danger-ink">{failure}</p> : null}
                     <Button type="submit" className="min-h-11" aria-disabled={busy}>
                         {busy ? words.sending : words.send}
                     </Button>

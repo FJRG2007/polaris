@@ -7,7 +7,11 @@
  * chosen more than once, how many picks are free, and the option it opens
  * after (the cooking point once "Beef" is chosen). Each option has what it
  * adds to the price and, under More, whether it is a removal ("No onion"),
- * the station that makes it, its allergens and its price in another place.
+ * the station that makes it, its allergens and its price in another place,
+ * or whether the guest says what it is ("Other: ___", typed when ordering).
+ *
+ * One tap adds a ready group (sizes, cooking point, sides, "Without...") that
+ * is edited like any other; "Custom group" starts an empty one.
  */
 
 import { TOUCH, TOUCH_ROW } from "./touch";
@@ -126,6 +130,48 @@ export function ModifierEditor(props: { value: readonly GroupDraft[]; check: Dra
                 >
                     <Plus aria-hidden /> {t("modifiers.addSauces")}
                 </Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    className={TOUCH}
+                    disabled={full}
+                    onClick={() =>
+                        add({
+                            name: t("modifiers.sides.name"),
+                            required: true,
+                            max: 1,
+                            options: (["fries", "salad", "rice", "vegetables"] as const).map((key) => ({ id: newId(), name: t(`modifiers.sides.${key}`), price: "" }))
+                        })
+                    }
+                >
+                    <Plus aria-hidden /> {t("modifiers.addSides")}
+                </Button>
+                {/* Removals cost nothing and print as "No onion"; none is required, several can go. */}
+                <Button
+                    type="button"
+                    variant="outline"
+                    className={TOUCH}
+                    disabled={full}
+                    onClick={() =>
+                        add({
+                            name: t("modifiers.without.name"),
+                            required: false,
+                            max: 4,
+                            options: (["onion", "salt", "cheese", "gluten"] as const).map((key) => ({ id: newId(), name: t(`modifiers.without.${key}`), price: "", remove: true }))
+                        })
+                    }
+                >
+                    <Plus aria-hidden /> {t("modifiers.addWithout")}
+                </Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    className={TOUCH}
+                    disabled={full}
+                    onClick={() => add({ name: t("modifiers.custom"), required: false, max: 1, options: [{ id: newId(), name: "", price: "" }] })}
+                >
+                    <Plus aria-hidden /> {t("modifiers.addCustom")}
+                </Button>
             </div>
         </fieldset>
     );
@@ -180,7 +226,7 @@ function GroupCard(props: {
                     <Trash2 aria-hidden />
                 </Button>
             </div>
-            {props.check.group === "name" ? <p className="text-sm text-danger">{t("modifiers.problems.groupName")}</p> : null}
+            {props.check.group === "name" ? <p className="text-sm text-danger-ink">{t("modifiers.problems.groupName")}</p> : null}
             <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
                 <label className={`flex min-h-8 items-center gap-2 text-sm ${TOUCH_ROW}`}>
                     <Checkbox checked={g.required} onChange={(e) => props.onChange({ ...g, required: e.target.checked })} />
@@ -219,7 +265,7 @@ function GroupCard(props: {
                     />
                 ))}
             </ul>
-            {props.check.group === "options" ? <p className="text-sm text-danger">{t("modifiers.problems.options")}</p> : null}
+            {props.check.group === "options" ? <p className="text-sm text-danger-ink">{t("modifiers.problems.options")}</p> : null}
             <p className="text-xs text-muted-foreground">{t("modifiers.priceHint")}</p>
             <Button
                 type="button"
@@ -239,7 +285,7 @@ function OptionRow(props: { option: OptionDraft; problem: string | null; onChang
     const o = props.option;
     const problem = props.problem;
     // Opened by itself when the option already has something set under More.
-    const [open, setOpen] = useState(() => o.remove === true || !!o.station || (o.allergens?.length ?? 0) > 0 || Object.keys(o.prices ?? {}).length > 0);
+    const [open, setOpen] = useState(() => o.remove === true || o.other === true || !!o.station || (o.allergens?.length ?? 0) > 0 || Object.keys(o.prices ?? {}).length > 0);
     const routes = props.routes ?? [];
     const places = props.places ?? [];
     return (
@@ -274,13 +320,19 @@ function OptionRow(props: { option: OptionDraft; problem: string | null; onChang
                     <Trash2 aria-hidden />
                 </Button>
             </div>
-            {problem && problem !== "name" ? <p className="text-sm text-danger">{t(problem === "placePrice" ? "modifiers.problems.price" : `modifiers.problems.${problem as "price" | "repeated"}`)}</p> : null}
+            {problem && problem !== "name" ? <p className="text-sm text-danger-ink">{t(problem === "placePrice" ? "modifiers.problems.price" : `modifiers.problems.${problem as "price" | "repeated"}`)}</p> : null}
             {open ? (
                 <div className="ms-2 flex min-w-0 flex-col gap-3 border-s border-border ps-3">
                     <label className={`flex min-h-8 items-center gap-2 text-sm ${TOUCH_ROW}`}>
                         <Checkbox checked={o.remove === true} onChange={(e) => props.onChange({ ...o, remove: e.target.checked })} />
                         {t("extras.remove")}
                     </label>
+                    {o.remove ? null : (
+                        <label className={`flex min-h-8 items-center gap-2 text-sm ${TOUCH_ROW}`}>
+                            <Checkbox checked={o.other === true} onChange={(e) => props.onChange({ ...o, other: e.target.checked })} />
+                            {t("extras.other")}
+                        </label>
+                    )}
                     {routes.length > 0 && !o.remove ? (
                         <label className="flex min-w-0 flex-col gap-1 text-sm">
                             <span className="font-medium">{t("extras.station")}</span>

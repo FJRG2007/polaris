@@ -20958,6 +20958,8 @@ model HospitalityOrder {
     // The whole order's discount: { kind, value, reason } or null.
     discount   Json?
     note       String    @default("")
+    // Who the check's note is for: "all", "kitchen" or "bar".
+    noteTarget String    @default("all")
     // The simplified invoice number, given when the order is paid ("T2026-000123").
     // Each venue numbers its own series, so it is unique within the venue (below).
     ticketNo   String?
@@ -21648,6 +21650,9 @@ model HospitalityAreaOverride {
     available Boolean?
     // On a subset or own menu, whether this catalog product is sold here.
     listed    Boolean  @default(true)
+    // When it is sold in this area, on top of its own and its category's hours
+    // (model/availability); null is whenever the product itself is sold.
+    schedule  Json?
     updatedAt DateTime @updatedAt
 
     area HospitalityArea @relation(fields: [areaId], references: [id], onDelete: Cascade)

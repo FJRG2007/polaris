@@ -1409,3 +1409,55 @@ dialog.pdfSlick-dialog .dialogButton {
         animation: none;
     }
 }
+
+/*
+ * Inside the phone apps (`<html data-phone-app>`, lib/phone-app-mark.ts), the
+ * effects a mid-range phone pays for on every frame and nobody opened the app
+ * for (BUG-0334).
+ *
+ * The decorations that loop forever are the bulk of it. A turning ring is a
+ * transform on an SVG group, which Chromium cannot hand to the compositor - it
+ * paints the whole drawing again every frame - and a flowing name moves a
+ * background, which is a repaint of the text every frame. A conversation, a
+ * member list or a mention picker draws one per face and name on screen, so a
+ * list sitting still was repainting dozens of layers sixty times a second,
+ * and every scroll and tap waited behind it. Here they hold still: the ring,
+ * the stars and the gradient stay where they are, the light crossing a card
+ * is not drawn. The same for anybody whose system asks for less motion.
+ *
+ * The blur behind a dialog (DIALOG_OVERLAY, `backdrop-blur-[2px]`, used by
+ * nothing else) is a full-screen filter pass on every frame the overlay
+ * animates or anything moves under it; the overlay already darkens the page
+ * in every theme and carries no text, so here it only darkens. The small
+ * blurred pills and covers keep their blur: text sits on them, and the blur is
+ * part of what keeps it readable over a photo or a video.
+ */
+html[data-phone-app] .profile-spin,
+html[data-phone-app] .profile-twinkle,
+html[data-phone-app] .profile-pulse,
+html[data-phone-app] .profile-name-flow,
+html[data-phone-app] .item-glint {
+    animation: none;
+}
+
+html[data-phone-app] .profile-sheen {
+    display: none;
+}
+
+html[data-phone-app] .backdrop-blur-\[2px\] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .profile-spin,
+    .profile-twinkle,
+    .profile-pulse,
+    .profile-name-flow {
+        animation: none;
+    }
+
+    .profile-sheen {
+        display: none;
+    }
+}

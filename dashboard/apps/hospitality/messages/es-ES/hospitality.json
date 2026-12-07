@@ -11,10 +11,6 @@
         "save": "Guardar",
         "close": "Cerrar"
     },
-    "mode": {
-        "standard": "Vista normal",
-        "basic": "Vista simple"
-    },
     "venue": {
         "new": "Nuevo local",
         "create": "Crear local",
@@ -416,6 +412,10 @@
         "setUp": "Preparar el local"
     },
     "floor": {
+        "search": "Buscar mesa o cuenta",
+        "searchHint": "Mesa, número o nombre",
+        "searchNone": "Nada en la sala coincide con \"{query}\"",
+        "searchOtherRoom": "{table} en {room}",
         "edit": "Editar sala",
         "done": "Listo",
         "table": "Mesa",
@@ -522,6 +522,7 @@
         "add": "Poner",
         "more": "Uno más",
         "change": "Cambiar {name}",
+        "noteLine": "Nota para {name}",
         "move": "Mover",
         "fewerGuests": "Menos comensales",
         "moreGuests": "Más comensales",
@@ -551,6 +552,7 @@
         "tableGone": "Esa mesa ya no está en la sala.",
         "gone": "Ese pedido ya no existe.",
         "closed": "Ese pedido ya está cerrado.",
+        "noteSent": "La cuenta ya se envió; su nota queda como salió.",
         "soldOut": "Hay algo agotado en él.",
         "modifiers": "Elige las opciones que necesita.",
         "paidBeforeClose": "Parte de esta mesa se cobró antes del cierre de caja y no puede unirse a otra cuenta. Mueve solo lo que falta por cobrar.",
@@ -698,7 +700,8 @@
             "bizum": "Bizum",
             "other": "Otro",
             "account": "A cuenta",
-            "giftCard": "Tarj. regalo"
+            "giftCard": "Tarj. regalo",
+            "mixed": "Mixto"
         },
         "modes": {
             "whole": "Todo",
@@ -729,7 +732,16 @@
         "otherWays": "Otras formas de pago",
         "tender": "{name} {amount}",
         "tenderHanded": "{name} entregado",
-        "tenderExact": "Justo {amount}"
+        "tenderExact": "Justo {amount}",
+        "methodLabel": "Forma de pago",
+        "tendered": "Entregado",
+        "quickCash": "Importes rápidos",
+        "cashPart": "En efectivo",
+        "restBy": "El resto con",
+        "mixedSplit": "{cash} en efectivo, {rest} con {method}",
+        "cashPartRange": "Escribe un importe mayor que 0 y menor que {amount}.",
+        "changeLabel": "Cambio",
+        "charge": "Cobrar {amount}"
     },
     "discount": {
         "title": "Descuento",
@@ -1133,7 +1145,12 @@
             "billAsked": "Cuenta pedida",
             "receiptAgain": "Imprimir ticket {ticket}",
             "pickup": "Pedido",
-            "takeaway": "PARA LLEVAR"
+            "takeaway": "PARA LLEVAR",
+            "types": {
+                "dineIn": "EN SALA",
+                "takeaway": "PARA LLEVAR",
+                "delivery": "A DOMICILIO"
+            }
         },
         "notPaid": "Esa cuenta aún no está pagada.",
         "test": {
@@ -1549,7 +1566,13 @@
         "changed": "{count, plural, one {# precio guardado} other {# precios guardados}}",
         "delete": "Eliminar zona",
         "deleteHint": "Sus salas vuelven a los precios del local. Las cuentas abiertas mantienen los suyos.",
-        "reset": "Usar precio general"
+        "reset": "Usar precio general",
+        "hours": "Horario en esta zona",
+        "hoursSet": "Tiene horario propio aquí",
+        "hoursHere": "Aquí: {text}",
+        "hoursHint": "Además del horario del producto. Siempre: se vende aquí cuando se vende el producto.",
+        "hoursSaved": "Horario guardado para esta zona",
+        "hoursCleared": "Horario de zona quitado"
     },
     "promotions": {
         "empty": "Aún sin ofertas",
@@ -1750,6 +1773,24 @@
             "options": "Añade al menos una opción.",
             "repeated": "Esta opción ya está en el grupo.",
             "price": "Escribe un precio como 0,50 o -1,00."
+        },
+        "addSides": "Guarnición",
+        "addWithout": "Sin...",
+        "addCustom": "Grupo propio",
+        "custom": "Opciones",
+        "sides": {
+            "name": "Guarnición",
+            "fries": "Patatas",
+            "salad": "Ensalada",
+            "rice": "Arroz",
+            "vegetables": "Verduras"
+        },
+        "without": {
+            "name": "Quitar",
+            "onion": "Cebolla",
+            "salt": "Sal",
+            "cheese": "Queso",
+            "gluten": "Gluten"
         }
     },
     "staff": {
@@ -2016,8 +2057,8 @@
         "readyTitle": "{no} está listo"
     },
     "view": {
-        "button": "Vista",
-        "title": "Esta pantalla",
+        "button": "Equipo",
+        "title": "Este equipo",
         "saved": "Solo se guarda en este equipo.",
         "mode": "Diseño",
         "standard": "Estándar",
@@ -2030,7 +2071,11 @@
         "touchOff": "No",
         "touchHint": "Botones más grandes y más espacio para el dedo. Automático lo activa en pantallas táctiles.",
         "touchActive": "Táctil activado en esta pantalla.",
-        "touchInactive": "Táctil desactivado en esta pantalla."
+        "touchInactive": "Táctil desactivado en esta pantalla.",
+        "connection": "Dirección",
+        "connectionOpened": "Al abrir",
+        "connectionLan": "Red local",
+        "connectionHint": "Como se abrió mantiene la dirección con la que se vinculó. Red local la pasa a la dirección del local si responde."
     },
     "hint": {
         "service": "Toca una mesa para tomar nota",
@@ -2451,12 +2496,13 @@
         },
         "cancel": {
             "title": "Anular reparto",
-            "body": "Se anula su cuenta. Lo que ya tiene cocina necesita un motivo y un encargado.",
+            "body": "Se anula su cuenta. Lo que ya tiene la cocina necesita un motivo.",
             "reason": "Motivo",
             "pin": "PIN encargado",
             "confirm": "Anular reparto",
             "keep": "Mantener",
-            "done": "Reparto anulado."
+            "done": "Reparto anulado.",
+            "bodyPin": "Se anula su cuenta. Lo que ya tiene la cocina necesita un motivo y un encargado."
         },
         "check": {
             "toFree": "{amount} más para envío gratis",
@@ -3334,7 +3380,13 @@
         "freeLeft": "{count} gratis",
         "sharedBadge": "Común",
         "saved": "Guardado",
-        "deleted": "Eliminado"
+        "deleted": "Eliminado",
+        "otherAsk": "¿Qué quiere?",
+        "otherText": "Texto para {name}",
+        "otherMissing": "Escribe qué quiere el cliente en Otro.",
+        "other": "Lo escribe el cliente (Otro)",
+        "setsEmpty": "Aún no hay grupos compartidos. Crea uno aquí y queda puesto en este producto.",
+        "setCreate": "Nuevo grupo común"
     },
     "buffet": {
         "badge": "Buffet",
@@ -3637,7 +3689,14 @@
         "mark": "Agotado",
         "back": "Vuelve a haber",
         "outDone": "{name} agotado",
-        "backDone": "Vuelve a haber {name}"
+        "backDone": "Vuelve a haber {name}",
+        "dishes": "Platos",
+        "extras": "Extras",
+        "noExtras": "La carta aún no tiene extras.",
+        "extrasNow": "Extras agotados ahora ({count})",
+        "noneExtras": "No hay extras agotados.",
+        "markExtras": "Marcar un extra como agotado",
+        "searchExtras": "Buscar extras"
     },
     "bulkEdit": {
         "picked": "{count, plural, one {# producto elegido} other {# productos elegidos}}",
@@ -3734,6 +3793,11 @@
         "areaGone": "Esa zona ya no está en este local.",
         "exportFailed": "No se pudieron guardar los productos en un archivo."
     },
+    "orderType": {
+        "dineIn": "En sala",
+        "takeaway": "Para llevar",
+        "delivery": "A domicilio"
+    },
     "orderActions": {
         "bar": "Acciones",
         "back": "Volver",
@@ -3752,6 +3816,7 @@
         "paidAlready": "Esta cuenta ya tiene cobros",
         "cannotCopy": "Este plato no se puede copiar",
         "notesUnsent": "Las notas van en platos sin enviar",
+        "noteSent": "La cuenta ya salió con su nota",
         "roundCleared": "{count, plural, one {# plato nuevo quitado} other {# platos nuevos quitados}}",
         "duplicated": "{name} añadido otra vez",
         "chosen": "{name}, elegido",
@@ -3763,6 +3828,22 @@
         "hold": "Más tarde",
         "holdHint": "Espera en la cuenta hasta que marches su plato.",
         "done": "Hecho"
+    },
+    "checkNote": {
+        "title": "Nota de la cuenta",
+        "hint": "Sale en los primeros tickets de su puesto y no cambia una vez enviada la cuenta.",
+        "placeholder": "Todos los segundos a la vez, tarta...",
+        "label": "Nota general",
+        "edit": "Cambiar nota general",
+        "sent": "Nota de la cuenta, enviada: {note}",
+        "for": "Para",
+        "targets": {
+            "all": "Todos",
+            "kitchen": "Cocina",
+            "bar": "Barra"
+        },
+        "clear": "Quitar",
+        "done": "Listo"
     },
     "billSplit": {
         "title": "Dividir la cuenta",
