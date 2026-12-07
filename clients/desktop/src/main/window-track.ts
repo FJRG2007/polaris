@@ -51,7 +51,7 @@ export type SpawnTracker = (script: string) => ChildProcessWithoutNullStreams;
 
 /** PowerShell with the script as `-EncodedCommand`, so no quote in it is ever
  *  read by a command line. An argument array, no shell. */
-const spawnPowerShell: SpawnTracker = (script) =>
+export const spawnPowerShell: SpawnTracker = (script) =>
     spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
         windowsHide: true
     });

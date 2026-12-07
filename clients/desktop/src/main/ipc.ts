@@ -10,6 +10,7 @@
 
 import { registerPluginIpc } from "./plugins/electron";
 import { registerDiscordIpc } from "./discord/electron";
+import { registerKeyboardCaptureIpc } from "./keyboard-capture-ipc";
 import { registerReceiptPrinterIpc } from "./receipt-printers-electron";
 import { z } from "zod";
 import { readHostPath, type HostPageOutcome, type LocalSettingsState } from "@/shared/settings-route";
@@ -284,6 +285,7 @@ export function registerIpc(host: IpcHost): void {
     registerPluginIpc(fromPolaris, (path) => host.showPolaris(path));
     registerReceiptPrinterIpc(fromPolaris);
     registerDiscordIpc(fromPolaris);
+    registerKeyboardCaptureIpc(fromPolaris);
 
     ipcMain.handle(CHANNELS.notify, async (event, raw: unknown): Promise<boolean> => {
         if (!fromPolaris(event)) return false;
