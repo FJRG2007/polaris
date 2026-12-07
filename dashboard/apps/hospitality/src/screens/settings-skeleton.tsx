@@ -43,7 +43,8 @@ const SHAPES: Readonly<Record<SettingsPage, readonly Bone[]>> = {
     staff: [legend, field, rows(3), legend, rows(2)],
     printers: [legend, rows(3), field],
     guests: [legend, toggle, { kind: "qr" }, legend, toggle, toggle, field],
-    gifts: [{ kind: "segments" }, field, rows(4)]
+    gifts: [{ kind: "segments" }, field, rows(4)],
+    import: [legend, field, grid(2), rows(2)]
 };
 
 /** A label above its control, at the label's and the input's own heights. */

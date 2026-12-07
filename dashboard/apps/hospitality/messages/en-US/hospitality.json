@@ -3265,7 +3265,8 @@
         "printers": "Printers",
         "guests": "Guest menu and ordering",
         "extras": "Menus and extras",
-        "gifts": "Gift cards and vouchers"
+        "gifts": "Gift cards and vouchers",
+        "import": "Import from another POS"
     },
     "roomsPage": {
         "title": "Rooms",
@@ -3902,5 +3903,67 @@
         "table": "Table",
         "products": "Products",
         "order": "Order"
+    },
+    "posImport": {
+        "gone": "This import is no longer here. Start it again from the file.",
+        "notReady": "The file has not finished uploading. Send the rest of it, then try again.",
+        "done": "This import was already added or undone. Start a new one to bring the file in again.",
+        "chunk": "Part {index} of the file arrived out of order. Send the parts in order, starting from part {expected}.",
+        "file": "This file could not be read as an export from another point of sale. Export it again, or save it as a spreadsheet.",
+        "last": "Most recent import",
+        "retry": "Try again",
+        "none": "Nothing imported yet",
+        "noneHint": "Bring your menu, tables, staff and customers over from the point of sale you used before.",
+        "new": "New import",
+        "hint": "Export from your old point of sale and choose the files here. You see what changes before anything is added.",
+        "from": "Exported from",
+        "source": {
+            "maitre": "Maitre",
+            "numier": "Numier",
+            "generic": "Another point of sale"
+        },
+        "files": "Files",
+        "choose": "Choose files",
+        "sheet": {
+            "products": "Products",
+            "tables": "Tables",
+            "staff": "Staff",
+            "customers": "Customers"
+        },
+        "sheetOf": "What {name} holds",
+        "twice": "Two files are marked as {sheet}. Pick a different one for each file.",
+        "tooBig": "These files are too large to import at once. Split them and import them one at a time.",
+        "uploading": "Uploading",
+        "progress": "{sent} of {total}",
+        "reading": "Reading the files",
+        "read": "Check the files",
+        "readAgain": "Check again",
+        "others": "Also {stations} stations, {staff} staff and {customers} customers",
+        "more": "{count, plural, one {And # more item} other {And # more items}}",
+        "issues": "{count, plural, one {# row with a problem} other {# rows with a problem}}",
+        "issue": "{sheet}, row {row}: {reason}",
+        "reason": {
+            "name": "it has no name",
+            "price": "the price or tax could not be read",
+            "category": "the category could not be read",
+            "table": "the table has no name",
+            "duplicate": "it repeats an earlier row",
+            "pin": "the PIN is not 4 to 8 digits, so none was set",
+            "limit": "the import holds no more of these"
+        },
+        "unread": "Columns in {sheet} that were not used: {columns}.",
+        "add": "Add to this venue",
+        "adding": "Adding",
+        "added": "Import added",
+        "summary": "{added} added, {repriced} prices set, {skipped} skipped, {stations} stations, {staff} staff, {customers} customers",
+        "undoTitle": "Undo the last import?",
+        "undoHint": "What it added is removed. Customers, and anything still on an open check, are kept.",
+        "state": {
+            "uploading": "Uploading",
+            "committing": "Adding",
+            "committed": "Added",
+            "undoing": "Reverting",
+            "undone": "Undone"
+        }
     }
 }

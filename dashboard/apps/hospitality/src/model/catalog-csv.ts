@@ -163,10 +163,19 @@ export function parseAllergens(raw: string): Allergen[] {
     return [...out];
 }
 
-const NO = new Set(["no", "n", "false", "0", "falso"]);
+export const NO = new Set(["no", "n", "false", "0", "falso"]);
 
 export function readCatalogCsv(text: string): CsvRead {
-    const rows = parseCsv(text);
+    return readCatalogRows(parseCsv(text));
+}
+
+/** Whether the catalog CSV reads a column by this header, as one of its own or a translation. */
+export function readsCatalogHeader(header: string): boolean {
+    return HEADER_ALIASES[fold(header).replace(/\s+/g, "")] !== undefined || translationColumn(fold(header)) !== null;
+}
+
+/** As `readCatalogCsv`, from rows already split: the POS import renames its headers first. */
+export function readCatalogRows(rows: readonly string[][]): CsvRead {
     const header = (rows[0] ?? []).map((h) => HEADER_ALIASES[fold(h).replace(/\s+/g, "")] ?? null);
     const languageColumns = (rows[0] ?? []).flatMap((h, i) => {
         const column = header[i] === null ? translationColumn(fold(h)) : null;

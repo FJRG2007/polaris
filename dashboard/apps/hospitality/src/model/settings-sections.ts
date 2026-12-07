@@ -18,7 +18,8 @@ export const SETTINGS_PAGES = [
     "staff",
     "printers",
     "guests",
-    "gifts"
+    "gifts",
+    "import"
 ] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 

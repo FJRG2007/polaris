@@ -222,6 +222,14 @@ export interface ImportOutcome {
     readonly repriced: number;
     readonly skipped: number;
     readonly changeId: string | null;
+    /** The menu row each bundle key became or matched, for an importer that keeps its own codes. */
+    readonly ids?: ImportedIds;
+}
+
+export interface ImportedIds {
+    readonly products: Record<string, string>;
+    readonly categories: Record<string, string>;
+    readonly modifierSets: Record<string, string>;
 }
 
 /**
@@ -241,7 +249,12 @@ export async function applyMenuImport(
     const actions = mb.resolveActions(plan, choices);
     const adding = bundle.products.filter((p) => actions.get(p.key) === "add");
     const repricing = plan.items.filter((i) => actions.get(i.key) === "price" && i.match);
-    if (adding.length === 0 && repricing.length === 0) return { added: 0, repriced: 0, skipped: plan.items.length, changeId: null };
+    if (adding.length === 0 && repricing.length === 0) {
+        const products: Record<string, string> = {};
+        for (const item of plan.items) if (item.match) products[item.key] = item.match.id;
+        const ids = { products, categories: { ...plan.categories.reuse }, modifierSets: { ...plan.modifierSets.reuse } };
+        return { added: 0, repriced: 0, skipped: plan.items.length, changeId: null, ids };
+    }
     const result = await prisma.$transaction(
         async (tx) => {
             const base = Date.now();
@@ -353,7 +366,8 @@ export async function applyMenuImport(
                 },
                 select: { id: true }
             });
-            return { added: created.length, repriced: prices.length, changeId: row.id };
+            const ids = { products: Object.fromEntries(productIds), categories: Object.fromEntries(categoryIds), modifierSets: Object.fromEntries(setIds) };
+            return { added: created.length, repriced: prices.length, changeId: row.id, ids };
         },
         { timeout: 120_000, maxWait: 10_000 }
     );
