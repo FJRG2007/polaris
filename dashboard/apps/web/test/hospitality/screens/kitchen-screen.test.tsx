@@ -124,6 +124,23 @@ describe.each(["light", "dark"])("hospitality kitchen screen (%s)", (theme) => {
         expect(screen.getByRole("button", { name: /messages.send/ })).toBeTruthy();
     });
 
+    it("shows the check's note above the lines, written in full", async () => {
+        state.answer = {
+            ok: true,
+            venueId: "venue-a",
+            tickets: [
+                { orderId: "a", table: "Table 1", allergies: [], note: "Birthday - bring the cake with the desserts", lines: [line("1", ago(2))] },
+                { orderId: "b", table: "Table 2", allergies: [], lines: [line("2", ago(2))] }
+            ]
+        };
+        render(<ToastProvider><KitchenScreen /></ToastProvider>);
+        const noted = await screen.findByRole("article", { name: "Table 1" });
+        const note = within(noted).getByText("Birthday - bring the cake with the desserts");
+        expect(note.className).toContain("break-words");
+        expect(note.closest("[data-check-note]")!.className).toContain("text-warning-ink");
+        expect(screen.getByRole("article", { name: "Table 2" }).querySelector("[data-check-note]")).toBeNull();
+    });
+
     it("says what will appear when nothing is waiting", async () => {
         document.documentElement.classList.toggle("dark", theme === "dark");
         state.answer = { ok: true, venueId: "venue-a", tickets: [] };

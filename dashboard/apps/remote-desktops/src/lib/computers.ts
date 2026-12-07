@@ -29,7 +29,7 @@ import * as networks from "./networks";
 import { computerKey } from "../model/rdp-file";
 import { computerOrder, computerWhere, cursorValues, decodeCursor, effectiveQuery, encodeCursor, keysetAfter } from "./computer-query";
 import { PATH_KIND_AVAILABLE, type PathKind } from "../model/networks";
-import { isSessionReason, type ReachState, type SessionReason } from "../model/reach";
+import { isSessionReason, meshAddress, type ReachState, type SessionReason } from "../model/reach";
 import {
     COMPUTER_SUBJECT,
     CONNECT_CAPABILITY,
@@ -490,17 +490,33 @@ const SETTLE_WINDOW_MS = 10 * 60_000;
  * it can see (the computer turned the user name or password away). Returns
  * the reason the log now holds, for the screen to say.
  */
+/**
+ * The browser only sees "nothing answered". When the computer's address is on a
+ * mesh VPN (Tailscale, NetBird, ZeroTier), that silence means this server is not
+ * on the network, so the screen offers a way in instead of "switched off".
+ */
+async function meshSilence(user: SessionUser, computerId: string, seen: SessionReason): Promise<SessionReason> {
+    if (seen !== "noAnswer") return seen;
+    const [computer, route] = await Promise.all([
+        prisma.remoteComputer.findUnique({ where: { id: computerId }, select: { host: true } }),
+        prisma.remoteComputerRoute.findUnique({ where: { userId_computerId: { userId: user.id, computerId } }, select: { pathId: true } })
+    ]);
+    // Through a network path of their own, silence is the computer itself being off.
+    if (route?.pathId) return seen;
+    return computer && meshAddress(computer.host) ? "privateNetwork" : seen;
+}
+
 export async function settleSession(user: SessionUser, computerId: string, seen: SessionReason): Promise<SessionReason> {
     const last = await prisma.remoteDesktopSession.findFirst({
         where: { computerId, userId: user.id, requestedAt: { gte: new Date(Date.now() - SETTLE_WINDOW_MS) } },
         orderBy: { requestedAt: "desc" },
         select: { id: true, reason: true, endedAt: true, outcome: true }
     });
-    if (!last) return seen;
+    if (!last) return meshSilence(user, computerId, seen);
     const gateway = isSessionReason(last.reason) ? last.reason : null;
     // A refused sign-in happens after the gateway saw the computer answer, so it
     // overrides an "ended"; a dial the gateway already explained keeps its reason.
-    const reason = seen === "credentials" ? seen : (gateway ?? seen);
+    const reason = seen === "credentials" ? seen : (await meshSilence(user, computerId, gateway ?? seen));
     // A session that reached the desktop and then dropped stays Ended, with why;
     // only one that never got there is Failed.
     const reached = seen !== "credentials" && (last.outcome === "connected" || last.outcome === "ended");
