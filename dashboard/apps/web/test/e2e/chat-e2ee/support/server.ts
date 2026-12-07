@@ -43,6 +43,11 @@ export async function noticesNaming(userId: string, words: string): Promise<stri
     return rows.map((row) => row.title);
 }
 
+/** The same notices as `noticesNaming`, with the id the bell marks each row with. */
+export async function noticeIdsNaming(userId: string, words: string): Promise<{ id: string; title: string }[]> {
+    return prisma.notification.findMany({ where: { userId, body: { contains: words } }, orderBy: { createdAt: "asc" }, select: { id: true, title: true } });
+}
+
 /** The dashboard's log, or null where this run does not keep one (outside the workflow). */
 export function serverLog(): string | null {
     const dir = process.env.E2E_ARTIFACTS_DIR;

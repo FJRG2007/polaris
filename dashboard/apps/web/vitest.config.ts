@@ -42,7 +42,8 @@ export default defineConfig({
             "./test/setup/space-moderation-actions.ts",
             "./test/setup/vanish-actions.ts",
             "./test/setup/server-options-actions.ts",
-            "./test/setup/polar-agent-actions.ts"
+            "./test/setup/polar-agent-actions.ts",
+            "./test/setup/computer-actions.ts"
         ],
         testTimeout: 30_000,
         hookTimeout: 30_000
