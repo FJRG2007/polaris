@@ -9,9 +9,10 @@ import { z } from "zod";
 import * as orders from "../lib/orders";
 import * as admin from "../lib/pricing-admin";
 import type { MovePreview } from "../lib/pricing";
+import type { Schedule } from "../model/availability";
 import { promotionApprover } from "../lib/approval";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
-import { areaInput, areaPricesInput, chargesInput, movePreviewInput, orderPromosInput, promotionInput, scheduleInput } from "../model/pricing-schemas";
+import { areaHoursInput, areaInput, areaPricesInput, chargesInput, movePreviewInput, orderPromosInput, promotionInput, scheduleInput } from "../model/pricing-schemas";
 
 const venueOnly = z.object({ venueId: z.string().uuid() });
 const idOnly = z.object({ id: z.string().uuid() });
@@ -39,6 +40,13 @@ export async function setAreaPricesAction(raw: unknown): Promise<Outcome<{ befor
     const input = areaPricesInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => ({ before: await admin.setAreaPrices(input.data, user) }));
+}
+
+/** A product's hours in one area; answers what they were, so the screen can put them back. */
+export async function setAreaHoursAction(raw: unknown): Promise<Outcome<{ schedule: Schedule | null }>> {
+    const input = areaHoursInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => admin.setAreaHours(input.data, user));
 }
 
 export async function savePromotionAction(raw: unknown): Promise<Outcome<{ id: string }>> {

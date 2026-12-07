@@ -64,13 +64,30 @@ export function indexLedger(readme, reports) {
     return { text: [...lines.slice(0, first), ...all, ...lines.slice(last + 1)].join("\n"), added };
 }
 
+/**
+ * One report per id from (file name, source) pairs. An id can have more than one
+ * file - a follow-up such as `# BUG-0334 (continued): ...` - and the row comes
+ * from the report itself, the file whose heading is `# BUG-0334: ...`, so a
+ * follow-up that reaches main first never writes the row in its place.
+ */
+export function collectReports(files) {
+    const reports = new Map();
+    const primary = new Set();
+    for (const [name, source] of files) {
+        const id = /^(BUG-\d+)-.*\.md$/.exec(name)?.[1];
+        if (!id) continue;
+        const isPrimary = new RegExp(`^# ${id}\\s*[:-]`, "m").test(source);
+        if (reports.has(id) && (primary.has(id) || !isPrimary)) continue;
+        reports.set(id, source);
+        if (isPrimary) primary.add(id);
+    }
+    return reports;
+}
+
 function main() {
     const dir = process.argv[2] ?? "docs/bugs";
-    const reports = new Map();
-    for (const name of fs.readdirSync(dir)) {
-        const id = /^(BUG-\d+)-.*\.md$/.exec(name)?.[1];
-        if (id) reports.set(id, fs.readFileSync(path.join(dir, name), "utf8"));
-    }
+    const files = fs.readdirSync(dir).filter((name) => /^BUG-\d+-.*\.md$/.test(name)).sort();
+    const reports = collectReports(files.map((name) => [name, fs.readFileSync(path.join(dir, name), "utf8")]));
     const readmePath = path.join(dir, "README.md");
     const { text, added } = indexLedger(fs.readFileSync(readmePath, "utf8"), reports);
     if (added.length) fs.writeFileSync(readmePath, text);

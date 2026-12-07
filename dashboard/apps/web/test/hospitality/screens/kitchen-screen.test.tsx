@@ -56,9 +56,9 @@ describe.each(["light", "dark"])("hospitality kitchen screen (%s)", (theme) => {
         const late = screen.getByRole("article", { name: "Table 2" });
         const overdue = screen.getByRole("article", { name: "Table 3" });
         expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("kitchen.count:3");
-        expect(calm.querySelector("header")!.className).toContain("bg-green-600/10");
-        expect(late.querySelector("header")!.className).toContain("bg-amber-400");
-        expect(overdue.querySelector("header")!.className).toContain("bg-red-600");
+        expect(calm.querySelector("header")!.className).toContain("bg-success-soft");
+        expect(late.querySelector("header")!.className).toContain("bg-warning-solid");
+        expect(overdue.querySelector("header")!.className).toContain("bg-danger-solid");
         // The wait is written, not only colored, and the quantity lines up in tabular figures.
         expect(within(overdue).getByText("kitchen.minutes:25").closest("span")!.className).toContain("tabular-nums");
         expect(within(calm).getByText("2").className).toContain("tabular-nums");
@@ -122,6 +122,23 @@ describe.each(["light", "dark"])("hospitality kitchen screen (%s)", (theme) => {
         expect(strip.textContent).not.toContain("For the floor");
         expect(within(strip).getByRole("button", { name: /messages.ack/ })).toBeTruthy();
         expect(screen.getByRole("button", { name: /messages.send/ })).toBeTruthy();
+    });
+
+    it("shows the check's note above the lines, written in full", async () => {
+        state.answer = {
+            ok: true,
+            venueId: "venue-a",
+            tickets: [
+                { orderId: "a", table: "Table 1", allergies: [], note: "Birthday - bring the cake with the desserts", lines: [line("1", ago(2))] },
+                { orderId: "b", table: "Table 2", allergies: [], lines: [line("2", ago(2))] }
+            ]
+        };
+        render(<ToastProvider><KitchenScreen /></ToastProvider>);
+        const noted = await screen.findByRole("article", { name: "Table 1" });
+        const note = within(noted).getByText("Birthday - bring the cake with the desserts");
+        expect(note.className).toContain("break-words");
+        expect(note.closest("[data-check-note]")!.className).toContain("text-warning-ink");
+        expect(screen.getByRole("article", { name: "Table 2" }).querySelector("[data-check-note]")).toBeNull();
     });
 
     it("says what will appear when nothing is waiting", async () => {

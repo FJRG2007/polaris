@@ -166,7 +166,7 @@ describe("index provider logos", () => {
         expect(chips.map(([slug]) => slug)).toContain("302ai");
         for (const [slug, file] of chips) {
             const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name: slug }));
-            expect(markup, slug).toMatch(/data-chip[^>]*bg-neutral-900|bg-neutral-900[^>]*data-chip/);
+            expect(markup, slug).toMatch(/data-chip[^>]*bg-\[#171717\]|bg-\[#171717\][^>]*data-chip/);
             expect(markup, slug).toContain(`<img src="${file.src}"`);
         }
     });

@@ -65,7 +65,6 @@ import {
     Maximize2,
     MoreHorizontal,
     Settings2,
-    Menu,
     PanelLeftClose,
     PanelLeftOpen,
     Paperclip,
@@ -102,6 +101,7 @@ import * as polarBtw from "@/components/polar/polar-btw";
 import * as btw from "@/lib/polar/btw";
 import * as goals from "@/lib/polar/goals";
 import { PolarThreads } from "@/components/polar/polar-threads";
+import { usePageNavDrawer } from "@/components/page-nav-drawer";
 import * as toolPrefs from "@/components/polar/tool-prefs";
 import { PolarCodeView, PolarModeSwitch, usePolarCode } from "@/components/polar/polar-code";
 import type { PolarCodeTask } from "@/lib/polar/code-task";
@@ -770,6 +770,10 @@ export function PolarChat({
     }, [toSend, providers, reopened]);
     const threadKey = scopedThreadKey(chatScope);
     const drawerButton = useRef<HTMLButtonElement>(null);
+    // On a narrow full page the chat list opens from the top bar's menu button,
+    // where every app keeps it, instead of a button of its own under the bar.
+    const openDrawer = useCallback(() => setDrawer(true), []);
+    usePageNavDrawer(fullPage && !wide ? openDrawer : null);
     const composerNext = useRef(false);
     const [, setTreeTick] = useState(0);
     const toast = useToast();
@@ -2744,7 +2748,8 @@ export function PolarChat({
                             event.preventDefault();
                             const target = composerNext.current ? textarea : drawerButton;
                             composerNext.current = false;
-                            target.current?.focus();
+                            if (target.current) target.current.focus();
+                            else document.querySelector<HTMLElement>("[data-page-nav]")?.focus();
                         }}
                         className="left-0 top-0 flex h-full max-h-none w-72 max-w-[85vw] translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none rounded-r-xl border-y-0 border-l-0 bg-card p-0 data-[state=open]:zoom-in-100 data-[state=open]:slide-in-from-left-4"
                     >
@@ -2773,13 +2778,13 @@ export function PolarChat({
                         !fullPage && "border-b border-border"
                     )}
                 >
-                    {fullPage && (!wide || collapsed) ? (
+                    {fullPage && wide && collapsed ? (
                         <MessageAction
                             ref={drawerButton}
                             label={t("history.show")}
-                            onClick={() => (wide ? setSidebarHidden(false) : setDrawer(true))}
+                            onClick={() => setSidebarHidden(false)}
                         >
-                            {wide ? <PanelLeftOpen /> : <Menu />}
+                            <PanelLeftOpen />
                         </MessageAction>
                     ) : null}
                     <PolarAvatar state={avatarState} size={24} label={t(`mood.${mood}`)} />

@@ -87,7 +87,7 @@ export function MovementsSection({ venueId }: { venueId: string | null }) {
                                 <p className={cn(settingType.small, "truncate text-muted-foreground")}>{[format.dateTime(m.at), m.byName, m.reason].filter(Boolean).join(" - ")}</p>
                             </div>
                             <div className="shrink-0 text-end">
-                                <p className={cn("font-medium tabular-nums", m.quantity < 0 ? "text-danger" : "text-emerald-700 dark:text-emerald-400")}>{m.quantity > 0 ? "+" : ""}{qty(m.quantity, m.unit)}</p>
+                                <p className={cn("font-medium tabular-nums", m.quantity < 0 ? "text-danger-ink" : "text-emerald-700 dark:text-emerald-400")}>{m.quantity > 0 ? "+" : ""}{qty(m.quantity, m.unit)}</p>
                                 <p className={cn(settingType.small, "tabular-nums text-muted-foreground")}>{format.money(m.value, venue?.currency ?? "EUR")}</p>
                             </div>
                         </li>
@@ -199,7 +199,7 @@ function Tile({ label, value, warn }: { label: string; value: string | null; war
     return (
         <div className="min-w-0 rounded-lg border p-3">
             <p className={cn(settingType.small, "truncate text-muted-foreground")} title={label}>{label}</p>
-            {value === null ? <Skeleton className="h-7 w-24" /> : <p className={cn("truncate text-lg font-semibold tabular-nums", warn && "text-danger")}>{value}</p>}
+            {value === null ? <Skeleton className="h-7 w-24" /> : <p className={cn("truncate text-lg font-semibold tabular-nums", warn && "text-danger-ink")}>{value}</p>}
         </div>
     );
 }
@@ -218,7 +218,7 @@ function RowList({ title, rows, money, reasons }: { title: string; rows: Readonl
                         <li key={`${r.itemId}:${r.reason ?? ""}:${i}`} className="flex min-w-0 items-center gap-2 px-3 py-2 text-sm">
                             <span className="min-w-0 flex-1 truncate" title={r.name}>{r.name}{reasons && r.reason ? <span className="text-muted-foreground"> - {r.reason}</span> : null}</span>
                             <span className="shrink-0 tabular-nums text-muted-foreground">{qty(r.quantity, r.unit)}</span>
-                            <span className={cn("w-24 shrink-0 text-end tabular-nums", r.value < 0 && "text-danger")}>{money(r.value)}</span>
+                            <span className={cn("w-24 shrink-0 text-end tabular-nums", r.value < 0 && "text-danger-ink")}>{money(r.value)}</span>
                         </li>
                     ))}
                 </ul>

@@ -65,7 +65,7 @@ export function CustomerFields(props: { value: CustomerDraft; onChange: (next: C
                     aria-describedby={problems[field] ? `invoice-${field}-problem` : undefined}
                 />
             </label>
-            {problems[field] ? <span id={`invoice-${field}-problem`} className="text-xs text-danger">{problems[field]}</span> : null}
+            {problems[field] ? <span id={`invoice-${field}-problem`} className="text-xs text-danger-ink">{problems[field]}</span> : null}
         </div>
     );
     return (

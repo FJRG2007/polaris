@@ -16,6 +16,8 @@ export interface CheckArea {
     readonly surchargeValue: number;
     readonly minimumSpend: number;
     readonly prices: Readonly<Record<string, number>>;
+    /** Product id -> the hours it is sold in this area, on top of its own; absent is the product's own hours. */
+    readonly hours?: Readonly<Record<string, Schedule>>;
 }
 
 /** The area of the room a table is in, null for the venue's own prices (or a takeaway). */
@@ -72,9 +74,13 @@ export function bulkPreview(
     });
 }
 
-/** Whether a product with `schedule` (in a category with `category` hours) is on sale at `at` for `channel` on the venue's clock. */
-export function onSaleAt(schedule: Schedule | null | undefined, zone: string, channel: Channel, at: number, category?: Schedule | null): boolean {
-    return onSaleNow(schedule, category, clockAt(at, zone), channel);
+/**
+ * Whether a product with `schedule` (in a category with `category` hours, and
+ * `area` hours where the check's area set some) is on sale at `at` for
+ * `channel` on the venue's clock.
+ */
+export function onSaleAt(schedule: Schedule | null | undefined, zone: string, channel: Channel, at: number, category?: Schedule | null, area?: Schedule | null): boolean {
+    return onSaleNow(schedule, category, clockAt(at, zone), channel, area);
 }
 
 /** "18:30" for minutes after midnight, "" for none. */
