@@ -210,14 +210,14 @@ export function PosImportPanel(props: { venueId: string; currency: string }) {
                     <Skeleton className="h-16 w-full" />
                 ) : lastFailed !== null ? (
                     <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
-                        <p className="min-w-0 flex-1 text-sm text-danger-ink" role="alert">{lastFailed}</p>
+                        <p className="min-w-0 flex-1 basis-48 text-sm text-danger-ink" role="alert">{lastFailed}</p>
                         <Button variant="outline" className={TOUCH} onClick={loadLast}>{t("posImport.retry")}</Button>
                     </div>
                 ) : last === null || last === undefined ? (
                     <EmptyState title={t("posImport.none")} description={t("posImport.noneHint")} />
                 ) : (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border p-3" data-pos-import-last={last.status}>
-                        <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex min-w-0 flex-1 basis-48 flex-col">
                             <span className="truncate text-sm font-medium text-foreground">
                                 {t(`posImport.source.${last.source}`)} - {t(`posImport.state.${last.status}`)}
                             </span>
