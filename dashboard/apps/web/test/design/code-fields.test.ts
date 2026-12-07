@@ -21,6 +21,7 @@ const APPS = resolve(import.meta.dirname, "../../..");
  */
 const NOT_CODE: Record<string, { count: number; why: string }> = {
     "finance/src/screens/bank-apps-admin.tsx": { count: 1, why: "a bank provider's private key" },
+    "remote-desktops/src/screens/path-dialog.tsx": { count: 1, why: "an SSH jump host's private key" },
     "game-servers/src/components/formatted-text-field.tsx": { count: 1, why: "paints its own Minecraft colour codes over the box" },
     "game-servers/src/screens/installed/console-keep-dialog.tsx": { count: 1, why: "a game server console command, no grammar" },
     "game-servers/src/screens/installed/game-console.tsx": { count: 1, why: "game server console commands, no grammar" },

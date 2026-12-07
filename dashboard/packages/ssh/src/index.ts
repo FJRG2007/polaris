@@ -26,6 +26,7 @@ export {
     type ExecOptions,
     type ShellOptions
 } from "./exec.js";
+export { openTunnel, forwardFailure, TunnelError, type TunnelFailure } from "./tunnel.js";
 export { listenForward, type ForwardOptions, type LocalForward } from "./forward.js";
 export { LeasePool, SshPool, type Lease, type SshLease } from "./pool.js";
 export { generateSshKeyPair, publicKeyBlob, type SshKeyPair } from "./keygen.js";

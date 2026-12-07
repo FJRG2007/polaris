@@ -82,7 +82,7 @@ import {
     type MicTrouble
 } from "./mic-watch";
 import { clipBusy, onClipsChanged, ownEcho, playClip, stopClips } from "./soundboard-player";
-import { soundboardPrefs } from "./soundboard-prefs";
+import { soundListener } from "./soundboard-prefs";
 import {
     playbackVolume,
     soundPlayedSchema,
@@ -2732,12 +2732,13 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             if (deafenedRef.current || forced.current.serverDeafened) return;
             // The reader's own press, already sounding here since the click.
             if (ownEcho(played.from, played.sound)) return;
-            const prefs = soundboardPrefs();
-            const volume = playbackVolume(played, {
-                volume: prefs.volume,
-                muted: new Set(prefs.muted)
+            const tune = () => playbackVolume(played, soundListener());
+            void playClip(played.sound, {
+                url: played.url ?? null,
+                volume: tune(),
+                channel: played.from,
+                tune
             });
-            void playClip(played.sound, { url: played.url ?? null, volume, channel: played.from });
         };
     }, [show]);
 
