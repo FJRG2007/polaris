@@ -1373,7 +1373,7 @@ function OrderPanel(props: {
                     body={<p className="text-sm text-muted-foreground">{t("void.hint")}</p>}
                     confirmLabel={t("void.confirm")}
                     manager={props.manager}
-                    needsApproval={venue?.voidApproval === true}
+                    needsApproval={venue?.voidApproval !== false}
                     reasons={voidReasons}
                     onClose={() => setVoiding(false)}
                     run={(reason, pin) =>
@@ -1434,7 +1434,7 @@ function OrderPanel(props: {
                     body={<p className="text-sm text-muted-foreground">{t("orders.removeSentHint")}</p>}
                     confirmLabel={t("order.remove")}
                     manager={props.manager}
-                    needsApproval={venue?.voidApproval === true}
+                    needsApproval={venue?.voidApproval !== false}
                     reasons={voidReasons}
                     onClose={() => setRemoving(null)}
                     run={(reason, pin) => remove(removing, reason, pin).finally(props.onChanged)}

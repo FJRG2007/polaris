@@ -2202,11 +2202,11 @@
         "zTitle": "Anulaciones y ajustes",
         "zRow": "{kind} ({count})",
         "kinds": {
-            "lineVoid": "Producto anulado",
+            "lineVoid": "Línea anulada",
             "checkVoid": "Cuenta anulada",
             "reopen": "Cobro reabierto",
-            "refund": "Devolución",
-            "comp": "Invitación",
+            "refund": "Devuelto",
+            "comp": "Invitado",
             "discount": "Descuento",
             "walkout": "Sin pagar"
         },
@@ -2226,7 +2226,7 @@
         "otherMethodsHint": "Escribe lo que marca el datáfono o cada extracto en este turno. Deja vacío lo que no cuentes."
     },
     "drawerSetup": {
-        "title": "Cajón portamonedas",
+        "title": "Cajón",
         "hint": "Dónde está el cajón y qué pasa al cobrar con cada forma de pago.",
         "where": "Dónde está el cajón",
         "modes": {
@@ -2241,7 +2241,7 @@
             "manual": "Se abre con su llave. La pantalla lo recuerda.",
             "external": "Lo gestiona un cajón inteligente u otro programa."
         },
-        "device": "Dispositivo del cajón",
+        "device": "Aparato del cajón",
         "printer": "Impresora a la que va",
         "tillPrinter": "La impresora de caja",
         "pickDevice": "Elige el dispositivo",
@@ -2269,7 +2269,7 @@
         "kinds": {
             "receipt": "Ticket",
             "kitchen": "Cocina y barra",
-            "void": "Anulación",
+            "void": "Anulado",
             "report": "Informe X y Z"
         },
         "header": "Líneas arriba",
@@ -2277,7 +2277,7 @@
         "linesHint": "Hasta {lines} líneas de {chars} caracteres.",
         "bigName": "Nombre grande",
         "switches": {
-            "waiter": "Nombre del camarero",
+            "waiter": "Camarero",
             "taxes": "Desglose de IVA",
             "qr": "QR al ticket",
             "buzz": "Pitido al imprimir"
@@ -2287,7 +2287,7 @@
         "save": "Guardar plantilla",
         "reset": "Volver al original",
         "saved": "Plantilla guardada",
-        "preview": "Vista previa",
+        "preview": "Muestra",
         "previewOf": "Vista previa del papel de {kind}",
         "previewFailed": "No se pudo dibujar la vista previa.",
         "sample": {
@@ -2305,7 +2305,7 @@
         "combineOn": "Las estaciones que comparten impresora sacan un ticket juntas.",
         "combineOff": "Cada estación saca su ticket, aunque compartan impresora.",
         "noPrinter": "Esta estación no tiene impresora elegida arriba.",
-        "alsoOn": "Imprimir también una copia en",
+        "alsoOn": "Copia también en",
         "onePrinter": "Añade otra impresora para sacar copias."
     },
     "delivery": {

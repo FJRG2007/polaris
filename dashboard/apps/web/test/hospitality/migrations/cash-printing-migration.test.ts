@@ -1,9 +1,11 @@
 /**
  * The cash drawer, void approval, ticket templates and per-method count
- * migration only adds: nullable JSON columns, and the void approval switch
- * off (the owner's default: the reason is enough unless a venue turns it on).
- * Each statement is guarded so a second run is a no-op, and the schema
- * declares what it makes.
+ * migration only adds: nullable JSON columns and the void approval switch.
+ * Voiding a sent item always asked a manager's PIN before, so every venue
+ * that already exists keeps it on (the column arrives with DEFAULT true);
+ * only venues created afterwards start with it off (the default then
+ * becomes false, as the schema declares). Each statement is safe to run
+ * twice: a second ADD is skipped and leaves the stored values alone.
  *
  * No PostgreSQL here: the statements are read, not run.
  */
@@ -24,16 +26,22 @@ const statements = sql
 
 describe("hospitality cash and printing migration", () => {
     it("only adds, and every statement is safe to run twice", () => {
-        expect(statements).toHaveLength(4);
+        expect(statements).toHaveLength(5);
         for (const statement of statements) {
-            expect(statement).toMatch(/^ALTER TABLE "Hospitality(Venue|Shift)" ADD COLUMN IF NOT EXISTS/);
+            expect(statement).toMatch(/^ALTER TABLE "Hospitality(Venue|Shift)" (ADD COLUMN IF NOT EXISTS|ALTER COLUMN "voidApproval" SET DEFAULT false$)/);
             expect(statement).not.toMatch(/\b(DROP|DELETE|UPDATE|TRUNCATE|RENAME)\b/i);
         }
     });
 
-    it("leaves void approval off and every other column empty, as the schema says", () => {
-        expect(sql).toContain('ADD COLUMN IF NOT EXISTS "voidApproval" BOOLEAN NOT NULL DEFAULT false;');
+    it("keeps void approval on for existing venues and off for new ones", () => {
+        const add = statements.indexOf('ALTER TABLE "HospitalityVenue" ADD COLUMN IF NOT EXISTS "voidApproval" BOOLEAN NOT NULL DEFAULT true');
+        const flip = statements.indexOf('ALTER TABLE "HospitalityVenue" ALTER COLUMN "voidApproval" SET DEFAULT false');
+        expect(add).toBeGreaterThanOrEqual(0);
+        expect(flip).toBeGreaterThan(add);
         expect(schema).toMatch(/voidApproval\s+Boolean\s+@default\(false\)/);
+    });
+
+    it("leaves every other column empty, as the schema says", () => {
         expect(schema).toMatch(/cashDrawer\s+Json\?/);
         expect(schema).toMatch(/ticketTemplates\s+Json\?/);
         expect(schema).toMatch(/counts\s+Json\?/);

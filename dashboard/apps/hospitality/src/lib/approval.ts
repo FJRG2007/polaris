@@ -110,8 +110,9 @@ export function approver(actor: Actor, pin: string | undefined): Approve {
 
 /**
  * The say-so on voiding what the kitchen already has. A venue asks a
- * manager's PIN for it only when it turned that on (`voidApproval`, off by
- * default, as the owner asked): otherwise the reason is enough, and the
+ * manager's PIN for it only when `voidApproval` is on: on for every venue
+ * that existed before the setting (it always asked), off for new ones, as the
+ * owner asked. Off, the reason is enough, and the
  * person who voided is recorded as having approved it. Every void is in the
  * log either way (model/void-log).
  */

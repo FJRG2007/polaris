@@ -89,7 +89,7 @@ export interface VenueView {
     /** The venue's own reasons; empty: the screen offers the built-in ones. */
     readonly voidReasons: string[];
     readonly compReasons: string[];
-    /** Voiding what the kitchen has asks a manager's PIN; missing on a cached copy (off). */
+    /** Voiding what the kitchen has asks a manager's PIN; missing on a cached copy, which reads as on (it always asked before). */
     readonly voidApproval?: boolean;
     /** What each role may discount alone, in basis points. */
     readonly discountLimits: DiscountLimits;

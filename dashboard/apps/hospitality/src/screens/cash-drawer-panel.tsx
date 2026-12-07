@@ -69,7 +69,7 @@ export function CashDrawerPanel({ venueId }: { venueId: string }) {
         <fieldset className="flex min-w-0 flex-col gap-4 border-t border-border pt-4">
             <legend className="mb-1 text-sm font-semibold">{t("drawerSetup.title")}</legend>
             <p className={HINT}>{t("drawerSetup.hint")}</p>
-            {/* Where the drawer is: four large choices, one tap each. */}
+            {/* Where the drawer is: four choices, one tap each. */}
             <div role="radiogroup" aria-label={t("drawerSetup.where")} className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
                 {DRAWER_MODES.map((mode) => (
                     <button
@@ -79,7 +79,7 @@ export function CashDrawerPanel({ venueId }: { venueId: string }) {
                         aria-checked={drawer.mode === mode}
                         onClick={() => drawer.mode !== mode && saveDrawer({ ...drawer, mode: mode as DrawerMode, printerId: mode === "printer" || mode === "standalone" ? drawer.printerId : null })}
                         className={cn(
-                            "flex min-h-14 min-w-0 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-start transition-colors",
+                            "flex min-w-0 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-start transition-colors",
                             drawer.mode === mode ? "border-primary bg-primary/10" : "border-border bg-background hover:bg-muted"
                         )}
                     >
