@@ -11,10 +11,6 @@
         "save": "Save",
         "close": "Close"
     },
-    "mode": {
-        "standard": "Standard view",
-        "basic": "Simple view"
-    },
     "venue": {
         "new": "New venue",
         "create": "Create venue",
@@ -45,11 +41,7 @@
         "roundTo": "To {amount}",
         "countries": {
             "ES": "Spain",
-            "ES-CN": "Canary Islands",
-            "ES-CE": "Ceuta and Melilla",
-            "PT": "Portugal (mainland)",
-            "PT-30": "Madeira",
-            "PT-20": "Azores",
+            "PT": "Portugal",
             "FR": "France",
             "IT": "Italy",
             "DE": "Germany",
@@ -69,6 +61,16 @@
             "CA": "Canada",
             "MX": "Mexico"
         },
+        "taxRegion": "Tax region",
+        "regions": {
+            "ES": "Peninsula and Balearics ({tax})",
+            "ES-CN": "Canary Islands ({tax})",
+            "ES-CE": "Ceuta and Melilla ({tax})",
+            "PT": "Mainland ({tax})",
+            "PT-30": "Madeira ({tax})",
+            "PT-20": "Azores ({tax})"
+        },
+        "pickCurrency": "Choose a currency",
         "freeAfterPaying": "Free table when paid",
         "freeOn": "A paid table is ready for guests at once.",
         "freeOff": "A paid table waits until someone marks it clean.",
@@ -169,7 +171,28 @@
         "deleteEmpty": "It has no products. It leaves the menu on every device.",
         "deleteWith": "{count, plural, one {Its # product goes with it.} other {Its # products go with it.}} Open checks keep what they have.",
         "deleteConfirmWith": "{count, plural, one {Delete with # product} other {Delete with # products}}",
-        "stationHint": "Served directly: drinks and tapas the waiter serves without a ticket."
+        "stationHint": "Served directly: drinks and tapas the waiter serves without a ticket.",
+        "icon": "Icon",
+        "icons": {
+            "utensils": "Food",
+            "coffee": "Coffee",
+            "cup-soda": "Soft drinks",
+            "beer": "Beer",
+            "wine": "Wine",
+            "martini": "Cocktails",
+            "glass-water": "Water",
+            "croissant": "Breakfast",
+            "sandwich": "Sandwiches",
+            "salad": "Salads",
+            "soup": "Soups",
+            "pizza": "Pizza",
+            "beef": "Meat",
+            "fish": "Fish",
+            "egg-fried": "Eggs",
+            "cake-slice": "Desserts",
+            "ice-cream-cone": "Ice cream",
+            "baby": "Kids"
+        }
     },
     "stations": {
         "kitchen": "Kitchen",
@@ -216,7 +239,6 @@
         "apply": "Apply",
         "which": "Products",
         "how": "Change by",
-        "percent": "Percent",
         "amount": "Amount",
         "value": "How much",
         "hint": "Use a minus sign to lower prices. Untick a product to leave it as it is. Prices a venue sets for itself do not change.",
@@ -245,7 +267,12 @@
         "last": "Last change: {count, plural, one {# price} other {# prices}}, by {name}",
         "moved": "A price changed while you were looking. Check the list again and apply.",
         "undoGone": "That change can no longer be undone.",
-        "undoDone": "That change was already undone."
+        "undoDone": "That change was already undone.",
+        "kinds": {
+            "percent": "Percent (+/-)",
+            "amount": "Amount (+/-)",
+            "set": "New price"
+        }
     },
     "import": {
         "title": "Import menu",
@@ -385,6 +412,10 @@
         "setUp": "Set up the venue"
     },
     "floor": {
+        "search": "Find a table or check",
+        "searchHint": "Table, number or name",
+        "searchNone": "Nothing on the floor matches \"{query}\"",
+        "searchOtherRoom": "{table} in {room}",
         "edit": "Edit floor",
         "done": "Done",
         "table": "Table",
@@ -491,6 +522,7 @@
         "add": "Add",
         "more": "One more",
         "change": "Change {name}",
+        "noteLine": "Note for {name}",
         "move": "Move",
         "fewerGuests": "Fewer guests",
         "moreGuests": "More guests",
@@ -507,11 +539,6 @@
         "minimumLeft": "{amount} to reach the minimum",
         "offers": "Offers",
         "offersNone": "No manual offers or codes at this venue.",
-        "showLines": "Order ({count})",
-        "showMenu": "Menu",
-        "categoriesBack": "All categories",
-        "productCount": "{count, plural, one {# item} other {# items}}",
-        "orderBar": "Order, {count, plural, one {# item} other {# items}}, {total}",
         "quantityNext": "How many",
         "quantityTimes": "{count} x next item",
         "taxes": "Tax amount",
@@ -525,6 +552,7 @@
         "tableGone": "That table is no longer on the floor.",
         "gone": "That order is no longer there.",
         "closed": "That order is already closed.",
+        "noteSent": "The check was sent, so its note stays as it went out.",
         "soldOut": "Something on it is sold out.",
         "modifiers": "Pick the options this one needs.",
         "tableBusy": "A table you removed still has an open order.",
@@ -672,7 +700,8 @@
             "bizum": "Bizum",
             "other": "Other",
             "account": "On account",
-            "giftCard": "Gift card"
+            "giftCard": "Gift card",
+            "mixed": "Mixed"
         },
         "modes": {
             "whole": "All",
@@ -703,7 +732,16 @@
         "otherWays": "Other ways to pay",
         "tender": "{name} {amount}",
         "tenderHanded": "{name} handed",
-        "tenderExact": "Exact {amount}"
+        "tenderExact": "Exact {amount}",
+        "methodLabel": "Way to pay",
+        "tendered": "Tendered",
+        "quickCash": "Quick cash amounts",
+        "cashPart": "Paid in cash",
+        "restBy": "Rest paid by",
+        "mixedSplit": "{cash} in cash, {rest} by {method}",
+        "cashPartRange": "Type an amount above 0 and below {amount}.",
+        "changeLabel": "Change",
+        "charge": "Charge {amount}"
     },
     "discount": {
         "title": "Discount",
@@ -1107,7 +1145,12 @@
             "billAsked": "Bill asked for",
             "receiptAgain": "Print receipt {ticket}",
             "pickup": "Order",
-            "takeaway": "TAKEAWAY"
+            "takeaway": "TAKEAWAY",
+            "types": {
+                "dineIn": "DINE IN",
+                "takeaway": "TAKEAWAY",
+                "delivery": "DELIVERY"
+            }
         },
         "notPaid": "That check is not paid yet.",
         "test": {
@@ -1523,7 +1566,13 @@
         "changed": "{count, plural, one {# price saved} other {# prices saved}}",
         "delete": "Delete area",
         "deleteHint": "Its rooms go back to the venue prices. Open checks keep theirs.",
-        "reset": "Use venue price"
+        "reset": "Use venue price",
+        "hours": "Hours in this area",
+        "hoursSet": "Has its own hours here",
+        "hoursHere": "Here: {text}",
+        "hoursHint": "On top of the item's own hours. Always: sold here whenever the item is.",
+        "hoursSaved": "Hours saved for this area",
+        "hoursCleared": "Area hours removed"
     },
     "promotions": {
         "empty": "No offers yet",
@@ -1590,7 +1639,13 @@
         "from": "From",
         "to": "Until",
         "channels": "Where",
-        "notNow": "Not now"
+        "notNow": "Not now",
+        "allDay": "All day",
+        "stretch": "Hours {n}",
+        "removeHours": "Remove hours {n}",
+        "addHours": "Add hours",
+        "summary": "Sold: {text}",
+        "categoryHint": "Applies to every item in it, on top of each item's own hours."
     },
     "days": {
         "d0": "Sun",
@@ -1718,6 +1773,24 @@
             "options": "Add at least one option.",
             "repeated": "This option is already in the group.",
             "price": "Type a price like 0.50 or -1.00."
+        },
+        "addSides": "Side dishes",
+        "addWithout": "Without...",
+        "addCustom": "Custom group",
+        "custom": "Options",
+        "sides": {
+            "name": "Side dish",
+            "fries": "Fries",
+            "salad": "Salad",
+            "rice": "Rice",
+            "vegetables": "Vegetables"
+        },
+        "without": {
+            "name": "Leave out",
+            "onion": "Onion",
+            "salt": "Salt",
+            "cheese": "Cheese",
+            "gluten": "Gluten"
         }
     },
     "staff": {
@@ -1984,8 +2057,8 @@
         "readyTitle": "{no} is ready"
     },
     "view": {
-        "button": "View",
-        "title": "This screen",
+        "button": "Device",
+        "title": "This device",
         "saved": "Saved on this device only.",
         "mode": "Layout",
         "standard": "Standard",
@@ -1998,7 +2071,11 @@
         "touchOff": "Off",
         "touchHint": "Bigger buttons and more room for a finger. Auto turns it on for touch screens.",
         "touchActive": "Touch is on for this screen.",
-        "touchInactive": "Touch is off for this screen."
+        "touchInactive": "Touch is off for this screen.",
+        "connection": "Address",
+        "connectionOpened": "As opened",
+        "connectionLan": "Local network",
+        "connectionHint": "As opened keeps the address this device was linked on. Local network moves it to the venue's own address when one answers."
     },
     "hint": {
         "service": "Tap a table to take its order",
@@ -2419,12 +2496,13 @@
         },
         "cancel": {
             "title": "Cancel delivery",
-            "body": "Its check is voided. What the kitchen already has needs a reason and a manager.",
+            "body": "Its check is voided. What the kitchen already has needs a reason.",
             "reason": "Reason",
             "pin": "Manager PIN",
             "confirm": "Cancel delivery",
             "keep": "Keep it",
-            "done": "Delivery canceled."
+            "done": "Delivery canceled.",
+            "bodyPin": "Its check is voided. What the kitchen already has needs a reason and a manager."
         },
         "check": {
             "toFree": "{amount} more for free delivery",
@@ -3302,7 +3380,13 @@
         "freeLeft": "{count} free",
         "sharedBadge": "Shared",
         "saved": "Saved",
-        "deleted": "Deleted"
+        "deleted": "Deleted",
+        "otherAsk": "What should it be?",
+        "otherText": "Words for {name}",
+        "otherMissing": "Type what the guest wants for Other.",
+        "other": "Guest types it (Other)",
+        "setsEmpty": "No shared groups yet. Make one here and it is attached to this product.",
+        "setCreate": "New shared group"
     },
     "buffet": {
         "badge": "Buffet",
@@ -3592,5 +3676,198 @@
         "changed": "New link ready. Update your website and print the new QR.",
         "scan": "Scan to book a table",
         "loadFailed": "The online booking settings could not be loaded."
+    },
+    "soldOut": {
+        "open": "Sold out",
+        "title": "Sold out items",
+        "now": "Sold out now ({count})",
+        "none": "Nothing is sold out.",
+        "markTitle": "Mark as sold out",
+        "search": "Search items",
+        "noMatch": "No items match.",
+        "more": "Show {count} more",
+        "mark": "Sold out",
+        "back": "Back in stock",
+        "outDone": "{name} is sold out",
+        "backDone": "{name} is back in stock",
+        "dishes": "Dishes",
+        "extras": "Extras",
+        "noExtras": "The menu has no extras yet.",
+        "extrasNow": "Extras sold out now ({count})",
+        "noneExtras": "No extras are sold out.",
+        "markExtras": "Mark an extra as sold out",
+        "searchExtras": "Search extras"
+    },
+    "bulkEdit": {
+        "picked": "{count, plural, one {# item picked} other {# items picked}}",
+        "select": "Select items",
+        "selectAll": "Select all shown",
+        "clear": "Clear",
+        "done": "Done",
+        "prices": "Prices",
+        "move": "Move",
+        "soldOut": "Sold out",
+        "backOn": "Back on",
+        "tax": "Tax",
+        "hours": "Hours",
+        "pick": "Pick {name}",
+        "title": {
+            "move": "Move to a category",
+            "soldOut": "Mark sold out",
+            "backOn": "Put back on sale",
+            "tax": "Change the tax",
+            "hours": "Change selling hours"
+        },
+        "category": "Category",
+        "taxClass": "Tax class",
+        "ownRate": "Each keeps its own rate",
+        "affects": "These will change:",
+        "apply": "Apply to {count}",
+        "applied": "{count, plural, one {# item changed} other {# items changed}}",
+        "undo": "Put back",
+        "undone": "{count, plural, one {# item put back} other {# items put back}}",
+        "categoryGone": "That category is no longer on the menu. Pick another.",
+        "venueOnly": "Only at {venue}."
+    },
+    "duplicates": {
+        "open": "Duplicates",
+        "title": "Duplicate items",
+        "hint": "Only items that are surely the same: the same code, or the same name, category and price. Pick the one to keep; nothing merges on its own.",
+        "none": "No duplicates on the menu.",
+        "reason": {
+            "code": "Same code",
+            "same": "Same name, category and price"
+        },
+        "keep": "Item to keep",
+        "kept": "Keep",
+        "keepBoth": "Keep both",
+        "merge": "{count, plural, one {Merge # into it} other {Merge # into it}}",
+        "merged": "{name} merged",
+        "sameProduct": "Pick two different items."
+    },
+    "venueCopy": {
+        "open": "Copy prices to another venue",
+        "title": "Copy prices to a venue",
+        "hint": "The other venue takes this venue's own prices and sold-out marks. Check the list before applying.",
+        "from": "From",
+        "to": "To",
+        "same": "Both venues already have the same prices.",
+        "menuPrice": "Menu price",
+        "apply": "Copy {count}",
+        "done": "{count, plural, one {# item copied} other {# items copied}}",
+        "moved": "Something changed while you were looking. Check the list again and copy.",
+        "same_venue": "Pick two different venues."
+    },
+    "menuTransfer": {
+        "open": "Import or export items",
+        "title": "Import or export items",
+        "hint": "Bring another venue's items here, with their categories, options and prices, or save this venue's items to a file.",
+        "export": "Save items to a file",
+        "exported": "{count, plural, one {# item saved} other {# items saved}}",
+        "left": "{count, plural, one {# item could not be read and was left out.} other {# items could not be read and were left out.}}",
+        "source": "Bring items from",
+        "fromFile": "A file",
+        "pickFile": "Choose a file",
+        "badFile": "This file is not a Polaris menu file.",
+        "into": "Add them to",
+        "sharedMenu": "Shared menu",
+        "otherCurrency": "The file's prices are in {currency}. They are imported as they are, not converted.",
+        "summary": "{added} new, {same} already here, {similar} look alike",
+        "status": {
+            "new": "New",
+            "same": "Already here",
+            "similar": "Looks alike"
+        },
+        "like": "Like {name} ({price})",
+        "action": {
+            "add": "Add",
+            "skip": "Skip",
+            "price": "Use this price"
+        },
+        "empty": "The file has no items.",
+        "apply": "{count, plural, one {Import # item} other {Import # items}}",
+        "done": "{added} added, {repriced} prices set",
+        "undone": "{removed} removed, {kept} kept",
+        "moved": "The menu changed while you were looking. Check the list again and import.",
+        "venueGone": "That venue is no longer here.",
+        "areaGone": "That area is no longer in this venue.",
+        "exportFailed": "This venue's items could not be saved to a file."
+    },
+    "orderType": {
+        "dineIn": "Dine in",
+        "takeaway": "Takeaway",
+        "delivery": "Delivery"
+    },
+    "orderActions": {
+        "bar": "Check actions",
+        "back": "Back",
+        "discount": "Discount",
+        "split": "Split",
+        "remove": "Remove",
+        "removeAll": "Remove all",
+        "duplicate": "Duplicate",
+        "notes": "Notes",
+        "more": "More",
+        "chooseLine": "Tap an item on the check first",
+        "sendFirst": "Send the new items first",
+        "needsOrder": "Send the order first",
+        "nothingDue": "Nothing left to pay",
+        "nothingToSend": "Nothing new to send",
+        "paidAlready": "This check already has payments",
+        "cannotCopy": "This item cannot be copied",
+        "notesUnsent": "Notes go on items not sent yet",
+        "noteSent": "The check went out with its note",
+        "roundCleared": "{count, plural, one {# new item removed} other {# new items removed}}",
+        "duplicated": "{name} added again",
+        "chosen": "{name}, chosen",
+        "table": "Table {name}"
+    },
+    "kitchenNotes": {
+        "title": "Notes for {name}",
+        "hint": "What the kitchen reads on the ticket and the screen.",
+        "hold": "Send later",
+        "holdHint": "Waits on the check until you fire its course.",
+        "done": "Done"
+    },
+    "checkNote": {
+        "title": "Note on the check",
+        "hint": "Printed on the first tickets of the station it is for, and fixed once the check is sent.",
+        "placeholder": "All mains at once, birthday cake...",
+        "label": "Check note",
+        "edit": "Change the check note",
+        "sent": "Check note, sent: {note}",
+        "for": "For",
+        "targets": {
+            "all": "Everyone",
+            "kitchen": "Kitchen",
+            "bar": "Bar"
+        },
+        "clear": "Remove",
+        "done": "Done"
+    },
+    "billSplit": {
+        "title": "Split the bill",
+        "of": "Splitting {amount}",
+        "even": "Equal parts",
+        "percent": "By percentage",
+        "parts": "{count, plural, one {# part} other {# parts}}",
+        "fewer": "One part fewer",
+        "more": "One part more",
+        "part": "Part {n}",
+        "percentOf": "Percentage for part {n}",
+        "left": "{percent} left to assign",
+        "over": "{percent} over the total",
+        "zero": "Every part needs a percentage",
+        "invalid": "Type a percentage from 0 to 100",
+        "evenOut": "Even out",
+        "charge": "Charge",
+        "paid": "Paid",
+        "moveItems": "Move items to another table"
+    },
+    "pda": {
+        "tabs": "Order screen",
+        "table": "Table",
+        "products": "Products",
+        "order": "Order"
     }
 }

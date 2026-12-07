@@ -476,9 +476,33 @@ export function useSwipeBack(root: RefObject<HTMLElement | null>): void {
         const onCancel = () => machine.cancel();
         const onHidden = () => machine.cancel();
 
+        /*
+         * The two listeners that can hold a touch back - a move claimed so the
+         * list does not scroll under the swipe, a lift kept from also being a
+         * tap - are on the document only while this screen has a back to swipe
+         * to. A blocking touch listener anywhere on the document makes the
+         * browser wait for this page's main thread before it starts any scroll
+         * and before it turns any lift into a tap, on every screen; on a phone
+         * that is busy with the page, that wait is the lag on every scroll and
+         * every tap (BUG-0334). Where there is no back nothing here needs to
+         * claim a touch, so the browser scrolls and taps without asking.
+         */
+        let blocking = false;
+        const block = (on: boolean) => {
+            if (on === blocking) return;
+            blocking = on;
+            if (on) {
+                document.addEventListener("touchmove", onMove, { passive: false });
+                document.addEventListener("touchend", onEnd, { passive: false });
+                return;
+            }
+            document.removeEventListener("touchmove", onMove);
+            document.removeEventListener("touchend", onEnd);
+            // A swipe that loses its screen's back half way springs back.
+            if (machine.phase === "pending" || machine.phase === "swiping") machine.cancel();
+        };
+
         document.addEventListener("touchstart", onStart, { passive: true });
-        document.addEventListener("touchmove", onMove, { passive: false });
-        document.addEventListener("touchend", onEnd, { passive: false });
         document.addEventListener("touchcancel", onCancel);
         window.addEventListener("blur", onHidden);
         document.addEventListener("visibilitychange", onHidden);
@@ -536,6 +560,7 @@ export function useSwipeBack(root: RefObject<HTMLElement | null>): void {
         const report = () => {
             pending = 0;
             const available = Boolean(openLayer() || backControl(main, null));
+            block(available);
             if (available === reported) return;
             reported = available;
             try {
@@ -552,12 +577,13 @@ export function useSwipeBack(root: RefObject<HTMLElement | null>): void {
         observer.observe(document.body, { childList: true, attributes: true, subtree: false });
         window.addEventListener("resize", schedule);
         window.addEventListener("popstate", schedule);
-        schedule();
+        // Now rather than after the delay: a finger that lands on a screen just
+        // drawn finds the listeners already there when it has a back.
+        report();
 
         return () => {
             document.removeEventListener("touchstart", onStart);
-            document.removeEventListener("touchmove", onMove);
-            document.removeEventListener("touchend", onEnd);
+            block(false);
             document.removeEventListener("touchcancel", onCancel);
             window.removeEventListener("blur", onHidden);
             document.removeEventListener("visibilitychange", onHidden);

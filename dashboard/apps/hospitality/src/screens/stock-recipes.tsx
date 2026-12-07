@@ -167,7 +167,7 @@ export function RecipeDialog(props: { productId: string; venueId: string | null;
                     <DialogTitle className="truncate">{recipe ? t("stock.recipes.titleOf", { name: recipe.product.name }) : t("stock.recipes.title")}</DialogTitle>
                 </DialogHeader>
                 <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-1 pb-1">
-                    {failed ? <p role="alert" className="text-sm text-destructive">{failed}</p> : !recipe ? <TableSkeleton rows={3} columns={3} /> : (
+                    {failed ? <p role="alert" className="text-sm text-danger-ink">{failed}</p> : !recipe ? <TableSkeleton rows={3} columns={3} /> : (
                         <>
                             <div className="grid grid-cols-3 gap-2 text-sm">
                                 <Figure label={t("stock.recipes.price")} value={money(price)} />
@@ -209,7 +209,7 @@ export function RecipeDialog(props: { productId: string; venueId: string | null;
                                 label={t("stock.recipes.add")}
                                 onPick={(item) => setRows([...rows, { key: item.id, itemId: item.id, name: item.name, itemUnit: item.unit, cost: item.cost, unit: item.unit === "kg" ? "g" : item.unit === "l" ? "ml" : item.unit, amount: "" }])}
                             />
-                            {cost === null && rows.length > 0 ? <p role="alert" className="text-sm text-destructive">{t("stock.recipes.badQuantity")}</p> : null}
+                            {cost === null && rows.length > 0 ? <p role="alert" className="text-sm text-danger-ink">{t("stock.recipes.badQuantity")}</p> : null}
                         </>
                     )}
                 </div>

@@ -51,9 +51,11 @@ import {
     type ReviewChoice
 } from "../model/catalog-import";
 import {
+    CATEGORY_ICONS,
     modifierGroupSchema,
     type BulkPriceApplyInput,
     type BulkPriceInput,
+    type CategoryIcon,
     type CategoryInput,
     type ImportApplyInput,
     type ModifierGroup,
@@ -61,6 +63,11 @@ import {
     type ProductInput,
     type VenueInput
 } from "../model/schemas";
+
+/** A stored icon read total: anything not in the list is the default. */
+export function readCategoryIcon(raw: string | null | undefined): CategoryIcon {
+    return (CATEGORY_ICONS as readonly string[]).includes(raw ?? "") ? (raw as CategoryIcon) : "utensils";
+}
 
 export interface VenueView {
     readonly id: string;
@@ -130,6 +137,10 @@ export interface CategoryView {
     readonly translations?: MenuTranslations;
     /** Its products keep the order a manager gave them on the order screen; missing on a cached copy (best sellers first). */
     readonly handOrdered?: boolean;
+    /** Its icon on the order screen; missing on a cached copy ("utensils"). */
+    readonly icon?: CategoryIcon;
+    /** When its products are sold, on top of each one's own; null (or missing on a cached copy) is always. */
+    readonly schedule?: Schedule | null;
 }
 
 export interface ProductView {
@@ -347,7 +358,9 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
                 station: true,
                 imageUrl: true,
                 translations: true,
-                handOrdered: true
+                handOrdered: true,
+                icon: true,
+                schedule: true
             },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 500
@@ -406,7 +419,9 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
             : {}),
         categories: categories.map((c) => ({
             ...c,
-            translations: readTranslations(c.translations)
+            icon: readCategoryIcon(c.icon),
+            translations: readTranslations(c.translations),
+            schedule: readSchedule(c.schedule)
         })),
         modifierSets: sets.map((set) => ({
             id: set.id,
@@ -581,13 +596,14 @@ async function keepTenders(
 }
 
 export async function saveCategory(input: CategoryInput, actorId: string): Promise<string> {
-    const { id, translations, station, ...rest } = input;
+    const { id, translations, station, schedule, ...rest } = input;
     const data = {
         ...rest,
         ...(station !== undefined ? { station } : id ? {} : { station: defaultRoute(input.name) }),
         ...(translations !== undefined
             ? { translations: translations as Prisma.InputJsonValue }
-            : {})
+            : {}),
+        ...(schedule !== undefined ? { schedule: schedule === null ? Prisma.DbNull : (schedule as Prisma.InputJsonValue) } : {})
     };
     const saved = id
         ? await prisma.hospitalityCategory.update({ where: { id }, data, select: { id: true } })
@@ -624,7 +640,7 @@ export async function deleteCategory(
 }
 
 /** A dish a set menu still offers stays: the set menu would offer a dish that is gone. */
-async function refuseOfferedDishes(gone: ReadonlySet<string>): Promise<void> {
+export async function refuseOfferedDishes(gone: ReadonlySet<string>): Promise<void> {
     const sets = await prisma.hospitalityProduct.findMany({
         where: { setMenu: { not: Prisma.DbNull } },
         select: { id: true, name: true, setMenu: true },

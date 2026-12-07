@@ -13,7 +13,7 @@
 import { DIRECT_ROUTE, defaultRoute, type StationChoice } from "../model/stations";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowUpDown, BadgePercent, Ban, Check, Copy, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
+import { ArrowRightLeft, ArrowUpDown, BadgePercent, CopyCheck, Ban, Check, Clock, Copy, FolderInput, Square, SquareCheck, Landmark, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
 import {
     Button,
     Checkbox,
@@ -28,6 +28,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
     EmptyState,
+    FloatingSaveBar,
     Input,
     PageHeader,
     Select,
@@ -59,7 +60,7 @@ import { findDuplicates } from "../model/duplicates";
 import { searchProducts } from "../model/product-search";
 import { Highlight, NoMatch, ProductSearch } from "./product-search";
 import { BulkPriceDialog, DuplicateCompare, ImportDialog, toMenuProducts } from "./catalog-dialogs";
-import { CATEGORY_COLORS } from "../model/schemas";
+import { CATEGORY_COLORS, CATEGORY_ICONS, type CategoryIcon as CategoryIconName } from "../model/schemas";
 import type { Allergen } from "../model/allergens";
 import { AllergenIcons, AllergenPicker } from "./allergen-icons";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
@@ -67,7 +68,11 @@ import type { CategoryView, MenuView, ModifierSetView, ProductView } from "../li
 import { useHospitalityFormat } from "./format";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { chosenVenue } from "./venue-choice";
-import { PricingDialog, ScheduleField } from "./pricing-panel";
+import { PricingDialog } from "./pricing-panel";
+import { ScheduleField, scheduleText } from "./schedule-field";
+import { CategoryIcon } from "./category-icon";
+import { BulkEditDialog, type BulkEditMode } from "./bulk-edit-dialog";
+import { DuplicatesDialog, MenuTransferDialog, VenueCopyDialog, useDuplicateGroups } from "./catalog-tools";
 import { setScheduleAction } from "../actions/pricing";
 import type { Schedule } from "../model/availability";
 import { TOUCH } from "./touch";
@@ -118,7 +123,7 @@ function download(name: string, content: string | Uint8Array) {
 export function HospitalityScreen({ manager }: { manager: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
-    const [mode, setMode] = useHospitalityMode();
+    const [mode] = useHospitalityMode();
     // The venue is picked in the app bar (BUG-0194); a new pick draws this screen afresh.
     const [venueId] = useState<string | null>(() => chosenVenue());
     const [menu, setMenu] = useState<MenuView | null>(() => readCache<MenuView>("menu"));
@@ -135,6 +140,17 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     /** The categories and products being put in an order of the manager's own. */
     const [arranging, setArranging] = useState(false);
     const [query, setQuery] = useState("");
+    /** Products picked for one change to all of them; null when the menu is not being picked from. */
+    const [picked, setPicked] = useState<Set<string> | null>(null);
+    const [bulk, setBulk] = useState<BulkEditMode | "prices" | null>(null);
+    const [tool, setTool] = useState<"duplicates" | "copy" | "transfer" | null>(null);
+    const duplicates = useDuplicateGroups(manager ? menu : null).groups.length;
+    const togglePick = (id: string) =>
+        setPicked((set) => {
+            const next = new Set(set ?? []);
+            if (!next.delete(id)) next.add(id);
+            return next;
+        });
 
     const load = useCallback(() => {
         unwrap(() => readMenuAction({ venueId }), t("errors.loadFailed"))
@@ -161,6 +177,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
         (id) => nameOf.get(id) ?? ""
     );
     // Under "All", the products stay under their category's heading, in the menu's order of categories.
+    const categoryOf = new Map(categories.map((c) => [c.id, c]));
     const sections = category
         ? [{ id: category, name: null as string | null, products: shown }]
         : categories
@@ -254,44 +271,58 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                 <ListChecks aria-hidden /> {t("setMenu.new")}
                             </Button>
                         ) : null}
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button className={TOUCH} variant="outline" size="icon" aria-label={t("menu.moreActions")}>
-                                    <MoreHorizontal aria-hidden />
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="min-w-56">
-                                <DropdownMenuItem onSelect={() => setMode(basic ? "standard" : "basic")}>
-                                    <LayoutGrid aria-hidden /> {basic ? t("mode.standard") : t("mode.basic")}
-                                </DropdownMenuItem>
-                                {manager && menu && menu.venues.length > 0 ? (
-                                    <>
-                                        {venue ? (
-                                            <DropdownMenuItem onSelect={() => setVenueSettings(true)}>
-                                                <Landmark aria-hidden /> {t("venue.settings")}
-                                            </DropdownMenuItem>
-                                        ) : null}
-                                        <DropdownMenuItem onSelect={() => setPricing(true)}>
-                                            <Percent aria-hidden /> {t("menu.prices")}
+                        {manager && menu && menu.venues.length > 0 ? (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button className={TOUCH} variant="outline" size="icon" aria-label={t("menu.moreActions")}>
+                                        <MoreHorizontal aria-hidden />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="min-w-56">
+                                    {venue ? (
+                                        <DropdownMenuItem onSelect={() => setVenueSettings(true)}>
+                                            <Landmark aria-hidden /> {t("venue.settings")}
                                         </DropdownMenuItem>
-                                        {venue ? (
-                                            <DropdownMenuItem onSelect={() => setOffers(true)}>
-                                                <BadgePercent aria-hidden /> {t("pricing.open")}
-                                            </DropdownMenuItem>
-                                        ) : null}
-                                        {menu.categories.length > 0 ? (
-                                            <DropdownMenuItem onSelect={() => setArranging(true)}>
-                                                <ArrowUpDown aria-hidden /> {t("arrange.open")}
-                                            </DropdownMenuItem>
-                                        ) : null}
-                                        <DropdownMenuItem onSelect={() => setImporting(true)}>
-                                            <Upload aria-hidden /> {t("menu.import")}
+                                    ) : null}
+                                    {menu.products.length > 0 ? (
+                                        <DropdownMenuItem onSelect={() => setPicked(new Set())}>
+                                            <SquareCheck aria-hidden /> {t("bulkEdit.select")}
                                         </DropdownMenuItem>
-                                        <ExportSubmenu onExport={exportCatalog} />
-                                    </>
-                                ) : null}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                                    ) : null}
+                                    <DropdownMenuItem onSelect={() => setPricing(true)}>
+                                        <Percent aria-hidden /> {t("menu.prices")}
+                                    </DropdownMenuItem>
+                                    {venue ? (
+                                        <DropdownMenuItem onSelect={() => setOffers(true)}>
+                                            <BadgePercent aria-hidden /> {t("pricing.open")}
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                    {menu.categories.length > 0 ? (
+                                        <DropdownMenuItem onSelect={() => setArranging(true)}>
+                                            <ArrowUpDown aria-hidden /> {t("arrange.open")}
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                    {menu.products.length > 1 ? (
+                                        <DropdownMenuItem onSelect={() => setTool("duplicates")} data-duplicates-open>
+                                            <CopyCheck aria-hidden /> {t("duplicates.open")}
+                                            {duplicates > 0 ? <span className="ms-auto rounded-full bg-primary/10 px-1.5 text-xs font-semibold tabular-nums">{duplicates}</span> : null}
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                    {menu.venues.length > 1 ? (
+                                        <DropdownMenuItem onSelect={() => setTool("copy")}>
+                                            <ArrowRightLeft aria-hidden /> {t("venueCopy.open")}
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                    <DropdownMenuItem onSelect={() => setTool("transfer")} data-menu-transfer-open>
+                                        <ArrowRightLeft aria-hidden /> {t("menuTransfer.open")}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onSelect={() => setImporting(true)}>
+                                        <Upload aria-hidden /> {t("menu.import")}
+                                    </DropdownMenuItem>
+                                    <ExportSubmenu onExport={exportCatalog} />
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        ) : null}
                         {manager && venueSettings && venue ? <VenueSettingsDialog venue={venue} onClose={() => setVenueSettings(false)} onSaved={load} /> : null}
                     </div>
                 }
@@ -320,6 +351,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                     label={c.name}
                                     color={c.color}
                                     imageUrl={c.imageUrl ?? null}
+                                    icon={c.icon}
                                     active={category === c.id}
                                     basic={basic}
                                     onClick={() => setCategory(c.id)}
@@ -364,16 +396,23 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                 <section key={section.id} className="flex min-w-0 flex-col gap-2" aria-label={section.name ?? undefined}>
                                     {section.name ? (
                                         <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-muted-foreground">
-                                            <span className={cn("size-2.5 shrink-0 rounded-full", SWATCH[categoryColor(categories, section.id)])} />
+                                            <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full border text-foreground", TILE_TINT[categoryColor(categories, section.id)])}>
+                                                <CategoryIcon name={categoryOf.get(section.id)?.icon} className="size-3.5" />
+                                            </span>
                                             <span className="truncate" title={section.name}>{section.name}</span>
                                         </h2>
+                                    ) : null}
+                                    {categoryOf.get(section.id)?.schedule ? (
+                                        <HoursNote text={scheduleText(categoryOf.get(section.id)?.schedule, t)} />
                                     ) : null}
                                     <div className={cn("grid gap-3", basic ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4" : "grid-cols-2 sm:grid-cols-4 lg:grid-cols-6")}>
                                         {section.products.map((p) => (
                                             <div
                                                 key={p.id}
+                                                data-picked={picked?.has(p.id) || undefined}
                                                 className={cn(
                                                     "flex min-w-0 flex-col overflow-hidden rounded-lg border",
+                                                    picked?.has(p.id) && "ring-2 ring-primary ring-offset-2 ring-offset-background",
                                                     // Sold out: the tile goes gray and its words go muted, but
                                                     // the button that brings it back keeps full contrast.
                                                     p.available ? TILE_TINT[categoryColor(categories, p.categoryId)] : "border-dashed bg-muted/40"
@@ -391,9 +430,22 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                         {p.openPrice ? t("product.openPriceShort") : money(p.price)}
                                                         {p.setMenu ? <span className="truncate rounded bg-muted px-1.5 text-xs font-medium text-muted-foreground">{t("setMenu.badge")}</span> : null}
                                                     </span>
+                                                    {p.schedule ? <HoursNote text={scheduleText(p.schedule, t)} /> : null}
                                                     {p.allergens.length ? (
                                                         <AllergenIcons allergens={p.allergens} name={(a) => t(`allergens.${a}`)} />
                                                     ) : null}
+                                                    {picked ? (
+                                                        <Button
+                                                            size={basic ? "lg" : "sm"}
+                                                            variant={picked.has(p.id) ? "primary" : "outline"}
+                                                            className={cn("mt-auto min-w-0", TOUCH)}
+                                                            aria-pressed={picked.has(p.id)}
+                                                            aria-label={t("bulkEdit.pick", { name: p.name })}
+                                                            onClick={() => togglePick(p.id)}
+                                                        >
+                                                            {picked.has(p.id) ? <SquareCheck aria-hidden /> : <Square aria-hidden />}
+                                                        </Button>
+                                                    ) : (
                                                     <div className="mt-auto flex gap-1 pt-1">
                                                         <Button
                                                             size={basic ? "lg" : "sm"}
@@ -410,6 +462,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                             </Button>
                                                         ) : null}
                                                     </div>
+                                                    )}
                                                 </div>
                                             </div>
                                         ))}
@@ -421,6 +474,39 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                 </>
             )}
 
+            {picked && menu ? (
+                <FloatingSaveBar
+                    role="toolbar"
+                    aria-label={t("bulkEdit.picked", { count: picked.size })}
+                    data-bulk-bar
+                    className="mt-4"
+                    status={<span className="text-sm font-medium text-foreground" aria-live="polite">{t("bulkEdit.picked", { count: picked.size })}</span>}
+                >
+                    <Button variant="ghost" className={TOUCH} onClick={() => setPicked(new Set([...picked, ...shown.map((p) => p.id)]))}>
+                        {t("bulkEdit.selectAll")}
+                    </Button>
+                    {picked.size > 0 ? (
+                        <>
+                            <Button variant="ghost" className={TOUCH} onClick={() => setPicked(new Set())}>{t("bulkEdit.clear")}</Button>
+                            <Button variant="outline" className={TOUCH} onClick={() => setBulk("prices")}><Percent aria-hidden /> {t("bulkEdit.prices")}</Button>
+                            <Button variant="outline" className={TOUCH} onClick={() => setBulk("move")}><FolderInput aria-hidden /> {t("bulkEdit.move")}</Button>
+                            <Button variant="outline" className={TOUCH} onClick={() => setBulk("soldOut")}><Ban aria-hidden /> {t("bulkEdit.soldOut")}</Button>
+                            <Button variant="outline" className={TOUCH} onClick={() => setBulk("backOn")}><Check aria-hidden /> {t("bulkEdit.backOn")}</Button>
+                            <Button variant="outline" className={TOUCH} onClick={() => setBulk("tax")}><Landmark aria-hidden /> {t("bulkEdit.tax")}</Button>
+                            <Button variant="outline" className={TOUCH} onClick={() => setBulk("hours")}><Clock aria-hidden /> {t("bulkEdit.hours")}</Button>
+                        </>
+                    ) : null}
+                    <Button className={TOUCH} onClick={() => setPicked(null)}>{t("bulkEdit.done")}</Button>
+                </FloatingSaveBar>
+            ) : null}
+            {bulk === "prices" && picked && menu ? (
+                <BulkPriceDialog menu={menu} money={money} productIds={picked} onClose={() => setBulk(null)} onSaved={load} />
+            ) : bulk && bulk !== "prices" && picked && menu ? (
+                <BulkEditDialog mode={bulk} menu={menu} picked={picked} onClose={() => setBulk(null)} onSaved={load} />
+            ) : null}
+            {tool === "duplicates" && menu ? <DuplicatesDialog menu={menu} money={money} onClose={() => setTool(null)} onSaved={load} /> : null}
+            {tool === "copy" && menu ? <VenueCopyDialog menu={menu} money={money} onClose={() => setTool(null)} onSaved={load} /> : null}
+            {tool === "transfer" && menu ? <MenuTransferDialog menu={menu} money={money} onClose={() => setTool(null)} onSaved={load} /> : null}
             {editing && menu ? (
                 <ProductDialog
                     key={typeof editing === "string" ? editing : editing.id}
@@ -467,11 +553,24 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     );
 }
 
+/** When something is sold, on one line under its name; the whole of it on hover and to a screen reader. */
+function HoursNote({ text }: { text: string }) {
+    const t = useHospitalityT();
+    return (
+        <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground" title={text} aria-label={t("schedule.summary", { text })} data-hours-note>
+            <Clock aria-hidden className="size-3.5 shrink-0" />
+            <span className="truncate">{text}</span>
+        </span>
+    );
+}
+
 function CategoryChip(props: {
     label: string;
     color?: string;
     /** The category's picture, drawn in place of its color dot. */
     imageUrl?: string | null;
+    /** Its icon, in its color, where it has no picture. */
+    icon?: CategoryIconName;
     active: boolean;
     basic: boolean;
     onClick: () => void;
@@ -496,7 +595,9 @@ function CategoryChip(props: {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={props.imageUrl} alt="" className={cn("-ms-2 shrink-0 rounded-full object-cover", props.basic ? "size-9" : "size-8")} />
                 ) : props.color ? (
-                    <span className={cn("size-3 shrink-0 rounded-full", SWATCH[props.color])} />
+                    <span className={cn("-ms-1.5 flex size-6 shrink-0 items-center justify-center rounded-full border", TILE_TINT[props.color])}>
+                        <CategoryIcon name={props.icon} className="size-3.5" />
+                    </span>
                 ) : null}
                 <span className="truncate" title={props.label}>{props.label}</span>
             </button>
@@ -637,7 +738,7 @@ function ProductDialog(props: {
     );
     const setCheck = useMemo(() => checkSetDrafts(courses), [courses]);
     // Shared groups, prices by day, "Make it a meal", buffet, and a set menu's kind (screens/product-extras).
-    const extras = useProductExtras({ product: p, asSet: props.asSet === true, products: props.products, categories: props.categories, sets: props.sets, typed: format.typed });
+    const extras = useProductExtras({ product: p, asSet: props.asSet === true, products: props.products, categories: props.categories, sets: props.sets, typed: format.typed, routes: routeOptions(t, props.stations, null) });
     // Areas an option can be priced in: read once the dialog is open; until then (or unreadable) venues alone.
     const [areas, setAreas] = useState<Array<{ id: string; name: string; venueId: string }>>([]);
     useEffect(() => {
@@ -854,10 +955,14 @@ function CategoryDialog(props: { category: CategoryView | null; stations: Statio
     const station = picked ?? defaultRoute(name);
     const [imageUrl, setImageUrl] = useState(c?.imageUrl ?? "");
     const [translations, setTranslations] = useState<MenuTranslations>(c?.translations ?? {});
+    const [icon, setIcon] = useState<CategoryIconName>(c?.icon ?? "utensils");
+    const [schedule, setSchedule] = useState<Schedule | null>(c?.schedule ?? null);
     // A category from a cached menu that predates pictures and translations sends only what was changed here, so it keeps the rest.
     const extras = {
         ...(!c || c.imageUrl !== undefined || imageUrl ? { imageUrl: imageUrl || null } : {}),
-        ...(!c || c.translations !== undefined || Object.keys(translations).length > 0 ? { translations } : {})
+        ...(!c || c.translations !== undefined || Object.keys(translations).length > 0 ? { translations } : {}),
+        ...(!c || c.icon !== undefined || icon !== "utensils" ? { icon } : {}),
+        ...(!c || c.schedule !== undefined || schedule !== null ? { schedule } : {})
     };
     return (
         <FormDialog
@@ -894,10 +999,32 @@ function CategoryDialog(props: { category: CategoryView | null; stations: Statio
                     />
                 ))}
             </fieldset>
+            <fieldset className="flex flex-wrap gap-2">
+                <legend className="mb-1 text-sm font-medium">{t("category.icon")}</legend>
+                {CATEGORY_ICONS.map((k) => (
+                    <button
+                        key={k}
+                        type="button"
+                        aria-label={t(`category.icons.${k}`)}
+                        title={t(`category.icons.${k}`)}
+                        aria-pressed={icon === k}
+                        onClick={() => setIcon(k)}
+                        className={cn(
+                            "flex size-9 items-center justify-center rounded-md border text-foreground",
+                            TOUCH,
+                            // The category's own tint with the ink at full contrast: it reads on the light theme and the dark one alike.
+                            icon === k ? cn(TILE_TINT[color], "ring-2 ring-primary ring-offset-2 ring-offset-background") : "bg-background"
+                        )}
+                    >
+                        <CategoryIcon name={k} className="size-5" />
+                    </button>
+                ))}
+            </fieldset>
             <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium">{t("category.image")}</span>
                 <PictureField value={imageUrl} onChange={setImageUrl} query={name} />
             </div>
+            <ScheduleField value={schedule} onChange={setSchedule} hint={t("schedule.categoryHint")} />
             <TranslationsField value={translations} onChange={setTranslations} />
         </FormDialog>
     );

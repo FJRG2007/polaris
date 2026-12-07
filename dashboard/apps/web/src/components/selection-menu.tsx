@@ -44,7 +44,7 @@ import * as contextMenu from "@/lib/context-menu/target";
 import { PasteItems } from "@/components/context-menu-paste-items";
 import { useMenuPaste } from "@/lib/context-menu/use-menu-paste";
 import { canEdit, copyText, deleteSelection, isTextField } from "@/lib/context-menu/editing";
-import { usePolar } from "@/components/polar/polar-panel";
+import { usePolar } from "@/components/polar/polar-state";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { TextTranslationOffer } from "@/lib/app-extensions/types";
 import { TextTranslationProvider, useTextTranslator } from "@/components/text-translation/provider";

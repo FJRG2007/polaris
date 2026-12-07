@@ -4,8 +4,10 @@
  * code to type on the Devices tab while it is not linked, and straight away
  * the work screen of its role (`model/device-roles`) once it is. Nobody signs
  * in on the device; it acts for its venue only, and the server refuses any
- * work outside its role. Opened on the internet address it moves to a proven
- * LAN address of this Polaris on its own (`useMoveToLan`).
+ * work outside its role. It stays on the address it was opened from; it moves
+ * to a proven LAN address of this Polaris (`useMoveToLan`) only when the device
+ * chose the local network in its View menu, or when it was opened on a bare IP
+ * with no domain to keep.
  */
 import { StaffGate } from "./staff-gate";
 import { TOUCH, TOUCH_PAGE } from "./touch";
@@ -215,7 +217,7 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                         {props.name}
                     </span>
                 </nav>
-                <ViewMenu hint={t(`hint.${work}`)} />
+                <ViewMenu hint={t(`hint.${work}`)} device />
                 </div>
                 <PhoneHint hint={t(`hint.${work}`)} />
                 <DegradedBanner />

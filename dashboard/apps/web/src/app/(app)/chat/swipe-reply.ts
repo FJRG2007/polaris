@@ -316,6 +316,7 @@ export function useSwipeReply(onReply: (() => void) | undefined) {
                 return;
             }
             swipe.start(points(event.touches));
+            follow();
         };
         const onMove = (event: TouchEvent) => {
             if (swipe.move(points(event.touches), event.cancelable) && event.cancelable) {
@@ -326,11 +327,16 @@ export function useSwipeReply(onReply: (() => void) | undefined) {
             // A finger lifted while another stays down ends it too.
             if (event.touches.length > 0) {
                 swipe.cancel();
+                unfollow();
                 return;
             }
+            unfollow();
             if (swipe.end() && event.cancelable) event.preventDefault();
         };
-        const onCancel = () => swipe.cancel();
+        const onCancel = () => {
+            swipe.cancel();
+            unfollow();
+        };
         /** The list scrolled under a press still deciding: the browser has the
          *  touch. Under a swipe the list cannot scroll, so anything that does
          *  scroll it (a new message arriving) ends the swipe. */
@@ -339,8 +345,34 @@ export function useSwipeReply(onReply: (() => void) | undefined) {
             const scroller = event.target;
             if (scroller instanceof Node && scroller !== row && !scroller.contains(row)) return;
             swipe.cancel();
+            unfollow();
         };
-        const onHidden = () => swipe.cancel();
+        const onHidden = () => {
+            swipe.cancel();
+            unfollow();
+        };
+        /*
+         * The page-wide listeners only while this row has a finger on it. Every
+         * message row used to hold three of its own for as long as it was
+         * mounted, so a conversation of two hundred messages ran six hundred
+         * callbacks on every scroll event, the scroll that moves the list
+         * included (BUG-0334).
+         */
+        let following = false;
+        function follow() {
+            if (following) return;
+            following = true;
+            document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+            window.addEventListener("blur", onHidden);
+            document.addEventListener("visibilitychange", onHidden);
+        }
+        function unfollow() {
+            if (!following) return;
+            following = false;
+            document.removeEventListener("scroll", onScroll, { capture: true });
+            window.removeEventListener("blur", onHidden);
+            document.removeEventListener("visibilitychange", onHidden);
+        }
         /** The long press's menu, which a swipe under way must not open. */
         const onContextMenu = (event: Event) => {
             if (swipe.phase !== "swiping") return;
@@ -353,18 +385,13 @@ export function useSwipeReply(onReply: (() => void) | undefined) {
         row.addEventListener("touchend", onEnd, { passive: false });
         row.addEventListener("touchcancel", onCancel);
         row.addEventListener("contextmenu", onContextMenu, true);
-        document.addEventListener("scroll", onScroll, { capture: true, passive: true });
-        window.addEventListener("blur", onHidden);
-        document.addEventListener("visibilitychange", onHidden);
         return () => {
             row.removeEventListener("touchstart", onStart);
             row.removeEventListener("touchmove", onMove);
             row.removeEventListener("touchend", onEnd);
             row.removeEventListener("touchcancel", onCancel);
             row.removeEventListener("contextmenu", onContextMenu, true);
-            document.removeEventListener("scroll", onScroll, { capture: true });
-            window.removeEventListener("blur", onHidden);
-            document.removeEventListener("visibilitychange", onHidden);
+            unfollow();
             // A row that loses its reply mid-swipe (the message was deleted under
             // the finger) springs back rather than staying pulled out.
             swipe.cancel();

@@ -15,7 +15,7 @@ import { SectionFromHash } from "./section-from-hash";
 import { SettingsWithSidebar } from "./settings-sidebar";
 import { getTranslations } from "@/lib/i18n/request";
 import { polarAccessFor } from "@/lib/polar/access";
-import { homePathForUser, requireUser } from "@/lib/session";
+import { homePathForUser, requireUser, sessionCan } from "@/lib/session";
 import { POLAR_SETTINGS_SECTIONS } from "@/lib/polar/settings-path";
 
 export const dynamic = "force-dynamic";
@@ -27,11 +27,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PolarSettingsLayout({ children }: { children: ReactNode }) {
     const user = await requireUser();
-    const access = await polarAccessFor(user.id);
+    const [access, computers] = await Promise.all([polarAccessFor(user.id), sessionCan(user, "agents.manage")]);
     if (!access.use) redirect(await homePathForUser(user));
     const connectorsListed = access.connectors && !user.viewingAs;
     const sections = POLAR_SETTINGS_SECTIONS.filter(
-        (id) => (connectorsListed || id !== "connectors") && (access.servers || id !== "local-models")
+        (id) => (connectorsListed || id !== "connectors") && (access.servers || computers || id !== "local-models")
     );
     return (
         <div className={cn(PAGE_BLEED, "flex")}>

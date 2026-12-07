@@ -23,7 +23,7 @@ export function useAllergenNames(): (keys: readonly Allergen[]) => string {
 function Pictures(props: { allergens: readonly Allergen[] }) {
     const t = useHospitalityT();
     return (
-        <span className="flex shrink-0 flex-wrap gap-0.5" aria-hidden>
+        <span className="flex min-w-0 max-w-full flex-wrap gap-0.5" aria-hidden>
             {props.allergens.map((a) => (
                 <AllergenBadge key={a} allergen={a} name={t(`allergens.${a}`)} compact decorative />
             ))}

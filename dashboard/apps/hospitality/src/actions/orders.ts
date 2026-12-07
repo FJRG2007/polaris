@@ -19,7 +19,7 @@ import { voidApprover } from "../lib/approval";
 import { printKitchenInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import { hospitalityT } from "../lib/i18n";
-import { addLinesInput, allergiesInput, buffetRoundInput, buffetWasteInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, remakeInput, sendInput, splitInput, staffEditInput, staffInput, venueOnly, voidInput } from "../model/order-schemas";
+import { addLinesInput, allergiesInput, buffetRoundInput, buffetWasteInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, orderNoteInput, remakeInput, sendInput, splitInput, staffEditInput, staffInput, venueOnly, voidInput } from "../model/order-schemas";
 import { takeOverInput } from "../model/staff-mode";
 
 export async function readServiceAction(raw: unknown): Promise<Outcome<{ service: orders.ServiceView }>> {
@@ -100,6 +100,16 @@ export async function setLineSeatAction(raw: unknown): Promise<Outcome<object>> 
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => {
         await orders.setLineSeat(input.data, user);
+        return {};
+    }, "service");
+}
+
+/** A note on the whole check, for the kitchen, the bar or every station. */
+export async function setOrderNoteAction(raw: unknown): Promise<Outcome<object>> {
+    const input = orderNoteInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => {
+        await orders.setOrderNote(input.data, user);
         return {};
     }, "service");
 }

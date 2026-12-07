@@ -162,8 +162,8 @@ describe("what a screen is asked for", () => {
         expect(screenConstraints("max", { width: 3840, height: 2160 }, { width: 3840, height: 2160 }).width).toBeUndefined();
     });
 
-    it("caps the size on every rung below it", () => {
-        for (const level of ["low", "medium", "high"] as const) {
+    it("caps the size on every rung below the source", () => {
+        for (const level of ["low", "medium"] as const) {
             expect(screenConstraints(level).width).toEqual({
                 ideal: SCREEN_LADDER.rungs[level].width
             });
@@ -214,13 +214,24 @@ describe("the ladders themselves", () => {
         expect(CAMERA_LADDER.ceiling).toBe("max");
     });
 
-    it("opens a shared screen at 1080p30, like Discord, with the source still on offer", () => {
-        // BUG-0161: the source at 1440p60 cost the sharer 1.12 cores in software
-        // VP8; 1080p30 in hardware H.264 cost 0.35.
+    it("opens a shared screen at its own size at 30 fps, with 60 fps still on offer", () => {
+        // BUG-0332: a 1080p ceiling sent every larger monitor's text scaled down.
+        // BUG-0161: the cost was the frame rate and the encoder count, so sixty
+        // frames stays a choice rather than where automatic starts.
         expect(SCREEN_LADDER.ceiling).toBe("high");
-        expect(SCREEN_LADDER.rungs.high).toMatchObject({ width: 1920, height: 1080, frameRate: 30 });
+        expect(SCREEN_LADDER.rungs.high.width).toBeUndefined();
+        expect(SCREEN_LADDER.rungs.high.height).toBeUndefined();
+        expect(SCREEN_LADDER.rungs.high.frameRate).toBe(30);
+        expect(SCREEN_LADDER.rungs.high.detailKey).toBe("callQuality.fullSize30");
         expect(SCREEN_LADDER.rungs.max.frameRate).toBe(60);
         expect(startAuto(SCREEN_LADDER).level).toBe("high");
+        // Names no size, so the capture is the display's own...
+        expect(screenConstraints("high")).toEqual({ frameRate: { ideal: 30 } });
+        // ...kept within 4K's worth of pixels once the display is known.
+        expect(screenConstraints("high", null, { width: 7680, height: 2160 }).width).toEqual({ max: 5430 });
+        // Coming down a rung is 1080p, never a softer picture at the same size.
+        expect(SCREEN_LADDER.rungs.medium).toMatchObject({ width: 1920, height: 1080 });
+        expect(quality.SCREEN_MOTION_LADDER.rungs.medium).toMatchObject({ width: 1920, frameRate: 30 });
     });
 });
 
@@ -765,7 +776,7 @@ describe("a shared game on automatic (BUG-0264)", () => {
     it("keeps the frame rate on every rung of the moving ladder and gives up size", () => {
         const ladder = quality.SCREEN_MOTION_LADDER;
         for (const level of LEVELS) expect(ladder.rungs[level].frameRate).toBeGreaterThanOrEqual(30);
-        expect(ladder.rungs.low.width).toBeLessThan(ladder.rungs.high.width ?? 0);
+        expect(ladder.rungs.low.width).toBeLessThan(ladder.rungs.medium.width ?? 0);
         expect(ladder.rungs.high).toEqual(SCREEN_LADDER.rungs.high);
         expect(quality.screenLadder(true)).toBe(ladder);
         expect(quality.screenLadder(false)).toBe(SCREEN_LADDER);

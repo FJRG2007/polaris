@@ -22,14 +22,36 @@ describe("what one tile asks for", () => {
         });
     });
 
-    it("never asks for a shared screen below 720p, however small its tile", () => {
-        expect(layer.layerWant({ screen: true, focused: false, width: 960, height: 540, density: 1 })).toEqual({
+    it("never asks for a shared screen thumbnail below 720p, however small its tile", () => {
+        expect(layer.layerWant({ screen: true, focused: false, width: 320, height: 180, density: 1 })).toEqual({
             width: 1280,
             height: 720
         });
-        expect(layer.layerWant({ screen: true, focused: false, width: 1600, height: 900, density: 1 })).toEqual({
-            width: 1600,
-            height: 900
+        expect(layer.layerWant({ screen: true, focused: false, width: 300, height: 340, density: 1 })).toEqual({
+            width: 720,
+            height: 816
+        });
+    });
+
+    // BUG-0332: the server answers a size with the smallest copy at least nine
+    // tenths as tall, so a stage tile up to 800 device pixels tall asking by
+    // size was sent the 720p copy at 15 fps instead of the stream as sent.
+    it("asks for the top copy of a shared screen on the stage, focused or not", () => {
+        for (const tile of [
+            { width: 960, height: 540, density: 1 },
+            { width: 1280, height: 720, density: 1 },
+            { width: 1422, height: 800, density: 1 },
+            { width: 640, height: 360, density: 1 },
+            { width: 320, height: 180, density: 2 }
+        ]) {
+            expect(layer.layerWant({ screen: true, focused: false, ...tile })).toEqual({ top: true });
+        }
+    });
+
+    it("still asks for a face by size when it is not focused", () => {
+        expect(layer.layerWant({ screen: false, focused: false, width: 960, height: 540, density: 1 })).toEqual({
+            width: 960,
+            height: 540
         });
     });
 
@@ -43,6 +65,12 @@ describe("a machine short of processor (BUG-0161)", () => {
         expect(
             layer.layerWant({ screen: true, focused: true, width: 1280, height: 720, density: 1, strained: true })
         ).toEqual({ width: 1280, height: 720 });
+    });
+
+    it("asks for an unfocused screen on the stage by size, not the top copy", () => {
+        expect(
+            layer.layerWant({ screen: true, focused: false, width: 1600, height: 900, density: 1, strained: true })
+        ).toEqual({ width: 1600, height: 900 });
     });
 
     it("still never asks for a screen below 720p", () => {

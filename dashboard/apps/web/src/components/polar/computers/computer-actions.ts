@@ -1,21 +1,21 @@
 "use server";
 
 /**
- * Your computers (/account/computers): pairing, renaming and forgetting the
- * computers Polar Code sessions can run on. Each action is scoped to the
- * caller's own runners and needs the permission that starts sessions.
+ * Your computers, inside Polar: a desktop app pairing itself, and renaming,
+ * turning off and forgetting the computers Polar Code sessions run on. Each
+ * action is scoped to the caller's own runners and needs the permission that
+ * starts sessions.
  */
 
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { randomUUID } from "node:crypto";
-import { requirePermission } from "@/lib/session";
-import { formatUserCode, readUserCode } from "@/lib/device-code";
 import { getTranslations } from "@/lib/i18n/request";
-import * as computers from "@/lib/computers/computer-service";
 import { lanHostsSchema } from "@/lib/computers/lan-hosts";
+import * as computers from "@/lib/computers/computer-service";
 import { sendToRunner } from "@/lib/computers/computer-commands";
 import { modelCatalogue } from "@/lib/polar/local-models/model-catalogue";
+import { requirePermission, requireUser, sessionCan } from "@/lib/session";
 
 const idSchema = z.string().uuid();
 
@@ -24,24 +24,35 @@ export async function listComputersAction(): Promise<computers.ComputerView[]> {
     return computers.listComputers(user.id);
 }
 
-export async function openPairingAction(): Promise<{ code: string; display: string; expiresAt: string } | { error: string }> {
-    const user = await requirePermission("agents.manage");
-    const opened = await computers.openPairing(user.id);
-    if (!opened) return { error: (await getTranslations("account"))("computers.errors.pair") };
-    return { code: opened.code, display: formatUserCode(opened.code), expiresAt: opened.expiresAt.toISOString() };
+/**
+ * A pairing code for the desktop app this page is open in, which hands it to
+ * its runner at once. Null when there is nothing to pair: an account that may
+ * not start sessions, or an administrator viewing Polaris as somebody else;
+ * `off` for a computer its owner turned off.
+ */
+export async function autoPairAction(deviceKey: unknown): Promise<{ code: string } | { off: true } | null> {
+    const user = await requireUser();
+    if (user.viewingAs) return null;
+    const key = computers.deviceKeySchema.safeParse(deviceKey);
+    if (!key.success || !(await sessionCan(user, "agents.manage"))) return null;
+    if (!(await computers.mayAutoPair(user.id, key.data))) return { off: true };
+    const opened = await computers.openPairing(user.id, { deviceKey: key.data });
+    return opened ? { code: opened.code } : null;
 }
 
-/** Whether the code is still waiting; false once a computer used it (or it expired). */
-export async function pairingWaitingAction(code: unknown): Promise<boolean> {
-    const user = await requirePermission("agents.manage");
-    const parsed = typeof code === "string" ? readUserCode(code) : null;
-    if (!parsed) return false;
-    return computers.pairingWaiting(user.id, parsed);
+/** Note this app's key on the computer it paired before keys were kept. */
+export async function adoptComputerAction(runnerId: unknown, deviceKey: unknown): Promise<void> {
+    const user = await requireUser();
+    if (user.viewingAs) return;
+    const id = idSchema.safeParse(runnerId);
+    const key = computers.deviceKeySchema.safeParse(deviceKey);
+    if (!id.success || !key.success || !(await sessionCan(user, "agents.manage"))) return;
+    await computers.adoptDeviceKey(user.id, id.data, key.data);
 }
 
 export async function renameComputerAction(id: unknown, name: unknown): Promise<{ error?: string }> {
     const user = await requirePermission("agents.manage");
-    const t = await getTranslations("account");
+    const t = await getTranslations("polar");
     const parsedId = idSchema.safeParse(id);
     const parsedName = computers.computerNameSchema.safeParse(typeof name === "string" ? name.replace(/\s+/g, " ") : name);
     if (!parsedId.success) return { error: t("computers.errors.gone") };
@@ -49,11 +60,20 @@ export async function renameComputerAction(id: unknown, name: unknown): Promise<
     return (await computers.renameComputer(user.id, parsedId.data, parsedName.data)) ? {} : { error: t("computers.errors.gone") };
 }
 
+/** Turn a computer off, or back on. */
+export async function setComputerOffAction(id: unknown, off: unknown): Promise<{ error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const parsed = idSchema.safeParse(id);
+    if (!parsed.success || typeof off !== "boolean" || !(await computers.setComputerOff(user.id, parsed.data, off)))
+        return { error: (await getTranslations("polar"))("computers.errors.gone") };
+    return {};
+}
+
 export async function revokeComputerAction(id: unknown): Promise<{ error?: string }> {
     const user = await requirePermission("agents.manage");
     const parsed = idSchema.safeParse(id);
     if (!parsed.success || !(await computers.revokeComputer(user.id, parsed.data)))
-        return { error: (await getTranslations("account"))("computers.errors.gone") };
+        return { error: (await getTranslations("polar"))("computers.errors.gone") };
     return {};
 }
 
@@ -62,7 +82,7 @@ export async function revokeComputerAction(id: unknown): Promise<{ error?: strin
  *  keeps the list and checks every address again. */
 export async function setLanHostsAction(id: unknown, hosts: unknown): Promise<{ error?: string }> {
     const user = await requirePermission("agents.manage");
-    const t = await getTranslations("account");
+    const t = await getTranslations("polar");
     const parsedId = idSchema.safeParse(id);
     const parsedHosts = lanHostsSchema.safeParse(hosts);
     if (!parsedId.success) return { error: t("computers.errors.gone") };
@@ -87,7 +107,7 @@ export async function modelCatalogueAction(): Promise<core.ModelCatalogue> {
  *  its capabilities, which the list reads again. */
 export async function localInstallAction(id: unknown, action: unknown): Promise<{ error?: string }> {
     const user = await requirePermission("agents.manage");
-    const t = await getTranslations("account");
+    const t = await getTranslations("polar");
     const parsedId = idSchema.safeParse(id);
     const parsedAction = core.localInstallActionSchema.safeParse(action);
     if (!parsedId.success) return { error: t("computers.errors.gone") };

@@ -1190,11 +1190,19 @@ model AgentRunner {
     relayNode     String?
     connectedAt   DateTime?
     lastSeenAt    DateTime?
+    // A random key the desktop app keeps for this Polaris, so the computer
+    // pairing itself again lands on the same row instead of a new one. Null
+    // for a computer paired before it was kept. Not a credential.
+    deviceKey     String?
+    // Turned off by its owner: its credential is refused and it does not pair
+    // itself again until turned back on.
+    disabledAt    DateTime?
     createdAt     DateTime @default(now())
     updatedAt     DateTime @updatedAt
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+    @@unique([userId, deviceKey])
     @@index([userId])
 }
 
@@ -20801,6 +20809,8 @@ model HospitalityCategory {
     translations Json?
     // Where its products are made: "kitchen", "bar" or any station name.
     station   String   @default("kitchen")
+    // When its products are sold, on top of each product's own (model/availability); null is always.
+    schedule  Json?
     position  Float    @default(0)
     // True once a manager put its products in an order of their own: the order
     // screen then keeps that order instead of putting the best sellers first.
@@ -20948,6 +20958,8 @@ model HospitalityOrder {
     // The whole order's discount: { kind, value, reason } or null.
     discount   Json?
     note       String    @default("")
+    // Who the check's note is for: "all", "kitchen" or "bar".
+    noteTarget String    @default("all")
     // The simplified invoice number, given when the order is paid ("T2026-000123").
     // Each venue numbers its own series, so it is unique within the venue (below).
     ticketNo   String?
@@ -21026,6 +21038,8 @@ model HospitalityOrderLine {
     note      String    @default("")
     // 1 first course, 2 second... 0 = as soon as possible (drinks).
     course    Int       @default(0)
+    // "Send later": kept back on a send until its course is fired by hand ("Fire next").
+    held      Boolean   @default(false)
     station   String    @default("kitchen")
     // The guest at the table it is for: 1, 2... 0 = shared. A bill splits by it.
     seat      Int       @default(0)
@@ -21636,6 +21650,9 @@ model HospitalityAreaOverride {
     available Boolean?
     // On a subset or own menu, whether this catalog product is sold here.
     listed    Boolean  @default(true)
+    // When it is sold in this area, on top of its own and its category's hours
+    // (model/availability); null is whenever the product itself is sold.
+    schedule  Json?
     updatedAt DateTime @updatedAt
 
     area HospitalityArea @relation(fields: [areaId], references: [id], onDelete: Cascade)
