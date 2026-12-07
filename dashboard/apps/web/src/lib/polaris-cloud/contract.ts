@@ -37,6 +37,7 @@ export const CLOUD_ERROR_CODES = [
     "notFound",
     "betaRequired",
     "nameUnavailable",
+    "noAssignedName",
     "planLimit",
     "noActiveName",
     "tooManyChallenges",

@@ -21,13 +21,15 @@ vi.mock("@/app/(app)/admin/domains/cloud-actions", () => ({
     unlinkCloudAction: vi.fn(),
     refreshCloudAction: vi.fn()
 }));
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+let search = new URLSearchParams();
+vi.mock("next/navigation", () => ({ useSearchParams: () => search }));
 
 const { CloudCard } = await import("@/app/(app)/admin/domains/cloud-card");
 
 const render = (ui: ReactElement) => draw(ui, { wrapper: MessagesWrapper });
 
 afterEach(() => {
+    search = new URLSearchParams();
     cleanup();
     vi.unstubAllGlobals();
     globalThis.localStorage?.clear?.();
@@ -60,6 +62,14 @@ describe("Polaris Cloud card", () => {
         serve(UNLINKED);
         render(<CloudCard />);
         expect(await screen.findByRole("button", { name: "Link" })).toBeTruthy();
+    });
+
+    it("says who gives names out when the account has none, after the approval came back", async () => {
+        search = new URLSearchParams("cloud=unassigned");
+        serve(UNLINKED);
+        render(<CloudCard />);
+        expect((await screen.findByRole("status")).textContent).toMatch(/Names are given out by whoever runs Polaris Cloud/);
+        expect(screen.getByRole("button", { name: "Link" })).toBeTruthy();
     });
 
     it("asks for the code while a link waits, and holds Finish until it is whole", async () => {

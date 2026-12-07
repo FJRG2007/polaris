@@ -23,7 +23,7 @@ const querySchema = z.object({
 
 /** Back to the card without naming a host: the browser resolves it against the
  *  address it is on (see the GitHub callback for why). */
-function back(outcome: "linked" | "denied" | "failed"): Response {
+function back(outcome: "linked" | "denied" | "failed" | "unassigned"): Response {
     return new Response(null, {
         status: 303,
         headers: { location: `/admin/domains/remote-access?cloud=${outcome}#polaris-cloud` }
@@ -42,7 +42,7 @@ export async function GET(request: Request): Promise<Response> {
         await completeCloudLink(query.data.code, query.data.state);
     } catch (error) {
         if (!(error instanceof CloudRefusal)) console.error("polaris: Polaris Cloud link:", error instanceof Error ? error.message : error);
-        return back("failed");
+        return back(error instanceof CloudRefusal && error.code === "noAssignedName" ? "unassigned" : "failed");
     }
     await recordAudit({ actorId: caller.id, action: "cloud.link", targetType: "setting", targetId: "polaris-cloud" }).catch(() => undefined);
     return back("linked");

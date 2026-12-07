@@ -34,7 +34,11 @@ async function settle(
     try {
         authorizeUrl = await work();
     } catch (error) {
-        if (error instanceof Cloud.CloudRefusal) return { view: await Cloud.cloudView(), error: error.message };
+        if (error instanceof Cloud.CloudRefusal) {
+            // Said in the reader's language, with who to ask, rather than the service's sentence.
+            const message = error.code === "noAssignedName" ? t("domains.cloud.noAssignedName") : error.message;
+            return { view: await Cloud.cloudView(), error: message };
+        }
         console.error("polaris: Polaris Cloud:", error instanceof Error ? error.message : error);
         return { view: null, error: t("domains.cloud.failed") };
     }

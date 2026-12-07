@@ -28,14 +28,14 @@ const SETTLED_POLL_MS = 60_000;
 /** Where the approval comes back to on this page. */
 export const CLOUD_SECTION_ID = "polaris-cloud";
 
-type Outcome = "linked" | "denied" | "failed";
+type Outcome = "linked" | "denied" | "failed" | "unassigned";
+const OUTCOMES: readonly Outcome[] = ["linked", "denied", "failed", "unassigned"];
 
 export function CloudCard() {
     const t = useTranslations("admin");
     const params = useSearchParams();
     const returned = params.get("cloud");
-    const outcome: Outcome | null =
-        returned === "linked" || returned === "denied" || returned === "failed" ? returned : null;
+    const outcome = OUTCOMES.find((value) => value === returned) ?? null;
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [code, setCode] = useState("");
@@ -92,7 +92,7 @@ export function CloudCard() {
                 <div className={cn(settingType.body, "flex flex-col gap-4")}>
                     {outcome && view.state !== "pending" ? (
                         <p role="status" className={outcome === "linked" ? "text-success" : settingType.error}>
-                            {t(`domains.cloud.returned.${outcome}`)}
+                            {outcome === "unassigned" ? t("domains.cloud.noAssignedName") : t(`domains.cloud.returned.${outcome}`)}
                         </p>
                     ) : null}
 

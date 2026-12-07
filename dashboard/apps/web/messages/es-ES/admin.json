@@ -1051,7 +1051,7 @@
         "cloud": {
             "title": "Polaris Cloud",
             "description": "Una dirección gratis en onpolaris.app que sigue la dirección pública de este servidor, con HTTPS para cada app debajo.",
-            "unlinkedHint": "Vincula este servidor con tu cuenta de Dymo para tener tunombre.onpolaris.app. Las apps reciben nombres debajo, y los servidores de Minecraft una dirección sin puerto.",
+            "unlinkedHint": "Vincula este servidor con tu cuenta de Dymo para tener su propio nombre.onpolaris.app. Los nombres los da quien gestiona Polaris Cloud: eliges uno de los tuyos al aprobar. Las apps van debajo, y Minecraft sin puerto.",
             "link": "Enlazar",
             "linkAgain": "Reenlazar",
             "linking": "Abriendo...",
@@ -1092,8 +1092,9 @@
             "refresh": "Comprobar",
             "unlink": "Desvincular",
             "unlinkTitle": "¿Desvincular de Polaris Cloud?",
-            "unlinkBody": "La dirección deja de apuntar aquí y se quita su certificado. Tu cuenta guarda el nombre 30 días, así que si vuelves a vincular antes lo recuperas.",
+            "unlinkBody": "La dirección deja de apuntar aquí y se quita su certificado. El nombre sigue en tu cuenta, así que al volver a vincular lo recuperas.",
             "failed": "Polaris Cloud no respondió como se esperaba. Inténtalo de nuevo en un momento.",
+            "noAssignedName": "Tu cuenta aún no tiene un nombre de Polaris Cloud. Los da quien gestiona Polaris Cloud: pídele que asigne uno al correo con el que entras en Dymo y vuelve a pulsar Enlazar.",
             "returned": {
                 "linked": "Vinculado. La dirección queda lista en unos minutos.",
                 "denied": "El vínculo no se aprobó.",

@@ -32,7 +32,8 @@ import {
     linkCodeSchema,
     linkRequestResponseSchema,
     linkTokenResponseSchema,
-    type CloudEdition
+    type CloudEdition,
+    type CloudErrorCode
 } from "./contract";
 import {
     certificateDue,
@@ -49,7 +50,11 @@ import { cloudCertificateExpiry, orderCloudCertificate, removeCloudCertificate }
 
 /** A refusal whose message is meant for the screen. */
 export class CloudRefusal extends Error {
-    constructor(message: string) {
+    constructor(
+        message: string,
+        /** The service's error code when the refusal came from it, for a screen that says more. */
+        readonly code: CloudErrorCode | null = null
+    ) {
         super(message);
         this.name = "CloudRefusal";
     }
@@ -197,10 +202,14 @@ export async function completeCloudLink(rawCode: unknown, state?: string): Promi
         });
     } catch (error) {
         // A code that can never work again closes the request, so the next try starts clean.
-        if (error instanceof CloudApiError && ["expired", "denied", "alreadyUsed", "keyAlreadyLinked"].includes(error.code)) {
+        // noAssignedName is one: the account has to be given a name first, then link again.
+        if (error instanceof CloudApiError && ["expired", "denied", "alreadyUsed", "keyAlreadyLinked", "noAssignedName"].includes(error.code)) {
             await Store.writePending(null);
         }
-        throw new CloudRefusal(sentence(error, "Polaris Cloud could not be reached. Try again in a moment."));
+        throw new CloudRefusal(
+            sentence(error, "Polaris Cloud could not be reached. Try again in a moment."),
+            error instanceof CloudApiError ? error.code : null
+        );
     }
     const link: Store.StoredLink = {
         instanceId: token.instanceId,

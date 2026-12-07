@@ -35,7 +35,8 @@ Authorization Code with PKCE (`service.ts`):
 1. Link makes the key pair and a PKCE verifier, pushes the request (public key,
    code challenge, edition, a label) and opens the approval page the service
    returns.
-2. The admin approves it there, signed in to their account, and picks the name.
+2. The admin approves it there, signed in to their account, and picks one of the
+   names assigned to that account (see below); with only one, it is used.
 3. The one-time code comes back:
    - **by redirect** to `/api/admin/cloud/callback` when the dashboard is on a
      public https address (`redirectableOrigin`). The `state` sent with the request
@@ -46,7 +47,32 @@ Authorization Code with PKCE (`service.ts`):
 4. The code and verifier are exchanged for the instance id and the name.
 
 A pending request lives ten minutes (`cloud.pending`). A code that can never work
-again (expired, denied, used) closes it, so the next try starts clean.
+again (expired, denied, used, `noAssignedName`) closes it, so the next try starts
+clean.
+
+## Names are assigned, not registered
+
+Nobody picks a name at will. Whoever runs Polaris Cloud assigns a name to an
+account; that account links its instance and the instance gets the name. The name
+stays with the account after an unlink, so linking again gets it back.
+
+An account with no assigned name gets `noAssignedName` from the service. The card
+does not show the service's sentence for it: it says, in the reader's language,
+that names are given out by whoever runs Polaris Cloud and to ask them to assign
+one to the email they sign in with, then press Link again
+(`domains.cloud.noAssignedName`). The same sentence is shown when the code came
+back by redirect (`?cloud=unassigned`). Nothing on this side asks for a command,
+a file or a setting.
+
+## The contract, tested from both sides
+
+`test/lib/polaris-cloud/fixtures/cloud-contract-examples.json` is a copy of the
+request and answer examples the service publishes for every route this version
+calls. `contract.test.ts` answers with them verbatim through a fake service and
+checks both directions: every documented answer passes this version's schemas, and
+every request this version sends has the documented shape. The service runs the same
+file through its own routes, so a change on either side that breaks the other fails
+a test there. When the service publishes new examples, copy the file again.
 
 ## Keeping the name pointed home
 
@@ -115,5 +141,6 @@ server on a connected machine is not sent - the name points at this machine.
   separate add-on and is not built here.
 - Players reach a game server on its published port; routing several Java servers
   through one shared port under the cloud name is not wired up.
-- None of this has run against the live service or real DNS: the tests drive a fake
-  service that checks what the real one checks (PKCE, token signatures).
+- None of this has run against the live service, real DNS or Let's Encrypt: the
+  tests drive a fake service that checks what the real one checks (PKCE, token
+  signatures) and answers with the service's published examples.
