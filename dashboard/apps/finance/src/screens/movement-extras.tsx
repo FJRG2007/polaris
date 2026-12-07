@@ -51,7 +51,7 @@ export function MovementMenu(props: { movement: MovementView; onExtra: (extra: M
                     <DropdownMenuItem onSelect={() => props.onExtra({ kind: "pair", movement })}>{t("transfers.pair")}</DropdownMenuItem>
                 ) : null}
                 <DropdownMenuItem onSelect={() => props.onExtra({ kind: "notes", movement })}>{t("notes.open")}</DropdownMenuItem>
-                <DropdownMenuItem onSelect={props.onRemove} className="text-destructive" aria-label={t("movements.removeNamed", { name: movement.concept })}>
+                <DropdownMenuItem onSelect={props.onRemove} className="text-danger" aria-label={t("movements.removeNamed", { name: movement.concept })}>
                     {t("actions.remove")}
                 </DropdownMenuItem>
             </DropdownMenuContent>
@@ -92,7 +92,7 @@ function PairDialog({ movement, onClose, onChanged }: { movement: MovementView; 
         >
             <p className="text-sm text-muted-foreground">{t("transfers.pairHint")}</p>
             {candidates.data === null ? (
-                candidates.error ? <p className="text-sm text-destructive">{candidates.error}</p> : <RowsSkeleton rows={3} />
+                candidates.error ? <p className="text-sm text-danger">{candidates.error}</p> : <RowsSkeleton rows={3} />
             ) : candidates.data.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("transfers.noCandidates")}</p>
             ) : (
@@ -251,7 +251,7 @@ function SplitDialog({ movement, onClose, onChanged }: { movement: MovementView;
                         {t("split.addPart")}
                     </Button>
                 ) : null}
-                <span className={`ms-auto tabular-nums ${total === movement.amountCents ? "text-muted-foreground" : "text-destructive"}`} role="status">
+                <span className={`ms-auto tabular-nums ${total === movement.amountCents ? "text-muted-foreground" : "text-danger"}`} role="status">
                     {total === movement.amountCents ? t("split.addsUp") : t("split.leftToSplit", { amount: money(movement.amountCents - total, movement.currency) })}
                 </span>
             </div>

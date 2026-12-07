@@ -203,7 +203,7 @@ function GoUsageList() {
                                         <li key={name} className="flex min-w-0 flex-col gap-0.5 text-xs">
                                             <span className="flex justify-between gap-2">
                                                 <span className="truncate">{t(`aiKeys.logins.go.${name}`)}</span>
-                                                <span className={meter.limited ? "text-destructive shrink-0" : "shrink-0"}>
+                                                <span className={meter.limited ? "text-danger shrink-0" : "shrink-0"}>
                                                     {t("aiKeys.logins.go.used", { percent: used })}
                                                 </span>
                                             </span>
@@ -216,7 +216,7 @@ function GoUsageList() {
                                                 aria-label={t(`aiKeys.logins.go.${name}`)}
                                             >
                                                 <span
-                                                    className={meter.limited ? "bg-destructive block h-full" : "bg-primary block h-full"}
+                                                    className={meter.limited ? "bg-danger block h-full" : "bg-primary block h-full"}
                                                     style={{ width: `${used}%` }}
                                                 />
                                             </span>
@@ -378,7 +378,7 @@ function LoginDialog({ provider, name, onClose }: { provider: ProviderLogin; nam
                                         aria-invalid={pastedError || undefined}
                                     />
                                     {pastedError ? (
-                                        <p className="text-destructive text-xs">{t("aiKeys.logins.badPaste")}</p>
+                                        <p className="text-danger text-xs">{t("aiKeys.logins.badPaste")}</p>
                                     ) : null}
                                     <p className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-2 text-xs">
                                         <span className="min-w-0 truncate" title={instance?.url}>
@@ -504,7 +504,7 @@ function GitlabInstanceForm({
                     aria-invalid={(address.trim() !== "" && url === null) || undefined}
                 />
                 {address.trim() !== "" && url === null ? (
-                    <span className="text-destructive text-xs">{t("aiKeys.logins.gitlab.badAddress")}</span>
+                    <span className="text-danger text-xs">{t("aiKeys.logins.gitlab.badAddress")}</span>
                 ) : null}
             </label>
             <label className="flex min-w-0 flex-col gap-1">
@@ -518,7 +518,7 @@ function GitlabInstanceForm({
                     aria-invalid={(id !== "" && !idOk) || undefined}
                 />
                 {id !== "" && !idOk ? (
-                    <span className="text-destructive text-xs">{t("aiKeys.logins.gitlab.badClientId")}</span>
+                    <span className="text-danger text-xs">{t("aiKeys.logins.gitlab.badClientId")}</span>
                 ) : null}
             </label>
             <div className="flex flex-wrap justify-end gap-2">
@@ -568,7 +568,7 @@ function CopilotDomainForm({
                     spellCheck={false}
                     aria-invalid={wrong || undefined}
                 />
-                {wrong ? <span className="text-destructive text-xs">{t("aiKeys.logins.copilot.badDomain")}</span> : null}
+                {wrong ? <span className="text-danger text-xs">{t("aiKeys.logins.copilot.badDomain")}</span> : null}
             </label>
             <div className="flex flex-wrap justify-end gap-2">
                 <Button type="button" size="sm" variant="outline" onClick={onCancel}>

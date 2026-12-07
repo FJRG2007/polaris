@@ -191,7 +191,7 @@ function FieldEditor({
                 </div>
             ) : null}
             {!issue.success && named && field.name.trim() !== "" ? (
-                <p className="text-xs text-destructive">{t("payloadShape.checkField")}</p>
+                <p className="text-xs text-danger">{t("payloadShape.checkField")}</p>
             ) : null}
         </div>
     );
@@ -242,7 +242,7 @@ export function PayloadShapeEditor({
                     onChange={(root) => onChange({ ...value, root })}
                 />
             ) : null}
-            {!valid ? <p className="text-xs text-destructive">{t("payloadShape.invalid")}</p> : null}
+            {!valid ? <p className="text-xs text-danger">{t("payloadShape.invalid")}</p> : null}
             <CodeEditor
                 language="json"
                 value={sample}
@@ -256,7 +256,7 @@ export function PayloadShapeEditor({
                     <span
                         className={cn(
                             "min-w-0 flex-[1_1_16rem] truncate text-xs",
-                            check?.ok ? "text-success" : "text-destructive"
+                            check?.ok ? "text-success" : "text-danger"
                         )}
                     >
                         {!parsed.ok

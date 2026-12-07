@@ -13,7 +13,7 @@ import Link from "next/link";
 import * as paths from "./paths";
 import * as actions from "./actions";
 import * as polls from "./telemetry-polls";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { EventPanel } from "./event-detail";
 import { runAction } from "@/lib/run-action";
 import { IssueStream } from "./issue-stream";
@@ -24,7 +24,7 @@ import { IssueActivity } from "./issue-activity";
 import { useCursorList } from "./use-cursor-list";
 import { CopyButton } from "@/components/copy-button";
 import { useShelfScope } from "@/components/shelf-scope";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { SECTIONS, sectionFor } from "./project-sections";
 import { RelativeTime } from "@/components/relative-time";
 import type { PickedPerson } from "@/components/people-picker";
@@ -32,6 +32,7 @@ import { AssignDialog, CreateTaskDialog } from "./issue-dialogs";
 import { EventStream, EventView, ReleaseList } from "./event-stream";
 import { PerformanceList, RouteView } from "./performance";
 import { useDebounced } from "./use-debounced";
+import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import {
     IGNORE_COUNTS,
     IGNORE_WINDOWS,
@@ -232,6 +233,51 @@ export function IssuesHome({
     );
 }
 
+/**
+ * The overview each project's frame last read, so coming back to a project -
+ * or to this screen from another - paints its heading and rail at once and
+ * reads them again behind it. In memory for this tab's navigations, and in the
+ * tab's session storage for a reload.
+ */
+const keptOverviews = new Map<string, Overview>();
+const OVERVIEW_KEPT_MS = 10 * 60 * 1000;
+const overviewKey = (projectId: string) => `telemetry.overview.${projectId}`;
+
+/**
+ * A project's frame, drawn by its layout: the section and the item come from
+ * the address, so choosing a section redraws only the section (BUG-0333).
+ */
+export function ProjectShell({
+    projectId,
+    viewer,
+    mayTask,
+    children
+}: {
+    projectId: string;
+    viewer: Viewer;
+    mayTask: boolean;
+    children: ReactNode;
+}) {
+    const pathname = usePathname();
+    const search = useSearchParams();
+    const { section, itemId } = paths.projectRouteOf(pathname);
+    const { query, sort } = paths.searchFrom({ query: search.get("query"), sort: search.get("sort") });
+    return (
+        <>
+            <TelemetryView
+                projectId={projectId}
+                section={section}
+                itemId={itemId}
+                query={query}
+                sort={sort}
+                viewer={viewer}
+                mayTask={mayTask}
+            />
+            {children}
+        </>
+    );
+}
+
 export function TelemetryView({
     projectId,
     section,
@@ -252,7 +298,7 @@ export function TelemetryView({
 }) {
     const t = useTranslations("telemetry");
     const router = useRouter();
-    const [data, setData] = useState<Overview | null>(null);
+    const [data, setData] = useState<Overview | null>(() => keptOverviews.get(projectId) ?? null);
     const on = useShelfScope();
     const [error, setError] = useState("");
     const [sharing, setSharing] = useState(false);
@@ -265,8 +311,21 @@ export function TelemetryView({
             setError(result.error);
             return;
         }
-        setData(result.data ?? null);
+        const next = result.data ?? null;
+        if (next) {
+            keptOverviews.set(projectId, next);
+            writeSnapshot(overviewKey(projectId), next);
+        }
+        setData((current) => (current && next && sameValue(current, next) ? current : next));
     }, [on, projectId]);
+
+    // Read from session storage here rather than in the first render, which the
+    // server drew without it: a reload paints the kept frame without a hydration
+    // mismatch, and the read below replaces it.
+    useEffect(() => {
+        const kept = readSnapshot<Overview>(overviewKey(projectId), OVERVIEW_KEPT_MS)?.value;
+        if (kept) setData((current) => current ?? kept);
+    }, [projectId]);
 
     useEffect(() => {
         void load();

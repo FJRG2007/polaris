@@ -39,7 +39,7 @@ const KINDS: readonly KindFilter[] = ["all", "lab", "host", "gateway", "listed",
 const slugOf = (row: ProviderRow) => row.slug;
 const nameOf = (row: ProviderRow) => row.name;
 const logoOf = (row: ProviderRow) => (
-    <IntegrationLogo slug={row.slug} name={row.name} className="size-4 shrink-0" />
+    <IntegrationLogo slug={row.logo ?? row.slug} name={row.name} className="size-4 shrink-0" />
 );
 
 export const ProviderSelect = memo(function ProviderSelect({
@@ -78,8 +78,18 @@ export const ProviderSelect = memo(function ProviderSelect({
         },
         [read]
     );
+    // One word beside the name: a retired provider says so first (it is only
+    // listed to somebody already holding a key for it), then "connected", then
+    // whether it can be started on for free.
     const detail = useCallback(
-        (row: ProviderRow) => (row.freeTier ? t(FREE_KEYS[row.freeTier.kind]) : null),
+        (row: ProviderRow) =>
+            row.lifecycle
+                ? t(`providerSelect.lifecycle.${row.lifecycle.state}`)
+                : row.connected
+                  ? t("providerSelect.connected")
+                  : row.freeTier
+                    ? t(FREE_KEYS[row.freeTier.kind])
+                    : null,
         [t]
     );
 

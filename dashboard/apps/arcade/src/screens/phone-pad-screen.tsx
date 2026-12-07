@@ -203,7 +203,7 @@ export function PhonePadScreen() {
                 </Button>
             </form>
             {problem && (
-                <p role="alert" className="text-sm text-destructive">
+                <p role="alert" className="text-sm text-danger">
                     {t(`pad.${problem}` as never)}
                 </p>
             )}

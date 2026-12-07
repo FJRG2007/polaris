@@ -113,7 +113,8 @@ export function IssueStream({
     const list = useCursorList<IssueListRow, actions.IssuePage>(
         (cursor, signal) => polls.telemetryIssues({ query, sort, cursor, projectId }, signal),
         `${projectId ?? ""}|${query}|${sort}`,
-        (page) => setEditable((known) => new Set([...known, ...page.editable]))
+        (page) => setEditable((known) => new Set([...known, ...page.editable])),
+        "telemetry.issues"
     );
     const rows = list.items;
     const wantedStatus = useMemo(() => parseIssueQuery(query).status, [query]);
