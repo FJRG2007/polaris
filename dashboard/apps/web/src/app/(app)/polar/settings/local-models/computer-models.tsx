@@ -89,7 +89,7 @@ export function ComputerModels() {
                     {serving.map((computer) => (
                         <li key={computer.id} id={`computer-${computer.id}`} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
                             <Laptop className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                            <span className="min-w-0 flex-1 truncate font-medium" title={computer.name}>
+                            <span className="min-w-0 flex-[1_1_16rem] truncate font-medium" title={computer.name}>
                                 {computer.name}
                             </span>
                             <Badge variant={computer.online ? "success" : "neutral"}>
