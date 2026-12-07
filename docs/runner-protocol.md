@@ -11,10 +11,13 @@ the prose version.
 
 ## Pairing
 
-1. The person opens **Your computers** (`/account/computers`) and presses
-   **Pair a computer**. Polaris shows an 8-character code (grouped `ABCD-2345`
-   for reading, also as a QR). It works once, for 10 minutes; pressing Pair
-   again replaces it.
+1. Nobody presses anything. Polaris open in the desktop app, signed in to an
+   account that may start agent sessions, opens an 8-character code for that
+   account and hands it straight to the app's runner (`bridge.pair`). It works
+   once, for 10 minutes; opening another replaces it. The page also sends the
+   random key the app's window keeps for this Polaris, carried on the code, so
+   a computer pairing itself again gets a new credential on its own row
+   instead of a second computer, and one its owner turned off is refused.
 2. The runner posts it:
 
    ```http
@@ -37,8 +40,11 @@ the prose version.
    (wrong, spent, expired, or the account is at its 20-computer limit),
    `429 {"error":"rate_limited"}` with `Retry-After`.
 
-The token is stored server-side only as a hash. Forgetting the computer on
-the screen deletes it and closes the socket with `4005`.
+The token is stored server-side only as a hash. The person manages their
+computers from **Your computers** in Polar Code's place picker: turning one off
+refuses its token and closes the socket with `4005` until it is turned back on;
+forgetting it deletes it and closes the socket the same way (it pairs itself
+again the next time the desktop app opens there).
 
 ## Connecting
 

@@ -7,7 +7,6 @@
     "account/appearance-card.tsx": 1,
     "account/appearance-choice.tsx": 1,
     "account/assistants/connect-guides.tsx": 3,
-    "account/computers/computers-view.tsx": 1,
     "account/organizations/[slug]/people/people-view.tsx": 1,
     "account/security/backup-codes-panel.tsx": 1,
     "account/security/chat-recovery-card.tsx": 1,
