@@ -217,9 +217,12 @@ async function remember(venueId: string, source: string, runId: string, entity: 
 
 /**
  * Commits the run as previewed. Codes already imported are matched, not added
- * again, so a commit that failed half way can simply be run again.
+ * again, so a commit that failed half way can simply be run again. A run
+ * already committed answers its summary again and creates nothing.
  */
 export async function commitRun(runId: string, options: PosCommitOptions, actor: Actor): Promise<PosCommitSummary> {
+    const done = toRun(await runOrRefuse(runId, actor));
+    if (done.status === "committed" && done.summary) return done.summary;
     const { run, read } = await readyRun(runId, actor);
     const claimed = await prisma.hospitalityImportRun.updateMany({ where: { id: runId, status: "uploading" }, data: { status: "committing" } });
     if (claimed.count === 0) throw new HospitalityRefusal("posImport.done");
