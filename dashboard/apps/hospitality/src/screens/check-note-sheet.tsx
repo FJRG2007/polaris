@@ -68,7 +68,7 @@ export function CheckNoteSheet(props: { initial: CheckNote; onClose: () => void;
                         </div>
                     </fieldset>
                 </div>
-                <div className="flex shrink-0 flex-wrap gap-2">
+                <div className="flex min-w-0 shrink-0 flex-wrap gap-2">
                     {props.initial.note ? (
                         <Button variant="outline" className={cn("flex-[1_1_8rem]", TOUCH)} onClick={() => save("")}>
                             <Trash2 aria-hidden /> {t("checkNote.clear")}
