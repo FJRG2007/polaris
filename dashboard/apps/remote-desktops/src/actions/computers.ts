@@ -18,9 +18,11 @@ import type { RemoteDesktopsKey } from "../../messages";
 import { outcome, RemoteRefusal, type Outcome } from "../lib/outcome";
 import {
     computerSchema,
+    computerQuerySchema,
     normalizeComputer,
     savedLoginSchema,
     type ComputerCard,
+    type ComputerPage,
     type ComputerDraft,
     type ComputerInput,
     type ComputerSettings,
@@ -52,14 +54,15 @@ const addressesInput = z.object({
 /** The message key of a draft's first problem, as the form would show it. */
 const PROBLEM_KEYS = new Set(["nameRequired", "hostRequired", "hostInvalid", "hostLocal", "portInvalid", "serverRequired"]);
 
-function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
+/** The schema's output, defaults filled in; its input may leave them out. */
+function parse<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.output<S> {
     const parsed = schema.safeParse(raw);
     if (!parsed.success) throw new RemoteRefusal("errors.checkInput");
     return parsed.data;
 }
 
-export async function listComputersAction(): Promise<Outcome<{ computers: ComputerCard[]; manager: boolean }>> {
-    return outcome("remote-desktops.use", (user) => computers.listComputers(user));
+export async function listComputersAction(raw: unknown = {}): Promise<Outcome<ComputerPage>> {
+    return outcome("remote-desktops.use", (user) => computers.listComputers(user, parse(computerQuerySchema, raw)));
 }
 
 export async function computerSettingsAction(raw: unknown): Promise<Outcome<{ computer: ComputerSettings }>> {
