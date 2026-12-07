@@ -521,7 +521,8 @@ model User {
     clockStopwatch       ClockStopwatch?
     clockStopwatchLanes  ClockStopwatchLane[]
 
-    remoteSavedLogins RemoteSavedLogin[]
+    remoteSavedLogins        RemoteSavedLogin[]
+    remoteSessionPreferences RemoteSessionPreference[]
 
     // The people directory reads accounts a page at a time, oldest first, and
     // resumes after the last one it showed - see `pagination/cursor`.
@@ -22588,6 +22589,7 @@ model RemoteComputer {
     sessions     RemoteDesktopSession[]
     routes       RemoteComputerRoute[]
     savedLogins  RemoteSavedLogin[]
+    sessionPreferences RemoteSessionPreference[]
 
     // One per order and filter the list pages by.
     @@index([name])
@@ -22668,6 +22670,23 @@ model RemoteSavedLogin {
 
     @@unique([computerId, userId])
     @@index([userId])
+}
+
+/// What one person chose to connect with: for one computer, or (computerId
+/// null) their default for every computer. `options` is read through
+/// normalizeSessionOptions, so a stale row keeps its still-valid fields.
+model RemoteSessionPreference {
+    id         String          @id @default(uuid(7)) @db.Uuid
+    userId     String          @db.Uuid
+    user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+    computerId String?         @db.Uuid
+    computer   RemoteComputer? @relation(fields: [computerId], references: [id], onDelete: Cascade)
+    options    Json
+    createdAt  DateTime        @default(now())
+    updatedAt  DateTime        @updatedAt
+
+    @@unique([userId, computerId])
+    @@index([computerId])
 }
 
 // Who opened which computer, when, and how it ended: the app's audit log.
