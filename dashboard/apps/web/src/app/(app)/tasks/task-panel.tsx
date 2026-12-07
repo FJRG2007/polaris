@@ -26,7 +26,7 @@ import { ShareDialog } from "./task-share";
 import { runAction } from "@/lib/run-action";
 import { writeTask, TASK_CREATE, TASK_UPDATE } from "./offline-writes";
 import { TaskNameField } from "./task-name-field";
-import { usePolarContext } from "@/components/polar/polar-panel";
+import { usePolarContext } from "@/components/polar/polar-state";
 import { CopyButton } from "@/components/copy-button";
 import { HandToAgent } from "./hand-to-agent";
 import { TaskReminderButton } from "./task-reminders";

@@ -11,6 +11,8 @@
  * Pure: the order screen, the QR menu and the server all read it the same way.
  */
 
+import type { Schedule } from "./availability";
+
 export const MENU_MODES = ["shared", "subset", "own"] as const;
 export type MenuMode = (typeof MENU_MODES)[number];
 
@@ -42,6 +44,8 @@ export interface AreaItem {
     readonly listed: boolean;
     readonly price: number;
     readonly available: boolean;
+    /** The hours the area sells it in, on top of its own (model/availability `onSaleNow`); absent is always. */
+    readonly hours?: Schedule | null;
 }
 
 /** One product as an area sells it. `area` null is the venue's implicit default area. */

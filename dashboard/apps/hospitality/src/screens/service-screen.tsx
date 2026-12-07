@@ -12,10 +12,10 @@
  */
 
 import { ReceiptQrButton } from "./receipt-qr";
-import { CategoryCrumb, CategoryRail, CategoryTiles, QuantityStrip } from "./pda-browse";
+import { CategoryChips, CategoryRail, PdaTabs, ProductTile, QuantityStrip, type PdaPane } from "./pda-browse";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
-import { HINT, TOUCH, TOUCH_ROW, WIDE } from "./touch";
-import { SOLID, SWATCH, categoryColor } from "./swatch";
+import { HINT, TOUCH, TOUCH_ROW, TOUCH_TALL, WIDE } from "./touch";
+import { categoryColor } from "./swatch";
 import { FloorEditor, FloorPlan } from "./floor-plan";
 import { NoRooms, RoomTools } from "./room-tools";
 import { GuestRequests, waitingTables } from "./guest-requests";
@@ -57,7 +57,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bike } from "lucide-react";
-import { Beer, ArrowLeft, ArrowRightLeft, BadgePercent, Ban, BellRing, Euro, LayoutGrid, ListOrdered, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
+import { Beer, ArrowLeft, ArrowRightLeft, BadgePercent, Ban, BellRing, CopyPlus, Euro, ListX, MessageSquareText, Split, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, PaidPickup, RoomView, ServiceArea, ServiceView, TableView } from "../lib/orders";
 import { areaOfRoom, draftPrice, minimumLeft, onSaleAt } from "../model/check-view";
 import { venueZone } from "../model/availability";
@@ -69,6 +69,11 @@ import { refusedAny, sendOrQueue, useOfflineQueue } from "./offline";
 import { queuedForCheck } from "../model/offline-queue";
 import { LoadFailed, NoVenue } from "./states";
 import { DeliveryDialog } from "./delivery-dialog";
+import { OrderActionBar, type BarAction } from "./order-action-bar";
+import { KitchenNotesSheet } from "./kitchen-notes-sheet";
+import { BillSplitDialog } from "./bill-split-dialog";
+import { newPlan, planShares, type SplitPlan } from "../model/bill-split";
+import * as bar from "../model/order-actions";
 import { DeliveryStrip, detailsOf } from "./delivery-parts";
 import type { DeliveryDetails } from "../model/delivery-schemas";
 import { addressLine, belowMinimum, NO_TERMS, toFreeDelivery, type DeliveryTerms } from "../model/delivery";
@@ -388,6 +393,8 @@ interface Draft {
     readonly product: ProductView;
     quantity: number;
     course: number;
+    /** "Send later": stays on the check until its course is fired by hand. */
+    held?: boolean;
     /** The guest it is for (1, 2...), 0 when shared. */
     seat: number;
     modifierIds: string[];
@@ -485,12 +492,15 @@ function OrderPanel(props: {
         const timer = window.setInterval(() => setNow(Date.now()), 60_000);
         return () => window.clearInterval(timer);
     }, []);
-    const onSale = (p: ProductView) => onSaleAt(p.schedule, zone, channel, now);
+    const categoryHours = useMemo(() => new Map(props.menu.categories.map((c) => [c.id, c.schedule ?? null])), [props.menu.categories]);
+    const onSale = (p: ProductView) => onSaleAt(p.schedule, zone, channel, now, categoryHours.get(p.categoryId), area?.hours?.[p.id]);
     const [offering, setOffering] = useState(false);
-    /** On a phone the menu and the check take turns at the full height (Square, Toast Go): this is the check's turn. */
-    const [viewLines, setViewLines] = useState(false);
-    /** On a phone, a category is open (its products) instead of the category tiles (screens/pda-browse). */
-    const [browsing, setBrowsing] = useState(false);
+    /** On a phone the table, the menu and the check take turns at the full height under three tabs (screens/pda-browse). */
+    const [pane, setPane] = useState<PdaPane>("products");
+    const viewLines = pane === "order";
+    const viewTable = pane === "table";
+    /** A phone off the menu: the table's details or the order are open instead. */
+    const offMenu = pane !== "products";
     /** "3 x": how many the next product tapped goes on as, picked on the strip over the menu; back to one after it. */
     const [times, setTimes] = useState(1);
     const [course, setCourse] = useState(0);
@@ -552,13 +562,8 @@ function OrderPanel(props: {
         : props.menu.categories.find((c) => c.id === category)?.handOrdered
           ? inCategory
           : mostSoldFirst(inCategory);
-    /** A phone shows the category tiles: nothing searched, no category opened, and more than one to choose from. */
-    const tiles = !searching && !browsing && props.menu.categories.length > 1;
-    const countsByCategory = useMemo(() => {
-        const counts = new Map<string, number>();
-        for (const p of props.menu.products) counts.set(p.categoryId, (counts.get(p.categoryId) ?? 0) + 1);
-        return counts;
-    }, [props.menu.products]);
+    /** Each category's icon, drawn on its products that have no photo. */
+    const iconOf = useMemo(() => new Map(props.menu.categories.map((c) => [c.id, c.icon])), [props.menu.categories]);
     const sent = props.order?.lines.filter((l) => l.status !== "void") ?? [];
     /** The check as it reads: a set menu's dishes sit under its line, not as lines of their own. */
     const shown = sent.filter((l) => !l.setOf || l.remakeOf);
@@ -635,7 +640,7 @@ function OrderPanel(props: {
     // A product taken off the menu since: the server refuses that round, and says so then.
     const queuedDrafts = offline.lines.flatMap((l): Draft[] => {
         const product = props.menu.products.find((p) => p.id === l.productId);
-        return product ? [{ id: l.id, product, quantity: l.quantity, course: l.course, seat: l.seat, modifierIds: l.modifierIds, note: l.note, set: l.set, ...(l.price !== undefined ? { price: l.price } : {}) }] : [];
+        return product ? [{ id: l.id, product, quantity: l.quantity, course: l.course, held: l.held ?? false, seat: l.seat, modifierIds: l.modifierIds, note: l.note, set: l.set, ...(l.price !== undefined ? { price: l.price } : {}) }] : [];
     });
     const preview = orderTotals([
         ...sent,
@@ -659,7 +664,7 @@ function OrderPanel(props: {
         setTimes(1);
         if (groupsOf(product).length > 0) return setPicking({ product, draft: null, quantity });
         setDrafts((all) => {
-            const same = all.find((d) => d.product.id === product.id && d.course === course && d.seat === seat && d.modifierIds.length === 0 && !d.note);
+            const same = all.find((d) => d.product.id === product.id && d.course === course && d.seat === seat && d.modifierIds.length === 0 && !d.note && !d.held);
             if (same) return all.map((d) => (d === same ? { ...d, quantity: Math.min(d.quantity + quantity, 99) } : d));
             return [...all, { id: crypto.randomUUID(), product, quantity, course, seat, modifierIds: [], note: "", set: [] }];
         });
@@ -710,7 +715,7 @@ function OrderPanel(props: {
                     ? [{
                           id: `add:${drafts[0]?.id ?? orderId}`,
                           kind: "add",
-                          payload: { orderId, lines: drafts.map((d) => ({ id: d.id, productId: d.product.id, quantity: d.quantity, course: d.course, seat: d.seat, modifierIds: d.modifierIds, note: d.note, set: d.set, ...(d.price !== undefined ? { price: d.price } : {}) })) }
+                          payload: { orderId, lines: drafts.map((d) => ({ id: d.id, productId: d.product.id, quantity: d.quantity, course: d.course, held: d.held ?? false, seat: d.seat, modifierIds: d.modifierIds, note: d.note, set: d.set, ...(d.price !== undefined ? { price: d.price } : {}) })) }
                       }]
                     : []),
                 // Later courses wait on the check for "Fire next" (model/courses).
@@ -830,10 +835,111 @@ function OrderPanel(props: {
         });
 
     const nothingToSend = drafts.length === 0 && !firesSomething;
+
+    /** The item tapped on the check: what Remove, Duplicate, Discount and Notes act on. */
+    const [selected, setSelected] = useState<{ kind: "draft" | "line"; id: string } | null>(null);
+    const chosenDraft = selected?.kind === "draft" ? (drafts.find((d) => d.id === selected.id) ?? null) : null;
+    const chosenLine = selected?.kind === "line" ? (shown.find((l) => l.id === selected.id) ?? null) : null;
+    const chooseItem = (kind: "draft" | "line", id: string) => setSelected((c) => (c?.kind === kind && c.id === id ? null : { kind, id }));
+    /** Nothing of it reached a station: it comes off with no reason asked. */
+    const unsent = (l: LineView) => l.status === "pending" || (l.status === SET_STATUS && !l.sentAt && dishesOf(l.id).every((d) => d.status === "pending"));
+    /** A saved line as a new draft at today's menu (its options found again by name), or null when it can no longer be sold here. */
+    const copyOf = (l: LineView): Draft | null => {
+        const copy = repeatRound([{ ...l, sentAt: l.sentAt ?? l.createdAt ?? "unsent" }], props.menu.products).lines[0];
+        if (!copy || !onSale(copy.product) || copy.product.setMenu || copy.product.buffet) return null;
+        return { id: crypto.randomUUID(), ...copy, set: [] };
+    };
+    const chosenState: bar.ChosenLine | null = chosenDraft
+        ? { kind: "draft", setMenu: Boolean(chosenDraft.product.setMenu) }
+        : chosenLine
+          ? { kind: "line", status: chosenLine.status, setMenu: chosenLine.status === SET_STATUS, unsent: unsent(chosenLine), onMenu: copyOf(chosenLine) !== null }
+          : null;
+    const left = props.order ? Math.max(0, props.order.totals.total - props.order.paid) : 0;
+    const actionState: bar.OrderActionState = { hasOrder: Boolean(props.order), drafts: drafts.length, left, paid: props.order?.paid ?? 0, firesSomething, sending, chosen: chosenState };
+    const can = bar.orderActions(actionState, closable);
+    const reasonOf = (action: bar.OrderAction) => {
+        const reason = bar.blockedReason(action, actionState, closable);
+        return reason === null ? undefined : reason === "empty" ? t("order.noLines") : t(`orderActions.${reason}`);
+    };
+    /** The item of the round whose kitchen notes are open. */
+    const [noting, setNoting] = useState<string | null>(null);
+    const notingDraft = noting ? drafts.find((d) => d.id === noting) : undefined;
+    /** A second tap on a chosen item of the round opens it: its options, its set menu's dishes, or its notes. */
+    const openDraft = (d: Draft) => {
+        if (isSetMenu(d.product)) return setChoosing({ product: d.product, draft: d });
+        if (groupsOf(d.product).length > 0) return setPicking({ product: d.product, draft: d });
+        setNoting(d.id);
+    };
+    const removeChosen = () => {
+        if (chosenDraft) {
+            const gone = chosenDraft;
+            setDrafts((all) => all.filter((d) => d.id !== gone.id));
+            setSelected(null);
+            return;
+        }
+        if (!chosenLine) return;
+        const kind = bar.removeKind(chosenState);
+        // Already at a station: a void, through the approval and the log (lib/voids), never straight off.
+        if (kind === "void") setRemoving(chosenLine);
+        else if (kind === "unsent") void removePending(chosenLine);
+        setSelected(null);
+    };
+    const removeAll = () => {
+        const kind = bar.removeAllKind(actionState, closable);
+        if (kind === "drafts") {
+            const round = drafts;
+            setDrafts([]);
+            setSelected(null);
+            toast.show({
+                key: "round-cleared",
+                title: t("orderActions.roundCleared", { count: round.length }),
+                life: 10_000,
+                actions: [{ label: t("orders.undo"), run: async () => { setDrafts((all) => [...round, ...all.filter((d) => !round.some((r) => r.id === d.id))]); return null; } }]
+            });
+        } else if (kind === "close") void closeTable();
+        else if (kind === "void") setVoiding(true);
+    };
+    const duplicateChosen = () => {
+        const copy = chosenDraft ? { ...chosenDraft, id: crypto.randomUUID() } : chosenLine ? copyOf(chosenLine) : null;
+        if (!copy) return;
+        setDrafts((all) => [...all, copy]);
+        setSelected({ kind: "draft", id: copy.id });
+        toast.show({ title: t("orderActions.duplicated", { name: copy.product.name }) });
+    };
+
+    /** The split being charged: kept while its parts are paid one by one, dropped once the check is settled. */
+    const [splitPlan, setSplitPlan] = useState<SplitPlan | null>(null);
+    const [splitting, setSplitting] = useState(false);
+    /** The part of the split the payment open is for. */
+    const [payingPart, setPayingPart] = useState<{ index: number; amount: number } | null>(null);
+    const openSplit = () => {
+        // A split with nothing paid yet follows the bill; one being paid keeps its amounts.
+        if (!splitPlan || (splitPlan.paid.length === 0 && splitPlan.base !== left)) setSplitPlan(newPlan(left, Math.max(2, covers)));
+        setSplitting(true);
+    };
+
+    const barActions: BarAction[] = [
+        { id: "back", icon: ArrowLeft, label: t("orderActions.back"), onClick: props.onClose },
+        { id: "discount", icon: Percent, label: t("orderActions.discount"), disabled: !can.discount, reason: reasonOf("discount"), onClick: () => setDiscounting(chosenLine && chosenLine.status !== "void" ? chosenLine : "order") },
+        { id: "split", icon: Split, label: t("orderActions.split"), disabled: !can.split, reason: reasonOf("split"), onClick: openSplit },
+        { id: "remove", icon: Trash2, label: t("orderActions.remove"), danger: true, disabled: !can.remove, reason: reasonOf("remove"), onClick: removeChosen },
+        { id: "removeAll", icon: ListX, label: t("orderActions.removeAll"), danger: true, disabled: !can.removeAll, reason: reasonOf("removeAll"), onClick: removeAll },
+        { id: "duplicate", icon: CopyPlus, label: t("orderActions.duplicate"), disabled: !can.duplicate, reason: reasonOf("duplicate"), onClick: duplicateChosen },
+        { id: "notes", icon: MessageSquareText, label: t("orderActions.notes"), disabled: !can.notes, reason: reasonOf("notes"), onClick: () => chosenDraft && setNoting(chosenDraft.id) },
+        { id: "bill", icon: Receipt, label: t("order.bill"), disabled: !can.bill, reason: reasonOf("bill"), onClick: () => void askBill() },
+        // Shown while a course is held even with new items: a button that came and went would move the bar under the finger.
+        ...(held !== null ? [{ id: "fireNext", icon: SkipForward, label: t("courses.fireNext", { course: t(`order.courses.${courseKey(held)}`) }), disabled: sending || drafts.length > 0, reason: drafts.length > 0 ? t("orderActions.sendFirst") : undefined, onClick: () => void fireNext() }] : []),
+        ...(props.takeaway && !barTab ? [{ id: "sendPay", icon: Euro, label: t("takeaway.sendPay"), disabled: sending || drafts.length === 0, reason: drafts.length === 0 ? t("orderActions.nothingToSend") : undefined, onClick: () => { setPayNext(true); void send(); } }] : [])
+    ];
+    // One filled action at a time: Send while there is something new, Charge once there is not.
+    const barPrimary: BarAction[] = [
+        ...(props.order && drafts.length === 0 ? [{ id: "charge", icon: Euro, label: t("order.pay"), filled: nothingToSend, onClick: () => setPaying(true) }] : []),
+        ...(props.order && nothingToSend ? [] : [{ id: "send", icon: Send, label: t("order.send"), filled: true, disabled: !can.send, reason: reasonOf("send"), onClick: () => void send() }])
+    ];
     return (
         // An open table takes the whole screen, as on Toast and Lightspeed: on a tablet the menu fills the
         // left and the check the right; on a handheld they stack. "Back to the floor" returns to the plan.
-        <section className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background lg:grid lg:grid-cols-[minmax(8rem,11rem)_minmax(0,1fr)_26rem] lg:grid-rows-[auto_auto_minmax(0,1fr)_auto] lg:[grid-template-areas:'top_top_top'_'rail_chips_lines'_'rail_menu_lines'_'rail_menu_foot']">
+        <section className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background lg:grid lg:grid-cols-[minmax(8rem,11rem)_minmax(0,1fr)_26rem] lg:grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] lg:[grid-template-areas:'top_top_top'_'rail_chips_lines'_'rail_menu_lines'_'rail_menu_foot'_'bar_bar_bar']">
             <div className="contents lg:block lg:min-w-0 lg:[grid-area:top]">
             {!props.order && props.table.dirtySince ? (
                 <div className="flex min-w-0 items-center gap-2 border-b bg-stone-500/10 p-2">
@@ -864,11 +970,16 @@ function OrderPanel(props: {
                     </Button>
                 </div>
             ) : null}
-            <header className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
-                <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.back")} onClick={props.onClose}>
-                    <ArrowLeft aria-hidden />
-                </Button>
-                <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
+            <header className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2">
+                {/* Who the check is for, big enough to read across the pass: the table's number, or what a counter check is. */}
+                <span
+                    className="flex h-10 min-w-10 max-w-[7rem] shrink-0 items-center justify-center rounded-xl bg-primary px-2.5 text-lg font-bold tabular-nums text-primary-foreground sm:h-12 sm:min-w-12 sm:text-xl"
+                    data-table-badge
+                    aria-hidden
+                >
+                    {props.takeaway ? (isDelivery ? <Bike className="size-6" /> : barTab ? <Beer className="size-6" /> : <ShoppingBag className="size-6" />) : <span className="truncate" title={props.table.name}>{props.table.name}</span>}
+                </span>
+                <div className="flex min-w-0 flex-1 basis-0 flex-col">
                     <h2 className="truncate text-lg font-semibold">
                         {isDelivery
                             ? t("delivery.title", { name: props.order?.delivery?.name ?? props.delivery?.name ?? props.order?.label ?? "" })
@@ -881,23 +992,28 @@ function OrderPanel(props: {
                         </span>
                     ) : null}
                 </div>
+                {/* The total stays in sight whatever is open below: the menu, the check, or a phone's half of either. */}
+                <span className="flex shrink-0 flex-col items-end">
+                    <span className="text-xs text-muted-foreground">{t("order.total")}</span>
+                    <span className="whitespace-nowrap text-xl font-bold tabular-nums max-[360px]:text-lg" data-testid="order-total-head">{money(preview.total)}</span>
+                </span>
                 {props.takeaway && props.order?.pickupNo ? (
                     <PickupButtons order={props.order} onChanged={props.onChanged} onClose={props.onClose} />
                 ) : null}
-                <span className={cn("ms-auto", "shrink-0 items-center gap-1", props.takeaway ? "hidden" : "flex")} role="group" aria-label={t("floor.covers", { count: covers })}>
-                    <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.fewerGuests")} disabled={covers <= 1} onClick={() => changeCovers(covers - 1)}>
-                        <Minus aria-hidden />
-                    </Button>
-                    <span className="flex items-center gap-1 tabular-nums" title={t("floor.covers", { count: covers })}>
-                        <Users className="size-4" aria-hidden /> {covers}
+                {/* Guests, course and seat share one row: on a handheld every line of height is menu the waiter does not see. */}
+                <div className={cn("flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:flex-nowrap", !viewTable && "max-sm:hidden")}>
+                    <span className={cn("shrink-0 items-center gap-1 rounded-lg border px-0.5", props.takeaway ? "hidden" : "flex")} role="group" aria-label={t("floor.covers", { count: covers })}>
+                        <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.fewerGuests")} disabled={covers <= 1} onClick={() => changeCovers(covers - 1)}>
+                            <Minus aria-hidden />
+                        </Button>
+                        <span className="flex min-w-10 items-center justify-center gap-1 font-semibold tabular-nums" title={t("floor.covers", { count: covers })}>
+                            <Users className="size-4" aria-hidden /> {covers}
+                        </span>
+                        <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.moreGuests")} onClick={() => changeCovers(covers + 1)}>
+                            <Plus aria-hidden />
+                        </Button>
                     </span>
-                    <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.moreGuests")} onClick={() => changeCovers(covers + 1)}>
-                        <Plus aria-hidden />
-                    </Button>
-                </span>
-                {/* Course and seat share one row: on a handheld every line of height is menu the waiter does not see. */}
-                <div className="flex w-full min-w-0 gap-2 lg:w-auto">
-                    <div className="min-w-0 flex-1 lg:w-48 lg:flex-none">
+                    <div className="min-w-[5.5rem] flex-1 basis-0 lg:w-48 lg:flex-none lg:basis-auto">
                         <Select
                             className={TOUCH_ROW}
                             aria-label={t("order.course")}
@@ -907,7 +1023,7 @@ function OrderPanel(props: {
                         />
                     </div>
                     {covers > 1 ? (
-                        <div className="min-w-0 flex-1 lg:w-48 lg:flex-none">
+                        <div className="min-w-[5.5rem] flex-1 basis-0 lg:w-48 lg:flex-none lg:basis-auto">
                             <Select
                                 className={TOUCH_ROW}
                                 aria-label={t("seats.label")}
@@ -919,6 +1035,8 @@ function OrderPanel(props: {
                     ) : null}
                 </div>
             </header>
+            <PdaTabs pane={pane} onPane={setPane} count={shown.length + drafts.length + queuedDrafts.length} waiting={queue.waiting} />
+            <div className={cn("contents", !viewTable && "max-sm:hidden")}>
             {isDelivery ? (
                 <DeliveryStrip
                     address={props.order?.delivery?.address ?? (props.delivery ? addressLine(props.delivery) : "")}
@@ -937,6 +1055,7 @@ function OrderPanel(props: {
                     </Button>
                 </div>
             ) : null}
+            </div>
             {props.order ? (
                 <AllergyBanner allergies={allergies}>
                     <Button className={TOUCH} size="sm" variant="outline" onClick={() => setAllergic(true)}>
@@ -945,7 +1064,7 @@ function OrderPanel(props: {
                 </AllergyBanner>
             ) : null}
             </div>
-            <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 lg:[grid-area:chips]", viewLines && "max-sm:hidden")}>
+            <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 lg:[grid-area:chips]", offMenu && "max-sm:hidden")}>
             {props.takeaway && !barTab && brands.length > 0 ? (
                 // Which brand this order is for: picked before the first round, then fixed (its menu, prices and papers).
                 <div className="flex min-w-0 items-center gap-2 overflow-x-auto" role="group" aria-label={t("brands.pick")}>
@@ -974,41 +1093,16 @@ function OrderPanel(props: {
             </ProductSearch>
             {/* The category open, named large over its products, where the rail beside it says which one is lit. */}
             {!searching && category ? <h3 className="hidden truncate text-2xl font-bold lg:block" title={categoryName(category)}>{categoryName(category)}</h3> : null}
-            <div className="flex min-w-0 gap-2 overflow-x-auto max-sm:hidden lg:hidden" role="group" aria-label={t("menu.categories")}>
-                {props.menu.categories.map((c) => {
-                    // The current category is ink, not the violet of Send: one filled color per screen.
-                    const current = !searching && c.id === category;
-                    return (
-                        <Button
-                            className={cn("shrink-0", TOUCH, current && "border-foreground bg-foreground text-background hover:border-foreground hover:bg-foreground/90")}
-                            key={c.id}
-                            size={props.basic ? "lg" : "sm"}
-                            variant="outline"
-                            aria-pressed={current}
-                            onClick={() => { setCategory(c.id); setQuery(""); }}
-                        >
-                            {c.imageUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img src={c.imageUrl} alt="" aria-hidden className={cn("shrink-0 rounded-full object-cover", props.basic ? "size-7" : "size-5")} />
-                            ) : (
-                                <span className={cn("size-2.5 shrink-0 rounded-full", SWATCH[categoryColor(props.menu.categories, c.id)])} aria-hidden />
-                            )}
-                            <span className="max-w-48 truncate" title={c.name}>{c.name}</span>
-                        </Button>
-                    );
-                })}
-            </div>
+            <CategoryChips className="lg:hidden" categories={props.menu.categories} current={searching ? null : category} basic={props.basic} onPick={(id) => { setCategory(id); setQuery(""); }} />
             </div>
             <CategoryRail categories={props.menu.categories} current={searching ? null : category} basic={props.basic} onPick={(id) => { setCategory(id); setQuery(""); }} />
-            <CategoryTiles categories={props.menu.categories} counts={countsByCategory} basic={props.basic} hidden={!tiles || viewLines} onPick={(id) => { setCategory(id); setBrowsing(true); }} />
-            <CategoryCrumb name={category ? categoryName(category) : null} hidden={tiles || viewLines || searching || props.menu.categories.length <= 1} onBack={() => setBrowsing(false)} />
             {searching && products.length === 0 ? (
-                <div className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto lg:[grid-area:menu]", viewLines && "max-sm:hidden")}>
+                <div className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto lg:[grid-area:menu]", offMenu && "max-sm:hidden")}>
                     <NoMatch query={query} onClear={() => setQuery("")} />
                 </div>
             ) : null}
             {!searching && products.length === 0 ? (
-                <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center lg:[grid-area:menu]", (viewLines || tiles) && "max-sm:hidden")}>
+                <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center lg:[grid-area:menu]", offMenu && "max-sm:hidden")}>
                     <p className="font-medium">{t("menu.empty")}</p>
                     {props.manager ? (
                         <>
@@ -1020,42 +1114,28 @@ function OrderPanel(props: {
                     ) : null}
                 </div>
             ) : null}
-            <div data-touch-grid className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 lg:[grid-area:menu]", props.basic ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5", products.length === 0 && "hidden", viewLines && "max-sm:hidden", tiles && "max-sm:hidden")}>
+            <div data-touch-grid className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 lg:[grid-area:menu]", props.basic ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 min-[400px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-5", products.length === 0 && "hidden", offMenu && "max-sm:hidden")}>
                 {products.map((p) => {
                     const selling = p.available && onSale(p);
+                    const clash = allergenClash(p.allergens, allergies);
                     return (
-                    <button
-                        key={p.id}
-                        type="button"
-                        disabled={!selling}
-                        onClick={() => add(p)}
-                        className={cn(
-                            // Price small at the top, the name bold at the bottom: the shape a waiter's eye reads in a tap.
-                            "relative isolate flex min-w-0 flex-col justify-between gap-2 overflow-hidden rounded-xl border p-2.5 text-start transition-transform duration-100 active:scale-[0.97] disabled:cursor-not-allowed motion-reduce:active:scale-100",
-                            p.imageUrl ? "border-transparent bg-neutral-800 text-white" : SOLID[categoryColor(props.menu.categories, p.categoryId)],
-                            props.basic ? "min-h-28 text-base" : "min-h-24 text-sm",
-                            !selling && "opacity-50 saturate-0"
-                        )}
-                    >
-                        {/* A product with a photo shows it: a new waiter finds it by sight before by name. The shade under the words keeps them readable on any photo. */}
-                        {p.imageUrl ? (
-                            <>
-                                <img src={p.imageUrl} alt="" loading="lazy" className="absolute inset-0 -z-10 size-full object-cover" onError={(e) => { e.currentTarget.hidden = true; }} />
-                                <span className="absolute inset-0 -z-10 bg-gradient-to-t from-black/85 via-black/45 to-black/30" aria-hidden />
-                            </>
-                        ) : null}
-                        <span className={cn("self-end whitespace-nowrap text-xs font-semibold tabular-nums", props.basic && "text-sm")}>{!p.available ? t("menu.soldOut") : !selling ? t("schedule.notNow") : p.openPrice ? t("product.openPriceShort") : money(area?.prices[p.id] ?? p.price)}</span>
-                        <span className="flex min-w-0 flex-col gap-1">
-                            <span className="line-clamp-2 w-full whitespace-normal break-words font-bold leading-tight" title={p.name}>
-                                <Highlight text={p.name} query={query} />
-                            </span>
-                            {allergenClash(p.allergens, allergies).length > 0 ? (
-                                <span className="self-start rounded-md bg-white px-1.5 py-0.5 dark:bg-black">
-                                    <ClashMark clash={allergenClash(p.allergens, allergies)} />
+                        <ProductTile
+                            key={p.id}
+                            imageUrl={p.imageUrl}
+                            hue={categoryColor(props.menu.categories, p.categoryId)}
+                            icon={iconOf.get(p.categoryId)}
+                            name={<Highlight text={p.name} query={query} />}
+                            title={p.name}
+                            price={!p.available ? t("menu.soldOut") : !selling ? t("schedule.notNow") : p.openPrice ? t("product.openPriceShort") : money(area?.prices[p.id] ?? p.price)}
+                            selling={selling}
+                            basic={props.basic}
+                            onAdd={() => add(p)}
+                            note={clash.length > 0 ? (
+                                <span className="self-start rounded-md bg-background px-1.5 py-0.5 text-foreground">
+                                    <ClashMark clash={clash} />
                                 </span>
-                            ) : null}
-                        </span>
-                    </button>
+                            ) : undefined}
+                        />
                     );
                 })}
                 {/* Floats at the foot of the menu as it scrolls, as on the counter POS screens: pick 3, tap the product. */}
@@ -1065,10 +1145,12 @@ function OrderPanel(props: {
             <div className={cn("min-h-16 overflow-y-auto border-t px-3 py-2 sm:h-[30%] lg:h-auto lg:border-s lg:border-t-0 lg:[grid-area:lines]", viewLines ? "max-sm:min-h-0 max-sm:flex-1" : "max-sm:hidden")} aria-label={t("order.lines")} role="list">
                 {shown.length === 0 && drafts.length === 0 && queuedDrafts.length === 0 ? <p className={cn(HINT, "py-3 text-center")}>{t("order.noLines")}</p> : null}
                 {shown.map((l) => (
-                    <div key={l.id} role="listitem" className="flex min-w-0 flex-col border-b border-border/60 last:border-b-0">
+                    <div key={l.id} role="listitem" data-chosen={chosenLine?.id === l.id || undefined} className={cn("flex min-w-0 flex-col rounded-md border-b border-border/60 last:border-b-0", chosenLine?.id === l.id && "bg-primary/10 ring-2 ring-inset ring-primary")}>
                     <div className={`flex min-h-8 min-w-0 items-center gap-2 py-1 text-sm ${TOUCH_ROW}`}>
-                        <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
-                        <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...(l.status === SET_STATUS && !buffetOf(l) ? [] : l.modifiers.map((m) => modifierLabel(m, without))), l.note]} clash={clashOfLine(l)} />
+                        <button type="button" className="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-pressed={chosenLine?.id === l.id} aria-label={chosenLine?.id === l.id ? t("orderActions.chosen", { name: l.name }) : undefined} onClick={() => chooseItem("line", l.id)}>
+                            <span className="w-6 shrink-0 text-end tabular-nums">{l.quantity}</span>
+                            <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...(l.status === SET_STATUS && !buffetOf(l) ? [] : l.modifiers.map((m) => modifierLabel(m, without))), l.status === SET_STATUS ? "" : t(`order.courses.${courseKey(l.course)}`), l.note]} clash={clashOfLine(l)} />
+                        </button>
                         {covers > 1 ? (
                             <Select
                                 className={cn("hidden w-24 shrink-0 sm:flex lg:hidden", TOUCH_ROW)}
@@ -1150,7 +1232,7 @@ function OrderPanel(props: {
                     </div>
                 ))}
                 {drafts.map((d) => (
-                    <div key={d.id} role="listitem" className={`flex min-h-8 min-w-0 items-center gap-2 border-b border-border/60 py-1 text-sm font-medium text-amber-700 last:border-b-0 dark:text-amber-400 ${TOUCH_ROW}`}>
+                    <div key={d.id} role="listitem" data-chosen={chosenDraft?.id === d.id || undefined} className={cn(`flex min-h-8 min-w-0 items-center gap-2 rounded-md border-b border-border/60 py-1 text-sm font-medium text-amber-700 last:border-b-0 dark:text-amber-400 ${TOUCH_ROW}`, chosenDraft?.id === d.id && "bg-primary/10 ring-2 ring-inset ring-primary")}>
                         <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.less")} onClick={() => setDrafts((all) => all.flatMap((x) => (x.id !== d.id ? [x] : x.quantity > 1 ? [{ ...x, quantity: x.quantity - 1 }] : [])))}>
                             <Minus aria-hidden />
                         </Button>
@@ -1158,8 +1240,14 @@ function OrderPanel(props: {
                         <Button className={TOUCH} variant="ghost" size="icon" aria-label={t("order.more")} onClick={() => setDrafts((all) => all.map((x) => (x.id === d.id ? { ...x, quantity: Math.min(x.quantity + 1, 99) } : x)))}>
                             <Plus aria-hidden />
                         </Button>
-                        <button type="button" className="flex min-w-0 flex-1 text-start" aria-label={t("order.change", { name: d.product.name })} onClick={() => (isSetMenu(d.product) ? setChoosing({ product: d.product, draft: d }) : setPicking({ product: d.product, draft: d }))}>
-                            <LineName name={d.product.name} extras={[...modifiersOf(d).map((m) => modifierLabel(m, without)), d.note]} clash={clashOfDraft(d)} />
+                        <button
+                            type="button"
+                            className="flex min-w-0 flex-1 self-stretch rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            aria-pressed={chosenDraft?.id === d.id}
+                            aria-label={chosenDraft?.id === d.id ? t("order.change", { name: d.product.name }) : undefined}
+                            onClick={() => (chosenDraft?.id === d.id ? openDraft(d) : chooseItem("draft", d.id))}
+                        >
+                            <LineName name={d.product.name} extras={[...modifiersOf(d).map((m) => modifierLabel(m, without)), d.held ? t("kitchenNotes.hold") : "", d.note]} clash={clashOfDraft(d)} />
                         </button>
                         {(() => {
                             const meal = mealOf(d);
@@ -1181,7 +1269,7 @@ function OrderPanel(props: {
                                 {t("modifiers.addExtras")}
                             </Button>
                         ) : null}
-                        {soldOut.has(d.product.id) || d.set.some((pick) => soldOut.has(pick.productId)) ? <span className="shrink-0 rounded bg-destructive/10 px-1.5 text-xs font-semibold text-destructive">{t("menu.soldOut")}</span> : null}
+                        {soldOut.has(d.product.id) || d.set.some((pick) => soldOut.has(pick.productId)) ? <span className="shrink-0 rounded bg-danger-soft px-1.5 text-xs font-semibold text-danger-ink">{t("menu.soldOut")}</span> : null}
                         {d.seat > 0 ? <span className="shrink-0 text-xs">{t("seats.short", { seat: d.seat })}</span> : null}
                         {d.product.setMenu ? null : <span className="shrink-0 text-xs">{t(`order.courses.${courseKey(d.course)}`)}</span>}
                         {d.product.openPrice ? (
@@ -1205,9 +1293,9 @@ function OrderPanel(props: {
                     </div>
                 ))}
             </div>
-            <footer className="flex min-w-0 shrink-0 flex-col gap-2 border-t bg-background p-3 sm:gap-3 lg:border-s lg:[grid-area:foot]">
-                {/* A phone picking from the menu reads the total on the order bar below; the full sums come with the order. */}
-                <dl className={cn("flex min-w-0 flex-col gap-1", !viewLines && "max-sm:hidden")}>
+            <footer className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-t bg-background p-3 sm:gap-3 lg:border-s lg:[grid-area:foot]", !viewLines && "max-sm:hidden")}>
+                {/* A phone picking from the menu reads the total in the header; the full sums come with the Order tab. */}
+                <dl className="flex min-w-0 flex-col gap-1">
                     <TotalRow show={preview.promotions > 0} label={t("order.promotion")} value={`-${money(preview.promotions)}`} saving />
                     <TotalRow show={preview.surcharges > 0} label={t("order.surcharge")} value={money(preview.surcharges)} />
                     <TotalRow show={preview.service > 0} label={t("order.service")} value={money(preview.service)} />
@@ -1233,11 +1321,7 @@ function OrderPanel(props: {
                     ) : null}
                     <div className="flex min-w-0 items-baseline justify-between gap-3">
                         <dt className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-sm font-medium text-muted-foreground">
-                            <span className="truncate max-sm:hidden">{t("order.total")}</span>
-                            <Button className={cn("sm:hidden", TOUCH)} variant="outline" aria-pressed={viewLines} onClick={() => setViewLines(!viewLines)}>
-                                {viewLines ? <LayoutGrid aria-hidden /> : <ListOrdered aria-hidden />}
-                                {viewLines ? t("order.showMenu") : t("order.showLines", { count: shown.length + drafts.length + queuedDrafts.length })}
-                            </Button>
+                            <span className="truncate">{t("order.total")}</span>
                             {queue.waiting > 0 ? (
                                 <Badge className="shrink-0" title={t("offline.waitingHint")}>
                                     {t("offline.waiting", { count: queue.waiting })}
@@ -1248,15 +1332,18 @@ function OrderPanel(props: {
                         <dd className="shrink-0 whitespace-nowrap text-2xl font-semibold tabular-nums max-[360px]:text-xl" data-testid="order-total">{money(preview.total)}</dd>
                     </div>
                 </dl>
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    {props.order ? (
+            </footer>
+            <OrderActionBar label={t("orderActions.bar")} actions={barActions} primary={barPrimary} className="lg:[grid-area:bar]">
+                {props.order ? (
+                    <li className="flex">
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button className={cn(TOUCH, !viewLines && "max-sm:hidden")} variant="outline" aria-label={t("order.moreActions")}>
-                                    <MoreHorizontal aria-hidden />
-                                </Button>
+                                <button type="button" data-bar-action="more" aria-label={t("order.moreActions")} title={t("order.moreActions")} className={cn("flex w-[4.75rem] shrink-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-center text-xs font-medium leading-tight text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", TOUCH_TALL)}>
+                                    <MoreHorizontal className="size-5 shrink-0" aria-hidden />
+                                    <span className="line-clamp-2 max-w-full whitespace-normal break-words">{t("orderActions.more")}</span>
+                                </button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" className="min-w-56">
+                            <DropdownMenuContent align="end" side="top" className="min-w-56">
                                 {closable ? (
                                     <DropdownMenuItem className={TOUCH} disabled={drafts.length > 0} onSelect={closeTable}>
                                         <X aria-hidden /> {t("void.close")}
@@ -1299,57 +1386,9 @@ function OrderPanel(props: {
                                 )}
                             </DropdownMenuContent>
                         </DropdownMenu>
-                    ) : null}
-                    {props.order ? (
-                        <Button className={cn(TOUCH, !viewLines && "max-sm:hidden")} variant="outline" onClick={askBill} title={t("order.bill")}>
-                            {/* Named on every width: an icon alone was read as "money", not "print the bill". */}
-                            <Receipt aria-hidden /> {t("order.bill")}
-                        </Button>
-                    ) : null}
-                    {/* Shown while a course is held even with new items: a button that came and went would move the menu under the finger. */}
-                    {held !== null ? (
-                        <Button className={cn(TOUCH, !viewLines && "max-sm:hidden")} variant="outline" onClick={fireNext} disabled={sending || drafts.length > 0}>
-                            <SkipForward aria-hidden /> {t("courses.fireNext", { course: t(`order.courses.${courseKey(held)}`) })}
-                        </Button>
-                    ) : null}
-                    {props.takeaway && !barTab ? (
-                        <Button className={cn(TOUCH, !viewLines && "max-sm:hidden")} variant="outline" disabled={sending || drafts.length === 0} onClick={() => { setPayNext(true); void send(); }}>
-                            <Euro aria-hidden /> {t("takeaway.sendPay")}
-                        </Button>
-                    ) : null}
-                    {/* A phone's order bar: what is on the check and its total, one tap from the whole order, never under the menu. */}
-                    {viewLines ? null : (
-                        <Button
-                            className={cn("min-w-0 flex-1 justify-between sm:hidden", TOUCH)}
-                            variant="outline"
-                            data-order-bar
-                            aria-label={t("order.orderBar", { count: shown.length + drafts.length + queuedDrafts.length, total: money(preview.total) })}
-                            onClick={() => setViewLines(true)}
-                        >
-                            <span className="flex min-w-0 items-center gap-1.5">
-                                <ListOrdered aria-hidden />
-                                <span className="tabular-nums">{shown.length + drafts.length + queuedDrafts.length}</span>
-                                {queue.waiting > 0 ? <Badge className="shrink-0" title={t("offline.waitingHint")}>{queue.waiting}</Badge> : null}
-                            </span>
-                            <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums">{money(preview.total)}</span>
-                        </Button>
-                    )}
-                    <div className="ms-auto flex min-w-0 flex-1 basis-40 gap-2 max-sm:basis-0">
-                        {/* One filled button at a time: Send while there is something to send, Pay once there is not. */}
-                        {/* New items are sent before the check is paid, so Pay waits until they are: never two filled buttons. */}
-                        {props.order && drafts.length === 0 ? (
-                            <Button className={cn("flex-1", TOUCH)} variant={nothingToSend ? "primary" : "outline"} data-primary-action onClick={() => setPaying(true)}>
-                                <Euro aria-hidden /> {t("order.pay")}
-                            </Button>
-                        ) : null}
-                        {props.order && nothingToSend ? null : (
-                            <Button className={cn("flex-1", TOUCH)} variant="primary" data-primary-action onClick={send} disabled={sending || nothingToSend}>
-                                <Send aria-hidden /> {t("order.send")}
-                            </Button>
-                        )}
-                    </div>
-                </div>
-            </footer>
+                    </li>
+                ) : null}
+            </OrderActionBar>
             {paying && props.order ? (
                 <PayDialog
                     order={props.order}
@@ -1363,14 +1402,54 @@ function OrderPanel(props: {
                     onTillOpened={props.onChanged}
                     tenders={venue?.tenders ?? []}
                     tipPercents={offeredTips(venue)}
-                    onClose={() => { setPaying(false); props.onChanged(); }}
+                    {...(payingPart ? { presetDue: Math.min(payingPart.amount, left) } : {})}
+                    onClose={() => { setPaying(false); setPayingPart(null); props.onChanged(); }}
                     onPaid={(ticketNo, printed, extras) => {
                         const orderId = props.order!.id;
+                        const part = payingPart;
                         setPaying(false);
+                        setPayingPart(null);
                         paidNotice(t("pay.done", { ticket: ticketNo ?? "" }), printed, extras, () => printReceiptAction({ orderId }), () => invoices.offer(orderId, ticketNo));
                         props.onChanged();
+                        // One part of a split paid: the check stays open on the parts still to charge.
+                        if (part && splitPlan) {
+                            const next = { ...splitPlan, paid: [...splitPlan.paid, part.index] };
+                            if (next.paid.length < planShares(next).length && part.amount < left) {
+                                setSplitPlan(next);
+                                setSplitting(true);
+                                return;
+                            }
+                        }
+                        setSplitPlan(null);
                         if (props.takeaway && props.order?.pickupNo && props.onPaidTakeaway) props.onPaidTakeaway(orderId);
                         else props.onClose();
+                    }}
+                />
+            ) : null}
+            {splitting && splitPlan && props.order ? (
+                <BillSplitDialog
+                    plan={splitPlan}
+                    money={money}
+                    onChange={setSplitPlan}
+                    onClose={() => setSplitting(false)}
+                    onCharge={(index, amount) => {
+                        setSplitting(false);
+                        setPayingPart({ index, amount });
+                        setPaying(true);
+                    }}
+                    {...(props.takeaway && !barTab ? {} : { onMoveItems: () => { setSplitting(false); setMoving(true); } })}
+                />
+            ) : null}
+            {notingDraft ? (
+                <KitchenNotesSheet
+                    name={notingDraft.product.name}
+                    setMenu={Boolean(notingDraft.product.setMenu)}
+                    initial={{ note: notingDraft.note, course: notingDraft.course, held: notingDraft.held ?? false }}
+                    onClose={() => setNoting(null)}
+                    onSave={(notes) => {
+                        const id = notingDraft.id;
+                        setDrafts((all) => all.map((d) => (d.id === id ? { ...d, note: notes.note, course: notes.course, held: notes.held } : d)));
+                        setNoting(null);
                     }}
                 />
             ) : null}

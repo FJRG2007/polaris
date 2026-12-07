@@ -54,6 +54,8 @@ export const addLinesInput = z.object({
                 modifierIds: z.array(z.string().min(1).max(40)).max(40).default([]),
                 note: z.string().trim().max(200).default(""),
                 course: z.number().int().min(0).max(9).default(0),
+                // "Send later": stays pending on a send until its course is fired by hand; a line queued before it is not held.
+                held: z.boolean().default(false),
                 seat: z.number().int().min(0).max(99).default(0),
                 // The dishes chosen when the product is a set menu (model/set-menus); a line queued before set menus has none.
                 set: z.array(setPickSchema).max(30).default([]),
@@ -67,7 +69,7 @@ export const addLinesInput = z.object({
 type ParsedAddLines = z.infer<typeof addLinesInput>;
 /** As parsed, except that a caller in this process may leave out `set` for a line that is not a set menu. */
 export type AddLinesInput = Omit<ParsedAddLines, "lines"> & {
-    lines: Array<Omit<ParsedAddLines["lines"][number], "set"> & { set?: ParsedAddLines["lines"][number]["set"] }>;
+    lines: Array<Omit<ParsedAddLines["lines"][number], "set" | "held"> & { set?: ParsedAddLines["lines"][number]["set"]; held?: boolean }>;
 };
 
 /** A buffet round (model/buffet): the dishes the table chose, each line's id the device's, so a retry adds the round once. */

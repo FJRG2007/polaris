@@ -44,7 +44,7 @@ import { useTerminalLayout } from "@/lib/use-terminal-layout";
 import { contextMenuNotice } from "@/lib/context-menu/target";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { copyText, readClipboard } from "@/lib/context-menu/editing";
-import { usePolarOptional, type PolarServerBinding } from "@/components/polar/polar-panel";
+import { usePolarOptional, type PolarServerBinding } from "@/components/polar/polar-state";
 import { FIND_HIGHLIGHT_LIMIT, TerminalFindBar, type TerminalSearch } from "./terminal-find-bar";
 import * as keys from "@/lib/terminal-keys";
 

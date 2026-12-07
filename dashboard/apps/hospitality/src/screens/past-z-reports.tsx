@@ -94,7 +94,7 @@ export function PastZReports({ venueId, money, refreshKey }: { venueId: string; 
             {shifts === null && !failed ? <LinesSkeleton count={3} /> : null}
             {failed && shifts === null ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <p role="alert" className={cn(settingType.small, "min-w-0 flex-[1_1_16rem] text-destructive")}>{failed}</p>
+                    <p role="alert" className={cn(settingType.small, "min-w-0 flex-[1_1_16rem] text-danger-ink")}>{failed}</p>
                     <Button className={TOUCH} variant="outline" onClick={() => void load()}>{t("actions.retry")}</Button>
                 </div>
             ) : null}
@@ -109,11 +109,11 @@ export function PastZReports({ venueId, money, refreshKey }: { venueId: string; 
                                 {t("till.pastZBy", { when: format.dateTime(shift.closedAt), name: shift.closedByName })}
                             </span>
                         </span>
-                        <span className={cn("shrink-0 tabular-nums", difference < 0 ? "text-destructive" : "text-muted-foreground")}>
+                        <span className={cn("shrink-0 tabular-nums", difference < 0 ? "text-danger-ink" : "text-muted-foreground")}>
                             {`${t(difference < 0 ? "till.short" : "till.over")} ${money(Math.abs(difference))}`}
                         </span>
                         {shift.methodsCounted ? (
-                            <span className={cn("shrink-0 tabular-nums", (shift.methodsDifference ?? 0) < 0 ? "text-destructive" : "text-muted-foreground")}>
+                            <span className={cn("shrink-0 tabular-nums", (shift.methodsDifference ?? 0) < 0 ? "text-danger-ink" : "text-muted-foreground")}>
                                 {`${t("count.otherMethods")}: ${t((shift.methodsDifference ?? 0) < 0 ? "till.short" : "till.over")} ${money(Math.abs(shift.methodsDifference ?? 0))}`}
                             </span>
                         ) : null}
