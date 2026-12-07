@@ -25,7 +25,7 @@ import { channelOf } from "../model/availability";
 import { loadStations } from "./stations";
 import { DIRECT, DIRECT_ROUTE, stationKindOf, stationLabel, stationPrepMode, stepsOf } from "../model/stations";
 import { noteFor, readNoteTarget } from "../model/check-note";
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
 import type { Actor } from "./audit";
 import { hospitalityT, type HospitalityTranslator } from "./i18n";
 import { readDiscount, readModifiers } from "./orders";
@@ -50,6 +50,7 @@ import { applyTemplate, readTemplates, type TemplateKind } from "../model/ticket
 import { kickWithReceipt, paymentPlan, readCashDrawer, type ReceiptChoice } from "../model/cash-drawer";
 import { voidTicket } from "../model/void-ticket";
 import { kitchenPapers } from "../model/kitchen-papers";
+import { readVirtualPrinters, reassigned, resolvePrinter, storable, storedVirtualPrinters, withVirtualHeader, VIRTUAL_MAX, type VirtualPrinter } from "../model/virtual-printers";
 
 export interface PrinterView {
     readonly id: string;
@@ -113,9 +114,24 @@ export interface VenuePrinting {
     readonly copies?: Record<string, string[]>;
     /** One paper per printer for every station on it, instead of one per station. Missing from an older server. */
     readonly combine?: boolean;
+    /** The virtual printers ("Grill", "Pastry"), each on a printer; every printer stands for itself until changed. Missing from an older server. */
+    readonly virtual?: VirtualPrinterView[];
 }
 
-type PrinterMap = { till?: string | null; stations?: Record<string, string>; backup?: Record<string, string>; copies?: Record<string, string[]>; combine?: boolean };
+export interface VirtualPrinterView {
+    readonly id: string;
+    readonly name: string;
+    readonly printerId: string;
+    readonly copies: number;
+    /** A printer standing for itself, never saved. */
+    readonly derived: boolean;
+    /** Its printer reports a problem that keeps the paper from coming out (its backup, if any, takes it). */
+    readonly offline: boolean;
+    /** Its printer was removed: nothing routed to it prints until it is moved. */
+    readonly gone: boolean;
+}
+
+type PrinterMap = { till?: string | null; stations?: Record<string, string>; backup?: Record<string, string>; copies?: Record<string, string[]>; combine?: boolean; virtual?: Prisma.InputJsonValue };
 
 function printerMap(value: unknown): PrinterMap {
     return value && typeof value === "object" && !Array.isArray(value) ? (value as PrinterMap) : {};
@@ -177,16 +193,24 @@ export async function readVenuePrinting(venueId: string): Promise<VenuePrinting>
     const names = stationNames([...categories, ...products].map((row) => row.station), own.map((s) => s.key));
     const map = printerMap(venue.printers);
     const till = map.till ?? null;
-    const known = new Set(printers.map((p) => p.id));
+    const physical = new Set(printers.map((p) => p.id));
+    // A station or a copy may name a virtual printer the venue made, or a printer directly.
+    const known = new Set([...physical, ...storedVirtualPrinters(map).map((v) => v.id)]);
+    const problems = new Map(printers.map((p) => [p.id, p.problem]));
     return {
         printers: printers.map(printerView),
-        till: till && known.has(till) ? till : null,
+        till: till && physical.has(till) ? till : null,
         stations: Object.fromEntries(Object.entries(stationMap(map)).filter(([, id]) => known.has(id))),
         stationNames: names,
         stationLabels: Object.fromEntries(names.map((key) => [key, stationLabel(key, own, (kind) => t(`stations.${kind}`))])),
-        backup: Object.fromEntries(Object.entries(backupMap(map)).filter(([from, to]) => from !== to && known.has(from) && known.has(to))),
+        backup: Object.fromEntries(Object.entries(backupMap(map)).filter(([from, to]) => from !== to && physical.has(from) && physical.has(to))),
         copies: Object.fromEntries(Object.entries(copiesMap(map)).map(([station, ids]) => [station, ids.filter((id) => known.has(id))])),
-        combine: combinesStations(map)
+        combine: combinesStations(map),
+        virtual: readVirtualPrinters(map, printers).map((v) => ({
+            ...v,
+            offline: physical.has(v.printerId) && printerDown(problems.get(v.printerId)),
+            gone: !physical.has(v.printerId)
+        }))
     };
 }
 
@@ -251,13 +275,12 @@ export async function setTillPrinter(venueId: string, printerId: string | null):
 
 /** Chooses the printer a station's orders print on (null: that station prints nothing). Keeps the till's. */
 export async function setStationPrinter(venueId: string, station: string, printerId: string | null): Promise<void> {
-    if (printerId) {
-        const known = (await host.receiptPrinters.listPrinters()).some((p) => p.id === printerId);
-        if (!known) throw new HospitalityRefusal("print.printerGone");
-    }
+    const physical = printerId ? (await host.receiptPrinters.listPrinters()).some((p) => p.id === printerId) : true;
     await prisma.$transaction(async (tx) => {
         const venue = await tx.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } });
         const map = printerMap(venue.printers);
+        // A printer, or a virtual printer the venue made.
+        if (!physical && !storedVirtualPrinters(map).some((v) => v.id === printerId)) throw new HospitalityRefusal("print.printerGone");
         const stations = { ...stationMap(map) };
         if (printerId) stations[station] = printerId;
         else delete stations[station];
@@ -515,6 +538,16 @@ async function printableDelivery(orderId: string, venueId: string): Promise<Prin
     return { name: row.name, phone: row.phone, address: addressLine(row), notes: row.notes, wanted, mapUrl: mapLink(row), payment: deliveryPayment(row.payment), changeFor: row.changeFor };
 }
 
+/**
+ * A paper for a routing target: a virtual printer's goes on its printer (or
+ * that printer's backup) headed by its name, as many copies as it asks for; a
+ * printer routed directly prints as it always did. The key stays the target's,
+ * so two virtual printers on one printer are two papers.
+ */
+function sendVirtual(venuePrinters: unknown, virtual: readonly VirtualPrinter[], target: string, document: TicketDocumentInput, t: HospitalityTranslator, key: string): Promise<PrintOutcome> {
+    return send(venuePrinters, resolvePrinter(virtual, target), withVirtualHeader(document, virtual.find((v) => v.id === target)), t, key);
+}
+
 /** A paper of the venue's, on the printer chosen for it or that printer's backup. */
 function send(venuePrinters: unknown, printerId: string, document: TicketDocumentInput, t: HospitalityTranslator, key: string): Promise<PrintOutcome> {
     return deliver(printerId, backupMap(printerMap(venuePrinters)), document, ticketLabels(t), key);
@@ -687,6 +720,7 @@ export async function printKitchen(orderId: string, lineIds: readonly string[], 
     const { venue, print, order } = await orderForPrint(orderId, actor);
     const stations = stationMap(printerMap(venue.printers));
     const copies = copiesMap(venue.printers);
+    const virtual = storedVirtualPrinters(venue.printers);
     const fired = new Set(lineIds);
     const byStation = new Map<string, PrintLine[]>();
     for (const line of print.lines) {
@@ -716,7 +750,7 @@ export async function printKitchen(orderId: string, lineIds: readonly string[], 
         const alone = paper.stations.length === 1 && stations[paper.stations[0]!] === paper.printerId;
         const scope = alone ? paper.stations[0] : `${paper.stations.join("+")}@${paper.printerId}`;
         const key = `kitchen:${scope}:${createHash("sha256").update(ids).digest("hex").slice(0, 40)}${again ? `:${randomUUID()}` : ""}`;
-        const outcome = await send(venue.printers, paper.printerId, document, t, key);
+        const outcome = await sendVirtual(venue.printers, virtual, paper.printerId, document, t, key);
         // A station reads as printed only when every paper it is on came out.
         for (const station of paper.stations) outcomes[station] = worse(outcomes[station], outcome);
     }
@@ -806,6 +840,7 @@ export async function printVoid(input: { orderId: string; lines: readonly PrintL
     const [t, locale, own] = await Promise.all([hospitalityT(), ticketLocale(venue.country), loadStations(prisma, order.venueId)]);
     const words = ticketWords(t, readTenders(venue.tenders));
     const template = readTemplates(venue.ticketTemplates).void;
+    const virtual = storedVirtualPrinters(venue.printers);
     const outcomes: KitchenPrint = {};
     for (const paper of kitchenPapers([...byStation.keys()], stations, copiesMap(venue.printers), combinesStations(venue.printers))) {
         const lines = paper.stations.flatMap((station) => byStation.get(station) ?? []);
@@ -823,7 +858,7 @@ export async function printVoid(input: { orderId: string; lines: readonly PrintL
             }),
             template
         );
-        const outcome = await send(venue.printers, paper.printerId, document, t, `void:${input.key}:${paper.printerId}`);
+        const outcome = await sendVirtual(venue.printers, virtual, paper.printerId, document, t, `void:${input.key}:${paper.printerId}`);
         for (const station of paper.stations) outcomes[station] = worse(outcomes[station], outcome);
     }
     return outcomes;
@@ -833,8 +868,16 @@ export async function printVoid(input: { orderId: string; lines: readonly PrintL
 export async function printTestPage(printerId: string): Promise<PrintOutcome> {
     const printer = (await host.receiptPrinters.listPrinters()).find((p) => p.id === printerId);
     if (!printer) throw new HospitalityRefusal("print.printerGone");
-    const [t, locale] = await Promise.all([hospitalityT(), host.i18nRequest.getLocale()]);
-    const document = testPage({
+    const t = await hospitalityT();
+    const document = await testDocument(printer, t);
+    // The page names this printer: it never goes to a backup.
+    const result = await host.receiptPrinters.printTicket(printerId, document, ticketLabels(t), `test:${randomUUID()}`);
+    return result.ok ? "printed" : refusedAs(result);
+}
+
+async function testDocument(printer: HostPrinter, t: HospitalityTranslator): Promise<TicketDocumentInput> {
+    const locale = await host.i18nRequest.getLocale();
+    return testPage({
         printer: { name: printer.name, paper: printer.paper, address: !printer.transport || printer.transport === "lan" ? printer.address : (printer.deviceLabel ?? t(`print.transports.${printer.transport}`)) },
         locale,
         at: new Date(),
@@ -848,9 +891,94 @@ export async function printTestPage(printerId: string): Promise<PrintOutcome> {
             sample: t("print.test.sample")
         }
     });
-    // The page names this printer: it never goes to a backup.
-    const result = await host.receiptPrinters.printTicket(printerId, document, ticketLabels(t), `test:${randomUUID()}`);
-    return result.ok ? "printed" : refusedAs(result);
+}
+
+/**
+ * A test page for a virtual printer: headed by its name, as many copies as it
+ * prints, on its printer or that printer's backup, the way its orders go.
+ */
+export async function printVirtualTestPage(venueId: string, virtualId: string): Promise<PrintOutcome> {
+    const [printers, venue] = await Promise.all([
+        host.receiptPrinters.listPrinters(),
+        prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } })
+    ]);
+    const entry = readVirtualPrinters(venue.printers, printers).find((v) => v.id === virtualId);
+    if (!entry) throw new HospitalityRefusal("print.virtual.gone");
+    const printer = printers.find((p) => p.id === entry.printerId);
+    if (!printer) throw new HospitalityRefusal("print.printerGone");
+    const t = await hospitalityT();
+    const document = withVirtualHeader(await testDocument(printer, t), entry);
+    return send(venue.printers, printer.id, document, t, `test:${randomUUID()}`);
+}
+
+/**
+ * Makes or changes a virtual printer: its name, the printer it prints on and
+ * its copies. A printer standing for itself (same id, never saved) is saved
+ * the first time it is changed. Returns its id.
+ */
+export async function saveVirtualPrinter(venueId: string, input: { id?: string; name: string; printerId: string; copies: number; }): Promise<string> {
+    const physical = new Set((await host.receiptPrinters.listPrinters()).map((p) => p.id));
+    if (!physical.has(input.printerId)) throw new HospitalityRefusal("print.printerGone");
+    return prisma.$transaction(async (tx) => {
+        const venue = await tx.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } });
+        const map = printerMap(venue.printers);
+        const stored = storedVirtualPrinters(map);
+        const id = input.id ?? randomUUID();
+        const at = stored.findIndex((v) => v.id === id);
+        if (input.id && at < 0 && !physical.has(input.id)) throw new HospitalityRefusal("print.virtual.gone");
+        if (at < 0 && stored.length >= VIRTUAL_MAX) throw new HospitalityRefusal("print.virtual.tooMany", { max: VIRTUAL_MAX });
+        const entry: VirtualPrinter = { id, name: input.name, printerId: input.printerId, copies: input.copies, derived: false };
+        const next = at < 0 ? [...stored, entry] : stored.map((v, i) => (i === at ? entry : v));
+        await tx.hospitalityVenue.update({ where: { id: venueId }, data: { printers: { ...map, virtual: storable(next) } } });
+        return id;
+    });
+}
+
+/**
+ * Removes a virtual printer. One the venue made stops being a target: the
+ * stations on it print nowhere and copies naming it go. One saved over a
+ * printer of the same id goes back to standing for that printer.
+ */
+export async function removeVirtualPrinter(venueId: string, id: string): Promise<void> {
+    const physical = (await host.receiptPrinters.listPrinters()).some((p) => p.id === id);
+    await prisma.$transaction(async (tx) => {
+        const venue = await tx.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } });
+        const map = printerMap(venue.printers);
+        const virtual = storable(storedVirtualPrinters(map).filter((v) => v.id !== id));
+        if (physical) {
+            await tx.hospitalityVenue.update({ where: { id: venueId }, data: { printers: { ...map, virtual } } });
+            return;
+        }
+        const stations = Object.fromEntries(Object.entries(stationMap(map)).filter(([, target]) => target !== id));
+        const copies = Object.fromEntries(
+            Object.entries(copiesMap(map)).flatMap(([station, ids]) => {
+                const kept = ids.filter((target) => target !== id);
+                return kept.length ? [[station, kept]] : [];
+            })
+        );
+        await tx.hospitalityVenue.update({ where: { id: venueId }, data: { printers: { ...map, virtual, stations, copies } } });
+    });
+}
+
+/**
+ * Moves everything printing on `from` onto `to` in one step, for a printer
+ * that broke: its virtual printers, and the stations and copies routed to it
+ * directly. The till and the backups stay as they are. Returns how many
+ * moved.
+ */
+export async function reassignPrinter(venueId: string, from: string, to: string): Promise<{ moved: number; }> {
+    if (from === to) throw new HospitalityRefusal("print.virtual.reassignSelf");
+    const printers = await host.receiptPrinters.listPrinters();
+    if (!printers.some((p) => p.id === to)) throw new HospitalityRefusal("print.printerGone");
+    const fromName = printers.find((p) => p.id === from)?.name ?? null;
+    return prisma.$transaction(async (tx) => {
+        const venue = await tx.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { printers: true } });
+        const map = printerMap(venue.printers);
+        const referenced = Object.values(stationMap(map)).includes(from) || Object.values(copiesMap(map)).some((ids) => ids.includes(from));
+        const result = reassigned(map, from, to, fromName, referenced);
+        if (result.moved > 0) await tx.hospitalityVenue.update({ where: { id: venueId }, data: { printers: { ...map, virtual: storable(result.virtual) } } });
+        return { moved: result.moved };
+    });
 }
 
 /**
