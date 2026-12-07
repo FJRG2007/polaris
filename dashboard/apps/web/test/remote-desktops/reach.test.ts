@@ -32,6 +32,7 @@ const CASES: { result: DialResult; expected: string }[] = [
     { result: { host: "192.168.1.20", stage: "target", code: "ok" }, expected: "reachable" },
     { result: { host: "100.101.1.2", stage: "target", code: "ETIMEDOUT" }, expected: "privateNetwork" },
     { result: { host: "100.64.0.1", stage: "target", code: "EHOSTUNREACH" }, expected: "privateNetwork" },
+    { result: { host: "100.100.10.20", stage: "target", code: "aborted" }, expected: "privateNetwork" },
     { result: { host: "fd7a:115c:a1e0::5", stage: "target", code: "ENETUNREACH" }, expected: "privateNetwork" },
     { result: { host: "office-pc.tail1234.ts.net", stage: "target", code: "ENOTFOUND" }, expected: "privateNetwork" },
     { result: { host: "192.168.1.20", stage: "target", code: "ETIMEDOUT" }, expected: "noAnswer" },
