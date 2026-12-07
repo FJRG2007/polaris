@@ -94,11 +94,26 @@ function unquote(text) {
 
 const files = readdirSync(workflows).filter((name) => /\.ya?ml$/.test(name));
 
+/**
+ * Triggers that check no change, so a path filter has no meaning on them: a
+ * push of tags only (a release) and a pull_request only for `closed` (clean-up
+ * after a pull request ends, whatever it changed).
+ */
+function checksNoChange({ event, keys }) {
+    if (event === "push" && keys.tags && !keys.branches && !keys.paths) return true;
+    return event === "pull_request" && keys.types?.length === 1 && keys.types[0] === "closed";
+}
+
+/**
+ * Workflows a bug report is meant to start: the one that adds each new report
+ * to the ledger's index on main. Its README is never a trigger.
+ */
+const ledgerIndexers = new Set(["bug-ledger-index.yml"]);
+
 test("every push and pull_request trigger is filtered by path", () => {
     for (const name of files) {
         for (const { event, keys } of readTriggers(readFileSync(path.join(workflows, name), "utf8"))) {
-            // A push that only reacts to tags runs on a release, not a change.
-            if (event === "push" && keys.tags && !keys.branches && !keys.paths) continue;
+            if (checksNoChange({ event, keys })) continue;
             assert.ok(
                 keys.paths || keys["paths-ignore"],
                 `${name}: on.${event} has no path filter, so any change starts it - a bug report included`
@@ -116,14 +131,35 @@ test("a bug or vulnerability report starts no workflow", () => {
     ];
     for (const name of files) {
         for (const { event, keys } of readTriggers(readFileSync(path.join(workflows, name), "utf8"))) {
-            if (event === "push" && keys.tags && !keys.branches && !keys.paths) continue;
+            if (checksNoChange({ event, keys })) continue;
             for (const file of reports) {
+                if (ledgerIndexers.has(name) && /^docs\/bugs\/BUG-/.test(file)) continue;
                 const starts = keys.paths
                     ? triggers(keys.paths, file)
                     : !triggers(keys["paths-ignore"] ?? [], file);
                 assert.equal(starts, false, `${name}: on.${event} starts for ${file}`);
             }
         }
+    }
+});
+
+test("the ledger's index never starts itself", () => {
+    for (const name of ledgerIndexers) {
+        for (const { event, keys } of readTriggers(readFileSync(path.join(workflows, name), "utf8"))) {
+            assert.equal(event, "push", `${name}: runs only for what reached main`);
+            assert.deepEqual(keys.branches, ["main"]);
+            assert.equal(triggers(keys.paths, "docs/bugs/README.md"), false);
+            assert.equal(triggers(keys.paths, "docs/bugs/BUG-0001-a.md"), true);
+        }
+    }
+});
+
+// GitHub blocks pull_request_target in public repositories by default since
+// 2026-12-02; a workflow on it ends in startup_failure with no job (BUG-0340).
+test("no workflow relies on pull_request_target", () => {
+    for (const name of files) {
+        const source = readFileSync(path.join(workflows, name), "utf8");
+        assert.equal(/^ {2}pull_request_target:/m.test(source), false, `${name}: on.pull_request_target is blocked, the run never starts`);
     }
 });
 
@@ -146,4 +182,6 @@ test("the trigger reader sees inline and block lists", () => {
         { event: "push", keys: { branches: ["main"], paths: ["a/**", "!a/b"] } },
         { event: "pull_request", keys: {} }
     ]);
+    assert.equal(checksNoChange(readTriggers("on:\n  pull_request:\n    types: [closed]\njobs:\n")[0]), true);
+    assert.equal(checksNoChange(readTriggers("on:\n  pull_request:\n    types: [opened, closed]\njobs:\n")[0]), false);
 });

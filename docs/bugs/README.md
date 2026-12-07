@@ -9,6 +9,12 @@ again. A bug that returns after its fix is marked `regressed`, not filed again.
 Security findings are not kept here; they live in
 [`docs/vulnerabilities`](../vulnerabilities/README.md).
 
+A new report is only its `BUG-NNNN-<slug>.md` file: do not add its row here.
+The row is written on main from the report's header (`# BUG-NNNN: <title>`, then
+`- Area:`, `- Status:`, `- Reported:` and `- Where:` lines), so pull requests
+filing reports at the same time never conflict on this table. Change an existing
+row by hand when its status changes.
+
 | ID | Title | Area | Status | Location | Reported |
 |----|-------|------|--------|----------|----------|
 | BUG-0001 | A shared screen goes out at low quality on a line that can carry the source | Calls | Fixed, watching (regression fixed in BUG-0036) | dashboard/apps/web/src/app/(app)/chat/call-quality.ts | 2026-11-21 |

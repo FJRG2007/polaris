@@ -30,6 +30,12 @@ on:
 permissions:
   contents: read
 
+# One release per tag: a second dispatch of the same tag waits for the first
+# instead of building and uploading the same packages beside it.
+concurrency:
+  group: publish-extension-${{ github.ref }}
+  cancel-in-progress: false
+
 defaults:
   run:
     working-directory: dashboard
