@@ -10,7 +10,7 @@
  * and the same actions in both.
  */
 
-import { DIRECT_ROUTE, type StationChoice } from "../model/stations";
+import { DIRECT_ROUTE, defaultRoute, type StationChoice } from "../model/stations";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRightLeft, ArrowUpDown, BadgePercent, CopyCheck, Ban, Check, Clock, Copy, FolderInput, Square, SquareCheck, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
@@ -954,7 +954,9 @@ function CategoryDialog(props: { category: CategoryView | null; stations: Statio
     const c = props.category;
     const [name, setName] = useState(c?.name ?? "");
     const [color, setColor] = useState(c?.color ?? "slate");
-    const [station, setStation] = useState(c?.station ?? "kitchen");
+    // A new category follows its name (drinks to the bar) until a station is picked here.
+    const [picked, setStation] = useState<string | null>(c?.station ?? null);
+    const station = picked ?? defaultRoute(name);
     const [imageUrl, setImageUrl] = useState(c?.imageUrl ?? "");
     const [translations, setTranslations] = useState<MenuTranslations>(c?.translations ?? {});
     const [icon, setIcon] = useState<CategoryIconName>(c?.icon ?? "utensils");

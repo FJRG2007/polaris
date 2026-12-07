@@ -8,7 +8,7 @@
 import { seriesClash } from "../model/venue-scenarios";
 import { loadStations } from "./stations";
 import { hospitalityT } from "./i18n";
-import { stationLabel, type StationChoice } from "../model/stations";
+import { defaultRoute, stationLabel, type StationChoice } from "../model/stations";
 import { z } from "zod";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
@@ -593,9 +593,10 @@ async function keepTenders(
 }
 
 export async function saveCategory(input: CategoryInput, actorId: string): Promise<string> {
-    const { id, translations, schedule, ...rest } = input;
+    const { id, translations, station, schedule, ...rest } = input;
     const data = {
         ...rest,
+        ...(station !== undefined ? { station } : id ? {} : { station: defaultRoute(input.name) }),
         ...(translations !== undefined
             ? { translations: translations as Prisma.InputJsonValue }
             : {}),
@@ -1078,7 +1079,7 @@ export async function applyImport(
                     data: {
                         name: row.category,
                         position: Date.now() + madeCategories.size,
-                        station: row.station ?? "kitchen"
+                        station: row.station ?? defaultRoute(row.category)
                     },
                     select: { id: true }
                 });

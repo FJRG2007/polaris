@@ -114,7 +114,9 @@ export const categoryInput = z.object({
     id: id.nullable(),
     name: name(80),
     color: z.enum(CATEGORY_COLORS).default("slate"),
-    station: z.string().trim().min(1).max(40).default("kitchen"),
+    // Left out: a new category starts at the route its name suggests (drinks at the bar,
+    // model/stations defaultRoute), one that exists keeps its own.
+    station: z.string().trim().min(1).max(40).optional(),
     // Left out by an older screen: the category keeps its picture and translations.
     imageUrl: pictureUrl.optional(),
     translations: translationsSchema.optional(),

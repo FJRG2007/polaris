@@ -12,9 +12,10 @@
  */
 
 import { ReceiptQrButton } from "./receipt-qr";
+import { CategoryCrumb, CategoryRail, CategoryTiles, QuantityStrip } from "./pda-browse";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { HINT, TOUCH, TOUCH_ROW, WIDE } from "./touch";
-import { SWATCH, TILE_TINT, categoryColor } from "./swatch";
+import { SOLID, SWATCH, categoryColor } from "./swatch";
 import { FloorEditor, FloorPlan } from "./floor-plan";
 import { NoRooms, RoomTools } from "./room-tools";
 import { GuestRequests, waitingTables } from "./guest-requests";
@@ -486,6 +487,10 @@ function OrderPanel(props: {
     const [offering, setOffering] = useState(false);
     /** On a phone the menu and the check take turns at the full height (Square, Toast Go): this is the check's turn. */
     const [viewLines, setViewLines] = useState(false);
+    /** On a phone, a category is open (its products) instead of the category tiles (screens/pda-browse). */
+    const [browsing, setBrowsing] = useState(false);
+    /** "3 x": how many the next product tapped goes on as, picked on the strip over the menu; back to one after it. */
+    const [times, setTimes] = useState(1);
     const [course, setCourse] = useState(0);
     const [seat, setSeat] = useState(0);
     /** A sent line being made again at no charge: it says why. */
@@ -528,7 +533,7 @@ function OrderPanel(props: {
     };
     const [cleaning, setCleaning] = useState(false);
     /** The product whose options are being picked, the draft it edits (null: a new one), and the amount typed for one priced at sale. */
-    const [picking, setPicking] = useState<{ product: ProductView; draft: Draft | null; price?: number } | null>(null);
+    const [picking, setPicking] = useState<{ product: ProductView; draft: Draft | null; price?: number; quantity?: number } | null>(null);
     /** A product priced at sale whose amount is being typed, and the draft it changes (null: a new one). */
     const [typing, setTyping] = useState<{ product: ProductView; draft: Draft | null } | null>(null);
     /** The set menu whose dishes are being chosen, and the draft it edits (null: a new one). */
@@ -545,6 +550,13 @@ function OrderPanel(props: {
         : props.menu.categories.find((c) => c.id === category)?.handOrdered
           ? inCategory
           : mostSoldFirst(inCategory);
+    /** A phone shows the category tiles: nothing searched, no category opened, and more than one to choose from. */
+    const tiles = !searching && !browsing && props.menu.categories.length > 1;
+    const countsByCategory = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const p of props.menu.products) counts.set(p.categoryId, (counts.get(p.categoryId) ?? 0) + 1);
+        return counts;
+    }, [props.menu.products]);
     const sent = props.order?.lines.filter((l) => l.status !== "void") ?? [];
     /** The check as it reads: a set menu's dishes sit under its line, not as lines of their own. */
     const shown = sent.filter((l) => !l.setOf || l.remakeOf);
@@ -641,11 +653,13 @@ function OrderPanel(props: {
         if (isSetMenu(product)) return setChoosing({ product, draft: null });
         // "Varios": the amount first, on the keypad; each one is a line of its own.
         if (product.openPrice) return setTyping({ product, draft: null });
-        if (groupsOf(product).length > 0) return setPicking({ product, draft: null });
+        const quantity = times;
+        setTimes(1);
+        if (groupsOf(product).length > 0) return setPicking({ product, draft: null, quantity });
         setDrafts((all) => {
             const same = all.find((d) => d.product.id === product.id && d.course === course && d.seat === seat && d.modifierIds.length === 0 && !d.note);
-            if (same) return all.map((d) => (d === same ? { ...d, quantity: d.quantity + 1 } : d));
-            return [...all, { id: crypto.randomUUID(), product, quantity: 1, course, seat, modifierIds: [], note: "", set: [] }];
+            if (same) return all.map((d) => (d === same ? { ...d, quantity: Math.min(d.quantity + quantity, 99) } : d));
+            return [...all, { id: crypto.randomUUID(), product, quantity, course, seat, modifierIds: [], note: "", set: [] }];
         });
     };
 
@@ -817,7 +831,7 @@ function OrderPanel(props: {
     return (
         // An open table takes the whole screen, as on Toast and Lightspeed: on a tablet the menu fills the
         // left and the check the right; on a handheld they stack. "Back to the floor" returns to the plan.
-        <section className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:grid-rows-[auto_auto_minmax(0,1fr)_auto] lg:[grid-template-areas:'top_top'_'chips_lines'_'menu_lines'_'menu_foot']">
+        <section className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background lg:grid lg:grid-cols-[minmax(8rem,11rem)_minmax(0,1fr)_26rem] lg:grid-rows-[auto_auto_minmax(0,1fr)_auto] lg:[grid-template-areas:'top_top_top'_'rail_chips_lines'_'rail_menu_lines'_'rail_menu_foot']">
             <div className="contents lg:block lg:min-w-0 lg:[grid-area:top]">
             {!props.order && props.table.dirtySince ? (
                 <div className="flex min-w-0 items-center gap-2 border-b bg-stone-500/10 p-2">
@@ -883,6 +897,7 @@ function OrderPanel(props: {
                 <div className="flex w-full min-w-0 gap-2 lg:w-auto">
                     <div className="min-w-0 flex-1 lg:w-48 lg:flex-none">
                         <Select
+                            className={TOUCH_ROW}
                             aria-label={t("order.course")}
                             value={String(course)}
                             onValueChange={(c) => setCourse(Number(c))}
@@ -892,6 +907,7 @@ function OrderPanel(props: {
                     {covers > 1 ? (
                         <div className="min-w-0 flex-1 lg:w-48 lg:flex-none">
                             <Select
+                                className={TOUCH_ROW}
                                 aria-label={t("seats.label")}
                                 value={String(Math.min(seat, covers))}
                                 onValueChange={(s) => setSeat(Number(s))}
@@ -954,7 +970,9 @@ function OrderPanel(props: {
             <ProductSearch value={query} onChange={setQuery} onSubmit={takeCode} large={props.basic}>
                 <CameraScanButton onCode={scanned} large={props.basic} />
             </ProductSearch>
-            <div className="flex min-w-0 gap-2 overflow-x-auto" role="group" aria-label={t("menu.categories")}>
+            {/* The category open, named large over its products, where the rail beside it says which one is lit. */}
+            {!searching && category ? <h3 className="hidden truncate text-2xl font-bold lg:block" title={categoryName(category)}>{categoryName(category)}</h3> : null}
+            <div className="flex min-w-0 gap-2 overflow-x-auto max-sm:hidden lg:hidden" role="group" aria-label={t("menu.categories")}>
                 {props.menu.categories.map((c) => {
                     // The current category is ink, not the violet of Send: one filled color per screen.
                     const current = !searching && c.id === category;
@@ -979,13 +997,16 @@ function OrderPanel(props: {
                 })}
             </div>
             </div>
+            <CategoryRail categories={props.menu.categories} current={searching ? null : category} basic={props.basic} onPick={(id) => { setCategory(id); setQuery(""); }} />
+            <CategoryTiles categories={props.menu.categories} counts={countsByCategory} basic={props.basic} hidden={!tiles || viewLines} onPick={(id) => { setCategory(id); setBrowsing(true); }} />
+            <CategoryCrumb name={category ? categoryName(category) : null} hidden={tiles || viewLines || searching || props.menu.categories.length <= 1} onBack={() => setBrowsing(false)} />
             {searching && products.length === 0 ? (
                 <div className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto lg:[grid-area:menu]", viewLines && "max-sm:hidden")}>
                     <NoMatch query={query} onClear={() => setQuery("")} />
                 </div>
             ) : null}
             {!searching && products.length === 0 ? (
-                <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center lg:[grid-area:menu]", viewLines && "max-sm:hidden")}>
+                <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center lg:[grid-area:menu]", (viewLines || tiles) && "max-sm:hidden")}>
                     <p className="font-medium">{t("menu.empty")}</p>
                     {props.manager ? (
                         <>
@@ -997,7 +1018,7 @@ function OrderPanel(props: {
                     ) : null}
                 </div>
             ) : null}
-            <div data-touch-grid className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 lg:[grid-area:menu]", props.basic ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5", products.length === 0 && "hidden", viewLines && "max-sm:hidden")}>
+            <div data-touch-grid className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 lg:[grid-area:menu]", props.basic ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5", products.length === 0 && "hidden", viewLines && "max-sm:hidden", tiles && "max-sm:hidden")}>
                 {products.map((p) => {
                     const selling = p.available && onSale(p);
                     return (
@@ -1007,24 +1028,36 @@ function OrderPanel(props: {
                         disabled={!selling}
                         onClick={() => add(p)}
                         className={cn(
-                            "flex min-w-0 flex-col overflow-hidden rounded-lg border text-start transition-[transform,border-color] duration-100 hover:border-border-strong active:scale-[0.97] disabled:cursor-not-allowed motion-reduce:active:scale-100",
-                            TILE_TINT[categoryColor(props.menu.categories, p.categoryId)],
-                            props.basic ? "text-base" : "text-sm",
+                            // Price small at the top, the name bold at the bottom: the shape a waiter's eye reads in a tap.
+                            "relative isolate flex min-w-0 flex-col justify-between gap-2 overflow-hidden rounded-xl border p-2.5 text-start transition-transform duration-100 active:scale-[0.97] disabled:cursor-not-allowed motion-reduce:active:scale-100",
+                            p.imageUrl ? "border-transparent bg-neutral-800 text-white" : SOLID[categoryColor(props.menu.categories, p.categoryId)],
+                            props.basic ? "min-h-28 text-base" : "min-h-24 text-sm",
                             !selling && "opacity-50 saturate-0"
                         )}
                     >
-                        {/* A product with a photo shows it: a new waiter finds it by sight before by name. */}
-                        {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" className="aspect-[16/9] w-full shrink-0 object-cover" onError={(e) => { e.currentTarget.hidden = true; }} /> : null}
-                        <span className={cn("flex w-full min-w-0 flex-1 flex-col justify-between gap-2 p-3", p.imageUrl ? null : props.basic ? "min-h-24" : "min-h-20")}>
-                            <span className="line-clamp-2 w-full whitespace-normal break-words font-medium leading-snug" title={p.name}>
+                        {/* A product with a photo shows it: a new waiter finds it by sight before by name. The shade under the words keeps them readable on any photo. */}
+                        {p.imageUrl ? (
+                            <>
+                                <img src={p.imageUrl} alt="" loading="lazy" className="absolute inset-0 -z-10 size-full object-cover" onError={(e) => { e.currentTarget.hidden = true; }} />
+                                <span className="absolute inset-0 -z-10 bg-gradient-to-t from-black/85 via-black/45 to-black/30" aria-hidden />
+                            </>
+                        ) : null}
+                        <span className={cn("self-end whitespace-nowrap text-xs font-semibold tabular-nums", props.basic && "text-sm")}>{!p.available ? t("menu.soldOut") : !selling ? t("schedule.notNow") : p.openPrice ? t("product.openPriceShort") : money(area?.prices[p.id] ?? p.price)}</span>
+                        <span className="flex min-w-0 flex-col gap-1">
+                            <span className="line-clamp-2 w-full whitespace-normal break-words font-bold leading-tight" title={p.name}>
                                 <Highlight text={p.name} query={query} />
                             </span>
-                            <span className={cn("tabular-nums", selling ? "font-semibold text-foreground" : "text-muted-foreground")}>{!p.available ? t("menu.soldOut") : !selling ? t("schedule.notNow") : p.openPrice ? t("product.openPriceShort") : money(area?.prices[p.id] ?? p.price)}</span>
-                            <ClashMark clash={allergenClash(p.allergens, allergies)} />
+                            {allergenClash(p.allergens, allergies).length > 0 ? (
+                                <span className="self-start rounded-md bg-white px-1.5 py-0.5 dark:bg-black">
+                                    <ClashMark clash={allergenClash(p.allergens, allergies)} />
+                                </span>
+                            ) : null}
                         </span>
                     </button>
                     );
                 })}
+                {/* Floats at the foot of the menu as it scrolls, as on the counter POS screens: pick 3, tap the product. */}
+                <QuantityStrip value={times} onChange={setTimes} />
             </div>
             {/* A fixed share of the height: a line added never shrinks the menu under the waiter's finger. */}
             <div className={cn("min-h-16 overflow-y-auto border-t px-3 py-2 sm:h-[30%] lg:h-auto lg:border-s lg:border-t-0 lg:[grid-area:lines]", viewLines ? "max-sm:min-h-0 max-sm:flex-1" : "max-sm:hidden")} aria-label={t("order.lines")} role="list">
@@ -1036,7 +1069,7 @@ function OrderPanel(props: {
                         <LineName name={l.name} extras={[l.remakeOf ? t("remake.badge") : "", seatOf(l) > 0 ? t("seats.seat", { seat: seatOf(l) }) : "", ...(l.status === SET_STATUS && !buffetOf(l) ? [] : l.modifiers.map((m) => modifierLabel(m, without))), l.note]} clash={clashOfLine(l)} />
                         {covers > 1 ? (
                             <Select
-                                className="hidden w-24 shrink-0 sm:flex lg:hidden"
+                                className={cn("hidden w-24 shrink-0 sm:flex lg:hidden", TOUCH_ROW)}
                                 aria-label={t("seats.move", { name: l.name })}
                                 value={String(seatOf(l))}
                                 onValueChange={(v) => moveSeat(l, Number(v))}
@@ -1171,7 +1204,8 @@ function OrderPanel(props: {
                 ))}
             </div>
             <footer className="flex min-w-0 shrink-0 flex-col gap-2 border-t bg-background p-3 sm:gap-3 lg:border-s lg:[grid-area:foot]">
-                <dl className="flex min-w-0 flex-col gap-1">
+                {/* A phone picking from the menu reads the total on the order bar below; the full sums come with the order. */}
+                <dl className={cn("flex min-w-0 flex-col gap-1", !viewLines && "max-sm:hidden")}>
                     <TotalRow show={preview.promotions > 0} label={t("order.promotion")} value={`-${money(preview.promotions)}`} saving />
                     <TotalRow show={preview.surcharges > 0} label={t("order.surcharge")} value={money(preview.surcharges)} />
                     <TotalRow show={preview.service > 0} label={t("order.service")} value={money(preview.service)} />
@@ -1216,7 +1250,7 @@ function OrderPanel(props: {
                     {props.order ? (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button className={TOUCH} variant="outline" aria-label={t("order.moreActions")}>
+                                <Button className={cn(TOUCH, !viewLines && "max-sm:hidden")} variant="outline" aria-label={t("order.moreActions")}>
                                     <MoreHorizontal aria-hidden />
                                 </Button>
                             </DropdownMenuTrigger>
@@ -1265,23 +1299,40 @@ function OrderPanel(props: {
                         </DropdownMenu>
                     ) : null}
                     {props.order ? (
-                        <Button className={TOUCH} variant="outline" onClick={askBill} title={t("order.bill")}>
+                        <Button className={cn(TOUCH, !viewLines && "max-sm:hidden")} variant="outline" onClick={askBill} title={t("order.bill")}>
                             {/* Named on every width: an icon alone was read as "money", not "print the bill". */}
                             <Receipt aria-hidden /> {t("order.bill")}
                         </Button>
                     ) : null}
                     {/* Shown while a course is held even with new items: a button that came and went would move the menu under the finger. */}
                     {held !== null ? (
-                        <Button className={TOUCH} variant="outline" onClick={fireNext} disabled={sending || drafts.length > 0}>
+                        <Button className={cn(TOUCH, !viewLines && "max-sm:hidden")} variant="outline" onClick={fireNext} disabled={sending || drafts.length > 0}>
                             <SkipForward aria-hidden /> {t("courses.fireNext", { course: t(`order.courses.${courseKey(held)}`) })}
                         </Button>
                     ) : null}
                     {props.takeaway && !barTab ? (
-                        <Button className={TOUCH} variant="outline" disabled={sending || drafts.length === 0} onClick={() => { setPayNext(true); void send(); }}>
+                        <Button className={cn(TOUCH, !viewLines && "max-sm:hidden")} variant="outline" disabled={sending || drafts.length === 0} onClick={() => { setPayNext(true); void send(); }}>
                             <Euro aria-hidden /> {t("takeaway.sendPay")}
                         </Button>
                     ) : null}
-                    <div className="ms-auto flex min-w-0 flex-1 basis-40 gap-2">
+                    {/* A phone's order bar: what is on the check and its total, one tap from the whole order, never under the menu. */}
+                    {viewLines ? null : (
+                        <Button
+                            className={cn("min-w-0 flex-1 justify-between sm:hidden", TOUCH)}
+                            variant="outline"
+                            data-order-bar
+                            aria-label={t("order.orderBar", { count: shown.length + drafts.length + queuedDrafts.length, total: money(preview.total) })}
+                            onClick={() => setViewLines(true)}
+                        >
+                            <span className="flex min-w-0 items-center gap-1.5">
+                                <ListOrdered aria-hidden />
+                                <span className="tabular-nums">{shown.length + drafts.length + queuedDrafts.length}</span>
+                                {queue.waiting > 0 ? <Badge className="shrink-0" title={t("offline.waitingHint")}>{queue.waiting}</Badge> : null}
+                            </span>
+                            <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums">{money(preview.total)}</span>
+                        </Button>
+                    )}
+                    <div className="ms-auto flex min-w-0 flex-1 basis-40 gap-2 max-sm:basis-0">
                         {/* One filled button at a time: Send while there is something to send, Pay once there is not. */}
                         {/* New items are sent before the check is paid, so Pay waits until they are: never two filled buttons. */}
                         {props.order && drafts.length === 0 ? (
@@ -1473,7 +1524,7 @@ function OrderPanel(props: {
                         setDrafts((all) =>
                             editing
                                 ? all.map((d) => (d.id === editing.id ? { ...d, modifierIds, note } : d))
-                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: 1, course, seat, modifierIds, note, set: [], ...(typed !== undefined ? { price: typed } : {}) }]
+                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: picking.quantity ?? 1, course, seat, modifierIds, note, set: [], ...(typed !== undefined ? { price: typed } : {}) }]
                         );
                         setPicking(null);
                     }}
