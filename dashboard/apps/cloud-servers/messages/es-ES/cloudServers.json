@@ -99,6 +99,7 @@
     "cancel": "Cancelar",
     "errors": {
         "generic": "No ha funcionado. Vuelve a intentarlo en un momento.",
+        "firewallSync": "El proveedor no aceptó las reglas del firewall. Polaris lo reintenta solo.",
         "checkInput": "Revisa los campos marcados.",
         "credentials": "Esas credenciales no tienen la forma que usa este proveedor.",
         "provider": "El proveedor lo ha rechazado: {detail}",

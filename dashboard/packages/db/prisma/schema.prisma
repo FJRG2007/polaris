@@ -17668,6 +17668,13 @@ model CloudServer {
     createdAt    DateTime  @default(now())
     updatedAt    DateTime  @updatedAt
     destroyedAt  DateTime?
+    // The provider firewall: the ports the host firewall allows ("tcp:22"),
+    // the ports last applied at the provider, and how the last attempt went.
+    firewallWanted    String[]  @default([])
+    firewallPorts     String[]  @default([])
+    firewallSyncedAt  DateTime?
+    firewallError     String?
+    firewallAttemptAt DateTime?
 
     account CloudAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
     host    Host?        @relation(fields: [hostId], references: [id], onDelete: SetNull)
