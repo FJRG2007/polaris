@@ -13,6 +13,12 @@ export const approveDeviceInput = z.object({ userCode: z.string().trim().min(1).
 export const deviceRoleInput = z.object({ id, role });
 export const renameDeviceInput = z.object({ id, name });
 export const deviceOnly = z.object({ id });
+/** An admin's limits on one device: null lifts one. A discount limit is basis points of the order. */
+export const deviceLimitsInput = z.object({
+    id,
+    maxOpenTables: z.number().int().min(1).max(500).nullable(),
+    maxDiscountBp: z.number().int().min(0).max(10_000).nullable()
+});
 const secret = z.string().regex(/^[A-Za-z0-9_-]{20,100}$/);
 /**
  * What the device itself sends: start a link, poll it with its secret, ask

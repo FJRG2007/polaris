@@ -133,16 +133,36 @@ export interface DeviceView {
     readonly role: DeviceRole;
     readonly lastSeenAt: string | null;
     readonly createdAt: string;
+    /** Open checks it may hold at once; null: no limit. */
+    readonly maxOpenTables: number | null;
+    /** Largest discount it may give, in basis points of the order; null: no limit. */
+    readonly maxDiscountBp: number | null;
+}
+
+/** An admin's limits on one device; null lifts a limit. */
+export interface DeviceLimits {
+    readonly maxOpenTables: number | null;
+    readonly maxDiscountBp: number | null;
 }
 
 export async function listDevices(venueId: string): Promise<DeviceView[]> {
-    const rows = await prisma.hospitalityDevice.findMany({
-        where: { venueId, revokedAt: null },
-        orderBy: { createdAt: "asc" },
-        select: { id: true, name: true, role: true, lastSeenAt: true, createdAt: true },
-        take: 500
-    });
-    return rows.map((d) => ({ id: d.id, name: d.name, role: deviceRole(d.role), lastSeenAt: d.lastSeenAt?.toISOString() ?? null, createdAt: d.createdAt.toISOString() }));
+    // enigma: cast until the generated client carries the limit columns.
+    const rows: Array<{ id: string; name: string; role: string; lastSeenAt: Date | null; createdAt: Date } & Partial<DeviceLimits>> =
+        await prisma.hospitalityDevice.findMany({
+            where: { venueId, revokedAt: null },
+            orderBy: { createdAt: "asc" },
+            select: { id: true, name: true, role: true, lastSeenAt: true, createdAt: true, maxOpenTables: true, maxDiscountBp: true } as object,
+            take: 500
+        });
+    return rows.map((d) => ({
+        id: d.id,
+        name: d.name,
+        role: deviceRole(d.role),
+        lastSeenAt: d.lastSeenAt?.toISOString() ?? null,
+        createdAt: d.createdAt.toISOString(),
+        maxOpenTables: d.maxOpenTables ?? null,
+        maxDiscountBp: d.maxDiscountBp ?? null
+    }));
 }
 
 /** Tells the Devices tab of the device's venue to read its list again. */
@@ -159,6 +179,15 @@ export async function renameDevice(id: string, name: string, actorId: string): P
 /** Takes effect on the device's next request: the server checks the role on every action. */
 export async function setDeviceRole(id: string, role: DeviceRole, actorId: string): Promise<void> {
     await prisma.hospitalityDevice.updateMany({ where: { id, revokedAt: null }, data: { role } });
+    await changed(id, actorId);
+}
+
+/** Takes effect on the device's next check or discount: both read the limit on the server. */
+export async function setDeviceLimits(id: string, limits: DeviceLimits, actorId: string): Promise<void> {
+    await prisma.hospitalityDevice.updateMany({
+        where: { id, revokedAt: null },
+        data: { maxOpenTables: limits.maxOpenTables, maxDiscountBp: limits.maxDiscountBp } as object
+    });
     await changed(id, actorId);
 }
 

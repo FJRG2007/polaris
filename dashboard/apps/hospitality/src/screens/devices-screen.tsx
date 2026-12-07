@@ -9,11 +9,12 @@
  * is unlinked elsewhere shows here without a reload.
  */
 import { HINT, TOUCH } from "./touch";
-import type { DeviceView } from "../lib/devices";
+import type { DeviceLimits, DeviceView } from "../lib/devices";
 import { useHospitalityFormat } from "./format";
 import { readMenuAction } from "../actions/catalog";
 import { useHospitalityLive } from "./live-client";
 import { LanAddressPanel } from "./lan-address";
+import { DeviceLimitsDialog } from "./device-limits-dialog";
 import { LoadFailed, NoVenue } from "./states";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -21,8 +22,8 @@ import { USER_CODE_EXAMPLE, codeFromLink } from "../model/device-link";
 import { unwrap, useHospitalityT } from "./i18n";
 import { chosenVenue } from "./venue-choice";
 import { DEFAULT_DEVICE_ROLE, DEVICE_ROLES, type DeviceRole } from "../model/device-roles";
-import { ChefHat, Link2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, TabletSmartphone, Unlink } from "lucide-react";
-import { approveDeviceAction, listDevicesAction, renameDeviceAction, revokeDeviceAction, setDeviceRoleAction } from "../actions/devices";
+import { ChefHat, Gauge, Link2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, TabletSmartphone, Unlink } from "lucide-react";
+import { approveDeviceAction, listDevicesAction, renameDeviceAction, revokeDeviceAction, setDeviceLimitsAction, setDeviceRoleAction } from "../actions/devices";
 import {
     Badge,
     Button,
@@ -66,6 +67,7 @@ export function DevicesScreen() {
     const [linking, setLinking] = useState(false);
     const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
     const [revoking, setRevoking] = useState<DeviceView | null>(null);
+    const [limiting, setLimiting] = useState<DeviceView | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
 
@@ -109,6 +111,24 @@ export function DevicesScreen() {
             fail(caught);
         });
     };
+
+    /** Optimistic: the row shows the new limits at once and goes back if the server refuses. */
+    const changeLimits = (device: DeviceView, limits: DeviceLimits) => {
+        setLimiting(null);
+        const restore = { maxOpenTables: device.maxOpenTables, maxDiscountBp: device.maxDiscountBp };
+        setDevices((all) => all?.map((d) => (d.id === device.id ? { ...d, ...limits } : d)));
+        unwrap(() => setDeviceLimitsAction({ id: device.id, ...limits }), t("errors.saveFailed")).catch((caught: Error) => {
+            setDevices((all) => all?.map((d) => (d.id === device.id ? { ...d, ...restore } : d)));
+            fail(caught);
+        });
+    };
+    const limitsText = (d: DeviceView) =>
+        [
+            d.maxOpenTables !== null ? t("devices.limits.tablesShort", { count: d.maxOpenTables }) : null,
+            d.maxDiscountBp !== null ? t("devices.limits.discountShort", { max: d.maxDiscountBp / 100 }) : null
+        ]
+            .filter(Boolean)
+            .join(" · ");
 
     if (failed && venueId === undefined) return <LoadFailed message={failed} onRetry={load} />;
     if (venueId === null) return <NoVenue manager />;
@@ -189,6 +209,11 @@ export function DevicesScreen() {
                                                             {d.name}
                                                         </button>
                                                         <p className={cn(HINT, "truncate md:hidden")}>{t("devices.lastSeen", { when: seen(d.lastSeenAt) })}</p>
+                                                        {limitsText(d) ? (
+                                                            <button type="button" className={cn(HINT, "block max-w-full truncate text-start hover:underline")} title={limitsText(d)} onClick={() => setLimiting(d)}>
+                                                                {limitsText(d)}
+                                                            </button>
+                                                        ) : null}
                                                         {/* On a handheld the role goes under the name, so the name keeps the row's width. */}
                                                         <div className="mt-1 w-40 max-w-full sm:hidden">
                                                             <Select aria-label={t("devices.roleOf", { name: d.name })} value={d.role} onValueChange={(v) => changeRole(d, v as DeviceRole)} options={roleOptions} />
@@ -215,6 +240,9 @@ export function DevicesScreen() {
                                                     <DropdownMenuContent align="end">
                                                         <DropdownMenuItem onSelect={() => setRenaming({ id: d.id, name: d.name })}>
                                                             <Pencil aria-hidden /> {t("devices.rename")}
+                                                        </DropdownMenuItem>
+                                                        <DropdownMenuItem onSelect={() => setLimiting(d)}>
+                                                            <Gauge aria-hidden /> {t("devices.limits.menu")}
                                                         </DropdownMenuItem>
                                                         <DropdownMenuItem className="text-danger" onSelect={() => setRevoking(d)}>
                                                             <Unlink aria-hidden /> {t("devices.unlink")}
@@ -257,6 +285,7 @@ export function DevicesScreen() {
                     </DialogContent>
                 </Dialog>
             ) : null}
+            {limiting ? <DeviceLimitsDialog device={limiting} onClose={() => setLimiting(null)} onSave={(limits) => changeLimits(limiting, limits)} /> : null}
             {revoking ? (
                 <Dialog open onOpenChange={(open) => !open && setRevoking(null)}>
                     <DialogContent className="sm:max-w-sm">
