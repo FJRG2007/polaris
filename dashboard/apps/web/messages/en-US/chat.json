@@ -2097,7 +2097,8 @@
         "medium": "Medium",
         "high": "High",
         "highest": "Highest",
-        "fullSize": "Source, up to 60 fps"
+        "fullSize": "Source, up to 60 fps",
+        "fullSize30": "Source, up to 30 fps"
     },
     "devices": {
         "cameraN": "Camera {n}",
