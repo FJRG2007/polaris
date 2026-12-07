@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { DIRECT, firedStatus, prepColumns, prepModeOf, resolveStation, stationKey, stationKindOf, stationLabel, stationPrepMode, startingStations, stepsOf, type Station } from "@polaris-app/hospitality/src/model/stations";
+import { DIRECT, defaultRoute, firedStatus, prepColumns, prepModeOf, resolveStation, stationKey, stationKindOf, stationLabel, stationPrepMode, startingStations, stepsOf, type Station } from "@polaris-app/hospitality/src/model/stations";
 
 const SALON = "0196f1d2-0000-7000-8000-00000000a001";
 const TERRAZA = "0196f1d2-0000-7000-8000-00000000a002";
@@ -148,5 +148,19 @@ describe("hospitality preparation modes", () => {
         expect(firedStatus("kitchen", "screen")).toBe("sent");
         expect(firedStatus("kitchen", "print")).toBe("served");
         expect(firedStatus(DIRECT)).toBe("served");
+    });
+});
+
+describe("hospitality default route of a new category", () => {
+    it("sends drinks to the bar, in either language and any casing or accent", () => {
+        for (const name of ["Refrescos", "Soft drinks", "Cervezas", "CAÑAS", "Vinos", "Wines", "Cócteles", "Copas y combinados", "Cafés", "Coffee", "Infusiones", "Zumos", "Aguas", "Bebidas"]) {
+            expect(defaultRoute(name), name).toBe("bar");
+        }
+    });
+
+    it("keeps food, mixed names and anything unknown in the kitchen", () => {
+        for (const name of ["Carnes", "Meat", "Tapas", "Postres", "Tapas y bebidas", "Cafés y postres", "Desayunos", "Ginger", "", "Especiales"]) {
+            expect(defaultRoute(name), name).toBe("kitchen");
+        }
     });
 });

@@ -193,3 +193,48 @@ export function startingStations(usedRoutes: ReadonlyArray<string | null>): Arra
 export function firedStatus(station: string, mode: PrepMode = "screen"): "sent" | "served" {
     return station === DIRECT || mode !== "screen" ? "served" : "sent";
 }
+
+/**
+ * Words that make a category a drinks one, accentless and lowercase. The bar
+ * makes drinks in every venue Polaris has seen, so a new category named with
+ * one goes to the bar unless the person picks another station. The backfill
+ * migration (hospitality_drinks_to_bar) matches the same words; a test keeps
+ * the two lists identical.
+ */
+export const DRINK_WORDS = [
+    "drink", "drinks", "beverage", "beverages", "bebida", "bebidas", "refresco", "refrescos", "soda", "sodas",
+    "beer", "beers", "cerveza", "cervezas", "canas", "wine", "wines", "vino", "vinos", "cava", "cavas", "champagne", "champan",
+    "cocktail", "cocktails", "coctel", "cocteles", "combinados", "copas", "licor", "licores", "spirits", "liquors", "gin", "gins", "ginebras",
+    "whisky", "whiskies", "rones", "vermut", "vermu", "vermouth", "coffee", "coffees", "cafe", "cafes", "cafeteria", "infusiones",
+    "tea", "teas", "zumo", "zumos", "juice", "juices", "agua", "aguas", "water", "batidos", "smoothies", "shakes"
+] as const;
+
+/**
+ * Words that keep a category in the kitchen even beside a drinks word: "Tapas y
+ * bebidas" or "Cafés y postres" hold food, and food is never sent to the bar on
+ * a guess.
+ */
+export const FOOD_WORDS = [
+    "tapa", "tapas", "racion", "raciones", "carne", "carnes", "meat", "pescado", "pescados", "fish", "postre", "postres", "dessert", "desserts",
+    "plato", "platos", "dishes", "comida", "comidas", "food", "bocadillo", "bocadillos", "sandwiches", "hamburguesas", "burgers",
+    "ensaladas", "salads", "entrantes", "starters", "pizzas", "menu", "menus", "tostadas", "desayunos", "breakfast"
+] as const;
+
+const DRINKS: ReadonlySet<string> = new Set(DRINK_WORDS);
+const FOOD: ReadonlySet<string> = new Set(FOOD_WORDS);
+
+/**
+ * The route a category starts with when nobody picked one: "bar" for a drinks
+ * category ("Refrescos", "Cervezas", "Soft drinks", "Cafés"), "kitchen" for
+ * anything else, including a name that mixes food and drink.
+ */
+export function defaultRoute(categoryName: string): "kitchen" | "bar" {
+    const words = categoryName
+        .normalize("NFD")
+        .replace(/[̀-ͯ]/g, "")
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter(Boolean);
+    if (words.some((w) => FOOD.has(w))) return "kitchen";
+    return words.some((w) => DRINKS.has(w)) ? "bar" : "kitchen";
+}
