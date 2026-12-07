@@ -36,4 +36,8 @@ INSERT INTO "HospitalityAuditEvent" ("id", "venueId", "kind", "actorName", "acto
 SELECT gen_random_uuid(), v."id", 'category.route', '', 'system',
        jsonb_build_object('from', 'kitchen', 'to', 'bar', 'categories', (SELECT jsonb_agg(jsonb_build_object('id', ch."id", 'name', ch."name")) FROM changed ch))
 FROM "HospitalityVenue" v
-WHERE EXISTS (SELECT 1 FROM changed);
+WHERE EXISTS (SELECT 1 FROM changed)
+-- A second run moves nothing (every category it moved is 'bar' by then), so
+-- `changed` is empty and no event is written again; the clause only keeps a
+-- retried insert from failing on a row it already wrote.
+ON CONFLICT ("id") DO NOTHING;
