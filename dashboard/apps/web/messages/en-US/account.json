@@ -1270,8 +1270,10 @@
         },
         "soundboard": {
             "title": "Soundboard",
-            "intro": "How loud other people's sounds are for you. At 0% you still see the emoji.",
-            "volume": "Soundboard volume"
+            "intro": "How other people's sounds play for you, on all your devices. You still see the emoji.",
+            "volume": "Soundboard volume",
+            "play": "Play soundboard sounds",
+            "playNote": "Off silences every sound and keeps your volume."
         }
     },
     "domains": {
