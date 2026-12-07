@@ -185,4 +185,14 @@ describe("the logo each software is shown with", () => {
             ).toBe(true);
         }
     });
+
+    it("is missing only where the project publishes no mark of its own", () => {
+        // Banner's site and repository carry no image of its own, Limbo and
+        // NanoLimbo ship none, and CUSTOM is whatever jar the operator brings.
+        // Anything else drawing the neutral icon is a mark that was not wired.
+        const bare = MINECRAFT_SOFTWARE.filter((software) => !software.logo).map(
+            (software) => software.id
+        );
+        expect(bare).toEqual(["BANNER", "LIMBO", "NANOLIMBO", "CUSTOM"]);
+    });
 });
