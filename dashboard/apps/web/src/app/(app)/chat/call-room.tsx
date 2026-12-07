@@ -3037,12 +3037,10 @@ function Tile({
                         size={face}
                         person={{ id: personId ?? null, name }}
                         // In a call, so no presence dot - but no badge either:
-                        // the name plate below says it.
+                        // the name plate below says it. No speaking ring
+                        // either: the tile's own ring already says it, the way
+                        // Discord marks only the tile.
                         callBadge={null}
-                        className={cn(
-                            "transition-shadow duration-fast",
-                            speaking && "ring-2 ring-success"
-                        )}
                     />
                 </span>
             )}

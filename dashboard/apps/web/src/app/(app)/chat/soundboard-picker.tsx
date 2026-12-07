@@ -73,6 +73,7 @@ import {
     useSyncExternalStore
 } from "react";
 import { useMyInstantsStatus } from "./myinstants-panel";
+import { ScrollMore } from "./scroll-more";
 import {
     rememberName,
     rememberPlayed,
@@ -755,12 +756,7 @@ export function SoundboardPanel({
                                 </div>
                             )}
                             {!link && library.hasMore && !library.failure && (
-                                <MoreSounds
-                                    root={scroller}
-                                    loading={library.loading}
-                                    label={t("soundboard.libraryMore")}
-                                    onMore={library.more}
-                                />
+                                <ScrollMore root={scroller} loading={library.loading} onMore={library.more} />
                             )}
                         </section>
                     )}
@@ -902,46 +898,6 @@ function SoundTile({
             >
                 <Star className={cn("size-3.5", starred && "fill-current")} />
             </button>
-        </div>
-    );
-}
-
-/** The next page of the library, asked for as it scrolls into view - and a
- *  button for the same, for a keyboard or a window that never scrolls. */
-function MoreSounds({
-    root,
-    loading,
-    label,
-    onMore
-}: {
-    root: React.RefObject<HTMLDivElement | null>;
-    loading: boolean;
-    label: string;
-    onMore: () => void;
-}) {
-    const sentinel = useRef<HTMLDivElement>(null);
-    const latest = useRef(onMore);
-    useEffect(() => {
-        latest.current = onMore;
-    });
-    useEffect(() => {
-        const node = sentinel.current;
-        if (!node || typeof IntersectionObserver === "undefined") return;
-        const watcher = new IntersectionObserver(
-            (entries) => {
-                if (entries.some((entry) => entry.isIntersecting)) latest.current();
-            },
-            { root: root.current, rootMargin: "120px" }
-        );
-        watcher.observe(node);
-        return () => watcher.disconnect();
-    }, [root]);
-    return (
-        <div ref={sentinel} className="px-1 pt-2">
-            <Button size="xs" variant="ghost" className="w-full" disabled={loading} onClick={onMore}>
-                {loading && <Loader2 className="size-3.5 shrink-0 animate-spin" />}
-                {label}
-            </Button>
         </div>
     );
 }

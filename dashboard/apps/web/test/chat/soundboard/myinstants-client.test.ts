@@ -126,6 +126,13 @@ describe("searching", () => {
         await expect(client().search("faaah", 1)).rejects.toMatchObject({ reason: "quota" });
     });
 
+    it("answers a search nothing matches with no results, not a failure (BUG-0326)", async () => {
+        handler = () => new Response("Not Found", { status: 404 });
+        expect(await client().search("zzzqqqxxx", 1)).toEqual({ results: [], hasMore: false });
+        handler = (url) => (url.pathname === "/api/v1/instants/" ? new Response("oops", { status: 503 }) : new Response("", { status: 404 }));
+        expect(await client().search("nothinglikethis", 1)).toEqual({ results: [], hasMore: false });
+    });
+
     it("asks nothing at all while the server is offline, and says so", async () => {
         await expect(client({ offline: true }).search("faaah", 1)).rejects.toMatchObject({ reason: "offline" });
         expect(calls).toHaveLength(0);
