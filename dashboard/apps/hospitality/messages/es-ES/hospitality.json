@@ -3491,5 +3491,19 @@
         "changed": "Enlace nuevo listo. Actualiza tu web e imprime el QR nuevo.",
         "scan": "Escanea y reserva mesa",
         "loadFailed": "No se pudieron cargar los ajustes de reservas online."
+    },
+    "soldOut": {
+        "open": "Agotados",
+        "title": "Productos agotados",
+        "now": "Agotado ahora ({count})",
+        "none": "No hay nada agotado.",
+        "markTitle": "Marcar agotado",
+        "search": "Buscar productos",
+        "noMatch": "Ningún producto.",
+        "more": "Ver {count} más",
+        "mark": "Agotado",
+        "back": "Vuelve a haber",
+        "outDone": "{name} agotado",
+        "backDone": "Vuelve a haber {name}"
     }
 }

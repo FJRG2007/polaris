@@ -3491,5 +3491,19 @@
         "changed": "New link ready. Update your website and print the new QR.",
         "scan": "Scan to book a table",
         "loadFailed": "The online booking settings could not be loaded."
+    },
+    "soldOut": {
+        "open": "Sold out",
+        "title": "Sold out items",
+        "now": "Sold out now ({count})",
+        "none": "Nothing is sold out.",
+        "markTitle": "Mark as sold out",
+        "search": "Search items",
+        "noMatch": "No items match.",
+        "more": "Show {count} more",
+        "mark": "Sold out",
+        "back": "Back in stock",
+        "outDone": "{name} is sold out",
+        "backDone": "{name} is back in stock"
     }
 }
