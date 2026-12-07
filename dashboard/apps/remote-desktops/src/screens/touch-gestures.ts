@@ -256,7 +256,7 @@ export function touchHeld(state: GestureState, now: number): Step {
     return { state: { ...state, phase: { kind: "spent" } }, out: click(pointerAt(state, phase.start), 2) };
 }
 
-/** A gesture the browser cancelled (a call, a system swipe) lets go of anything it held. */
+/** A gesture the browser canceled (a call, a system swipe) lets go of anything it held. */
 export function touchCancel(state: GestureState): Step {
     const phase = state.phase;
     const out: GestureOutput[] = phase.kind === "dragging" ? [{ kind: "up", at: pointerAt(state, phase.last), button: 0 }] : [];
