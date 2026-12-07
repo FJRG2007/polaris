@@ -4,18 +4,20 @@
  * Where a bar owner finds how this screen looks: a "View" button at the end of
  * every hospitality tab strip (dashboard and linked device), and the same two
  * choices in the venue settings. View: standard or basic. Touch: automatic,
- * on or off. Both are this device's, remembered, and change the screen at once.
+ * on or off. On a linked device also which address it runs on. All are this
+ * device's, remembered, and change the screen at once.
  */
 
 import { HINT, TOUCH } from "./touch";
 import { useHospitalityT } from "./i18n";
 import { MonitorSmartphone } from "lucide-react";
 import { Button, Popover, PopoverContent, PopoverTrigger, SegmentedControl, cn, settingType } from "@polaris/ui";
-import { useHospitalityMode, useTouchActive, useTouchPref, useViewPrefsOnRoot, type HospitalityMode, type TouchPref } from "./view-prefs";
+import { useConnectionPref, useHospitalityMode, useTouchActive, useTouchPref, useViewPrefsOnRoot, type ConnectionPref, type HospitalityMode, type TouchPref } from "./view-prefs";
 
-/** The two choices with a line each; used in the popover and in the venue settings. */
-export function ViewPrefsFields(props: { className?: string }) {
+/** The choices with a line each; used in the popover and in the venue settings. `device` adds the address choice of a linked device. */
+export function ViewPrefsFields(props: { className?: string; device?: boolean }) {
     const t = useHospitalityT();
+    const [connection, setConnection] = useConnectionPref();
     const [mode, setMode] = useHospitalityMode();
     const [touch, setTouch] = useTouchPref();
     const active = useTouchActive();
@@ -54,6 +56,23 @@ export function ViewPrefsFields(props: { className?: string }) {
                 <p className={HINT}>{t("view.touchHint")}</p>
                 <p className={cn(HINT, "text-foreground")} aria-live="polite">{active ? t("view.touchActive") : t("view.touchInactive")}</p>
             </div>
+            {props.device ? (
+                <div className="flex min-w-0 flex-col gap-1.5">
+                    <span className={cn(settingType.title, "font-medium")}>{t("view.connection")}</span>
+                    <SegmentedControl<ConnectionPref>
+                        aria-label={t("view.connection")}
+                        size={handSized ? "lg" : "md"}
+                        className="w-full"
+                        value={connection}
+                        onValueChange={setConnection}
+                        options={[
+                            { value: "opened", label: t("view.connectionOpened") },
+                            { value: "lan", label: t("view.connectionLan") }
+                        ]}
+                    />
+                    <p className={HINT}>{t("view.connectionHint")}</p>
+                </div>
+            ) : null}
             <p className={HINT}>{t("view.saved")}</p>
         </div>
     );
@@ -73,7 +92,7 @@ export function PhoneHint(props: { hint?: string }) {
 }
 
 /** The tab strip's end: what to do on this screen, then the View button. Applies the settings to the page. */
-export function ViewMenu(props: { hint?: string }) {
+export function ViewMenu(props: { hint?: string; device?: boolean }) {
     const t = useHospitalityT();
     useViewPrefsOnRoot();
     return (
@@ -92,7 +111,7 @@ export function ViewMenu(props: { hint?: string }) {
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] p-4">
                     <p className="mb-3 text-sm font-semibold">{t("view.title")}</p>
-                    <ViewPrefsFields />
+                    <ViewPrefsFields device={props.device} />
                 </PopoverContent>
             </Popover>
         </div>

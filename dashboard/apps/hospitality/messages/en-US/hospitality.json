@@ -2030,7 +2030,11 @@
         "touchOff": "Off",
         "touchHint": "Bigger buttons and more room for a finger. Auto turns it on for touch screens.",
         "touchActive": "Touch is on for this screen.",
-        "touchInactive": "Touch is off for this screen."
+        "touchInactive": "Touch is off for this screen.",
+        "connection": "Address",
+        "connectionOpened": "As opened",
+        "connectionLan": "Local network",
+        "connectionHint": "As opened keeps the address this device was linked on. Local network moves it to the venue's own address when one answers."
     },
     "hint": {
         "service": "Tap a table to take its order",
