@@ -5,7 +5,7 @@
 
 import { runAction } from "@/lib/run-action";
 import { checkForNewBuild } from "@/lib/new-build";
-import { isStaleBuildError } from "@/lib/stale-build";
+import { isStaleBuildError, staleBuildKind } from "@/lib/stale-build";
 import { isNetworkFailure, noteRequestFailure } from "@/lib/reachability";
 import type { QueueSendResult } from "./outbox";
 
@@ -34,7 +34,7 @@ export function canKeepForLater(caught: unknown): boolean {
  */
 function noteKept(caught: unknown): void {
     if (isStaleBuildError(caught as { name?: string; message?: string } | null)) {
-        void checkForNewBuild({ failed: true });
+        void checkForNewBuild({ failed: staleBuildKind(caught as Error | null) === "action" });
         return;
     }
     noteRequestFailure(caught);

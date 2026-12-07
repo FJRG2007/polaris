@@ -14,7 +14,9 @@ import enUS from "../../messages/en-US/common.json";
 import { useEffect, useMemo, useState } from "react";
 import { FONT_CLASSES } from "./fonts";
 import { readLocaleCookie } from "@/lib/i18n/cookie";
-import { isStaleBuildError, reloadForNewBuild } from "@/lib/stale-build";
+import { Button, Card, CardBody } from "@polaris/ui";
+import { reloadNow } from "@/lib/reload-safety";
+import { useStaleRecovery } from "@/lib/use-stale-recovery";
 import { resetNetworkStreak, useNetworkRetry } from "@/lib/network-retry";
 import { reportClientError } from "@/lib/client-error";
 import {
@@ -72,11 +74,14 @@ export default function GlobalError({
     reset: () => void;
 }) {
     const error = useMemo(() => asError(thrown), [thrown]);
-    const staleBuild = isStaleBuildError(error);
+    // A new build that cannot be reloaded into yet without losing something.
+    const recovery = useStaleRecovery(error);
+    const staleBuild = recovery === "held";
+    const ordinary = recovery === "none" || recovery === "transient";
     // A request that never reached the server is retried by itself first; the
     // card below speaks only once that ran out, and then about the connection.
     const retried = useNetworkRetry(error, reset);
-    const network = staleBuild ? "other" : retried;
+    const network = ordinary ? retried : "other";
     const offline = network === "offline";
     const locale = useReaderLocale();
     // A language with only some of `common` reads English for the rest.
@@ -88,71 +93,66 @@ export default function GlobalError({
     // stack somebody can read without the reader's devtools.
     useEffect(() => {
         console.error(error);
-        reportClientError(error, "global");
     }, [error]);
 
-    // A tab that outlived a deploy is holding chunks the server no longer serves.
-    // Recovered the same way here as in the dashboard's own boundary: once, and
-    // then this screen is shown rather than looping.
+    // An old tab moving to the new build is not a fault worth reporting.
     useEffect(() => {
-        if (staleBuild) reloadForNewBuild();
-    }, [staleBuild]);
+        if (ordinary) reportClientError(error, "global");
+    }, [error, ordinary]);
+
+    // Still checking, reloading, or retrying a blip: nothing to say yet.
+    const quiet = recovery === "checking" || recovery === "reloading" || network === "retrying";
 
     return (
         <html lang="en" dir="ltr" className={FONT_CLASSES} suppressHydrationWarning>
             <body>
                 <div className="flex min-h-dvh items-center justify-center safe-p-6">
-                    {network === "retrying" ? null : (
-                    <div className="flex max-w-md flex-col gap-4 rounded-lg border border-border bg-surface p-6">
-                        <div className="flex flex-col gap-1">
-                            <h1 className="text-sm font-medium">
-                                {staleBuild
-                                    ? t("pages.globalError.updatedTitle")
-                                    : offline
-                                      ? t("pages.globalError.offlineTitle")
-                                      : t("pages.globalError.brokeTitle")}
-                            </h1>
-                            <p className="text-sm text-muted-foreground">
-                                {staleBuild
-                                    ? t("pages.globalError.updatedBody")
-                                    : offline
-                                      ? t("pages.globalError.offlineBody")
-                                      : t("pages.globalError.brokeBody")}
-                            </p>
-                        </div>
-                        {error.message && !staleBuild && !offline ? (
-                            <p className="max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded-md bg-muted p-3 font-mono text-xs text-muted-foreground">
-                                {error.message}
-                            </p>
-                        ) : null}
-                        {error.digest && !staleBuild && !offline ? (
-                            <p className="font-mono text-xs text-muted-foreground">
-                                {t("pages.globalError.reference", { digest: error.digest })}
-                            </p>
-                        ) : null}
-                        <div className="flex gap-2">
-                            <button
-                                type="button"
-                                onClick={() => window.location.reload()}
-                                className="w-fit rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-                            >
-                                {t("pages.globalError.reload")}
-                            </button>
-                            {/* Retrying an old build only reproduces the failure. */}
-                            {!staleBuild && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        resetNetworkStreak();
-                                        reset();
-                                    }}
-                                    className="w-fit rounded-md px-4 py-2 text-sm font-medium hover:bg-muted"
-                                >
-                                    {t("pages.globalError.tryAgain")}
-                                </button>
-                            )}
-                        </div>
-                    </div>
+                    {quiet ? null : (
+                        <Card className="w-full max-w-md">
+                            <CardBody className="flex flex-col gap-4">
+                                <div className="flex flex-col gap-1">
+                                    <h1 className="text-sm font-medium">
+                                        {staleBuild
+                                            ? t("pages.globalError.updatedTitle")
+                                            : offline
+                                              ? t("pages.globalError.offlineTitle")
+                                              : t("pages.globalError.brokeTitle")}
+                                    </h1>
+                                    <p className="text-sm text-muted-foreground">
+                                        {staleBuild
+                                            ? t("pages.globalError.updatedBody")
+                                            : offline
+                                              ? t("pages.globalError.offlineBody")
+                                              : t("pages.globalError.brokeBody")}
+                                    </p>
+                                </div>
+                                {error.message && !staleBuild && !offline ? (
+                                    <p className="max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded-md bg-muted p-3 font-mono text-xs text-muted-foreground">
+                                        {error.message}
+                                    </p>
+                                ) : null}
+                                {error.digest && !staleBuild && !offline ? (
+                                    <p className="font-mono text-xs text-muted-foreground">
+                                        {t("pages.globalError.reference", { digest: error.digest })}
+                                    </p>
+                                ) : null}
+                                <div className="flex flex-wrap justify-end gap-2">
+                                    {/* Retrying an old build only reproduces the failure. */}
+                                    {!staleBuild && (
+                                        <Button
+                                            variant="ghost"
+                                            onClick={() => {
+                                                resetNetworkStreak();
+                                                reset();
+                                            }}
+                                        >
+                                            {t("pages.globalError.tryAgain")}
+                                        </Button>
+                                    )}
+                                    <Button onClick={reloadNow}>{t("pages.globalError.reload")}</Button>
+                                </div>
+                            </CardBody>
+                        </Card>
                     )}
                 </div>
             </body>
