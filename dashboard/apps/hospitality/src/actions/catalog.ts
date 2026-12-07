@@ -10,6 +10,8 @@ import { z } from "zod";
 import * as catalog from "../lib/catalog";
 import * as bulk from "../lib/catalog-bulk";
 import * as tools from "../lib/catalog-tools";
+import * as transfer from "../lib/menu-transfer";
+import { bundleFileName, menuBundleSchema } from "../model/menu-bundle";
 import { ownVenue } from "../lib/audit";
 import { hospitalityT } from "../lib/i18n";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
@@ -274,4 +276,38 @@ export async function undoVenueCopyAction(raw: unknown): Promise<Outcome<{ rever
     const input = undoChangeInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", (user) => tools.undoVenueCopy(input.data.changeId, user));
+}
+
+const destination = z.object({ venueId: z.string().uuid(), areaId: z.string().uuid().nullable() });
+const importChoices = z.record(z.string().uuid(), z.enum(["add", "skip", "price"])).refine((c) => Object.keys(c).length <= 5000);
+
+/** Everything a venue sells, as a menu file another venue imports. */
+export async function exportMenuAction(raw: unknown): Promise<Outcome<{ bundle: z.infer<typeof menuBundleSchema>; left: number; fileName: string }>> {
+    const input = z.object({ venueId: z.string().uuid() }).safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => {
+        const { bundle, left } = await transfer.exportVenueMenu(input.data.venueId);
+        return { bundle, left, fileName: bundleFileName(bundle.venue, new Date()) };
+    });
+}
+
+/** What importing a menu file into a venue would do, item by item. */
+export async function previewMenuImportAction(raw: unknown): Promise<Outcome<transfer.ImportPreview>> {
+    const input = destination.extend({ bundle: menuBundleSchema }).safeParse(raw);
+    if (!input.success) return invalid();
+    const { bundle, ...dest } = input.data;
+    return outcome("hospitality.manage", () => transfer.previewMenuImport(bundle, dest));
+}
+
+export async function applyMenuImportAction(raw: unknown): Promise<Outcome<transfer.ImportOutcome>> {
+    const input = destination.extend({ bundle: menuBundleSchema, signature: z.string().max(1_000_000), choices: importChoices }).safeParse(raw);
+    if (!input.success) return invalid();
+    const { bundle, signature, choices, ...dest } = input.data;
+    return outcome("hospitality.manage", (user) => transfer.applyMenuImport(bundle, dest, signature, choices, user));
+}
+
+export async function undoMenuImportAction(raw: unknown): Promise<Outcome<{ removed: number; kept: number }>> {
+    const input = undoChangeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => transfer.undoMenuImport(input.data.changeId, user));
 }

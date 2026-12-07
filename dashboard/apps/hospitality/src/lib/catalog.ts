@@ -65,7 +65,7 @@ import {
 } from "../model/schemas";
 
 /** A stored icon read total: anything not in the list is the default. */
-function readCategoryIcon(raw: string | null | undefined): CategoryIcon {
+export function readCategoryIcon(raw: string | null | undefined): CategoryIcon {
     return (CATEGORY_ICONS as readonly string[]).includes(raw ?? "") ? (raw as CategoryIcon) : "utensils";
 }
 

@@ -7,20 +7,26 @@
  *   (model/duplicates duplicateGroups - same code, or same name, category and
  *   price), each group with the product to keep and Merge, or Keep both.
  *   Nothing is merged on its own; "Keep both" is remembered on this browser.
- * - Copy to another venue: one venue's own prices and sold-out marks copied to
- *   another, previewed product by product, applied together, with Undo.
+ * - Copy prices to another venue: one venue's own prices and sold-out marks
+ *   copied to another, previewed product by product, applied together, with Undo.
+ * - Import or export items: a venue's items (categories, options, prices)
+ *   saved to a file, or brought from another venue or a file into this one,
+ *   previewed with the duplicate rule, written together, with Undo.
  */
 
 import { TOUCH } from "./touch";
 import { Field } from "./menu-screen";
 import type { MenuView } from "../lib/catalog";
-import { ArrowRight, Undo2 } from "lucide-react";
+import { download } from "./stock-shared";
+import { ArrowRight, Download, Undo2 } from "lucide-react";
 import { unwrap, useHospitalityT } from "./i18n";
 import { useEffect, useMemo, useState } from "react";
 import type { VenueCopyRow } from "../lib/catalog-tools";
+import type { ImportPreview } from "../lib/menu-transfer";
+import { readMenuBundle, type ImportAction, type MenuBundle } from "../model/menu-bundle";
 import { duplicateGroups, groupKey, type DuplicateGroup } from "../model/duplicates";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Select, cn, useToast } from "@polaris/ui";
-import { applyVenueCopyAction, mergeProductsAction, previewVenueCopyAction, undoVenueCopyAction } from "../actions/catalog";
+import * as actions from "../actions/catalog";
 
 type Money = (cents: number) => string;
 
@@ -69,7 +75,7 @@ export function DuplicatesDialog(props: { menu: MenuView; money: Money; onClose:
         setPending(key);
         try {
             for (const p of group.products) {
-                if (p.id !== keepId) await unwrap(() => mergeProductsAction({ keepId, dropId: p.id }), t("errors.saveFailed"));
+                if (p.id !== keepId) await unwrap(() => actions.mergeProductsAction({ keepId, dropId: p.id }), t("errors.saveFailed"));
             }
             toast.show({ title: t("duplicates.merged", { name: group.products[0]!.name }) });
             props.onSaved();
@@ -151,7 +157,7 @@ export function VenueCopyDialog(props: { menu: MenuView; money: Money; onClose: 
         setFailed(null);
         if (!sourceId || !targetId || sourceId === targetId) return;
         let live = true;
-        unwrap(() => previewVenueCopyAction({ sourceId, targetId }), t("errors.loadFailed"))
+        unwrap(() => actions.previewVenueCopyAction({ sourceId, targetId }), t("errors.loadFailed"))
             .then((answer) => live && setRows(answer.rows))
             .catch((caught: Error) => live && setFailed(caught.message));
         return () => {
@@ -164,7 +170,7 @@ export function VenueCopyDialog(props: { menu: MenuView; money: Money; onClose: 
     const apply = () => {
         if (!ready || !rows) return;
         setPending(true);
-        unwrap(() => applyVenueCopyAction({ sourceId, targetId, seen: rows }), t("errors.saveFailed"))
+        unwrap(() => actions.applyVenueCopyAction({ sourceId, targetId, seen: rows }), t("errors.saveFailed"))
             .then((answer) => {
                 props.onSaved();
                 props.onClose();
@@ -178,7 +184,7 @@ export function VenueCopyDialog(props: { menu: MenuView; money: Money; onClose: 
                                   label: t("bulkEdit.undo"),
                                   icon: <Undo2 aria-hidden />,
                                   run: () =>
-                                      unwrap(() => undoVenueCopyAction({ changeId }), t("errors.saveFailed")).then(
+                                      unwrap(() => actions.undoVenueCopyAction({ changeId }), t("errors.saveFailed")).then(
                                           (undone) => (props.onSaved(), toast.show({ title: t("bulkEdit.undone", { count: undone.reverted }) }), null),
                                           (caught: Error) => caught.message
                                       )
@@ -235,6 +241,212 @@ export function VenueCopyDialog(props: { menu: MenuView; money: Money; onClose: 
                     <Button variant="ghost" className={TOUCH} onClick={props.onClose}>{t("actions.cancel")}</Button>
                     <Button aria-disabled={!ready} className={cn(TOUCH, ready ? undefined : "opacity-60")} onClick={apply} data-primary-action>
                         {t("venueCopy.apply", { count: rows?.length ?? 0 })}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+const FROM_FILE = "file";
+/** Bigger than any menu file this writes (5,000 items), small enough to read in the browser. */
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+export function MenuTransferDialog(props: { menu: MenuView; money: Money; onClose: () => void; onSaved: () => void }) {
+    const t = useHospitalityT();
+    const toast = useToast();
+    const venueId = props.menu.venueId ?? "";
+    const others = props.menu.venues.filter((v) => v.id !== venueId);
+    const [source, setSource] = useState(others[0]?.id ?? FROM_FILE);
+    const [bundle, setBundle] = useState<MenuBundle | null>(null);
+    const [areas, setAreas] = useState<{ id: string; name: string }[]>([]);
+    const [areaId, setAreaId] = useState("");
+    const [preview, setPreview] = useState<ImportPreview | null>(null);
+    const [choices, setChoices] = useState<Record<string, ImportAction>>({});
+    const [failed, setFailed] = useState<string | null>(null);
+    const [pending, setPending] = useState(false);
+
+    useEffect(() => {
+        let live = true;
+        unwrap(() => actions.readOptionAreasAction(), t("errors.loadFailed"))
+            .then((answer) => live && setAreas(answer.areas.filter((a) => a.venueId === venueId)))
+            .catch(() => undefined);
+        return () => {
+            live = false;
+        };
+    }, [venueId, t]);
+
+    // Another venue's items are read from it; a file's once it is picked.
+    useEffect(() => {
+        setBundle(null);
+        setFailed(null);
+        if (source === FROM_FILE) return;
+        let live = true;
+        unwrap(() => actions.exportMenuAction({ venueId: source }), t("errors.loadFailed"))
+            .then((answer) => {
+                if (!live) return;
+                setBundle(answer.bundle);
+                if (answer.left > 0) setFailed(t("menuTransfer.left", { count: answer.left }));
+            })
+            .catch((caught: Error) => live && setFailed(caught.message));
+        return () => {
+            live = false;
+        };
+    }, [source, t]);
+
+    useEffect(() => {
+        setPreview(null);
+        setChoices({});
+        if (!bundle || !venueId) return;
+        let live = true;
+        unwrap(() => actions.previewMenuImportAction({ bundle, venueId, areaId: areaId || null }), t("errors.loadFailed"))
+            .then((answer) => live && setPreview(answer))
+            .catch((caught: Error) => live && setFailed(caught.message));
+        return () => {
+            live = false;
+        };
+    }, [bundle, venueId, areaId, t]);
+
+    const pickFile = async (file: File | undefined) => {
+        setBundle(null);
+        setFailed(null);
+        if (!file) return;
+        const read = file.size <= MAX_FILE_BYTES ? readMenuBundle(await file.text()) : null;
+        if (read) setBundle(read);
+        else setFailed(t("menuTransfer.badFile"));
+    };
+
+    const saveFile = () => {
+        if (!venueId) return;
+        unwrap(() => actions.exportMenuAction({ venueId }), t("errors.loadFailed"))
+            .then((answer) => {
+                download(answer.fileName, JSON.stringify(answer.bundle, null, 2), "application/json;charset=utf-8");
+                toast.show({
+                    title: t("menuTransfer.exported", { count: answer.bundle.products.length }),
+                    body: answer.left > 0 ? t("menuTransfer.left", { count: answer.left }) : undefined
+                });
+            })
+            .catch((caught: Error) => toast.show({ title: t("errors.loadFailed"), body: caught.message }));
+    };
+
+    const items = preview?.plan.items ?? [];
+    const actionOf = (key: string, fallback: ImportAction) => choices[key] ?? fallback;
+    const writing = items.filter((i) => actionOf(i.key, i.action) !== "skip").length;
+    const count = (status: string) => items.filter((i) => i.status === status).length;
+    const ready = !pending && preview !== null && writing > 0;
+
+    const apply = () => {
+        if (!ready || !preview || !bundle) return;
+        setPending(true);
+        unwrap(
+            () => actions.applyMenuImportAction({ bundle, venueId, areaId: areaId || null, signature: preview.signature, choices }),
+            t("errors.saveFailed")
+        )
+            .then((answer) => {
+                props.onSaved();
+                props.onClose();
+                const changeId = answer.changeId;
+                toast.show({
+                    title: t("menuTransfer.done", { added: answer.added, repriced: answer.repriced }),
+                    life: 15_000,
+                    actions: changeId
+                        ? [
+                              {
+                                  label: t("bulkEdit.undo"),
+                                  icon: <Undo2 aria-hidden />,
+                                  run: () =>
+                                      unwrap(() => actions.undoMenuImportAction({ changeId }), t("errors.saveFailed")).then(
+                                          (undone) => (props.onSaved(), toast.show({ title: t("menuTransfer.undone", { removed: undone.removed, kept: undone.kept }) }), null),
+                                          (caught: Error) => caught.message
+                                      )
+                              }
+                          ]
+                        : undefined
+                });
+            })
+            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
+            .finally(() => setPending(false));
+    };
+
+    const sources = [...others.map((v) => ({ value: v.id, label: v.name })), { value: FROM_FILE, label: t("menuTransfer.fromFile") }];
+    const destinations = [{ value: "", label: t("menuTransfer.sharedMenu") }, ...areas.map((a) => ({ value: a.id, label: a.name }))];
+    return (
+        <Dialog open onOpenChange={(open) => !open && props.onClose()}>
+            <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle>{t("menuTransfer.title")}</DialogTitle>
+                </DialogHeader>
+                <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+                    <p className="text-sm text-muted-foreground">{t("menuTransfer.hint")}</p>
+                    <div className="flex flex-wrap justify-end gap-2">
+                        <Button variant="outline" className={TOUCH} onClick={saveFile} aria-disabled={!venueId} data-menu-export>
+                            <Download aria-hidden /> {t("menuTransfer.export")}
+                        </Button>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <Field label={`${t("menuTransfer.source")} *`}>
+                            <Select value={source} onValueChange={setSource} options={sources} placeholder={t("menuTransfer.source")} />
+                        </Field>
+                        {areas.length > 0 ? (
+                            <Field label={t("menuTransfer.into")}>
+                                <Select value={areaId} onValueChange={setAreaId} options={destinations} placeholder={t("menuTransfer.sharedMenu")} />
+                            </Field>
+                        ) : null}
+                    </div>
+                    {source === FROM_FILE ? (
+                        <Field label={`${t("menuTransfer.pickFile")} *`}>
+                            <input
+                                type="file"
+                                accept=".json,application/json"
+                                className="min-w-0 text-sm text-foreground file:me-3 file:rounded-md file:border file:bg-background file:px-3 file:py-2 file:text-foreground"
+                                onChange={(event) => void pickFile(event.target.files?.[0])}
+                                data-menu-file
+                            />
+                        </Field>
+                    ) : null}
+                    {failed ? <p className="text-sm text-danger-ink" role="alert">{failed}</p> : null}
+                    {preview?.otherCurrency ? (
+                        <p className="rounded-md border p-3 text-sm text-foreground">{t("menuTransfer.otherCurrency", { currency: preview.otherCurrency })}</p>
+                    ) : null}
+                    {preview === null ? null : items.length === 0 ? (
+                        <p className="rounded-md border border-dashed p-3 text-sm text-foreground">{t("menuTransfer.empty")}</p>
+                    ) : (
+                        <>
+                            <p className="text-sm font-medium text-foreground" data-import-summary>
+                                {t("menuTransfer.summary", { added: count("new"), same: count("same"), similar: count("similar") })}
+                            </p>
+                            <ul className="flex flex-col divide-y rounded-md border" aria-label={t("prices.preview")}>
+                                {items.map((item) => (
+                                    <li key={item.key} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm text-foreground" data-import-row={item.status}>
+                                        <span className="flex min-w-0 flex-1 flex-col">
+                                            <span className="truncate font-medium" title={item.name}>{item.name}</span>
+                                            <span className="truncate text-xs text-muted-foreground">
+                                                {item.category}
+                                                {item.match ? ` - ${t("menuTransfer.like", { name: item.match.name, price: props.money(item.match.price) })}` : ""}
+                                            </span>
+                                        </span>
+                                        <span className="shrink-0 tabular-nums">{props.money(item.price)}</span>
+                                        <span className="shrink-0 rounded-full border px-2 text-xs font-semibold">{t(`menuTransfer.status.${item.status}`)}</span>
+                                        {item.actions.length > 1 ? (
+                                            <span className="w-36 shrink-0">
+                                                <Select
+                                                    value={actionOf(item.key, item.action)}
+                                                    onValueChange={(value) => setChoices({ ...choices, [item.key]: value as ImportAction })}
+                                                    options={item.actions.map((a) => ({ value: a, label: t(`menuTransfer.action.${a}`) }))}
+                                                    aria-label={item.name}
+                                                />
+                                            </span>
+                                        ) : null}
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    )}
+                </div>
+                <DialogFooter className="flex-wrap items-center gap-2">
+                    <Button variant="ghost" className={TOUCH} onClick={props.onClose}>{t("actions.cancel")}</Button>
+                    <Button aria-disabled={!ready} className={cn(TOUCH, ready ? undefined : "opacity-60")} onClick={apply} data-primary-action>
+                        {t("menuTransfer.apply", { count: writing })}
                     </Button>
                 </DialogFooter>
             </DialogContent>

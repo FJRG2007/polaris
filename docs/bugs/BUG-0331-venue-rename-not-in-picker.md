@@ -1,4 +1,4 @@
-# BUG-0329: Renaming a venue in Settings left the venue picker on the old name
+# BUG-0331: Renaming a venue in Settings left the venue picker on the old name
 
 - Area: Hospitality, venue settings and the app bar's venue picker
 - Status: Fixed

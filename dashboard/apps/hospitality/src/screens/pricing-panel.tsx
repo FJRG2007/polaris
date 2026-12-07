@@ -25,7 +25,7 @@ import { ArrowLeft, Plus, Trash2, Undo2 } from "lucide-react";
 import type { CategoryView, ProductView } from "../lib/catalog";
 import type { PricingView, AreaView } from "../lib/pricing-admin";
 import { bulkPreview, minuteText, parseMinute } from "../model/check-view";
-import { CHANNELS, type Channel, type Schedule } from "../model/availability";
+import { CHANNELS, type Channel } from "../model/availability";
 import { DeliveryTermsForm } from "./delivery-settings";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {

@@ -59,7 +59,8 @@ export const scheduleSchema = z.object({
     /** The stretches it is sold in; empty reads the one above. */
     windows: z.array(hoursWindowSchema).max(MAX_WINDOWS).default([])
 });
-export type Schedule = z.infer<typeof scheduleSchema>;
+/** `windows` may be missing on a schedule built before there could be several; `windowsOf` reads both. */
+export type Schedule = Omit<z.infer<typeof scheduleSchema>, "windows"> & { windows?: HoursWindow[] };
 
 /** The stretches a schedule sells in: its own list, else the one stretch an older save kept. */
 export function windowsOf(schedule: Pick<Schedule, "days" | "from" | "to"> & { readonly windows?: readonly HoursWindow[] }): HoursWindow[] {

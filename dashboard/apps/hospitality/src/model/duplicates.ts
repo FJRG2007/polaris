@@ -127,6 +127,12 @@ export interface DuplicateGroup<P extends Scanned = Scanned> {
     readonly products: readonly P[];
 }
 
+function push<T>(map: Map<string, T[]>, key: string, value: T): void {
+    const list = map.get(key);
+    if (list) list.push(value);
+    else map.set(key, [value]);
+}
+
 /**
  * The duplicates the menu holds, with no false positives (owner, 2026-12-07):
  * only products that are the same beyond doubt are grouped - the same code, or
@@ -145,12 +151,9 @@ export function duplicateGroups<P extends Scanned>(products: readonly P[]): Dupl
     for (const p of products) {
         const area = p.areaId ?? "";
         const code = normalizeCode(p.sku);
-        if (code) byCode.set(`${area}\u0000${code}`, [...(byCode.get(`${area}\u0000${code}`) ?? []), p]);
+        if (code) push(byCode, `${area}\u0000${code}`, p);
         const name = normalizeName(p.name);
-        if (name) {
-            const key = `${area}\u0000${p.categoryId}\u0000${p.price}\u0000${name}`;
-            bySame.set(key, [...(bySame.get(key) ?? []), p]);
-        }
+        if (name) push(bySame, `${area}\u0000${p.categoryId}\u0000${p.price}\u0000${name}`, p);
     }
     const groups: DuplicateGroup<P>[] = [];
     const grouped = new Set<string>();

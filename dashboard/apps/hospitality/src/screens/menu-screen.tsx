@@ -71,7 +71,7 @@ import { PricingDialog } from "./pricing-panel";
 import { ScheduleField, scheduleText } from "./schedule-field";
 import { CategoryIcon } from "./category-icon";
 import { BulkEditDialog, type BulkEditMode } from "./bulk-edit-dialog";
-import { DuplicatesDialog, VenueCopyDialog, useDuplicateGroups } from "./catalog-tools";
+import { DuplicatesDialog, MenuTransferDialog, VenueCopyDialog, useDuplicateGroups } from "./catalog-tools";
 import { setScheduleAction } from "../actions/pricing";
 import type { Schedule } from "../model/availability";
 import { TOUCH } from "./touch";
@@ -142,7 +142,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     /** Products picked for one change to all of them; null when the menu is not being picked from. */
     const [picked, setPicked] = useState<Set<string> | null>(null);
     const [bulk, setBulk] = useState<BulkEditMode | "prices" | null>(null);
-    const [tool, setTool] = useState<"duplicates" | "copy" | null>(null);
+    const [tool, setTool] = useState<"duplicates" | "copy" | "transfer" | null>(null);
     const duplicates = useDuplicateGroups(manager ? menu : null).groups.length;
     const togglePick = (id: string) =>
         setPicked((set) => {
@@ -316,6 +316,9 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                                 <ArrowRightLeft aria-hidden /> {t("venueCopy.open")}
                                             </DropdownMenuItem>
                                         ) : null}
+                                        <DropdownMenuItem onSelect={() => setTool("transfer")} data-menu-transfer-open>
+                                            <ArrowRightLeft aria-hidden /> {t("menuTransfer.open")}
+                                        </DropdownMenuItem>
                                         <DropdownMenuItem onSelect={() => setImporting(true)}>
                                             <Upload aria-hidden /> {t("menu.import")}
                                         </DropdownMenuItem>
@@ -502,11 +505,12 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             ) : null}
             {bulk === "prices" && picked && menu ? (
                 <BulkPriceDialog menu={menu} money={money} productIds={picked} onClose={() => setBulk(null)} onSaved={load} />
-            ) : bulk && picked && menu ? (
+            ) : bulk && bulk !== "prices" && picked && menu ? (
                 <BulkEditDialog mode={bulk} menu={menu} picked={picked} onClose={() => setBulk(null)} onSaved={load} />
             ) : null}
             {tool === "duplicates" && menu ? <DuplicatesDialog menu={menu} money={money} onClose={() => setTool(null)} onSaved={load} /> : null}
             {tool === "copy" && menu ? <VenueCopyDialog menu={menu} money={money} onClose={() => setTool(null)} onSaved={load} /> : null}
+            {tool === "transfer" && menu ? <MenuTransferDialog menu={menu} money={money} onClose={() => setTool(null)} onSaved={load} /> : null}
             {editing && menu ? (
                 <ProductDialog
                     key={typeof editing === "string" ? editing : editing.id}

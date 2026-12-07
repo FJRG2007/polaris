@@ -253,7 +253,7 @@ function VenueSettings(props: {
     };
     const submit = () =>
         unwrap(() => saveVenueAction(body), t("errors.saveFailed")).then(() => {
-            // The app bar's venue picker names it the new way at once (BUG-0329).
+            // The app bar's venue picker names it the new way at once (BUG-0331).
             announceVenueSaved({ id: v.id, name: body.name });
             props.onSaved();
         });

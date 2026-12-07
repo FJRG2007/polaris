@@ -192,7 +192,7 @@ describe("the venue picker in the app bar", () => {
     });
 });
 
-describe("after the venue is renamed in Settings (BUG-0329)", () => {
+describe("after the venue is renamed in Settings (BUG-0331)", () => {
     it("names it the new way at once, in the bar, the list and the kept pick", async () => {
         page();
         await waitFor(() => expect(trigger().textContent).toContain("Bar Centro"));

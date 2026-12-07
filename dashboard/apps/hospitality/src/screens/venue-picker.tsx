@@ -128,7 +128,7 @@ function Picker({ manager }: { manager: boolean }) {
         };
     }, [asked]);
 
-    // A venue renamed in Settings, here or in another tab: the bar names it the new way at once (BUG-0329).
+    // A venue renamed in Settings, here or in another tab: the bar names it the new way at once (BUG-0331).
     useEffect(
         () =>
             onVenueSaved((saved) => {

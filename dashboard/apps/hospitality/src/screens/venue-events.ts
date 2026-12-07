@@ -1,7 +1,7 @@
 /**
  * A venue saved in Settings, said to everything on this browser that names it:
  * the venue picker in the app bar of this tab and of every other tab
- * (BUG-0329: renaming a venue left the bar on the old name until a reload).
+ * (BUG-0331: renaming a venue left the bar on the old name until a reload).
  *
  * In this tab by a window event, in the others by a BroadcastChannel. Neither
  * is a source of truth: a listener only replaces a name it already shows.

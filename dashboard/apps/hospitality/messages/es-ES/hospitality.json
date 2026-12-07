@@ -195,7 +195,7 @@
             "egg-fried": "Huevos",
             "cake-slice": "Postres",
             "ice-cream-cone": "Helados",
-            "baby": "Infantil"
+            "baby": "Niños"
         }
     },
     "stations": {
@@ -1617,7 +1617,7 @@
         "to": "Hasta",
         "channels": "Dónde",
         "notNow": "Ahora no",
-        "allDay": "Todo el día",
+        "allDay": "Día entero",
         "stretch": "Horario {n}",
         "removeHours": "Quitar horario {n}",
         "addHours": "Añadir horas",
@@ -3502,7 +3502,7 @@
         "now": "Agotado ahora ({count})",
         "none": "No hay nada agotado.",
         "markTitle": "Marcar agotado",
-        "search": "Buscar productos",
+        "search": "Buscar producto",
         "noMatch": "Ningún producto.",
         "more": "Ver {count} más",
         "mark": "Agotado",
@@ -3512,7 +3512,7 @@
     },
     "bulkEdit": {
         "picked": "{count, plural, one {# producto elegido} other {# productos elegidos}}",
-        "select": "Elegir productos",
+        "select": "Elegir varios",
         "selectAll": "Elegir los visibles",
         "clear": "Quitar",
         "done": "Listo",
@@ -3520,18 +3520,18 @@
         "move": "Mover",
         "soldOut": "Agotado",
         "backOn": "Hay",
-        "tax": "Impuesto",
+        "tax": "IVA",
         "hours": "Horario",
         "pick": "Elegir {name}",
         "title": {
             "move": "Mover a una familia",
             "soldOut": "Marcar agotados",
             "backOn": "Volver a vender",
-            "tax": "Cambiar el impuesto",
+            "tax": "Cambiar el IVA",
             "hours": "Cambiar el horario"
         },
         "category": "Familia",
-        "taxClass": "Tipo de impuesto",
+        "taxClass": "Tipo de IVA",
         "ownRate": "Cada uno con su tipo",
         "affects": "Cambiarán estos:",
         "apply": "Aplicar a {count}",
@@ -3543,14 +3543,14 @@
     },
     "duplicates": {
         "open": "Duplicados",
-        "title": "Productos duplicados",
+        "title": "Duplicados",
         "hint": "Solo los que son seguro el mismo: mismo código, o mismo nombre, familia y precio. Elige cuál se queda; nada se une solo.",
         "none": "No hay duplicados en la carta.",
         "reason": {
             "code": "Mismo código",
             "same": "Mismo nombre, familia y precio"
         },
-        "keep": "Producto que se queda",
+        "keep": "Se queda este",
         "kept": "Queda",
         "keepBoth": "Dejar ambos",
         "merge": "{count, plural, one {Unir # a este} other {Unir # a este}}",
@@ -3558,7 +3558,7 @@
         "sameProduct": "Elige dos productos distintos."
     },
     "venueCopy": {
-        "open": "Copiar a otro local",
+        "open": "Copiar precios a otro local",
         "title": "Copiar precios a un local",
         "hint": "El otro local toma los precios propios y agotados de este. Revisa la lista antes de aplicar.",
         "from": "Desde",
@@ -3569,5 +3569,40 @@
         "done": "{count, plural, one {# producto copiado} other {# productos copiados}}",
         "moved": "Algo cambió mientras mirabas. Revisa la lista y copia otra vez.",
         "same_venue": "Elige dos locales distintos."
+    },
+    "menuTransfer": {
+        "open": "Importar o exportar",
+        "title": "Importar o exportar",
+        "hint": "Trae aquí los productos de otro local, con familias, opciones y precios, o guarda los de este local en un archivo.",
+        "export": "Guardar en un archivo",
+        "exported": "{count, plural, one {# producto guardado} other {# productos guardados}}",
+        "left": "{count, plural, one {# producto no se pudo leer y se ha dejado fuera.} other {# productos no se pudieron leer y se han dejado fuera.}}",
+        "source": "Traer productos de",
+        "fromFile": "Archivo",
+        "pickFile": "Elegir archivo",
+        "badFile": "No es un archivo de carta de Polaris.",
+        "into": "Añadirlos a",
+        "sharedMenu": "Carta común",
+        "otherCurrency": "Los precios del archivo están en {currency}. Se importan tal cual, sin convertir.",
+        "summary": "{added} nuevos, {same} ya están, {similar} parecidos",
+        "status": {
+            "new": "Nuevo",
+            "same": "Ya está",
+            "similar": "Parecido"
+        },
+        "like": "Como {name} ({price})",
+        "action": {
+            "add": "Añadir",
+            "skip": "Saltar",
+            "price": "Usar precio"
+        },
+        "empty": "El archivo no tiene productos.",
+        "apply": "{count, plural, one {Importar # producto} other {Importar # productos}}",
+        "done": "{added} añadidos, {repriced} precios puestos",
+        "undone": "{removed} quitados, {kept} se quedan",
+        "moved": "La carta cambió mientras mirabas. Revisa la lista e importa otra vez.",
+        "venueGone": "Ese local ya no está.",
+        "areaGone": "Esa zona ya no está en este local.",
+        "exportFailed": "No se pudieron guardar los productos en un archivo."
     }
 }

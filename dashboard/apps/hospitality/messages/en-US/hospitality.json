@@ -3536,7 +3536,7 @@
         "affects": "These will change:",
         "apply": "Apply to {count}",
         "applied": "{count, plural, one {# item changed} other {# items changed}}",
-        "undo": "Undo",
+        "undo": "Put back",
         "undone": "{count, plural, one {# item put back} other {# items put back}}",
         "categoryGone": "That category is no longer on the menu. Pick another.",
         "venueOnly": "Only at {venue}."
@@ -3558,7 +3558,7 @@
         "sameProduct": "Pick two different items."
     },
     "venueCopy": {
-        "open": "Copy to another venue",
+        "open": "Copy prices to another venue",
         "title": "Copy prices to a venue",
         "hint": "The other venue takes this venue's own prices and sold-out marks. Check the list before applying.",
         "from": "From",
@@ -3569,5 +3569,40 @@
         "done": "{count, plural, one {# item copied} other {# items copied}}",
         "moved": "Something changed while you were looking. Check the list again and copy.",
         "same_venue": "Pick two different venues."
+    },
+    "menuTransfer": {
+        "open": "Import or export items",
+        "title": "Import or export items",
+        "hint": "Bring another venue's items here, with their categories, options and prices, or save this venue's items to a file.",
+        "export": "Save items to a file",
+        "exported": "{count, plural, one {# item saved} other {# items saved}}",
+        "left": "{count, plural, one {# item could not be read and was left out.} other {# items could not be read and were left out.}}",
+        "source": "Bring items from",
+        "fromFile": "A file",
+        "pickFile": "Choose a file",
+        "badFile": "This file is not a Polaris menu file.",
+        "into": "Add them to",
+        "sharedMenu": "Shared menu",
+        "otherCurrency": "The file's prices are in {currency}. They are imported as they are, not converted.",
+        "summary": "{added} new, {same} already here, {similar} look alike",
+        "status": {
+            "new": "New",
+            "same": "Already here",
+            "similar": "Looks alike"
+        },
+        "like": "Like {name} ({price})",
+        "action": {
+            "add": "Add",
+            "skip": "Skip",
+            "price": "Use this price"
+        },
+        "empty": "The file has no items.",
+        "apply": "{count, plural, one {Import # item} other {Import # items}}",
+        "done": "{added} added, {repriced} prices set",
+        "undone": "{removed} removed, {kept} kept",
+        "moved": "The menu changed while you were looking. Check the list again and import.",
+        "venueGone": "That venue is no longer here.",
+        "areaGone": "That area is no longer in this venue.",
+        "exportFailed": "This venue's items could not be saved to a file."
     }
 }
