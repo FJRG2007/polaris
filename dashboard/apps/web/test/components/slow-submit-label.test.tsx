@@ -45,8 +45,9 @@ describe("SlowSubmitLabel", () => {
         const css = readFileSync(resolve(process.cwd(), "src/app/globals.css"), "utf8");
         expect(css).toMatch(/\.slow-submit-later\s*\{[^}]*300ms/);
         expect(css).toMatch(/\.slow-submit-first\s*\{[^}]*300ms/);
-        const reduced = css.slice(css.lastIndexOf("@media (prefers-reduced-motion: reduce)"));
-        expect(reduced).toMatch(/\.slow-submit-shield\s*\{\s*animation:\s*none/);
+        // Any reduced-motion block may carry it: other features add blocks of their own.
+        const reduced = css.split("@media (prefers-reduced-motion: reduce)").slice(1);
+        expect(reduced.some((block) => /^[^@]*\.slow-submit-shield\s*\{\s*animation:\s*none/.test(block))).toBe(true);
     });
 
     it("has both lines in every locale", async () => {
