@@ -93,12 +93,12 @@ export function parseQuery<S extends z.ZodTypeAny>(call: ApiCall, schema: S): z.
     return schema.parse(call.query);
 }
 
-/** The JSON body parsed against `schema`, or 400; read no further than `MAX_BODY_BYTES`. */
-export async function parseBody<S extends z.ZodTypeAny>(request: Request, schema: S): Promise<z.infer<S>> {
+/** The JSON body parsed against `schema`, or 400; read no further than `limit` bytes (`MAX_BODY_BYTES` unless a route takes more). */
+export async function parseBody<S extends z.ZodTypeAny>(request: Request, schema: S, limit = MAX_BODY_BYTES): Promise<z.infer<S>> {
     const declared = Number(request.headers.get("content-length") ?? "0");
-    if (declared > MAX_BODY_BYTES) throw new ApiProblem("invalid", "api.tooLarge");
+    if (declared > limit) throw new ApiProblem("invalid", "api.tooLarge");
     const text = await request.text();
-    if (Buffer.byteLength(text, "utf8") > MAX_BODY_BYTES) throw new ApiProblem("invalid", "api.tooLarge");
+    if (Buffer.byteLength(text, "utf8") > limit) throw new ApiProblem("invalid", "api.tooLarge");
     let raw: unknown;
     try {
         raw = text.trim() === "" ? {} : JSON.parse(text);

@@ -29,5 +29,11 @@ export const hospitalityApiRoutes: readonly AppApiRoute[] = [
     read("/api/hospitality/v1/reservations", "The reservations of a venue"),
     { method: "POST", path: "/api/hospitality/v1/reservations", summary: "Book a table", scope: "hospitality.use", changes: true },
     { method: "PATCH", path: "/api/hospitality/v1/products/{id}", summary: "Mark a product sold out or back on sale", scope: "hospitality.use", changes: true },
-    { method: "POST", path: "/api/hospitality/v1/stock/movements", summary: "Record a purchase received or a stock correction", scope: "hospitality.manage", changes: true }
+    { method: "POST", path: "/api/hospitality/v1/stock/movements", summary: "Record a purchase received or a stock correction", scope: "hospitality.manage", changes: true },
+    { method: "POST", path: "/api/hospitality/v1/import", summary: "Start an import from another point of sale", scope: "hospitality.manage", changes: true },
+    read("/api/hospitality/v1/import/{id}", "An import run: parts received, status, what it created", "hospitality.manage"),
+    { method: "POST", path: "/api/hospitality/v1/import/{id}/chunks", summary: "Send the next part of the export file", scope: "hospitality.manage", changes: true },
+    { method: "POST", path: "/api/hospitality/v1/import/{id}/preview", summary: "What the import would add, skip or reprice", scope: "hospitality.manage", changes: false },
+    { method: "POST", path: "/api/hospitality/v1/import/{id}/commit", summary: "Apply the previewed import", scope: "hospitality.manage", changes: true },
+    { method: "POST", path: "/api/hospitality/v1/import/{id}/undo", summary: "Remove what an import created, where nothing uses it yet", scope: "hospitality.manage", changes: true }
 ];
