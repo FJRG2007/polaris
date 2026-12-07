@@ -24,7 +24,7 @@
 import { channelOf } from "../model/availability";
 import { loadStations } from "./stations";
 import { DIRECT, DIRECT_ROUTE, stationLabel, stationPrepMode, stepsOf } from "../model/stations";
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
 import type { Actor } from "./audit";
 import { hospitalityT, type HospitalityTranslator } from "./i18n";
 import { readDiscount, readModifiers } from "./orders";
@@ -130,7 +130,7 @@ export interface VirtualPrinterView {
     readonly gone: boolean;
 }
 
-type PrinterMap = { till?: string | null; stations?: Record<string, string>; backup?: Record<string, string>; copies?: Record<string, string[]>; combine?: boolean; virtual?: unknown };
+type PrinterMap = { till?: string | null; stations?: Record<string, string>; backup?: Record<string, string>; copies?: Record<string, string[]>; combine?: boolean; virtual?: Prisma.InputJsonValue };
 
 function printerMap(value: unknown): PrinterMap {
     return value && typeof value === "object" && !Array.isArray(value) ? (value as PrinterMap) : {};
