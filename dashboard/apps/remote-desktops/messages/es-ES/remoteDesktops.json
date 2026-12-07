@@ -307,6 +307,7 @@
             "off": "Detenido",
             "starting": "Iniciando...",
             "needs-login": "Esperando sesión",
+            "needs-approval": "Sesión iniciada - pendiente de aprobación en la tailnet",
             "connected": "Conectado",
             "stopped": "Parado",
             "limited": "No disponible en esta edición",

@@ -307,6 +307,7 @@
             "off": "Not running",
             "starting": "Starting...",
             "needs-login": "Waiting for sign-in",
+            "needs-approval": "Signed in - waiting for approval on the tailnet",
             "connected": "Connected",
             "stopped": "Stopped",
             "limited": "Not available in this edition",
