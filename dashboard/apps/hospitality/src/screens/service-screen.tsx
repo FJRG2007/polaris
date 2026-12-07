@@ -939,7 +939,7 @@ function OrderPanel(props: {
     return (
         // An open table takes the whole screen, as on Toast and Lightspeed: on a tablet the menu fills the
         // left and the check the right; on a handheld they stack. "Back to the floor" returns to the plan.
-        <section className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background lg:grid lg:grid-cols-[minmax(8rem,11rem)_minmax(0,1fr)_26rem] lg:grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] lg:[grid-template-areas:'top_top_top'_'rail_chips_lines'_'rail_menu_lines'_'rail_menu_foot'_'bar_bar_bar']">
+        <section data-order-screen className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background lg:grid lg:grid-cols-[minmax(8rem,11rem)_minmax(0,1fr)_26rem] lg:grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] lg:[grid-template-areas:'top_top_top'_'rail_chips_lines'_'rail_menu_lines'_'rail_menu_foot'_'bar_bar_bar']">
             <div className="contents lg:block lg:min-w-0 lg:[grid-area:top]">
             {!props.order && props.table.dirtySince ? (
                 <div className="flex min-w-0 items-center gap-2 border-b bg-stone-500/10 p-2">
@@ -1064,7 +1064,7 @@ function OrderPanel(props: {
                 </AllergyBanner>
             ) : null}
             </div>
-            <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 lg:[grid-area:chips]", offMenu && "max-sm:hidden")}>
+            <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 max-sm:gap-1.5 max-sm:py-1.5 lg:[grid-area:chips]", offMenu && "max-sm:hidden")}>
             {props.takeaway && !barTab && brands.length > 0 ? (
                 // Which brand this order is for: picked before the first round, then fixed (its menu, prices and papers).
                 <div className="flex min-w-0 items-center gap-2 overflow-x-auto" role="group" aria-label={t("brands.pick")}>

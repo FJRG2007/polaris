@@ -1,16 +1,17 @@
 "use client";
 
 /**
- * Where a bar owner finds how this screen looks: a "View" button at the end of
- * every hospitality tab strip (dashboard and linked device), and the same two
- * choices in the venue settings. View: standard or basic. Touch: automatic,
+ * This device's settings: a "Device" button at the end of every hospitality
+ * tab strip (dashboard and linked device), and the same choices in the venue
+ * settings. Nobody changes them during service, so on a phone the button is
+ * only its icon and no layout toggle sits in a screen's own toolbar. View: standard or basic. Touch: automatic,
  * on or off. On a linked device also which address it runs on. All are this
  * device's, remembered, and change the screen at once.
  */
 
 import { HINT, TOUCH } from "./touch";
 import { useHospitalityT } from "./i18n";
-import { MonitorSmartphone } from "lucide-react";
+import { MonitorCog } from "lucide-react";
 import { Button, Popover, PopoverContent, PopoverTrigger, SegmentedControl, cn, settingType } from "@polaris/ui";
 import { useConnectionPref, useHospitalityMode, useTouchActive, useTouchPref, useViewPrefsOnRoot, type ConnectionPref, type HospitalityMode, type TouchPref } from "./view-prefs";
 
@@ -80,18 +81,19 @@ export function ViewPrefsFields(props: { className?: string; device?: boolean })
 
 /**
  * The screen's hint on a phone: the tab strip has no room beside the tabs
- * there, so it takes a thin line of its own under them.
+ * there, so it takes a thin line of its own under them. Not on the order
+ * screen, where every line of height goes to the product list.
  */
 export function PhoneHint(props: { hint?: string }) {
     if (!props.hint) return null;
     return (
-        <p data-screen-hint-compact className="shrink-0 truncate border-b px-3 py-1 text-xs text-muted-foreground md:hidden" title={props.hint}>
+        <p data-screen-hint-compact className="shrink-0 truncate border-b px-3 py-1 text-xs text-muted-foreground md:hidden [body:has([data-order-screen])_&]:hidden" title={props.hint}>
             {props.hint}
         </p>
     );
 }
 
-/** The tab strip's end: what to do on this screen, then the View button. Applies the settings to the page. */
+/** The tab strip's end: what to do on this screen, then the Device button. Applies the settings to the page. */
 export function ViewMenu(props: { hint?: string; device?: boolean }) {
     const t = useHospitalityT();
     useViewPrefsOnRoot();
@@ -105,8 +107,8 @@ export function ViewMenu(props: { hint?: string; device?: boolean }) {
             <Popover>
                 <PopoverTrigger asChild>
                     <Button className={cn("shrink-0", TOUCH)} variant="ghost" size="sm" aria-label={t("view.title")}>
-                        <MonitorSmartphone aria-hidden />
-                        <span>{t("view.button")}</span>
+                        <MonitorCog aria-hidden />
+                        <span className="max-md:sr-only">{t("view.button")}</span>
                     </Button>
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] p-4">

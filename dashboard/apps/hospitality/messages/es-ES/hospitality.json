@@ -11,10 +11,6 @@
         "save": "Guardar",
         "close": "Cerrar"
     },
-    "mode": {
-        "standard": "Vista normal",
-        "basic": "Vista simple"
-    },
     "venue": {
         "new": "Nuevo local",
         "create": "Crear local",
@@ -2016,8 +2012,8 @@
         "readyTitle": "{no} está listo"
     },
     "view": {
-        "button": "Vista",
-        "title": "Esta pantalla",
+        "button": "Equipo",
+        "title": "Este equipo",
         "saved": "Solo se guarda en este equipo.",
         "mode": "Diseño",
         "standard": "Estándar",

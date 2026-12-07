@@ -11,10 +11,6 @@
         "save": "Save",
         "close": "Close"
     },
-    "mode": {
-        "standard": "Standard view",
-        "basic": "Simple view"
-    },
     "venue": {
         "new": "New venue",
         "create": "Create venue",
@@ -2016,8 +2012,8 @@
         "readyTitle": "{no} is ready"
     },
     "view": {
-        "button": "View",
-        "title": "This screen",
+        "button": "Device",
+        "title": "This device",
         "saved": "Saved on this device only.",
         "mode": "Layout",
         "standard": "Standard",
