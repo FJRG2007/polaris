@@ -10,6 +10,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const source = fs.readFileSync(path.resolve(__dirname, "../../../../hospitality/src/screens/service-screen.tsx"), "utf8");
+const browse = fs.readFileSync(path.resolve(__dirname, "../../../../hospitality/src/screens/pda-browse.tsx"), "utf8");
 
 describe("hospitality order screen layout", () => {
     it("hides the floor at every width while a table is open", () => {
@@ -17,9 +18,10 @@ describe("hospitality order screen layout", () => {
         expect(source).not.toContain('"hidden md:flex"');
     });
 
-    it("splits menu and check side by side from lg", () => {
-        expect(source).toContain("lg:[grid-template-areas:'top_top'_'chips_lines'_'menu_lines'_'menu_foot']");
+    it("puts the categories down the left, the menu in the middle and the check on the right from lg", () => {
+        expect(source).toContain("lg:[grid-template-areas:'top_top_top'_'rail_chips_lines'_'rail_menu_lines'_'rail_menu_foot']");
         for (const area of ["chips", "menu", "lines", "foot", "top"]) expect(source).toContain(`lg:[grid-area:${area}]`);
+        expect(browse).toContain("lg:[grid-area:rail]");
     });
 
     it("never cuts the check total to an ellipsis", () => {
