@@ -2019,7 +2019,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     // are in exactly the same race, and losing it is quieter but
                     // no less wrong.
                     announce();
-                    // A seat the call server dropped and took back.
+                    // A seat the call server dropped and took back, or one that
+                    // was open before this browser came in and is only now
+                    // really here - the roster says nothing about either.
                     if (presence.current) {
                         announceChange(
                             arrivals.fromMediaJoined(presence.current, participant.identity)
@@ -2141,6 +2143,14 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 await joined.disconnect().catch(() => undefined);
                 room.current = null;
                 return;
+            }
+            // Whoever the call server already has was on the call before this
+            // browser - see `call-arrivals`.
+            if (presence.current) {
+                presence.current = arrivals.fromMediaHere(
+                    presence.current,
+                    joined.remoteParticipants.keys()
+                );
             }
             if (keyProvider) {
                 // Before anything is published, so no frame ever leaves this
@@ -4848,6 +4858,15 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         if (!presence.current || rosterOf.current !== meeting.id) {
             presence.current = arrivals.startPresence(inside);
             rosterOf.current = meeting.id;
+            // Connected before the roster came: the call server's word on who
+            // is already here is in, so only the rest are left to announce.
+            const live = room.current;
+            if (live?.state === CONNECTED) {
+                presence.current = arrivals.fromMediaHere(
+                    presence.current,
+                    live.remoteParticipants.keys()
+                );
+            }
             // This browser walked in: one arrival sound for itself, as Discord
             // plays on joining a channel, and none for whoever was already here.
             sound("join");
