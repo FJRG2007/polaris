@@ -12,6 +12,7 @@ use std::sync::Mutex;
 
 use serde::Deserialize;
 
+use crate::addresses;
 use crate::config::Config;
 use crate::deploy::{self, DeploySpec};
 use crate::docker;
@@ -289,6 +290,7 @@ pub fn dispatch<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
         ("POST", "/v1/deploy/dirs/remove") => deploy_dirs_remove(state, req, body),
         ("POST", "/v1/host/security") => host_security_run(req, body),
         ("GET", "/v1/host/gpu") => host_gpu(),
+        ("GET", "/v1/host/addresses") => host_addresses(),
         ("GET", "/v1/ups") => ups_list(),
         ("POST", "/v1/ups/snmp") => ups_snmp(req, body),
         ("POST", "/v1/ups/snmp/set") => ups_snmp_set(req, body),
@@ -1389,6 +1391,16 @@ fn host_security_run<R: Read>(req: &Request, body: &mut R) -> Response {
             "the host scan took too long and was stopped",
         ),
         Err(_) => Response::text(502, "Bad Gateway", "could not start the host scan"),
+    }
+}
+
+/// The addresses on the host's own interfaces, so the dashboard - which only
+/// sees its docker bridge - can tell a server that holds its public address
+/// from one behind a router.
+fn host_addresses() -> Response {
+    match addresses::read() {
+        Some(list) => Response::json(200, "OK", &serde_json::json!({ "addresses": list })),
+        None => Response::text(502, "Bad Gateway", "could not read the host's addresses"),
     }
 }
 
