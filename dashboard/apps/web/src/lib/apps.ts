@@ -126,7 +126,6 @@ import {
     EthernetPort,
     FileBadge,
     Award,
-    Laptop,
     Disc3,
     Grid2x2,
     Layers,
@@ -2315,15 +2314,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "oauth"
             ],
             group: DEVELOPERS_GROUP
-        },
-        // The computers Polar Code sessions can run on, through their runner.
-        {
-            label: "Your computers", // i18n-ignore
-            href: "/account/computers",
-            icon: Laptop,
-            keywords: ["computer", "pc", "runner", "pair", "this computer", "claude code", "codex"],
-            group: DEVELOPERS_GROUP,
-            needs: "agents.manage"
         },
         // Every Polaris Terminal the account signed in or was shared, opened
         // through the relay.
