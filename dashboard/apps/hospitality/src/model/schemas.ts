@@ -5,7 +5,7 @@
 
 import { z } from "zod";
 import { ALLERGEN_KEYS } from "./allergens";
-import { ROUNDING_RULES } from "./bulk-price";
+import { BULK_KINDS, ROUNDING_RULES } from "./bulk-price";
 import { IMPORT_FIELDS, IMPORT_SOURCES } from "./catalog-import";
 import { TAX_CLASSES } from "./tax-presets";
 import { limitsSchema } from "./discount-limits";
@@ -16,6 +16,7 @@ import { translationsSchema } from "./menu-translations";
 import { setMenuSchema } from "./set-menus";
 import { buffetSchema } from "./buffet";
 import { dayPricesSchema } from "./menu-days";
+import { scheduleSchema } from "./availability";
 
 const name = (max: number) => z.string().trim().min(1).max(max);
 const cents = z.number().int().min(0).max(100_000_000);
@@ -25,6 +26,29 @@ const pictureUrl = z.string().trim().max(500).nullable().default(null).transform
     .refine((v) => v === null || /^(https?:\/\/|\/)/i.test(v));
 
 export const CATEGORY_COLORS = ["slate", "red", "orange", "amber", "lime", "green", "teal", "sky", "blue", "violet", "pink"] as const;
+
+/** The icons a category can carry on the order screen (lucide names); "utensils" is the default every category already has. */
+export const CATEGORY_ICONS = [
+    "utensils",
+    "coffee",
+    "cup-soda",
+    "beer",
+    "wine",
+    "martini",
+    "glass-water",
+    "croissant",
+    "sandwich",
+    "salad",
+    "soup",
+    "pizza",
+    "beef",
+    "fish",
+    "egg-fried",
+    "cake-slice",
+    "ice-cream-cone",
+    "baby"
+] as const;
+export type CategoryIcon = (typeof CATEGORY_ICONS)[number];
 
 /** "ES", "ES-CN" (a region with its own tax), or "" (not set). */
 export const COUNTRY = /^([A-Z]{2}(-[A-Z0-9]{1,3})?)?$/;
@@ -95,7 +119,10 @@ export const categoryInput = z.object({
     station: z.string().trim().min(1).max(40).optional(),
     // Left out by an older screen: the category keeps its picture and translations.
     imageUrl: pictureUrl.optional(),
-    translations: translationsSchema.optional()
+    translations: translationsSchema.optional(),
+    // Left out by an older screen: the category keeps its icon and its hours.
+    icon: z.enum(CATEGORY_ICONS).optional(),
+    schedule: scheduleSchema.nullable().optional()
 });
 export type CategoryInput = z.infer<typeof categoryInput>;
 
@@ -199,12 +226,12 @@ export const productSaveInput = productInput.extend({ confirmDuplicate: z.boolea
 
 /** A bulk price change exactly as previewed: each product with the price the person saw. */
 export const bulkPriceApplyInput = z.object({
-    kind: z.enum(["percent", "amount"]),
-    /** Basis points for percent, cents for amount. */
-    value: z.number().int().min(-100_000).max(100_000).refine((v) => v !== 0),
+    kind: z.enum(BULK_KINDS),
+    /** Basis points for percent, cents for amount, the new price in cents for set (which may be 0: free). */
+    value: z.number().int().min(-100_000).max(100_000),
     rule: z.enum(ROUNDING_RULES),
     seen: z.array(z.object({ id, price: cents })).min(1).max(5000)
-});
+}).refine((change) => (change.kind === "set" ? change.value >= 0 : change.value !== 0));
 export type BulkPriceApplyInput = z.infer<typeof bulkPriceApplyInput>;
 
 export const undoChangeInput = z.object({ changeId: id });
@@ -257,3 +284,22 @@ export type ModifierSetInput = z.infer<typeof modifierSetInput>;
 
 /** An option sold out ("86") at a venue, or back. */
 export const optionSoldOutInput = z.object({ venueId: id, optionId: z.string().min(1).max(40), soldOut: z.boolean() });
+
+/**
+ * The same change to several products picked on the menu: a category to move
+ * them to, sold out or back on at a venue, a tax class, selling hours. At
+ * least one is given; what is left out is not touched.
+ */
+export const bulkEditInput = z
+    .object({
+        ids: z.array(id).min(1).max(1000),
+        categoryId: id.optional(),
+        /** Sold out (false) or back on (true) at `venueId`, as the menu's own button does. */
+        available: z.boolean().optional(),
+        venueId: id.nullable().optional(),
+        taxClass: z.enum(TAX_CLASSES).nullable().optional(),
+        schedule: scheduleSchema.nullable().optional()
+    })
+    .refine((edit) => edit.categoryId !== undefined || edit.available !== undefined || edit.taxClass !== undefined || edit.schedule !== undefined)
+    .refine((edit) => edit.available === undefined || typeof edit.venueId === "string");
+export type BulkEditInput = z.infer<typeof bulkEditInput>;

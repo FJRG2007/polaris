@@ -45,11 +45,7 @@
         "roundTo": "To {amount}",
         "countries": {
             "ES": "Spain",
-            "ES-CN": "Canary Islands",
-            "ES-CE": "Ceuta and Melilla",
-            "PT": "Portugal (mainland)",
-            "PT-30": "Madeira",
-            "PT-20": "Azores",
+            "PT": "Portugal",
             "FR": "France",
             "IT": "Italy",
             "DE": "Germany",
@@ -69,6 +65,16 @@
             "CA": "Canada",
             "MX": "Mexico"
         },
+        "taxRegion": "Tax region",
+        "regions": {
+            "ES": "Peninsula and Balearics ({tax})",
+            "ES-CN": "Canary Islands ({tax})",
+            "ES-CE": "Ceuta and Melilla ({tax})",
+            "PT": "Mainland ({tax})",
+            "PT-30": "Madeira ({tax})",
+            "PT-20": "Azores ({tax})"
+        },
+        "pickCurrency": "Choose a currency",
         "freeAfterPaying": "Free table when paid",
         "freeOn": "A paid table is ready for guests at once.",
         "freeOff": "A paid table waits until someone marks it clean.",
@@ -169,7 +175,28 @@
         "deleteEmpty": "It has no products. It leaves the menu on every device.",
         "deleteWith": "{count, plural, one {Its # product goes with it.} other {Its # products go with it.}} Open checks keep what they have.",
         "deleteConfirmWith": "{count, plural, one {Delete with # product} other {Delete with # products}}",
-        "stationHint": "Served directly: drinks and tapas the waiter serves without a ticket."
+        "stationHint": "Served directly: drinks and tapas the waiter serves without a ticket.",
+        "icon": "Icon",
+        "icons": {
+            "utensils": "Food",
+            "coffee": "Coffee",
+            "cup-soda": "Soft drinks",
+            "beer": "Beer",
+            "wine": "Wine",
+            "martini": "Cocktails",
+            "glass-water": "Water",
+            "croissant": "Breakfast",
+            "sandwich": "Sandwiches",
+            "salad": "Salads",
+            "soup": "Soups",
+            "pizza": "Pizza",
+            "beef": "Meat",
+            "fish": "Fish",
+            "egg-fried": "Eggs",
+            "cake-slice": "Desserts",
+            "ice-cream-cone": "Ice cream",
+            "baby": "Kids"
+        }
     },
     "stations": {
         "kitchen": "Kitchen",
@@ -216,7 +243,6 @@
         "apply": "Apply",
         "which": "Products",
         "how": "Change by",
-        "percent": "Percent",
         "amount": "Amount",
         "value": "How much",
         "hint": "Use a minus sign to lower prices. Untick a product to leave it as it is. Prices a venue sets for itself do not change.",
@@ -245,7 +271,12 @@
         "last": "Last change: {count, plural, one {# price} other {# prices}}, by {name}",
         "moved": "A price changed while you were looking. Check the list again and apply.",
         "undoGone": "That change can no longer be undone.",
-        "undoDone": "That change was already undone."
+        "undoDone": "That change was already undone.",
+        "kinds": {
+            "percent": "Percent (+/-)",
+            "amount": "Amount (+/-)",
+            "set": "New price"
+        }
     },
     "import": {
         "title": "Import menu",
@@ -1590,7 +1621,13 @@
         "from": "From",
         "to": "Until",
         "channels": "Where",
-        "notNow": "Not now"
+        "notNow": "Not now",
+        "allDay": "All day",
+        "stretch": "Hours {n}",
+        "removeHours": "Remove hours {n}",
+        "addHours": "Add hours",
+        "summary": "Sold: {text}",
+        "categoryHint": "Applies to every item in it, on top of each item's own hours."
     },
     "days": {
         "d0": "Sun",
@@ -3592,5 +3629,114 @@
         "changed": "New link ready. Update your website and print the new QR.",
         "scan": "Scan to book a table",
         "loadFailed": "The online booking settings could not be loaded."
+    },
+    "soldOut": {
+        "open": "Sold out",
+        "title": "Sold out items",
+        "now": "Sold out now ({count})",
+        "none": "Nothing is sold out.",
+        "markTitle": "Mark as sold out",
+        "search": "Search items",
+        "noMatch": "No items match.",
+        "more": "Show {count} more",
+        "mark": "Sold out",
+        "back": "Back in stock",
+        "outDone": "{name} is sold out",
+        "backDone": "{name} is back in stock"
+    },
+    "bulkEdit": {
+        "picked": "{count, plural, one {# item picked} other {# items picked}}",
+        "select": "Select items",
+        "selectAll": "Select all shown",
+        "clear": "Clear",
+        "done": "Done",
+        "prices": "Prices",
+        "move": "Move",
+        "soldOut": "Sold out",
+        "backOn": "Back on",
+        "tax": "Tax",
+        "hours": "Hours",
+        "pick": "Pick {name}",
+        "title": {
+            "move": "Move to a category",
+            "soldOut": "Mark sold out",
+            "backOn": "Put back on sale",
+            "tax": "Change the tax",
+            "hours": "Change selling hours"
+        },
+        "category": "Category",
+        "taxClass": "Tax class",
+        "ownRate": "Each keeps its own rate",
+        "affects": "These will change:",
+        "apply": "Apply to {count}",
+        "applied": "{count, plural, one {# item changed} other {# items changed}}",
+        "undo": "Put back",
+        "undone": "{count, plural, one {# item put back} other {# items put back}}",
+        "categoryGone": "That category is no longer on the menu. Pick another.",
+        "venueOnly": "Only at {venue}."
+    },
+    "duplicates": {
+        "open": "Duplicates",
+        "title": "Duplicate items",
+        "hint": "Only items that are surely the same: the same code, or the same name, category and price. Pick the one to keep; nothing merges on its own.",
+        "none": "No duplicates on the menu.",
+        "reason": {
+            "code": "Same code",
+            "same": "Same name, category and price"
+        },
+        "keep": "Item to keep",
+        "kept": "Keep",
+        "keepBoth": "Keep both",
+        "merge": "{count, plural, one {Merge # into it} other {Merge # into it}}",
+        "merged": "{name} merged",
+        "sameProduct": "Pick two different items."
+    },
+    "venueCopy": {
+        "open": "Copy prices to another venue",
+        "title": "Copy prices to a venue",
+        "hint": "The other venue takes this venue's own prices and sold-out marks. Check the list before applying.",
+        "from": "From",
+        "to": "To",
+        "same": "Both venues already have the same prices.",
+        "menuPrice": "Menu price",
+        "apply": "Copy {count}",
+        "done": "{count, plural, one {# item copied} other {# items copied}}",
+        "moved": "Something changed while you were looking. Check the list again and copy.",
+        "same_venue": "Pick two different venues."
+    },
+    "menuTransfer": {
+        "open": "Import or export items",
+        "title": "Import or export items",
+        "hint": "Bring another venue's items here, with their categories, options and prices, or save this venue's items to a file.",
+        "export": "Save items to a file",
+        "exported": "{count, plural, one {# item saved} other {# items saved}}",
+        "left": "{count, plural, one {# item could not be read and was left out.} other {# items could not be read and were left out.}}",
+        "source": "Bring items from",
+        "fromFile": "A file",
+        "pickFile": "Choose a file",
+        "badFile": "This file is not a Polaris menu file.",
+        "into": "Add them to",
+        "sharedMenu": "Shared menu",
+        "otherCurrency": "The file's prices are in {currency}. They are imported as they are, not converted.",
+        "summary": "{added} new, {same} already here, {similar} look alike",
+        "status": {
+            "new": "New",
+            "same": "Already here",
+            "similar": "Looks alike"
+        },
+        "like": "Like {name} ({price})",
+        "action": {
+            "add": "Add",
+            "skip": "Skip",
+            "price": "Use this price"
+        },
+        "empty": "The file has no items.",
+        "apply": "{count, plural, one {Import # item} other {Import # items}}",
+        "done": "{added} added, {repriced} prices set",
+        "undone": "{removed} removed, {kept} kept",
+        "moved": "The menu changed while you were looking. Check the list again and import.",
+        "venueGone": "That venue is no longer here.",
+        "areaGone": "That area is no longer in this venue.",
+        "exportFailed": "This venue's items could not be saved to a file."
     }
 }

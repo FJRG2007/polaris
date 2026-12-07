@@ -20783,6 +20783,8 @@ model HospitalityCategory {
     translations Json?
     // Where its products are made: "kitchen", "bar" or any station name.
     station   String   @default("kitchen")
+    // When its products are sold, on top of each product's own (model/availability); null is always.
+    schedule  Json?
     position  Float    @default(0)
     // True once a manager put its products in an order of their own: the order
     // screen then keeps that order instead of putting the best sellers first.

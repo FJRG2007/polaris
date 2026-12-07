@@ -7,7 +7,7 @@
  */
 
 import { surchargeOf } from "./promotions";
-import { clockAt, soldNow, type Channel, type Schedule } from "./availability";
+import { clockAt, onSaleNow, type Channel, type Schedule } from "./availability";
 import { changedPrice, unitWithModifiers, type PriceChange, type PricedModifier } from "./pricing";
 
 export interface CheckArea {
@@ -72,9 +72,9 @@ export function bulkPreview(
     });
 }
 
-/** Whether a product with `schedule` is on sale at `at` for `channel` on the venue's clock. */
-export function onSaleAt(schedule: Schedule | null | undefined, zone: string, channel: Channel, at: number): boolean {
-    return soldNow(schedule ?? null, clockAt(at, zone), channel);
+/** Whether a product with `schedule` (in a category with `category` hours) is on sale at `at` for `channel` on the venue's clock. */
+export function onSaleAt(schedule: Schedule | null | undefined, zone: string, channel: Channel, at: number, category?: Schedule | null): boolean {
+    return onSaleNow(schedule, category, clockAt(at, zone), channel);
 }
 
 /** "18:30" for minutes after midnight, "" for none. */
