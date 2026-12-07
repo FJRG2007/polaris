@@ -13,6 +13,7 @@ import { keepSearchFocus, redirectMenuFocus, tabThroughMenu } from "../lib/menu-
 import * as RadixMenu from "@radix-ui/react-dropdown-menu";
 import { forwardRef, useState, type ComponentPropsWithoutRef, type ElementRef } from "react";
 import { clearOfWindowControls } from "../shell/window-controls";
+import { useOverflowMarquee } from "../lib/overflow-marquee";
 
 /** How far a menu keeps from the edge of the screen, in px - the page's own
  *  gutter on a phone. */
@@ -35,7 +36,9 @@ export const DropdownMenuContent = forwardRef<
     (
         { className, sideOffset = 6, collisionPadding = MENU_GUTTER, onFocus, onKeyDown, container, ...props },
         ref
-    ) => (
+    ) => {
+        useOverflowMarquee();
+        return (
         <RadixMenu.Portal container={container ?? undefined}>
             <RadixMenu.Content
                 ref={ref}
@@ -78,7 +81,8 @@ export const DropdownMenuContent = forwardRef<
                 }}
             />
         </RadixMenu.Portal>
-    )
+        );
+    }
 );
 DropdownMenuContent.displayName = "DropdownMenuContent";
 
