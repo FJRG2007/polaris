@@ -1270,8 +1270,10 @@
         },
         "soundboard": {
             "title": "Botonera",
-            "intro": "Lo fuerte que suenan para ti los sonidos de otros. Al 0% aún ves el emoji.",
-            "volume": "Volumen de sonidos"
+            "intro": "Cómo suenan para ti los sonidos de otros, en todos tus dispositivos. Aún ves el emoji.",
+            "volume": "Volumen de sonidos",
+            "play": "Reproducir sonidos",
+            "playNote": "Apagado silencia todos los sonidos y guarda tu volumen."
         }
     },
     "domains": {
