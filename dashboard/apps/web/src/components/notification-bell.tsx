@@ -17,7 +17,7 @@
  */
 
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ArrowRight, Bell, Check, ChevronDown, Copy, ExternalLink, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { badgeLabel } from "@/lib/notification-badge";
@@ -110,6 +110,9 @@ function NoticeRow({
                 <DropdownMenuItem
                     aria-expanded={expanded}
                     aria-controls={expanded ? detailId : undefined}
+                    // Which notice the row is, while it is folded: rows that share a
+                    // title (every sign-in) are told apart without opening them.
+                    data-notice-id={item.id}
                     title={expanded ? t("notice.hideDetails") : t("notice.showDetails")}
                     // Stays open: this unfolds the row, it does not leave.
                     onSelect={(event) => {
@@ -212,6 +215,12 @@ export function NotificationBell() {
     const [openId, setOpenId] = useState<string | null>(null);
     const router = useRouter();
     const phone = usePhone();
+    // The menu is named by its own heading, both drawn in the same client
+    // render. Radix names it by the trigger's id instead, and the trigger keeps
+    // the id the server rendered, which a page can hydrate under a different
+    // one: the menu then pointed at an element that does not exist and had no
+    // name at all for a screen reader (BUG-0329).
+    const headingId = useId();
 
     // On a phone the bell IS the way into the notification center, as it is in
     // WhatsApp or Discord: one tap opens the page. A preview sheet over the
@@ -270,9 +279,15 @@ export function NotificationBell() {
             </DropdownMenuTrigger>
             {/* A column, so on a short screen it is the list that gives up height
                 and scrolls, while the heading and "View all" stay on screen. */}
-            <DropdownMenuContent align="end" className="flex w-96 max-w-[calc(100vw-2rem)] flex-col">
+            <DropdownMenuContent
+                align="end"
+                aria-labelledby={headingId}
+                className="flex w-96 max-w-[calc(100vw-2rem)] flex-col"
+            >
                 <div className="flex items-center justify-between px-2 py-1.5">
-                    <DropdownMenuLabel className="p-0">{t("bell.heading")}</DropdownMenuLabel>
+                    <DropdownMenuLabel id={headingId} className="p-0">
+                        {t("bell.heading")}
+                    </DropdownMenuLabel>
                     {unread > 0 ? (
                         <button
                             type="button"

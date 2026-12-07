@@ -16,6 +16,7 @@
  */
 
 import { subscribeChatChanges, type ChatSubscription } from "@/lib/chat/live";
+import { deliverEverywhere } from "@/lib/chat/delivered";
 import { queueDelivered } from "@/lib/chat/delivered-batch";
 import { frameReaches } from "@/lib/chat/ephemeral";
 import { typingAllowed } from "@/lib/privacy-service";
@@ -456,6 +457,14 @@ export async function GET(request: Request): Promise<Response> {
                 // Not a room this reader reaches as of the last answer: indexed
                 // under them only because the frame named their account too.
             }, { userId: actor.id, channels: scope.reachable() });
+
+            // What landed before this subscription is not "arrived" above, and the
+            // page load's own pass (`app-chrome`) ran before the browser even
+            // opened this stream: a message posted in between stayed at one tick
+            // on the sender's screen until something else moved it (BUG-0329).
+            // Caught up once here, after subscribing, so no moment falls between
+            // the two - a reconnect after the network dropped is the same gap.
+            void deliverEverywhere(actor.id);
 
             untilShutdown(request.signal).addEventListener("abort", () => {
                 stop();
