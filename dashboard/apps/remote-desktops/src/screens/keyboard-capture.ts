@@ -73,10 +73,10 @@ export function keyFor(code: string): { key: string; keysym: number } | null {
     if (named) return { key: named[0], keysym: named[1] };
     const fn = /^F([1-9]|1[0-2])$/.exec(code);
     if (fn) return { key: code, keysym: 0xffbd + Number(fn[1]) };
-    const letter = /^Key([A-Z])$/.exec(code);
-    if (letter) return { key: letter[1].toLowerCase(), keysym: letter[1].toLowerCase().charCodeAt(0) };
-    const digit = /^Digit([0-9])$/.exec(code);
-    if (digit) return { key: digit[1], keysym: digit[1].charCodeAt(0) };
+    const letter = /^Key([A-Z])$/.exec(code)?.[1]?.toLowerCase();
+    if (letter) return { key: letter, keysym: letter.charCodeAt(0) };
+    const digit = /^Digit([0-9])$/.exec(code)?.[1];
+    if (digit) return { key: digit, keysym: digit.charCodeAt(0) };
     return null;
 }
 

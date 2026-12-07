@@ -3,8 +3,15 @@
 /**
  * One computer, open over the whole window: `/remote-desktops/connect/<id>`.
  *
- * The bar on top is the only chrome: the computer's name, Ctrl+Alt+Del, full
- * screen and Disconnect. The desktop follows the window's size (RDP asks the
+ * The bar on top is the only chrome: the computer's name, the keys this
+ * keyboard keeps for itself (Ctrl+Alt+Del, the Windows key...), whether the
+ * system shortcuts go to the remote computer, the session options, full
+ * screen and Disconnect. Like Remote Desktop Connection, while the session has
+ * the keyboard every key goes to the remote computer (the desktop app's hook,
+ * or the browser's keyboard lock in full screen) until Ctrl+Alt+Home gives it
+ * back. The options this person keeps for the computer (sound, volume,
+ * keyboard layout, clipboard) are read before it connects, the defaults when
+ * they cannot be. The desktop follows the window's size (RDP asks the
  * computer for the new size through its display control channel; noVNC asks
  * with `resizeSession`), and what is copied on either side can be pasted on
  * the other. When the computer has no saved sign-in the person types their own
@@ -23,6 +30,11 @@ import Link from "next/link";
 import { ReachNote } from "./reach-note";
 import { RouteDialog } from "./route-dialog";
 import { ComputerDialog } from "./computer-dialog";
+import { VirtualKeyboard } from "./virtual-keyboard";
+import { SessionOptionsDialog } from "./session-options-dialog";
+import { useKeyboardCapture, type CapturedKey, type CaptureStatus } from "./keyboard-capture";
+import { loadSessionOptionsAction } from "../actions/session-options";
+import { DEFAULT_SESSION_OPTIONS, rdpSettings, type SessionOptions } from "../model/session-options";
 import { REACH_PROBLEMS, type ReachProblem, type ReachState, type SessionReason } from "../model/reach";
 import { Button, Checkbox, clearWindowControls, Input, useToast } from "@polaris/ui";
 import { useRouter } from "next/navigation";
@@ -30,8 +42,8 @@ import { unwrap, useRemoteT } from "./i18n";
 import * as actions from "../actions/computers";
 import type { SessionStart } from "../model/computers";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { gatewayUrl, openRdp, openVnc, type Engine, type Failure } from "./engines";
-import { ArrowLeft, Expand, Loader2, MonitorX, Power, Shrink, Keyboard } from "lucide-react";
+import { gatewayUrl, openRdp, openVnc, type Engine, type Failure, type Unavailable } from "./engines";
+import { ArrowLeft, Expand, Loader2, MonitorX, Power, Settings2, Shrink, Command } from "lucide-react";
 
 type Desktop = Extract<SessionStart, { kind: "desktop" }>;
 
@@ -86,6 +98,24 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     const engine = useRef<Engine | null>(null);
     const [fixing, setFixing] = useState<"route" | "computer" | null>(null);
     const [checked, setChecked] = useState<ReachState | null>(null);
+    const [options, setOptions] = useState<SessionOptions>(DEFAULT_SESSION_OPTIONS);
+    const [source, setSource] = useState<"computer" | "default" | "none">("none");
+    const [unavailable, setUnavailable] = useState<readonly Unavailable[]>([]);
+    const [showOptions, setShowOptions] = useState(false);
+    // What the next connection opens with; a ref so `open` never re-creates for it.
+    const optionsRef = useRef<SessionOptions>(DEFAULT_SESSION_OPTIONS);
+
+    /** This person's options for the computer; the defaults when they cannot be read. */
+    const loadOptions = useCallback(async () => {
+        try {
+            const answer = await unwrap(() => loadSessionOptionsAction({ computerId }), t("errors.generic"));
+            optionsRef.current = answer.options;
+            setOptions(answer.options);
+            setSource(answer.source);
+        } catch (caught) {
+            console.error("polaris: the session options were not read, the defaults are used:", caught);
+        }
+    }, [computerId, t]);
 
     const start = useCallback(async (ask = false): Promise<SessionStart | null> => {
         try {
@@ -123,7 +153,8 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                 password: session.password,
                 domain: session.domain,
                 width: Math.max(640, Math.round(container.clientWidth)),
-                height: Math.max(480, Math.round(container.clientHeight))
+                height: Math.max(480, Math.round(container.clientHeight)),
+                session: rdpSettings(optionsRef.current)
             };
             // What is shown as saved once this session ends: what it signed in with,
             // or what it was just asked to remember.
@@ -178,6 +209,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
             };
             try {
                 engine.current = session.protocol === "rdp" ? await openRdp(options, events) : await openVnc(options, events);
+                setUnavailable(engine.current.unavailable);
             } catch (caught) {
                 console.error("polaris: the remote desktop client did not start:", caught);
                 events.ended("lost");
@@ -188,7 +220,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
 
     const begin = useCallback(async () => {
         setPhase({ kind: "starting" });
-        const session = await start();
+        const [session] = await Promise.all([start(), loadOptions()]);
         if (!session) return;
         if (session.kind === "terminal") {
             router.replace(session.href);
@@ -196,7 +228,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
         }
         if (session.askSignIn) setPhase({ kind: "signIn", start: session, mintedAt: Date.now(), saved: null, refusedSaved: false });
         else void open(session);
-    }, [open, router, start]);
+    }, [loadOptions, open, router, start]);
 
     useEffect(() => {
         void begin();
@@ -253,6 +285,8 @@ export function SessionScreen({ computerId }: { computerId: string }) {
 
     const name = phase.kind === "signIn" || phase.kind === "connecting" || phase.kind === "open" ? phase.start.name : phase.kind === "ended" ? phase.name : "";
     const live = phase.kind === "open";
+    const send = useCallback((key: CapturedKey) => engine.current?.sendKey(key), []);
+    const capture = useKeyboardCapture({ wanted: options.keyboardCapture, live, fullscreen, send });
 
     return (
         <div ref={frame} className={clearWindowControls("fixed inset-0 z-50 flex flex-col bg-background")}>
@@ -266,9 +300,11 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                 <p className="min-w-0 flex-1 truncate text-sm font-medium" title={name}>
                     {name}
                 </p>
-                <Button variant="ghost" size="sm" disabled={!live} onClick={() => engine.current?.ctrlAltDel()}>
-                    <Keyboard className="size-4 shrink-0" aria-hidden />
-                    <span className="hidden md:inline">{t("session.ctrlAltDel")}</span>
+                <CaptureButton status={capture.status} onResume={capture.resume} onFullscreen={toggleFullscreen} />
+                <VirtualKeyboard disabled={!live} onKey={send} onCtrlAltDel={() => engine.current?.ctrlAltDel()} />
+                <Button variant="ghost" size="sm" onClick={() => setShowOptions(true)} aria-label={t("session.options.open")}>
+                    <Settings2 className="size-4 shrink-0" aria-hidden />
+                    <span className="hidden md:inline">{t("session.options.open")}</span>
                 </Button>
                 <Button variant="ghost" size="sm" onClick={toggleFullscreen} aria-label={fullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}>
                     {fullscreen ? <Shrink className="size-4 shrink-0" aria-hidden /> : <Expand className="size-4 shrink-0" aria-hidden />}
@@ -343,6 +379,24 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                 ) : null}
                 {phase.kind === "ended" && fixing === "computer" ? (
                     <ComputerDialog computerId={computerId} onOpenChange={(open) => !open && setFixing(null)} onSaved={() => setFixing(null)} />
+                ) : null}
+                {showOptions ? (
+                    <SessionOptionsDialog
+                        computerId={computerId}
+                        name={name}
+                        options={options}
+                        source={source}
+                        unavailable={live ? unavailable : []}
+                        protocol={phase.kind === "signIn" || phase.kind === "connecting" || phase.kind === "open" ? phase.start.protocol : null}
+                        onOpenChange={(next) => !next && setShowOptions(false)}
+                        onSaved={(answer) => {
+                            setShowOptions(false);
+                            optionsRef.current = answer.options;
+                            setOptions(answer.options);
+                            setSource(answer.source);
+                            toast.show({ title: live || phase.kind === "connecting" ? t("session.options.savedNext") : t("session.options.saved") });
+                        }}
+                    />
                 ) : null}
                 {phase.kind === "error" ? (
                     <Overlay>
@@ -466,5 +520,29 @@ function SignInForm({
             </Button>
             {saved !== null ? <SavedLogin username={saved} onForget={onForget} /> : null}
         </form>
+    );
+}
+
+/**
+ * Whether the system shortcuts go to the remote computer: said when they do,
+ * a button when one click makes them (full screen in a browser, or taking the
+ * keyboard back after Ctrl+Alt+Home), nothing while there is no session.
+ */
+function CaptureButton({ status, onResume, onFullscreen }: { status: CaptureStatus; onResume: () => void; onFullscreen: () => void }) {
+    const t = useRemoteT();
+    if (status === "off") return null;
+    if (status === "released" || status === "needsFullscreen") {
+        return (
+            <Button variant="ghost" size="sm" onClick={status === "released" ? onResume : onFullscreen} title={t(`session.capture.${status}Hint`)} aria-label={t(`session.capture.${status}`)}>
+                <Command className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="hidden lg:inline">{t(`session.capture.${status}`)}</span>
+            </Button>
+        );
+    }
+    return (
+        <span role="status" className="flex min-w-0 shrink-0 items-center gap-1.5 px-2 text-xs text-muted-foreground" title={t(`session.capture.${status}Hint`)}>
+            <Command className={status === "active" ? "size-4 shrink-0 text-primary" : "size-4 shrink-0"} aria-hidden />
+            <span className="sr-only lg:not-sr-only lg:truncate">{t(`session.capture.${status}`)}</span>
+        </span>
     );
 }
