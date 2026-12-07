@@ -618,7 +618,7 @@ jobs:
           outputs: type=local,dest=${{ runner.temp }}/app-bundles
       # The digest of every file of code this image serves, from the same build:
       # every layer is already in this builder. Signed and published by the
-      # `integrity` job once the image is tagged (docs/integrity.md).
+      # `integrity` job before the image is tagged (docs/integrity.md).
       - name: Export the integrity manifest
         uses: docker/build-push-action@v7
         with:
@@ -1470,7 +1470,7 @@ jobs:
   # run red (`held-back`), so the next one measures from the last run that
   # published everything.
   tag:
-    needs: [changes, dashboard-checks, dashboard-ci, web, app-bundles, guard, hytale, relay, matter, broker, dnsblock, session, vpn, vision, face, tunnel-manifest]
+    needs: [changes, dashboard-checks, dashboard-ci, web, app-bundles, guard, hytale, relay, matter, broker, dnsblock, session, vpn, vision, face, tunnel-manifest, integrity]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1548,8 +1548,13 @@ jobs:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUNDLES: ${{ needs.app-bundles.outputs.bundles }}
         run: bash dashboard/docker/app-bundles.sh tag "$BUNDLES"
+      # Only once its integrity manifest is published: a server that pulled this
+      # image before then had its pages checked against a build GitHub had no
+      # manifest for yet, and every file of code the new build added read as
+      # changed - the warning over the page and the locked password fields, on a
+      # server serving exactly what CI built (docs/bugs/BUG-0330).
       - name: Tag the dashboard
-        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && steps.tunnel.outputs.ready == 'true' }}
+        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && steps.tunnel.outputs.ready == 'true' && needs.integrity.result == 'success' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-dashboard:latest \
             ghcr.io/fjrg2007/polaris-dashboard@${{ needs.web.outputs.digest }}
@@ -1604,6 +1609,13 @@ jobs:
       - name: Report a dashboard held back for its tunnel daemon
         if: ${{ steps.tunnel.outputs.ready == 'false' }}
         run: exit 1
+      - name: Report a dashboard held back for its integrity manifest
+        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && needs.integrity.result != 'success' }}
+        env:
+          INTEGRITY: ${{ needs.integrity.result }}
+        run: |
+          echo "::error::the dashboard image was built but not tagged, because its integrity manifest was not published (integrity $INTEGRITY)"
+          exit 1
 
   # An image that built but was held back for its suites turns the run red here,
   # in a job of its own rather than inside `tag`: `tag` still names every other
@@ -1630,9 +1642,12 @@ jobs:
   # workflow's GitHub identity - each signature written to the public Rekor log -
   # and the manifest published on the `integrity` branch as
   # `manifests/<build stamp>.json`, where the browser extension and the desktop
-  # app look it up by the stamp a server's /api/version answers. Only once the
-  # image is tagged: a manifest for a build nobody can pull would only ever
-  # vouch for nothing. See docs/integrity.md.
+  # app look it up by the stamp a server's /api/version answers. Before the
+  # image is tagged, and `tag` waits for it: the manifest has to be there by the
+  # time any server can pull the build, or the first pages it serves are judged
+  # against a build with no manifest and its new files read as changed
+  # (docs/bugs/BUG-0330). A manifest for a build that is then held back vouches
+  # for code CI built and nothing pulls, which is harmless. See docs/integrity.md.
   # The published app catalogue (docs/addons-delivery.md): every app that opts in
   # with `polaris.catalog`, pinned to the bundle this run just published and `tag`
   # named `latest-app-<id>`, signed with the device plugin catalog's key and put on
@@ -1700,8 +1715,8 @@ jobs:
           gh release upload app-catalog -R "$GITHUB_REPOSITORY" --clobber catalog.json.sig
 
   integrity:
-    needs: [web, tag, dashboard-checks, dashboard-ci]
-    if: ${{ !cancelled() && needs.web.result == 'success' && needs.tag.result == 'success' && (needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped') && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
+    needs: [web, dashboard-checks, dashboard-ci]
+    if: ${{ !cancelled() && needs.web.result == 'success' && (needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped') && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

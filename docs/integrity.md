@@ -53,6 +53,10 @@ every script, stylesheet and WebAssembly file the web server can serve from
 3. publishes the manifest and its Sigstore bundle on the repository's `integrity`
    branch as `manifests/<build stamp>.json` and `.sigstore.json`.
 
+All three happen before the image is tagged `latest`, so no server can pull a
+build whose manifest is not there yet (docs/bugs/BUG-0330). A client that is told
+there is no manifest for a build believes it for a minute, then asks again.
+
 The build stamp is the same opaque value `/api/version` already serves (the first
 16 hex characters of the SHA-256 of the commit), so a lookup never needs the commit
 itself, which a deployment does not hand out.
