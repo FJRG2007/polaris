@@ -13,6 +13,7 @@ import type { SecurityTranslator } from "../lib/i18n";
 import {
     Badge,
     Button,
+    CopyButton,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -29,6 +30,23 @@ type Submit = (
 ) => Promise<void>;
 
 type View = Extract<Awaited<ReturnType<typeof actions.firewallAction>>, { ok: true }>["data"];
+
+type ProviderView = Extract<
+    Awaited<ReturnType<typeof actions.providerFirewallAction>>,
+    { ok: true }
+>["data"];
+
+/** Provider ids as their owners write them. */
+const PROVIDER_NAMES: Record<string, string> = {
+    aws: "AWS",
+    azure: "Azure",
+    gcp: "Google Cloud",
+    hetzner: "Hetzner",
+    digitalocean: "DigitalOcean",
+    vultr: "Vultr",
+    linode: "Linode",
+    ionos: "IONOS"
+};
 
 export interface FirewallSummary {
     readonly firewall: string;
@@ -143,7 +161,157 @@ export function FirewallPanel({
                     submit={submit}
                 />
             ) : null}
+            {shown.firewall === "router" ? null : (
+                <ProviderFirewall
+                    // Read again once the host firewall changes, so the rules follow it.
+                    key={`${shown.firewall}:${shown.firewallClosing ?? ""}`}
+                    t={t}
+                    targetId={targetId}
+                    submit={submit}
+                />
+            )}
         </div>
+    );
+}
+
+/**
+ * The firewall a cloud provider keeps in front of the server: its sync state
+ * where Polaris manages it, otherwise the inbound rules to add there.
+ */
+function ProviderFirewall({
+    t,
+    targetId,
+    submit
+}: {
+    t: SecurityTranslator;
+    targetId: string;
+    submit: Submit;
+}) {
+    const [view, setView] = useState<ProviderView | null>(null);
+    const [failure, setFailure] = useState<string | null>(null);
+    const [retrying, setRetrying] = useState(false);
+    useEffect(() => {
+        let live = true;
+        void actions.providerFirewallAction({ targetId }).then((result) => {
+            if (!live) return;
+            if (result.ok) setView(result.data);
+            else setFailure(result.error);
+        });
+        return () => {
+            live = false;
+        };
+    }, [targetId]);
+    if (failure) return <ErrorLine t={t} code={failure} />;
+    if (!view) return <Skeleton className="h-10 w-full" />;
+    if (view.kind === "none") return null;
+    const retry = async () => {
+        setRetrying(true);
+        await submit(async () => {
+            const result = await actions.retryProviderFirewallAction({ targetId });
+            if (result.ok) setView(result.data);
+            return result;
+        }, t("firewall.provider.retryDone"));
+        setRetrying(false);
+    };
+    if (view.kind === "managed") {
+        const provider = PROVIDER_NAMES[view.provider] ?? view.provider;
+        return (
+            <section className="flex flex-col gap-1 border-t border-border pt-2">
+                <span className="font-medium">{t("firewall.provider.title")}</span>
+                {view.synced ? (
+                    <>
+                        <span className="text-muted-foreground">
+                            {t("firewall.provider.managedHint", { provider })}
+                        </span>
+                        {view.error ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                                <p className="min-w-0 break-words text-danger">
+                                    {t("firewall.provider.failed", { provider, error: view.error })}
+                                </p>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={retrying}
+                                    onClick={() => void retry()}
+                                >
+                                    {t("firewall.provider.retry")}
+                                </Button>
+                            </div>
+                        ) : view.pending ? (
+                            <span className="text-muted-foreground">
+                                {t("firewall.provider.pending", { provider })}
+                            </span>
+                        ) : view.syncedAt ? (
+                            <span className="text-muted-foreground">
+                                {t("firewall.provider.synced", {
+                                    when: new Date(view.syncedAt).toLocaleString()
+                                })}
+                            </span>
+                        ) : null}
+                    </>
+                ) : (
+                    <span className="text-muted-foreground">
+                        {t("firewall.provider.unsupported", { provider })}
+                    </span>
+                )}
+            </section>
+        );
+    }
+    const text = view.rules
+        .map((rule) => `${rule.protocol.toUpperCase()} ${rule.port} ${rule.ipv4} ${rule.ipv6}`)
+        .join("\n");
+    return (
+        <section className="flex flex-col gap-2 border-t border-border pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0">
+                    <span className="block font-medium">{t("firewall.provider.title")}</span>
+                    <span className="block text-muted-foreground">
+                        {t("firewall.provider.manualHint")}
+                    </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
+                    {t("firewall.provider.copyAll")}
+                    <CopyButton value={text} label={t("firewall.provider.copyAll")} />
+                </span>
+            </div>
+            <div className="overflow-x-auto">
+                <table className="w-full min-w-[28rem] text-left">
+                    <thead className="text-muted-foreground">
+                        <tr>
+                            <th className="py-1 pr-3 font-normal">{t("firewall.provider.port")}</th>
+                            <th className="py-1 pr-3 font-normal">{t("firewall.provider.ipv4")}</th>
+                            <th className="py-1 pr-3 font-normal">{t("firewall.provider.ipv6")}</th>
+                            <th className="py-1 font-normal" />
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {view.rules.map((rule) => (
+                            <tr key={`${rule.protocol}:${rule.port}`}>
+                                <td className="py-1 pr-3 font-mono">
+                                    {portLabel(`${rule.protocol}:${rule.port}`)}
+                                </td>
+                                <td className="py-1 pr-3 font-mono">{rule.ipv4}</td>
+                                <td className="py-1 pr-3 font-mono">{rule.ipv6}</td>
+                                <td className="py-1">
+                                    {rule.reachable === true ? (
+                                        <Badge variant="success">
+                                            {t("firewall.provider.reachable")}
+                                        </Badge>
+                                    ) : (
+                                        <span className="text-muted-foreground">
+                                            {rule.reachable === false
+                                                ? t("firewall.provider.notYet")
+                                                : t("firewall.provider.notChecked")}
+                                        </span>
+                                    )}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            <p className="text-muted-foreground">{t("firewall.provider.probeHint")}</p>
+        </section>
     );
 }
 

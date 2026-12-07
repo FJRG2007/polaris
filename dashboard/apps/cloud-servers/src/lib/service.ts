@@ -16,6 +16,7 @@ import { ProviderError } from "./http";
 import { host } from "@polaris/app-host";
 import { adapterFor } from "./providers";
 import { renderFirstBoot } from "./cloud-init";
+import { desiredRules } from "./firewall-rules";
 import { serverCosts, totalsByCurrency } from "./cost";
 import {
     credentialSchemas,
@@ -684,4 +685,97 @@ export async function refreshAll(): Promise<{ read: number; failed: number }> {
         }
     }
     return { read, failed };
+}
+
+const FIREWALL_LIMIT = 50;
+/** A failed sync is tried again after this long, so a refusing account is not asked every minute. */
+const FIREWALL_RETRY_MS = 10 * 60_000;
+/** Rules changed at the provider by hand are put back once a day. */
+const FIREWALL_RESYNC_MS = 24 * 60 * 60_000;
+
+/**
+ * Bring each provider firewall in line with the ports its host firewall
+ * allows. A row is picked up when the host firewall's list changed (its last
+ * attempt is cleared then), when the last attempt failed and has waited, or
+ * once a day. Safe to repeat: every adapter applies a diff against what it
+ * finds at the provider, and only ever touches the rules it added.
+ */
+export async function syncFirewalls(): Promise<{ synced: number; failed: number }> {
+    const now = Date.now();
+    const rows = await prisma.cloudServer.findMany({
+        where: {
+            destroyedAt: null,
+            hostId: { not: null },
+            firewallWanted: { isEmpty: false },
+            OR: [
+                { firewallAttemptAt: null },
+                {
+                    firewallError: { not: null },
+                    firewallAttemptAt: { lt: new Date(now - FIREWALL_RETRY_MS) }
+                },
+                { firewallAttemptAt: { lt: new Date(now - FIREWALL_RESYNC_MS) } }
+            ]
+        },
+        select: {
+            id: true,
+            accountId: true,
+            providerId: true,
+            region: true,
+            firewallWanted: true,
+            account: { select: accountSelect }
+        },
+        orderBy: { firewallAttemptAt: { sort: "asc", nulls: "first" } },
+        take: FIREWALL_LIMIT
+    });
+    const byAccount = new Map<string, typeof rows>();
+    for (const row of rows)
+        byAccount.set(row.accountId, [...(byAccount.get(row.accountId) ?? []), row]);
+    let synced = 0;
+    let failed = 0;
+    for (const servers of byAccount.values()) {
+        let adapter: ProviderAdapter | null = null;
+        let accountError: unknown = null;
+        try {
+            adapter = await adapterOf(servers[0]!.account);
+        } catch (error) {
+            accountError = error;
+        }
+        for (const server of servers) {
+            const wanted = [...server.firewallWanted];
+            try {
+                if (accountError) throw accountError;
+                // A provider with no firewall managed here: the host firewall is the only one.
+                if (adapter?.syncFirewall) {
+                    await adapter.syncFirewall(
+                        { providerId: server.providerId, region: server.region },
+                        desiredRules(wanted)
+                    );
+                }
+                await prisma.cloudServer.update({
+                    where: { id: server.id },
+                    data: {
+                        firewallPorts: wanted,
+                        firewallSyncedAt: adapter?.syncFirewall ? new Date() : null,
+                        firewallError: null,
+                        firewallAttemptAt: new Date()
+                    }
+                });
+                synced++;
+            } catch (error) {
+                failed++;
+                await prisma.cloudServer.update({
+                    where: { id: server.id },
+                    data: { firewallError: await firewallFailure(error), firewallAttemptAt: new Date() }
+                });
+            }
+        }
+    }
+    return { synced, failed };
+}
+
+/** What the screen shows for a failed sync: the provider's own answer, or a plain sentence. */
+async function firewallFailure(error: unknown): Promise<string> {
+    if (error instanceof ProviderError || error instanceof CloudRefusal) return error.message.slice(0, 500);
+    console.error("[cloud-servers] provider firewall sync failed", error);
+    return (await cloudT())("errors.firewallSync");
 }

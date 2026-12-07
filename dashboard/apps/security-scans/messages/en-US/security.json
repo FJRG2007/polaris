@@ -354,6 +354,26 @@
             "container": "App",
             "kept": "Kept open"
         },
+        "provider": {
+            "title": "Provider firewall",
+            "managedHint": "Polaris keeps the {provider} firewall in step with the ports above, over IPv4 and IPv6.",
+            "synced": "Up to date since {when}",
+            "pending": "Sending the latest ports to {provider}...",
+            "unsupported": "{provider} puts no firewall Polaris manages in front of this server. The host firewall decides alone.",
+            "failed": "{provider} did not take the change: {error}",
+            "retry": "Retry",
+            "retryDone": "Polaris will try again within a minute",
+            "manualHint": "If your provider puts a firewall in front of this server, add these inbound rules there.",
+            "port": "Port",
+            "ipv4": "IPv4 source",
+            "ipv6": "IPv6 source",
+            "reachable": "Reachable",
+            "notYet": "Not reached yet",
+            "notChecked": "Not checked",
+            "probeHint": "Polaris knocks on each TCP port from outside. Not reached yet can also mean nothing listens there yet. UDP cannot be checked.",
+            "copyAll": "Copy rules",
+            "loadFailed": "The provider firewall could not be read."
+        },
         "notify": {
             "review": {
                 "title": "{server} has no firewall",

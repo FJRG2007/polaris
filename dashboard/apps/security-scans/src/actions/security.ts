@@ -262,6 +262,22 @@ export async function firewallOffAction(input: unknown) {
     return run(async () => (await firewall()).firewallOff(parsed.data.targetId));
 }
 
+/** The provider firewall in front of the server: kept in step, or the rules to add there. */
+export async function providerFirewallAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.firewallInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () => (await firewall()).providerFirewall(parsed.data.targetId));
+}
+
+/** Try the provider firewall again now. */
+export async function retryProviderFirewallAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.firewallInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () => (await firewall()).retryProviderFirewall(parsed.data.targetId));
+}
+
 export async function scheduleAction(input: unknown) {
     await requireSecurityUser();
     const parsed = schemas.scheduleInput.safeParse(input);

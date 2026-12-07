@@ -354,6 +354,26 @@
             "container": "App",
             "kept": "Mantenido"
         },
+        "provider": {
+            "title": "Cortafuegos del proveedor",
+            "managedHint": "Polaris mantiene el cortafuegos de {provider} igual que los puertos de arriba, en IPv4 e IPv6.",
+            "synced": "Al día desde {when}",
+            "pending": "Enviando los últimos puertos a {provider}...",
+            "unsupported": "{provider} no pone delante un cortafuegos que Polaris gestione. Decide solo el del servidor.",
+            "failed": "{provider} no aceptó el cambio: {error}",
+            "retry": "Reintentar",
+            "retryDone": "Polaris lo reintentará en un minuto",
+            "manualHint": "Si tu proveedor pone un cortafuegos delante de este servidor, añade allí estas reglas de entrada.",
+            "port": "Puerto",
+            "ipv4": "Origen IPv4",
+            "ipv6": "Origen IPv6",
+            "reachable": "Accesible",
+            "notYet": "Aún sin respuesta",
+            "notChecked": "Sin comprobar",
+            "probeHint": "Polaris llama a cada puerto TCP desde fuera. Sin respuesta puede ser que aún no escuche nada. UDP no se comprueba.",
+            "copyAll": "Copiar reglas",
+            "loadFailed": "No se pudo leer el cortafuegos del proveedor."
+        },
         "notify": {
             "review": {
                 "title": "{server} no tiene cortafuegos",
