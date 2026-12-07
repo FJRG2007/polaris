@@ -579,6 +579,8 @@
             "title": "Polaris's own addresses",
             "appDomain": "App domain",
             "appDomainHint": "The dashboard's stable address. Leave empty to use the deployment default ({url}).",
+            "noDomain": "No domain of your own?",
+            "getCloudName": "Get a free name on onpolaris.app",
             "sharingDomain": "Sharing domain",
             "sharingDomainHint": "Used for the links Polaris hands out (share links and drop points). Point a throwaway free subdomain (e.g. a dokploy / traefik.me one) here for disposable links. Falls back to the app domain.",
             "invalidAddress": "Use an address like polaris.example.com, with no path.",

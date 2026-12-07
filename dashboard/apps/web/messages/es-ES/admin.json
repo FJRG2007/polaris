@@ -579,6 +579,8 @@
             "title": "Direcciones de Polaris",
             "appDomain": "Dominio app",
             "appDomainHint": "La dirección fija del panel. Déjalo vacío para usar la del despliegue ({url}).",
+            "noDomain": "¿No tienes dominio propio?",
+            "getCloudName": "Un nombre gratis en onpolaris.app",
             "sharingDomain": "Dominio compartir",
             "sharingDomainHint": "Se usa en los enlaces que reparte Polaris (enlaces compartidos y puntos de entrega). Apunta aquí un subdominio gratuito desechable (p. ej. uno de dokploy / traefik.me) para enlaces de usar y tirar. Si está vacío, se usa el dominio de la aplicación.",
             "invalidAddress": "Usa una dirección como polaris.example.com, sin ruta.",

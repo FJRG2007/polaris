@@ -22,6 +22,7 @@
  * like a link that did nothing.
  */
 
+import Link from "next/link";
 import { readJson } from "@/lib/read-json";
 import { DomainSetupWizard } from "./setup-wizard";
 import { ApiHostCard } from "./api-host-card";
@@ -426,6 +427,12 @@ export function AppDomains({
                     onUse={appDomain.setValue}
                 />
             </label>
+            <p className={settingType.hint}>
+                {t("domains.own.noDomain")}{" "}
+                <Link href="/admin/domains/remote-access#polaris-cloud" className="text-primary hover:underline">
+                    {t("domains.own.getCloudName")}
+                </Link>
+            </p>
 
             <label className={cn(settingType.body, "flex flex-col gap-1")}>
                 <span className="flex items-center gap-1.5">
