@@ -49,6 +49,7 @@ import { ownStatus, presenceChoiceOf } from "@/lib/presence-service";
 import { ViewAsBanner } from "@/components/view-as-banner";
 import { DiskAlertBanner } from "@/components/disk-alert-banner";
 import { LanAddressBanner } from "@/components/lan-address-banner";
+import { PublicIpDomainBanner } from "@/components/public-ip-domain-banner";
 import { AnnouncementBanners } from "@/components/announcements/announcement-banners";
 import { PageNotices } from "@/components/page-notices";
 import { AppNavDrawer } from "@/components/app-nav-drawer";
@@ -611,6 +612,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                         >
                                                                                             <PageNotices>
                                                                                                 <DeniedNotice />
+                                                                                                <PublicIpDomainBanner />
                                                                                                 <AnnouncementBanners
                                                                                                     user={
                                                                                                         user

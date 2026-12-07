@@ -184,4 +184,12 @@
     <string name="live_location_title">Sharing live location</string>
     <string name="live_location_text">Your chats see where you are until it ends.</string>
     <string name="live_location_stop">Stop</string>
+    <string name="access_link_refused">That access link didn\'t open this Polaris. Ask an administrator for a new one.</string>
+    <string name="access_link_certificate">%1$s answered with a certificate this link doesn\'t vouch for. Ask an administrator for a new access link.</string>
+    <string name="access_link_unreachable">Couldn\'t reach %1$s. Check the address and try again.</string>
+    <string name="domain_offer_title">This Polaris now has a domain: %1$s</string>
+    <string name="domain_offer_text">Switch to it? It has a trusted certificate. You sign in again there.</string>
+    <string name="domain_offer_switch">Switch</string>
+    <string name="domain_offer_later">Not now</string>
+    <string name="domain_offer_not_ready">%1$s isn\'t answering as this Polaris yet. The address stays as it is.</string>
 </resources>
