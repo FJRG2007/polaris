@@ -29,6 +29,7 @@ import {
 } from "@polaris/ui";
 import { LIMIT_ROLES, type LimitRole } from "../model/discount-limits";
 import { saveVenueAction } from "../actions/catalog";
+import { announceVenueSaved } from "./venue-events";
 import { ManagersPanel } from "./managers-panel";
 import { ViewPrefsFields } from "./view-menu";
 import { StaffPanel } from "./staff-panel";
@@ -255,7 +256,11 @@ function VenueSettings(props: {
         taxRates: Object.fromEntries(parsed.flatMap(([c, , bp]) => (bp === null ? [] : [[c, bp]])))
     };
     const submit = () =>
-        unwrap(() => saveVenueAction(body), t("errors.saveFailed")).then(props.onSaved);
+        unwrap(() => saveVenueAction(body), t("errors.saveFailed")).then(() => {
+            // The app bar's venue picker names it the new way at once (BUG-0329).
+            announceVenueSaved({ id: v.id, name: body.name });
+            props.onSaved();
+        });
 
     // One part per settings page; the dialog draws them all, the page the one it is on.
     const parts: Record<SettingsPage, ReactNode> = {
