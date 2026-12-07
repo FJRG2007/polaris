@@ -17,7 +17,7 @@
 import Link from "next/link";
 import { useAppUrl } from "@/components/app-url";
 import { CodeView } from "@/components/json-view";
-import { HeaderPortal } from "@/components/header-portal";
+import { HeaderPortal, type HeaderScope } from "@/components/header-portal";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useDisplayFormat } from "@/components/display-format";
 import { useCallback, useEffect, useState, useTransition } from "react";
@@ -448,22 +448,11 @@ function SitePicker({
         </span>
     );
 
-    return (
-        <>
-            <HeaderPortal>
-                <span className="hidden text-muted-foreground/40 tb-md:inline">/</span>
-                <span className="hidden items-center gap-2 tb-md:flex">
-                    {scopeSelect}
-                    {siteSelect ? <span className="text-muted-foreground/40">/</span> : null}
-                    {siteSelect}
-                </span>
-            </HeaderPortal>
-            <div className="flex w-full min-w-0 items-center gap-2 md:hidden under-tb-md:flex">
-                {scopeSelect}
-                {siteSelect}
-            </div>
-        </>
-    );
+    const siteValue = choices?.find((service) => service.id === (siteId || choices[0]?.id))?.label ?? (choices?.length === 0 ? t("view.noServicesShort") : "");
+    const headerScopes: HeaderScope[] = [{ key: "scope", label: t("view.whatToMeasure"), control: scopeSelect, value: t(`scopes.${scope}`) }];
+    if (siteSelect) headerScopes.push({ key: "site", label: t(`scopes.${scope}` as NamespaceKey<"analytics">), control: siteSelect, value: siteValue });
+
+    return <HeaderPortal scopes={headerScopes} />;
 }
 
 function RangeTabs({ range }: { range: VisitRange }) {

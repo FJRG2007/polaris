@@ -2749,5 +2749,9 @@
         "body": "Esta página está abierta en la IP pública, que solo tiene un certificado autofirmado. En el dominio vuelves a iniciar sesión.",
         "switch": "Cambiar",
         "dismiss": "Descartar"
+    },
+    "headerScopes": {
+        "title": "Elige qué mostrar",
+        "open": "Cambiar lo que se muestra: {current}"
     }
 }

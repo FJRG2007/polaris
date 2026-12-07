@@ -104,15 +104,18 @@ afterEach(() => {
 });
 
 describe("the venue picker in the app bar", () => {
-    it("sits in the bar beside the app switcher, and at the top of the page for a narrow bar", async () => {
+    it("sits in the bar beside the app switcher, and behind the bar's own button for a narrow bar", async () => {
         page();
         await waitFor(() => expect(trigger().textContent).toContain("Bar Centro"));
-        // The bar's copy shows from the bar's md width; the page's copy only under it.
-        expect(bar().querySelector(".tb-md\\:flex")).not.toBeNull();
-        const below = document.querySelector("[data-venue-picker-page]")!;
-        expect(below.className).toContain("md:hidden");
-        expect(below.className).toContain("under-tb-md:flex");
-        expect(within(below as HTMLElement).getByRole("button", { name: "Venue" }).textContent).toContain("Bar Centro");
+        // Inline from the bar's md width; under it, the bar's compact button naming the venue.
+        expect(bar().querySelector("[data-header-scopes-inline]")!.contains(trigger())).toBe(true);
+        const narrow = bar().querySelector<HTMLElement>("[data-header-scopes-trigger]")!;
+        expect(narrow.textContent).toBe("Bar Centro");
+        // No copy of its own at the top of the page.
+        expect(document.querySelector("[data-venue-picker-page]")).toBeNull();
+        await act(async () => fireEvent.click(narrow));
+        const sheet = await screen.findByRole("dialog");
+        expect(within(sheet).getByRole("button", { name: "Venue" }).textContent).toContain("Bar Centro");
     });
 
     it("names the venue the server says the screen is on, not the address taken at its word", async () => {

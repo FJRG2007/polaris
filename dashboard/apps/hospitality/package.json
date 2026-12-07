@@ -6,6 +6,7 @@
     "description": "Hospitality: run a bar or restaurant - the menu, the floor, orders, the kitchen and the register - on the local network. An installable Polaris app.",
     "polaris": {
         "id": "hospitality",
+        "hostApi": "1.16",
         "extension": "src/lib/hospitality-extension.ts#hospitalityExtension",
         "assets": {
             "library": "assets/library"

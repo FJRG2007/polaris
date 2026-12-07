@@ -3,8 +3,8 @@
 /**
  * Which venue the hospitality screens work on, chosen in the app bar beside the
  * app switcher - the place a Deploy project, a firewall scope and an Analytics
- * site are chosen, and drawn the same way: `PagedPicker` in the bar where it has
- * room, the same control at the top of the page where it does not, never both.
+ * site are chosen, and handed to the bar as a scope so it is drawn the same way:
+ * inline where the bar has room, behind its compact button where it does not.
  *
  * The choice is the address's (`?venue=<id>`, `model/venue-choice`) and is kept
  * as this account's pick in this tab and on this browser, so a screen opened
@@ -78,7 +78,7 @@ function keepPick(pick: VenuePick): void {
     }
 }
 
-/** The control's width in the bar and on the page: the standard's, beside Deploy's and the firewall's. */
+/** The control's width in the bar and in the narrow sheet: the standard's, beside Deploy's and the firewall's. */
 const CONTROL = "h-8 min-w-0 flex-1 font-medium tb-md:w-60 tb-md:min-w-[15rem] tb-md:flex-none";
 
 export function VenuePicker(props: { manager: boolean }) {
@@ -140,7 +140,7 @@ function Picker({ manager }: { manager: boolean }) {
     const control =
         pick === null ? (
             // The shape of the control that is coming, rather than a gap the bar closes and reopens.
-            <Skeleton className={CONTROL} />
+            <Skeleton className="h-8 w-28 tb-md:w-60" />
         ) : pick.locked ? (
             <span data-venue-locked="" className="min-w-0 truncate text-sm font-medium" title={pick.venue?.name ?? ""} aria-label={`${t("venue.pick")}: ${pick.venue?.name ?? ""}`}>
                 {pick.venue?.name ?? ""}
@@ -162,17 +162,14 @@ function Picker({ manager }: { manager: boolean }) {
             />
         );
 
-    return (
-        <>
-            {/* In the top bar where there is room beside the app switcher, and at the
-                top of the page where there is not - the same control, never both. */}
+    // Nothing to choose yet, or nothing a linked device may choose: shown as it is at every width.
+    if (pick === null || pick.locked) {
+        return (
             <HeaderPortal>
-                <span className="hidden text-muted-foreground/40 tb-md:inline">/</span>
-                <span className="hidden min-w-0 items-center gap-2 tb-md:flex">{control}</span>
-            </HeaderPortal>
-            <div data-venue-picker-page="" className="flex min-w-0 shrink-0 items-center gap-2 border-b px-3 py-1.5 md:hidden under-tb-md:flex">
+                <span className="text-muted-foreground/40">/</span>
                 {control}
-            </div>
-        </>
-    );
+            </HeaderPortal>
+        );
+    }
+    return <HeaderPortal scopes={[{ key: "venue", label: t("venue.pick"), control, value: pick.venue?.name ?? "" }]} />;
 }
