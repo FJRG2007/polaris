@@ -259,6 +259,7 @@
     "domains": {
         "zoneBase": "{host} (tu dominio)",
         "zoneOwned": "*.{host} (tuyo)",
+        "zoneCloud": "*.{host} (Polaris Cloud)",
         "dnsCreated": "{hostname} ya apunta a {ip}. Puede tardar unos minutos en propagarse.",
         "dnsConflict": "{hostname} ya apunta a {content}, así que Polaris no lo ha tocado. Haz que apunte a {ip} para servir esta app aquí.",
         "dnsPointAt": "Haz que {hostname} apunte a {ip} en tu proveedor de DNS.",
