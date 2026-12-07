@@ -1066,7 +1066,7 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                     </div>
                     <div className="flex flex-wrap items-center gap-1 border-t border-border px-2 py-1.5">
                         <span
-                            className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                            className="min-w-0 flex-[1_1_16rem] truncate text-xs text-muted-foreground"
                             role="status"
                         >
                             {error ? (
@@ -1082,6 +1082,7 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                         </span>
                         {canSpeak ? (
                             <Button
+                                className="ms-auto"
                                 variant="ghost"
                                 size="icon"
                                 onClick={listen}

@@ -20,9 +20,10 @@
 
 import * as core from "@polaris/core";
 import { useMail } from "./mail-shell";
+import { filterLikeHref } from "./filter-like";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useState } from "react";
-import { Check, Copy, Mail, Search, ShieldBan } from "lucide-react";
+import { Check, Copy, ListFilter, Mail, Search, ShieldBan } from "lucide-react";
 import {
     cn,
     ContextMenu,
@@ -49,7 +50,7 @@ export function AddressChip({
 }: {
     entry: core.MailAddress;
     accountId?: string;
-    onBlock?: (accountId: string, address: string) => void;
+    onBlock?: (accountId: string, address: string, name?: string) => void;
     /**
      * What follows this address in a list of them - the comma between two
      * recipients.
@@ -163,12 +164,20 @@ export function AddressChip({
                         {t("address.findMail")}
                     </a>
                 </ContextMenuItem>
+                {accountId ? (
+                    <ContextMenuItem asChild>
+                        <a href={filterLikeHref(accountId, entry.address, "", entry.name)}>
+                            <ListFilter className="size-3.5 shrink-0" aria-hidden />
+                            {t("address.filterFrom")}
+                        </a>
+                    </ContextMenuItem>
+                ) : null}
                 {accountId && onBlock ? (
                     <>
                         <ContextMenuSeparator />
                         <ContextMenuItem
                             className="text-danger"
-                            onSelect={() => onBlock(accountId, entry.address)}
+                            onSelect={() => onBlock(accountId, entry.address, entry.name)}
                         >
                             <ShieldBan className="size-3.5 shrink-0" aria-hidden />
                             {t("address.block")}

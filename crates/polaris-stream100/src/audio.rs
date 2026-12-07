@@ -51,6 +51,9 @@ pub enum Target {
     Category { category: Category },
     /// One program, by executable name, whatever its category.
     Program { program: String },
+    /// Programs picked by hand, by executable name or the name the volume
+    /// mixer shows (`Brave Browser`), whatever their category ([`app_matches`]).
+    Apps { apps: Vec<String> },
     /// The default output device as a whole.
     Output,
     /// Nothing.
@@ -81,6 +84,80 @@ pub fn program_key(program: &str) -> String {
         .unwrap_or(program)
         .to_ascii_lowercase();
     name.strip_suffix(".exe").map(str::to_owned).unwrap_or(name)
+}
+
+/// The most programs one knob follows.
+pub const MAX_KNOB_APPS: usize = 16;
+
+/// A name reduced to its letters and digits, lowercased, without a folder or `.exe`.
+fn compact(name: &str) -> String {
+    program_key(name.trim())
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect()
+}
+
+/// Vendor words too common to stand for one program on their own.
+const VENDORS: &[&str] = &["microsoft", "google", "apple", "adobe", "mozilla", "steam"];
+
+/// Whether a program picked by name (`app`, as typed or as Stream Control
+/// listed it) is the session's `program`. The volume mixer's name and the
+/// executable often differ (`Brave Browser` is `brave.exe`, `Unreal Engine`
+/// is `UnrealEditor.exe`), so besides the same name, one name starting with
+/// the other matches, and so does the picked name's first word when it is
+/// five letters or more and not a vendor's. Shorter names match only whole.
+pub fn app_matches(app: &str, program: &str) -> bool {
+    let (wanted, running) = (compact(app), compact(program));
+    if wanted.is_empty() || running.is_empty() {
+        return false;
+    }
+    if wanted == running {
+        return true;
+    }
+    let (short, long) = if wanted.len() < running.len() {
+        (&wanted, &running)
+    } else {
+        (&running, &wanted)
+    };
+    if short.len() >= 4 && long.starts_with(short.as_str()) {
+        return true;
+    }
+    let first: String = app
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .find(|word| !word.is_empty())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    first.len() >= 5 && !VENDORS.contains(&first.as_str()) && running.starts_with(&first)
+}
+
+/// The programs each knob follows, from one line that names the knob before
+/// its programs (`2: Brave Browser, Spotify; 4: VLC`). An entry without a
+/// knob number 1-4 is left out; a knob named twice keeps the first.
+pub fn knob_apps(text: &str) -> [Vec<String>; 4] {
+    let mut knobs: [Vec<String>; 4] = Default::default();
+    for entry in text.split([';', '\n']) {
+        let Some((number, apps)) = entry.split_once([':', '=']) else {
+            continue;
+        };
+        let Ok(knob @ 1..=4) = number.trim().parse::<usize>() else {
+            continue;
+        };
+        if knobs[knob - 1].is_empty() {
+            knobs[knob - 1] = app_list(apps);
+        }
+    }
+    knobs
+}
+
+/// Programs typed as one line (`Brave Browser, Spotify`), each trimmed, empty
+/// ones and control characters dropped, at most [`MAX_KNOB_APPS`].
+pub fn app_list(text: &str) -> Vec<String> {
+    text.split([',', ';', '\n'])
+        .map(|app| app.chars().filter(|c| !c.is_control()).collect::<String>())
+        .map(|app| app.trim().chars().take(120).collect::<String>())
+        .filter(|app| !app.is_empty())
+        .take(MAX_KNOB_APPS)
+        .collect()
 }
 
 const POLARIS: &[&str] = &["polaris", "polaris desktop"];
@@ -210,6 +287,13 @@ pub fn resolve<'a>(
                     .collect(),
             )
         }
+        Target::Apps { apps } => Some(
+            sessions
+                .iter()
+                .filter(|s| apps.iter().any(|app| app_matches(app, &s.program)))
+                .map(|s| s.id.as_str())
+                .collect(),
+        ),
         Target::Category { category } => {
             if *category == Category::Calls {
                 // A Polaris call is the call: while one plays audio, the knob
@@ -231,6 +315,27 @@ pub fn resolve<'a>(
                     .collect(),
             )
         }
+    }
+}
+
+/// Every session that belongs to a knob's target, whether or not the knob
+/// moves it right now: [`resolve`] without the Calls rule that a Polaris call
+/// stands in for every other call app. A Discord opened while Polaris plays
+/// audio is still one of the Calls knob's apps. `None` for the output.
+pub fn members<'a>(
+    target: &Target,
+    sessions: &'a [Session],
+    is_game: impl Fn(&str) -> bool,
+) -> Option<Vec<&'a str>> {
+    match target {
+        Target::Category { category } => Some(
+            sessions
+                .iter()
+                .filter(|s| classify(s, &is_game) == *category)
+                .map(|s| s.id.as_str())
+                .collect(),
+        ),
+        other => resolve(other, sessions, is_game),
     }
 }
 
@@ -459,4 +564,61 @@ pub fn mix(input: &[f32], in_channels: usize, output: &mut [f32], out_channels: 
         }
     }
     output[frames * out_channels..].fill(0.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picked_program_matches_its_executable_and_its_mixer_name() {
+        for (app, program) in [
+            ("Brave Browser", "brave.exe"),
+            ("brave", "C:\\Program Files\\Brave\\brave.exe"),
+            ("Unreal Engine", "UnrealEditor.exe"),
+            ("Spotify", "Spotify.exe"),
+            ("Brave Browser", "Brave Browser"),
+        ] {
+            assert!(app_matches(app, program), "{app} / {program}");
+        }
+        for (app, program) in [
+            ("Microsoft Teams", "Microsoft.Photos.exe"),
+            ("Zen", "zenity"),
+            ("", "brave.exe"),
+            ("Brave Browser", "chrome.exe"),
+        ] {
+            assert!(!app_matches(app, program), "{app} / {program}");
+        }
+    }
+
+    #[test]
+    fn a_typed_program_list_is_trimmed_and_bounded() {
+        assert_eq!(
+            app_list(" Brave Browser , ,Unreal Engine;x"),
+            ["Brave Browser", "Unreal Engine", "x"]
+        );
+        assert_eq!(app_list(&"a,".repeat(40)).len(), MAX_KNOB_APPS);
+        let apps = Target::Apps {
+            apps: app_list("Brave Browser"),
+        };
+        let sessions = [
+            Session {
+                id: "1".into(),
+                program: "brave.exe".into(),
+                pid: 1,
+                system: false,
+                volume: 50,
+                muted: false,
+            },
+            Session {
+                id: "2".into(),
+                program: "chrome.exe".into(),
+                pid: 2,
+                system: false,
+                volume: 50,
+                muted: false,
+            },
+        ];
+        assert_eq!(resolve(&apps, &sessions, |_| false), Some(vec!["1"]));
+    }
 }

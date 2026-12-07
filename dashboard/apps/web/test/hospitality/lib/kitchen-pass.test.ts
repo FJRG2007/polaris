@@ -57,6 +57,7 @@ vi.mock("@polaris/db", () => {
 });
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: db.publish }));
 vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({ ...(await load<object>()), audit: db.audit }));
+vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string) => key }));
 
 const pass = await import("@polaris-app/hospitality/src/lib/kitchen-pass");
 const messages = await import("@polaris-app/hospitality/src/lib/kitchen-messages");

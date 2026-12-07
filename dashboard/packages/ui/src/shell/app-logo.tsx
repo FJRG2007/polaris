@@ -266,6 +266,31 @@ const LOGOS: Readonly<Record<string, LogoDefinition>> = {
             </>
         )
     },
+    // A wallet with a card tucked in and its clasp closed.
+    finance: {
+        palette: ["#BEF264", "#84CC16", "#4D7C0F"],
+        draw: ({ base, face }) => (
+            <>
+                <rect x="7" y="4" width="17" height="10" rx="3" fill={face} />
+                <rect x="4" y="9" width="24" height="19" rx="5" fill={base} />
+                <rect x="18" y="15" width="10" height="7" rx="3.5" fill={face} />
+                <circle cx="22" cy="18.5" r="1.6" fill={WHITE} />
+            </>
+        )
+    },
+    // A monitor on its stand, a desktop window open on it.
+    "remote-desktops": {
+        palette: ["#BAE6FD", "#38BDF8", "#0369A1"],
+        draw: ({ base, face }) => (
+            <>
+                <rect x="3" y="5" width="26" height="17" rx="3" fill={base} />
+                <rect x="7" y="9" width="13" height="9" rx="1.5" fill={WHITE} opacity="0.9" />
+                <path d="M7 11.2h13" stroke={face} strokeWidth="1.6" />
+                <path d="M13 22h6l1.2 4.2h-8.4z" fill={face} />
+                <rect x="9" y="25.6" width="14" height="2.4" rx="1.2" fill={face} />
+            </>
+        )
+    },
     // A status page: a header and a row of uptime bars.
     "status-pages": {
         palette: ["#6EE7B7", "#10B981", "#047857"],

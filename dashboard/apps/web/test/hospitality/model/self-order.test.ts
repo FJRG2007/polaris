@@ -114,7 +114,7 @@ describe("the server's check of a round", () => {
             total: 2 * 550 + 1350,
             lines: [
                 { productId: P1, name: "Bravas", quantity: 2, modifierIds: [], modifiers: [], note: "hot", unitPrice: 550 },
-                { productId: P2, name: "Burger", quantity: 1, modifierIds: ["done", "egg"], modifiers: [{ name: "Done", price: 0 }, { name: "Egg", price: 150 }], note: "", unitPrice: 1200 }
+                { productId: P2, name: "Burger", quantity: 1, modifierIds: ["done", "egg"], modifiers: [{ id: "done", name: "Done", price: 0 }, { id: "egg", name: "Egg", price: 150 }], note: "", unitPrice: 1200 }
             ]
         });
     });

@@ -14,6 +14,8 @@ import { pendingTwoFactorUserId } from "@/lib/two-factor-challenge";
 import { requestPhoneCountry } from "@/lib/phone-country";
 import type { SignedInHere } from "./signed-in-match";
 import type { DeviceAccount } from "@polaris/auth";
+import { stemmedHeaders } from "@/lib/host-cookies";
+import { endedAccounts, presentedDigests, type EndedAccount } from "@/lib/ended-sessions";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +73,27 @@ async function signedInHere(accounts: readonly DeviceAccount[]): Promise<SignedI
     }));
 }
 
+/**
+ * The accounts Polaris signed out of this browser, and why. The request that
+ * ended a session is often one whose redirect never reaches the address bar, so
+ * the reason is looked up by the dead session's token, which the browser still
+ * presents (lib/ended-sessions). Never fails the page: without it the screen is
+ * only missing an explanation.
+ */
+async function signedOutHere(onDevice: readonly DeviceAccount[]): Promise<EndedAccount[]> {
+    try {
+        const sessionCookie = (await auth.$context).authCookies.sessionToken.name;
+        const presented = presentedDigests(stemmedHeaders(await headers()).get("cookie"), sessionCookie);
+        return await endedAccounts(
+            presented,
+            onDevice.map((account) => account.userId)
+        );
+    } catch (error) {
+        console.error("polaris: could not read why this browser was signed out:", error);
+        return [];
+    }
+}
+
 export default async function LoginPage({
     searchParams
 }: {
@@ -118,9 +141,10 @@ export default async function LoginPage({
               max: MAX_DEVICE_ACCOUNTS
           }
         : null;
-    const [signedIn, phoneCountry] = await Promise.all([
+    const [signedIn, phoneCountry, ended] = await Promise.all([
         signedInHere(onDevice),
-        requestPhoneCountry().catch(() => null)
+        requestPhoneCountry().catch(() => null),
+        session ? ([] as EndedAccount[]) : signedOutHere(onDevice)
     ]);
     // The accounts still signed in here, offered when none of them is active.
     const chooser = session
@@ -139,6 +163,7 @@ export default async function LoginPage({
             providers={providers}
             add={add}
             chooser={chooser}
+            ended={ended}
             signedIn={signedIn}
             phoneCountry={phoneCountry}
             opaqueSignIn={passwordLockEnabled()}

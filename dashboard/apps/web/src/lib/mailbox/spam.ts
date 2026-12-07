@@ -29,6 +29,7 @@ import * as core from "@polaris/core";
 import { addressesFrom } from "./json";
 import { findFolderForRole } from "./folder-roles";
 import { senderReputation } from "./sender-reputation";
+import { DYMO_SPAM_REASON, dymoSpamSettings, senderIsSpam, spamCheckSpares } from "./dymo-spam";
 
 /** What a message needs to say about itself to be judged. Everything is already
  *  on the row: nothing is fetched from the mail server here, so this costs one
@@ -249,11 +250,15 @@ async function knowledgeFor(
  * preview, passed on so the judge sees the links and the paragraph it is written
  * to read. Optional, and an empty one is a judgment on the subject and the
  * preview alone - which is what this was before it was passed.
+ *
+ * `live` is true only for mail arriving now (`isLiveArrival`): it is the one
+ * case the paid sender check (`dymo-spam`) may be asked about.
  */
 export async function judgeArrival(
     accountId: string,
     messageId: string,
-    part = ""
+    part = "",
+    live = false
 ): Promise<boolean> {
     try {
         const account = await prisma.mailAccount.findUnique({
@@ -270,7 +275,21 @@ export async function judgeArrival(
 
         const message = judgeable(row, part);
         const fingerprint = core.spamFingerprint(message);
-        const judged = core.judgeSpam(message, await knowledgeFor(accountId, message, fingerprint));
+        const known = await knowledgeFor(accountId, message, fingerprint);
+        const local = core.judgeSpam(message, known);
+        // The outside check can never cost the local verdict: a failure in it
+        // leaves the message judged exactly as it would have been without it.
+        const judged = await withSenderSpamCheck(
+            accountId,
+            row.messageId,
+            message.fromAddress,
+            known,
+            local,
+            live
+        ).catch((caught: unknown) => {
+            console.error(caught);
+            return local;
+        });
 
         await prisma.mailMessage.update({
             where: { id: row.id },
@@ -293,6 +312,82 @@ export async function judgeArrival(
         console.error(caught);
         return false;
     }
+}
+
+/** How long a message this check filed is remembered while it stays in Junk. */
+const FILED_KEPT_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * Dymo API's spam verdict on a live arrival the local filter did not already
+ * send to Junk. Asked only when the administrator switched it on and nothing
+ * the person said rules it out (`spamCheckSpares`); a "spam" answer files the
+ * message, anything else leaves the local judgment as it was.
+ *
+ * What it filed is written down by Message-Id (`MailSpamFiled`). The same
+ * message arriving in the inbox again means somebody moved it out of Junk -
+ * here, on a phone, anywhere - so it is left where they put it, and nothing
+ * else from that sender is filed by this check in this mailbox again. That is
+ * read for every arrival, live or not, because a message somebody took out of
+ * Junk has usually been read by then.
+ */
+export async function withSenderSpamCheck(
+    accountId: string,
+    messageKey: string,
+    sender: string,
+    known: core.SpamKnowledge,
+    judged: core.SpamJudgement,
+    live: boolean
+): Promise<core.SpamJudgement> {
+    const address = sender.trim().toLowerCase();
+    const key = messageKey.trim();
+    if (!address || !key || !(await dymoSpamSettings()).enabled) return judged;
+
+    const filed = await prisma.mailSpamFiled.findUnique({
+        where: { accountId_messageKey: { accountId, messageKey: key } },
+        select: { returnedAt: true }
+    });
+    if (filed) {
+        if (!filed.returnedAt)
+            await prisma.mailSpamFiled.update({
+                where: { accountId_messageKey: { accountId, messageKey: key } },
+                data: { returnedAt: new Date() }
+            });
+        return judged;
+    }
+    if (!live || judged.verdict === "junk") return judged;
+
+    const [feedback, returned] = await Promise.all([
+        prisma.mailSpamFeedback.findUnique({
+            where: { accountId_messageKey: { accountId, messageKey: key } },
+            select: { verdict: true }
+        }),
+        prisma.mailSpamFiled.findFirst({
+            where: { accountId, sender: address, returnedAt: { not: null } },
+            select: { messageKey: true }
+        })
+    ]);
+    if (returned || spamCheckSpares(known, feedback?.verdict === "good")) return judged;
+    if ((await senderIsSpam(address)) !== true) return judged;
+
+    await prisma.mailSpamFiled.upsert({
+        where: { accountId_messageKey: { accountId, messageKey: key } },
+        create: { accountId, messageKey: key, sender: address },
+        update: {}
+    });
+    // What was filed long ago and never came back has left Junk for good; the
+    // rows somebody moved back are kept, since they are what was learned.
+    await prisma.mailSpamFiled.deleteMany({
+        where: { accountId, returnedAt: null, createdAt: { lt: new Date(Date.now() - FILED_KEPT_MS) } }
+    });
+    const signal = { id: "dymo_spam", score: core.SPAM_THRESHOLDS.junk, reason: DYMO_SPAM_REASON };
+    return {
+        ...judged,
+        score: Math.max(judged.score, core.SPAM_THRESHOLDS.junk),
+        verdict: "junk",
+        signals: [...judged.signals, signal],
+        reason: DYMO_SPAM_REASON,
+        reasons: [DYMO_SPAM_REASON, ...judged.reasons.filter((one) => one !== DYMO_SPAM_REASON)]
+    };
 }
 
 /**
@@ -500,7 +595,8 @@ export async function forgetSpamLearning(accountId: string): Promise<void> {
     await prisma.$transaction([
         prisma.mailSpamToken.deleteMany({ where: { accountId } }),
         prisma.mailSpamReputation.deleteMany({ where: { accountId } }),
-        prisma.mailSpamFeedback.deleteMany({ where: { accountId } })
+        prisma.mailSpamFeedback.deleteMany({ where: { accountId } }),
+        prisma.mailSpamFiled.deleteMany({ where: { accountId } })
     ]);
 }
 

@@ -172,6 +172,8 @@
         "passedOver": "Tried first: {list}.",
         "passedOverEntry": "{provider} ({reason})",
         "provider": {
+            "keptToPick": "Only {model} was asked, because the models you pick do not fall back to others.",
+            "keptToPickChange": "Let picked models fall back",
             "key": "{provider} refused the key Polar used. It may be wrong, revoked or missing a permission.",
             "credit": "{provider} says the account behind this key is out of credit. Add credit or a payment method in its billing settings.",
             "paid": "{provider} has no credit on this account, and this model is not free. Pick a free model or add credit.",
@@ -180,6 +182,7 @@
             "down": "{provider} is having trouble answering right now. Try again in a few minutes.",
             "model": "{provider} does not offer this model to this key, or no longer serves it. Pick another one.",
             "other": "{provider} could not answer. Try again, or pick another model.",
+            "said": "{provider} said: \"{said}\"",
             "askAdmin": "Ask your admin to check this Polaris's {provider} key.",
             "openKey": "Open the key",
             "ownKey": "Check your key",
@@ -1195,6 +1198,7 @@
             "notReady": "Not available yet",
             "cannotServe": "Can't run this model",
             "notInstalled": "Not installed",
+            "nativeOnly": "Key models run on native",
             "yourSetting": "Your setting",
             "yourSettingHint": "The engine chosen in Polar settings.",
             "search": "Search engines",
@@ -2892,12 +2896,16 @@
     "claudeSubscription": {
         "label": "Claude (your subscription)",
         "note": "Anthropic does not officially support using your subscription in other apps.",
-        "needsComputer": "Open Polaris on your computer to use your Claude subscription here.",
+        "needsComputer": "To use your Claude subscription here, sign in to it in Polar or open Polaris on your computer.",
+        "signIn": "Sign in to Claude",
+        "signInAgain": "Sign in again",
         "errors": {
             "signed-out": "Claude is signed out on your computer. Sign in again from Polar Code.",
             "rate-limited": "Your Claude plan has reached its limit for now. Try again later.",
             "not-installed": "Claude is not ready on your computer yet. Try again in a moment.",
-            "failed": "Claude stopped before answering. Try again."
+            "failed": "Claude stopped before answering. Try again.",
+            "relink": "Your Claude subscription sign-in stopped working. Sign in again.",
+            "server-unavailable": "Claude could not start on the server. Try again in a moment."
         }
     },
     "toolchain": {

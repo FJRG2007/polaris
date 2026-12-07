@@ -81,8 +81,8 @@ import {
     watchMic,
     type MicTrouble
 } from "./mic-watch";
-import { ownEcho, playClip, stopClips } from "./soundboard-player";
-import { soundboardPrefs } from "./soundboard-prefs";
+import { clipBusy, onClipsChanged, ownEcho, playClip, stopClips } from "./soundboard-player";
+import { soundListener } from "./soundboard-prefs";
 import {
     playbackVolume,
     soundPlayedSchema,
@@ -126,7 +126,9 @@ import {
     openScreen,
     refused,
     screenSource,
-    settle
+    settle,
+    type Refusal,
+    type RefusedDevice
 } from "./call-media";
 import { mirrorChoice, mirrorsPicture, setMirrorChoice, type MirrorChoice } from "./call-mirror";
 import { ownAudioCanBeLeftOut, ownAudioOfTracks } from "./share-audio";
@@ -187,6 +189,10 @@ const LISTEN_AFTER_MS = 400;
 /** How long arrivals and departures are gathered into one toast. The chime is
  *  not held for it. */
 const ARRIVAL_BATCH_MS = 600;
+
+/** The longest a sound's cue waits on the sound: longer than the slowest
+ *  MyInstants fetch plus the fifteen seconds such a sound may play. */
+const SOUND_CUE_MAX_MS = 30_000;
 
 /** How often a shared screen's frames are counted for starving, and the
  *  slowest rung judged: at 5 fps a dropped frame is the point of the rung. */
@@ -391,6 +397,8 @@ type CallTicket = Awaited<ReturnType<typeof actions.callTokenAction>>;
 
 export function useSfuCall(meetingId: string | null, options?: { video?: boolean }): CallState {
     const t = useTranslations("chat");
+    const words = useRef(t);
+    words.current = t;
     const withVideo = options?.video ?? true;
 
     const [meeting, setMeeting] = useState<MeetingView | null>(null);
@@ -452,6 +460,29 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      *  whatever is drawing it, and this is only the nudge to go and ask. */
     const [saidAt, setSaidAt] = useState(0);
     const [error, setError] = useState("");
+    /** The sentence a device that would not open put on screen, and which
+     *  device it was about, so that device opening after all takes it back -
+     *  and nothing else the call has said. */
+    const deviceTrouble = useRef<{ device: RefusedDevice; message: string } | null>(null);
+    /** Say that a device would not open, in the reader's language. */
+    const sayDevice = useCallback((device: RefusedDevice, said: Refusal | string): string => {
+        const message =
+            typeof said === "string"
+                ? said
+                : words.current(`media.refused.${said.kind}` as const, { device: said.device });
+        deviceTrouble.current = { device, message };
+        setError(message);
+        return message;
+    }, []);
+    /** That device is working now: what was said about it no longer holds. The
+     *  microphone and the camera together are answered by either of them. */
+    const deviceBack = useCallback((device: RefusedDevice) => {
+        const trouble = deviceTrouble.current;
+        if (!trouble) return;
+        if (trouble.device !== device && !(trouble.device === "other" && device !== "screen")) return;
+        deviceTrouble.current = null;
+        setError((current) => (current === trouble.message ? "" : current));
+    }, []);
     /** What the call shows about its end-to-end encryption - see `call-e2ee`. */
     const [lock, setLock] = useState<callKeys.CallLock>("pending");
     const [microphones, setMicrophones] = useState<readonly CallDevice[]>([]);
@@ -1510,20 +1541,20 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
 
         if (await publish(MICROPHONE, outgoingMic())) {
             settleMic();
+            deviceBack("microphone");
             return;
         }
         // Only worth a second attempt when there was something between the
         // device and the call to leave out.
         if (filtered.current && (await publish(MICROPHONE, device))) {
             settleMic();
+            deviceBack("microphone");
             return;
         }
         if (micRepairs.current >= MIC_REPAIR_TRIES) {
-            setError(
-                "This device could not put its microphone on the call, so nobody else can hear it. Leaving the call and joining again usually clears it."
-            );
+            sayDevice("microphone", words.current("callNotices.micUnpublishable"));
         }
-    }, [outgoingMic, publish]);
+    }, [deviceBack, outgoingMic, publish, sayDevice]);
 
     /**
      * Everything that was true of the last call and is not true of this one.
@@ -1546,6 +1577,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         // call in this tab skipped giving its seat back on hang-up, and the
         // reader stayed in that room's roster until the sweep.
         displaced.current = false;
+        deviceTrouble.current = null;
         setError("");
         setRemote(new Map());
         setScreens(new Map());
@@ -1622,8 +1654,6 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         left: string[];
         timer: ReturnType<typeof setTimeout>;
     } | null>(null);
-    const words = useRef(t);
-    words.current = t;
     const announceChange = useCallback(
         (change: arrivals.PresenceChange) => {
             presence.current = change.state;
@@ -2093,9 +2123,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     if (strained.current) return;
                     strained.current = true;
                     void track.prioritizePerformance().catch(() => undefined);
-                    setError(
-                        "This device cannot encode video at the size it was sending, so the video has been made smaller. Closing other applications, or choosing a lower video quality, gives it back."
-                    );
+                    setError(words.current("callNotices.videoMadeSmaller"));
                 }
             );
 
@@ -2105,9 +2133,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 connecting = false;
                 room.current = null;
                 cryptor?.terminate();
-                report(
-                    "This call could not reach the call server. It may be starting up, or an administrator may need to look at it."
-                );
+                report(t("callNotices.serverUnreachable"));
                 return;
             }
             connecting = false;
@@ -2467,8 +2493,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             // A permission that was refused is not that: it is a question only
             // the reader can answer, and until they do nothing they try will
             // work. It stands until the devices open.
-            if (opened.denied && !opened.stream) blocked = opened.note;
-            if (opened.note) setError(opened.note);
+            const note = opened.note ? sayDevice(opened.note.device, opened.note) : "";
+            if (opened.denied && !opened.stream) blocked = note;
         }
 
         void start();
@@ -2686,8 +2712,21 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      */
     const show = useCallback((shown: ShownReaction) => {
         setReactions((current) => [...current, shown]);
+        const sweep = () => setReactions((current) => current.filter((entry) => entry.id !== shown.id));
         setTimeout(() => {
-            setReactions((current) => current.filter((entry) => entry.id !== shown.id));
+            // A sound's cue stays for as long as the sound is still coming or
+            // still sounding here: a MyInstants one is fetched whole and can
+            // start after the three seconds are up (BUG-0324).
+            if (!shown.sound || !clipBusy(shown.from)) return sweep();
+            const stop = onClipsChanged(() => {
+                if (clipBusy(shown.from)) return;
+                stop();
+                sweep();
+            });
+            setTimeout(() => {
+                stop();
+                sweep();
+            }, SOUND_CUE_MAX_MS);
         }, REACTION_FOR_MS);
     }, []);
 
@@ -2715,12 +2754,13 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             if (deafenedRef.current || forced.current.serverDeafened) return;
             // The reader's own press, already sounding here since the click.
             if (ownEcho(played.from, played.sound)) return;
-            const prefs = soundboardPrefs();
-            const volume = playbackVolume(played, {
-                volume: prefs.volume,
-                muted: new Set(prefs.muted)
+            const tune = () => playbackVolume(played, soundListener());
+            void playClip(played.sound, {
+                url: played.url ?? null,
+                volume: tune(),
+                channel: played.from,
+                tune
             });
-            void playClip(played.sound, { url: played.url ?? null, volume, channel: played.from });
         };
     }, [show]);
 
@@ -3068,13 +3108,14 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 await startBackground();
                 await publish(CAMERA, outgoingCamera());
                 publishLocalPreview();
+                deviceBack("camera");
                 void listDevices();
             })
             // What the browser actually said, rather than one sentence for all of
             // it: a permission that was refused, a camera another application is
             // holding and a camera that is not there send somebody to three
             // different places.
-            .catch((caught) => setError(refused(caught, "camera")));
+            .catch((caught) => sayDevice("camera", refused(caught, "camera")));
     }, [
         cameraOn,
         levelNow,
@@ -3250,7 +3291,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         })
             .then((result) => {
                 if (result.kind === "failed") {
-                    if (screen.current === video) setError(refused(result.error, "screen"));
+                    if (screen.current === video) sayDevice("screen", refused(result.error, "screen"));
                     return;
                 }
                 if (result.kind === "kept") return;
@@ -3269,6 +3310,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 applyShareAudio(shareAudioOn.current);
                 warnShareSound(result.tracks.audio, result.tracks.video);
                 publishLocalPreview();
+                deviceBack("screen");
             })
             .finally(() => setChangingShare(false));
     }, [applyShareAudio, levelNow, publish, publishLocalPreview, warnShareSound, watchScreen]);
@@ -3305,6 +3347,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 publishLocalPreview();
                 setSharing(true);
                 sharingRef.current = true;
+                deviceBack("screen");
                 sound("shareOn");
             })
             .catch((caught) => {
@@ -3315,7 +3358,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 // reader cannot see. Said out loud rather than swallowed: a
                 // Share button that does nothing and says nothing is the one
                 // failure nobody can act on.
-                setError(refused(caught, "screen"));
+                sayDevice("screen", refused(caught, "screen"));
             });
     }, [applyShareAudio, levelNow, publish, publishLocalPreview, sound, stopSharing, warnShareSound, watchScreen]);
 
@@ -3442,10 +3485,16 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         if (cameraOn) await publish(CAMERA, outgoingCamera());
                     }
                     publishLocalPreview();
+                    deviceBack(kind === "audio" ? "microphone" : "camera");
                     return true;
                 })
                 .catch(() => {
-                    if (!recovering) setError("Polaris could not open that device.");
+                    if (!recovering) {
+                        sayDevice(
+                            kind === "audio" ? "microphone" : "camera",
+                            words.current("callNotices.deviceNotOpened")
+                        );
+                    }
                     return false;
                 });
         },

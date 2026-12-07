@@ -697,6 +697,65 @@
             "offHint": "Turn it on to sign in on these addresses:",
             "noAddress": "This machine has not reported an address on your network yet. It appears here within a few minutes of starting."
         },
+        "publicIp": {
+            "title": "Public IP access",
+            "description": "Who can open Polaris on this server's public IP address, before it has a domain or beside one.",
+            "toggle": "Keep public IP access with a domain",
+            "noDomain": "Polaris has no domain yet, so its public IP stays open to the clients the policy below lets in. Add a domain above to get a trusted certificate.",
+            "closed": "Closed. The public IP now sends people to {domain}.",
+            "kept": "Open beside {domain}. The IP only has a self-signed certificate, so browsers warn on it. Use {domain} when you can.",
+            "modes": {
+                "label": "Who it answers to",
+                "link": {
+                    "name": "Access link only",
+                    "hint": "Only browsers and apps that opened the setup link or an access link."
+                },
+                "open": {
+                    "name": "Everybody",
+                    "hint": "Anyone who reaches the IP sees the sign-in page."
+                },
+                "rules": {
+                    "name": "By rules",
+                    "hint": "Only the addresses, countries and clients you allow, plus access links."
+                }
+            },
+            "openWarning": "Anyone scanning internet addresses will find this sign-in page. Sign-in keeps its rate limits and two-factor check.",
+            "rules": {
+                "title": "Rules",
+                "needOne": "Add at least one address, country, continent or client to let in."
+            },
+            "save": "Save",
+            "links": {
+                "title": "Access links for the IP",
+                "hint": "Open the IP in another browser, a private window or another device. Paste one as the address in the Polaris apps.",
+                "label": "Name (optional)",
+                "labelPlaceholder": "Laptop",
+                "lifetime": "Can be opened for",
+                "lifetimes": {
+                    "h1": "1 hour",
+                    "h24": "1 day",
+                    "h168": "7 days",
+                    "h720": "30 days"
+                },
+                "create": "Create link",
+                "created": "Copy this link now. It is not shown again.",
+                "copy": "Copy",
+                "done": "Done",
+                "empty": "No access links yet.",
+                "untitled": "Unnamed access link",
+                "status": {
+                    "active": "Can be opened",
+                    "expired": "Expired",
+                    "revoked": "Revoked"
+                },
+                "revoke": "Revoke",
+                "revokeTitle": "Revoke this access link?",
+                "revokeBody": "Browsers and apps that opened it lose access to the public IP.",
+                "noAddress": "Polaris could not tell this server's public IP. Open this page on the IP and try again.",
+                "gone": "That link is no longer on the list.",
+                "closed": "The IP is closed by the domain, so links send people there. Keep the IP open to use them."
+            }
+        },
         "lanNameCheck": {
             "title": "Check this device",
             "description": "Whether this device keeps working on your network when the domain stops answering.",
@@ -3211,7 +3270,8 @@
             "polar": "Polar",
             "terminal": "Terminal",
             "alerts": "Alerts",
-            "hospitality": "Hospitality"
+            "hospitality": "Hospitality",
+            "remoteDesktops": "Remote desktops"
         },
         "permissions": {
             "drive": {
@@ -3335,6 +3395,10 @@
             "hospitality": {
                 "use": "Take orders and use the register",
                 "manage": "Run the menu, the floor and the reports"
+            },
+            "remote-desktops": {
+                "use": "Use the computers given to them",
+                "manage": "Add computers and choose who uses them"
             }
         }
     },
@@ -4687,6 +4751,34 @@
             "label": "Remove unused devices after",
             "hint": "A device past this limit leaves every sealed conversation at the next message and rejoins on its own when opened again, with its history. Shorter is safer for lost devices.",
             "days": "{count, plural, one {# day} other {# days}}"
+        }
+    },
+    "mailApp": {
+        "page": {
+            "title": "Mail",
+            "description": "Settings that apply to every mailbox connected to Polaris."
+        },
+        "dymoSpam": {
+            "label": "Spam check with Dymo API",
+            "hint": "Checks the sender of each newly received message and files the ones Dymo API lists as spam in Junk. Senders people have written to, trust, or rescued from Junk are never checked.",
+            "cost": "Needs Dymo API's paid plan. Uses one request per new sender, remembered for 30 days, up to the daily limit below.",
+            "notSetUp": "Dymo API is not set up. Add its key in Integrations to turn this on.",
+            "openIntegrations": "Open Integrations",
+            "today": "Requests today",
+            "month": "This month",
+            "ofCap": "{used} of {cap}",
+            "capped": "Today's {cap} requests are used. Checking resumes at midnight UTC.",
+            "stoppedUntil": "Checking resumes after {at}.",
+            "retry": "Try again now",
+            "stopped": {
+                "key": "Dymo API refused the key.",
+                "plan": "Dymo API refused: the spam check needs the paid plan.",
+                "busy": "Dymo API asked to slow down.",
+                "unavailable": "Dymo API is not answering."
+            }
+        },
+        "errors": {
+            "notSaved": "The setting could not be saved. Try again."
         }
     }
 }

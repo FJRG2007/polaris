@@ -20,6 +20,7 @@
 
 import { notify } from "./dispatch";
 import { wordsFor } from "./notice-words";
+import { deviceNoticeKey } from "./session-events";
 import type { NamespaceKey } from "@/lib/i18n/types";
 
 interface SecurityChange {
@@ -217,21 +218,35 @@ export async function notifyPhoneClaimed(userId: string, phone: string, outcome:
 }
 
 /**
- * Tell an account a new device joined its sealed chats (`registerDevice`). It
- * joins each conversation's group as it opens it, so it reads what is sent
- * from then on; what came before opens only with the account's chat key
- * (BUG-0232). So a device that said it has no chat key gets an alert that says
- * earlier messages will not open there and leads to the recovery code;
- * otherwise the alert lands on the sessions page, where the device can be
- * removed.
+ * Tell an account that one of its signed-in devices asked for its end-to-end
+ * key (`device-handover.ts`): which browser and system, from where, and when,
+ * on every other device, landing on the sessions page where it is removed.
+ * `strict` says it waits for an approval instead of receiving the key.
+ *
+ * With the session that asked, it rewrites that session's sign-in alert in
+ * place, back to unread, instead of raising a second one (BUG-0313): the
+ * person was told of the sign-in already, and now that same notice says the
+ * device reads the encrypted chats. Answers whether the bell holds it, which
+ * is what spares the device the separate "New device added" notice.
+ * `resurface: false` rewrites it without putting it back to unread, for a
+ * change the person made themselves (approving the device in strict mode).
  */
-export async function notifySealedDeviceAdded(userId: string, holdsAccountKey = true): Promise<void> {
+export async function notifyKeyDeviceAdded(
+    userId: string,
+    origin: string,
+    at: Date,
+    strict = false,
+    sessionId?: string,
+    resurface = true
+): Promise<boolean> {
     const t = await wordsFor(userId, "notices");
-    await notify({
+    const report = await notify({
         userId,
         event: "account.security",
-        title: t("security.chat_device_added"),
-        body: t(holdsAccountKey ? "security.chat_device_added_body" : "security.chat_device_added_no_key_body"),
-        href: holdsAccountKey ? SESSIONS : "/account/security#recovery-kit"
+        title: t(strict ? "security.key_device_waiting" : "security.key_device_added"),
+        body: t(strict ? "security.key_device_waiting_body" : "security.key_device_added_body", { origin, at: at.toISOString().slice(0, 16).replace("T", " ") + " UTC" }),
+        href: SESSIONS,
+        ...(sessionId ? { condition: deviceNoticeKey(sessionId), resurface } : {})
     });
+    return report.inapp !== "off" && report.inapp !== "refused";
 }

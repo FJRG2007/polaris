@@ -33,6 +33,25 @@ export const TILE_TINT: Record<string, string> = {
     pink: "border-pink-200 bg-pink-50 dark:border-pink-500/30 dark:bg-pink-500/10"
 };
 
+/**
+ * A category's own tile on the order screen: the solid hue with white ink, in
+ * both themes. The 700 shade keeps white text at AA (4.5:1 or more) for every
+ * hue, so a waiter finds drinks by color and still reads every name.
+ */
+export const SOLID: Record<string, string> = {
+    slate: "border-slate-700 bg-slate-700 text-white",
+    red: "border-red-700 bg-red-700 text-white",
+    orange: "border-orange-700 bg-orange-700 text-white",
+    amber: "border-amber-700 bg-amber-700 text-white",
+    lime: "border-lime-700 bg-lime-700 text-white",
+    green: "border-green-700 bg-green-700 text-white",
+    teal: "border-teal-700 bg-teal-700 text-white",
+    sky: "border-sky-700 bg-sky-700 text-white",
+    blue: "border-blue-700 bg-blue-700 text-white",
+    violet: "border-violet-700 bg-violet-700 text-white",
+    pink: "border-pink-700 bg-pink-700 text-white"
+};
+
 /** The order a category without a color of its own takes one in: neighbors never share a hue. */
 const ROTATION = ["orange", "sky", "green", "violet", "amber", "teal", "pink", "blue", "lime", "red"] as const;
 

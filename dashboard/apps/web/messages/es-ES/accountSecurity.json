@@ -225,7 +225,18 @@
             "removeTitle": "¿Quitar este dispositivo de los chats cifrados?",
             "removeDescription": "El dispositivo {code} deja de recibir tus chats cifrados. Si sigue con la sesión iniciada, cierra también su sesión arriba o volverá como dispositivo nuevo.",
             "removeConfirm": "Quitarlo",
-            "removeFailed": "No se ha podido quitar el dispositivo. Inténtalo de nuevo."
+            "removeFailed": "No se ha podido quitar el dispositivo. Inténtalo de nuevo.",
+            "kind": {
+                "mobile": "Polaris para {os}",
+                "mobileBare": "App móvil de Polaris",
+                "desktop": "Polaris escritorio en {os}",
+                "desktopBare": "Polaris escritorio",
+                "browser": "{browser} en {os}",
+                "named": "{label} - {machine}",
+                "session": "Sesión {name}",
+                "sessionIn": "Sesión {name} - {country}",
+                "sessionEnded": "Sesión cerrada"
+            }
         },
         "app": {
             "title": "¿Cerrar {app} en {name}?",
@@ -635,13 +646,9 @@
         "removeBody": "{name} deja de poder cerrar las organizaciones de las que eres propietario. Puedes volver a nombrar a alguien cuando quieras.",
         "search": "Busca por nombre de usuario, nombre completo o correo",
         "consent": "Al añadir un sucesor reconoces que eres el titular de esta cuenta y autorizas a Polaris a permitir que la persona indicada cierre las organizaciones de las que eres propietario en caso de tu fallecimiento. Esto no prevalece sobre las normas de herederos ni sobre el derecho sucesorio de donde vives, y no es un testamento.",
-        "searching": "Buscando...",
         "needPerson": "Elige primero a la persona.",
         "needCode": "Introduce el código para continuar.",
         "lookup": {
-            "self": "Eres tú. Elige a otra persona.",
-            "none": "Ninguna cuenta coincide con ese nombre de usuario, nombre o correo",
-            "ambiguous": "Hay más de una cuenta con ese nombre: usa su nombre de usuario o su correo",
             "failed": "No se ha podido buscar. Inténtalo de nuevo."
         }
     },
@@ -739,5 +746,27 @@
             "step-up": "Confirma primero que eres tú y vuelve a intentarlo.",
             "failed": "La rotación no terminó. Vuelve a intentarlo; sigue donde se quedó y tu clave actual funciona mientras tanto."
         }
+    },
+    "deviceTrust": {
+        "title": "Cifrado de extremo a extremo: confianza",
+        "convenient": "Cómodo",
+        "strict": "Estricto",
+        "convenientDescription": "Un dispositivo en el que inicias sesión recibe tus chats y archivos cifrados de los demás. Se les avisa y pueden quitarlo.",
+        "strictDescription": "Un dispositivo nuevo recibe tus chats y archivos cifrados solo cuando lo apruebas en otro que los tenga, tras comparar un código.",
+        "noKey": "Cámbialo en un dispositivo donde se abran tus chats cifrados.",
+        "failed": "No se ha podido guardar ahora. Inténtalo de nuevo en un momento.",
+        "confirmTitle": "¿Cambiar a Cómodo?",
+        "confirmBody": "Cualquier dispositivo que inicie sesión en tu cuenta recibirá tus chats y archivos cifrados sin preguntarte. Quien sepa tu contraseña podría leerlos.",
+        "confirmAction": "Cambiar a Cómodo",
+        "cancel": "Cancelar",
+        "approveTitle": "¿Aprobar otro equipo?",
+        "approveBody": "{origin} pide tus chats y archivos cifrados.",
+        "approveCompare": "Apruébalo solo si el dispositivo nuevo muestra este código:",
+        "approve": "Aprobar",
+        "deny": "No es mío",
+        "waitingConvenient": "Tus otros dispositivos desbloquearán este en cuanto uno esté abierto.",
+        "waitingStrict": "Aprueba este dispositivo en uno donde se abran tus chats. Comprueba este código:",
+        "denied": "Otro de tus dispositivos ha rechazado este. Desbloquéalo de otra forma.",
+        "noOtherDevice": "No hay otro dispositivo tuyo con sesión. Desbloquéalo de otra forma."
     }
 }

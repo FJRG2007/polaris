@@ -255,7 +255,7 @@ export function ItemSlots({
                     className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface/40 p-2"
                 >
                     <ItemIcon id={current.id} className="size-6 shrink-0" />
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-[1_1_16rem]">
                         <span className="block truncate text-sm font-medium" title={itemLabel(current.id)}>
                             {itemLabel(current.id)}
                         </span>
@@ -281,7 +281,7 @@ export function ItemSlots({
                             }
                         />
                     </label>
-                    <span className="flex items-center gap-1">
+                    <span className="ms-auto flex items-center gap-1">
                         <Button
                             type="button"
                             variant="ghost"
@@ -340,7 +340,7 @@ export function ItemSlots({
                                 </>
                             )}
                         </Button>
-                        <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+                        <span className="min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground">
                             {full ? t("itemSlots.full", { count: max }) : open ? t("itemSlots.hint") : null}
                         </span>
                     </div>

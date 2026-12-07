@@ -25,6 +25,7 @@ import { prisma } from "@polaris/db";
 import { SealedDevicesCard } from "./sealed-devices-card";
 import { CompromisedDeviceCard, type CompromiseCandidate } from "./compromised-device-card";
 import { deviceMembers, groupByDevice } from "@/lib/device-sessions/device-groups";
+import { identifySealedDevices } from "@/lib/chat/e2ee/sealed-device-names";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +54,16 @@ export default async function SessionsPage() {
         prisma.mlsDevice
             .findMany({
                 where: { userId: user.id },
-                select: { device: true, createdAt: true, lastSeenAt: true },
+                select: {
+                    device: true,
+                    createdAt: true,
+                    lastSeenAt: true,
+                    // What names the row: the session it came with, or what it said it was.
+                    sessionId: true,
+                    userAgent: true,
+                    userAgentBrands: true,
+                    userAgentPlatform: true
+                },
                 orderBy: { lastSeenAt: "desc" },
                 take: 100
             })
@@ -91,6 +101,9 @@ export default async function SessionsPage() {
             }))
     ];
 
+    // Each encrypted-chat device named by the sign-in it came with, as the list above names it.
+    const sealedNames = identifySealedDevices(sealedDevices, sessions);
+
     // Wider than the rest of the account pages: this one is a table, and the
     // address and domain columns are the point of it. Held to the same width as
     // the security page so the two read as one place.
@@ -121,7 +134,8 @@ export default async function SessionsPage() {
                     devices={sealedDevices.map((row) => ({
                         device: row.device,
                         createdAt: row.createdAt.toISOString(),
-                        lastSeenAt: row.lastSeenAt.toISOString()
+                        lastSeenAt: row.lastSeenAt.toISOString(),
+                        identity: sealedNames.get(row.device) ?? null
                     }))}
                 />
             ) : null}

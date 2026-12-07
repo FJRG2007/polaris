@@ -16,3 +16,10 @@ export const tunnelStatuses = (ids: readonly string[], signal?: AbortSignal) =>
         { ids: ids.join(",") },
         signal
     );
+
+export const shareStatuses = (ids: readonly string[], signal?: AbortSignal) =>
+    readPoll<Answer<typeof actions.shareStatusesAction>>(
+        "/api/tunnels/share-statuses",
+        { ids: ids.join(",") },
+        signal
+    );

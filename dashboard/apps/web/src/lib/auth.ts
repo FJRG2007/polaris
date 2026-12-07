@@ -32,14 +32,16 @@ const requestAuth = createRequestAuth({
             { dashboardHosts, publicHostname },
             { getPolarisPublicUrl },
             { getTailscaleHost },
-            { lanSignInHosts }
+            { lanSignInHosts },
+            { publicIpSignInHosts }
         ] = await Promise.all([
             import("./domain-edge"),
             import("./polaris-tunnel-service"),
             import("./tailscale/tailscale-service"),
-            import("./lan-sign-in")
+            import("./lan-sign-in"),
+            import("./public-ip-access")
         ]);
-        const [hosts, tunnel, tailnet, lan] = await Promise.all([
+        const [hosts, tunnel, tailnet, lan, publicIp] = await Promise.all([
             dashboardHosts(),
             // A tunnel publishes the dashboard on a hostname nobody configured - the
             // provider mints it - so it is collected separately from the domains.
@@ -48,14 +50,18 @@ const requestAuth = createRequestAuth({
             getTailscaleHost().catch(() => null),
             // The machine's own private addresses, unless an administrator
             // turned that off (Admin > Domains, `polaris lan-access`).
-            lanSignInHosts(request).catch(() => [])
+            lanSignInHosts(request).catch(() => []),
+            // The server's public address, for a browser the setup link let in
+            // (lib/public-ip-access-token) - before a domain, or kept beside one.
+            publicIpSignInHosts(request).catch(() => [])
         ]);
         const tunnelHost = publicHostname(tunnel);
         return [
             ...hosts,
             ...(tunnelHost ? [tunnelHost] : []),
             ...(tailnet ? [tailnet] : []),
-            ...lan
+            ...lan,
+            ...publicIp
         ];
     },
     // The sign-in check (docs/auth-captcha.md): refused before better-auth sees

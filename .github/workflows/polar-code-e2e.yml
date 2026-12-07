@@ -11,21 +11,60 @@ name: Polar Code end to end
 # Unit tests passed while real sessions clipped long prompts and lost the agent,
 # ignored Esc and Stop, and named sessions after box-drawing tables.
 #
-# Runs on every push to main, on pull requests that touch Polar Code or what
-# it runs on, and by hand on any branch (Actions > Polar Code end to end > Run
-# workflow). Free runner only.
+# Runs only when Polar Code or what it runs on changed - on a push to main and
+# on a pull request - and by hand on any branch (Actions > Polar Code end to
+# end > Run workflow). Free runner only.
 #
-# The paths are matched by the `changes` job, not by `on.pull_request.paths`: a
-# workflow a path filter never starts leaves its check pending forever, so a
-# pull request that does not touch them could never merge if this check is
-# required. The session job is skipped instead, which counts as passed.
+# The paths are filtered on the trigger, so a change elsewhere (docs/bugs, an
+# app, a README) does not start the workflow at all - not even a runner to
+# decide. No check of this repository is required to merge, so a filtered
+# workflow never leaves a pull request waiting on it. If this check is ever
+# made required, move the filter back into a job instead.
 
 on:
   push:
     branches:
       - main
       - ci-polar-code-e2e
+    paths:
+      - "dashboard/apps/web/src/lib/agents/**"
+      - "dashboard/apps/web/src/lib/polar/**"
+      - "dashboard/apps/web/src/components/polar/**"
+      - "dashboard/apps/web/src/app/(app)/polar/**"
+      - "dashboard/apps/web/src/app/api/agents/**"
+      - "dashboard/apps/web/src/app/api/polar/**"
+      - "dashboard/apps/web/src/app/api/v1/sessions/**"
+      - "dashboard/apps/web/src/lib/shared-stream.ts"
+      - "dashboard/apps/web/test/e2e/polar-code/**"
+      - "dashboard/packages/agent-core/**"
+      - "dashboard/packages/agent-runtime/**"
+      - "dashboard/packages/cli/**"
+      - "dashboard/packages/core/**"
+      - "dashboard/packages/hostd-client/**"
+      - "dashboard/packages/sdk/**"
+      - "dashboard/services/agent-session/**"
+      - "crates/polaris-hostd/**"
+      - ".github/workflows/polar-code-e2e.yml"
   pull_request:
+    paths:
+      - "dashboard/apps/web/src/lib/agents/**"
+      - "dashboard/apps/web/src/lib/polar/**"
+      - "dashboard/apps/web/src/components/polar/**"
+      - "dashboard/apps/web/src/app/(app)/polar/**"
+      - "dashboard/apps/web/src/app/api/agents/**"
+      - "dashboard/apps/web/src/app/api/polar/**"
+      - "dashboard/apps/web/src/app/api/v1/sessions/**"
+      - "dashboard/apps/web/src/lib/shared-stream.ts"
+      - "dashboard/apps/web/test/e2e/polar-code/**"
+      - "dashboard/packages/agent-core/**"
+      - "dashboard/packages/agent-runtime/**"
+      - "dashboard/packages/cli/**"
+      - "dashboard/packages/core/**"
+      - "dashboard/packages/hostd-client/**"
+      - "dashboard/packages/sdk/**"
+      - "dashboard/services/agent-session/**"
+      - "crates/polaris-hostd/**"
+      - ".github/workflows/polar-code-e2e.yml"
   workflow_dispatch:
 
 permissions:
@@ -56,39 +95,8 @@ env:
   SESSION_IMAGE: ghcr.io/fjrg2007/polaris-dashboard:latest-service-agent-session
 
 jobs:
-  changes:
-    name: what changed
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      polar: ${{ steps.diff.outputs.polar }}
-    steps:
-      # A pull request's HEAD is its merge commit; its first parent is the base.
-      - uses: actions/checkout@v7
-        if: ${{ github.event_name == 'pull_request' }}
-        with:
-          fetch-depth: 2
-      - id: diff
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT" != "pull_request" ]; then
-            echo "polar=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          pattern='^(dashboard/apps/web/src/lib/agents/|dashboard/apps/web/src/lib/polar/|dashboard/apps/web/src/components/polar/|dashboard/apps/web/src/app/\(app\)/polar/|dashboard/apps/web/src/app/api/agents/|dashboard/apps/web/src/app/api/polar/|dashboard/apps/web/src/app/api/v1/sessions/|dashboard/apps/web/src/lib/shared-stream\.ts$|dashboard/apps/web/test/e2e/polar-code/|dashboard/packages/(agent-core|agent-runtime|cli|core|hostd-client|sdk)/|dashboard/services/agent-session/|crates/polaris-hostd/|\.github/workflows/polar-code-e2e\.yml$)'
-          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
-          if grep -qE "$pattern" "$RUNNER_TEMP/changed.txt"; then
-            echo "polar=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "No Polar Code path changed; the session is skipped."
-            echo "polar=false" >> "$GITHUB_OUTPUT"
-          fi
-
   session:
     name: one Code session
-    needs: changes
-    if: ${{ needs.changes.outputs.polar == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
@@ -142,14 +150,6 @@ jobs:
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
 
-      - uses: actions/cache@v6
-        with:
-          path: dashboard/apps/web/.next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-${{ github.sha }}
-          restore-keys: |
-            next-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-
-            next-${{ runner.os }}-
-
       - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
       - run: npm run db:generate
       - uses: ./.github/actions/workspace-packages
@@ -184,6 +184,8 @@ jobs:
       - run: npm run build -w @polaris/web
         env:
           NODE_OPTIONS: --max-old-space-size=10240
+          POLARIS_BUILD_COMPILE_CACHE: "off"  # BUG-0308, see dashboard-ci.yml
+          POLARIS_BUILD_CPUS: "2"
           POLARIS_BUILD_SKIP_LINT: "1"
           POLARIS_BUILD_SKIP_TYPECHECK: "1"
 

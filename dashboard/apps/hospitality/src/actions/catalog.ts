@@ -24,6 +24,8 @@ import {
     importApplyInput,
     importInput,
     mappingQuery,
+    modifierSetInput,
+    optionSoldOutInput,
     productOrderInput,
     productSaveInput,
     undoChangeInput,
@@ -187,4 +189,35 @@ export async function seedSampleAction(raw?: unknown): Promise<Outcome<object>> 
         );
         return {};
     });
+}
+
+/** The areas an option can have a price of its own in, for the product dialog. */
+export async function readOptionAreasAction(): Promise<Outcome<{ areas: Array<{ id: string; name: string; venueId: string }> }>> {
+    return outcome("hospitality.manage", async () => ({ areas: await catalog.readOptionAreas() }));
+}
+
+/** Saves a shared option group set ("Burger extras"); every product using it takes the change. */
+export async function saveModifierSetAction(raw: unknown): Promise<Outcome<{ id: string }>> {
+    const input = modifierSetInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ id: await catalog.saveModifierSet(input.data, user.id) }));
+}
+
+/** Deletes a shared set; the products that used it keep their own options. */
+export async function deleteModifierSetAction(raw: unknown): Promise<Outcome<object>> {
+    const input = idInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => (await catalog.deleteModifierSet(input.data.id, user.id), {}));
+}
+
+/** An option sold out ("86") at a venue, or back: from the till, like a product's. */
+export async function setOptionSoldOutAction(raw: unknown): Promise<Outcome<object>> {
+    const input = optionSoldOutInput.safeParse(raw);
+    if (!input.success) return invalid();
+    const { venueId, optionId, soldOut } = input.data;
+    return outcome("hospitality.use", async (user) => {
+        if (user.device) ownVenue(user, venueId);
+        await catalog.setOptionSoldOut(venueId, optionId, soldOut, user.id);
+        return {};
+    }, "menu");
 }

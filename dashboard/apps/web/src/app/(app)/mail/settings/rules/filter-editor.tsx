@@ -15,7 +15,8 @@
 
 import * as core from "@polaris/core";
 import * as flow from "@polaris/ui/automation";
-import type { MailRuleView } from "@/lib/mailbox/rules";
+import type { FilterPreview, MailRuleView } from "@/lib/mailbox/rules";
+import { useConfirm } from "@/components/confirm-dialog";
 import type { MailLabelView } from "@/lib/mailbox/labels";
 import type { MailFolderView } from "@/lib/mailbox/views";
 import { mailRefusalText } from "@/lib/mailbox/refusal-text";
@@ -90,6 +91,9 @@ export function draftOf(rule: MailRuleView): FilterDraft {
         name: rule.name,
         enabled: rule.enabled,
         definition: rule.definition,
+        // Off when an existing filter is opened, as in Gmail: a change to a
+        // filter is not a request to run it over the inbox again. Turning it on
+        // is something to save on its own.
         applyToExisting: false
     };
 }
@@ -127,6 +131,10 @@ export function FilterEditor({
     const t = useTranslations("mailSettings");
     const tm = useTranslations("mail");
     const [draft, setDraft] = useState<FilterDraft>(initial);
+    const [confirm, confirmDialog] = useConfirm();
+    // What the side panel last found in the inbox, for the "apply to these"
+    // switch to name and the confirmation to count.
+    const [preview, setPreview] = useState<FilterPreview | null>(null);
     const [saved] = useState(() => (isNew ? "" : snapshot(initial)));
     const [attempted, setAttempted] = useState(serverIssues.length > 0);
     const [answered, setAnswered] = useState<readonly FilterIssue[]>(serverIssues);
@@ -271,9 +279,24 @@ export function FilterEditor({
     const conditionsComplete = !issues.some(
         (issue) => issue.path[0] === "definition" && issue.path[1] === "conditions"
     );
-    const save = () => {
+    const save = async () => {
         setAttempted(true);
         if (blocked) return;
+        const applying = draft.enabled && draft.applyToExisting;
+        // Confirmed with the count, because a filter that trashes or moves mail
+        // does it to everything already here that matches.
+        if (applying && (preview === null || preview.matched > 0)) {
+            const sure = await confirm({
+                title: preview
+                    ? preview.complete
+                        ? t("rules.apply.confirmTitle", { count: preview.matched })
+                        : t("rules.apply.confirmTitleAtLeast", { count: preview.matched })
+                    : t("rules.apply.confirmTitleUnknown"),
+                description: t("rules.apply.confirmBody"),
+                confirmLabel: t("rules.apply.confirm")
+            });
+            if (!sure) return;
+        }
         onSave({ ...draft, name: core.normalizeMailName(draft.name) });
     };
 
@@ -379,7 +402,7 @@ export function FilterEditor({
                     {
                         id: core.automationNodeId(),
                         match: "all",
-                        items: [words.blankCondition(kind as core.MailRuleField)]
+                        items: [words.conditionForChoice(kind)]
                     }
                 ]
             }
@@ -480,11 +503,34 @@ export function FilterEditor({
                         aria-disabled={blocked || undefined}
                         className={cn(blocked && "opacity-60")}
                         title={!dirty ? t("rules.editor.nothingToSave") : undefined}
-                        onClick={save}
+                        onClick={() => void save()}
                     >
                         {t("rules.save")}
                     </Button>
                 </div>
+
+                {draft.enabled ? (
+                    <label className={cn(settingType.body, "flex min-w-0 items-start gap-2")}>
+                        <Switch
+                            checked={draft.applyToExisting}
+                            aria-label={t("rules.apply.label")}
+                            onChange={(applyToExisting) =>
+                                edit((current) => ({ ...current, applyToExisting }))
+                            }
+                        />
+                        <span className="flex min-w-0 flex-col">
+                            <span>{t("rules.apply.label")}</span>
+                            <span className={settingType.hint}>
+                                {preview === null
+                                    ? t("rules.apply.hint")
+                                    : preview.complete
+                                      ? t("rules.apply.count", { count: preview.matched })
+                                      : t("rules.apply.countAtLeast", { count: preview.matched })}
+                            </span>
+                        </span>
+                    </label>
+                ) : null}
+                {confirmDialog}
 
                 {serverError && (
                     <p
@@ -560,9 +606,9 @@ export function FilterEditor({
                                                     ? t("rules.editor.addCondition")
                                                     : t("rules.editor.addGroup")
                                             }
-                                            options={words.CONDITION_KINDS.map((kind) => ({
-                                                value: kind,
-                                                label: words.conditionKindText(kind, t)
+                                            options={words.CONDITION_CHOICES.map((choice) => ({
+                                                value: choice,
+                                                label: words.choiceText(choice, t)
                                             }))}
                                             onPick={addGroup}
                                         />
@@ -620,6 +666,7 @@ export function FilterEditor({
                             definition={definition}
                             complete={conditionsComplete}
                             lookup={lookup}
+                            onPreview={setPreview}
                         />
                     </div>
                 </div>

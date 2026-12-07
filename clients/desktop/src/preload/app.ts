@@ -50,6 +50,14 @@ const pluginsBridge: NonNullable<PolarisDesktop["plugins"]> = {
     runAction: (id, action) => ipcRenderer.invoke(CHANNELS.pluginsAction, id, action),
     profile: (id, request) => ipcRenderer.invoke(CHANNELS.pluginsProfile, id, request),
     actions: (request) => ipcRenderer.invoke(CHANNELS.deviceActions, request),
+    discord: (request) => ipcRenderer.invoke(CHANNELS.discord, request),
+    onDiscord: (listener) => {
+        const heard = (_event: unknown, status: unknown) => listener(status);
+        ipcRenderer.on(CHANNELS.discordChanged, heard);
+        return () => {
+            ipcRenderer.removeListener(CHANNELS.discordChanged, heard);
+        };
+    },
     onChange: (listener) => {
         const heard = () => listener();
         ipcRenderer.on(CHANNELS.pluginsChanged, heard);

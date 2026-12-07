@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionFingerprint, describeStep, DeviceActions, heldActionNames, readActionStore, runSteps, windowsKeyCodes, type ActionStore, type StepRunner } from "@/main/plugins/device-actions";
+import { actionFingerprint, describeStep, DeviceActions, heldActionNames, POLARIS_STEP_UNAVAILABLE, readActionStore, runSteps, windowsKeyCodes, type ActionStore, type StepRunner } from "@/main/plugins/device-actions";
 
 function fakes() {
     const log: string[] = [];
@@ -10,13 +10,19 @@ function fakes() {
         run: async (file, args) => (log.push(`${clock} run ${file} ${JSON.stringify(args)}`), !file.endsWith("bad.exe")),
         hotkey: async (step) => (log.push(`${clock} key ${step.key}`), true),
         polaris: async (action) => (log.push(`${clock} call ${action}`), true),
-        launcher: async (entry) => (log.push(`${clock} launch ${entry}`), true)
+        launcher: async (entry) => (log.push(`${clock} launch ${entry}`), true),
+        polarisStep: async (step) => {
+            log.push(`${clock} polaris ${step.kind === "automation" ? step.automation : step.action}`);
+            return step.kind === "action" && step.action === "deploy.restart" ? "You cannot do this in Polaris." : true;
+        }
     };
     const sleep = async (ms: number) => {
         clock += ms;
     };
     return { log, runner, sleep, now: () => clock };
 }
+
+const AUTOMATION = "5b0b8f8e-3c43-4d55-8a3e-2f4f6f0c9a11";
 
 const action = { id: "rec", name: "Record", steps: [{ kind: "hotkey" as const, key: "f9", ctrl: false, alt: false, shift: false, meta: false }], off: [{ kind: "hotkey" as const, key: "f10", ctrl: false, alt: false, shift: false, meta: false }] };
 
@@ -108,5 +114,44 @@ describe("device actions", () => {
         expect(windowsKeyCodes({ kind: "hotkey", key: "mediaPlayPause", ctrl: false, alt: false, shift: false, meta: false })).toEqual([0xb3]);
         expect(describeStep({ kind: "run", file: "C:\\obs.exe", args: ["--startrecording"] })).toBe('Run C:\\obs.exe with "--startrecording"');
         expect(describeStep({ kind: "hotkey", key: "m", ctrl: true, alt: false, shift: false, meta: false })).toBe("Press Ctrl+M");
+        expect(describeStep({ kind: "automation", automation: AUTOMATION, label: "Lights off" })).toBe('Run the Polaris automation "Lights off"');
+        expect(describeStep({ kind: "action", action: "chat.send", options: { conversationId: "c1", text: "hi" }, label: "Send a chat message" })).toBe('In Polaris: Send a chat message (conversationId: "c1", text: "hi")');
+        expect(describeStep({ kind: "action", action: "deploy.restart", options: {}, label: "" })).toBe("In Polaris: deploy.restart");
+    });
+
+    it("runs Polaris steps in their place, goes on after one that failed, and keeps what Polaris said", async () => {
+        const { log, runner, sleep } = fakes();
+        const said: string[] = [];
+        const ok = await runSteps(
+            [
+                { kind: "automation", automation: AUTOMATION, label: "" },
+                { kind: "action", action: "deploy.restart", options: {}, label: "" },
+                { kind: "delay", ms: 100 },
+                { kind: "action", action: "chat.send", options: { text: "hi" }, label: "" }
+            ],
+            runner,
+            sleep,
+            (message) => said.push(message)
+        );
+        expect(ok).toBe(false);
+        expect(log).toEqual([`0 polaris ${AUTOMATION}`, "0 polaris deploy.restart", "100 polaris chat.send"]);
+        expect(said).toEqual(["You cannot do this in Polaris."]);
+        // An app with no way to reach Polaris fails the step and still runs the rest.
+        const { polarisStep: _, ...offline } = runner;
+        const missing: string[] = [];
+        expect(await runSteps([{ kind: "automation", automation: AUTOMATION, label: "" }, { kind: "website", url: "https://example.com" }], offline, sleep, (message) => missing.push(message))).toBe(false);
+        expect(missing).toEqual([POLARIS_STEP_UNAVAILABLE]);
+    });
+
+    it("asks before the first run of a new Polaris step and reports the first failure", async () => {
+        const { runner, sleep } = fakes();
+        let lines: readonly string[] = [];
+        const actions = new DeviceActions({ read: async () => null, write: async () => undefined, confirm: async (_action, listed) => ((lines = listed), true), runner, sleep });
+        expect(await actions.save({ id: "go", name: "Go", steps: [{ kind: "launcher", entry: "system:lock" }] })).toBe(true);
+        expect(await actions.runWithReport("go")).toEqual({ outcome: "ran", message: null });
+        expect(await actions.save({ id: "go", name: "Go", steps: [{ kind: "launcher", entry: "system:lock" }, { kind: "action", action: "deploy.restart", label: "Restart a service" }] })).toBe(true);
+        lines = [];
+        expect(await actions.runWithReport("go")).toEqual({ outcome: "failed", message: "You cannot do this in Polaris." });
+        expect(lines).toContain("In Polaris: Restart a service");
     });
 });

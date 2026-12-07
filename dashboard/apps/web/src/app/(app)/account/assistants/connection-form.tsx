@@ -46,7 +46,7 @@ import {
     withNetwork,
     type ConnectedAppRow
 } from "./connected-apps";
-import { Badge, Button, cn, settingType } from "@polaris/ui";
+import { Badge, Button, cn, FloatingSaveBar, settingType } from "@polaris/ui";
 
 const LIST = "/account/assistants";
 
@@ -383,7 +383,7 @@ export function ConnectionForm({
                 </p>
             ) : null}
 
-            <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap justify-end gap-2 border-t border-border bg-background px-1 py-3">
+            <FloatingSaveBar>
                 <Button variant="ghost" onClick={() => router.push(LIST)}>
                     {tc("actions.cancel")}
                 </Button>
@@ -393,7 +393,7 @@ export function ConnectionForm({
                 >
                     {busy ? tc("actions.saving") : ta("apiKeys.form.saveChanges")}
                 </Button>
-            </div>
+            </FloatingSaveBar>
 
             {network ? (
                 <IpRuleDialog

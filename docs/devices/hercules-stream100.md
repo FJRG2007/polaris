@@ -105,13 +105,35 @@ Polaris draws its own page (`screen::render`): one column under each knob
 with what it follows, its volume as a number and a bar (red when muted, a
 dash when nothing it follows is playing). The page is drawn in full color
 at the panel's own 480 x 272 and put into the palette only once finished:
-letters come from the outlines of Roboto Medium (`crates/polaris-stream100/assets`,
-SIL OFL 1.1) with smooth edges, not a 5x7 bitmap blown up into blocks. The
+letters come from the outlines of the chosen font (`screenFont`: Roboto Medium,
+the default, Atkinson Hyperlegible Bold, Bebas Neue or Share Tech Mono, all in
+`crates/polaris-stream100/assets` under the SIL OFL 1.1) with smooth edges, not
+a 5x7 bitmap blown up into blocks. The
 palette is a function of the look alone (`theme`): the page's seven colors,
 fourteen shades of each text color over the background, and with a picture
 that picture's own colors (median cut). A redraw never resends it; a new look
 sends it on the first tile and draws the page whole, since a new palette
 recolours every pixel already on the panel.
+
+What a knob changes never costs a tile. Every tile spans the whole screen and
+a coarse one fills 8x4 blocks everywhere, so a redraw for a new volume turned
+every label to blocks for 1.3 s (BUG-0276). Instead the knobs page reserves the
+end of the palette (`theme::Theme::animated_from`): each volume bar is drawn
+once as bands of rows, one slot per band, each volume figure as seven-segment
+digits, one slot per segment (the percent sign beside it never changes and is
+drawn from the font, smooth: BUG-0305), and each channel's level meter (`meterStyle`) as
+bands beside its bar. A new volume, mute or level is one palette message
+(`screen::animate`) that recolors those slots; the drawing stays on the panel.
+The panel takes a palette up only with a tile, as the official software
+always sends them (a palette alone left the old volume on the device,
+BUG-0290), so with nothing else owed it rides the last tile
+(`screen::CARRIER_TILE`, one pixel per sample, no block) sent again with the
+samples the panel already holds. Nothing is drawn behind a figure: an unlit
+segment takes the palette color the page is drawn in under it. Over a picture
+the patch right behind each figure is the picture blurred, fading into the
+sharp picture (`screen::base`), so that one color matches what is around the
+segment and no ghost `188` shows (BUG-0304). A look with a picture keeps 48 slots for it and cuts the
+bars coarser.
 
 A page is redrawn only when it changes, and only the tiles that differ go out.
 A page somebody caused (a knob, a button, the idle page coming or going)
@@ -119,11 +141,16 @@ supersedes the one being drawn at once. An idle page that replaces another
 idle page waits for the one being drawn to finish and stay 2 s
 (`screen::IDLE_HOLD`): its figures change every second and a page takes 1.3 s,
 so restarting each time kept the panel in its blocky first passes for good.
+Another page of knobs keeps the volumes, bars and meters the panel shows until
+its names and buttons are drawn whole, then sends its own palette
+(`Painter::held`, BUG-0306); the switch itself is still a progressive redraw of
+the whole screen.
 A brightness change alone is one `0x31` command; "Off" sends `0x13`.
 
 The look's stored keys (flat plugin values; every one defaults to today's
 page): `backgroundColor`, `textColor`, `accentColor` (`#rrggbb`), `labelSize`
-(`small`, `medium`, `large`), `backgroundImage` and `knob1Image`..`knob4Image`
+(`small`, `medium`, `large`), `screenFont` (`roboto`, the default, `atkinson`,
+`bebas`, `shareTech`), `backgroundImage` and `knob1Image`..`knob4Image`
 (`data:image/png` or `data:image/jpeg` base64 URLs, at most 8 MB of text and
 4096 px a side), `backgroundFit` (`cover`, the default, or `contain`) and
 `knobImageFit` (`contain`, the default, or `cover`). Pictures are scaled once,
@@ -390,7 +417,8 @@ uninstaller check and the importer; each is pure and tested on fixtures.
 `clients/desktop/src/main/plugins/hercules-official-run.ts` (tested with a fake machine)
 does what the person picked, and `official.ts` answers the page through
 `window.polarisDesktop.plugins.official(id, request)` (`look`, `choose`,
-`restore`, `launch`; Windows and `hercules-stream100` only, null otherwise):
+`restore`, `launch`; Windows and `hercules-stream100` only, null otherwise;
+`parse`, below, on every system):
 
 - Before any step it keeps a copy in `<userData>/plugins/official/<id>/official-software.json`:
   the Run values it may remove and `Stream Control.ini` with every
@@ -413,17 +441,70 @@ does what the person picked, and `official.ts` answers the page through
   a new permission in the manifest would make every older app refuse the
   whole signed catalog.
 
+### Pages, programs and Discord
+
+The plugin's settings are flat keys the page draws itself (the manifest holds
+at most 64), so the controller has two pages, as Stream Deck's and Loupedeck's
+pages are one set of controls swapped as a whole:
+
+- Page 1 is `knobN`, `pressN`, `buttonN` (every install before pages has only
+  these, so it keeps one page and its settings unchanged). Page 2 is
+  `page2KnobN` (`same`, the default, keeps page 1's knob), `page2PressN` and
+  `page2ButtonN` (empty keeps page 1's; `device:none` does nothing). A knob's
+  typed name (`knobNName`) shows on both pages.
+- `device:page` turns to the other page, and so do `device:page.next` and
+  `device:page.previous` (Stream Control's names, with two pages both are the
+  other one). The screen marks the page and names its buttons; the page's
+  drawing of the device follows it (`slots` in `latestScreenJson`).
+- A knob set to `apps` follows the programs listed for it on that page's line,
+  `programs` or `page2Programs` (`2: Brave Browser, Spotify; 4: VLC`). A name
+  matches a program by its executable or the volume mixer's name: the same
+  letters, one starting with the other (four letters or more), or the name's
+  first word of five letters or more that is not a vendor's (`audio::app_matches`),
+  so `Brave Browser` is `brave.exe` and `Unreal Engine` is `UnrealEditor.exe`.
+- `device:media.playPause`, `.next`, `.previous` ask the system's media
+  session (Windows' media transport controls, MPRIS on Linux; macOS has no
+  public way).
+- `device:discord.mute` and `device:discord.deafen` press Ctrl+Shift+F13 and
+  Ctrl+Shift+F14 (`SendInput`, Windows only). Discord's voice state is reachable
+  only through its RPC, which needs an app Discord approves, so instead the
+  person records the keys once in Discord: Settings > Keybinds > Add a keybind,
+  Toggle Mute (then Toggle Deafen), record, press the Stream 100 button. The
+  plugin's page says so whenever a Discord button is set. Polaris does not know
+  Discord's state, so the button has no on/off label.
+
+### Export, import and Stream Control's settings
+
+The plugin's page has Export and Import (`plugin-settings-transfer.tsx`,
+`lib/device-plugin-settings-file.ts`). Export writes a Polaris profile file
+(`polaris-device-profile` version 1, the profiles' own format, so either Import
+reads it): every grouped setting, pictures included up to the file's 16 MB
+(the largest left out past it, and said), never a `secret` text setting.
+Import takes that file, checked against the schema and this plugin, or
+Stream Control's ini. The page knows Stream Control only from the manifest's
+`importSource` (its name, `.ini`, and `%APPDATA%\Hercules\Stream
+Control\Stream Control.ini`, said to the reader): anything that is not a
+Polaris file goes to the desktop app (`official` request `parse`, any
+system), which tells whether it is Stream Control's and reads only
+`pages\...` keys, keeping nothing. Either shows what would change, setting by
+setting, with what Stream Control had that does not carry over (no
+equivalent, a page past the second, `keptPages` in the answer); nothing
+changes until Import is pressed, and Undo puts back exactly what was there.
+An "Import from Hercules Stream Control" button appears when its settings
+file is on this computer; otherwise the page says where the file lies. `importStreamControl` turns the first two pages into the plugin's keys
+(`layoutValues`), every control of both, knob presses back to muting.
+
 ### Feature parity with Stream Control 2.05
 
 | Stream Control | Polaris plugin today |
 | --- | --- |
-| Pages of 4 knobs + 4 buttons, Next/Previous page buttons | imported and stored (`Settings.pages`, up to 8, `layout.json`); the engine still drives one page |
+| Pages of 4 knobs + 4 buttons, Next/Previous page buttons | two pages, imported and driven (knobs, buttons, presses); pages past the second are listed as not carried over |
 | Profiles (`profiles`, `LastProfileKey`) | in the settings model (`Settings.profiles`); not imported: the only real file read has `profiles=@Invalid()` |
-| Knob: multi-app volume with a chosen app list | have as categories (calls, music, games, browser, system, other); a hand-picked app list is imported and stored (`PageKnob::Apps`, by display name), not yet driven |
+| Knob: multi-app volume with a chosen app list | have as categories (calls, music, games, browser, system, other) and as a hand-picked list (`apps`, matched by executable or mixer name) |
 | Knob: one app, output device, microphone | output: have; one app and microphone: in the settings model (`PageKnob::Program`, `Microphone`), not yet driven or imported (descriptor names not seen yet) |
 | Knob press: mute | have |
-| Button: Discord mute / deafen (Discord RPC) | imported and stored (`PageAction::Discord`); not driven (Polaris call mic/deafen exist instead) |
-| Button: media play/pause, next, previous | imported and stored (`PageAction::Media`); not yet driven |
+| Button: Discord mute / deafen (Discord RPC) | have, through Discord's own keybinds (Ctrl+Shift+F13/F14, recorded once in Discord), Windows only |
+| Button: media play/pause, next, previous | have (the system's media session) |
 | Buttons: OBS / Streamlabs scenes, Voicemeeter, soundboard, hotkeys | missing |
 | Button toggled / untoggled labels | in the settings model (`PageButton.toggled_label`); not imported (its key not seen yet) |
 | Knob and button colors, LED brightness | missing |

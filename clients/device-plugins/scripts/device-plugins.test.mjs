@@ -53,3 +53,63 @@ test("a package changed under a published version is refused; a raised version p
     assert.deepEqual(staleVersions([{ id: "hercules-stream100", version: "0.1.4" }], published, ["docs/device-plugins.md"]), []);
     assert.deepEqual(staleVersions([{ id: "new-one", version: "0.1.0" }], published, ["clients/device-plugins/new-one/any/main.cjs"]), []);
 });
+
+test("the Stream 100 keeps its knobs' levels beside its version folders and hands them to new apps every second", async () => {
+    const { createRequire } = await import("node:module");
+    const { posix, win32 } = await import("node:path");
+    const entry = createRequire(import.meta.url)(join(repo, "clients", "device-plugins", "hercules-stream100", "any", "main.cjs"));
+    assert.equal(entry.levelsFileFor("/home/a/.config/Polaris/plugins/packages/hercules-stream100/0.1.32", posix), "/home/a/.config/Polaris/plugins/packages/hercules-stream100/.state/knob-levels.json");
+    assert.equal(entry.levelsFileFor(win32.join("C:", "Users", "a", "AppData", "Roaming", "Polaris", "plugins", "packages", "hercules-stream100", "0.1.32"), win32), win32.join("C:", "Users", "a", "AppData", "Roaming", "Polaris", "plugins", "packages", "hercules-stream100", ".state", "knob-levels.json"));
+    // A checkout is not an install: nothing is written into it.
+    assert.equal(entry.levelsFileFor("/src/polaris/clients/device-plugins/hercules-stream100/any", posix), null);
+
+    const remembered = [];
+    let keeps = 0;
+    let failing = false;
+    let tick = () => {};
+    const logs = [];
+    const native = {
+        Reader: class {
+            next() {
+                return new Promise(() => {});
+            }
+            close() {}
+        },
+        Controller: class {
+            feed() {
+                return [];
+            }
+            setSettings() {}
+            reset() {}
+            setLocale() {}
+            remember(path) {
+                remembered.push(path);
+            }
+            keep() {
+                keeps += 1;
+                if (failing) throw new Error("denied");
+                return 0;
+            }
+        },
+        settingsFromPlugin: (values) => values,
+        ownershipJson: () => "{}"
+    };
+    let listener = () => {};
+    entry.run({
+        port: { postMessage: (message) => message.type === "log" && logs.push(message.text), on: (_, next) => (listener = next) },
+        native,
+        every: (next) => ((tick = next), 1),
+        stopEvery: () => {},
+        exit: () => {},
+        levelsFile: "/plugins/packages/hercules-stream100/.state/knob-levels.json"
+    });
+    listener({ data: { type: "start", settings: { display: "mixer" }, locale: "en-US" } });
+    assert.deepEqual(remembered, ["/plugins/packages/hercules-stream100/.state/knob-levels.json"]);
+    assert.equal(keeps, 1);
+    tick();
+    assert.equal(keeps, 2);
+    failing = true;
+    tick();
+    tick();
+    assert.equal(logs.filter((text) => text.includes("knob's level")).length, 1);
+});

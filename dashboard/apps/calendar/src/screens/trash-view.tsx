@@ -141,10 +141,11 @@ export function TrashView() {
     return (
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
-                <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                <p className="min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground">
                     {retention !== null ? t("trashPage.retention", { count: retention }) : " "}
                 </p>
                 <Button
+                    className="ms-auto"
                     size="sm"
                     variant="outline"
                     aria-disabled={!items?.length || busy !== null}

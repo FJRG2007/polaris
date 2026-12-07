@@ -137,6 +137,9 @@ export interface CodeSource {
     /** For a Polar source: whose key pays. */
     readonly payer: "own" | "instance" | null;
     readonly models: readonly CodeSourceModel[];
+    /** For a Polar source: whether a model id typed by hand reaches the
+     *  provider as is (`takesTypedModels`). Absent is no. */
+    readonly typedModels?: boolean;
 }
 
 /** A model list a source keeps to, from the engine's saved settings. */
@@ -332,6 +335,7 @@ export function polarSourcesFor(
         name: string;
         payers: readonly ("own" | "instance")[];
         models: readonly { provider: string; model: string; name: string }[];
+        typedModels?: boolean;
     }[],
     sources: readonly CodeSource[]
 ): CodeSource[] {
@@ -358,7 +362,8 @@ export function polarSourcesFor(
                     provider: model.provider,
                     model: model.model,
                     name: model.name
-                }))
+                })),
+                typedModels: provider.typedModels === true
             };
         });
 }

@@ -489,7 +489,7 @@ function Picker({ request }: { request: Request }) {
                     </div>
                 </div>
                 <div className="flex min-w-0 flex-wrap items-center gap-3 border-t border-border pt-3">
-                    <div className="flex min-w-0 flex-1 flex-col">
+                    <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                         <span className="truncate text-sm font-medium">
                             {mode ? t(`streamQuality.modes.${mode}.name`) : t("callRoom.automatic")}
                         </span>

@@ -13,16 +13,24 @@ import type { ProductView } from "../lib/catalog";
 import type { OrderView, RoomView } from "../lib/orders";
 import { ArrowRightLeft, Check, Delete, Minus, Plus } from "lucide-react";
 import { centsOf, digitsOf, pressKey } from "../model/open-price";
-import { chooseModifiers, toggleModifier } from "../model/modifiers";
+import { chooseModifiers, countOf, openGroups, optionPrice, stepModifier, toggleModifier, type ChoiceContext, type ModifierChoiceGroup } from "../model/modifiers";
 import { QUICK_NOTES, hasQuickNote, toggleQuickNote } from "../model/quick-notes";
 import { moveOrderAction, splitOrderAction } from "../actions/orders";
 import { previewMoveAction } from "../actions/pricing";
 import type { MovePreview } from "../lib/pricing";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, cn, useToast } from "@polaris/ui";
 
-/** A product's options and the note: Add stays off until every required group is chosen. */
+/**
+ * A product's options and the note: Add stays off until every required group
+ * is chosen. A group that opens after an option shows once it is chosen; an
+ * option that can be chosen again has - and +; a sold-out one cannot be
+ * tapped. `groups` and `context` are the till's (screens/extras-till): the
+ * product's own and shared groups, priced where the check is.
+ */
 export function LineDialog(props: {
     product: ProductView;
+    groups?: readonly ModifierChoiceGroup[];
+    context?: ChoiceContext;
     modifierIds: string[];
     note: string;
     money: (cents: number) => string;
@@ -32,17 +40,21 @@ export function LineDialog(props: {
     const t = useHospitalityT();
     const [ids, setIds] = useState(props.modifierIds);
     const [note, setNote] = useState(props.note);
-    const groups = props.product.modifiers;
-    const choice = chooseModifiers(groups, ids);
+    const groups = props.groups ?? props.product.modifiers;
+    const context = props.context;
+    const choice = chooseModifiers(groups, ids, context);
+    const open = openGroups(groups, ids);
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-            <DialogContent className="flex flex-col overflow-hidden sm:max-w-lg">
+            {/* A phone gives the options the whole screen, the step between the product and the order on a handheld. */}
+            <DialogContent phone="full" className="flex flex-col overflow-hidden sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle className="truncate" title={props.product.name}>{props.product.name}</DialogTitle>
                 </DialogHeader>
                 <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-1 pb-1">
-                    {groups.map((group) => {
+                    {open.map((group) => {
                         const count = ids.filter((id) => group.options.some((o) => o.id === id)).length;
+                        const free = Math.max(0, (group.free ?? 0) - count);
                         return (
                             <fieldset key={group.id} className="flex min-w-0 flex-col gap-2">
                                 <legend className="flex w-full min-w-0 items-baseline gap-2">
@@ -50,23 +62,43 @@ export function LineDialog(props: {
                                     <span className={cn("shrink-0 text-xs", count < group.min ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>
                                         {group.min > 0 ? t("order.pick", { count: group.min }) : t("order.upTo", { count: group.max })}
                                     </span>
+                                    {free > 0 ? <span className="shrink-0 text-xs text-muted-foreground">{t("extras.freeLeft", { count: free })}</span> : null}
                                 </legend>
                                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                                     {group.options.map((option) => {
-                                        const on = ids.includes(option.id);
+                                        const times = countOf(ids, option.id);
+                                        const on = times > 0;
+                                        const gone = context?.soldOut?.has(option.id) === true;
+                                        const price = optionPrice(option, context);
+                                        const label = option.remove ? t("extras.without", { name: option.name }) : option.name;
                                         return (
-                                            <Button
-                                                key={option.id}
-                                                variant={on ? "primary" : "outline"}
-                                                aria-pressed={on}
-                                                className={`h-auto min-w-0 flex-col items-start py-1.5 ${TOUCH}`}
-                                                onClick={() => setIds(toggleModifier(groups, ids, option.id))}
-                                            >
-                                                <span className="w-full truncate text-start" title={option.name}>{option.name}</span>
-                                                {option.price !== 0 ? (
-                                                    <span className="text-xs tabular-nums">{option.price > 0 ? "+" : ""}{props.money(option.price)}</span>
+                                            <div key={option.id} className="flex min-w-0 flex-col gap-1">
+                                                <Button
+                                                    variant={on ? "primary" : "outline"}
+                                                    aria-pressed={on}
+                                                    aria-disabled={gone && !on}
+                                                    className={cn(`h-auto min-w-0 flex-col items-start py-1.5 ${TOUCH}`, gone && !on && "opacity-50")}
+                                                    onClick={() => setIds(toggleModifier(groups, ids, option.id, context))}
+                                                >
+                                                    <span className="w-full truncate text-start" title={label}>{times > 1 ? `${times}x ${label}` : label}</span>
+                                                    {gone ? (
+                                                        <span className="text-xs">{t("extras.soldOut")}</span>
+                                                    ) : price !== 0 ? (
+                                                        <span className="text-xs tabular-nums">{price > 0 ? "+" : ""}{props.money(price)}</span>
+                                                    ) : null}
+                                                </Button>
+                                                {group.repeat && on ? (
+                                                    <div className="flex items-center justify-between gap-1">
+                                                        <Button variant="ghost" size="icon" className={TOUCH} aria-label={t("order.less")} onClick={() => setIds(stepModifier(groups, ids, option.id, -1, context))}>
+                                                            <Minus aria-hidden />
+                                                        </Button>
+                                                        <output className="text-sm font-semibold tabular-nums">{times}</output>
+                                                        <Button variant="ghost" size="icon" className={TOUCH} aria-label={t("order.more")} disabled={count >= group.max} onClick={() => setIds(stepModifier(groups, ids, option.id, 1, context))}>
+                                                            <Plus aria-hidden />
+                                                        </Button>
+                                                    </div>
                                                 ) : null}
-                                            </Button>
+                                            </div>
                                         );
                                     })}
                                 </div>

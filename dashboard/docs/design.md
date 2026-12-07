@@ -139,6 +139,12 @@ on the dark theme and invisible on the light one - there the page is 97% and the
 card over it is white. A filled button carries a hairline top edge, which is
 what stops a solid fill from reading as a rectangle pasted onto the page.
 
+A page's Save, Discard or Create bar is `FloatingSaveBar` from `@polaris/ui`: a
+floating card clear of the window's edges, never a full-width strip glued to
+the bottom. It is sticky, so scrolled to the end it sits under the last field
+rather than over it. `apps/web/test/design/floating-save-bar.test.tsx` refuses a
+hand-written one.
+
 ## Tab strips
 
 A row of tabs or segments is read on a phone too, and at 360px eight labels do

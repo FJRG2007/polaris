@@ -150,6 +150,7 @@ import {
     FAILURE_PART,
     classifyProviderFailure,
     encodePolarFailure,
+    providerSaid,
     failureLogLine,
     withoutFailures,
     type StoredFailure
@@ -389,7 +390,7 @@ export async function POST(request: Request): Promise<Response> {
     });
     if (typeof planned === "string") return refuse(planned, 409);
     let { resolved } = planned;
-    const { choice, fellBackFrom } = planned;
+    const { choice, fellBackFrom, keptToPick } = planned;
 
     const owned = await ensurePolarThread(
         user.id,
@@ -812,6 +813,8 @@ export async function POST(request: Request): Promise<Response> {
                   model: answered.option.name,
                   provider: answered.option.providerName,
                   standInFor: resolved.option.name,
+                  // Which model it was, for the composer to move to (`choiceAfterAnswer`).
+                  answeredWith: { provider: answered.option.provider, model: answered.option.model },
                   ...(passedOver.length > 0 ? { passedOver } : {})
               };
     };
@@ -839,14 +842,19 @@ export async function POST(request: Request): Promise<Response> {
         const { option, credential, tried } = failedTurn(resolved);
         const failure = classifyProviderFailure(error);
         rememberRefusal(user.id, option.provider, failure.kind);
-        console.warn(failureLogLine("a turn", option.providerName, failure, error));
+        console.warn(failureLogLine("a turn", `${option.providerName} (${option.model})`, failure, error));
+        // The provider's own sentence, on the reader's own key only.
+        const said = credential.source === "own" ? providerSaid(error) : null;
         return encodePolarFailure({
             code: "provider",
             kind: failure.kind,
             provider: option.providerName,
             slug: option.provider,
             payer: credential.source,
-            ...(tried.length > 0 ? { tried } : {})
+            model: option.name.slice(0, 160),
+            ...(said ? { said } : {}),
+            ...(tried.length > 0 ? { tried } : {}),
+            ...(keptToPick ? { keptToPick: true as const } : {})
         });
     };
 

@@ -35,6 +35,45 @@ export const CONDITION_KINDS: readonly core.MailRuleField[] = [
     "spam-score"
 ];
 
+/** What the "add a condition" menus offer: every field, with the sender's
+ *  name, address and domain as entries of their own right after "Sender" - the
+ *  three things people filter a sender by, which otherwise hide behind the
+ *  condition's "Which part" choice. Written `from:name` and so on. */
+export const CONDITION_CHOICES: readonly string[] = CONDITION_KINDS.flatMap((kind) =>
+    kind === "from" ? [kind, "from:name", "from:address", "from:domain"] : [kind]
+);
+
+function choicePart(choice: string): core.MailAddressPart | undefined {
+    const part = choice.startsWith("from:") ? choice.slice(5) : "";
+    return core.MAIL_ADDRESS_PARTS.find((one) => one === part);
+}
+
+/** A menu entry's name. */
+export function choiceText(choice: string, t: Translator): string {
+    switch (choicePart(choice)) {
+        case "name":
+            return t("rules.kinds.fromName");
+        case "address":
+            return t("rules.kinds.fromAddress");
+        case "domain":
+            return t("rules.kinds.fromDomain");
+        default:
+            return conditionKindText(choice as core.MailRuleField, t);
+    }
+}
+
+/** The condition a menu entry starts: a sender's domain compares whole ("is"),
+ *  the other parts start on "contains". */
+export function conditionForChoice(choice: string): core.MailFilterCondition {
+    const part = choicePart(choice);
+    if (!part) return blankCondition(choice as core.MailRuleField);
+    return {
+        ...blankCondition("from"),
+        part,
+        ...(part === "domain" ? { operator: "is" as const } : {})
+    };
+}
+
 /** Under `rules.kinds.<key>`, `rules.fields.<key>` and `rules.kindHints.<key>`:
  *  a catalog key holds no hyphen, and some stored kinds do. */
 const KIND_KEYS = {

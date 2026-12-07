@@ -22,6 +22,23 @@ function policy(manifest: Record<string, unknown>): string {
     return csp?.extension_pages ?? "";
 }
 
+describe("the toolbar button", () => {
+    // Firefox puts a new button in its extensions panel unless the manifest
+    // names the toolbar; manifest v2 reads it from `browser_action`.
+    it("starts on Firefox's toolbar", () => {
+        const manifest = manifestFor({ browser: "firefox", manifestVersion: 2 });
+        expect(manifest["browser_action"]).toEqual({ default_area: "navbar" });
+    });
+
+    // Chromium has no such key and rejects nothing for it, but it stays out of
+    // a manifest that has no use for it.
+    it("adds nothing to Chromium's", () => {
+        const manifest = manifestFor({ browser: "chrome", manifestVersion: 3 });
+        expect(manifest["browser_action"]).toBeUndefined();
+        expect(manifest["action"]).toBeUndefined();
+    });
+});
+
 describe("the Chromium manifest", () => {
     // Without this, `WebAssembly.compile` throws inside the worker and a vault on
     // Argon2id refuses the master password that opens it everywhere else.

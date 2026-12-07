@@ -160,10 +160,10 @@ export function ServerTemplatesPanel({
     return (
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
-                <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                <p className="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">
                     {t("templates.intro")}
                 </p>
-                <Button variant="secondary" size="sm" onClick={() => setManaging(true)}>
+                <Button className="ms-auto" variant="secondary" size="sm" onClick={() => setManaging(true)}>
                     <Settings2 className="size-3.5" /> {t("templates.manage")}
                 </Button>
             </div>

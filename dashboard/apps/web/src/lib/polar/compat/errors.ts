@@ -98,7 +98,21 @@ export function errorResponse(error: CompatError, wire: "anthropic" | "openai"):
  * sign in again, so it is a permission error that names where to fix it. A
  * refusal for want of credit is `billing_error`, as free-claude-code maps a 402.
  */
-export function providerError(error: unknown): CompatError {
+export function providerError(error: unknown, who?: FailedModel): CompatError {
+    const plain = providerErrorOf(error);
+    // Which model refused, so a Polar Code transcript never reads as another
+    // model's failure. The provider's own words stay out: this API answers
+    // clients outside Polaris, and the body can name the account.
+    return who ? { ...plain, message: `${who.provider} (${who.model}): ${plain.message}` } : plain;
+}
+
+/** The model a failed call was refused by. */
+export interface FailedModel {
+    provider: string;
+    model: string;
+}
+
+function providerErrorOf(error: unknown): CompatError {
     const failure = classifyProviderFailure(error);
     switch (failure.kind) {
         case "key":

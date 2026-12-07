@@ -91,7 +91,7 @@ function Invitations({ invitations }: { invitations: readonly OrgInvitationView[
                                 org={{ id: invitation.orgId, name: invitation.orgName }}
                                 size={32}
                             />
-                            <span className="min-w-0 flex-1">
+                            <span className="min-w-0 flex-[1_1_16rem]">
                                 <span className={cn(settingType.body, "block truncate")} title={invitation.orgName}>
                                     {invitation.orgName}
                                 </span>
@@ -103,6 +103,7 @@ function Invitations({ invitations }: { invitations: readonly OrgInvitationView[
                                 </span>
                             </span>
                             <Button
+                                className="ms-auto"
                                 size="xs"
                                 disabled={busy === invitation.id}
                                 onClick={() => void answer(invitation, true)}
@@ -161,7 +162,7 @@ function RestrictedOrgRow({ org }: { org: OrgSummary }) {
     return (
         <div className="border-border flex flex-wrap items-center gap-3 rounded-lg border px-3 py-3">
             <OrgAvatar org={org} size={36} />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-[1_1_16rem]">
                 <span className="flex items-center gap-2">
                     <span className={cn(settingType.body, "truncate font-medium")} title={org.name}>
                         {org.name}
@@ -172,7 +173,7 @@ function RestrictedOrgRow({ org }: { org: OrgSummary }) {
                     {t("list.restricted.hint")}
                 </span>
             </span>
-            <Button size="xs" variant="ghost" onClick={() => void leave()}>
+            <Button className="ms-auto" size="xs" variant="ghost" onClick={() => void leave()}>
                 {t("form.leave")}
             </Button>
             {error ? (

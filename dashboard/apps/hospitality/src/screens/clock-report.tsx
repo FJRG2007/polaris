@@ -13,6 +13,7 @@
  */
 
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
+import { TableSkeleton } from "./skeleton-shapes";
 import { LoadFailed } from "./states";
 import { StaffPanel } from "./staff-panel";
 import { useHospitalityLive } from "./live-client";
@@ -20,7 +21,7 @@ import { FormDialog, Field } from "./menu-screen";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileSignature, Nfc, Plus, Printer, Trash2 } from "lucide-react";
 import { ExportMenu, type ExportFormat } from "./export-menu";
-import { Badge, Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Input, Select, Skeleton, useToast } from "@polaris/ui";
+import { Badge, Button, Dialog, DialogContent, DialogHeader, DialogTitle, EmptyState, Input, Select, useToast } from "@polaris/ui";
 import { unwrap, useHospitalityLocale, useHospitalityT } from "./i18n";
 import { chosenVenue } from "./venue-choice";
 import { Figure, MonthNav, WorkerDays, currentMonth } from "./clock-parts";
@@ -89,7 +90,7 @@ export function ClockReportPanel() {
     };
 
     if (failed && !report) return <LoadFailed message={failed} onRetry={load} />;
-    if (report === undefined) return <Skeleton className="m-4 h-40" />;
+    if (report === undefined) return <div className="p-4"><TableSkeleton rows={5} columns={4} /></div>;
     if (report === null) return <EmptyState title={t("clock.noVenue")} />;
     const workers = report.workers;
     const total = (key: "workedMs" | "overtimeMs") => workers.reduce((sum, w) => sum + w[key], 0);
@@ -330,7 +331,7 @@ function HoursSettings(props: { report: ClockReport; onSaved: () => void }) {
                     const bad = typedWeeklyMinutes(text) === "bad";
                     return (
                         <li key={s.id} className={`flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border px-3 py-1.5 ${TOUCH_ROW}`}>
-                            <span className="min-w-0 flex-1 truncate text-sm" title={s.name}>{s.name}</span>
+                            <span className="min-w-0 flex-[1_1_16rem] truncate text-sm" title={s.name}>{s.name}</span>
                             {s.active ? null : <Badge>{t("clock.report.removed")}</Badge>}
                             <Input
                                 className="w-20"

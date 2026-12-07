@@ -3,6 +3,38 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.39",
+            "notes": "Discord through its own local connection once you connect your Discord application in Polaris: mute and deafen on, off or toggled, push to talk, leave the voice channel, join a channel or play a soundboard sound. Without it, mute and deafen still press the keyboard shortcuts. Needs Polaris for desktop 0.1.188 or later."
+        },
+        {
+            "version": "0.1.38",
+            "notes": "a knob's volume holds when another program, such as Hercules Stream Control, puts its own volume back on an app that just opened: for half a minute after an app starts, the knob's level wins. A change you make in the system mixer after that still stays."
+        },
+        {
+            "version": "0.1.37",
+            "notes": "a Screen font setting with four fonts for everything on the device's screen, a smooth percent sign beside the volume, no ghost digits around the volume over a background picture, and a page change that keeps the old volumes until the new page's names are drawn."
+        },
+        {
+            "version": "0.1.36",
+            "notes": "a second page of knobs as well as buttons, Next page and Previous page buttons, a knob that follows the programs you pick (such as Brave Browser or Unreal Engine), and Discord mute and deafen buttons. Export your settings to a file and import them back, or import Hercules Stream Control's own settings with a preview of what changes and a way to undo it. Importing Stream Control's file needs Polaris for desktop 0.1.186 or later."
+        },
+        {
+            "version": "0.1.35",
+            "notes": "the plugin's sliders show their value as you drag them: brightness and volume in percent, the stats delay in seconds, the speed-up as a multiple."
+        },
+        {
+            "version": "0.1.33",
+            "notes": "turning a knob updates the volume on the device's screen again, and the volume no longer sits in a box over a background picture."
+        },
+        {
+            "version": "0.1.32",
+            "notes": "each knob remembers the volume you set it to, and an app that opens later (after you turn the computer on, or after it updates) starts at that volume instead of 100%. Changing an app's volume elsewhere is respected until you turn its knob again."
+        },
+        {
+            "version": "0.1.31",
+            "notes": "turning a knob no longer redraws the whole screen: only the volume and its bar change, at once. The level meter you pick is drawn on the device too, long names fit their column, and when Hercules Stream Control opens Polaris lets the device go within a second."
+        },
+        {
             "version": "0.1.30",
             "notes": "nothing you can see changed: only wording inside its code."
         },

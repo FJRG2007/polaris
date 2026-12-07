@@ -18,7 +18,7 @@ import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { allergenClash, type Allergen } from "../model/allergens";
 import { toggleModifier } from "../model/modifiers";
 import type { ProductView } from "../lib/catalog";
-import { chooseSet, courseDone, openCourse, pickedIn, togglePick, type SetDish, type SetMenu, type SetPick } from "../model/set-menus";
+import { chooseSet, courseDone, offeredOn, openCourse, pickedIn, togglePick, type SetDish, type SetMenu, type SetPick } from "../model/set-menus";
 import { unitWithModifiers } from "../model/pricing";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, cn } from "@polaris/ui";
 
@@ -52,9 +52,11 @@ export function SetMenuDialog(props: {
     const choice = chooseSet(menu, picks, (id) => dishFrom(byId.get(id)));
     const last = step >= menu.courses.length - 1;
     // Dishes deleted from the menu since the set menu was made are not offered.
+    // Nor a dish of another day, on a menu that changes dishes by day.
+    const today = new Date().getDay();
     const offered = course.options.flatMap((o) => {
         const dish = byId.get(o.productId);
-        return dish ? [{ dish, supplement: o.supplement }] : [];
+        return dish && offeredOn(o.days, today) ? [{ dish, supplement: o.supplement }] : [];
     });
     const chosenHere = picks.filter((p) => p.courseId === course.id);
     const tap = (productId: string) => {

@@ -22,6 +22,7 @@ import { askToShare, clearShareAsk } from "./call-share-ask";
 import { canShareScreen } from "./call-media";
 import type { CallState } from "./call-state";
 import { playClip } from "./soundboard-player";
+import { soundListener } from "./soundboard-prefs";
 import * as rules from "@/lib/chat/soundboard";
 import type { CallRecording } from "./call-recorder";
 import { desktopBridge } from "@/lib/desktop-bridge";
@@ -74,10 +75,12 @@ export function useCallRemote(
             } else if (step === "hangup") hangUp();
             else if (step === "sound" && command.command === "sound") {
                 const played = command.played;
+                const tune = () => rules.playbackVolume(played, soundListener());
                 void playClip(played.sound, {
                     url: played.url ?? null,
-                    volume: rules.playbackVolume(played, { volume: 1, muted: new Set() }),
-                    channel: played.from
+                    volume: tune(),
+                    channel: played.from,
+                    tune
                 });
             }
         });

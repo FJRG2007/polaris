@@ -91,9 +91,36 @@ interface Row {
 const TYPED_SOURCES = 5;
 
 /** Whether a model id typed by hand can go to this source: a tool Polaris can
- *  hand a model to. Polar's own providers keep to their listed models. */
+ *  hand a model to, or one of Polar's providers that is sent the id as is (an
+ *  API key's own endpoint). The rest keep to their listed models. */
 const takesTyped = (source: CodeSource) =>
-    !isPolarSource(source.key) && Boolean(source.engines[0] && core.agentTakesModel(source.engines[0]));
+    isPolarSource(source.key)
+        ? source.typedModels === true
+        : Boolean(source.engines[0] && core.agentTakesModel(source.engines[0]));
+
+/** The sources a typed id is offered with: each connection once, under the
+ *  same name and owner its group shows, so two sign-ins to one vendor (an
+ *  account and this machine's) read as the two they are, and two that would
+ *  read the same are one row. */
+function typedTargets(
+    sources: readonly CodeSource[],
+    typed: string,
+    t: Words
+): { source: CodeSource; title: string; detail: string | null }[] {
+    const seen = new Set<string>();
+    const targets: { source: CodeSource; title: string; detail: string | null }[] = [];
+    for (const source of sources) {
+        if (!takesTyped(source) || source.models.some((row) => row.model === typed)) continue;
+        const title = sourceTitle(source, t);
+        const detail = sourceDetail(source, t);
+        const label = JSON.stringify([title, detail]);
+        if (seen.has(label)) continue;
+        seen.add(label);
+        targets.push({ source, title, detail });
+        if (targets.length === TYPED_SOURCES) break;
+    }
+    return targets;
+}
 
 const same = (pick: CodePick | null, source: string, model: string | null) =>
     pick?.source === source && pick.model === model;
@@ -211,12 +238,8 @@ export function CodeModelPicker({
     // the whole of what it accepts.
     const typed = query.trim();
     const typedSources = useMemo(
-        () =>
-            searching && core.SAFE_MODEL_ID.test(typed)
-                ? ordered
-                      .filter((entry) => takesTyped(entry) && !entry.models.some((row) => row.model === typed))
-                      .slice(0, TYPED_SOURCES)
-                : [],
+        () => (searching && core.SAFE_MODEL_ID.test(typed) ? typedTargets(ordered, typed, t) : []),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
         [ordered, searching, typed]
     );
     const recent = useMemo(
@@ -395,26 +418,32 @@ export function CodeModelPicker({
                         {typedSources.length > 0 ? (
                             <div data-typed-model>
                                 <SheetMenuLabel>{t("picker.typed")}</SheetMenuLabel>
-                                {typedSources.map((entry) => (
-                                    <SheetMenuItem
-                                        key={`typed-${entry.key}`}
-                                        onSelect={() =>
-                                            onChange({
-                                                source: entry.key,
-                                                provider: entry.models[0]?.provider ?? "",
-                                                model: typed
-                                            })
-                                        }
-                                    >
-                                        <SourceMark source={entry} className="size-3.5 shrink-0" />
-                                        <span className="min-w-0 truncate" title={typed}>
-                                            {t("picker.useTyped", { model: typed })}
-                                        </span>
-                                        <span className="min-w-0 shrink truncate text-xs text-muted-foreground">
-                                            {sourceTitle(entry, t)}
-                                        </span>
-                                    </SheetMenuItem>
-                                ))}
+                                {typedSources.map(({ source: entry, title, detail }) => {
+                                    const owner = detail ? `${title} - ${detail}` : title;
+                                    return (
+                                        <SheetMenuItem
+                                            key={`typed-${entry.key}`}
+                                            onSelect={() =>
+                                                onChange({
+                                                    source: entry.key,
+                                                    provider: entry.models[0]?.provider ?? "",
+                                                    model: typed
+                                                })
+                                            }
+                                        >
+                                            <SourceMark source={entry} className="size-3.5 shrink-0" />
+                                            <span className="min-w-0 truncate" title={typed}>
+                                                {t("picker.useTyped", { model: typed })}
+                                            </span>
+                                            <span
+                                                className="min-w-0 shrink truncate text-xs text-muted-foreground"
+                                                title={owner}
+                                            >
+                                                {owner}
+                                            </span>
+                                        </SheetMenuItem>
+                                    );
+                                })}
                             </div>
                         ) : null}
                         {more ? (

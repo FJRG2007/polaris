@@ -113,10 +113,11 @@ export function RegistriesView() {
     return (
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center gap-3">
-                <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                <p className="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">
                     {shelfNote ?? <Skeleton className="h-4 w-64" />}
                 </p>
                 <Button
+                    className="ms-auto"
                     onClick={() => setEditing("new")}
                     disabled={!canManage}
                     title={data && !canManage ? t("cannotManage") : undefined}

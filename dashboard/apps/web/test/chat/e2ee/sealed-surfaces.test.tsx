@@ -29,6 +29,8 @@ const refKey = (ref: Ref) => (typeof ref === "string" ? ref : ref.editedAt ? `${
 
 vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
     sealedChatActive: () => sealed.active,
+    settleWaiting: () => undefined,
+    onSealedChatActive: () => () => undefined,
     sealsSendsIn: async () => sealed.active,
     // Keys arriving later reopen what waited; no frame arrives in these tests.
     onKeysArrived: () => () => undefined,

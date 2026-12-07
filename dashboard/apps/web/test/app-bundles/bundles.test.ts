@@ -99,9 +99,11 @@ describe("app bundles", () => {
             "calendar",
             "cloud-servers",
             "crm",
+            "finance",
             "game-servers",
             "home",
             "hospitality",
+            "remote-desktops",
             "security-scans",
             "status-pages",
             "translate"

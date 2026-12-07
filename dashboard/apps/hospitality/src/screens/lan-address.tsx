@@ -176,14 +176,14 @@ function AddressRow(props: { icon: "internet" | "lan"; label: string; origin: st
     return (
         <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
             <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                 <span className={cn(HINT)}>{props.label}</span>
                 <code className="truncate text-sm" title={address}>{address}</code>
             </div>
             {props.reach === "certificate" ? (
                 // Not answered, and the venue certificate may be why: the label says
                 // so and the certificate is right there, rather than "not reached".
-                <a className={cn("flex shrink-0 items-center gap-1 text-xs underline-offset-2 hover:underline", REACH_TONE.certificate)} href="/api/system/local-ca" download title={t("lan.certHint")}>
+                <a className={cn("ms-auto", "flex shrink-0 items-center gap-1 text-xs underline-offset-2 hover:underline", REACH_TONE.certificate)} href="/api/system/local-ca" download title={t("lan.certHint")}>
                     <ShieldQuestion aria-hidden className="size-4 shrink-0" />
                     {t("lan.reach.certificate")}
                 </a>
@@ -225,7 +225,7 @@ export function LanAddressPanel() {
             </ul>
             {addresses.lan.length > 0 ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <p className={cn(HINT, "min-w-0 flex-1")}>{t("lan.certHint")}</p>
+                    <p className={cn(HINT, "min-w-0 flex-[1_1_16rem]")}>{t("lan.certHint")}</p>
                     <Button className={TOUCH} size="sm" variant="outline" asChild>
                         <a href="/api/system/local-ca" download>
                             <Download aria-hidden /> {t("lan.cert")}

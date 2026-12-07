@@ -25,6 +25,7 @@ vi.mock("@/components/confirm-dialog", () => ({ useConfirm: () => [async () => f
 
 const { PluginPage } = await import("@/app/(app)/account/plugins/plugins-view");
 const { pagedLayout, replicaDrop, replicaLayout } = await import("@/app/(app)/account/plugins/device-replica");
+const { deviceActionCategory } = await import("@/app/(app)/account/plugins/action-catalog");
 const { resetPluginsCache, resetPluginSettingsCache } = await import("@/lib/device-plugins-client");
 
 const raw = JSON.parse(readFileSync(join(process.cwd(), "../../../clients/device-plugins/hercules-stream100/manifest.json"), "utf8")) as Record<string, unknown>;
@@ -48,7 +49,8 @@ function open(setSetting: (id: string, key: string, value: unknown) => Promise<u
             ...(live ? { live: async () => live, onLive: () => () => undefined } : {})
         }
     };
-    return render(<PluginPage id={manifest.id} />);
+    // The knobs' own screen: the device is drawn on it, with the action list beside it.
+    return render(<PluginPage id={manifest.id} part={{ kind: "group", key: "knobs" }} />);
 }
 
 /** jsdom has no DataTransfer: what a drag carries is the component's own state, this only lets it be set. */
@@ -182,15 +184,19 @@ describe("the device replica", () => {
         await waitFor(() => expect(setSetting).toHaveBeenCalledWith(manifest.id, "page2Button1", "call.camera"));
     });
 
-    it("shelves the device's own actions apart from the custom ones", async () => {
+    it("shelves the device's own actions under the app each one reaches, apart from the custom ones", async () => {
         open(app());
         await screen.findByRole("region", { name: "Ruedas" });
         const library = screen.getByRole("complementary", { name: "plugins.replica.library" });
-        const own = (manifest.actions ?? []).map((action) => action.label["es-ES"] ?? action.label["en-US"]);
+        const own = manifest.actions ?? [];
         expect(own.length).toBeGreaterThan(0);
-        const shelf = within(library).getByRole("group", { name: "plugins.replica.device" });
-        expect(within(shelf).getAllByRole("button").map((button) => button.textContent)).toEqual(own);
-        expect(within(library).queryByRole("group", { name: "plugins.replica.more" })).toBeNull();
+        for (const category of ["device", "discord", "media", "stream"] as const) {
+            const expected = own.filter((action) => deviceActionCategory(action.value) === category).map((action) => action.label["es-ES"] ?? action.label["en-US"]);
+            expect(expected.length, category).toBeGreaterThan(0);
+            const shelf = within(library).getByRole("group", { name: `plugins.picker.category.${category}` });
+            expect(within(shelf).getAllByRole("button").map((button) => button.textContent)).toEqual(expected);
+        }
+        expect(within(library).queryByRole("group", { name: "plugins.picker.category.custom" })).toBeNull();
     });
 
     it("narrows the list to what is typed", async () => {

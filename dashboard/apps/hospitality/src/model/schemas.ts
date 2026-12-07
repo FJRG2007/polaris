@@ -14,6 +14,8 @@ import { STAFF_MODES } from "./staff-mode";
 import { tipPoolSchema } from "./tip-pool";
 import { translationsSchema } from "./menu-translations";
 import { setMenuSchema } from "./set-menus";
+import { buffetSchema } from "./buffet";
+import { dayPricesSchema } from "./menu-days";
 
 const name = (max: number) => z.string().trim().min(1).max(max);
 const cents = z.number().int().min(0).max(100_000_000);
@@ -88,19 +90,38 @@ export const categoryInput = z.object({
     id: id.nullable(),
     name: name(80),
     color: z.enum(CATEGORY_COLORS).default("slate"),
-    station: z.string().trim().min(1).max(40).default("kitchen"),
+    // Left out: a new category starts at the route its name suggests (drinks at the bar,
+    // model/stations defaultRoute), one that exists keeps its own.
+    station: z.string().trim().min(1).max(40).optional(),
     // Left out by an older screen: the category keeps its picture and translations.
     imageUrl: pictureUrl.optional(),
     translations: translationsSchema.optional()
 });
 export type CategoryInput = z.infer<typeof categoryInput>;
 
+const optionPrice = z.number().int().min(-100_000).max(100_000);
+
+/** One option of a group. Every field after the price is optional, so options saved before them read the same (model/modifiers). */
+export const modifierOptionSchema = z.object({
+    id: z.string().min(1).max(40),
+    name: name(60),
+    price: optionPrice,
+    remove: z.boolean().optional(),
+    station: z.string().trim().max(40).nullable().optional().transform((v) => v || undefined),
+    allergens: z.array(z.enum(ALLERGEN_KEYS)).max(14).optional(),
+    /** Keyed by an area's or a venue's id. */
+    prices: z.record(id, optionPrice).optional().refine((p) => p === undefined || Object.keys(p).length <= 50)
+});
+
 export const modifierGroupSchema = z.object({
     id: z.string().min(1).max(40),
     name: name(60),
     min: z.number().int().min(0).max(20),
     max: z.number().int().min(1).max(20),
-    options: z.array(z.object({ id: z.string().min(1).max(40), name: name(60), price: z.number().int().min(-100_000).max(100_000) })).min(1).max(40)
+    options: z.array(modifierOptionSchema).min(1).max(40),
+    repeat: z.boolean().optional(),
+    free: z.number().int().min(0).max(20).optional(),
+    when: z.string().min(1).max(40).nullable().optional().transform((v) => v || undefined)
 }).refine((g) => g.min <= g.max, { path: ["min"] });
 export type ModifierGroup = z.infer<typeof modifierGroupSchema>;
 
@@ -124,7 +145,15 @@ export const productInput = z.object({
     /** A set menu's courses (model/set-menus); null for an ordinary product. Left out by an older screen: kept as it is. */
     setMenu: setMenuSchema.nullable().optional(),
     /** "Price set at sale": the till asks the amount each time. Left out by an older screen or the API: kept as it is. */
-    openPrice: z.boolean().optional()
+    openPrice: z.boolean().optional(),
+    /** Buffet libre (model/buffet); null for any other product. Left out by an older screen: kept as it is. */
+    buffet: buffetSchema.nullable().optional(),
+    /** Prices by day and hour (model/menu-days). Left out by an older screen: kept as they are. */
+    dayPrices: dayPricesSchema.optional(),
+    /** The combo "Make it a meal" opens; null: none. Left out by an older screen: kept as it is. */
+    upsellId: id.nullable().optional(),
+    /** Shared option groups it uses, from the venue's library. Left out by an older screen: kept as they are. */
+    modifierSets: z.array(id).max(10).refine((ids) => new Set(ids).size === ids.length).optional()
 });
 export type ProductInput = z.infer<typeof productInput>;
 
@@ -217,3 +246,14 @@ export const mappingQuery = z.object({ key: z.string().trim().min(1).max(80) });
 
 export const menuVenueInput = z.object({ venueId: id });
 export const menuSwitchInput = z.object({ venueId: id, enabled: z.boolean() });
+
+/** A shared option group set ("Burger extras", "Sauces"): products pick it instead of copying its options. */
+export const modifierSetInput = z.object({
+    id: id.nullable(),
+    name: name(60),
+    groups: z.array(modifierGroupSchema).min(1).max(10)
+});
+export type ModifierSetInput = z.infer<typeof modifierSetInput>;
+
+/** An option sold out ("86") at a venue, or back. */
+export const optionSoldOutInput = z.object({ venueId: id, optionId: z.string().min(1).max(40), soldOut: z.boolean() });

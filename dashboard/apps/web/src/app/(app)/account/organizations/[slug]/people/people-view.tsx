@@ -342,7 +342,7 @@ export function PeopleView({
                                     <span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-full">
                                         <Mail className="size-4 shrink-0" aria-hidden />
                                     </span>
-                                    <div className="min-w-0 flex-1">
+                                    <div className="min-w-0 flex-[1_1_16rem]">
                                         <p className={cn(settingType.body, "truncate")} title={invite.email}>
                                             {invite.email}
                                         </p>
@@ -362,7 +362,7 @@ export function PeopleView({
                                                 type="button"
                                                 title={t("people.sendAgain")}
                                                 aria-label={t("people.sendAgainLabel", { email: invite.email })}
-                                                className="text-muted-foreground hover:bg-card-hover hover:text-foreground rounded p-1 transition-colors"
+                                                className="ms-auto text-muted-foreground hover:bg-card-hover hover:text-foreground rounded p-1 transition-colors"
                                                 onClick={async () => {
                                                     setError("");
                                                     const result = await resendOrgEmailInviteAction(orgId, invite.id);
@@ -413,7 +413,7 @@ export function PeopleView({
                                         person={{ id: invitation.userId, name: invitation.name }}
                                         size={32}
                                     />
-                                    <div className="min-w-0 flex-1">
+                                    <div className="min-w-0 flex-[1_1_16rem]">
                                         <p className={cn(settingType.body, "truncate")} title={invitation.name}>
                                             <PersonName
                                                 id={invitation.userId}
@@ -438,7 +438,7 @@ export function PeopleView({
                                             type="button"
                                             title={t("people.withdraw")}
                                             aria-label={t("people.withdrawLabel", { name: invitation.name })}
-                                            className="text-muted-foreground hover:bg-danger-soft hover:text-danger rounded p-1 transition-colors"
+                                            className="ms-auto text-muted-foreground hover:bg-danger-soft hover:text-danger rounded p-1 transition-colors"
                                             onClick={async () => {
                                                 const ok = await confirm({
                                                     title: t("people.withdrawTitle", { name: invitation.name }),
@@ -547,10 +547,11 @@ function InvitePerson({
                         <span className={cn(settingType.hint, "w-full")}>
                             {t("people.invite.linkHint")}
                         </span>
-                        <code className="min-w-0 flex-1 truncate text-xs" title={lastLink}>
+                        <code className="min-w-0 flex-[1_1_16rem] truncate text-xs" title={lastLink}>
                             {lastLink}
                         </code>
                         <Button
+                            className="ms-auto"
                             variant="ghost"
                             size="icon"
                             aria-label={t("people.invite.copyLink")}

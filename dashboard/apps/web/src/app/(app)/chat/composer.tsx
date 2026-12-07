@@ -1493,12 +1493,12 @@ export function Composer({
 
             {moderationHold && moderationHold.text === (isBlankMarkdown(body) ? "" : body.trim()) ? (
                 <div role="alert" className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-                    <span className="min-w-0 flex-1 text-warning">
+                    <span className="min-w-0 flex-[1_1_16rem] text-warning">
                         {t(moderationHold.verdict.action === "report" ? "spaceModeration.reportWarn" : "spaceModeration.warn", {
                             rule: moderationHold.verdict.rule.name
                         })}
                     </span>
-                    <Button size="sm" variant="ghost" onClick={() => setModerationHold(null)}>
+                    <Button className="ms-auto" size="sm" variant="ghost" onClick={() => setModerationHold(null)}>
                         {t("spaceModeration.keepEditing")}
                     </Button>
                     <Button

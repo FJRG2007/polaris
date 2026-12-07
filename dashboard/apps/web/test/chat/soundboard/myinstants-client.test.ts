@@ -126,6 +126,13 @@ describe("searching", () => {
         await expect(client().search("faaah", 1)).rejects.toMatchObject({ reason: "quota" });
     });
 
+    it("answers a search nothing matches with no results, not a failure (BUG-0326)", async () => {
+        handler = () => new Response("Not Found", { status: 404 });
+        expect(await client().search("zzzqqqxxx", 1)).toEqual({ results: [], hasMore: false });
+        handler = (url) => (url.pathname === "/api/v1/instants/" ? new Response("oops", { status: 503 }) : new Response("", { status: 404 }));
+        expect(await client().search("nothinglikethis", 1)).toEqual({ results: [], hasMore: false });
+    });
+
     it("asks nothing at all while the server is offline, and says so", async () => {
         await expect(client({ offline: true }).search("faaah", 1)).rejects.toMatchObject({ reason: "offline" });
         expect(calls).toHaveLength(0);
@@ -138,6 +145,37 @@ describe("searching", () => {
                 : json(API_PAGE);
         await expect(client().search("faaah", 1)).rejects.toBeInstanceOf(MyInstantsError);
         expect(calls.every((call) => new URL(call.url).hostname === "www.myinstants.com")).toBe(true);
+    });
+});
+
+describe("browsing with nothing typed", () => {
+    it("reads the popular page, and asks for its next pages by number", async () => {
+        handler = (url) => (url.pathname === "/en/index/us/" ? html(SEARCH_HTML) : new Response(null, { status: 500 }));
+        const page = await client().search("", 1);
+        expect(page.results.map((result) => result.name)).toEqual([
+            "FAAAH",
+            "FAAAAAAAAAAAHHHHHHH Bass Boosted",
+            "FAAAH SLOWED"
+        ]);
+        // Three results is short of a full page: there is no next one.
+        expect(page.hasMore).toBe(false);
+        expect(new URL(calls[0]!.url).searchParams.has("page")).toBe(false);
+        await client().search("", 2);
+        expect(new URL(calls[1]!.url).searchParams.get("page")).toBe("2");
+    });
+
+    it("falls back to the API's unfiltered list when the page does not answer", async () => {
+        handler = (url) => (url.pathname === "/api/v1/instants/" ? json(API_PAGE) : new Response(null, { status: 500 }));
+        const page = await client().search("", 1);
+        expect(page.results.map((result) => result.slug)).toEqual(["faaah-63455"]);
+        const asked = new URL(calls.at(-1)!.url);
+        expect(asked.pathname).toBe("/api/v1/instants/");
+        expect(asked.searchParams.has("name")).toBe(false);
+    });
+
+    it("says offline rather than trying the API with no internet", async () => {
+        await expect(client({ offline: true }).search("", 1)).rejects.toMatchObject({ reason: "offline" });
+        expect(calls).toHaveLength(0);
     });
 });
 

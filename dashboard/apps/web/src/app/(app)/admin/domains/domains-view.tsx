@@ -28,6 +28,7 @@ import { ApiHostCard } from "./api-host-card";
 import { DnsRecordsCard } from "./dns-records-card";
 import { AddressFollowCard } from "./address-follow-card";
 import { LanSignInCard } from "./lan-sign-in-card";
+import { PublicIpAccessCard } from "./public-ip-access-card";
 import { LanNameCheckCard } from "./lan-name-check-card";
 import { AddressList } from "@/components/address-list";
 import { OwnerDomainsCard } from "./owner-domains-card";
@@ -197,6 +198,11 @@ export function DomainsView() {
             <LanSignInCard
                 view={overview?.lanSignIn}
                 onSaved={(lanSignIn) => apply({ lanSignIn })}
+            />
+
+            <PublicIpAccessCard
+                view={overview?.publicIp}
+                onSaved={(publicIp) => apply({ publicIp })}
             />
 
             <LanNameCheckCard />

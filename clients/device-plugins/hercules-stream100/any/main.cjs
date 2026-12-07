@@ -21,11 +21,18 @@
  * from the one before), the screen shows the clock and this computer's
  * figures (`createStats`), read every WATCH_MS only while it shows; the first
  * touch brings the chosen page back. Off by default (0).
+ *
+ * Each knob remembers the level it was last set to, in `levelsFile`, and every
+ * WATCH_MS an app of its target that started playing since is brought to that
+ * level once (`keep()`): a reboot or an app update otherwise opens it at the
+ * system's 100%. The file sits beside the plugin's version folders, which an
+ * update replaces and uninstalling removes along with it.
  */
 
 "use strict";
 
 const { createStreamControl, PREFIX: STREAM_PREFIX } = require("./stream-control.cjs");
+const { createDiscord, PREFIX: DISCORD_PREFIX } = require("./discord.cjs");
 
 /** Deck ids the engine emits that an app knows by another name. */
 const RENAMED = { "call.hangup": "call.leave" };
@@ -273,7 +280,7 @@ function systemStats() {
  * Runs the plugin against `port` (the utility process's parentPort) and the
  * native module. Everything it touches is passed in, so it is tested with fakes.
  */
-function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), exit = (code) => process.exit(code), every = (tick, ms) => setInterval(tick, ms), stopEvery = (timer) => clearInterval(timer), stats = null, clock = () => new Date(), streamControl = null }) {
+function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), exit = (code) => process.exit(code), every = (tick, ms) => setInterval(tick, ms), stopEvery = (timer) => clearInterval(timer), stats = null, clock = () => new Date(), streamControl = null, levelsFile = null }) {
     let values = {};
     let controller = null;
     let reader = null;
@@ -284,11 +291,13 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     let accessAt = -Infinity;
     let warnedFeed = false;
     let warnedPlaying = false;
+    let warnedKeep = false;
     let locale = "en-US";
     let watcher = null;
-    /** The meters' timer while the page is watched, and the last levels sent. */
+    /** The meters' timer (while the page is watched, or the device draws a meter), and the last levels sent. */
     let levelsTimer = null;
     let lastLevels = "";
+    let watched = false;
     /** The preview's timer while the page is watched (only by an app that asks for frames), and the last frame sent. */
     let frameTimer = null;
     let lastGeneration = -1;
@@ -362,8 +371,21 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         if (!controller) {
             controller = new native.Controller(settingsJson());
             controller.setLocale(locale);
+            if (levelsFile && typeof controller.remember === "function") controller.remember(levelsFile);
         }
         return controller;
+    }
+
+    /** Gives apps that started playing the level their knob was last set to, and stores a changed one. */
+    function keepLevels() {
+        if (!running || typeof controller?.keep !== "function") return;
+        try {
+            controller.keep();
+            warnedKeep = false;
+        } catch (error) {
+            if (!warnedKeep) log("warn", `could not give the apps their knob's level: ${error?.message ?? error}`);
+            warnedKeep = true;
+        }
     }
 
     /** The streaming app's connection; its status line rides on the live values, for the stream group. */
@@ -379,9 +401,17 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             log
         });
 
+    /** Discord's buttons: its local RPC through the app, the keybind keys as the fallback (`discord.cjs`). */
+    const discord = createDiscord({ call, pressKeys: typeof native.pressDiscordKeys === "function" ? (which) => native.pressDiscordKeys(which) : null, log, now });
+
     async function act(id) {
         if (id.startsWith(STREAM_PREFIX)) {
             await stream.run(id);
+            return;
+        }
+        if (id.startsWith(DISCORD_PREFIX)) {
+            await discord.run(id);
+            pushLive();
             return;
         }
         const action = RENAMED[id] ?? id;
@@ -402,6 +432,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         if (watching || !running) return;
         watching = true;
         try {
+            const looked = discord.look(values);
+            if (looked && (await looked)) pushLive();
             const wantsGames = KNOBS.some((knob) => values[knob] === "games") && now() - gamesAt >= GAMES_EVERY_MS;
             const wantsNames = holdsOwnAction(values) && now() - namesAt >= NAMES_EVERY_MS;
             if (values.display === "call" || wantsGames || wantsNames) {
@@ -509,6 +541,43 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
         loopConnected = false;
     }
 
+    /** The device draws each channel's meter unless the look turns it off (`meterStyle`, "bar" by default). */
+    function deviceMeter() {
+        return (values.meterStyle ?? "bar") !== "off" && values.display !== "off";
+    }
+
+    /**
+     * One timer reads the meters, 25 times a second, while somebody watches the page or the device
+     * draws them; nothing is read otherwise. On the device a meter moves the palette only, never a tile.
+     */
+    function syncLevels() {
+        const want = running && typeof controller?.levelsJson === "function" && (watched || deviceMeter());
+        if (!want) {
+            if (levelsTimer !== null) stopEvery(levelsTimer);
+            levelsTimer = null;
+            return;
+        }
+        if (levelsTimer !== null) return;
+        levelsTimer = every(() => {
+            // Nobody at the page and no device to draw on (or its idle page up): nothing to read.
+            if (!watched && (!loopConnected || idle)) return;
+            let read;
+            try {
+                read = typeof controller.meterJson === "function" ? controller.meterJson(now()) : controller.levelsJson();
+            } catch {
+                return;
+            }
+            if (!watched || read === lastLevels) return;
+            lastLevels = read;
+            try {
+                send({ type: "levels", levels: JSON.parse(read) });
+            } catch {
+                // Skipped; the next read goes.
+            }
+        }, LEVELS_MS);
+        levelsTimer?.unref?.();
+    }
+
     function stop() {
         running = false;
         stream.close();
@@ -539,9 +608,12 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             watcher = every(() => {
                 void watch();
                 idleTick(loopConnected);
+                keepLevels();
             }, WATCH_MS);
             watcher?.unref?.();
             void watch();
+            keepLevels();
+            syncLevels();
             // A host that follows live values says so; an older one would only log each as the wrong shape.
             if (message.live === true && typeof native.latestScreenJson === "function") {
                 let lastLive = "";
@@ -557,7 +629,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
                     if (read === "null") return;
                     lastRead = read;
                     // An app older than `notes` drops the field; the knobs still go.
-                    const notes = streamNote ? [{ group: "stream", ...streamNote }] : [];
+                    const discordLine = discord.note(values, locale);
+                    const notes = [...(streamNote ? [{ group: "stream", ...streamNote }] : []), ...(discordLine ? [discordLine] : [])];
                     const next = `${read}|${JSON.stringify(notes)}`;
                     if (next === lastLive) return;
                     lastLive = next;
@@ -575,28 +648,10 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             }
             stream.configure(values, locale);
         } else if (message.type === "watch") {
-            // The page is open and seen: meter each channel until it is not. Nobody watching, nothing is read.
-            if (levelsTimer !== null) stopEvery(levelsTimer);
-            levelsTimer = null;
+            // The page is open and seen: meter each channel until it is not.
+            watched = message.on === true;
             lastLevels = "";
-            if (message.on === true && running && typeof controller?.levelsJson === "function") {
-                levelsTimer = every(() => {
-                    let read;
-                    try {
-                        read = controller.levelsJson();
-                    } catch {
-                        return;
-                    }
-                    if (read === lastLevels) return;
-                    lastLevels = read;
-                    try {
-                        send({ type: "levels", levels: JSON.parse(read) });
-                    } catch {
-                        // Skipped; the next read goes.
-                    }
-                }, LEVELS_MS);
-                levelsTimer?.unref?.();
-            }
+            syncLevels();
             if (frameTimer !== null) stopEvery(frameTimer);
             frameTimer = null;
             lastGeneration = -1;
@@ -627,6 +682,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             values = message.settings ?? {};
             controller?.setSettings(settingsJson());
             stream.configure(values, locale);
+            syncLevels();
             // A button just given one of the app's actions shows its name now, not in ten seconds.
             namesAt = -Infinity;
             // A changed setting is somebody at the page: the chosen page comes back, and the wait starts again.
@@ -640,7 +696,20 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     });
 }
 
-module.exports = { run, describe, connectedStatus, systemLocale, gamesOf, actionNamesOf, holdsOwnAction, RENAMED, idleAfterMs, sameReport, parseNetDev, createStats, formatIdle };
+/**
+ * Where the knobs' levels are kept for a plugin installed at `dir`
+ * (`<plugins>/packages/<id>/<version>`): `<plugins>/packages/<id>/.state`,
+ * which an update keeps (it prunes version folders only, never a dot-named
+ * entry) and uninstalling removes. Null anywhere else, such as a checkout:
+ * the levels then last until the plugin stops.
+ */
+function levelsFileFor(dir, path = require("node:path")) {
+    const plugin = path.dirname(dir);
+    if (path.basename(path.dirname(plugin)) !== "packages") return null;
+    return path.join(plugin, ".state", "knob-levels.json");
+}
+
+module.exports = { run, levelsFileFor, describe, connectedStatus, systemLocale, gamesOf, actionNamesOf, holdsOwnAction, RENAMED, idleAfterMs, sameReport, parseNetDev, createStats, formatIdle };
 
 /** Started by the plugin host: load the native module, or say plainly that it did not load. */
 function main(port) {
@@ -659,7 +728,7 @@ function main(port) {
         });
         return;
     }
-    run({ port, native });
+    run({ port, native, levelsFile: levelsFileFor(__dirname) });
 }
 
 if (process.parentPort) main(process.parentPort);

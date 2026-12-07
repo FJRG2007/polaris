@@ -1,0 +1,53 @@
+name: Workflow guards
+
+# The tests that read the workflow files themselves: that every trigger is
+# filtered by path and no bug report starts anything (BUG-0278), and that the
+# terminal release is published in order (BUG-0135, BUG-0277). They need no
+# install - plain node:test over the YAML - so they run in seconds, and only
+# when a workflow, a CI script or one of these tests changed.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - ".github/scripts/**"
+      - "dashboard/scripts/test/release-publish-order.test.mjs"
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - ".github/scripts/**"
+      - "dashboard/scripts/test/release-publish-order.test.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workflow-guards-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guards:
+    name: workflow guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # crates/ too: the extension-closure test follows the WebAssembly
+          # binding's path dependencies through each crate's Cargo.toml.
+          sparse-checkout: |
+            .github
+            crates
+            dashboard/scripts/test/release-publish-order.test.mjs
+            dashboard/package-lock.json
+      # The affected-tests selector parses imports with the dashboard's own
+      # TypeScript; install only that, at the locked version.
+      - name: Install the parser
+        run: |
+          version=$(node -p 'require("./dashboard/package-lock.json").packages["node_modules/typescript"].version')
+          npm install --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/ts" "typescript@$version"
+          echo "AFFECTED_TESTS_TYPESCRIPT=$RUNNER_TEMP/ts" >> "$GITHUB_ENV"
+      - run: node --test .github/scripts/*.test.mjs dashboard/scripts/test/release-publish-order.test.mjs

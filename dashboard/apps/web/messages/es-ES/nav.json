@@ -223,6 +223,12 @@
         },
         "hospitality": {
             "description": "Carta, comandas y caja de bar o restaurante"
+        },
+        "finance": {
+            "description": "Cuentas, movimientos, facturas y presupuestos"
+        },
+        "remote-desktops": {
+            "description": "Abre los equipos de la oficina en el navegador"
         }
     },
     "labels": {
@@ -469,6 +475,7 @@
         "Join a network": "Unirse a una red",
         "Network devices": "Dispositivos de red",
         "Translate": "Traductor",
+        "Remote desktops": "Escritorios remotos",
         "Realtime": "En directo",
         "Pages": "Páginas",
         "Sources": "Fuentes",
@@ -490,7 +497,35 @@
         "Updates": "Versiones",
         "General settings": "Ajustes generales",
         "Seasonal themes": "Temas de temporada",
-        "Chat settings": "Ajustes del chat"
+        "Chat settings": "Ajustes del chat",
+        "Finance": "Finanzas",
+        "Money": "Dinero",
+        "Movements": "Movimientos",
+        "Contacts": "Contactos",
+        "Categories": "Categorías",
+        "Setup": "Ajustes",
+        "Bank connections": "Conexiones bancarias",
+        "Subscriptions": "Suscripciones",
+        "Plan": "Plan",
+        "Supplier prices": "Precios de compra",
+        "Venues": "Locales",
+        "Payments": "Pagos",
+        "New movement": "Nuevo movimiento",
+        "Venue and ticket": "Local y ticket",
+        "This device": "Este equipo",
+        "Taxes and rounding": "Impuestos y redondeo",
+        "Stations and steps": "Puestos y pasos",
+        "Payments and tips": "Cobros y propinas",
+        "Invoices": "Facturas",
+        "Staff": "Personal",
+        "Printers": "Impresoras",
+        "Guest menu and ordering": "Carta y pedidos de clientes",
+        "Rooms": "Salas",
+        "Menus and extras": "Menús y extras",
+        "Gift cards and vouchers": "Tarjetas regalo y vales",
+        "Profiles": "Perfiles",
+        "Custom actions": "Acciones propias",
+        "Official software": "Software oficial"
     },
     "errors": {
         "favoritesNotSaved": "No se han podido guardar esos favoritos.",

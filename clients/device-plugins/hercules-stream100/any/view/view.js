@@ -64,7 +64,7 @@ const WORDS = {
                 failed: "The driver setup did not finish. Choose Set up the driver to try again."
             }
         },
-        categories: { calls: "Calls", music: "Music", games: "Games", browser: "Browser", system: "System sounds", other: "Other apps", output: "Whole output", none: "Nothing" },
+        categories: { calls: "Calls", music: "Music", games: "Games", browser: "Browser", system: "System sounds", other: "Other apps", apps: "Programs I pick", output: "Whole output", none: "Nothing" },
         displays: { mixer: "Volume of each knob", call: "People in the call", nowPlaying: "What is playing", off: "Off" },
         labelSizes: { small: "Small", medium: "Medium", large: "Large" },
         fits: { cover: "Fill the space", contain: "Show it whole" }
@@ -94,7 +94,7 @@ const WORDS = {
                 failed: "La configuración del driver no terminó. Elige Configurar el driver para reintentar."
             }
         },
-        categories: { calls: "Llamadas", music: "Música", games: "Juegos", browser: "Navegador", system: "Sonidos del sistema", other: "Otras apps", output: "Toda la salida", none: "Nada" },
+        categories: { calls: "Llamadas", music: "Música", games: "Juegos", browser: "Navegador", system: "Sonidos del sistema", other: "Otras apps", apps: "Programas que elijo", output: "Toda la salida", none: "Nada" },
         displays: { mixer: "Volumen de cada rueda", call: "Personas en la llamada", nowPlaying: "Lo que suena", off: "Apagada" },
         labelSizes: { small: "Pequeño", medium: "Mediano", large: "Grande" },
         fits: { cover: "Llenar el espacio", contain: "Mostrarla entera" }

@@ -26,6 +26,10 @@ const state = vi.hoisted(() => ({
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_AUTH_SECRET: SECRET }) }));
 vi.mock("@/lib/session", () => ({ resolveSession: async () => state.session }));
 vi.mock("@/lib/session-guard", () => ({ guardSession: async () => ({ ok: true }) }));
+vi.mock("@/lib/deploy/wireguard/share-service", () => ({
+    routedShareTarget: async () => null,
+    mayOpenShare: async () => false
+}));
 vi.mock("@/lib/request-context", () => ({ clientIp: async () => "203.0.113.9" }));
 vi.mock("@/lib/edge-signing-key", () => ({
     edgeSigningKey: async () => {

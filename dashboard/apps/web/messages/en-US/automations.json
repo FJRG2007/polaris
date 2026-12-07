@@ -937,7 +937,7 @@
         "reasons": {
             "bellRead": "written already read, as its page was open",
             "bellOff": "this event is switched off on the bell",
-            "bellRefused": "the event is unknown",
+            "bellRefused": "it could not be written",
             "quietHours": "held back by quiet hours",
             "noMailChannel": "this Polaris has no email channel",
             "noAddress": "the account has no confirmed address",

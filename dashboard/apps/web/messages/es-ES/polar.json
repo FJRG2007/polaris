@@ -172,6 +172,8 @@
         "passedOver": "Probados antes: {list}.",
         "passedOverEntry": "{provider} ({reason})",
         "provider": {
+            "keptToPick": "Solo se preguntó a {model}, porque los modelos que eliges no pasan a otros.",
+            "keptToPickChange": "Dejar que pasen a otros",
             "key": "{provider} rechazó la clave que usó Polar. Puede ser incorrecta, estar revocada o no tener un permiso.",
             "credit": "{provider} dice que la cuenta de esta clave se ha quedado sin crédito. Añade crédito o un método de pago en su facturación.",
             "paid": "{provider} no tiene crédito en esta cuenta y este modelo no es gratuito. Elige un modelo gratuito o añade crédito.",
@@ -180,6 +182,7 @@
             "down": "{provider} tiene problemas para responder ahora mismo. Vuelve a probar en unos minutos.",
             "model": "{provider} no ofrece este modelo con esta clave, o ya no lo sirve. Elige otro.",
             "other": "{provider} no pudo responder. Reintenta o elige otro modelo.",
+            "said": "{provider} dijo: \"{said}\"",
             "askAdmin": "Pide a tu administrador que revise la clave de {provider} de este Polaris.",
             "openKey": "Abrir la clave",
             "ownKey": "Revisar tu clave",
@@ -1195,6 +1198,7 @@
             "notReady": "Aún no disponible",
             "cannotServe": "No ejecuta este modelo",
             "notInstalled": "No instalado",
+            "nativeOnly": "Las claves usan native",
             "yourSetting": "Tu ajuste",
             "yourSettingHint": "El motor elegido en los ajustes de Polar.",
             "search": "Buscar motores",
@@ -2892,12 +2896,16 @@
     "claudeSubscription": {
         "label": "Claude (tu suscripción)",
         "note": "Anthropic no admite oficialmente usar tu suscripción en otras apps.",
-        "needsComputer": "Abre Polaris en tu ordenador para usar aquí tu suscripción de Claude.",
+        "needsComputer": "Para usar aquí tu suscripción de Claude, inicia sesión con ella en Polar o abre Polaris en tu ordenador.",
+        "signIn": "Entrar en Claude",
+        "signInAgain": "Volver a entrar",
         "errors": {
             "signed-out": "Claude cerró sesión en tu ordenador. Inicia sesión desde Polar Code.",
             "rate-limited": "Tu plan de Claude llegó a su límite. Inténtalo más tarde.",
             "not-installed": "Claude aún no está listo en tu ordenador. Prueba en un momento.",
-            "failed": "Claude se detuvo antes de responder. Inténtalo de nuevo."
+            "failed": "Claude se detuvo antes de responder. Inténtalo de nuevo.",
+            "relink": "El inicio de sesión de tu suscripción de Claude dejó de funcionar. Vuelve a iniciar sesión.",
+            "server-unavailable": "Claude no pudo iniciarse en el servidor. Prueba en un momento."
         }
     },
     "toolchain": {

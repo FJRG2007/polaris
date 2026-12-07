@@ -10,6 +10,7 @@
  */
 
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
+import { LinesSkeleton } from "./skeleton-shapes";
 import { useMoney } from "./menu-screen";
 import { parsePrice } from "../model/catalog-csv";
 import { useHospitalityLive } from "./live-client";
@@ -32,13 +33,16 @@ import { ReasonPicker } from "./reason-picker";
 import { seatChosen, seatsOn, toggleSeat } from "../model/seats";
 import { discountShare, mayGive, type DiscountLimits } from "../model/discount-limits";
 import { voidOrderAction } from "../actions/orders";
+import { GiftCardPay } from "./gift-card-pay";
+import { GiftSaleButton } from "./gift-card-issue";
 import { Banknote, CreditCard, Gift, Minus, NotebookPen, Percent, Plus, Printer, Smartphone, Wallet, X } from "lucide-react";
 import { closeShiftAction, openShiftAction, payAction, printReceiptAction, readTillScreenAction, reprintZAction, setDiscountAction } from "../actions/till";
 import { usePrintNotice } from "./print-notice";
+import { PastZReports, PrintXButton } from "./past-z-reports";
 import { DrawerButton, drawerWords } from "./drawer-button";
 import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
 import type { PrintOutcome } from "../lib/printing";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select, cn, settingType, useToast } from "@polaris/ui";
 
 type Till = Awaited<ReturnType<typeof xReport>>;
 type Closed = Awaited<ReturnType<typeof closeShift>>;
@@ -85,7 +89,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
     useHospitalityLive(venue?.id ?? null, load);
 
     if (failed && till === undefined) return <LoadFailed message={failed} onRetry={load} />;
-    if (till === undefined) return <Skeleton className="m-4 h-48" />;
+    if (till === undefined) return <div className="mx-auto w-full max-w-md p-4 sm:p-6"><LinesSkeleton count={6} /></div>;
     if (!venue) return <NoVenue manager={manager} onReady={load} />;
 
     if (closed) {
@@ -98,7 +102,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                 {closed.carried.count ? <Row label={t("till.carried", { count: closed.carried.count })} value={money(closed.carried.due)} /> : null}
                 <Report report={closed.report} money={money} tenders={venue.tenders ?? []} />
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <p role="status" className={cn(settingType.small, "min-w-0 flex-1", closed.printed === "printed" || closed.printed === "backup" ? "text-muted-foreground" : "text-destructive")}>
+                    <p role="status" className={cn(settingType.small, "min-w-0 flex-[1_1_16rem]", closed.printed === "printed" || closed.printed === "backup" ? "text-muted-foreground" : "text-destructive")}>
                         {closed.printed === "printed" || closed.printed === "backup" ? t("till.zPrinted") : `${t("till.zNotPrinted")} ${t(`print.slip.${closed.printed ?? "failed"}`)}`}
                     </p>
                     <Button className={TOUCH} variant="outline" disabled={reprinting} onClick={() => {
@@ -130,6 +134,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                 <Button className={TOUCH} data-primary-action disabled={cents === null} onClick={() => cents !== null && unwrap(() => openShiftAction({ venueId: venue.id, float: cents }), t("errors.saveFailed")).then(load).catch(fail)}>
                     {t("till.open")}
                 </Button>
+                {manager ? <PastZReports venueId={venue.id} money={money} /> : null}
             </div>
         );
     }
@@ -156,8 +161,16 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     }
                 />
                 <Report report={till.report} money={money} tenders={venue.tenders ?? []} hideExpected />
+                {manager ? (
+                    <div className="flex min-w-0 justify-start">
+                        <PrintXButton venueId={venue.id} />
+                    </div>
+                ) : null}
                 <PaidChecks venueId={venue.id} money={money} manager={manager} refreshKey={till.report.sales + till.report.refunded + till.report.walkouts.count} onChanged={load} queue={queue} tenders={venue.tenders ?? []} />
                 <AccountsPanel venueId={venue.id} money={money} currency={venue.currency} country={venue.country ?? ""} />
+                <div className="flex min-w-0 justify-start">
+                    <GiftSaleButton venueId={venue.id} money={money} onSold={load} />
+                </div>
             </section>
             {collecting && venue ? (
                 <PayDialog
@@ -245,6 +258,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                         </DialogContent>
                     </Dialog>
                 </div>
+                {manager ? <PastZReports venueId={venue.id} money={money} /> : null}
             </section>
         </div>
     );
@@ -314,6 +328,9 @@ function Report({ report, money, hideExpected, tenders }: { report: NonNullable<
             ))}
             {report.settled.map((s) => (
                 <Row key={`settled-${s.method}`} label={t("till.settled", { method: method(s.method) })} value={money(s.amount)} />
+            ))}
+            {(report.giftSales ?? []).map((s) => (
+                <Row key={`gift-${s.method}`} label={t("till.giftSales", { method: method(s.method) })} value={money(s.amount)} />
             ))}
             {report.refunds.map((r) => (
                 <Row key={`refund-${r.method}`} label={t("till.refunds", { method: method(r.method) })} value={money(-r.amount)} />
@@ -422,6 +439,7 @@ export function PayDialog(props: {
     const [pending, setPending] = useState(false);
     /** Choosing the tab to charge this payment to. */
     const [onAccount, setOnAccount] = useState(false);
+    const [onGift, setOnGift] = useState(false);
     const [tillOpened, setTillOpened] = useState(false);
     const tillClosed = props.tillOpen === false && !tillOpened;
     // A ref, not state: two taps in one frame both see `pending` false.
@@ -460,18 +478,18 @@ export function PayDialog(props: {
                 setPending(false);
             });
     };
-    const pay = (method: string, handed: number, accountId: string | null = null) => {
+    const pay = (method: string, handed: number, accountId: string | null = null, gift: { code: string; amount: number } | null = null) => {
         // Nothing due only goes through to close a check with nothing left on it at all.
         if (busy.current || (due <= 0 && (left > 0 || live.length === 0))) return;
         busy.current = true;
         setPending(true);
         const lineIds = mode === "items" ? [...chosen] : [];
-        const amount = method === "cash" ? settle.amount : due;
+        const amount = gift ? gift.amount : method === "cash" ? settle.amount : due;
         // A tab carries no tip: it is added when the account is paid off, if at all.
-        const tipped = method === "account" || due === 0 ? 0 : tip;
-        const id = paymentId(`${method}:${amount}:${tipped}:${lineIds.join(",")}:${accountId ?? ""}`);
-        const payload = { orderId: props.order.id, payments: [{ id, method, amount, tip: tipped, tendered: handed, lineIds, accountId }] };
-        const paidWith = method === "cash" ? cashTotal : total;
+        const tipped = method === "account" || gift || due === 0 ? 0 : tip;
+        const id = paymentId(`${method}:${amount}:${tipped}:${lineIds.join(",")}:${accountId ?? ""}:${gift?.code ?? ""}`);
+        const payload = { orderId: props.order.id, payments: [{ id, method, amount, tip: tipped, tendered: handed, lineIds, accountId, ...(gift ? { giftCode: gift.code } : {}) }] };
+        const paidWith = gift ? gift.amount : method === "cash" ? cashTotal : total;
         const change = () => handed > paidWith && toast.show({ title: t("pay.change", { amount: money(changeDue(paidWith, handed)) }) });
         // A payment is shown as done only once the server took it, or once it is in this
         // device's queue that replays it (same id, so it is stored once) when the server is back.
@@ -531,7 +549,11 @@ export function PayDialog(props: {
                     <span className="text-sm text-muted-foreground">{t("order.due")}</span>
                     <span className="whitespace-nowrap text-4xl font-semibold tabular-nums tracking-tight" data-testid="pay-due">{money(due)}</span>
                 </div>
-                {onAccount ? (
+                {onGift ? (
+                    <div className="max-h-[75dvh] overflow-y-auto">
+                        <GiftCardPay venueId={props.venueId} orderId={props.order.id} due={due} money={money} disabled={pending} onPay={(code, amount) => pay("giftCard", 0, null, { code, amount })} onBack={() => setOnGift(false)} />
+                    </div>
+                ) : onAccount ? (
                     <div className="max-h-[75dvh] overflow-y-auto">
                         <AccountPicker venueId={props.venueId} amount={due} money={money} disabled={pending} onPick={(account) => pay("account", 0, account.id)} onBack={() => setOnAccount(false)} />
                     </div>
@@ -665,6 +687,9 @@ export function PayDialog(props: {
                                     </div>
                                 </div>
                             ) : null}
+                            <Button className={TOUCH} variant="outline" disabled={pending} onClick={() => setOnGift(true)}>
+                                <Gift aria-hidden /> {t("pay.methods.giftCard")}
+                            </Button>
                             <Button className={TOUCH} variant="outline" disabled={pending} onClick={() => setOnAccount(true)}>
                                 <NotebookPen aria-hidden /> {t("pay.onAccount", { amount: money(due) })}
                             </Button>

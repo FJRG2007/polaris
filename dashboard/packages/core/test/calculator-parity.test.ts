@@ -12,6 +12,8 @@ const RATES = { base: "EUR", date: "2026-11-27", rates: { EUR: 1, USD: 1.1, GBP:
 /** Sunday 29 November 2026, 12:00 UTC - 13:00 in Madrid. */
 const NOW = Date.UTC(2026, 10, 29, 12, 0);
 const MADRID: CalculatorContext = { now: NOW, timeZone: "Europe/Madrid", locale: "en-GB" };
+/** The same reader with the interface in Spanish, whose words are read on top of English. */
+const MADRID_ES: CalculatorContext = { ...MADRID, locale: "es-ES" };
 
 describe("percentages in words", () => {
     it.each([
@@ -214,8 +216,8 @@ describe("currencies", () => {
 });
 
 describe("times and dates", () => {
-    const shown = (input: string, locale = "en-GB"): string | null => {
-        const result = calculation(input, MADRID);
+    const shown = (input: string, locale = "en-GB", context = MADRID): string | null => {
+        const result = calculation(input, context);
         return result ? formatCalculation(result, locale) : null;
     };
 
@@ -226,7 +228,7 @@ describe("times and dates", () => {
             time: { at: NOW, timeZone: "Asia/Tokyo", show: "time" }
         });
         expect(shown("time in tokyo")).toBe("Sun 21:00");
-        expect(shown("hora en nueva york")).toBe("Sun 07:00");
+        expect(shown("hora en nueva york", "en-GB", MADRID_ES)).toBe("Sun 07:00");
         expect(shown("time in São Paulo")).toBe("Sun 09:00");
         expect(shown("london time")).toBe("Sun 12:00");
         expect(shown("time in Europe/Paris")).toBe("Sun 13:00");
@@ -248,7 +250,7 @@ describe("times and dates", () => {
     it("counts days until and since a date", () => {
         expect(calculation("days until 25 dec", MADRID)).toEqual({ value: 26, currency: null, unit: "d" });
         expect(calculation("days until christmas", MADRID)).toEqual({ value: 26, currency: null, unit: "d" });
-        expect(calculation("días hasta 25 de diciembre", MADRID)).toEqual({ value: 26, currency: null, unit: "d" });
+        expect(calculation("días hasta 25 de diciembre", MADRID_ES)).toEqual({ value: 26, currency: null, unit: "d" });
         expect(calculation("days until 1 jan", MADRID)).toEqual({ value: 33, currency: null, unit: "d" });
         expect(calculation("days since 1 nov", MADRID)).toEqual({ value: 28, currency: null, unit: "d" });
         expect(calculation("days until 2027-01-01", MADRID)).toEqual({ value: 33, currency: null, unit: "d" });
@@ -262,7 +264,7 @@ describe("times and dates", () => {
         expect(shown("tomorrow + 1 day")).toBe("Tue, 1 Dec 2026");
         expect(shown("25 dec - 10 days")).toBe("Tue, 15 Dec 2026");
         expect(shown("2026-01-31 + 1 month")).toBe("Sat, 28 Feb 2026");
-        expect(shown("hoy + 2 semanas")).toBe("Sun, 13 Dec 2026");
+        expect(shown("hoy + 2 semanas", "en-GB", MADRID_ES)).toBe("Sun, 13 Dec 2026");
         expect(shown("in 3 weeks")).toBe("Sun, 20 Dec 2026");
         expect(shown("3 days ago")).toBe("Thu, 26 Nov 2026");
         expect(shown("time in 4 hours")).toBe("Sun, 29 Nov 2026, 17:00");

@@ -48,6 +48,7 @@ import {
 import { followConsole } from "./console-follow.mjs";
 import { RUNNER_LIMITS, RUNNER_SOCKET_PATH, createRunnerSidecar } from "./runner-sidecar.mjs";
 import { TERMINAL_CLOSE, TERMINAL_LIMITS, TERMINAL_SOCKET_PATH, createTerminalRelay } from "./terminal-relay.mjs";
+import { DESKTOP_RDP_PATH, DESKTOP_VNC_PATH, createDesktopGateway, ticketKey } from "./desktop-gateway.mjs";
 import os from "node:os";
 
 const port = Number(process.env.POLARIS_WS_PORT || 3001);
@@ -164,9 +165,63 @@ const terminalWss = new WebSocketServer({
     handleProtocols: (protocols) => [...protocols][0] ?? false
 });
 
-// Two kinds of socket share the port, told apart by path: terminals, and the
-// runners on people's own computers (under the same edge prefix, so the
-// existing router reaches it).
+/**
+ * Remote desktops (desktop-gateway.mjs): RDP and VNC sessions to the computers
+ * the dashboard signed a ticket for. Their sockets count as live terminals, so
+ * an ended account's sessions are closed with the rest.
+ */
+const desktops = createDesktopGateway({
+    key: ticketKey(internalKey),
+    live: liveTerminals,
+    report: async (event) => {
+        const res = await fetch(`http://127.0.0.1:${appPort}/api/deploy/remote-desktop`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-internal-key": internalKey },
+            body: JSON.stringify(event),
+            signal: AbortSignal.timeout(10_000)
+        });
+        if (!res.ok) throw new Error(`remote desktop log answered ${res.status}`);
+    },
+    // A network path's sign-in, for the session the dashboard recorded with it:
+    // asked by session id over loopback, never carried by the browser.
+    fetchVia: async (claims) => {
+        const res = await fetch(`http://127.0.0.1:${appPort}/api/deploy/remote-desktop/via`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-internal-key": internalKey },
+            body: JSON.stringify({ sid: claims.sid, via: claims.via }),
+            signal: AbortSignal.timeout(10_000)
+        }).catch(() => null);
+        if (!res?.ok) return null;
+        const body = await res.json().catch(() => null);
+        return body?.via ?? null;
+    }
+});
+
+/** The Remote desktops app's Check: whether a computer answers, the same dial a session makes. */
+async function desktopProbe(req) {
+    let body = null;
+    try {
+        body = JSON.parse(await readBody(req, 32 * 1024));
+    } catch {
+        return { status: 400, body: { error: "invalid body" } };
+    }
+    const port = Number(body?.port);
+    if (typeof body?.host !== "string" || body.host.length === 0 || body.host.length > 253 || !Number.isInteger(port) || port < 1 || port > 65535) {
+        return { status: 400, body: { error: "invalid body" } };
+    }
+    const via = body.via && typeof body.via === "object" ? body.via : null;
+    return { status: 200, body: await desktops.probe({ host: body.host, port, via, capture: body.capture === true }) };
+}
+const desktopWss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 4 * 1024 * 1024,
+    // A VNC viewer offers its ticket as the subprotocol; echo it back.
+    handleProtocols: (protocols) => [...protocols][0] ?? false
+});
+
+// Several kinds of socket share the port, told apart by path: terminals, the
+// runners on people's own computers and remote desktops (under the same edge
+// prefix, so the existing router reaches them).
 server.on("upgrade", (req, socket, head) => {
     const path = new URL(req.url ?? "/", "http://sidecar").pathname;
     const target =
@@ -174,9 +229,11 @@ server.on("upgrade", (req, socket, head) => {
             ? runnerWss
             : path === TERMINAL_SOCKET_PATH
               ? terminalWss
-              : path === "/api/deploy/ws"
-                ? wss
-                : null;
+              : path === DESKTOP_RDP_PATH || path === DESKTOP_VNC_PATH
+                ? desktopWss
+                : path === "/api/deploy/ws"
+                  ? wss
+                  : null;
     if (!target) {
         socket.destroy();
         return;
@@ -184,6 +241,12 @@ server.on("upgrade", (req, socket, head) => {
     target.handleUpgrade(req, socket, head, (ws) => target.emit("connection", ws, req));
 });
 runnerWss.on("connection", (ws, req) => runners.acceptRunner(ws, req));
+desktopWss.on("connection", (ws, req) => {
+    ws.on("error", (err) => console.error(`polaris ws: remote desktop socket error - ${err?.message ?? err}`));
+    const path = new URL(req.url ?? "/", "http://sidecar").pathname;
+    if (path === DESKTOP_VNC_PATH) void desktops.acceptVnc(ws, req);
+    else desktops.acceptRdp(ws);
+});
 terminalWss.on("connection", (ws, req) => {
     ws.on("error", (err) => console.error(`polaris ws: terminal relay socket error - ${err?.message ?? err}`));
     const header = String(req.headers.authorization ?? "");
@@ -310,6 +373,16 @@ async function handleInternal(req, res) {
             }
             answer = terminals.internal(url.pathname, body) ?? { status: 404, body: { error: "not found" } };
         }
+        res.writeHead(answer.status, { "content-type": "application/json" });
+        res.end(JSON.stringify(answer.body));
+        return;
+    }
+    if (url.pathname === "/desktop/probe") {
+        const key = String(req.headers["x-internal-key"] ?? "");
+        const answer =
+            req.method === "POST" && internalKey && safeEqual(key, internalKey)
+                ? await desktopProbe(req)
+                : { status: 403, body: { error: "forbidden" } };
         res.writeHead(answer.status, { "content-type": "application/json" });
         res.end(JSON.stringify(answer.body));
         return;

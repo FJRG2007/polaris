@@ -39,7 +39,7 @@ import { refundTicket } from "../model/refund-ticket";
 import type { TicketDocumentInput } from "../model/print-contract";
 import type { Codepage, CommandSet, PrinterTransport } from "../model/print-schemas";
 import type { PrintDelivery, PrintLine, PrintOrder, SlipWords, TicketWords } from "../model/order-tickets";
-import { billTicket, deliverySlip, kitchenTicket, receiptTicket, shiftTicket, testPage } from "../model/order-tickets";
+import { billTicket, deliverySlip, kitchenTicket, receiptTicket, shiftTicket, testPage, xTicket } from "../model/order-tickets";
 import { addressLine, deliveryPayment, mapLink } from "../model/delivery";
 import { validZone, venueZone } from "../model/availability";
 import type { ShiftReport } from "../model/cash";
@@ -406,6 +406,7 @@ export function ticketWords(t: HospitalityTranslator, tenders: readonly Tender[]
         seat: (seat) => t("seats.seat", { seat }),
         remake: t("remake.ticket"),
         inSet: (name) => t("setMenu.ticket", { name }),
+        without: (name) => t("extras.without", { name }),
         pickup: t("print.order.pickup"),
         takeaway: t("print.order.takeaway"),
         delivery: t("delivery.ticket.banner"),
@@ -473,7 +474,7 @@ export async function printableOrder(orderId: string) {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
         select: {
-            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, serviceBp: true, version: true, closedAt: true, channel: true,
+            venueId: true, tableId: true, label: true, pickupNo: true, allergies: true, status: true, ticketNo: true, covers: true, waiterName: true, note: true, discount: true, taxIncluded: true, serviceBp: true, version: true, closedAt: true, channel: true, areaId: true,
             lines: { select: { id: true, name: true, quantity: true, unitPrice: true, taxRateBp: true, modifiers: true, discount: true, note: true, course: true, station: true, status: true, seat: true, remakeOf: true, promoOff: true, promoName: true, surcharge: true, setOf: true, setName: true }, orderBy: { createdAt: "asc" } },
             payments: { select: { method: true, amount: true, rounding: true, tip: true, tendered: true }, orderBy: { createdAt: "asc" } }
         }
@@ -483,6 +484,8 @@ export async function printableOrder(orderId: string) {
         prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: order.venueId }, select: VENUE_HEADER }),
         order.tableId ? prisma.hospitalityTable.findUnique({ where: { id: order.tableId }, select: { name: true } }) : null
     ]);
+    // A takeaway or delivery sold as a delivery-only brand prints the brand's name.
+    const brand = !order.tableId && order.areaId ? await prisma.hospitalityArea.findFirst({ where: { id: order.areaId, brand: true }, select: { name: true } }) : null;
     const lines: PrintLine[] = order.lines.map((l) => ({ ...l, modifiers: readModifiers(l.modifiers), discount: readDiscount(l.discount) }));
     const allergies = allergenList(order.allergies ?? []);
     const named = allergies.length > 0 ? await hospitalityT().then((t) => allergies.map((key) => t(`allergens.${key}`))) : [];
@@ -491,6 +494,7 @@ export async function printableOrder(orderId: string) {
         allergies: named,
         ticketNo: order.ticketNo,
         place: table?.name ?? order.label,
+        brand: brand?.name ?? null,
         pickupNo: order.pickupNo,
         covers: order.covers,
         waiterName: order.waiterName,
@@ -652,6 +656,20 @@ export async function printShift(
     const tenders = readTenders(venue.tenders);
     const document = shiftTicket({ venue, locale, report: input.report, shift: input.shift, carried: input.carried, copy: again, say: (key, values) => t(key as never, values), method: (m) => methodLabel(m, tenders, t) });
     return send(venue.printers, till, document, t, again ? `z:${input.shiftId}:${randomUUID()}` : `z:${input.shiftId}`);
+}
+
+/**
+ * The open shift's X on the till printer. Every press prints (the key is
+ * fresh): an X is a snapshot, asked for as often as a manager wants one.
+ */
+export async function printX(input: { venueId: string; shiftId: string; report: ShiftReport; open: { count: number; due: number }; shift: { openedAt: Date; openedByName: string } }): Promise<PrintOutcome> {
+    const venue = await prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: input.venueId }, select: VENUE_HEADER });
+    const till = printerMap(venue.printers).till;
+    if (!till) return "noPrinter";
+    const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue.country)]);
+    const tenders = readTenders(venue.tenders);
+    const document = xTicket({ venue, locale, report: input.report, shift: input.shift, open: input.open, at: new Date(), say: (key, values) => t(key as never, values), method: (m) => methodLabel(m, tenders, t) });
+    return send(venue.printers, till, document, t, `x:${input.shiftId}:${randomUUID()}`);
 }
 
 /**

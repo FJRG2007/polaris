@@ -4,19 +4,18 @@
  */
 
 import { notFound } from "next/navigation";
-import { publicBookingPage } from "../../../../lib/booking";
-import { BookingFlow } from "../../../../screens/public/booking-flow";
+import { BookingEntry } from "../../../../screens/public/booking-entry";
 
 export const dynamic = "force-dynamic";
 
 export default async function PublicBookingPagePage({
-    params
+    params,
+    searchParams
 }: {
     params: Promise<Record<string, string | string[]>>;
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
     const { slug } = await params;
     if (typeof slug !== "string") notFound();
-    const page = await publicBookingPage(slug);
-    if (!page) notFound();
-    return <BookingFlow page={page} />;
+    return <BookingEntry slug={slug} query={await searchParams} />;
 }

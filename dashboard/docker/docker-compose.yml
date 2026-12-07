@@ -138,6 +138,28 @@ services:
       - "traefik.http.routers.polaris-web-ip-http.priority=10"
       - "traefik.http.routers.polaris-web-ip-http.service=polaris-web"
       - "traefik.http.routers.polaris-web-ip-http.middlewares=polaris-lan-only,polaris-redirect-https"
+      # The one way a bare PUBLIC address gets past the allow list: a VPS has no
+      # LAN, and before it has a domain its address is how it is reached at all.
+      # Only the first-run setup page (with the build's own files it loads), and a
+      # browser carrying the access cookie the setup link hands out. Both are
+      # stamped X-Polaris-Public-Ip, and the dashboard refuses a stamped request
+      # whose cookie does not verify (apps/web/src/lib/public-ip-access-token.ts).
+      # A scan of the address still gets 403 for everything else. Priority 11:
+      # above the allow-listed router it narrows, under every path router (100+).
+      # Once the dashboard has a domain, its generated route closes this again at
+      # 12 unless an administrator keeps it (renderDashboardConfig).
+      - "traefik.http.routers.polaris-web-ip-open.rule=HostRegexp(`^[0-9]{1,3}(\\.[0-9]{1,3}){3}$$`) && (Path(`/oauth/setup`) || PathPrefix(`/_next/`) || HeaderRegexp(`Cookie`, `(^|;\\s*)polaris\\.ip_access=`))"
+      - "traefik.http.routers.polaris-web-ip-open.entrypoints=websecure"
+      - "traefik.http.routers.polaris-web-ip-open.tls=true"
+      - "traefik.http.routers.polaris-web-ip-open.priority=11"
+      - "traefik.http.routers.polaris-web-ip-open.service=polaris-web"
+      - "traefik.http.routers.polaris-web-ip-open.middlewares=polaris-public-ip"
+      - "traefik.http.routers.polaris-web-ip-open-http.rule=HostRegexp(`^[0-9]{1,3}(\\.[0-9]{1,3}){3}$$`) && (Path(`/oauth/setup`) || PathPrefix(`/_next/`) || HeaderRegexp(`Cookie`, `(^|;\\s*)polaris\\.ip_access=`))"
+      - "traefik.http.routers.polaris-web-ip-open-http.entrypoints=web"
+      - "traefik.http.routers.polaris-web-ip-open-http.priority=11"
+      - "traefik.http.routers.polaris-web-ip-open-http.service=polaris-web"
+      - "traefik.http.routers.polaris-web-ip-open-http.middlewares=polaris-redirect-https"
+      - "traefik.http.middlewares.polaris-public-ip.headers.customrequestheaders.X-Polaris-Public-Ip=1"
       # On the routers and never on the entrypoint. ACME answers its HTTP-01
       # challenge on `web` ahead of any router, so an allow list there would stop
       # every certificate this deployment renews - the dashboard's domain and every

@@ -264,7 +264,30 @@
                 "allow": "Esta sesión quedaría permitida por «{rule}».",
                 "noMatch": "Ninguna regla coincide, así que esta sesión está permitida.",
                 "client": "{browser} en {os}",
-                "unknown": "Sin datos"
+                "unknown": "Sin datos",
+                "vpnExcused": "Tu VPN deja pasar esta sesión por \"{rules}\".",
+                "ownVpnExcused": "La VPN de este Polaris te deja pasar por \"{rules}\"."
+            },
+            "vpn": {
+                "title": "Con una VPN",
+                "hint": "Polaris comprueba la dirección que él mismo ve, nunca lo que tu dispositivo dice de su red.",
+                "options": {
+                    "off": "Aplicar la regla también con VPN",
+                    "vpn": "Saltar esta regla con una VPN",
+                    "vpn_trusted_device": "Saltarla con VPN, en un dispositivo de confianza"
+                },
+                "effects": {
+                    "off": "La salida de una VPN se juzga por su propio país, como cualquier dirección.",
+                    "vpn": "Quien tenga tu contraseña y una VPN pasa esta regla. Las reglas de debajo siguen aplicándose.",
+                    "vpn_trusted_device": "Solo Polaris Desktop o la app de Android ya conectados aquí, o un navegador que recordaste en la verificación en dos pasos. Las de debajo siguen aplicándose."
+                },
+                "ownVpn": "La VPN de este Polaris nunca cuenta como salir: mientras estés conectado, las reglas de dirección o país no te frenan.",
+                "reputationOff": "Polaris aún no distingue una VPN de otra dirección, así que esto nunca se aplica. Un administrador puede activar la reputación de direcciones en Gestión, Integraciones.",
+                "describe": "{conditions} ({exception})",
+                "tags": {
+                    "vpn": "se salta con VPN",
+                    "vpn_trusted_device": "se salta con VPN, dispositivos de confianza"
+                }
             }
         }
     },
@@ -283,7 +306,15 @@
         "emptySession": "Todavía no hay nada registrado desde esta sesión.",
         "signedOutSession": "Sesión cerrada",
         "filter": "Filtrar por sesión",
-        "allSessions": "Todas"
+        "allSessions": "Todas",
+        "ended": {
+            "rule": "Sesión cerrada por tu regla \"{rule}\"",
+            "ruleUnnamed": "Sesión cerrada por una de tus reglas",
+            "enforced": "Sesión cerrada por un límite del administrador",
+            "device": "Sesión cerrada: este equipo está bloqueado",
+            "compromised": "Sesión cerrada: usada desde otro navegador o red",
+            "lockdown": "Rechazado: la cuenta está bloqueada"
+        }
     },
     "apiKeys": {
         "page": {
@@ -543,6 +574,27 @@
                 "postVpnConnect": {
                     "summary": "Conectar un dispositivo a la VPN",
                     "description": "Envía solo la mitad pública de la clave WireGuard del dispositivo. La misma clave recupera el mismo dispositivo. Necesita el permiso vpn.use."
+                },
+                "getTunnelsShares": {
+                    "summary": "Listar puertos compartidos",
+                    "description": "Necesita deploy.manage. Una clave de proyecto no puede compartir puertos."
+                },
+                "postTunnelsShares": {
+                    "summary": "Compartir un puerto local por enlace",
+                    "description": "Necesita deploy.manage. Envía solo la mitad pública de la clave WireGuard del equipo que comparte. Un puerto HTTP público sin contraseña necesita confirmPublic."
+                },
+                "deleteTunnelsSharesById": {
+                    "summary": "Dejar de compartir un puerto y retirar su dirección",
+                    "params": {
+                        "id": "Id del puerto"
+                    }
+                },
+                "postTunnelsSharesByIdHeartbeat": {
+                    "summary": "Mantener vivo un puerto temporal",
+                    "description": "Envía uno cada medio minuto. Un puerto compartido temporal cuyos latidos se detienen se retira.",
+                    "params": {
+                        "id": "Id del puerto"
+                    }
                 },
                 "getDeployProjects": {
                     "summary": "Listar proyectos"
@@ -1218,8 +1270,10 @@
         },
         "soundboard": {
             "title": "Botonera",
-            "intro": "Lo fuerte que suenan para ti los sonidos de otros. Al 0% aún ves el emoji.",
-            "volume": "Volumen de sonidos"
+            "intro": "Cómo suenan para ti los sonidos de otros, en todos tus dispositivos. Aún ves el emoji.",
+            "volume": "Volumen de sonidos",
+            "play": "Reproducir sonidos",
+            "playNote": "Apagado silencia todos los sonidos y guarda tu volumen."
         }
     },
     "domains": {
@@ -2953,7 +3007,14 @@
             "releaseEarlier": "Anteriores",
             "releaseCurrent": "Instalada",
             "releasesAll": "Ver las {count}",
-            "releasesFewer": "Ver menos"
+            "releasesFewer": "Ver menos",
+            "platforms": "Funciona en",
+            "devices": "Dispositivos"
+        },
+        "platform": {
+            "windows": "Windows",
+            "macos": "macOS",
+            "linux": "Linux"
         },
         "profiles": {
             "title": "Perfiles",
@@ -3136,11 +3197,19 @@
                 "body": "Polaris cierra {app} y se queda con el {device}. Si el {device} aún tiene el driver del fabricante, Windows pide permiso una vez para poner el de Polaris.",
                 "confirm": "Cerrarlo y usar Polaris",
                 "failed": "{app} no se cerró. Ciérralo tú y vuelve a intentarlo."
+            },
+            "closeVendorApp": {
+                "label": "Cerrar {app}",
+                "detail": "{app} está abierto y cambia el volumen de las apps, deshaciendo las ruedas.",
+                "title": "¿Cerrar {app}?",
+                "body": "{app} no hace falta mientras Polaris controla el {device}, y sigue poniendo a las apps el volumen que guardó. Polaris lo cierra ahora.",
+                "confirm": "Cerrarlo",
+                "failed": "{app} no se cerró. Ciérralo tú y vuelve a intentarlo."
             }
         },
         "actions": {
             "title": "Acciones propias",
-            "hint": "Abre, ejecuta, pulsa teclas o encadena pasos desde un botón. Elígelas en los botones de arriba.",
+            "hint": "Abre, ejecuta, pulsa teclas, usa Polaris o encadena pasos desde un botón. Elígelas en los botones de arriba.",
             "new": "Nueva acción",
             "empty": "Aún no hay acciones propias.",
             "edit": "Editar",
@@ -3166,7 +3235,9 @@
                 "program": "Programa",
                 "args": "Argumentos, uno por línea",
                 "key": "Tecla",
-                "ms": "Milisegundos"
+                "ms": "Milisegundos",
+                "automation": "Automatización",
+                "action": "Acción"
             },
             "kind": {
                 "open": "Abrir archivo o carpeta",
@@ -3175,6 +3246,8 @@
                 "hotkey": "Pulsar un atajo",
                 "launcher": "Lanzador de Polaris",
                 "polaris": "Llamada Polaris",
+                "automation": "Lanzar automatización",
+                "action": "Acción de Polaris",
                 "delay": "Esperar"
             },
             "modifier": {
@@ -3193,7 +3266,7 @@
             "down": "Bajar",
             "twoStates": "Dos estados (cada pulsación hace el otro)",
             "secondState": "Segundo estado",
-            "incomplete": "Completa cada paso: rutas completas, una web que empiece por http y un nombre.",
+            "incomplete": "Completa cada paso: rutas completas, una web que empiece por http, cada ajuste marcado con * y un nombre.",
             "remove": {
                 "title": "¿Borrar \"{name}\"?",
                 "hint": "Los botones que la ejecutan no harán nada.",
@@ -3201,7 +3274,26 @@
             },
             "importedOff": "Sin activar",
             "turnOn": "Encender",
-            "disabledRun": "Esta acción llegó con un perfil importado. Enciéndela primero."
+            "disabledRun": "Esta acción llegó con un perfil importado. Enciéndela primero.",
+            "automationSearch": "Buscar automatización",
+            "automationNone": "Ninguna automatización coincide.",
+            "automationNotReady": "Sin publicar o desactivada",
+            "actionSearch": "Buscar una acción",
+            "actionNone": "Ninguna acción coincide.",
+            "actionGone": "Ya no puedes usar esta acción. Elige otra.",
+            "actionGoneHint": "No disponible",
+            "polarisFailed": "No se pudieron cargar las acciones de Polaris.",
+            "retry": "Reintentar",
+            "area": {
+                "chat": "Chat",
+                "call": "Llamadas",
+                "status": "Estado",
+                "watch": "Watch",
+                "deploy": "Deploy",
+                "places": "Places",
+                "polaris": "Polaris",
+                "tools": "Herramientas"
+            }
         },
         "replica": {
             "library": "Acciones",
@@ -3236,6 +3328,103 @@
                 "media": "Medios",
                 "apps": "Apps",
                 "system": "Sistema"
+            }
+        },
+        "transfer": {
+            "title": "Copia de ajustes",
+            "hint": "Lleva estos ajustes a otro ordenador. Las contraseñas y los tokens se quedan en este ordenador.",
+            "export": "Exportar",
+            "import": "Importar",
+            "fromSource": "Desde {source}",
+            "fromFile": "De un archivo",
+            "undo": "Deshacer",
+            "undone": "Los ajustes vuelven a estar como antes.",
+            "applied": "Ajustes importados.",
+            "exported": "Ajustes guardados en un archivo.",
+            "droppedImages": "Guardado sin {count, plural, one {# imagen} other {# imágenes}}: el archivo habría sido demasiado grande.",
+            "previewTitle": "Importar ajustes",
+            "previewSourceTitle": "Importar de {source}",
+            "previewIntro": "Cambian estos ajustes:",
+            "noChanges": "No cambia nada: son los ajustes en uso.",
+            "change": "{before} -> {after}",
+            "unfit": "{count, plural, one {# valor del archivo no encaja} other {# valores del archivo no encajan}} con esta versión y se {count, plural, one {queda} other {quedan}} como {count, plural, one {está} other {están}}.",
+            "pagesKept": "Polaris guarda {kept, plural, one {la primera página} other {las # primeras páginas}}. El archivo tenía {count}.",
+            "notCarried": "No se trae",
+            "droppedControl": "Página {page}, {control}: {what}",
+            "discordHint": "Los botones de Discord pulsan Ctrl+Mayús+F13 (silenciar) y Ctrl+Mayús+F14 (ensordecer). En los ajustes de Discord, añade un atajo de teclado para silenciar y otro para ensordecer, y graba cada uno pulsando su botón. Solo en Windows.",
+            "apply": "Importar",
+            "cancel": "Cancelar",
+            "nothing": "Nada",
+            "empty": "Vacío",
+            "image": "Una imagen",
+            "noImage": "Sin imagen",
+            "on": "Sí",
+            "off": "No",
+            "error": {
+                "notSettings": "Ese archivo no tiene ajustes que Polaris pueda leer.",
+                "otherDevice": "Esos ajustes son de otro dispositivo.",
+                "tooBig": "Ese archivo es demasiado grande para ser un archivo de ajustes.",
+                "updateDesktop": "Actualiza Polaris para escritorio para leer este archivo.",
+                "sourceGone": "Los ajustes de {source} ya no están en este ordenador.",
+                "failed": "No se ha podido leer el archivo. Inténtalo de nuevo."
+            },
+            "sourcePath": "Para traer los ajustes de {source}, importa su archivo: {path}"
+        },
+        "discord": {
+            "title": "Discord",
+            "modeDirect": "Conectado como {user}: los botones van directos a Discord",
+            "modeAuthorizing": "Aprueba Polaris en la ventana que abrió Discord",
+            "modeKeys": "Sin conectar: silenciar y ensordecer pulsan atajos",
+            "application": "Aplicación {id}",
+            "disconnect": "Desconectar",
+            "why": "Discord solo deja controlar la voz a tu propia aplicación, así que creas una vez. Lleva un minuto.",
+            "step1": "Abre el portal de desarrolladores y elige New Application:",
+            "portal": "Portal de Discord",
+            "step2": "Llámala, por ejemplo",
+            "step3": "En OAuth2, en Redirects, añade esta dirección y guarda:",
+            "step4": "En esa página de OAuth2, copia el Client ID y el Client Secret (no la Public Key).",
+            "step5": "Pégalos abajo, pulsa Conectar y elige Authorize en Discord.",
+            "copy": "Copiar",
+            "clientId": "Client ID",
+            "secret": "Client secret",
+            "idInvalid": "Un client ID tiene de 17 a 20 dígitos.",
+            "secretInvalid": "Eso no parece un client secret.",
+            "secretStays": "El secreto se queda en este equipo, cifrado por tu sistema. Nunca se envía a Polaris.",
+            "connect": "Conectar",
+            "connecting": "Conectando...",
+            "reason": {
+                "not-running": "Discord no está abierto en este equipo. Ábrelo y vuelve a probar.",
+                "declined": "Discord no se autorizó. Pulsa Conectar y elige Authorize.",
+                "bad-secret": "Discord rechazó el client secret. Cópialo otra vez de OAuth2.",
+                "bad-client": "Discord no conoce ese client ID. Cópialo otra vez de OAuth2.",
+                "no-access": "Discord rechazó la aplicación. Usa una creada por ti.",
+                "offline": "No se pudo llegar a Discord para entrar. Revisa la conexión.",
+                "unsafe-storage": "Este equipo no tiene un lugar seguro para el secreto.",
+                "failed": "Discord no se conectó. Vuelve a probar."
+            }
+        },
+        "section": {
+            "general": "General",
+            "profiles": "Perfiles",
+            "actions": "Acciones propias",
+            "transfer": "Importar y exportar",
+            "official": "Software oficial",
+            "officialNone": "El software oficial de este dispositivo no está en este equipo.",
+            "missing": "Este plugin no tiene esta sección."
+        },
+        "picker": {
+            "search": "Buscar una acción",
+            "empty": "Ninguna acción coincide.",
+            "category": {
+                "calls": "Llamadas",
+                "device": "En el dispositivo",
+                "discord": "Discord",
+                "media": "Medios",
+                "stream": "Directo",
+                "custom": "Tus acciones",
+                "pages": "Apps de Polaris",
+                "system": "Sistema",
+                "missing": "Ausente"
             }
         }
     }

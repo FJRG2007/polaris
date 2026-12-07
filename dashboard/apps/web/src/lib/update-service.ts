@@ -109,9 +109,15 @@ const CACHE_TTL_MS = 10 * 60 * 1000;
  *  Every app under `apps/` but the browser extension: the image builds the
  *  dashboard and the app packages it carries, while the extension ships in nothing
  *  a deployment runs. Counting it would leave the card promising a build that is
- *  never published, which is the state this filter exists to keep off the screen. */
+ *  never published, which is the state this filter exists to keep off the screen.
+ *
+ *  The lockfile is not in it: the workflow rebuilds for it only when the installed
+ *  packages changed, which a file list cannot tell, and a workspace version bump -
+ *  the extension's, on nearly every merge - changes it too. Counting it promised a
+ *  build after every one of those. A dependency change shows here once its image
+ *  is published, and it nearly always comes with a package.json, which counts. */
 export const WEB_IMAGE_PATHS =
-    /^dashboard\/apps\/(?!(?:extension|site|companion|streamdeck)\/)|^dashboard\/(packages|cli|patches|scripts)\/|^dashboard\/resources\/|^dashboard\/docker\/(Dockerfile|entrypoint\.sh)|^dashboard\/package(-lock)?\.json$|^crates\/polaris-core|^\.github\/workflows\/dashboard-publish\.yml$/;
+    /^dashboard\/apps\/(?!(?:extension|site|companion|streamdeck)\/)|^dashboard\/(packages|cli|patches|scripts)\/|^dashboard\/resources\/|^dashboard\/docker\/(Dockerfile|entrypoint\.sh)|^dashboard\/package\.json$|^crates\/polaris-core|^\.github\/workflows\/dashboard-publish\.yml$/;
 
 /** Tests and their runner's config: in the image's build context, in nothing it
  *  runs. A change to nothing else publishes no image worth offering, so it never
@@ -193,6 +199,10 @@ interface ChecksResult {
     readonly verdict: ChecksVerdict;
     /** The failing run, when one failed. */
     readonly url: string | null;
+    /** The publish run for this commit decided no dashboard image comes of it:
+     *  its `web` job was skipped, as it is for a push that changed only apps
+     *  shipped as bundles (those update on their own, never through this card). */
+    readonly noImage: boolean;
 }
 
 /**
@@ -225,13 +235,17 @@ async function checksFor(repo: string, ref: string, gates?: RegExp): Promise<Che
         const all = data.check_runs ?? [];
         const runs = gates ? all.filter((run) => gates.test(run.name ?? "")) : all;
         if (runs.length === 0) return null;
+        const noImage = all.some(
+            (run) => run.name === "web" && run.status === "completed" && run.conclusion === "skipped"
+        );
         const failed = runs.find(
             (run) => run.conclusion === "failure" || run.conclusion === "timed_out"
         );
-        if (failed) return { verdict: "failed", url: failed.html_url ?? null };
+        if (failed) return { verdict: "failed", url: failed.html_url ?? null, noImage };
         return {
             verdict: runs.some((run) => run.status !== "completed") ? "running" : "passed",
-            url: null
+            url: null,
+            noImage
         };
     } catch {
         // Best-effort: an unanswered check leaves the phase where it was.
@@ -359,12 +373,17 @@ async function query(): Promise<UpdateStatus> {
         // Already in flight: `running` and `target` are the same commit here.
         const pending = await pendingFromRunning;
         const rebuilds = pending?.files.some(rebuildsWebImage) ?? false;
-        const building = (pending?.aheadBy ?? 0) > 0 && rebuilds;
         // A commit that failed its suites is not a build on its way: publishing
         // waits on them, so no image is coming and "still building" would be a
-        // wait with nothing at the end of it.
-        const checks = building ? await checksFor(repo, branch, WEB_IMAGE_CHECKS) : null;
+        // wait with nothing at the end of it. Nor is one whose publish skipped
+        // the image: it changed only apps, which update by themselves.
+        const checks =
+            (pending?.aheadBy ?? 0) > 0 && rebuilds
+                ? await checksFor(repo, branch, WEB_IMAGE_CHECKS)
+                : null;
         const blocked = checks?.verdict === "failed";
+        const building =
+            (pending?.aheadBy ?? 0) > 0 && rebuilds && (blocked || !checks?.noImage);
         return {
             ...base,
             phase: blocked ? "blocked" : building ? "building" : "up-to-date",

@@ -108,6 +108,11 @@ env:
   # Requests once their address has pulled enough - and then every image job
   # fails at its first FROM. Google's public cache of Docker Hub is asked first;
   # an image it does not hold falls through to Docker Hub as before.
+  # The Docker builds set their own (dashboard/docker/Dockerfile); these cover
+  # the tools the runner itself runs.
+  DO_NOT_TRACK: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+  GH_TELEMETRY: "false"
   BUILDKITD_CONFIG: |
     [registry."docker.io"]
       mirrors = ["mirror.gcr.io"]
@@ -124,6 +129,11 @@ jobs:
     timeout-minutes: 10
     outputs:
       web: ${{ steps.filter.outputs.web }}
+      # ["<app id>", ...] when only apps that ship as bundles changed: their
+      # bundles are published alone and `web` is false. Empty otherwise.
+      apps: ${{ steps.filter.outputs.apps }}
+      # Those apps' folders, space-separated, for the catalogue.
+      app_dirs: ${{ steps.filter.outputs.app_dirs }}
       # Not an image. It gates the suites only - see the filter below.
       extension: ${{ steps.filter.outputs.extension }}
       mdns: ${{ steps.filter.outputs.mdns }}
@@ -142,10 +152,16 @@ jobs:
       vpn: ${{ steps.filter.outputs.vpn }}
       vision: ${{ steps.filter.outputs.vision }}
       face: ${{ steps.filter.outputs.face }}
+      # Whether a Minecraft world under resources/minecraft-worlds changed.
+      worlds: ${{ steps.filter.outputs.worlds }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # For scripts/app-only-publish.mjs below.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
       - id: filter
         env:
           BEFORE: ${{ github.event.before }}
@@ -161,7 +177,7 @@ jobs:
           # What that version's image is built from, recorded on the image so the
           # tag is never moved to a build of other sources.
           echo "tunnel_inputs=$(python3 .github/scripts/tunnel-inputs.py HEAD)" >> "$GITHUB_OUTPUT"
-          all() { out web true; out extension true; out mdns true; out hostd true; out tunnel true; out updater true; out guard true; out hytale true; out relay true; out matter true; out broker true; out dnsblock true; out session true; out vpn true; out vision true; out face true; }
+          all() { out web true; out extension true; out mdns true; out hostd true; out tunnel true; out updater true; out guard true; out hytale true; out relay true; out matter true; out broker true; out dnsblock true; out session true; out vpn true; out vision true; out face true; out worlds true; }
           # Measured from the last run that published, not from the push before
           # this one. A run that failed its suites or was cancelled built nothing
           # that got tagged, so its changes are still unpublished - and measured
@@ -283,12 +299,58 @@ jobs:
           # `latest` and offered every deployment an update that changed nothing
           # it runs. Matched by exclusion, so a new app package rebuilds the image
           # without anybody remembering to add it here.
+          # The lockfile records every workspace's own version, and the extension's
+          # moves on nearly every pull request, so it changed on almost every merge.
+          # It counts for an image only when the installed packages changed
+          # (.github/scripts/npm-lock-reaches.mjs); a workspace's own version or
+          # declared dependencies come from its package.json, matched above.
+          # Measured from the same base as the rest of that image's files.
+          npm_lock() { has '^dashboard/package-lock\.json$' && [ "$(node .github/scripts/npm-lock-reaches.mjs "$BASE" "$SHA" || echo true)" = true ]; }
           measure "Tag the dashboard"
           web=false
           wf && web=true
-          ships '^dashboard/(packages|cli|patches|scripts)/|^dashboard/resources/|^dashboard/docker/(Dockerfile|entrypoint\.sh)|^dashboard/package(-lock)?\.json$|^crates/polaris-core' && web=true
+          npm_lock && web=true
+          # The lockfile is judged by npm_lock above (only a change to what the
+          # dashboard installs counts), so it is not part of the shipped paths.
+          WEB_CORE='^dashboard/(packages|cli|patches|scripts)/|^dashboard/resources/|^dashboard/docker/(Dockerfile|entrypoint\.sh)|^dashboard/package\.json$|^crates/polaris-core'
+          ships "$WEB_CORE" && web=true
           grep -E '^dashboard/apps/' "$SHIPPED" | grep -qvE '^dashboard/apps/(extension|site|companion|streamdeck)/' && web=true
+          # A push that changes nothing of the image but apps that ship as
+          # bundles publishes those bundles alone: the dashboard is not rebuilt,
+          # `latest` stays where it is, and no deployment is offered a Polaris
+          # update for an app's change - the app updates by itself, the way a
+          # phone's store updates one app (docs/addons-delivery.md). What counts
+          # is decided by scripts/app-only-publish.mjs, measured from the same
+          # base as the dashboard; anything it cannot place, or a failure to run
+          # it at all, publishes everything as before.
+          apps=""
+          app_dirs=""
+          if [ "$web" = true ] && ! wf; then
+            WEB_FILES="$RUNNER_TEMP/web-files.txt"
+            { grep -E "$WEB_CORE" "$SHIPPED" || true
+              grep -E '^dashboard/apps/' "$SHIPPED" | grep -vE '^dashboard/apps/(extension|site|companion|streamdeck)/' || true
+            } | sort -u > "$WEB_FILES"
+            if verdict=$(node dashboard/scripts/app-only-publish.mjs "$BASE" "$SHA" "$WEB_FILES"); then
+              ids=$(jq -c 'if (.apps | type) == "array" and (.apps | length) > 0 then .apps | map(.id) else empty end' <<<"$verdict")
+              if [ -n "$ids" ]; then
+                apps="$ids"
+                app_dirs=$(jq -r '.apps | map("dashboard/apps/" + .dir) | join(" ")' <<<"$verdict")
+                web=false
+                echo "Only apps changed ($ids): their bundles are published, the dashboard image is not."
+              else
+                echo "The dashboard image is published: $(jq -r '.all // "not an app-only change"' <<<"$verdict")."
+              fi
+            else
+              echo "::warning::could not tell whether only apps changed - publishing the dashboard image too"
+            fi
+          fi
           out web "$web"
+          # The worlds are artifacts of their own, read by nothing but the Game
+          # servers app; a dashboard publish that did not touch one has nothing
+          # to check or upload for them.
+          { wf || has '^dashboard/resources/minecraft-worlds/'; } && out worlds true || out worlds false
+          out apps "$apps"
+          out app_dirs "$app_dirs"
           measure mdns
           { wf || has '^dashboard/mdns/'; } && out mdns true || out mdns false
           # Cargo.lock is shared by the whole workspace, so a bump of a crate neither
@@ -304,7 +366,7 @@ jobs:
           { wf || has '^dashboard/docker/updater/'; } && out updater true || out updater false
           # The guard bundles @polaris/core, so a change there is a change to the guard.
           measure "Tag the edge guard"
-          { wf || ships '^dashboard/services/edge-guard/|^dashboard/packages/core/|^dashboard/package(-lock)?\.json$'; } && out guard true || out guard false
+          { wf || ships '^dashboard/services/edge-guard/|^dashboard/packages/core/|^dashboard/package\.json$' || npm_lock; } && out guard true || out guard false
           measure "Tag the Hytale runtime"
           { wf || has '^dashboard/services/hytale/'; } && out hytale true || out hytale false
           # The relay is go2rtc plus an entrypoint; nothing else feeds it.
@@ -337,7 +399,7 @@ jobs:
           # than merely cheaper. The barrel and the packaging go in too, since a
           # change to either changes what the bundle resolves.
           measure "Tag the vision worker"
-          { wf || ships '^dashboard/services/vision/|^dashboard/packages/core/src/camera-|^dashboard/packages/core/(package\.json|tsconfig\.json|src/index\.ts)$|^dashboard/package(-lock)?\.json$'; } && out vision true || out vision false
+          { wf || ships '^dashboard/services/vision/|^dashboard/packages/core/src/camera-|^dashboard/packages/core/(package\.json|tsconfig\.json|src/index\.ts)$|^dashboard/package\.json$' || npm_lock; } && out vision true || out vision false
           # The recognizer is one Python file, its pins, and the weights the
           # Dockerfile bakes in.
           measure "Tag the face recognizer"
@@ -364,7 +426,7 @@ jobs:
   dashboard-checks:
     name: dashboard-ci
     needs: changes
-    if: ${{ needs.changes.outputs.web == 'true' || needs.changes.outputs.extension == 'true' || needs.changes.outputs.guard == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    if: ${{ needs.changes.outputs.web == 'true' || needs.changes.outputs.apps != '' || needs.changes.outputs.extension == 'true' || needs.changes.outputs.guard == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
     uses: ./.github/workflows/dashboard-ci.yml
     with:
       scope: checks
@@ -372,7 +434,7 @@ jobs:
   dashboard-ci:
     name: dashboard-ci
     needs: changes
-    if: ${{ needs.changes.outputs.web == 'true' || needs.changes.outputs.extension == 'true' || needs.changes.outputs.guard == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    if: ${{ needs.changes.outputs.web == 'true' || needs.changes.outputs.apps != '' || needs.changes.outputs.extension == 'true' || needs.changes.outputs.guard == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
     uses: ./.github/workflows/dashboard-ci.yml
     with:
       scope: web
@@ -551,6 +613,7 @@ jobs:
             POLARIS_APP_BUNDLES=publish
             POLARIS_BUILD_SKIP_LINT=1
             POLARIS_BUILD_SKIP_TYPECHECK=1
+            POLARIS_CORE_RS_REQUIRED=1
           cache-from: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:web
           outputs: type=local,dest=${{ runner.temp }}/app-bundles
       # The digest of every file of code this image serves, from the same build:
@@ -601,11 +664,110 @@ jobs:
       # built on it. Content-addressed, so a world that did not change is only
       # checked, never uploaded again.
       - name: Publish the Minecraft worlds
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && needs.changes.outputs.worlds == 'true'
         env:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash dashboard/docker/app-bundles.sh worlds dashboard/resources/minecraft-worlds
+
+  # An app-only push (see `changes`): the bundles of the apps that changed, built
+  # from the same Dockerfile stage and with the same arguments the `web` job
+  # exports them with, so a bundle is the bundle a full publish would have made.
+  # Only those apps' bundles are pushed - untagged, like everything here - and
+  # `tag` names them once both dashboard suites are green. No image is built or
+  # pushed, and no integrity manifest: the dashboard did not change.
+  app-bundles:
+    needs: changes
+    if: ${{ needs.changes.outputs.apps != '' && needs.changes.outputs.web != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      # {"<app>": "<manifest digest>"} for the apps that changed.
+      bundles: ${{ steps.bundles.outputs.list }}
+    steps:
+      # The bundle stage sits on the whole workspace build, so it needs the
+      # room and the memory the `web` job makes for it (see there).
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo nohup rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell \
+            > /dev/null 2>&1 &
+      - name: Add swap
+        continue-on-error: true
+        run: |
+          swap=/polaris-swap
+          if [ -d /mnt ] && [ "$(df --output=avail -k /mnt | tail -1)" -gt 16000000 ]; then swap=/mnt/polaris-swap; fi
+          sudo fallocate -l 12G "$swap"
+          sudo chmod 600 "$swap"
+          sudo mkswap "$swap"
+          sudo swapon "$swap"
+          free -h
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/core-rs-bindings
+        with:
+          node-target: x86_64-unknown-linux-gnu
+          wasm: "true"
+      - uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-config-inline: ${{ env.BUILDKITD_CONFIG }}
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
+          cleanup: false
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Reads the layer cache the `web` job writes, and writes none: the cache
+      # stays the one a full publish made.
+      - name: Build the app bundles
+        uses: docker/build-push-action@v7
+        with:
+          pull: true
+          context: dashboard
+          file: dashboard/docker/Dockerfile
+          target: app-bundles
+          build-args: |
+            POLARIS_BUILD_SHA=${{ github.sha }}
+            NODE_BUILD_OPTIONS=--max-old-space-size=10240
+            POLARIS_APP_BUNDLES=publish
+            POLARIS_BUILD_SKIP_LINT=1
+            POLARIS_BUILD_SKIP_TYPECHECK=1
+          cache-from: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:web
+          outputs: type=local,dest=${{ runner.temp }}/app-bundles
+      # The index cut down to the apps that changed, so nothing else is pushed,
+      # tagged or listed. Every one of them has to be there.
+      - name: Keep only the apps that changed
+        env:
+          APPS: ${{ needs.changes.outputs.apps }}
+        run: |
+          dir="$RUNNER_TEMP/app-bundles"
+          jq --argjson ids "$APPS" '.apps |= with_entries(select(.key as $id | $ids | index($id)))' "$dir/index.json" > "$dir/index.only.json"
+          missing=$(jq -r --argjson ids "$APPS" '$ids - (.apps | keys) | join(", ")' "$dir/index.only.json")
+          if [ -n "$missing" ]; then
+            echo "::error::the build has no bundle for $missing"
+            exit 1
+          fi
+          mv "$dir/index.only.json" "$dir/index.json"
+          jq '.apps | map_values(.manifest)' "$dir/index.json"
+      - name: Publish the app bundles
+        id: bundles
+        if: env.PUBLISH == 'true'
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash dashboard/docker/app-bundles.sh push "$RUNNER_TEMP/app-bundles"
+          echo "list=$(jq -c '.apps | map_values(.manifest)' "$RUNNER_TEMP/app-bundles/index.json")" >> "$GITHUB_OUTPUT"
+      # Under the same name the `web` job uploads it as: a run has one or the
+      # other, and `app-catalog` reads it either way.
+      - uses: actions/upload-artifact@v4
+        if: env.PUBLISH == 'true'
+        with:
+          name: app-bundles-index
+          path: ${{ runner.temp }}/app-bundles/index.json
+          if-no-files-found: error
+          retention-days: 7
 
   mdns:
     needs: changes
@@ -1308,7 +1470,7 @@ jobs:
   # run red (`held-back`), so the next one measures from the last run that
   # published everything.
   tag:
-    needs: [changes, dashboard-checks, dashboard-ci, web, guard, hytale, relay, matter, broker, dnsblock, session, vpn, vision, face, tunnel-manifest]
+    needs: [changes, dashboard-checks, dashboard-ci, web, app-bundles, guard, hytale, relay, matter, broker, dnsblock, session, vpn, vision, face, tunnel-manifest]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1328,7 +1490,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/checkout@v7
-        if: ${{ needs.web.result == 'success' && env.WEB_OK == 'true' }}
+        if: ${{ (needs.web.result == 'success' || needs.app-bundles.result == 'success') && env.WEB_OK == 'true' }}
         with:
           sparse-checkout: dashboard/docker/app-bundles.sh
           sparse-checkout-cone-mode: false
@@ -1362,6 +1524,29 @@ jobs:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUNDLES: ${{ needs.web.outputs.bundles }}
+        # `image-app-<id>` as well: the bundle this image names, kept from the
+        # prune for as long as the image is `latest`, after an app-only publish
+        # has moved `latest-app-<id>` on (see app-bundles.sh).
+        run: |
+          bash dashboard/docker/app-bundles.sh tag "$BUNDLES" image-app
+          bash dashboard/docker/app-bundles.sh tag "$BUNDLES"
+      # An app-only push: the changed apps' new builds become their
+      # `latest-app-<id>`, which installed apps update to and the catalogue pins,
+      # under the same suites as the dashboard. `latest` is not touched. The
+      # bundles the `latest` image names stay tagged `image-app-<id>` first.
+      - name: Keep the app bundles the dashboard names
+        if: ${{ env.PUBLISH == 'true' && needs.app-bundles.result == 'success' && env.WEB_OK == 'true' && needs.app-bundles.outputs.bundles != '' }}
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPS: ${{ needs.changes.outputs.apps }}
+        run: bash dashboard/docker/app-bundles.sh keep-image "$APPS"
+      - name: Name the app bundles that changed
+        if: ${{ env.PUBLISH == 'true' && needs.app-bundles.result == 'success' && env.WEB_OK == 'true' && needs.app-bundles.outputs.bundles != '' }}
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUNDLES: ${{ needs.app-bundles.outputs.bundles }}
         run: bash dashboard/docker/app-bundles.sh tag "$BUNDLES"
       - name: Tag the dashboard
         if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && steps.tunnel.outputs.ready == 'true' }}
@@ -1425,19 +1610,20 @@ jobs:
   # image, and its own result keeps meaning what app-catalog and integrity read
   # it for.
   held-back:
-    needs: [web, guard, dashboard-checks, dashboard-ci]
-    if: ${{ !cancelled() && ((needs.web.result == 'success' && !((needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped'))) || (needs.guard.result == 'success' && !(needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped'))) }}
+    needs: [web, app-bundles, guard, dashboard-checks, dashboard-ci]
+    if: ${{ !cancelled() && (((needs.web.result == 'success' || needs.app-bundles.result == 'success') && !((needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped'))) || (needs.guard.result == 'success' && !(needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Report the image held back for its suites
         env:
           WEB: ${{ needs.web.result }}
+          APPS: ${{ needs.app-bundles.result }}
           GUARD: ${{ needs.guard.result }}
           CHECKS: ${{ needs.dashboard-checks.result }}
           SUITE: ${{ needs.dashboard-ci.result }}
         run: |
-          echo "::error::built but not tagged, because a suite covering it failed (web image $WEB, edge guard $GUARD; dashboard-checks $CHECKS, web suite $SUITE)"
+          echo "::error::built but not tagged, because a suite covering it failed (web image $WEB, app bundles $APPS, edge guard $GUARD; dashboard-checks $CHECKS, web suite $SUITE)"
           exit 1
 
   # The integrity manifest and the image, signed with keyless cosign under this
@@ -1455,8 +1641,8 @@ jobs:
   # Only after `tag`: a catalogue naming a bundle nothing tagged would point at a
   # blob ghcr-prune.yml deletes. From main alone, like the images.
   app-catalog:
-    needs: [web, tag, dashboard-checks, dashboard-ci]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.web.result == 'success' && needs.tag.result == 'success' && (needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped') && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
+    needs: [changes, web, app-bundles, tag, dashboard-checks, dashboard-ci]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.web.result == 'success' || needs.app-bundles.result == 'success') && needs.tag.result == 'success' && (needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped') && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1478,10 +1664,28 @@ jobs:
         with:
           name: app-bundles-index
           path: ${{ runner.temp }}/bundles
+      # An app-only push lists only the apps it rebuilt, on top of the catalogue
+      # already published: every other app keeps the entry it has, which names a
+      # bundle still tagged. The published copy is signed over again only once
+      # its own signature checks out (`mergeCatalog`).
+      - name: Read the published catalogue
+        if: ${{ needs.changes.outputs.apps != '' && needs.web.result != 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download app-catalog -R "$GITHUB_REPOSITORY" -p catalog.json -p catalog.json.sig -D "$RUNNER_TEMP/published"
       - name: Build and sign the catalogue
         env:
           DEVICE_ADDONS_SIGNING_KEY: ${{ secrets.DEVICE_ADDONS_SIGNING_KEY }}
-        run: node dashboard/scripts/app-catalog.mjs "$RUNNER_TEMP/bundles/index.json" "$RUNNER_TEMP/app-catalog"
+          APP_ONLY: ${{ needs.changes.outputs.apps != '' && needs.web.result != 'success' }}
+          APP_DIRS: ${{ needs.changes.outputs.app_dirs }}
+        run: |
+          if [ "$APP_ONLY" = true ]; then
+            # Word-split on purpose: one folder per app, none with a space.
+            # shellcheck disable=SC2086
+            node dashboard/scripts/app-catalog.mjs "$RUNNER_TEMP/bundles/index.json" "$RUNNER_TEMP/app-catalog" --merge "$RUNNER_TEMP/published" $APP_DIRS
+          else
+            node dashboard/scripts/app-catalog.mjs "$RUNNER_TEMP/bundles/index.json" "$RUNNER_TEMP/app-catalog"
+          fi
       - name: Publish on the app-catalog release
         env:
           GH_TOKEN: ${{ github.token }}

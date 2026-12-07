@@ -44,6 +44,23 @@ const MAX_KEY_PACKAGE_ROWS = 2_000;
 export const RETAINED_EPOCHS = 256n;
 const PRUNE_EVERY_EPOCHS = 32n;
 
+/** What a request said it was, as a session records it: user-agent, brands, platform. */
+export interface DeviceClient {
+    readonly userAgent?: string;
+    readonly userAgentBrands?: string;
+    readonly userAgentPlatform?: string;
+}
+
+/** The longest user-agent kept: a header is as long as its sender wants, a real one is well under this. */
+const MAX_USER_AGENT = 512;
+
+/** The three columns of a reading, all written together so a newer one never mixes with an older one. */
+const clientColumns = (client: DeviceClient) => ({
+    userAgent: client.userAgent?.slice(0, MAX_USER_AGENT) ?? null,
+    userAgentBrands: client.userAgentBrands ?? null,
+    userAgentPlatform: client.userAgentPlatform ?? null
+});
+
 /** A device across accounts: `${userId}/${device}`. */
 export const deviceAddress = (userId: string, device: string) => `${userId}/${device}`;
 
@@ -57,33 +74,33 @@ export class MlsDeliveryRefusal extends Error {
 /**
  * Record (or refresh) a device and the protocol version it declares.
  *
- * A device the account did not have, joining one it already had, tells the
- * account (docs/chat-e2ee-mls.md, "Device hygiene"): a new device reads every
- * sealed conversation from then on, so it is the one change worth hearing about
- * at once - the same alert WhatsApp and Signal raise for a linked device. The
- * account's first device says nothing (that is just turning sealed chat on), and
- * neither do the members the server runs, whose device registers on every act.
- * A browser signed out or removed that comes back is new again, and says so.
- * `holdsAccountKey` is the device's own word on whether it has the account's
- * chat key (BUG-0232): without it the alert says earlier messages will not open
- * there yet. It only changes the wording; the alert is raised either way.
+ * A new device raises no notice here: the session that registers it signed in,
+ * and that sign-in alert is the one notice the account gets about it
+ * (BUG-0318). `holdsAccountKey` is the device's own word on whether it has the
+ * account's chat key (BUG-0232), no longer read here and kept for the callers.
+ * `client` is what the request said it was, kept so the account's device list
+ * can name the device after its session ends (`sealed-device-names.ts`); left as
+ * it was when absent.
  */
-export async function registerDevice(userId: string, device: string, signatureKey: Uint8Array, e2eeVersion: number, holdsAccountKey?: boolean): Promise<void> {
+export async function registerDevice(
+    userId: string,
+    device: string,
+    signatureKey: Uint8Array,
+    e2eeVersion: number,
+    _holdsAccountKey?: boolean,
+    sessionId?: string,
+    client?: DeviceClient
+): Promise<void> {
     const now = new Date();
-    const known = await prisma.mlsDevice.findUnique({ where: { userId_device: { userId, device } }, select: { userId: true } });
+    // The session that registers it binds it: once that session ends, the device is retired (`retiredDevices`).
+    const bound = { ...(sessionId ? { sessionId } : {}), ...(client?.userAgent ? clientColumns(client) : {}) };
     await prisma.mlsDevice.upsert({
         where: { userId_device: { userId, device } },
-        create: { userId, device, signatureKey: Buffer.from(signatureKey), e2eeVersion, lastSeenAt: now },
-        update: { signatureKey: Buffer.from(signatureKey), e2eeVersion, lastSeenAt: now }
+        create: { userId, device, signatureKey: Buffer.from(signatureKey), e2eeVersion, lastSeenAt: now, ...bound },
+        update: { signatureKey: Buffer.from(signatureKey), e2eeVersion, lastSeenAt: now, ...bound }
     });
-    if (known || SERVICE_ACCOUNT_IDS.includes(userId)) return;
-    try {
-        const others = await prisma.mlsDevice.count({ where: { userId, device: { not: device } } });
-        if (others > 0) await (await import("@/lib/notifications/security-events")).notifySealedDeviceAdded(userId, holdsAccountKey !== false);
-    } catch (caught) {
-        // Telling the account is never worth failing the device it is about.
-        console.error("polaris: could not raise the new sealed-chat device alert:", caught);
-    }
+    // No notice of its own: the session's sign-in alert already told the account of
+    // this device, and a second one - or that one rewritten - is noise (BUG-0318).
 }
 
 /**
@@ -190,11 +207,26 @@ export async function retiredDevices(addresses: readonly string[], now = Date.no
     const parsed = wanted.map((address) => ({ address, userId: address.slice(0, address.indexOf("/")), device: address.slice(address.indexOf("/") + 1) }));
     const rows = await prisma.mlsDevice.findMany({
         where: { userId: { in: [...new Set(parsed.map((p) => p.userId))] }, device: { in: parsed.map((p) => p.device) } },
-        select: { userId: true, device: true, lastSeenAt: true }
+        select: { userId: true, device: true, lastSeenAt: true, sessionId: true }
     });
     const cutoffs = await inactiveCutoffs(parsed.map((p) => p.userId), now);
-    const live = new Set(rows.filter((r) => r.lastSeenAt >= cutoffs.get(r.userId)!).map((r) => deviceAddress(r.userId, r.device)));
+    const signedIn = await liveSessions(rows, now);
+    const live = new Set(rows.filter((r) => r.lastSeenAt >= cutoffs.get(r.userId)! && signedIn(r)).map((r) => deviceAddress(r.userId, r.device)));
     return parsed.filter((p) => !live.has(p.address)).map((p) => p.address);
+}
+
+/**
+ * Whether each device's session still stands: a device bound to a session that
+ * was signed out, ended from another device or by an administrator, or expired
+ * is retired at once (docs/chat-e2ee-mls.md, "New devices of an account"). A
+ * device registered before sessions were recorded is judged by inactivity
+ * alone. One indexed read for any number of devices.
+ */
+async function liveSessions(rows: readonly { sessionId: string | null }[], now: number): Promise<(row: { sessionId: string | null }) => boolean> {
+    const ids = [...new Set(rows.map((row) => row.sessionId).filter((id): id is string => Boolean(id)))];
+    if (!ids.length) return () => true;
+    const open = new Set((await prisma.session.findMany({ where: { id: { in: ids }, expiresAt: { gt: new Date(now) } }, select: { id: true } })).map((row) => row.id));
+    return (row) => !row.sessionId || open.has(row.sessionId);
 }
 
 /** How many one-use key packages of this device are still unclaimed, so it tops them up only when low. */
@@ -236,9 +268,11 @@ export async function claimKeyPackages(
 ): Promise<{ address: string; keyPackage: Uint8Array }[]> {
     const users = [...new Set(userIds)].slice(0, MAX_CLAIM_USERS);
     const cutoffs = await inactiveCutoffs(users);
-    const known = await prisma.mlsDevice.findMany({ where: { userId: { in: users } }, select: { userId: true, device: true, lastSeenAt: true } });
-    // A device unseen past its account's limit is added to nothing new, and its packages go (it publishes fresh ones when it is back).
-    const fresh = (d: { userId: string; lastSeenAt: Date }) => d.lastSeenAt >= cutoffs.get(d.userId)!;
+    const known = await prisma.mlsDevice.findMany({ where: { userId: { in: users } }, select: { userId: true, device: true, lastSeenAt: true, sessionId: true } });
+    // A device unseen past its account's limit, or whose session ended, is added to nothing new,
+    // and its packages go (it publishes fresh ones when it is back).
+    const signedIn = await liveSessions(known, Date.now());
+    const fresh = (d: { userId: string; lastSeenAt: Date; sessionId: string | null }) => d.lastSeenAt >= cutoffs.get(d.userId)! && signedIn(d);
     const stale = known.filter((d) => !fresh(d));
     for (const { userId, device } of stale) await prisma.mlsKeyPackage.deleteMany({ where: { userId, device } });
     const devices = known.filter(fresh);
@@ -287,6 +321,12 @@ export async function groupState(channelId: string) {
         where: { channelId },
         select: { groupId: true, ciphersuite: true, epoch: true, groupInfo: true }
     });
+}
+
+/** The group's current epoch; null while the conversation has no group. */
+export async function groupEpoch(channelId: string): Promise<bigint | null> {
+    const row = await prisma.mlsGroup.findUnique({ where: { channelId }, select: { epoch: true } });
+    return row?.epoch ?? null;
 }
 
 /** How many parts the tree of the group's current epoch is kept in; null while it rides inside the GroupInfo. */

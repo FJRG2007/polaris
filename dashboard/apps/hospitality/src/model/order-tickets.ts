@@ -10,6 +10,7 @@
  * the paper never disagrees with the till.
  */
 
+import { modifierLabel } from "./modifiers";
 import { splitBasisKey, type ShiftReport } from "./cash";
 import type { Discount, PricedModifier } from "./pricing";
 import type { TicketDocumentInput } from "./print-contract";
@@ -57,6 +58,8 @@ export interface PrintOrder {
     readonly place: string;
     /** A takeaway's number, the one the customer is called by; null at a table. */
     readonly pickupNo?: number | null;
+    /** The delivery-only brand a takeaway or delivery was sold as; absent or null for none. */
+    readonly brand?: string | null;
     readonly covers: number;
     readonly waiterName: string;
     readonly note: string;
@@ -116,6 +119,8 @@ export interface TicketWords {
     readonly remake?: string;
     /** "Menú del día", under a dish chosen in that set menu; left out, nothing is printed. */
     readonly inSet?: (name: string) => string;
+    /** "No onion": an option that takes something off; left out, "- onion". */
+    readonly without?: (name: string) => string;
     /** "Order", the label of a takeaway's number; left out, it prints as the table. */
     readonly pickup?: string;
     /** "TAKEAWAY", printed over the number on a station order. */
@@ -151,6 +156,11 @@ function deliveryMeta(order: PrintOrder, words: TicketWords): Array<{ label: str
         ...(d.wanted && words.wanted ? [{ label: words.wanted, value: d.wanted }] : []),
         ...(d.notes && words.deliveryNote ? [{ label: words.deliveryNote, value: d.notes.slice(0, 300) }] : [])
     ];
+}
+
+/** The brand a takeaway or delivery was sold as, on its own line under the venue (empty for none). */
+function brandBanner(order: PrintOrder): NonNullable<TicketDocumentInput["header"]> {
+    return order.brand ? [{ text: order.brand.slice(0, 120), bold: true, large: true, align: "center" }] : [];
 }
 
 /** The number a takeaway is called by, large on its own line (empty at a table). */
@@ -204,7 +214,8 @@ function pricedLines(lines: readonly PrintLine[], words?: TicketWords): NonNulla
             name: l.name,
             unitPrice: l.unitPrice,
             total: lineTotal(l),
-            modifiers: [...l.modifiers.map((m) => ({ label: m.name, amount: m.price })), ...(surcharge > 0 ? [{ label: words?.surcharge ?? "+", amount: surcharge }] : [])],
+            // A removal costs nothing and is the kitchen's business: the guest's paper leaves it out.
+            modifiers: [...l.modifiers.filter((m) => !m.remove).map((m) => ({ label: modifierLabel(m, (name) => name), amount: m.price })), ...(surcharge > 0 ? [{ label: words?.surcharge ?? "+", amount: surcharge }] : [])],
             ...(discount > 0 ? { discount: { label: (discount > own && l.promoName) || l.discount?.reason || "-", amount: -discount } } : {})
         };
     });
@@ -270,7 +281,7 @@ export function billTicket(input: OrderTicketInput): TicketDocumentInput {
         kind: "bill",
         currency: venue.currency,
         locale,
-        header: header(venue, words.billTitle),
+        header: [...header(venue, words.billTitle), ...brandBanner(order)],
         meta: [{ label: words.date, value: when(locale, input.at) }, ...placeMeta(order, words)],
         lines: pricedLines(billed(order), words),
         totals: printed,
@@ -303,7 +314,7 @@ export function receiptTicket(input: OrderTicketInput & { readonly kickDrawer: b
         kind: "receipt",
         currency: venue.currency,
         locale,
-        header: [...header(venue, words.receiptTitle), ...pickupBanner(order)],
+        header: [...header(venue, words.receiptTitle), ...brandBanner(order), ...pickupBanner(order)],
         meta: [
             ...(order.ticketNo ? [{ label: words.ticket, value: order.ticketNo }] : []),
             { label: words.date, value: when(locale, input.at) },
@@ -338,6 +349,7 @@ export function deliverySlip(input: Omit<OrderTicketInput, "words"> & { readonly
         locale,
         header: [
             ...header(venue, words.slipTitle),
+            ...brandBanner(order),
             ...(words.delivery ? [{ text: words.delivery, bold: true, align: "center" as const }] : []),
             { text: (order.place || "-").slice(0, 500), bold: true, large: true, align: "center" as const }
         ],
@@ -386,6 +398,8 @@ export function kitchenTicket(input: KitchenTicketInput): TicketDocumentInput {
         locale,
         header: [
             { text: input.stationName, bold: true, align: "center" },
+            // The kitchen packs each brand in its own bag.
+            ...brandBanner(order),
             ...(order.pickupNo && words.takeaway ? [{ text: words.takeaway, bold: true, align: "center" as const }] : []),
             ...(order.delivery && words.delivery ? [{ text: words.delivery, bold: true, large: true, align: "center" as const }] : []),
             { text: order.place || "-", bold: true, large: true, align: "center" },
@@ -406,7 +420,8 @@ export function kitchenTicket(input: KitchenTicketInput): TicketDocumentInput {
             total: 0,
             modifiers: [
                 ...(l.setOf && l.setName && words.inSet ? [{ label: words.inSet(l.setName).slice(0, 200), amount: 0 }] : []),
-                ...l.modifiers.map((m) => ({ label: m.name, amount: 0 }))
+                // "2x Bacon", "No onion"; an option made at another station prints on that station's own line.
+                ...l.modifiers.filter((m) => !m.station || m.remove).map((m) => ({ label: modifierLabel(m, words.without ?? ((name) => `- ${name}`)).slice(0, 200), amount: 0 }))
             ],
             course: words.course(l.course),
             ...(l.note ? { note: l.note.slice(0, 200) } : {})
@@ -469,9 +484,74 @@ export interface ShiftTicketInput {
  */
 export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
     const { report, shift, say, locale } = input;
-    const method = input.method ?? ((m: string) => say(`pay.methods.${methodKey(m)}`));
-    const tipSplit = report.tipSplit;
     const rows: NonNullable<TicketDocumentInput["rows"]> = [
+        ...reportRows(report, say, locale, input.method),
+        { label: say("till.expected"), amount: shift.expected },
+        { label: say("till.counted"), amount: shift.counted, bold: true },
+        { label: say(shift.counted - shift.expected < 0 ? "till.short" : "till.over"), amount: Math.abs(shift.counted - shift.expected), bold: true },
+        ...(input.carried.count ? [{ label: say("till.carried", { count: input.carried.count }), amount: input.carried.due }] : [])
+    ];
+    return {
+        version: 1,
+        kind: "report",
+        currency: input.venue.currency,
+        locale,
+        header: [
+            ...header(input.venue, say("till.zTitle", { number: shift.zNumber })).map((h) => ({ ...h, text: clip(h.text) })),
+            ...(input.copy ? [{ text: say("till.zCopy"), align: "center" as const }] : [])
+        ],
+        meta: [
+            { label: say("till.zOpened"), value: clip(`${when(locale, shift.openedAt)} ${shift.openedByName}`.trim()) },
+            { label: say("till.zClosed"), value: clip(`${when(locale, shift.closedAt)} ${shift.closedByName}`.trim()) }
+        ],
+        // A name longer than the paper takes (500) is cut, never the whole Z refused by the printer.
+        rows: rows.slice(0, 200).map((row) => ({ ...row, label: clip(row.label) }))
+    };
+}
+
+/** What an X report prints: the open shift so far, at the moment it is asked. */
+export interface XTicketInput {
+    readonly venue: VenueHeader;
+    readonly locale: string;
+    readonly report: ShiftReport;
+    readonly shift: { readonly openedAt: Date; readonly openedByName: string };
+    readonly at: Date;
+    /** Checks open right now: the X closes nothing, so they are still this shift's. */
+    readonly open: { readonly count: number; readonly due: number };
+    readonly say: ShiftSay;
+    readonly method?: (method: string) => string;
+}
+
+/**
+ * The X report on paper: the Z's rows for the shift so far, closing nothing.
+ * The drawer's expected cash is left off, as on the screen, so the count at
+ * the close stays blind.
+ */
+export function xTicket(input: XTicketInput): TicketDocumentInput {
+    const { report, shift, say, locale } = input;
+    const rows: NonNullable<TicketDocumentInput["rows"]> = [
+        ...reportRows(report, say, locale, input.method),
+        ...(input.open.count ? [{ label: say("till.openNow", { count: input.open.count }), amount: input.open.due }] : [])
+    ];
+    return {
+        version: 1,
+        kind: "report",
+        currency: input.venue.currency,
+        locale,
+        header: header(input.venue, say("till.xTitle")).map((h) => ({ ...h, text: clip(h.text) })),
+        meta: [
+            { label: say("till.zOpened"), value: clip(`${when(locale, shift.openedAt)} ${shift.openedByName}`.trim()) },
+            { label: say("till.xAt"), value: when(locale, input.at) }
+        ],
+        rows: rows.slice(0, 200).map((row) => ({ ...row, label: clip(row.label) }))
+    };
+}
+
+/** The rows a Z and an X share: sales, methods, refunds, tips, cash moves and VAT, in the screen's order. */
+function reportRows(report: ShiftReport, say: ShiftSay, locale: string, named?: (method: string) => string): NonNullable<TicketDocumentInput["rows"]> {
+    const method = named ?? ((m: string) => say(`pay.methods.${methodKey(m)}`));
+    const tipSplit = report.tipSplit;
+    return [
         { label: `${say("till.orders")}: ${report.orders}` },
         ...(report.covers ? [{ label: `${say("till.covers")}: ${report.covers}` }] : []),
         { label: say("till.sales"), amount: report.sales, bold: true },
@@ -484,6 +564,8 @@ export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
         ...(report.deliveryFees ? [{ label: say("till.deliveryFees"), amount: report.deliveryFees }] : []),
         ...(report.drivers ?? []).map((d) => ({ label: say("till.driverCash", { name: d.name, count: d.deliveries }), amount: d.cash, bold: true })),
         ...report.settled.map((s) => ({ label: say("till.settled", { method: method(s.method) }), amount: s.amount })),
+        // A report from before gift cards has none.
+        ...(report.giftSales ?? []).map((s) => ({ label: say("till.giftSales", { method: method(s.method) }), amount: s.amount })),
         ...report.refunds.map((r) => ({ label: say("till.refunds", { method: method(r.method) }), amount: -r.amount })),
         ...(report.refunded ? [{ label: say("till.net"), amount: report.net, bold: true }] : []),
         ...(report.walkouts.count ? [{ label: say("till.walkouts", { count: report.walkouts.count }), amount: report.walkouts.lost }] : []),
@@ -507,26 +589,6 @@ export function shiftTicket(input: ShiftTicketInput): TicketDocumentInput {
         { label: say("till.in"), amount: report.cashIn },
         { label: say("till.out"), amount: report.cashOut },
         ...(report.drops.count ? [{ label: say("till.drops", { count: report.drops.count }), amount: report.drops.amount }] : []),
-        ...report.taxes.map((x) => ({ label: say("till.tax", { rate: percent(locale, x.rateBp) }), amount: x.amount })),
-        { label: say("till.expected"), amount: shift.expected },
-        { label: say("till.counted"), amount: shift.counted, bold: true },
-        { label: say(shift.counted - shift.expected < 0 ? "till.short" : "till.over"), amount: Math.abs(shift.counted - shift.expected), bold: true },
-        ...(input.carried.count ? [{ label: say("till.carried", { count: input.carried.count }), amount: input.carried.due }] : [])
+        ...report.taxes.map((x) => ({ label: say("till.tax", { rate: percent(locale, x.rateBp) }), amount: x.amount }))
     ];
-    return {
-        version: 1,
-        kind: "report",
-        currency: input.venue.currency,
-        locale,
-        header: [
-            ...header(input.venue, say("till.zTitle", { number: shift.zNumber })).map((h) => ({ ...h, text: clip(h.text) })),
-            ...(input.copy ? [{ text: say("till.zCopy"), align: "center" as const }] : [])
-        ],
-        meta: [
-            { label: say("till.zOpened"), value: clip(`${when(locale, shift.openedAt)} ${shift.openedByName}`.trim()) },
-            { label: say("till.zClosed"), value: clip(`${when(locale, shift.closedAt)} ${shift.closedByName}`.trim()) }
-        ],
-        // A name longer than the paper takes (500) is cut, never the whole Z refused by the printer.
-        rows: rows.slice(0, 200).map((row) => ({ ...row, label: clip(row.label) }))
-    };
 }

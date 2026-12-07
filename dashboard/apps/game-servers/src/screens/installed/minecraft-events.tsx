@@ -2019,18 +2019,18 @@ export function MinecraftEvents({
 
             {/* Saving what was changed above. */}
             {(dirty || error || note) && (
-                <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-elevated px-4 py-3 shadow-modal">
-                    <span
-                        className={ui.cn(
-                            "text-sm",
-                            error || problem ? "text-danger" : "text-muted-foreground"
-                        )}
-                        role={error ? "alert" : undefined}
-                    >
-                        {error ?? (dirty ? (problem ?? t("events.unsavedChanges")) : note)}
-                    </span>
+                <ui.FloatingSaveBar
+                    status={
+                        <span
+                            className={error || problem ? "text-danger" : undefined}
+                            role={error ? "alert" : undefined}
+                        >
+                            {error ?? (dirty ? (problem ?? t("events.unsavedChanges")) : note)}
+                        </span>
+                    }
+                >
                     {dirty && (
-                        <div className="flex items-center gap-2">
+                        <>
                             <ui.Button
                                 variant="ghost"
                                 disabled={pending}
@@ -2045,9 +2045,9 @@ export function MinecraftEvents({
                                 {pending && <Loader2 className="size-4 animate-spin" />}
                                 {t("events.save")}
                             </ui.Button>
-                        </div>
+                        </>
                     )}
-                </div>
+                </ui.FloatingSaveBar>
             )}
 
             {/* Prizes still owed. */}

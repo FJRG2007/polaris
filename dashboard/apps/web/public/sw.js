@@ -40,7 +40,7 @@ const MEDIA = "polaris-chat-media";
 const KEPT_SECTIONS = [
     "account", "admin", "analytics", "announcements", "apps", "automations", "calendar", "chat", "crm",
     "drive", "game-servers", "games", "home", "mail", "mail-server", "network-filter", "notes", "office",
-    "places", "polar", "router", "status-pages", "hospitality", "tasks", "telemetry", "tools", "translate", "vpn", "watch", "x"
+    "places", "polar", "remote-desktops", "router", "status-pages", "finance", "hospitality", "tasks", "telemetry", "tools", "translate", "vpn", "watch", "x"
 ];
 /* Pages outside the signed-in app kept the same way, by their exact address: the
  * screen a linked till, handheld or kitchen display is left open on, so one that

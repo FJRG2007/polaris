@@ -11,6 +11,7 @@ use crate::audio::{resolve, Session, Target};
 use crate::device_actions::DeviceAction;
 use crate::encoder::{apply, Encoder};
 use crate::plugin::{action_name, knob_value, screen_name, Locale};
+use crate::remember::Remembered;
 use crate::report::{Decoder, Event, KnobMap, Report};
 use crate::screen::{Call, Idle, Knob, NowPlaying, Screen};
 use crate::settings::Settings;
@@ -41,6 +42,10 @@ pub enum Command {
     /// A media key for the system's media session.
     Media {
         key: crate::device_actions::MediaKey,
+    },
+    /// Keys to press, for an app that listens for its own keybind (Discord).
+    Keys {
+        keys: crate::device_actions::Keys,
     },
 }
 
@@ -74,7 +79,18 @@ pub struct Engine {
     page: usize,
     /// The knob a held control mutes until it is let go: buttons 0-3, knob presses 4-7.
     holding: [Option<usize>; 8],
+    /// Controls holding Discord's push to talk, let go on release.
+    talking: [bool; 8],
+    /// What each knob's channel played at the last meter read, for the look's meter.
+    meter: [Option<u8>; 4],
+    /// Each channel's held peak and when it was reached (ms, the host's clock).
+    peaks: [(u8, u64); 4],
+    /// The level each knob was last set to, for apps that start later.
+    remembered: Remembered,
 }
+
+/// How long a meter's peak line stays before it falls to the level.
+pub const PEAK_HOLD_MS: u64 = 1_000;
 
 impl Engine {
     pub fn new(settings: Settings, knobs: KnobMap) -> Self {
@@ -91,12 +107,44 @@ impl Engine {
             action_names: HashMap::new(),
             page: 0,
             holding: [None; 8],
+            talking: [false; 8],
+            meter: [None; 4],
+            peaks: [(0, 0); 4],
+            remembered: Remembered::default(),
         }
     }
 
     /// The page shown now, 0 or 1.
     pub fn page(&self) -> usize {
         self.page
+    }
+
+    /// What `knob` follows on the page shown: on the second, its own target
+    /// when it has one, else the first page's.
+    fn knob_target(&self, knob: usize) -> &Target {
+        let first = &self.settings.knobs[knob % 4];
+        if self.page == 1 {
+            self.settings.knobs2[knob % 4].as_ref().unwrap_or(first)
+        } else {
+            first
+        }
+    }
+
+    /// `knob`'s name on the page shown: the name typed for it, else what it
+    /// follows on that page.
+    fn knob_label_now(&self, knob: usize) -> String {
+        let typed = &self.settings.knob_names[knob % 4];
+        if typed.is_empty() {
+            knob_label(self.knob_target(knob), self.locale)
+        } else {
+            typed.clone()
+        }
+    }
+
+    /// Turns to the other page; what was turned under the old page's knobs is dropped.
+    fn turn_page(&mut self) {
+        self.page = 1 - self.page.min(1);
+        self.encoders.iter_mut().for_each(Encoder::discard);
     }
 
     /// What `button` (0-3) runs on the page shown.
@@ -129,8 +177,46 @@ impl Engine {
         if settings.look != *self.theme.look() {
             self.theme = std::sync::Arc::new(crate::theme::Theme::new(&settings.look));
         }
+        self.remembered.retarget(&settings.knobs);
         self.settings = settings;
         self.encoders.iter_mut().for_each(Encoder::discard);
+        if self.pages() < 2 {
+            self.page = 0;
+        }
+    }
+
+    /// The levels read back from the stored file (`Remembered::from_json`);
+    /// a knob whose target changed since is forgotten.
+    pub fn set_remembered(&mut self, mut remembered: Remembered) {
+        remembered.retarget(&self.settings.knobs);
+        // Read back is not a change to store again.
+        let _ = remembered.take_changed();
+        self.remembered = remembered;
+    }
+
+    /// The file to store when a knob was set to another level since the last
+    /// call, else `None`.
+    pub fn take_remembered(&mut self) -> Option<String> {
+        self.remembered.take_changed()
+    }
+
+    /// What brings the sessions that appeared since the last call, or are
+    /// still settling, to the level their knob was last set to (see
+    /// [`crate::remember`]). Nothing while the controller is switched off.
+    /// `now_ms` is a monotonic clock.
+    pub fn restore(&mut self, sessions: &[Session], now_ms: u64) -> Vec<Command> {
+        let games = &self.games;
+        let commands = self.remembered.restore(
+            &self.settings.knobs,
+            sessions,
+            |key| games.contains(key),
+            now_ms,
+        );
+        if self.settings.enabled {
+            commands
+        } else {
+            Vec::new()
+        }
     }
 
     /// The running programs the desktop's game detection recognizes, by
@@ -179,6 +265,29 @@ impl Engine {
         }
         self.idle = idle;
         true
+    }
+
+    /// What each knob's channel plays now ([`Engine::levels`]) at `now_ms`,
+    /// for the look's meter: each peak is held [`PEAK_HOLD_MS`]. Answers
+    /// whether the screen changes (never with the meter off).
+    pub fn set_meter(&mut self, levels: [Option<u8>; 4], now_ms: u64) -> bool {
+        if self.theme.meter_levels == 0 {
+            let changed = self.meter != [None; 4];
+            self.meter = [None; 4];
+            self.peaks = [(0, 0); 4];
+            return changed;
+        }
+        let before = (self.meter, self.peaks);
+        for (knob, level) in levels.iter().enumerate() {
+            let value = level.unwrap_or(0).min(100);
+            let (peak, at) = self.peaks[knob];
+            if value >= peak || now_ms.saturating_sub(at) >= PEAK_HOLD_MS {
+                self.peaks[knob] = (value, now_ms);
+            }
+        }
+        self.meter = levels.map(|level| level.map(|value| value.min(100)));
+        let shown = |peaks: [(u8, u64); 4]| peaks.map(|(value, _)| value);
+        before.0 != self.meter || shown(before.1) != shown(self.peaks)
     }
 
     /// The names of the app's own actions, by the id a button holds
@@ -271,10 +380,20 @@ impl Engine {
                     }
                 }
             }
-            DeviceAction::Page => {
-                self.page = 1 - self.page.min(1);
+            // Two pages: the next and the previous are both the other one.
+            DeviceAction::Page | DeviceAction::PageNext | DeviceAction::PagePrevious => {
+                self.turn_page()
             }
+            DeviceAction::Nothing => {}
             DeviceAction::Media(key) => commands.push(Command::Media { key }),
+            // The plugin's JavaScript runs them through Discord's local RPC,
+            // pressing the keybind keys itself while none is connected.
+            DeviceAction::Discord(action) => {
+                if action == crate::device_actions::DiscordAction::PushToTalk {
+                    self.talking[control % 8] = true;
+                }
+                commands.push(Command::Action { id: id.to_owned() })
+            }
             DeviceAction::Stream(_) => commands.push(Command::Action { id: id.to_owned() }),
         }
     }
@@ -287,6 +406,11 @@ impl Engine {
         output: Output,
         commands: &mut Vec<Command>,
     ) {
+        if std::mem::take(&mut self.talking[control % 8]) {
+            commands.push(Command::Action {
+                id: crate::device_actions::DISCORD_PTT_RELEASE.to_owned(),
+            });
+        }
         if let Some(knob) = self.holding[control % 8].take() {
             self.set_knob_muted(knob, false, sessions, output, commands);
         }
@@ -421,7 +545,45 @@ impl Engine {
                 _ => {}
             }
         }
+        self.remember(sessions, &commands);
         commands
+    }
+
+    /// Keeps what each knob shows once `commands` apply, for every knob
+    /// whose sessions they changed: what the screen shows is what is kept.
+    fn remember(&mut self, sessions: &[Session], commands: &[Command]) {
+        let changed: Vec<&str> = commands
+            .iter()
+            .filter_map(|command| match command {
+                Command::SetVolume { id, .. } | Command::SetMuted { id, .. } => Some(id.as_str()),
+                _ => None,
+            })
+            .collect();
+        if changed.is_empty() {
+            return;
+        }
+        let sessions = applied(sessions, commands);
+        for knob in 0..4 {
+            let Some(ids) = self.targets(knob, &sessions) else {
+                continue;
+            };
+            if !ids.iter().any(|id| changed.contains(id)) {
+                continue;
+            }
+            let followed: Vec<&Session> = sessions
+                .iter()
+                .filter(|s| ids.contains(&s.id.as_str()))
+                .collect();
+            let Some(volume) = followed.iter().map(|s| s.volume).max() else {
+                continue;
+            };
+            let muted = followed.iter().all(|s| s.muted);
+            // Levels are kept for the first page's knobs, which come back after a restart.
+            let target = self.knob_target(knob).clone();
+            if target == self.settings.knobs[knob] {
+                self.remembered.record(knob, &target, volume, muted);
+            }
+        }
     }
 
     /// What each knob's channel plays now, 0-100: the loudest of the sessions
@@ -445,8 +607,9 @@ impl Engine {
     }
 
     fn targets<'a>(&self, knob: usize, sessions: &'a [Session]) -> Option<Vec<&'a str>> {
-        let target: &Target = &self.settings.knobs[knob % 4];
-        resolve(target, sessions, |key| self.games.contains(key))
+        resolve(self.knob_target(knob), sessions, |key| {
+            self.games.contains(key)
+        })
     }
 
     fn turn(
@@ -492,31 +655,16 @@ impl Engine {
     /// whether all of that is muted.
     pub fn screen(&self, sessions: &[Session], output: Output, commands: &[Command]) -> Screen {
         let mut output = output;
-        let mut sessions = sessions.to_vec();
+        let sessions = applied(sessions, commands);
         for command in commands {
             match command {
-                Command::SetVolume { id, volume } => {
-                    for session in sessions.iter_mut().filter(|s| &s.id == id) {
-                        session.volume = *volume;
-                    }
-                }
-                Command::SetMuted { id, muted } => {
-                    for session in sessions.iter_mut().filter(|s| &s.id == id) {
-                        session.muted = *muted;
-                    }
-                }
                 Command::SetOutputVolume { volume } => output.volume = *volume,
                 Command::SetOutputMuted { muted } => output.muted = *muted,
-                Command::Action { .. } | Command::Media { .. } => {}
+                _ => {}
             }
         }
         let knobs = std::array::from_fn(|knob| {
-            let typed = &self.settings.knob_names[knob];
-            let label = if typed.is_empty() {
-                knob_label(&self.settings.knobs[knob], self.locale)
-            } else {
-                typed.clone()
-            };
+            let label = self.knob_label_now(knob);
             match self.targets(knob, &sessions) {
                 None => Knob {
                     label,
@@ -553,25 +701,35 @@ impl Engine {
                 index: self.page as u8,
                 count: self.pages(),
             },
+            levels: self.meter,
+            peaks: self
+                .peaks
+                .map(|(value, _)| (self.theme.meter_levels > 0).then_some(value)),
         }
     }
 
-    /// How many pages the buttons and presses have: two once the second has
-    /// anything on it or a control turns the page, else one.
+    /// How many pages the controls have: two once the second has anything on
+    /// it or a control turns the page, else one.
     pub fn pages(&self) -> u8 {
         let settings = &self.settings;
         let second = settings
             .buttons2
             .iter()
             .chain(&settings.knob_press2)
-            .any(|action| !action.trim().is_empty());
+            .any(|action| !action.trim().is_empty())
+            || settings.knobs2.iter().any(Option::is_some);
         let turns = settings
             .buttons
             .iter()
             .chain(&settings.knob_press)
             .chain(&settings.buttons2)
             .chain(&settings.knob_press2)
-            .any(|action| action.trim() == "device:page");
+            .any(|action| {
+                matches!(
+                    DeviceAction::parse(action),
+                    Some(DeviceAction::Page | DeviceAction::PageNext | DeviceAction::PagePrevious)
+                )
+            });
         if second || turns {
             2
         } else {
@@ -608,11 +766,36 @@ impl Engine {
     }
 }
 
+/// `sessions` as they stand once `commands` apply.
+fn applied(sessions: &[Session], commands: &[Command]) -> Vec<Session> {
+    let mut sessions = sessions.to_vec();
+    for command in commands {
+        match command {
+            Command::SetVolume { id, volume } => {
+                for session in sessions.iter_mut().filter(|s| &s.id == id) {
+                    session.volume = *volume;
+                }
+            }
+            Command::SetMuted { id, muted } => {
+                for session in sessions.iter_mut().filter(|s| &s.id == id) {
+                    session.muted = *muted;
+                }
+            }
+            _ => {}
+        }
+    }
+    sessions
+}
+
 /// A knob's name on the screen, in `locale`: its category or `Output` (the
 /// plugin page's words, [`screen_name`]), or the program it follows without
 /// the extension.
 fn knob_label(target: &Target, locale: Locale) -> String {
     match target {
+        Target::Apps { apps } => apps
+            .first()
+            .map(|app| app.trim_end_matches(".exe").to_owned())
+            .unwrap_or_default(),
         Target::Program { program } => program
             .rsplit(['/', '\\'])
             .next()
@@ -914,6 +1097,31 @@ mod tests {
     }
 
     #[test]
+    fn the_meter_holds_each_peak_a_moment_and_is_nothing_with_the_meter_off() {
+        let mut engine = engine();
+        let output = Output::default();
+        assert!(engine.set_meter([Some(80), None, Some(5), Some(130)], 1_000));
+        let screen = engine.screen(&[], output, &[]);
+        assert_eq!(screen.levels, [Some(80), None, Some(5), Some(100)]);
+        assert_eq!(screen.peaks, [Some(80), Some(0), Some(5), Some(100)]);
+        // Quieter within the hold: the peak stays; the same levels change nothing.
+        assert!(engine.set_meter([Some(20), None, Some(5), Some(100)], 1_500));
+        assert_eq!(engine.screen(&[], output, &[]).peaks[0], Some(80));
+        assert!(!engine.set_meter([Some(20), None, Some(5), Some(100)], 1_600));
+        // Past the hold it falls to the level.
+        assert!(engine.set_meter([Some(20), None, Some(5), Some(100)], 1_000 + PEAK_HOLD_MS));
+        assert_eq!(engine.screen(&[], output, &[]).peaks[0], Some(20));
+
+        let mut settings = engine.settings().clone();
+        settings.look.meter_style = crate::theme::MeterStyle::Off;
+        engine.set_settings(settings);
+        assert!(engine.set_meter([Some(90); 4], 3_000));
+        assert!(!engine.set_meter([Some(90); 4], 3_100));
+        let screen = engine.screen(&[], output, &[]);
+        assert_eq!((screen.levels, screen.peaks), ([None; 4], [None; 4]));
+    }
+
+    #[test]
     fn a_typed_knob_name_replaces_what_it_follows() {
         let mut settings = Settings::default();
         settings.knob_names[1] = "Spotify".into();
@@ -1059,5 +1267,235 @@ mod tests {
                 volume: 82
             }]
         );
+    }
+
+    #[test]
+    fn a_turned_knob_is_remembered_and_given_back_to_the_app_after_a_restart() {
+        let mut engine = engine();
+        let sessions = [
+            session("a", "Spotify.exe", 50, false),
+            session("b", "Discord.exe", 40, false),
+        ];
+        // Both already playing when it starts: they are now seen.
+        assert!(engine.restore(&sessions, 0).is_empty());
+        let commands = engine.feed(
+            &report(0, [-(DETENT_COUNTS as i16), 0, 0, 0]),
+            1_000,
+            &sessions,
+            Output::default(),
+        );
+        assert_eq!(
+            commands,
+            vec![Command::SetVolume {
+                id: "b".into(),
+                volume: 38
+            }]
+        );
+        let stored = engine.take_remembered().expect("the Calls knob changed");
+        assert_eq!(engine.take_remembered(), None);
+        // The output knob is never remembered.
+        engine.feed(
+            &report(0, [-(DETENT_COUNTS as i16), 0, 0, DETENT_COUNTS as i16]),
+            2_000,
+            &sessions,
+            Output {
+                volume: 30,
+                muted: false,
+            },
+        );
+        assert_eq!(engine.take_remembered(), None);
+
+        // The next day: a new engine, the file read back, Discord at 100%.
+        let mut next = Engine::new(Settings::default(), KnobMap::default());
+        next.set_remembered(crate::remember::Remembered::from_json(&stored));
+        let booted = [
+            session("b2", "Discord.exe", 100, false),
+            session("a2", "Spotify.exe", 100, false),
+        ];
+        assert_eq!(
+            next.restore(&booted, 0),
+            vec![Command::SetVolume {
+                id: "b2".into(),
+                volume: 38
+            }]
+        );
+        // Put back up by another program a moment later: brought down again.
+        let reset = [
+            session("b2", "Discord.exe", 100, false),
+            session("a2", "Spotify.exe", 100, false),
+        ];
+        assert_eq!(
+            next.restore(&reset, 2_000),
+            vec![Command::SetVolume {
+                id: "b2".into(),
+                volume: 38
+            }]
+        );
+        // Turned up in the system mixer once it settled: left alone.
+        let raised = [
+            session("b2", "Discord.exe", 70, false),
+            session("a2", "Spotify.exe", 100, false),
+        ];
+        assert!(next
+            .restore(&raised, crate::remember::SETTLE_MS + 1)
+            .is_empty());
+    }
+
+    #[test]
+    fn a_remembered_level_waits_while_the_controller_is_off_and_after_a_retarget() {
+        let mut stored = crate::remember::Remembered::default();
+        stored.record(
+            0,
+            &Target::Category {
+                category: Category::Calls,
+            },
+            3,
+            false,
+        );
+        let mut engine = Engine::new(
+            Settings {
+                enabled: false,
+                ..Default::default()
+            },
+            KnobMap::default(),
+        );
+        engine.set_remembered(crate::remember::Remembered::from_json(&stored.to_json()));
+        let booted = [session("b", "Discord.exe", 100, false)];
+        assert!(engine.restore(&booted, 0).is_empty());
+
+        let mut knobs = crate::audio::default_targets();
+        knobs[0] = Target::Program {
+            program: "Discord.exe".into(),
+        };
+        let mut engine = Engine::new(Settings::default(), KnobMap::default());
+        engine.set_remembered(crate::remember::Remembered::from_json(&stored.to_json()));
+        engine.set_settings(Settings {
+            knobs,
+            ..Default::default()
+        });
+        assert!(engine.take_remembered().is_some());
+        let booted = [session("b", "Discord.exe", 100, false)];
+        assert!(engine.restore(&booted, 0).is_empty());
+    }
+
+    /// Two pages laid out the way Stream Control's import gives them (a
+    /// synthetic layout, not anybody's own file).
+    fn two_pages() -> Settings {
+        let plugin = serde_json::json!({
+            "knob1": "calls", "knob2": "apps", "programs": "2: Brave Browser", "knob3": "games", "knob4": "music",
+            "knob2Name": "Multimedia",
+            "button1": "device:discord.mute", "button2": "device:discord.deafen",
+            "button3": "device:media.playPause", "button4": "device:page.next",
+            "page2Knob2": "apps", "page2Programs": "2: Unreal Engine, Brave Browser",
+            "page2Button1": "device:page.previous", "page2Button2": "device:media.previous",
+            "page2Button3": "device:media.next", "page2Button4": "device:none"
+        });
+        crate::plugin::settings_from_plugin(plugin.as_object().unwrap())
+    }
+
+    #[test]
+    fn discord_push_to_talk_talks_while_held() {
+        let plugin = serde_json::json!({ "button1": "device:discord.ptt" });
+        let settings = crate::plugin::settings_from_plugin(plugin.as_object().unwrap());
+        let mut engine = Engine::new(settings, KnobMap::default());
+        let output = Output::default();
+        let base = report(0, [0; 4]);
+        engine.feed(&base, 0, &[], output);
+        assert_eq!(
+            engine.feed(&report(BUTTON_BITS[0], [0; 4]), 10, &[], output),
+            vec![Command::Action {
+                id: "device:discord.ptt".to_owned()
+            }]
+        );
+        assert_eq!(
+            engine.feed(&base, 20, &[], output),
+            vec![Command::Action {
+                id: crate::device_actions::DISCORD_PTT_RELEASE.to_owned()
+            }]
+        );
+        assert!(engine.feed(&base, 30, &[], output).is_empty());
+    }
+
+    #[test]
+    fn pages_switch_knobs_buttons_and_names_and_discord_goes_to_the_plugin() {
+        let mut engine = Engine::new(two_pages(), KnobMap::default());
+        let output = Output::default();
+        let sessions = vec![
+            session("brave", "brave.exe", 50, false),
+            session("unreal", "UnrealEditor.exe", 50, false),
+            session("discord", "Discord.exe", 50, false),
+        ];
+        let peaks: Vec<(String, f32)> = ["brave", "unreal", "discord"]
+            .iter()
+            .map(|id| ((*id).to_owned(), if *id == "unreal" { 0.9 } else { 0.1 }))
+            .collect();
+        let base = report(0, [0; 4]);
+        engine.feed(&base, 0, &sessions, output);
+        let press = |engine: &mut Engine, bit: u8| {
+            let mut all = engine.feed(&report(bit, [0; 4]), 10, &sessions, output);
+            all.extend(engine.feed(&base, 20, &sessions, output));
+            all
+        };
+        assert_eq!(engine.pages(), 2);
+        // Page 1: the Multimedia knob follows the browser alone.
+        assert_eq!(engine.levels(&sessions, &peaks, None)[1], Some(10));
+        let screen = engine.screen(&sessions, output, &[]);
+        assert_eq!(screen.knobs[1].label, "Multimedia");
+        assert_eq!(screen.buttons[3], "Next page");
+        // Discord goes to the plugin's JavaScript: the local RPC, or the keybind keys as the fallback.
+        assert_eq!(
+            press(&mut engine, BUTTON_BITS[0]),
+            vec![Command::Action {
+                id: "device:discord.mute".to_owned()
+            }]
+        );
+        assert_eq!(
+            press(&mut engine, BUTTON_BITS[1]),
+            vec![Command::Action {
+                id: "device:discord.deafen".to_owned()
+            }]
+        );
+        // Next page: page 2's knob follows Unreal too, and its buttons show.
+        assert!(press(&mut engine, BUTTON_BITS[3]).is_empty());
+        assert_eq!(engine.page(), 1);
+        assert_eq!(engine.levels(&sessions, &peaks, None)[1], Some(90));
+        let screen = engine.screen(&sessions, output, &[]);
+        assert_eq!((screen.page.index, screen.page.count), (1, 2));
+        assert_eq!(
+            screen.buttons,
+            ["Prev. page", "Previous", "Next", ""].map(String::from)
+        );
+        assert_eq!(
+            screen.knobs[0].label, "Calls",
+            "a knob kept from page 1 keeps its name"
+        );
+        // "Nothing" on page 2 does nothing, rather than page 1's next page.
+        assert!(press(&mut engine, BUTTON_BITS[3]).is_empty());
+        assert_eq!(engine.page(), 1);
+        assert_eq!(
+            press(&mut engine, BUTTON_BITS[1]),
+            vec![Command::Media {
+                key: crate::device_actions::MediaKey::Previous
+            }]
+        );
+        assert!(press(&mut engine, BUTTON_BITS[0]).is_empty());
+        assert_eq!(engine.page(), 0);
+        // Settings with one page left bring the device back to it.
+        engine.turn_page();
+        engine.set_settings(Settings::default());
+        assert_eq!(engine.page(), 0);
+    }
+
+    #[test]
+    fn a_turn_on_page_two_is_not_remembered_for_page_one_knob() {
+        let mut engine = Engine::new(two_pages(), KnobMap::default());
+        engine.turn_page();
+        let sessions = [session("unreal", "UnrealEditor.exe", 50, false)];
+        let commands = [Command::SetVolume {
+            id: "unreal".into(),
+            volume: 20,
+        }];
+        engine.remember(&sessions, &commands);
+        assert_eq!(engine.take_remembered(), None);
     }
 }

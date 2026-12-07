@@ -10,8 +10,9 @@
  */
 
 import { ArrowLeft, Check } from "lucide-react";
+import { ListSkeleton, TableSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Badge, Button, Checkbox, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Badge, Button, Checkbox, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState, Input, Select, cn, settingType, useToast } from "@polaris/ui";
 import { TOUCH } from "./touch";
 import { LoadFailed } from "./states";
 import { useHospitalityFormat } from "./format";
@@ -57,7 +58,7 @@ export function CountsSection({ venueId }: { venueId: string | null }) {
                 <Select className="min-w-0 flex-1 basis-48" value={category} onValueChange={setCategory} options={[{ value: "", label: t("stock.count.everything") }, ...(view?.categories ?? []).map((c) => ({ value: c, label: c }))]} aria-label={t("stock.item.category")} />
                 <Button className={TOUCH} data-primary-action disabled={!view || starting} onClick={start}>{t("stock.count.start")}</Button>
             </div>
-            {view === undefined ? <Skeleton className="h-24 w-full" /> : view.counts.length === 0 ? (
+            {view === undefined ? <ListSkeleton count={2} framed /> : view.counts.length === 0 ? (
                 <EmptyState title={t("stock.count.none")} />
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y rounded-lg border">
@@ -120,7 +121,7 @@ function CountSheet({ id, onBack }: { id: string; onBack: () => void }) {
                 <Button variant="ghost" className={TOUCH} onClick={onBack} aria-label={t("stock.count.back")} title={t("stock.count.back")}>
                     <ArrowLeft aria-hidden />
                 </Button>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <h2 className="truncate text-lg font-semibold">{view ? view.count.category || t("stock.count.everything") : " "}</h2>
                     <p className={cn(settingType.small, "truncate text-muted-foreground")}>
                         {view ? t("stock.count.progress", { counted: view.count.counted, lines: view.count.lines }) : " "}
@@ -145,7 +146,7 @@ function CountSheet({ id, onBack }: { id: string; onBack: () => void }) {
                 </label>
             </div>
             {scanning ? <BarcodeScanner onClose={() => setScanning(false)} onCode={(code) => { setScanning(false); setQ(code); }} /> : null}
-            {view === undefined ? <Skeleton className="h-40 w-full" /> : view.lines.length === 0 ? (
+            {view === undefined ? <TableSkeleton rows={5} columns={3} /> : view.lines.length === 0 ? (
                 <EmptyState title={q ? t("stock.count.noMatch") : t("stock.count.allDone")} />
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y rounded-lg border">

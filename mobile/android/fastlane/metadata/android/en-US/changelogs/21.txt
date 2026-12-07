@@ -1,0 +1,1 @@
+An access rule that lets a VPN through only on a trusted device now counts this app as one.

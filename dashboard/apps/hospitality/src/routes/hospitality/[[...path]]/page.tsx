@@ -58,7 +58,8 @@ export default async function HospitalityPage({ params, searchParams }: { params
         hospitalityT(),
         searchParams ?? Promise.resolve<Query>({})
     ]);
-    const screen = hospitalityScreen(Array.isArray(raw) ? raw : raw ? [raw] : []);
+    const path = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    const screen = hospitalityScreen(path);
     if (!screen) notFound();
     // The register is a manager's: a waiter is not offered it in the rail, and the address answers 404.
     if (screen.manager && !manager) notFound();
@@ -103,7 +104,7 @@ export default async function HospitalityPage({ params, searchParams }: { params
                 <ServiceScreen manager={manager} />
             )}
             </Fragment>
-            <ScreenSkeleton tab={tab} />
+            <ScreenSkeleton tab={tab} settings={tab === "settings" ? path[1] : undefined} />
         </TabFrame>
     );
 }

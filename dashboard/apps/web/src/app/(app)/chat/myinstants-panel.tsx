@@ -1,8 +1,10 @@
 "use client";
 
 /**
- * The add-sound dialog's MyInstants tab: search, or paste a link, listen, and
- * pick one - which hands the file to the same cut-and-save step as an upload.
+ * MyInstants, searched from this server, for the add-sound dialog's tab:
+ * picking one hands the file to the same cut-and-save step as an upload. (A
+ * call's soundboard reads the same search as its online library section, see
+ * `sound-library.ts`.)
  *
  * Everything goes through this server (`/api/chat/myinstants`): the browser
  * never asks MyInstants for anything, so the reader's address stays here, and
@@ -17,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Input, Skeleton } from "@polaris/ui";
 import { Loader2, Plus, RotateCw, Volume2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { ScrollMore } from "./scroll-more";
 
 /** How long typing has to pause before a search is sent. */
 const DEBOUNCE_MS = 450;
@@ -33,35 +36,52 @@ export interface MyInstantsPick {
  *  a minute, so reopening the dialog does not ask again. */
 let status: { at: number; online: boolean } | null = null;
 
-export function useMyInstantsOnline(open: boolean): boolean {
-    const [online, setOnline] = useState(() => status?.online ?? false);
+export type MyInstantsStatus = "checking" | "online" | "offline";
+
+/** Whether this server reaches MyInstants, with "checking" until it is known,
+ *  so a screen can tell "not yet" from "no". */
+export function useMyInstantsStatus(open: boolean): MyInstantsStatus {
+    const known = (): MyInstantsStatus => (status ? (status.online ? "online" : "offline") : "checking");
+    const [state, setState] = useState<MyInstantsStatus>(known);
     useEffect(() => {
         if (!open) return;
         if (status && Date.now() - status.at < 60_000) {
-            setOnline(status.online);
+            setState(status.online ? "online" : "offline");
             return;
         }
         let live = true;
         readPoll<{ online: boolean }>("/api/chat/myinstants/status", {})
             .then((answer) => {
                 status = { at: Date.now(), online: answer.online };
-                if (live) setOnline(answer.online);
+                if (live) setState(answer.online ? "online" : "offline");
             })
-            .catch(() => undefined);
+            .catch(() => {
+                if (live) setState((current) => (current === "checking" ? "offline" : current));
+            });
         return () => {
             live = false;
         };
     }, [open]);
-    return online;
+    return state;
 }
 
+export function useMyInstantsOnline(open: boolean): boolean {
+    return useMyInstantsStatus(open) === "online";
+}
+
+/** Where the panel is open: a space's settings, or a call's soundboard. */
+export type MyInstantsPanelScope = { readonly spaceId: string } | { readonly meetingId: string };
+
 export function MyInstantsPanel({
-    spaceId,
+    scope,
     disabled,
-    onPicked
+    onPicked,
+    autoFocus = false
 }: {
-    spaceId: string;
+    scope: MyInstantsPanelScope;
+    autoFocus?: boolean;
     disabled: boolean;
+    /** The file, to cut and save. */
     onPicked: (pick: MyInstantsPick) => void;
 }) {
     const t = useTranslations("chat");
@@ -76,8 +96,10 @@ export function MyInstantsPanel({
     const [attempt, setAttempt] = useState(0);
     const files = useRef(new Map<string, MyInstantsPick>());
     const player = useRef<HTMLAudioElement | null>(null);
+    const scroller = useRef<HTMLDivElement>(null);
 
     const link = mi.parseMyInstantsLink(text);
+    const scopeKey = "spaceId" in scope ? `s:${scope.spaceId}` : `m:${scope.meetingId}`;
     const failureText = (reason: string | undefined): string => {
         switch (reason) {
             case "quota":
@@ -125,7 +147,7 @@ export function MyInstantsPanel({
         setFailure(null);
         readPoll<SearchAnswer>(
             "/api/chat/myinstants",
-            { spaceId, q: query, page: String(page) },
+            { ...scope, q: query, page: String(page) },
             controller.signal
         )
             .then((answer) => {
@@ -144,13 +166,13 @@ export function MyInstantsPanel({
         return () => controller.abort();
         // failureText reads the catalog only.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [query, page, spaceId, attempt]);
+    }, [query, page, scopeKey, attempt]);
 
     /** The file behind a result or the pasted link, fetched once. */
     const fetchPick = async (key: string, pick: { slug?: string; link?: string }) => {
         const kept = files.current.get(key);
         if (kept) return kept;
-        const params = new URLSearchParams({ spaceId, ...pick });
+        const params = new URLSearchParams({ ...scope, ...pick });
         const response = await fetch(`/api/chat/myinstants/sound?${params.toString()}`, {
             cache: "no-store"
         });
@@ -229,13 +251,14 @@ export function MyInstantsPanel({
     return (
         <div className="flex min-w-0 flex-col gap-2">
             <Input
+                autoFocus={autoFocus}
                 value={text}
                 placeholder={t("soundboardSettings.myInstantsSearch")}
                 aria-label={t("soundboardSettings.myInstantsSearch")}
                 maxLength={2048}
                 onChange={(event) => setText(event.target.value)}
             />
-            <div className="max-h-56 min-w-0 overflow-y-auto overscroll-contain rounded-lg border border-border">
+            <div ref={scroller} className="max-h-56 min-w-0 overflow-y-auto overscroll-contain rounded-lg border border-border">
                 {link ? (
                     <ul>{row(`link:${text.trim()}`, t("soundboardSettings.myInstantsLink"), { link: text.trim() })}</ul>
                 ) : !searching ? (
@@ -257,19 +280,8 @@ export function MyInstantsPanel({
                         {results.map((result) => row(`slug:${result.slug}`, result.name, { slug: result.slug }))}
                     </ul>
                 )}
-                {searching && hasMore && results.length > 0 && (
-                    <div className="border-t border-border p-1.5">
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            className="w-full"
-                            disabled={loading}
-                            onClick={() => setPage((current) => current + 1)}
-                        >
-                            {loading && <Loader2 className="size-3.5 shrink-0 animate-spin" />}
-                            {t("soundboardSettings.myInstantsMore")}
-                        </Button>
-                    </div>
+                {searching && hasMore && results.length > 0 && !failure && (
+                    <ScrollMore root={scroller} loading={loading} onMore={() => setPage((current) => current + 1)} />
                 )}
             </div>
             {failure && (

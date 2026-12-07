@@ -226,7 +226,7 @@ export function WebsiteMode({
                         ]}
                     />
                     <span
-                        className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                        className="min-w-0 flex-[1_1_16rem] truncate text-xs text-muted-foreground"
                         role="status"
                     >
                         {error ? (
@@ -235,7 +235,7 @@ export function WebsiteMode({
                             t("website.progress", { done, total: page.blocks.length })
                         ) : null}
                     </span>
-                    <Button asChild variant="outline" size="sm">
+                    <Button className="ms-auto" asChild variant="outline" size="sm">
                         <a href={asked} target="_blank" rel="noopener noreferrer nofollow">
                             <ExternalLink className="size-4 shrink-0" aria-hidden />
                             {t("website.openOriginal")}

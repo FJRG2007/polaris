@@ -7,6 +7,7 @@
  * from the menu with a searched list, each with an optional supplement.
  */
 
+import { DayChips } from "./product-extras";
 import { TOUCH, TOUCH_ROW } from "./touch";
 import { useHospitalityT } from "./i18n";
 import { Minus, Plus, Trash2 } from "lucide-react";
@@ -143,6 +144,12 @@ function CourseCard(props: {
                                 </Button>
                             </div>
                             {bad ? <p className="text-sm text-destructive">{t("setMenu.problems.supplement")}</p> : null}
+                            {/* A menu that changes dishes by day: none chosen is every day. */}
+                            <DayChips
+                                value={o.days ?? []}
+                                label={`${t("menuKinds.dishDays")}: ${name ?? t("setMenu.dishGone")}`}
+                                onChange={(days) => props.onChange({ ...c, options: c.options.map((x, i) => (i === index ? { ...x, days } : x)) })}
+                            />
                         </li>
                     );
                 })}

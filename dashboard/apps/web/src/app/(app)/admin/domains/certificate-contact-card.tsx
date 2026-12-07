@@ -189,8 +189,8 @@ function EdgeLine({
     if (status.edge === "pending" && status.canRestart) {
         return (
             <div className={cn(settingType.small, "flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-muted-foreground")}>
-                <span className="min-w-0 flex-1">{t("domains.acme.edge.pending")}</span>
-                <Button type="button" size="sm" variant="secondary" onClick={onRestart} disabled={busy}>
+                <span className="min-w-0 flex-[1_1_16rem]">{t("domains.acme.edge.pending")}</span>
+                <Button className="ms-auto" type="button" size="sm" variant="secondary" onClick={onRestart} disabled={busy}>
                     {t("domains.acme.edge.restart")}
                 </Button>
             </div>

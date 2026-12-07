@@ -5,6 +5,9 @@
         "rejoin": "Volver"
     },
     "errors": {
+        "myInstantsBusy": "Demasiados sonidos de MyInstants seguidos. Espera un poco.",
+        "myInstantsOffline": "Este servidor no puede llegar a MyInstants ahora.",
+        "myInstantsUnavailable": "MyInstants no envió ese sonido. Prueba con otro.",
         "notInConversation": "No estás en esa conversación",
         "channelMenu": {
             "notAChannel": "Solo se puede duplicar un canal de un espacio",
@@ -1977,6 +1980,10 @@
         "rejoin": "Reconectar",
         "followsFrom": "Causado por el primer aviso",
         "serverLost": "Esta llamada perdió el servidor de llamadas. No se oirá nada más hasta que vuelva.",
+        "micUnpublishable": "Este dispositivo no ha podido poner su micrófono en la llamada, así que nadie te oye. Salir de la llamada y volver a entrar suele arreglarlo.",
+        "videoMadeSmaller": "Este dispositivo no puede codificar el vídeo al tamaño que enviaba, así que se ha reducido. Cerrar otras aplicaciones o elegir menos calidad de vídeo lo devuelve.",
+        "serverUnreachable": "La llamada no ha podido llegar al servidor de llamadas. Puede que esté arrancando o que un administrador tenga que revisarlo.",
+        "deviceNotOpened": "Polaris no ha podido abrir ese dispositivo. Elige otro o cierra la aplicación que lo usa.",
         "short": {
             "serverLost": "Desconectado de la llamada",
             "reconnecting": "Reconectando la llamada",
@@ -2238,6 +2245,12 @@
         "favorite": "Añadir {name} a favoritos",
         "unfavorite": "Quitar {name} de favoritos",
         "volume": "Volumen de sonidos",
+        "playSounds": "Reproducir sonidos",
+        "turnOff": "Apagar sonidos",
+        "turnOn": "Encender sonidos",
+        "theirSounds": "Sus sonidos",
+        "howLoudTheirSounds": "Volumen de los sonidos de {name}",
+        "offForYou": "Tienes los sonidos desactivados",
         "manage": "Gestionar sonidos",
         "cooling": "Esperando al siguiente sonido",
         "cue": "Reprodujo un sonido: {name}",
@@ -2253,7 +2266,13 @@
             "boing": "Muelle",
             "whoosh": "Zas",
             "horn": "Bocinazo"
-        }
+        },
+        "library": "Más sonidos",
+        "libraryEmpty": "No hay sonidos.",
+        "libraryFailed": "No se cargaron. Reintenta.",
+        "libraryOffline": "Este servidor no tiene internet.",
+        "libraryBusy": "Demasiadas búsquedas. Espera.",
+        "libraryRetry": "Reintentar"
     },
     "soundboardSettings": {
         "title": "Botonera",
@@ -2328,7 +2347,6 @@
         "myInstantsLink": "Sonido de este enlace",
         "myInstantsPreview": "Escuchar {name}",
         "myInstantsPick": "Usar",
-        "myInstantsMore": "Más resultados",
         "myInstantsRetry": "Reintentar",
         "fromMyInstants": "De MyInstants: {title}"
     },
@@ -3302,9 +3320,36 @@
     "recoveryKitNotice": {
         "body": "Guarda tu kit de recuperación: es la única forma de recuperar tus chats cifrados si pierdes todos tus dispositivos.",
         "action": "Guardarlo ya",
+        "later": "Ahora no"
+    },
+    "chatKeyNotice": {
+        "missingBody": "Los mensajes anteriores están bloqueados aquí.",
+        "unlock": "Abrir",
         "later": "Ahora no",
-        "missingBody": "Los mensajes cifrados anteriores no pueden abrirse en este dispositivo: tu clave de chat no está en él. Introduce tu código de recuperación o vuelve a iniciar sesión aquí escaneando el código con un dispositivo donde sí se abren.",
-        "missingAction": "Introducir código"
+        "unlockTitle": "Abrir mensajes anteriores",
+        "unlockBody": "Ábrelos aquí ahora sin esperar a otro dispositivo.",
+        "noLockBody": "Este dispositivo aún no puede abrirlos. Abre Polaris en otro de tus dispositivos donde se abran.",
+        "waitingBody": "Los mensajes anteriores se abrirán aquí solos cuando otro de tus dispositivos esté abierto.",
+        "noDeviceBody": "Los mensajes anteriores se abrirán aquí al iniciar sesión en otro de tus dispositivos.",
+        "otherWay": "Usar otra forma",
+        "usePasskey": "Usar una passkey",
+        "passwordLabel": "Contraseña",
+        "codeLabel": "Código de recuperación",
+        "useCode": "Usar el código de recuperación",
+        "usePassword": "Usar tu contraseña",
+        "unlocking": "Abriendo...",
+        "cancel": "Cancelar",
+        "close": "Cerrar",
+        "wrongPassword": "Esa contraseña no es correcta.",
+        "wrongCode": "Ese código no coincide. Revísalo y prueba otra vez.",
+        "invalidCode": "Eso no es un código de recuperación. Revísalo.",
+        "passkeyUnavailable": "Esta passkey no desbloquea tus chats aquí. Prueba otra vía.",
+        "failed": "No se pudo desbloquear ahora. Prueba en unos minutos.",
+        "lockBody": "Confirma tu contraseña para abrir tus chats cifrados en otros dispositivos.",
+        "lockAction": "Confirmar",
+        "lockTitle": "Confirma tu contraseña",
+        "lockDialogBody": "Así tus otros dispositivos podrán desbloquear tus chats cifrados con ella.",
+        "saving": "Guardando..."
     },
     "spaceModeration": {
         "title": "Reglas de moderación",

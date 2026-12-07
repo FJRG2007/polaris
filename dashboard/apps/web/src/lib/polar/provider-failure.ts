@@ -4,8 +4,9 @@
  * A provider that refuses a call answers with a status and a body of its own
  * making - Cerebras's 402 `payment_required_error` that says "Visit your billing
  * tab", OpenAI's 429 `insufficient_quota`, Anthropic's 400 "credit balance is
- * too low". The body is read here only to tell those apart and is never shown:
- * it names internals, and sometimes the account it belongs to.
+ * too low". The body is read here to tell those apart. Only its sentence is
+ * ever shown (`providerSaid`), scrubbed, and only to the person whose key it
+ * is: the rest names internals, and sometimes the account it belongs to.
  *
  * Isomorphic: the route classifies and encodes, the panel decodes and words it.
  */
@@ -67,6 +68,10 @@ export interface ProviderFailure {
  * - Together: docs.together.ai/docs/error-codes
  * - OpenRouter: openrouter.ai/docs/api-reference/errors
  * - LiteLLM: docs.litellm.ai/docs/exception_mapping
+ * - Venice: docs.venice.ai/api-reference/error-codes (read 2026-12-05). Its
+ *   body is usually `{"error": "<sentence>"}` with no code, so most of its
+ *   refusals are read from the status and the sentence; the codes below are
+ *   the ones it sends where a body does carry one.
  */
 const CODES: Readonly<Record<string, FailureKind>> = {
     // No credit, or a spend ceiling the account set itself.
@@ -85,6 +90,11 @@ const CODES: Readonly<Record<string, FailureKind>> = {
     failed_precondition: "credit",
     openrouter_guardrail_budget: "credit",
     openrouter_in_flight_budget: "credit",
+    // Venice: a key's own USD or DIEM ceiling.
+    api_key_usd_spend_limit_exceeded: "credit",
+    api_key_diem_spend_limit_exceeded: "credit",
+    // Venice: a model only its paid plan may use.
+    pro_only_model: "paid",
     // The provider or the model is saturated for everybody.
     overloaded_error: "busy",
     server_is_overloaded: "busy",
@@ -96,6 +106,9 @@ const CODES: Readonly<Record<string, FailureKind>> = {
     upstream_provider: "busy",
     unavailable: "busy",
     service_unavailable: "busy",
+    // Venice's 429 and 503 for a model saturated for everybody.
+    model_overloaded: "busy",
+    model_at_capacity: "busy",
     // This key's own limit.
     rate_limit_exceeded: "rate",
     rate_limit_error: "rate",
@@ -128,24 +141,31 @@ const CODES: Readonly<Record<string, FailureKind>> = {
     permission_error: "key",
     permission_denied: "key",
     permission_denied_error: "key",
+    // Venice.
+    authentication_failed: "key",
+    authentication_failed_inactive_key: "key",
+    api_access_disabled: "key",
     // Down, not busy: the model failed rather than refused.
     provider_unavailable: "down",
     api_error: "down",
     internal_server_error: "down",
     timeout_error: "down",
-    deadline_exceeded: "down"
+    deadline_exceeded: "down",
+    // Venice.
+    model_offline: "down",
+    inference_failed: "down"
 };
 
 /** Which kind wins when a body names more than one: a credit refusal is often
  *  worded as a quota, and a model's upstream limit as a rate limit. */
-const RANK: readonly FailureKind[] = ["credit", "busy", "rate", "model", "key", "down"];
+const RANK: readonly FailureKind[] = ["credit", "paid", "busy", "rate", "model", "key", "down"];
 
 /** Out of credit, in the words of a body with no structured reason: Anthropic's
  *  400 "credit balance is too low", xAI's credits and spending limits,
  *  DeepSeek's "Insufficient Balance", LiteLLM's budget. Never plain "billing":
  *  Gemini's and Groq's rate limits say that word too. */
 const CREDIT =
-    /payment[_ ]required|insufficient[_ ](quota|funds|balance|credits?)|credit balance|out of (credits?|balance)|(no|any) credits\b|used all (available )?credits|spend(ing)? (limit|cap)|budget has been exceeded/i;
+    /payment[_ ]required|insufficient[_ ](quota|funds|balance|credits?)|insufficient \w+ or \w+ balance|credit balance|out of (credits?|balance)|(no|any) credits\b|used all (available )?credits|spend(ing)? (limit|cap)|budget has been exceeded/i;
 /** Saturated for everybody, in words: OpenRouter's shared `:free` models
  *  "rate-limited upstream", an engine "overloaded". */
 const BUSY = /upstream|model[_ ]rate[_ ]limit|overloaded|over capacity|at capacity/i;
@@ -153,7 +173,7 @@ const BUSY = /upstream|model[_ ]rate[_ ]limit|overloaded|over capacity|at capaci
  *  model "not found, try pulling it first", OpenAI's "does not exist or you do
  *  not have access to it", Groq's decommissioned models. */
 const MODEL =
-    /model[_ ]not[_ ]found|no such model|unknown model|invalid model\b|decommissioned|no endpoints found|model\b[^.]{0,80}\b(not found|does not exist|is not supported)/i;
+    /model[_ ]not[_ ]found|no such model|unknown model|invalid model\b|decommissioned|no endpoints found|model\b[^.]{0,80}\b(not found|does not exist|is not supported|(does not|doesn't) support (chat completions|this endpoint))/i;
 /** The key is not set up for this call, in the words of a 400 that names no
  *  reason of its own: Anthropic's `invalid_request_error` "This API key is not
  *  scoped to a workspace, so this request must include the
@@ -161,6 +181,13 @@ const MODEL =
  *  Another key or provider answers what this one cannot. */
 const KEY_SETUP =
     /not scoped to a workspace|workspace[_ -]id header|\bapi[_ -]?key\b[^.]{0,60}\b(is (not valid|invalid|expired|revoked|disabled)|not (valid|found|scoped))|(invalid|incorrect|expired|revoked) api[_ -]?key/i;
+/** Sent with no credential at all: Venice answers a call without a key with
+ *  a 402 "Authentication required" (its pay-per-call wallet offer), which is
+ *  the key missing, not the account out of credit. */
+const NO_KEY_SENT = /authentication required/i;
+/** A model the account's plan does not include: Venice's 401 "only available
+ *  to Pro users". The key is fine; the plan is not. */
+const PLAN_ONLY = /only available to pro\b/i;
 /** Refused for what the request said, not for who sent it: OpenRouter's
  *  moderation flag and guardrail block are 403s that are not about the key. */
 const CONTENT = /flagged|moderation|guardrail|request blocked/i;
@@ -295,6 +322,8 @@ export function classifyProviderFailure(error: unknown): ProviderFailure {
     const { reasons, text: said, forwarded } = reasonsOf(found.responseBody);
     const text = `${said} ${typeof found.message === "string" ? found.message : ""}`;
     const named = kindOfReasons(reasons);
+    if (status === 402 && NO_KEY_SENT.test(text)) return { kind: "key", status };
+    if (PLAN_ONLY.test(text)) return { kind: "paid", status };
     if (named === "credit" || (named !== "busy" && CREDIT.test(text))) {
         return { kind: "credit", status };
     }
@@ -325,6 +354,14 @@ export const polarFailureSchema = z.object({
     slug: z.string().max(64),
     /** Whose key was spent: the reader's own, or the deployment's. */
     payer: z.enum(["own", "instance"]),
+    /** The model that failed, as the picker names it: the one the provider
+     *  refused, which is not always the one picked. Absent on a failure
+     *  stored before it was recorded. */
+    model: z.string().max(160).optional(),
+    /** The provider's own sentence about the refusal (`providerSaid`), only
+     *  on the reader's own key: on the deployment's key it is about an
+     *  account the reader does not hold. */
+    said: z.string().max(300).optional(),
     /** Every model the turn asked before it gave up, in order, when it asked
      *  more than one: the reader sees each and why, not only the last. */
     tried: z
@@ -339,14 +376,28 @@ export const polarFailureSchema = z.object({
             })
         )
         .max(TRIED_MOST)
-        .optional()
+        .optional(),
+    /** The model was picked by hand and the person keeps picked models to
+     *  themselves (`pinnedFallsBack` off), so nothing else was asked. */
+    keptToPick: z.literal(true).optional()
 });
 export type PolarFailure = z.infer<typeof polarFailureSchema>;
 
 /** Why a turn on the person's own Claude subscription did not answer: the
- *  runner's machine words (`chat.event` errors), and `offline` for no
- *  computer to run it on. Each is a `polar.claudeSubscription` sentence. */
-export const SUBSCRIPTION_FAILURES = ["signed-out", "rate-limited", "not-installed", "failed", "offline"] as const;
+ *  runner's machine words (`chat.event` errors), `offline` for nowhere to run
+ *  it (no computer online and no subscription linked), and for a turn run on
+ *  the server, `relink` (the linked subscription was refused) and
+ *  `server-unavailable` (Claude Code could not be prepared there). Each is a
+ *  `polar.claudeSubscription` sentence. */
+export const SUBSCRIPTION_FAILURES = [
+    "signed-out",
+    "rate-limited",
+    "not-installed",
+    "failed",
+    "offline",
+    "relink",
+    "server-unavailable"
+] as const;
 export type SubscriptionFailure = (typeof SUBSCRIPTION_FAILURES)[number];
 
 export const subscriptionFailureSchema = z.object({
@@ -569,6 +620,28 @@ export function scrubbedBody(error: unknown): string {
     text = text.slice(0, BODY_MOST);
     for (const pattern of SECRETISH) text = text.replace(pattern, "[redacted]");
     return text.replace(/\s+/g, " ").trim().slice(0, LOGGED_BODY_MOST);
+}
+
+/** Characters of the provider's own sentence a reader is shown. */
+const SAID_MOST = 280;
+
+/**
+ * What the provider said about a refusal, in its own words, for the person
+ * whose key it is: Venice's "Insufficient USD or Diem balance to complete
+ * request", Groq's "The model ... does not support chat completions". Only
+ * the sentence a body carries (`message`, `error`), never the rest of it, with
+ * every credential- or account-shaped string replaced. Null when the body
+ * holds no sentence. Pure.
+ */
+export function providerSaid(error: unknown): string | null {
+    const found = callError(error);
+    const body = found?.responseBody ?? (typeof error === "object" && error !== null ? error : null);
+    let text = body === null || body === undefined ? "" : reasonsOf(body).text;
+    if (!text && found && typeof found.message === "string") text = found.message;
+    text = text.replace(/\s+/g, " ").trim();
+    if (!text) return null;
+    for (const pattern of SECRETISH) text = text.replace(pattern, "[redacted]");
+    return text.length > SAID_MOST ? `${text.slice(0, SAID_MOST - 3)}...` : text;
 }
 
 /** One log line for a refusal the router moved past: who, which model, what

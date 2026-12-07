@@ -7,11 +7,18 @@
 
 import { newQuestion } from "./model";
 import { useCalendarT } from "../i18n";
-import { Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Trash2, X } from "lucide-react";
 import { Button, Checkbox, Input, Select } from "@polaris/ui";
-import type { BookingQuestion, QuestionKind } from "../../lib/scheduling-schemas";
+import { LISTED_KINDS, type BookingQuestion, type QuestionKind } from "../../lib/scheduling-schemas";
 
 const MAX_QUESTIONS = 10;
+
+/** The list with the items at two places exchanged: moving a question. */
+function swap<T>(list: readonly T[], a: number, b: number): T[] {
+    const next = [...list];
+    [next[a], next[b]] = [next[b]!, next[a]!];
+    return next;
+}
 
 export function QuestionsEditor({
     value,
@@ -26,7 +33,11 @@ export function QuestionsEditor({
     const kinds: { value: QuestionKind; label: string }[] = [
         { value: "short", label: t("bookingPage.kindShort") },
         { value: "long", label: t("bookingPage.kindLong") },
-        { value: "choice", label: t("bookingPage.kindChoice") }
+        { value: "phone", label: t("bookingPage.kindPhone") },
+        { value: "choice", label: t("bookingPage.kindChoice") },
+        { value: "radio", label: t("bookingPage.kindRadio") },
+        { value: "multi", label: t("bookingPage.kindMulti") },
+        { value: "checkbox", label: t("bookingPage.kindCheckbox") }
     ];
     const update = (index: number, patch: Partial<BookingQuestion>) =>
         onChange(
@@ -57,7 +68,8 @@ export function QuestionsEditor({
                                 update(index, {
                                     kind: kind as QuestionKind,
                                     options:
-                                        kind === "choice" && question.options.length === 0
+                                        LISTED_KINDS.includes(kind as QuestionKind) &&
+                                        question.options.length === 0
                                             ? ["", ""]
                                             : question.options
                                 })
@@ -78,6 +90,26 @@ export function QuestionsEditor({
                         <Button
                             size="icon-sm"
                             variant="ghost"
+                            disabled={index === 0}
+                            onClick={() => onChange(swap(value, index, index - 1))}
+                            aria-label={t("bookingPage.moveUp")}
+                            title={t("bookingPage.moveUp")}
+                        >
+                            <ArrowUp />
+                        </Button>
+                        <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            disabled={index === value.length - 1}
+                            onClick={() => onChange(swap(value, index, index + 1))}
+                            aria-label={t("bookingPage.moveDown")}
+                            title={t("bookingPage.moveDown")}
+                        >
+                            <ArrowDown />
+                        </Button>
+                        <Button
+                            size="icon-sm"
+                            variant="ghost"
                             onClick={() => onChange(value.filter((_, at) => at !== index))}
                             aria-label={t("bookingPage.removeQuestion")}
                             title={t("bookingPage.removeQuestion")}
@@ -85,7 +117,7 @@ export function QuestionsEditor({
                             <Trash2 />
                         </Button>
                     </div>
-                    {question.kind === "choice" ? (
+                    {LISTED_KINDS.includes(question.kind) ? (
                         <div className="flex flex-col gap-1.5 ps-0 sm:ps-4">
                             {question.options.map((option, at) => (
                                 <div key={at} className="flex items-center gap-1.5">

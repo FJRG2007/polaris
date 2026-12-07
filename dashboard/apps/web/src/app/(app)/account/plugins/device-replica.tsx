@@ -12,13 +12,16 @@
  */
 
 import { useDeviceActionOptions } from "./plugin-actions";
+import { actionPickValue, actionStoreValue, NO_ACTION, PICKABLE_ACTIONS } from "./action-catalog";
+import { useActionCatalog } from "./action-picker";
+import { ActionCategoryMark } from "./action-marks";
+import { Volume2, type LucideIcon } from "lucide-react";
 import { declaresLook, ScreenPreview } from "./plugin-look";
 import { cn, Input, Select, settingType } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { PluginLevels, PluginLive } from "@/lib/device-plugins-client";
 import { useMemo, useState, type DragEvent, type ReactNode } from "react";
 import {
-    PLUGIN_ACTIONS,
     pluginGroupAnchor,
     pluginSettingAnchor,
     pluginText,
@@ -32,23 +35,11 @@ type Words = ReturnType<typeof useTranslations<"account">>;
 type Values = Record<string, PluginSettingValue>;
 type Option = { value: string; label: string };
 
-/** The picker's list: `call.leave` reads as hang up, so it is offered once, as `call.hangup`. */
-export const PICKABLE_ACTIONS = PLUGIN_ACTIONS.filter((action) => action !== "call.leave");
-
-const NONE = "none";
+export { PICKABLE_ACTIONS, actionPickValue, actionStoreValue } from "./action-catalog";
+const NONE = NO_ACTION;
 
 function say(t: Words, key: string, values?: Record<string, string | number>): string {
     return (t as unknown as (key: string, values?: Record<string, string | number>) => string)(`plugins.${key}`, values);
-}
-
-/** What an `action` setting's value is shown as in its picker: `call.leave` as hang up, nothing as "none". */
-export function actionPickValue(value: PluginSettingValue): string {
-    return typeof value === "string" ? (value === "call.leave" ? "call.hangup" : value) : NONE;
-}
-
-/** The value an `action` setting keeps for what its picker shows. */
-export function actionStoreValue(picked: string): string | null {
-    return picked === NONE ? null : picked;
 }
 
 /** Every action an `action` setting may pick, with the one it holds kept even when nothing knows it any more. */
@@ -166,15 +157,18 @@ interface ReplicaProps {
     readonly onChange: (patch: Values) => void;
     /** The setting's own picker, as the settings section draws it (a knob's icon too). */
     readonly control: (setting: PluginSetting) => ReactNode;
+    /** The group whose screen this is: its first control starts selected. */
+    readonly focus?: string;
 }
 
 /** The device with its controls in place, the actions to drag onto them, and the selected control's pickers. */
-export function DeviceReplica({ manifest, layout: declared, values, live = null, levels = null, frame = null, locale, onChange, control }: ReplicaProps) {
+export function DeviceReplica({ manifest, layout: declared, values, live = null, levels = null, frame = null, locale, onChange, control, focus }: ReplicaProps) {
     const t = useTranslations("account");
     const page = live?.page ?? null;
     // The controls as the page the device is on has them: on the second, a button reads from its page-2 setting.
     const layout = useMemo(() => pagedLayout(declared, manifest, page?.slots ?? null), [declared, manifest, page?.slots]);
     const extra = useDeviceActionOptions();
+    const catalog = useActionCatalog(extra, null);
     const slots = useMemo(() => {
         const all = new Map<string, ReplicaSlot>();
         for (const knob of layout.knobs) {
@@ -187,7 +181,9 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
     // A search result that names one control (`#setting-<key>`) opens with it selected, so its pickers are the ones shown.
     const [selected, setSelected] = useState<string | null>(() => {
         const id = typeof window === "undefined" ? "" : decodeURIComponent(window.location.hash.slice(1));
-        return [...slots.keys()].find((key) => pluginSettingAnchor(key) === id) ?? slots.keys().next().value ?? null;
+        const named = [...slots.keys()].find((key) => pluginSettingAnchor(key) === id);
+        const first = focus ? [...slots.values()].find((slot) => slot.group === focus)?.key : undefined;
+        return named ?? first ?? slots.keys().next().value ?? null;
     });
     const [drag, setDrag] = useState<ReplicaDrag | null>(null);
     const [over, setOver] = useState<string | null>(null);
@@ -223,13 +219,15 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
     const turnOptions = layout.knobs.find((knob) => knob.turn)?.turn?.options ?? [];
     const query = find.trim().toLowerCase();
     const matches = (label: string) => !query || label.toLowerCase().includes(query);
-    const shelves: { key: string; title: string; kind: "choice" | "action"; items: Option[] }[] = [
-        { key: "volume", title: say(t, "replica.volume"), kind: "choice" as const, items: turnOptions.map((option) => ({ value: option.value, label: pluginText(option.label, locale) })) },
-        { key: "call", title: say(t, "replica.call"), kind: "action" as const, items: actionOptions(t, [], null).filter((option) => option.value === NONE || (PICKABLE_ACTIONS as readonly string[]).includes(option.value)) },
-        { key: "device", title: say(t, "replica.device"), kind: "action" as const, items: extra.filter((option) => option.source === "device") },
-        { key: "more", title: say(t, "replica.more"), kind: "action" as const, items: extra.filter((option) => option.source !== "device") }
+    // The same categories, logos and icons as every action picker on the page; Nothing first, on its own.
+    const shelves: { key: string; title: string; mark: ReactNode; kind: "choice" | "action"; items: { value: string; label: string; icon: LucideIcon }[] }[] = [
+        { key: "volume", title: say(t, "replica.volume"), mark: <Volume2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />, kind: "choice" as const, items: turnOptions.map((option) => ({ value: option.value, label: pluginText(option.label, locale), icon: Volume2 })) },
+        { key: "none", title: "", mark: null, kind: "action" as const, items: [catalog.none] },
+        ...catalog.categories
+            .filter((category) => category.id !== "missing")
+            .map((category) => ({ key: category.id, title: catalog.title(category.id), mark: <ActionCategoryMark id={category.id} />, kind: "action" as const, items: [...category.items] }))
     ]
-        .map((shelf) => ({ ...shelf, items: shelf.items.filter((item) => matches(item.label)) }))
+        .map((shelf) => ({ ...shelf, items: shelf.items.filter((item) => matches(`${item.label} ${shelf.title}`)) }))
         .filter((shelf) => shelf.items.length > 0);
 
     const land = (target: ReplicaSlot, what: ReplicaDrag | null) => {
@@ -393,8 +391,13 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
                     <div className="flex max-h-96 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain">
                         {shelves.length === 0 ? <p className={cn(settingType.body, "text-muted-foreground")}>{say(t, "replica.noMatch")}</p> : null}
                         {shelves.map((shelf) => (
-                            <div key={shelf.key} role="group" aria-label={shelf.title} className="flex min-w-0 flex-col gap-1">
-                                <p aria-hidden className={cn(settingType.small, "text-foreground-subtle")}>{shelf.title}</p>
+                            <div key={shelf.key} role="group" aria-label={shelf.title || undefined} className="flex min-w-0 flex-col gap-1">
+                                {shelf.title ? (
+                                    <p aria-hidden className={cn(settingType.small, "flex min-w-0 items-center gap-2 text-foreground-subtle")}>
+                                        {shelf.mark}
+                                        <span className="min-w-0 truncate" title={shelf.title}>{shelf.title}</span>
+                                    </p>
+                                ) : null}
                                 <ul className="flex min-w-0 flex-col gap-1">
                                     {shelf.items.map((item) => {
                                         const usable = libraryTarget !== null && fits(libraryTarget, shelf.kind, item.value);
@@ -412,11 +415,12 @@ export function DeviceReplica({ manifest, layout: declared, values, live = null,
                                                     onDragEnd={endDrag}
                                                     className={cn(
                                                         settingType.body,
-                                                        "w-full min-w-0 cursor-grab truncate rounded-md border border-border bg-background px-2 py-1.5 text-start outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+                                                        "flex w-full min-w-0 cursor-grab items-center gap-2 rounded-md border border-border bg-background px-2 py-1.5 text-start outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
                                                         !usable && "text-muted-foreground"
                                                     )}
                                                 >
-                                                    {item.label}
+                                                    <item.icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                                                    <span className="min-w-0 truncate">{item.label}</span>
                                                 </button>
                                             </li>
                                         );

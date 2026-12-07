@@ -176,7 +176,7 @@ export function OwnImagesView() {
                                       className="flex flex-col gap-2 border-t border-border py-2 first:border-t-0"
                                   >
                                       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                                          <div className="min-w-0 flex-1">
+                                          <div className="min-w-0 flex-[1_1_16rem]">
                                               <span
                                                   className="block truncate font-mono text-sm font-medium"
                                                   title={

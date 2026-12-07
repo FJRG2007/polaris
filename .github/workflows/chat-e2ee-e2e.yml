@@ -7,23 +7,47 @@ name: Chat E2EE in two browsers
 # the screens themselves (dashboard/apps/web/test/e2e/chat-e2ee).
 #
 # Runs on changes to the chat and its crypto, and by hand. Free runner only.
+#
+# On a pull request it is a job of Dashboard CI (dashboard-ci.yml calls this
+# workflow with `next_artifact`), which hands it the Next build that run already
+# made instead of this job spending twenty minutes making the same one again.
+# Dashboard CI calls it only when the change reaches the chat and the tree has
+# not passed here yet, so it hands over the tree and nothing is looked up twice.
+# On main and by hand it builds its own. Either way a pass is recorded by tree
+# (`ci-pass-chat-e2ee-<tree>`, .github/scripts/ci-tree-pass.mjs), and a run for a
+# tree that already passed - main after a squash merge of the pull request that
+# ran it - skips the browsers and says which run passed it.
+#
+# The paths are what the two browsers exercise: the chat's screens and code,
+# its crypto, the MLS store and the Rust MLS core under it, the sign-in both
+# accounts go through, and the scenarios. dashboard-ci.yml's CHAT_PATHS is the
+# same list for pull requests (a change to the Rust core alone does not start
+# Dashboard CI, so that one is caught here, on main).
 
 on:
-  pull_request:
-    paths:
-      - "dashboard/apps/web/src/lib/chat/**"
-      - "dashboard/apps/web/src/app/(app)/chat/**"
-      - "dashboard/packages/chat-crypto/**"
-      - "dashboard/apps/web/test/e2e/chat-e2ee/**"
-      - ".github/workflows/chat-e2ee-e2e.yml"
-  # Only main: a branch with a pull request is already run by pull_request, so push on every branch ran it twice.
+  workflow_call:
+    inputs:
+      next_artifact:
+        description: "The name of an artifact of this run holding apps/web/.next and apps/web/public, built with the Rust core's bindings."
+        type: string
+        default: ""
+      tree:
+        description: "`git rev-parse HEAD^{tree}` of this run, when the caller already checked it has no pass recorded."
+        type: string
+        default: ""
+  # Only main: a pull request runs it through Dashboard CI.
   push:
     branches: [main]
     paths:
       - "dashboard/apps/web/src/lib/chat/**"
       - "dashboard/apps/web/src/app/(app)/chat/**"
       - "dashboard/packages/chat-crypto/**"
+      - "dashboard/packages/core-rs/src/mls-store.ts"
+      - "crates/polaris-core/src/mls/**"
+      - "dashboard/packages/auth/src/**"
       - "dashboard/apps/web/test/e2e/chat-e2ee/**"
+      - "dashboard/apps/web/src/components/device-key-handover.tsx"
+      - "dashboard/apps/web/src/app/(app)/account/security/device-trust-card.tsx"
       - ".github/workflows/chat-e2ee-e2e.yml"
   workflow_dispatch:
     inputs:
@@ -34,10 +58,11 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: chat-e2ee-e2e-${{ github.ref }}
-  cancel-in-progress: true
+  group: chat-e2ee-e2e-${{ github.ref }}${{ github.event_name == 'push' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 defaults:
   run:
@@ -66,8 +91,39 @@ env:
   E2E_SEALED_BUDGET_MS: ${{ inputs.sealed_budget_ms || '500' }}
 
 jobs:
+  # Has this exact tree passed the browsers already?
+  record:
+    name: earlier pass
+    if: ${{ !inputs.tree }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tree: ${{ steps.find.outputs.tree }}
+      run: ${{ steps.find.outputs.chat-e2ee_run }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - id: find
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SERVER: ${{ github.server_url }}/${{ github.repository }}/actions/runs/
+        run: |
+          node .github/scripts/ci-tree-pass.mjs find chat-e2ee | tee -a "$GITHUB_OUTPUT"
+          id=$(sed -n 's/^chat-e2ee_run=//p' "$GITHUB_OUTPUT" | tail -1)
+          if [ -n "$id" ]; then
+            echo "This tree already passed the two browsers in [run $id]($SERVER$id); skipped and reported as passed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   browsers:
     name: two browsers
+    needs: record
+    # Called with a tree: the caller looked it up, and `record` is skipped.
+    if: ${{ !cancelled() && (inputs.tree != '' || (needs.record.result == 'success' && needs.record.outputs.run == '')) }}
     runs-on: ubuntu-latest
     # The build takes about 20 minutes and the scenarios about 15; a slow runner
     # took the build past an hour once (run 46411518435), so the build has a
@@ -91,6 +147,7 @@ jobs:
     steps:
       # The app build needs the disk and memory dashboard-ci.yml's build job makes room for.
       - name: Free disk space
+        if: ${{ !inputs.next_artifact }}
         working-directory: .
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
@@ -98,6 +155,7 @@ jobs:
           df -h /
 
       - name: Add swap
+        if: ${{ !inputs.next_artifact }}
         working-directory: .
         run: |
           sudo fallocate -l 12G /polaris-swap
@@ -112,15 +170,6 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
-
-      # The same key dashboard-ci.yml's build uses, so a run starts from main's warm copy.
-      - uses: actions/cache@v6
-        with:
-          path: dashboard/apps/web/.next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-${{ github.sha }}
-          restore-keys: |
-            next-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-
-            next-${{ runner.os }}-
 
       - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
       - run: npm run db:generate
@@ -148,20 +197,33 @@ jobs:
       # (dashboard-publish.yml): a sealed chat runs on the MLS WebAssembly
       # binding, and a build without it is not the build anyone runs.
       # rust-toolchain.toml at the root picks the toolchain.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - if: ${{ !inputs.next_artifact }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: chat-e2ee-node-wasm
-      - uses: ./.github/actions/core-rs-bindings
+      - if: ${{ !inputs.next_artifact }}
+        uses: ./.github/actions/core-rs-bindings
         with:
           node-target: x86_64-unknown-linux-gnu
           wasm: "true"
 
+      # The build Dashboard CI made for this same commit, with the same bindings
+      # and the same flag (dashboard-ci.yml's `app` job).
+      - if: ${{ inputs.next_artifact }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.next_artifact }}
+          path: dashboard/apps/web
+
       # Built once, the way dashboard-ci.yml builds it; that workflow type-checks and lints it.
       # POLARIS_CORE_RS_REQUIRED makes a missing binding a failed build, not a quiet one.
-      - run: npm run build -w @polaris/web
+      - if: ${{ !inputs.next_artifact }}
+        run: npm run build -w @polaris/web
         timeout-minutes: 50
         env:
           NODE_OPTIONS: --max-old-space-size=10240
+          POLARIS_BUILD_COMPILE_CACHE: "off"  # BUG-0308, see dashboard-ci.yml
+          POLARIS_BUILD_CPUS: "2"
           POLARIS_BUILD_SKIP_LINT: "1"
           POLARIS_BUILD_SKIP_TYPECHECK: "1"
           POLARIS_CORE_RS_REQUIRED: "1"
@@ -210,6 +272,18 @@ jobs:
       - name: Run the scenarios
         timeout-minutes: 40
         run: npx vitest run --config apps/web/test/e2e/chat-e2ee/vitest.config.ts
+
+      # The pass, by tree, for the next run of the same content.
+      - name: Record the pass
+        run: echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/run-id"
+      # A record that did not upload only costs the next run of this tree a rerun.
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: ci-pass-chat-e2ee-${{ inputs.tree || needs.record.outputs.tree }}
+          path: ${{ runner.temp }}/run-id
+          retention-days: 30
+          overwrite: true
 
       - name: Keep the traces, screenshots and server log
         if: failure()
