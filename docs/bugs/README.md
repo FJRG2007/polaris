@@ -311,3 +311,4 @@ Security findings are not kept here; they live in
 | BUG-0324 | A MyInstants sound played in a call mostly showed no speaker over the player's face | Chat | Fixed | dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts | 2026-12-06 |
 | BUG-0325 | The desktop window stays frozen after its page crashes or hangs, and the freeze leaves no log anybody can send | Desktop | Fixed, watching | clients/desktop/src/main/page-health.ts, clients/desktop/src/main/hang-watch.ts | 2026-12-06 |
 | BUG-0326 | A soundboard search with no matches said "Sounds couldn't load" | Chat | Fixed | dashboard/apps/web/src/lib/chat/myinstants-client.ts | 2026-12-06 |
+| BUG-0328 | A call notice cannot be closed, and a refused camera is said in English | Chat | Fixed | dashboard/apps/web/src/app/(app)/chat/call-notice-strip.tsx, dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts, dashboard/apps/web/src/app/(app)/chat/call-media.ts | 2026-12-07 |
