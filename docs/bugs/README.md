@@ -309,3 +309,6 @@ Security findings are not kept here; they live in
 | BUG-0321 | The tagged-messages scan times out on a busy CI shard | CI | Fixed | dashboard/apps/web/test/i18n/tagged-messages.test.ts | 2026-12-06 |
 | BUG-0322 | "Generating static pages" sits for minutes in every dashboard build | CI | Explained, not changed | dashboard/apps/web/next.config.mjs | 2026-12-06 |
 | BUG-0323 | A remote desktop that never connected stays "Started" in the log, with no reason | Remote desktops | Fixed | dashboard/apps/web/desktop-gateway.mjs, dashboard/apps/remote-desktops/src/lib/computers.ts | 2026-12-06 |
+| BUG-0324 | A MyInstants sound played in a call mostly showed no speaker over the player's face | Chat | Fixed | dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts | 2026-12-06 |
+| BUG-0325 | The desktop window stays frozen after its page crashes or hangs, and the freeze leaves no log anybody can send | Desktop | Fixed, watching | clients/desktop/src/main/page-health.ts, clients/desktop/src/main/hang-watch.ts | 2026-12-06 |
+| BUG-0326 | A soundboard search with no matches said "Sounds couldn't load" | Chat | Fixed | dashboard/apps/web/src/lib/chat/myinstants-client.ts | 2026-12-06 |

@@ -521,6 +521,8 @@ model User {
     clockStopwatch       ClockStopwatch?
     clockStopwatchLanes  ClockStopwatchLane[]
 
+    remoteSavedLogins RemoteSavedLogin[]
+
     // The people directory reads accounts a page at a time, oldest first, and
     // resumes after the last one it showed - see `pagination/cursor`.
     @@index([createdAt, id])
@@ -22548,6 +22550,7 @@ model RemoteComputer {
 
     sessions     RemoteDesktopSession[]
     routes       RemoteComputerRoute[]
+    savedLogins  RemoteSavedLogin[]
 
     @@index([name])
     @@index([pathId])
@@ -22601,6 +22604,30 @@ model RemoteComputerRoute {
     @@index([computerId])
 }
 
+// One person's own sign-in for one computer, saved from the connect dialog
+// ("Remember for this computer"). Only that person's sessions use it, and only
+// while the computer has no shared sign-in of its own (the columns above). The
+// password is sealed under the instance master key like the shared one and is
+// never part of any answer except the session it opens. Goes with the computer
+// and with the account.
+model RemoteSavedLogin {
+    id              String         @id @default(uuid(7)) @db.Uuid
+    computerId      String         @db.Uuid
+    computer        RemoteComputer @relation(fields: [computerId], references: [id], onDelete: Cascade)
+    userId          String         @db.Uuid
+    user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+    username        String
+    encryptedSecret Bytes
+    secretNonce     Bytes
+    secretKeyId     String
+    createdAt       DateTime       @default(now())
+    updatedAt       DateTime       @updatedAt
+    lastUsedAt      DateTime?
+
+    @@unique([computerId, userId])
+    @@index([userId])
+}
+
 // Who opened which computer, when, and how it ended: the app's audit log.
 model RemoteDesktopSession {
     id          String          @id @default(uuid(7)) @db.Uuid
@@ -22623,6 +22650,12 @@ model RemoteDesktopSession {
     // The gateway's last word on a live session, so one it never closed (a
     // restart) is ended at the time it was last seen, not left open.
     lastSeenAt  DateTime?
+    // requested | connected | ended | unreachable | refused | failed, or a
+    // saved sign-in's own entry: loginSaved | loginForgotten
+    outcome     String         @default("requested")
+    // How the session signed in: "" typed (or none), "saved" the person's own
+    // saved sign-in, "shared" the computer's.
+    signIn      String         @default("")
     bytesIn     BigInt         @default(0)
     bytesOut    BigInt         @default(0)
 

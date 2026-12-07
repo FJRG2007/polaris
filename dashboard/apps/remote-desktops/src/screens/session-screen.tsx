@@ -8,7 +8,9 @@
  * computer for the new size through its display control channel; noVNC asks
  * with `resizeSession`), and what is copied on either side can be pasted on
  * the other. When the computer has no saved sign-in the person types their own
- * here; it goes to the computer and is never kept.
+ * here, and may ask Polaris to remember it for this computer: it is saved,
+ * sealed, only once the computer accepted it, and only this person's sessions
+ * use it. "Saved login" on the end screen changes or forgets it.
  *
  * Every way it can end is said in words that point at the fix: off or out of
  * reach, sign-in refused, remote desktop switched off, connection lost. When
@@ -22,7 +24,7 @@ import { ReachNote } from "./reach-note";
 import { RouteDialog } from "./route-dialog";
 import { ComputerDialog } from "./computer-dialog";
 import { REACH_PROBLEMS, type ReachProblem, type ReachState, type SessionReason } from "../model/reach";
-import { Button, clearWindowControls, Input } from "@polaris/ui";
+import { Button, Checkbox, clearWindowControls, Input, useToast } from "@polaris/ui";
 import { useRouter } from "next/navigation";
 import { unwrap, useRemoteT } from "./i18n";
 import * as actions from "../actions/computers";
@@ -35,7 +37,14 @@ type Desktop = Extract<SessionStart, { kind: "desktop" }>;
 
 type Phase =
     | { readonly kind: "starting" }
-    | { readonly kind: "signIn"; readonly start: Desktop; readonly mintedAt: number }
+    | {
+          readonly kind: "signIn";
+          readonly start: Desktop;
+          readonly mintedAt: number;
+          /** This person's saved sign-in, which they chose to replace or which was refused. */
+          readonly saved: string | null;
+          readonly refusedSaved: boolean;
+      }
     | { readonly kind: "connecting"; readonly start: Desktop }
     | { readonly kind: "open"; readonly start: Desktop }
     | {
@@ -48,6 +57,8 @@ type Phase =
           readonly reason: SessionReason | null;
           readonly ownPathId: string | null;
           readonly manager: boolean;
+          /** The user name of this person's saved sign-in, for Change and Forget. */
+          readonly saved: string | null;
       }
     | { readonly kind: "error"; readonly message: string };
 
@@ -67,6 +78,7 @@ function splitDestination(destination: string): { host: string; port: number } {
 export function SessionScreen({ computerId }: { computerId: string }) {
     const t = useRemoteT();
     const router = useRouter();
+    const toast = useToast();
     const [phase, setPhase] = useState<Phase>({ kind: "starting" });
     const [fullscreen, setFullscreen] = useState(false);
     const stage = useRef<HTMLDivElement>(null);
@@ -75,9 +87,9 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     const [fixing, setFixing] = useState<"route" | "computer" | null>(null);
     const [checked, setChecked] = useState<ReachState | null>(null);
 
-    const start = useCallback(async (): Promise<SessionStart | null> => {
+    const start = useCallback(async (ask = false): Promise<SessionStart | null> => {
         try {
-            const answer = await unwrap(() => actions.connectAction({ id: computerId }), t("errors.generic"));
+            const answer = await unwrap(() => actions.connectAction({ id: computerId, ask }), t("errors.generic"));
             return answer.session;
         } catch (caught) {
             setPhase({ kind: "error", message: caught instanceof Error ? caught.message : t("errors.generic") });
@@ -85,8 +97,19 @@ export function SessionScreen({ computerId }: { computerId: string }) {
         }
     }, [computerId, t]);
 
+    /** Ask for a sign-in, with a fresh ticket that leaves the saved one closed. */
+    const askAgain = useCallback(
+        async (saved: string | null, refusedSaved: boolean) => {
+            setPhase({ kind: "starting" });
+            const session = await start(true);
+            if (!session || session.kind !== "desktop") return;
+            setPhase({ kind: "signIn", start: { ...session, username: saved ?? session.username }, mintedAt: Date.now(), saved, refusedSaved });
+        },
+        [start]
+    );
+
     const open = useCallback(
-        async (session: Desktop) => {
+        async (session: Desktop, remember: { username: string; password: string } | null = null) => {
             const container = stage.current;
             if (!container) return;
             container.replaceChildren();
@@ -102,16 +125,38 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                 width: Math.max(640, Math.round(container.clientWidth)),
                 height: Math.max(480, Math.round(container.clientHeight))
             };
+            // What is shown as saved once this session ends: what it signed in with,
+            // or what it was just asked to remember.
+            let saved = session.savedLogin;
             const events = {
-                connected: () => setPhase({ kind: "open", start: session }),
+                connected: () => {
+                    setPhase({ kind: "open", start: session });
+                    if (!remember) return;
+                    // Remembered only now that the computer accepted it.
+                    void unwrap(() => actions.saveLoginAction({ id: computerId, ...remember }), t("errors.generic")).then(
+                        (answer) => {
+                            saved = answer.username;
+                            setPhase((current) => (current.kind === "ended" ? { ...current, saved: answer.username } : current));
+                            toast.show({ title: t("session.loginSaved") });
+                        },
+                        (caught: unknown) => toast.show({ title: caught instanceof Error ? caught.message : t("errors.generic") })
+                    );
+                },
                 ended: (failure: Failure | null) => {
                     engine.current = null;
                     container.replaceChildren();
+                    // A saved sign-in the computer refused is asked for again at once.
+                    if (failure === "refused" && session.savedLogin !== null) {
+                        void actions.sessionFailedAction({ id: computerId, failure }).catch(() => {});
+                        void askAgain(session.savedLogin, true);
+                        return;
+                    }
                     const ended = {
                         kind: "ended" as const,
                         name: session.name,
                         failure,
-                        stored: !session.askSignIn,
+                        stored: !session.askSignIn && session.savedLogin === null,
+                        saved,
                         destination: session.destination,
                         reason: null,
                         ownPathId: null,
@@ -138,7 +183,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                 events.ended("lost");
             }
         },
-        [computerId]
+        [askAgain, computerId, t, toast]
     );
 
     const begin = useCallback(async () => {
@@ -149,7 +194,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
             router.replace(session.href);
             return;
         }
-        if (session.askSignIn) setPhase({ kind: "signIn", start: session, mintedAt: Date.now() });
+        if (session.askSignIn) setPhase({ kind: "signIn", start: session, mintedAt: Date.now(), saved: null, refusedSaved: false });
         else void open(session);
     }, [open, router, start]);
 
@@ -189,11 +234,21 @@ export function SessionScreen({ computerId }: { computerId: string }) {
         else void frame.current?.requestFullscreen().catch(() => {});
     };
 
-    const signIn = async (session: Desktop, mintedAt: number, username: string, password: string) => {
+    const signIn = async (session: Desktop, mintedAt: number, username: string, password: string, remember: boolean) => {
         let fresh: SessionStart | null = session;
-        if (Date.now() - mintedAt > TICKET_FRESH_MS) fresh = await start();
+        if (Date.now() - mintedAt > TICKET_FRESH_MS) fresh = await start(true);
         if (!fresh || fresh.kind !== "desktop") return;
-        void open({ ...fresh, username, password });
+        void open({ ...fresh, username, password, savedLogin: null }, remember ? { username, password } : null);
+    };
+
+    const forget = async (name: string) => {
+        try {
+            await unwrap(() => actions.forgetLoginAction({ id: computerId }), t("errors.generic"));
+            setPhase((current) => (current.kind === "ended" || current.kind === "signIn" ? { ...current, saved: null } : current));
+            toast.show({ title: t("session.loginForgotten", { name }) });
+        } catch (caught) {
+            toast.show({ title: caught instanceof Error ? caught.message : t("errors.generic") });
+        }
     };
 
     const name = phase.kind === "signIn" || phase.kind === "connecting" || phase.kind === "open" ? phase.start.name : phase.kind === "ended" ? phase.name : "";
@@ -236,7 +291,10 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                     <Overlay>
                         <SignInForm
                             session={phase.start}
-                            onSubmit={(username, password) => void signIn(phase.start, phase.mintedAt, username, password)}
+                            saved={phase.saved}
+                            refusedSaved={phase.refusedSaved}
+                            onForget={() => void forget(phase.start.name)}
+                            onSubmit={(username, password, remember) => void signIn(phase.start, phase.mintedAt, username, password, remember)}
                         />
                     </Overlay>
                 ) : null}
@@ -262,6 +320,13 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                                 <Link href="/remote-desktops">{t("actions.back")}</Link>
                             </Button>
                         </div>
+                        {phase.saved !== null ? (
+                            <SavedLogin
+                                username={phase.saved}
+                                onChange={() => void askAgain(phase.saved, false)}
+                                onForget={() => void forget(phase.name)}
+                            />
+                        ) : null}
                     </Overlay>
                 ) : null}
                 {phase.kind === "ended" && fixing === "route" ? (
@@ -315,22 +380,58 @@ function Overlay({ children }: { children: React.ReactNode }) {
     return <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background p-4">{children}</div>;
 }
 
-function SignInForm({ session, onSubmit }: { session: Desktop; onSubmit: (username: string, password: string) => void }) {
+/** "Saved login: <user>" with Change and Forget; the password itself is never shown. */
+function SavedLogin({ username, onChange, onForget }: { username: string; onChange?: () => void; onForget: () => void }) {
+    const t = useRemoteT();
+    return (
+        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            <span className="min-w-0 truncate" title={username}>
+                {username ? t("session.savedLogin", { user: username }) : t("session.savedPassword")}
+            </span>
+            {onChange ? (
+                <Button type="button" variant="ghost" size="xs" onClick={onChange}>
+                    {t("session.changeLogin")}
+                </Button>
+            ) : null}
+            <Button type="button" variant="ghost" size="xs" onClick={onForget}>
+                {t("session.forgetLogin")}
+            </Button>
+        </div>
+    );
+}
+
+function SignInForm({
+    session,
+    saved,
+    refusedSaved,
+    onForget,
+    onSubmit
+}: {
+    session: Desktop;
+    saved: string | null;
+    refusedSaved: boolean;
+    onForget: () => void;
+    onSubmit: (username: string, password: string, remember: boolean) => void;
+}) {
     const t = useRemoteT();
     const [username, setUsername] = useState(session.username);
     const [password, setPassword] = useState("");
+    // Replacing a saved sign-in keeps the new one saved unless unticked.
+    const [remember, setRemember] = useState(saved !== null);
     // VNC asks only for a password; RDP needs both.
     const needsUser = session.protocol === "rdp";
     const ready = password.length > 0 && (!needsUser || username.trim().length > 0);
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        if (ready) onSubmit(username.trim(), password);
+        if (ready) onSubmit(username.trim(), password, remember);
     };
     return (
         <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-3 rounded-lg border border-border bg-background p-4">
             <div className="min-w-0">
                 <h2 className="truncate text-base font-semibold">{t("session.signInTitle", { name: session.name })}</h2>
-                <p className="text-sm text-muted-foreground">{t("session.signInBody")}</p>
+                <p className="text-sm text-muted-foreground">
+                    {refusedSaved ? t("session.savedRefused", { name: session.name }) : t("session.signInBody")}
+                </p>
             </div>
             {needsUser ? (
                 <label className="flex flex-col gap-1 text-sm">
@@ -353,9 +454,17 @@ function SignInForm({ session, onSubmit }: { session: Desktop; onSubmit: (userna
                     required
                 />
             </label>
+            <label className="flex items-start gap-2 text-sm">
+                <Checkbox checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+                <span className="min-w-0">
+                    {t("session.remember")}
+                    <span className="block text-xs text-muted-foreground">{t("session.rememberHint")}</span>
+                </span>
+            </label>
             <Button type="submit" aria-disabled={!ready} className={ready ? undefined : "opacity-60"}>
                 {t("session.connect")}
             </Button>
+            {saved !== null ? <SavedLogin username={saved} onForget={onForget} /> : null}
         </form>
     );
 }

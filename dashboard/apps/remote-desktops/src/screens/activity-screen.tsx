@@ -3,7 +3,7 @@
 /**
  * The connection log: `/remote-desktops/activity`, for the app's
  * administrators. Who opened which computer, when, how it went and for how
- * long, newest first, fifty at a time.
+ * long, and who saved or forgot a login for one, newest first, fifty at a time.
  */
 
 import Link from "next/link";
@@ -100,7 +100,10 @@ export function ActivityScreen() {
                                             <span className="text-muted-foreground"> · {t(`protocol.${row.protocol}`)}</span>
                                         </td>
                                         <td className="max-w-[18rem] px-3 py-2">
-                                            <span className="whitespace-nowrap">{t(`activity.outcome.${row.outcome}`)}</span>
+                                            <span className="whitespace-nowrap">
+                                                {t(`activity.outcome.${row.outcome}`)}
+                                                {row.savedLogin ? <span className="text-muted-foreground"> · {t("activity.savedLogin")}</span> : null}
+                                            </span>
                                             {row.reason ? (
                                                 <span className="block truncate text-xs text-muted-foreground" title={t(`reason.${row.reason}`)}>
                                                     {t(`reason.${row.reason}`)}

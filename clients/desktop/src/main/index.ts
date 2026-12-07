@@ -63,7 +63,7 @@ import { savedServers, serverAddress, setSavedServers, setServerAddress } from "
 import { backIndex, isDashboardPage, serverPath } from "./navigation";
 import { openInPage } from "./page-router";
 import { kindOf, openLocalSheet, openLocalWindow, openPolarisWindow, warmLocalSheet, type LocalSheet } from "./windows";
-import { app, autoUpdater, BrowserWindow, dialog, net, powerMonitor, screen, session, type WebContents } from "electron";
+import { app, autoUpdater, BrowserWindow, clipboard, dialog, net, powerMonitor, screen, session, type WebContents } from "electron";
 import { describeNetError, describeOfflinePage, errorText, finishedLoad, isCertificateError, netErrorCode, RECONNECTS_WORDS } from "./reachability";
 import { createReconnector, RECONNECT_PROBE_MS } from "./reconnect";
 import { sameInstanceAs } from "./same-instance";
@@ -85,6 +85,10 @@ import {
 } from "./window-failover";
 import { openExternal } from "./open-external";
 import { perfEvent, startPerfWatch } from "./perf-watch";
+import { release } from "node:os";
+import { recoveryWords } from "./page-recovery";
+import { watchPageHealth } from "./page-health";
+import { diagnosticsReport } from "./diagnostics";
 import { antivirusHelpUrl, antivirusNotice } from "./antivirus-help";
 import { installDeviceHeaders } from "./device-headers";
 import { startNativeHost } from "./native-host/service";
@@ -250,6 +254,22 @@ function showOpening(): void {
 }
 
 /** Where each start's timings go (`startup-log.ts`). */
+/**
+ * "Copy diagnostics" - the tray, Help, the dialog of a page that stopped
+ * answering: the logs that carry nothing personal (`diagnostics.ts`), on the
+ * clipboard, to paste to whoever is helping.
+ */
+async function copyDiagnostics(): Promise<void> {
+    const words = recoveryWords(app.getLocale());
+    try {
+        const about = { version: app.getVersion(), electron: process.versions.electron ?? "-", os: `${process.platform}-${release()}-${process.arch}`, uptimeSeconds: process.uptime() };
+        await clipboard.writeText(await diagnosticsReport(join(app.getPath("userData"), "logs"), about));
+        await dialog.showMessageBox({ type: "info", message: words.copied, detail: words.copiedDetail });
+    } catch {
+        await dialog.showMessageBox({ type: "warning", message: words.copyFailed, detail: words.copyFailedDetail }).catch(() => undefined);
+    }
+}
+
 function startupLogPath(): string {
     return join(app.getPath("userData"), "logs", "startup.log");
 }
@@ -470,6 +490,7 @@ function openMain(url: string): void {
     installBluetoothChooser(window.webContents, server);
     main = window;
     rememberPlace(window);
+    watchPageHealth(window, copyDiagnostics);
     // A start that shows no window says once that it happened, or it reads as
     // Polaris not having opened with the computer at all.
     if (hidden) {
@@ -1136,7 +1157,9 @@ function start(): void {
             installOnTv: () => (current && !loadError ? showPolaris("/account/downloads?tv=install") : openTvInstall()),
             openInBrowser: () => {
                 if (current) openExternal(current);
-            }
+            },
+            copyDiagnostics: () => void copyDiagnostics(),
+            copyDiagnosticsLabel: recoveryWords(app.getLocale()).copy
         };
         menuActions = menu;
         refreshMenu();

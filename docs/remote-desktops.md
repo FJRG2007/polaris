@@ -24,7 +24,7 @@ Checked against `docs/app-boundaries.md`:
 | --- | --- |
 | Computers | Add, edit, remove (`remote-desktops.manage`). RDP, VNC, or SSH (opens a Polaris server's terminal). |
 | Import | Windows Remote Desktop files (`.rdp`, UTF-16LE or UTF-8): address, port, user name and domain become an RDP computer (`model/rdp-file.ts`). The file's saved password (`password 51`, DPAPI, opens only for the Windows account that saved it) is never read; the person types it when connecting. RD Gateway, RemoteApp, a start program and drive or device redirection are named as not imported. Already-added computers (same address, port and user) are skipped on both sides. |
-| Sign-in | Saved user name and password, password sealed with the master key (`@polaris/storage` `encryptSecret`, the same as every other credential). Empty: each person types their own; never kept. |
+| Sign-in | Shared: a user name and password an administrator saves on the computer, used by everyone who opens it. Personal: with no shared sign-in, each person types their own and may tick "Remember for this computer" (`RemoteSavedLogin`, one per person and computer, saved only after the computer accepted it; nobody else can read or use it). The shared one wins when both exist, the split Devolutions Remote Desktop Manager (entry credentials vs My personal credentials) and Guacamole (connection parameters vs per-user tokens) use. Both sealed with the master key (`@polaris/storage` `encryptSecret`, the same as every other credential). The end screen shows "Saved login: user" with Change and Forget; the password is never shown. Saving, forgetting and each session that used one are in the connection log. Removing the computer or the account deletes them; a share taken back deletes that person's the next time they open the app or the computer. |
 | Sharing | Polaris's one share dialog: an `AccessGrant` on `remote-desktops.computer` (capability `connect`) to a person, team or role, with its date range, weekly window and use count. |
 | Permissions | `remote-desktops.use` (rail entry, sees shared computers), `remote-desktops.manage` (implies use; every computer, sharing, the log). Granted through roles and Users > Capabilities. |
 | Session | Full window, resolution follows the window (RDP display control channel, noVNC `resizeSession`), full screen, Ctrl+Alt+Del, Disconnect, clipboard both ways (IronRDP auto clipboard; noVNC clipboard events and paste on focus). |
@@ -134,6 +134,7 @@ toolchain for it.
   with developer tools could read it. Credential injection at the gateway
   (Devolutions Gateway's approach) is the fix and a later phase. Until then,
   computers whose password must stay secret should use "each person signs in".
+  A personal saved login is delivered the same way, to its own owner only.
 - **SSH** opens the linked Polaris server's page and terminal, under the Servers
   permission; it is not granted by sharing the computer.
 - **Not exercised here**: no Docker on the development machine, so the sidecar

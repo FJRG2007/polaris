@@ -185,10 +185,15 @@ export type SessionStart =
           readonly domain: string;
           /** No saved sign-in: ask the person for theirs. */
           readonly askSignIn: boolean;
+          /**
+           * The user name of this person's own saved sign-in for the computer,
+           * when it has one and no shared sign-in takes its place; null otherwise.
+           */
+          readonly savedLogin: string | null;
       }
     | { readonly kind: "terminal"; readonly name: string; readonly href: string };
 
-export const OUTCOMES = ["requested", "connected", "ended", "unreachable", "failed"] as const;
+export const OUTCOMES = ["requested", "connected", "ended", "unreachable", "failed", "loginSaved", "loginForgotten"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 
 export interface SessionRow {
@@ -205,9 +210,24 @@ export interface SessionRow {
     readonly reason: SessionReason | null;
     /** The network path it traveled; empty for Direct. */
     readonly pathName: string;
+    /** The session signed in with the person's own saved sign-in. */
+    readonly savedLogin: boolean;
 }
 
 /** How long a session may wait for the gateway before the log calls it abandoned. */
 export const STARTED_STALE_MS = 3 * 60_000;
 /** How long a live session may go unreported before the log ends it as lost (three missed reports). */
 export const ALIVE_STALE_MS = 3 * 60_000;
+
+/**
+ * A person's own sign-in, kept for one computer ("Remember for this
+ * computer"). Normalized like the form: the user name trimmed, the
+ * password never.
+ */
+export const savedLoginSchema = z.object({
+    id: z.string().uuid(),
+    username: z.string().trim().max(120),
+    password: z.string().min(1).max(256)
+});
+
+export type SavedLoginInput = z.infer<typeof savedLoginSchema>;

@@ -10,6 +10,13 @@
  * A computer is reached Direct or through a network path (lib/networks.ts):
  * the reader's own path for it when they set one, else the computer's.
  *
+ * Sign-ins: a computer may carry one shared sign-in an administrator set
+ * (everybody who opens it uses it), and otherwise each person may keep their
+ * own (`RemoteSavedLogin`), which nobody else can read or use. The shared one
+ * wins when both exist - the split Devolutions Remote Desktop Manager and
+ * Guacamole converged on: credentials on the entry for everyone, or personal
+ * credentials per user. Both are sealed under the instance master key.
+ *
  * Server-only.
  */
 
@@ -30,6 +37,7 @@ import {
     type ComputerSettings,
     type Outcome,
     type Protocol,
+    type SavedLoginInput,
     type SessionRow,
     type SessionStart,
     ALIVE_STALE_MS,
@@ -75,7 +83,7 @@ type CardRow = {
 /** This reader's own way to a computer, when they set one. */
 type RouteRow = { reachState: string | null; reachCheckedAt: Date | null; path: { id: string; name: string } };
 
-function card(row: CardRow, route?: RouteRow): ComputerCard {
+function card(row: CardRow, route?: RouteRow, saved = false): ComputerCard {
     const way = route ?? row;
     return {
         id: row.id,
@@ -83,7 +91,7 @@ function card(row: CardRow, route?: RouteRow): ComputerCard {
         protocol: row.protocol as Protocol,
         description: row.description,
         // A user name with no password still asks for one when connecting.
-        storedSignIn: row.protocol === "ssh" || row.encryptedSecret !== null,
+        storedSignIn: row.protocol === "ssh" || row.encryptedSecret !== null || saved,
         lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
         via: way.path ? { id: way.path.id, name: way.path.name, own: Boolean(route) } : null,
         reach: row.protocol === "ssh" ? null : networks.readReach(way.reachState),
@@ -101,6 +109,46 @@ async function routesFor(userId: string, ids: readonly string[]): Promise<Map<st
     return new Map(rows.map((row) => [row.computerId, row]));
 }
 
+/** Which of these computers this person has a sign-in of their own saved for. */
+async function savedFor(userId: string, computerIds: readonly string[]): Promise<Set<string>> {
+    if (computerIds.length === 0) return new Set();
+    const rows = await prisma.remoteSavedLogin.findMany({
+        where: { userId, computerId: { in: [...computerIds] } },
+        select: { computerId: true }
+    });
+    return new Set(rows.map((row) => row.computerId));
+}
+
+/**
+ * A saved sign-in's own entry in the connection log, so the log says who kept
+ * or dropped one and when, beside the sessions that used it.
+ */
+async function logLoginEvent(
+    user: SessionUser,
+    computer: { id: string; name: string; protocol: string },
+    event: "loginSaved" | "loginForgotten"
+): Promise<void> {
+    const now = new Date();
+    await prisma.remoteDesktopSession.create({
+        data: {
+            computerId: computer.id,
+            computerName: computer.name,
+            userId: user.id,
+            protocol: computer.protocol,
+            requestedAt: now,
+            endedAt: now,
+            outcome: event
+        },
+        select: { id: true }
+    });
+    await host.auditService.recordAudit({
+        actorId: user.id,
+        action: event === "loginSaved" ? "remote-desktops.login.save" : "remote-desktops.login.forget",
+        targetType: "RemoteComputer",
+        targetId: computer.id
+    });
+}
+
 export async function canManage(user: SessionUser): Promise<boolean> {
     return host.session.sessionCan(user, own("remote-desktops.manage"));
 }
@@ -110,17 +158,20 @@ export async function listComputers(user: SessionUser): Promise<{ computers: Com
     const manager = await canManage(user);
     if (manager) {
         const rows = await prisma.remoteComputer.findMany({ select: CARD_FIELDS, orderBy: { name: "asc" }, take: MAX_COMPUTERS });
-        const routes = await routesFor(user.id, rows.map((row) => row.id));
-        return { computers: rows.map((row) => card(row, routes.get(row.id))), manager };
+        const [routes, saved] = await Promise.all([routesFor(user.id, rows.map((row) => row.id)), savedFor(user.id, rows.map((row) => row.id))]);
+        return { computers: rows.map((row) => card(row, routes.get(row.id), saved.has(row.id))), manager };
     }
     const granted = await host.accessGrants.grantedSubjects(user.id, COMPUTER_SUBJECT);
+    // A share taken back takes this person's saved sign-in for it with it.
+    await prisma.remoteSavedLogin.deleteMany({ where: { userId: user.id, computerId: { notIn: [...granted.keys()] } } });
     const ids = [...granted.keys()].slice(0, MAX_COMPUTERS);
     if (ids.length === 0) return { computers: [], manager };
-    const [rows, routes] = await Promise.all([
+    const [rows, routes, saved] = await Promise.all([
         prisma.remoteComputer.findMany({ where: { id: { in: ids } }, select: CARD_FIELDS, orderBy: { name: "asc" } }),
-        routesFor(user.id, ids)
+        routesFor(user.id, ids),
+        savedFor(user.id, ids)
     ]);
-    return { computers: rows.map((row) => card(row, routes.get(row.id))), manager };
+    return { computers: rows.map((row) => card(row, routes.get(row.id), saved.has(row.id))), manager };
 }
 
 /** Whether this person may open this computer right now. */
@@ -253,6 +304,8 @@ export async function removeComputer(user: SessionUser, id: string): Promise<voi
     const removed = await prisma.$transaction(async (tx) => {
         const found = await tx.remoteComputer.findUnique({ where: { id }, select: { id: true } });
         if (!found) return false;
+        // Everybody's saved sign-in for it goes too (the foreign key cascades as well).
+        await tx.remoteSavedLogin.deleteMany({ where: { computerId: id } });
         await tx.remoteComputer.delete({ where: { id } });
         return true;
     });
@@ -267,8 +320,12 @@ export async function removeComputer(user: SessionUser, id: string): Promise<voi
  * for the session it starts (the client signs in from there); nothing is
  * written to the page's storage.
  */
-export async function startSession(user: SessionUser, computerId: string): Promise<SessionStart> {
-    if (!(await mayConnect(user, computerId))) throw new RemoteRefusal("errors.notFound");
+export async function startSession(user: SessionUser, computerId: string, options: { ask?: boolean } = {}): Promise<SessionStart> {
+    if (!(await mayConnect(user, computerId))) {
+        // A share taken back takes this person's saved sign-in for it with it.
+        await prisma.remoteSavedLogin.deleteMany({ where: { userId: user.id, computerId } });
+        throw new RemoteRefusal("errors.notFound");
+    }
     const row = await prisma.remoteComputer.findUnique({
         where: { id: computerId },
         select: { ...SETTINGS_FIELDS, secretNonce: true, secretKeyId: true }
@@ -282,6 +339,20 @@ export async function startSession(user: SessionUser, computerId: string): Promi
     if (path?.kind === "tailscale" && (await host.remoteDesktopsHost.tailnetPathStatus(path, false)).state !== "connected") {
         throw new RemoteRefusal("reach.connectorDown");
     }
+    // RDP signs in with a user name and a password; a saved user name alone (an
+    // imported .rdp file never brings its password) fills the form, it does not
+    // skip it.
+    const shared = row.encryptedSecret !== null && (row.protocol !== "rdp" || row.username.length > 0);
+    const own =
+        shared || row.protocol === "ssh" || options.ask
+            ? null
+            : await prisma.remoteSavedLogin.findUnique({
+                  where: { computerId_userId: { computerId: row.id, userId: user.id } },
+                  select: { id: true, username: true, encryptedSecret: true, secretNonce: true, secretKeyId: true }
+              });
+    // A saved sign-in whose key is gone opens as nothing: the person is asked again.
+    const ownPassword = own ? await host.remoteDesktopsHost.openRemoteSecret(own) : null;
+    const signIn = shared ? "shared" : own && ownPassword ? "saved" : "";
     const now = new Date();
     const session = await prisma.remoteDesktopSession.create({
         data: {
@@ -290,18 +361,22 @@ export async function startSession(user: SessionUser, computerId: string): Promi
             userId: user.id,
             protocol: row.protocol,
             requestedAt: now,
+            signIn,
             pathId: path?.id ?? null,
             pathName: path?.name ?? ""
         },
         select: { id: true }
     });
+    if (own && signIn === "saved") {
+        await prisma.remoteSavedLogin.update({ where: { id: own.id }, data: { lastUsedAt: now }, select: { id: true } });
+    }
     await prisma.remoteComputer.update({ where: { id: row.id }, data: { lastUsedAt: now }, select: { id: true } });
     await host.auditService.recordAudit({
         actorId: user.id,
         action: "remote-desktops.connect",
         targetType: "RemoteComputer",
         targetId: row.id,
-        metadata: { protocol: row.protocol, session: session.id }
+        metadata: { protocol: row.protocol, session: session.id, signIn: signIn || "typed" }
     });
     if (row.protocol === "ssh") {
         // The server's own terminal, under the Servers permission it already has.
@@ -317,7 +392,11 @@ export async function startSession(user: SessionUser, computerId: string): Promi
         port: row.port,
         ...(path ? { via: path.id } : {})
     });
-    const password = (await host.remoteDesktopsHost.openRemoteSecret(row)) ?? "";
+    // The browser's RDP and VNC clients run the sign-in themselves (CredSSP
+    // happens in the page; the gateway only carries it), so the password goes to
+    // this session's client and nowhere else: no other answer ever holds it.
+    const password = shared ? ((await host.remoteDesktopsHost.openRemoteSecret(row)) ?? "") : (ownPassword ?? "");
+    const savedLogin = signIn === "saved" && own ? own.username : null;
     return {
         kind: "desktop",
         protocol,
@@ -325,14 +404,48 @@ export async function startSession(user: SessionUser, computerId: string): Promi
         destination: `${row.host}:${row.port}`,
         path: ticket.path,
         token: ticket.token,
-        username: row.username,
+        username: savedLogin ?? row.username,
         password,
         domain: row.domain,
-        // RDP signs in with a user name and a password; a saved user name alone (an
-        // imported .rdp file never brings its password) fills the form, it does not
-        // skip it.
-        askSignIn: row.encryptedSecret === null || (protocol === "rdp" && row.username.length === 0)
+        askSignIn: signIn === "",
+        savedLogin
     };
+}
+
+/**
+ * Keep this person's own sign-in for a computer they may open, sealed; it
+ * replaces the one they had. The screen sends it once the computer accepted
+ * it, so a mistyped password is never what gets remembered.
+ */
+export async function saveLogin(user: SessionUser, input: SavedLoginInput): Promise<{ username: string }> {
+    if (!(await mayConnect(user, input.id))) throw new RemoteRefusal("errors.notFound");
+    const row = await prisma.remoteComputer.findUnique({ where: { id: input.id }, select: { id: true, name: true, protocol: true } });
+    if (!row || row.protocol === "ssh") throw new RemoteRefusal("errors.notFound");
+    if (row.protocol === "rdp" && input.username.length === 0) throw new RemoteRefusal("errors.checkInput");
+    const sealed = await host.remoteDesktopsHost.sealRemoteSecret(input.password);
+    const secret = {
+        encryptedSecret: Buffer.from(sealed.encryptedSecret),
+        secretNonce: Buffer.from(sealed.secretNonce),
+        secretKeyId: sealed.secretKeyId
+    };
+    // VNC signs in with a password alone.
+    const username = row.protocol === "rdp" ? input.username : "";
+    await prisma.remoteSavedLogin.upsert({
+        where: { computerId_userId: { computerId: row.id, userId: user.id } },
+        create: { computerId: row.id, userId: user.id, username, ...secret },
+        update: { username, ...secret },
+        select: { id: true }
+    });
+    await logLoginEvent(user, row, "loginSaved");
+    return { username };
+}
+
+/** Drop this person's own saved sign-in for a computer; nobody else's. */
+export async function forgetLogin(user: SessionUser, computerId: string): Promise<void> {
+    const gone = await prisma.remoteSavedLogin.deleteMany({ where: { userId: user.id, computerId } });
+    if (gone.count === 0) return;
+    const row = await prisma.remoteComputer.findUnique({ where: { id: computerId }, select: { id: true, name: true, protocol: true } });
+    if (row) await logLoginEvent(user, row, "loginForgotten");
 }
 
 /** How far back the browser may settle its own latest session. */
@@ -425,7 +538,8 @@ export async function listSessions(cursor: string | null): Promise<{ rows: Sessi
             endedAt: true,
             outcome: true,
             reason: true,
-            pathName: true
+            pathName: true,
+            signIn: true
         }
     });
     const page = rows.slice(0, LOG_PAGE);
@@ -446,7 +560,8 @@ export async function listSessions(cursor: string | null): Promise<{ rows: Sessi
             endedAt: row.endedAt?.toISOString() ?? null,
             outcome: row.outcome as Outcome,
             reason: isSessionReason(row.reason) ? row.reason : null,
-            pathName: row.pathName ?? ""
+            pathName: row.pathName ?? "",
+            savedLogin: row.signIn === "saved"
         })),
         next: rows.length > LOG_PAGE ? (page[page.length - 1]?.id ?? null) : null
     };

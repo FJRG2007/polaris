@@ -48,7 +48,7 @@
         "password": "Password",
         "passwordKeep": "Leave empty to keep the saved password.",
         "forgetPassword": "Forget the saved password",
-        "signInHint": "Leave the sign-in empty and each person types their own when they connect.",
+        "signInHint": "Leave the sign-in empty and each person types their own when they connect, and can save it for themselves.",
         "server": "Polaris server",
         "serverHint": "Its terminal opens for people who may use that server.",
         "note": "Note",
@@ -95,7 +95,16 @@
     "session": {
         "connecting": "Connecting to {name}...",
         "signInTitle": "Sign in to {name}",
-        "signInBody": "Type your user name and password for this computer. They are not saved.",
+        "signInBody": "Type your user name and password for this computer.",
+        "savedRefused": "{name} did not accept your saved login. Type it again.",
+        "remember": "Remember for this computer",
+        "rememberHint": "Only you can use it. It is saved once the computer accepts it.",
+        "savedLogin": "Saved login: {user}",
+        "savedPassword": "Saved password",
+        "changeLogin": "Change",
+        "forgetLogin": "Forget",
+        "loginSaved": "Login saved for this computer",
+        "loginForgotten": "Saved login for {name} forgotten",
         "connect": "Connect",
         "fullscreen": "Full screen",
         "exitFullscreen": "Leave full screen",
@@ -119,6 +128,7 @@
         "person": "Person",
         "computer": "Computer",
         "result": "Result",
+        "savedLogin": "with saved login",
         "duration": "Length",
         "minutes": "{count} min",
         "removed": "{name} (removed)",
@@ -129,7 +139,9 @@
             "connected": "Connected",
             "ended": "Ended",
             "unreachable": "Unreachable",
-            "failed": "Failed"
+            "failed": "Failed",
+            "loginSaved": "Saved a login",
+            "loginForgotten": "Login forgotten"
         }
     },
     "errors": {
