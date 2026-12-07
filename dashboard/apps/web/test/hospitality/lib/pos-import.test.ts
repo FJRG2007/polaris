@@ -25,6 +25,11 @@ const db = vi.hoisted(() => {
                 const run = find({ id: where.id });
                 return run ? { ...run, parts: [...run.parts] } : null;
             }),
+            findFirst: vi.fn(async ({ where }: { where: { venueId: string; status: { not: string } } }) => {
+                const runs = state.runs.filter((r) => r.venueId === where.venueId && r.status !== where.status.not);
+                const run = runs.sort((a, b) => (b.at as Date).getTime() - (a.at as Date).getTime())[0];
+                return run ? { ...run, parts: [...run.parts] } : null;
+            }),
             create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
                 const run: Run = {
                     id: `0196f1d2-0000-7000-8000-${String(++state.seq).padStart(12, "0")}`,
@@ -194,6 +199,24 @@ describe("undoRun", () => {
         db.removeServer.mockRejectedValue(new Error("socket closed"));
         await expect(runs.undoRun(id, actor)).rejects.toThrow("socket closed");
         expect(db.state.runs[0]!.status).toBe("committed");
+    });
+});
+
+describe("latestRun", () => {
+    it("answers null for a venue that has not imported anything past its upload", async () => {
+        expect(await runs.latestRun(VENUE, actor)).toBeNull();
+        await runs.createRun(VENUE, "generic", 1, actor);
+        expect(await runs.latestRun(VENUE, actor)).toBeNull();
+    });
+
+    it("answers the newest run that got past its upload, skipping one still uploading", async () => {
+        await runs.createRun(VENUE, "maitre", 1, actor);
+        await runs.createRun(VENUE, "numier", 1, actor);
+        await runs.createRun(VENUE, "generic", 1, actor);
+        Object.assign(db.state.runs[0]!, { status: "undone", at: new Date("2026-01-01T10:00:00Z") });
+        Object.assign(db.state.runs[1]!, { status: "committed", at: new Date("2026-01-02T10:00:00Z") });
+        Object.assign(db.state.runs[2]!, { at: new Date("2026-01-03T10:00:00Z") });
+        expect(await runs.latestRun(VENUE, actor)).toMatchObject({ id: db.state.runs[1]!.id, status: "committed", source: "numier" });
     });
 });
 
