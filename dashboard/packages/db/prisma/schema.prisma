@@ -21010,6 +21010,8 @@ model HospitalityOrderLine {
     note      String    @default("")
     // 1 first course, 2 second... 0 = as soon as possible (drinks).
     course    Int       @default(0)
+    // "Send later": kept back on a send until its course is fired by hand ("Fire next").
+    held      Boolean   @default(false)
     station   String    @default("kitchen")
     // The guest at the table it is for: 1, 2... 0 = shared. A bill splits by it.
     seat      Int       @default(0)

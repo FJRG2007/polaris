@@ -111,6 +111,8 @@ export interface QueuedLine {
     readonly productId: string;
     readonly quantity: number;
     readonly course: number;
+    /** "Send later"; missing on a round queued before it. */
+    readonly held?: boolean;
     readonly seat: number;
     readonly modifierIds: string[];
     readonly note: string;
