@@ -10,6 +10,7 @@
 
 import { useMoney } from "./menu-screen";
 import { TOUCH, TOUCH_ROW } from "./touch";
+import { parsePrice } from "../model/catalog-csv";
 import * as gift from "../model/gift-cards";
 import { Gift, Plus, Ticket } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -208,7 +209,8 @@ function CardDialog(props: {
     }, [props.venueId, props.card.id, t]);
 
     const live = card.status === "live" || (card.kind === "giftCard" && card.status === "spent");
-    const typed = Number(amount.replace(",", ".")) > 0 ? Math.round(Number(amount.replace(",", ".")) * 100) : null;
+    const cents = parsePrice(amount);
+    const typed = cents !== null && cents > 0 ? cents : null;
     const done = (title: string) => { toast.show({ title }); props.onChanged(); };
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
 

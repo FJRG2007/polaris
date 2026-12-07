@@ -1,6 +1,7 @@
 /**
  * One change to several products picked on the menu (move to a category, sold
- * out or back on at a venue, a tax class, selling hours), in one transaction,
+ * out or back on at a venue, a tax class, selling hours, the station their lines
+ * print at), in one transaction,
  * kept in the menu's trail (HospitalityCatalogChange, kind "edit") with what
  * each product had before - which is what Undo reads. Prices change through
  * `applyBulkPrice` (lib/catalog), which previews and undoes the same way.
@@ -21,6 +22,8 @@ const editBefore = z.array(
         categoryId: z.string(),
         taxClass: z.string().nullable(),
         schedule: z.unknown(),
+        /** Missing on a change recorded before stations could be set in bulk. */
+        station: z.string().nullable().optional(),
         venueAvailable: z.boolean().nullable()
     })
 );
@@ -39,7 +42,7 @@ export async function applyBulkEdit(input: BulkEditInput, actor: Actor): Promise
                 throw new HospitalityRefusal("bulkEdit.categoryGone");
             const rows = await tx.hospitalityProduct.findMany({
                 where: { id: { in: ids } },
-                select: { id: true, categoryId: true, taxClass: true, schedule: true }
+                select: { id: true, categoryId: true, taxClass: true, schedule: true, station: true }
             });
             if (rows.length !== ids.length) throw new HospitalityRefusal("menu.productGone");
             const own = venueId
@@ -51,12 +54,14 @@ export async function applyBulkEdit(input: BulkEditInput, actor: Actor): Promise
                 categoryId: r.categoryId,
                 taxClass: r.taxClass,
                 schedule: r.schedule,
+                station: r.station,
                 venueAvailable: venueAvailable.get(r.id) ?? null
             }));
             const data: ProductFields = {
                 ...(input.categoryId ? { categoryId: input.categoryId } : {}),
                 ...(input.taxClass !== undefined ? { taxClass: input.taxClass } : {}),
-                ...(input.schedule !== undefined ? { schedule: jsonOrNull(input.schedule) } : {})
+                ...(input.schedule !== undefined ? { schedule: jsonOrNull(input.schedule) } : {}),
+                ...(input.station !== undefined ? { station: input.station } : {})
             };
             if (Object.keys(data).length > 0) await tx.hospitalityProduct.updateMany({ where: { id: { in: ids } }, data });
             if (venueId && input.available !== undefined) {
@@ -104,7 +109,7 @@ export async function undoBulkEdit(changeId: string, actor: Actor): Promise<{ re
                 const set = payload.set;
                 const now = await tx.hospitalityProduct.findMany({
                     where: { id: { in: before.data.map((b) => b.id) } },
-                    select: { id: true, categoryId: true, taxClass: true, schedule: true }
+                    select: { id: true, categoryId: true, taxClass: true, schedule: true, station: true }
                 });
                 const current = new Map(now.map((p) => [p.id, p]));
                 let reverted = 0;
@@ -115,6 +120,7 @@ export async function undoBulkEdit(changeId: string, actor: Actor): Promise<{ re
                     if (set.categoryId && p.categoryId === set.categoryId) data.categoryId = b.categoryId;
                     if (set.taxClass !== undefined && p.taxClass === set.taxClass) data.taxClass = b.taxClass;
                     if (set.schedule !== undefined && JSON.stringify(p.schedule ?? null) === JSON.stringify(set.schedule ?? null)) data.schedule = jsonOrNull(b.schedule);
+                    if (set.station !== undefined && b.station !== undefined && p.station === set.station) data.station = b.station;
                     if (Object.keys(data).length > 0) await tx.hospitalityProduct.updateMany({ where: { id: b.id }, data });
                     if (set.available !== undefined && payload.venueId) {
                         await tx.hospitalityPriceOverride.updateMany({

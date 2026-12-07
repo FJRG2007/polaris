@@ -287,7 +287,8 @@ export const optionSoldOutInput = z.object({ venueId: id, optionId: z.string().m
 
 /**
  * The same change to several products picked on the menu: a category to move
- * them to, sold out or back on at a venue, a tax class, selling hours. At
+ * them to, sold out or back on at a venue, a tax class, selling hours, the
+ * station or printer their lines go to. At
  * least one is given; what is left out is not touched.
  */
 export const bulkEditInput = z
@@ -298,8 +299,13 @@ export const bulkEditInput = z
         available: z.boolean().optional(),
         venueId: id.nullable().optional(),
         taxClass: z.enum(TAX_CLASSES).nullable().optional(),
-        schedule: scheduleSchema.nullable().optional()
+        schedule: scheduleSchema.nullable().optional(),
+        /** Where their lines print (a route or station key); null: each follows its category's. */
+        station: z.string().trim().max(40).nullable().optional().transform((v) => (v === "" ? null : v))
     })
-    .refine((edit) => edit.categoryId !== undefined || edit.available !== undefined || edit.taxClass !== undefined || edit.schedule !== undefined)
+    .refine(
+        (edit) =>
+            edit.categoryId !== undefined || edit.available !== undefined || edit.taxClass !== undefined || edit.schedule !== undefined || edit.station !== undefined
+    )
     .refine((edit) => edit.available === undefined || typeof edit.venueId === "string");
 export type BulkEditInput = z.infer<typeof bulkEditInput>;

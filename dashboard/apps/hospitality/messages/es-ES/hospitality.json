@@ -3681,11 +3681,16 @@
         "tax": "IVA",
         "hours": "Horario",
         "pick": "Elegir {name}",
+        "station": "Impresora",
+        "followCategory": "Cada uno según su familia",
+        "pickCategory": "Elegir todos",
+        "unpickCategory": "Quitar todos",
         "title": {
             "move": "Mover a una familia",
             "soldOut": "Marcar agotados",
             "backOn": "Volver a vender",
             "tax": "Cambiar el IVA",
+            "station": "Enviar a impresora o puesto",
             "hours": "Cambiar el horario"
         },
         "category": "Familia",

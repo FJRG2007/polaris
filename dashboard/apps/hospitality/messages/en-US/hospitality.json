@@ -3681,11 +3681,16 @@
         "tax": "Tax",
         "hours": "Hours",
         "pick": "Pick {name}",
+        "station": "Printer",
+        "followCategory": "Each follows its category",
+        "pickCategory": "Pick all",
+        "unpickCategory": "Unpick all",
         "title": {
             "move": "Move to a category",
             "soldOut": "Mark sold out",
             "backOn": "Put back on sale",
             "tax": "Change the tax",
+            "station": "Send to a printer or station",
             "hours": "Change selling hours"
         },
         "category": "Category",
