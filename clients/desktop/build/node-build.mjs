@@ -15,8 +15,10 @@ export const node = {
     target: "node24",
     format: "cjs",
     // node-pty is a native module: it ships as itself in node_modules (see
-    // forge.config.js) and is loaded at run time by the runner.
-    external: ["electron", "node-pty"],
+    // forge.config.js) and is loaded at run time by the runner. ws (the local
+    // remote desktop gateway) tries two optional native speed-ups inside a
+    // try/catch; they are not installed, so they stay unresolved requires.
+    external: ["electron", "node-pty", "bufferutil", "utf-8-validate"],
     // Shared modules under dashboard/packages import zod and @noble/hashes, and
     // CI installs only this folder's packages, so resolve them from here as
     // tsconfig does.

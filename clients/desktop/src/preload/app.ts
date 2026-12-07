@@ -283,6 +283,10 @@ const bridge: PolarisDesktop = {
     relaunched: async () => readRelaunch(await ipcRenderer.invoke(CHANNELS.relaunched)),
     holdCall: async (note) => (await ipcRenderer.invoke(CHANNELS.holdCall, note)) === true,
     checkForUpdates: async () => readUpdateCheck(await ipcRenderer.invoke(CHANNELS.checkUpdates)),
+    remoteDesktop: {
+        probe: (target) => ipcRenderer.invoke(CHANNELS.remoteDesktopProbe, target),
+        open: (target) => ipcRenderer.invoke(CHANNELS.remoteDesktopOpen, target)
+    },
     receiptPrinters: {
         list: () => ipcRenderer.invoke(CHANNELS.receiptPrintersList),
         raw: (printer, base64) => ipcRenderer.invoke(CHANNELS.receiptPrintersRaw, printer, base64),

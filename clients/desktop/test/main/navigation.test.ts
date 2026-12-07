@@ -145,7 +145,7 @@ describe("serverPath", () => {
 });
 
 describe("allowPermission", () => {
-    it("grants notifications, the clipboard, the microphone and camera, full screen, screen sharing and USB and serial devices (a receipt printer) to the server only", () => {
+    it("grants notifications, the clipboard, the microphone and camera, full screen, screen sharing, USB and serial devices (a receipt printer) and loopback access (a direct remote desktop) to the server only", () => {
         for (const permission of [
             "notifications",
             "clipboard-read",
@@ -155,7 +155,9 @@ describe("allowPermission", () => {
             "display-capture",
             "geolocation",
             "usb",
-            "serial"
+            "serial",
+            "loopback-network",
+            "local-network-access"
         ]) {
             expect(allowPermission(permission, "https://polaris.example.com/chat", SERVER)).toBe(true);
             expect(allowPermission(permission, "https://evil.test/", SERVER)).toBe(false);
