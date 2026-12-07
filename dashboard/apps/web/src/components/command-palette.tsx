@@ -128,6 +128,7 @@ import { keepUnlockProofs } from "@/app/(app)/chat/lock-session";
 import { openLockedChatsAction, searchLockAction } from "@/app/(app)/chat/lock-actions";
 import { maybeLockCode, revealLockedChats } from "@/app/(app)/chat/lock-reveal";
 import { useDesktopAppSettings, usePhoneAppSettings } from "@/components/desktop-app";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How long a fetched resource index is reused before it is asked for again. */
 const INDEX_TTL_MS = 60_000;
@@ -1404,8 +1405,7 @@ export function CommandPalette({
                 href: null
             });
         }
-        void navigator.clipboard
-            .writeText(text)
+        void writeClipboardText(text)
             .then(() =>
                 toast.show({
                     key: "search-calculation",
@@ -1642,7 +1642,7 @@ export function CommandPalette({
     }
 
     function copyText(text: string): void {
-        void navigator.clipboard.writeText(text).then(
+        void writeClipboardText(text).then(
             () => toast.show({ key: "search-row-action", title: t("search.rowActions.copied") }),
             () => toast.show({ key: "search-row-action", title: t("search.rowActions.copyFailed") })
         );
@@ -1787,8 +1787,9 @@ export function CommandPalette({
             if (!(await host.paste(text))) toast.show({ key: "search-snippet", title: t("search.snippets.copied") });
             return;
         }
-        await navigator.clipboard.writeText(text).catch(() => undefined);
-        toast.show({ key: "search-snippet", title: t("search.snippets.copied") });
+        // A refused copy opens the copy-it-by-hand dialog instead of claiming success.
+        const copied = await writeClipboardText(text).then(() => true, () => false);
+        if (copied) toast.show({ key: "search-snippet", title: t("search.snippets.copied") });
         setOpen(false);
     }
 

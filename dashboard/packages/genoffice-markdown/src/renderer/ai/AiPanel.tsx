@@ -26,6 +26,7 @@ import {
   type EditQueueItem,
 } from './edit-queue'
 import { DOC_NAV_SCHEME, navigateToBlock, parseDocNavHref } from './doc-nav'
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 // Word-parity count (docs word-count.ts): Asian chars one by one + non-Asian words
 const ASIAN_RE =
@@ -505,7 +506,7 @@ export function AiPanel({
   }, [preset])
 
   const copyMessage = (text: string, idx: number): void => {
-    void navigator.clipboard.writeText(text)
+    void writeClipboardText(text)
     setCopiedIdx(idx)
     window.setTimeout(() => setCopiedIdx((cur) => (cur === idx ? null : cur)), 1200)
   }

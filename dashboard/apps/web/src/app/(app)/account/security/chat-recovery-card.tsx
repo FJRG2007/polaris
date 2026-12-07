@@ -17,6 +17,7 @@ import { kitFileName } from "@/lib/chat/e2ee/kit-file-name";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, settingType } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ESCAPES[char]!);
@@ -136,7 +137,7 @@ export function ChatRecoveryCard({ username }: { username: string }) {
     const copy = async () => {
         if (!shown) return;
         try {
-            await navigator.clipboard.writeText(shown);
+            await writeClipboardText(shown);
             setCopied(true);
         } catch {
             setCopied(false);

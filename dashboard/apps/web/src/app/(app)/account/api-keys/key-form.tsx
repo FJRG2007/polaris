@@ -56,6 +56,7 @@ import {
     type Permission,
     type UserAgentRules
 } from "@polaris/core";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** The Select value that swaps the fixed spans for a date of the user's choosing. */
 const CUSTOM_EXPIRY = "custom";
@@ -230,7 +231,7 @@ export function KeyForm({
                             <Button
                                 variant="outline"
                                 onClick={() => {
-                                    void navigator.clipboard.writeText(issued).then(() => {
+                                    void writeClipboardText(issued).then(() => {
                                         setCopied(true);
                                         setTimeout(() => setCopied(false), 2000);
                                     });

@@ -97,6 +97,7 @@ import {
 } from "@polaris/ui";
 import { aliasedAppId } from "@/lib/app-aliases";
 import { findApp } from "@/lib/apps/catalog";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 type Change = (
     update: (graph: core.AutomationGraph) => core.AutomationGraph,
@@ -181,7 +182,7 @@ export function CanvasEditor({
         const text = core.fragmentText(core.copyFragment(graph, selection.nodes, selection.notes));
         pageClipboard = text;
         try {
-            await navigator.clipboard.writeText(text);
+            await writeClipboardText(text);
         } catch {
             // The page copy above is enough to paste here.
         }

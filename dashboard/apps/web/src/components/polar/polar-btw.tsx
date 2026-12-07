@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Copy, MessageCircleQuestion, Trash2, X } from "lucide-react";
 import { MessageResponse } from "@/components/polar/elements/message";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** The refusals the route names, each with its words at `polar.btw.errors.<code>`. */
 const ERROR_CODES = [
@@ -139,8 +140,7 @@ export function PolarSideQuestion({
                             aria-label={t("btw.copy")}
                             title={t("btw.copy")}
                             onClick={() =>
-                                void navigator.clipboard
-                                    .writeText(answer)
+                                void writeClipboardText(answer)
                                     .then(() => onCopied(true))
                                     .catch(() => onCopied(false))
                             }

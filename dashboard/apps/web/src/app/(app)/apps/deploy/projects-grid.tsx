@@ -67,6 +67,7 @@ import {
     pollWhileVisible,
     useResetOnOpen
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface ProjectCardData {
     id: string;
@@ -427,7 +428,7 @@ function ProjectMenu({
                         <Settings className="size-4" /> {t("projects.settings")}
                     </ContextMenuItem>
                     <ContextMenuItem
-                        onSelect={() => void navigator.clipboard?.writeText(project.id)}
+                        onSelect={() => void writeClipboardText(project.id)}
                     >
                         <Copy className="size-4" /> {t("projects.copyId")}
                     </ContextMenuItem>

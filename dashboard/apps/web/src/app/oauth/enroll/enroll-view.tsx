@@ -53,6 +53,7 @@ import { gatePasswordToSend } from "@/lib/password-proof-client";
 import { CodeInput, isWholeCode } from "@/components/code-input";
 import { useCodeSending } from "@/components/use-code-sending";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** One way in, as the server decided this deployment can offer it. */
 export interface EnrollmentChoice {
@@ -535,7 +536,7 @@ function BackupCodes({
                     <div className="flex flex-wrap gap-2">
                         <Button
                             variant="outline"
-                            onClick={() => void navigator.clipboard.writeText(text)}
+                            onClick={() => void writeClipboardText(text)}
                         >
                             {t("enroll.backup.copy")}
                         </Button>

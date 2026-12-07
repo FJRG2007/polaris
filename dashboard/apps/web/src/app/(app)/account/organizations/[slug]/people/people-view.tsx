@@ -50,6 +50,7 @@ import {
     setOrgDefaultInviteRoleAction,
     setOrgMemberRoleAction
 } from "@/app/(app)/account/organizations/actions";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface RoleOption {
     readonly slug: string;
@@ -557,8 +558,7 @@ function InvitePerson({
                             aria-label={t("people.invite.copyLink")}
                             title={t("people.invite.copyLink")}
                             onClick={() =>
-                                void navigator.clipboard
-                                    .writeText(lastLink)
+                                void writeClipboardText(lastLink)
                                     .then(() => toast.show({ title: t("people.invite.copied") }))
                             }
                         >

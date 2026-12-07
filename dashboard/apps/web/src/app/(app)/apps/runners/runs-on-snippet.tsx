@@ -19,6 +19,7 @@ import { CodeLine } from "@/components/json-view";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How `runs-on` is written for these labels. One label is a plain scalar, which
  *  is what almost every workflow has; several have to be a list, and getting that
@@ -46,7 +47,7 @@ export function RunsOnSnippet({ labels, label }: { labels: readonly string[]; la
 
     async function copy() {
         try {
-            await navigator.clipboard.writeText(line);
+            await writeClipboardText(line);
             setCopied(true);
         } catch {
             // A browser that refuses the clipboard (no permission, insecure origin)
