@@ -34,7 +34,7 @@ import { ownAudioCanBeLeftOut, screenAudioRequest } from "./share-audio";
 export async function openMedia(
     withVideo: boolean,
     camera?: MediaTrackConstraints
-): Promise<{ stream: MediaStream | null; note: string; denied: boolean }> {
+): Promise<{ stream: MediaStream | null; note: Refusal | null; denied: boolean }> {
     const ask = (audio: boolean, video: boolean) =>
         navigator.mediaDevices.getUserMedia({
             // Echo, background noise and a level that keeps somebody audible
@@ -49,7 +49,7 @@ export async function openMedia(
         });
 
     try {
-        return { stream: await ask(true, withVideo), note: "", denied: false };
+        return { stream: await ask(true, withVideo), note: null, denied: false };
     } catch (first) {
         if (!withVideo) {
             return { stream: null, note: refused(first, "microphone"), denied: isDenial(first) };
@@ -73,7 +73,7 @@ export async function openMedia(
             } catch (third) {
                 return {
                     stream: null,
-                    note: refused(second, "microphone or camera"),
+                    note: refused(second, "other"),
                     denied: isDenial(second) || isDenial(third)
                 };
             }
@@ -309,24 +309,26 @@ export function isDenial(error: unknown): boolean {
     return name === "NotAllowedError" || name === "SecurityError";
 }
 
+/** A device the browser can refuse, as the catalogs' `{device}` select names
+ *  it: `other` is the microphone and the camera together. */
+export type RefusedDevice = "microphone" | "camera" | "screen" | "other";
+
+/** What the browser refused and why, worded by whoever shows it - in the
+ *  reader's language, from `chat.media.refused.<kind>`. */
+export interface Refusal {
+    readonly kind: ReturnType<typeof refusalOf>;
+    readonly device: RefusedDevice;
+}
+
 /**
- * What the browser refused, in words somebody can do something about.
+ * What the browser refused, for a sentence somebody can do something about.
  *
  * `NotReadable` is the one worth naming precisely: on Windows a device is held
  * exclusively, and "another application is using it" is a sentence somebody can
  * act on in a way that "could not reach your microphone" is not.
  */
-export function refused(error: unknown, what: string): string {
-    switch (refusalOf(error)) {
-        case "denied":
-            return `Polaris has not been allowed to use your ${what}. Your browser is blocking it, not Polaris: open the permissions beside the address and allow it, then rejoin.`;
-        case "busy":
-            return `Your ${what} is busy - another application is holding it. Close it, or pick a different device, and rejoin.`;
-        case "missing":
-            return `No ${what} was found on this device.`;
-        default:
-            return `Polaris could not reach your ${what}.`;
-    }
+export function refused(error: unknown, device: RefusedDevice): Refusal {
+    return { kind: refusalOf(error), device };
 }
 
 /** Which of those refusals it was, for a screen that words it in the reader's
