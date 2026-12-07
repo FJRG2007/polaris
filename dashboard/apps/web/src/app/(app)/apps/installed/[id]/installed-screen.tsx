@@ -14,7 +14,7 @@
  * server that was never theirs.
  */
 
-import { PolarRecord } from "@/components/polar/polar-panel";
+import { PolarRecord } from "@/components/polar/polar-state";
 import { findApp } from "@/lib/apps/catalog";
 import { notFound, redirect } from "next/navigation";
 import { requireUser, userHasManage } from "@/lib/session";
