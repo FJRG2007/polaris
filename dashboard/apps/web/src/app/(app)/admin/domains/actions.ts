@@ -30,7 +30,16 @@ import {
 } from "@/lib/tls/acme-edge";
 import { setOwnerDomainPolicy, type OwnerDomainPolicy } from "@/lib/owner-domains";
 import { lanSignInView, setLanSignIn, type LanSignInView } from "@/lib/lan-sign-in";
-import { publicIpAccessView, setPublicIpKept, type PublicIpAccessView } from "@/lib/public-ip-access";
+import {
+    createAccessLink,
+    publicIpAccessView,
+    revokeAccessLink,
+    setPublicIpKept,
+    setPublicIpPolicy,
+    type PublicIpAccessView
+} from "@/lib/public-ip-access";
+import { publicIpv4Host } from "@/lib/public-ip-access-token";
+import { createAccessLinkSchema, publicIpPolicySchema } from "@/lib/public-ip-policy";
 import { syncDashboardRoute } from "@/lib/domain-edge";
 import { addressFollowView, type AddressFollowView } from "@/lib/domain-address-sync";
 import {
@@ -651,4 +660,104 @@ export async function saveBackupAccessAction(input: unknown): Promise<BackupView
     }).catch(() => undefined);
     await runScheduledJob("backup-access");
     return backupView();
+}
+/**
+ * Who the public address answers to: the access link only, everybody, or the
+ * clients the rules allow (lib/public-ip-policy). The edge follows from the
+ * dashboard's own route files, so the change reaches an existing install with no
+ * other step. Audited.
+ */
+export async function setPublicIpPolicyAction(
+    input: unknown
+): Promise<{ view?: PublicIpAccessView; error?: string; }> {
+    const user = await requireAdmin();
+    const t = await getTranslations("admin");
+    const parsed = publicIpPolicySchema.safeParse(input);
+    if (!parsed.success) {
+        const onRules = parsed.error.issues.some((issue) => issue.path[0] === "rules");
+        return { error: onRules ? t("domains.publicIp.rules.needOne") : t("domains.errors.couldNotSave") };
+    }
+    try {
+        await setPublicIpPolicy(parsed.data);
+        await syncDashboardRoute();
+    } catch (caught) {
+        console.error("[domains] saving the public address policy failed", caught);
+        return { error: t("domains.errors.couldNotSave") };
+    }
+    await recordAudit({
+        actorId: user.id,
+        action: "auth.public-ip-policy",
+        targetType: "setting",
+        metadata: {
+            mode: parsed.data.mode,
+            cidrs: parsed.data.rules.allowedCidrs.length,
+            countries: parsed.data.rules.allowedCountries.length,
+            continents: parsed.data.rules.allowedContinents.length,
+            clients: parsed.data.rules.allowedUserAgents.length + parsed.data.rules.deniedUserAgents.length
+        }
+    });
+    revalidatePath("/admin/domains");
+    return { view: await publicIpAccessView() };
+}
+
+/**
+ * A new access link for the public address, shown once. The address is the one
+ * this page is open on when that is the public address, else the one detected
+ * for this server; the local CA's fingerprint rides along for the apps. Audited.
+ */
+export async function createAccessLinkAction(
+    input: unknown
+): Promise<{ url?: string; view?: PublicIpAccessView; error?: string; }> {
+    const user = await requireAdmin();
+    const t = await getTranslations("admin");
+    const parsed = createAccessLinkSchema.safeParse(input);
+    if (!parsed.success) return { error: t("domains.errors.couldNotSave") };
+    const [{ clientHost }, { localCaFingerprints }] = await Promise.all([
+        import("@/lib/request-context"),
+        import("@/lib/local-ca-service")
+    ]);
+    const address =
+        publicIpv4Host(await clientHost())?.replace(/:\d+$/, "") ??
+        (await detectPublicIp().catch(() => null));
+    if (!address || !publicIpv4Host(address)) return { error: t("domains.publicIp.links.noAddress") };
+    try {
+        const [ca] = await localCaFingerprints().catch(() => []);
+        const created = await createAccessLink({
+            address,
+            label: parsed.data.label,
+            hours: parsed.data.hours,
+            createdBy: user.id,
+            ca: ca ?? null
+        });
+        await recordAudit({
+            actorId: user.id,
+            action: "auth.public-ip-link-create",
+            targetType: "setting",
+            metadata: { id: created.link.id, hours: parsed.data.hours }
+        });
+        revalidatePath("/admin/domains");
+        return { url: created.url, view: await publicIpAccessView() };
+    } catch (caught) {
+        console.error("[domains] creating an access link failed", caught instanceof Error ? caught.message : caught);
+        return { error: t("domains.errors.couldNotSave") };
+    }
+}
+
+/** Revoke an access link, and with it every device it let in. Audited. */
+export async function revokeAccessLinkAction(
+    input: unknown
+): Promise<{ view?: PublicIpAccessView; error?: string; }> {
+    const user = await requireAdmin();
+    const t = await getTranslations("admin");
+    const parsed = z.string().trim().regex(/^[A-Za-z0-9_-]{8,32}$/).safeParse(input);
+    if (!parsed.success) return { error: t("domains.errors.couldNotSave") };
+    if (!(await revokeAccessLink(parsed.data))) return { error: t("domains.publicIp.links.gone") };
+    await recordAudit({
+        actorId: user.id,
+        action: "auth.public-ip-link-revoke",
+        targetType: "setting",
+        metadata: { id: parsed.data }
+    });
+    revalidatePath("/admin/domains");
+    return { view: await publicIpAccessView() };
 }
