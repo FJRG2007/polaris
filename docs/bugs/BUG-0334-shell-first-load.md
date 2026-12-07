@@ -20,6 +20,16 @@ not byte-for-byte with Next's own chunks (webpack tree-shakes differently).
 | Kept eager by the Polar panel alone | 545 KB | 9 KB (`polar-state.tsx`) |
 | Kept eager by the device key handover alone | 38 KB | 0 KB (its crypto loads after the page) |
 
+Next's own build of this branch (`next build`, 2026-12-07): `/(app)/layout`
+lists 77 JavaScript files, 4,395 KB minified, and 4,451 KB together with the root
+layout. None of them carries the chat (its attachment route, TipTap and
+ProseMirror are absent); the X-Wing key code is still there, in a 41 KB chunk,
+through `account-watcher.tsx` -> `lib/account-switch.ts` ->
+`chat-crypto/device-lock.ts`. The same build of main was not run (one local
+build per change on this machine), so Next's before figure for current main is
+not known; the 1,401 KB in BUG-0334 is from an older main (2026-09-25) and is
+not comparable.
+
 Largest contributors before, grouped (KB): `packages/core` 1,125, `packages/ui`
 326, `libphonenumber-js` 152, `tldts` 118, `zod` 118, `next` 100,
 `prosemirror-view` 96, `@tiptap/core` 83, `lucide-react` 65,
