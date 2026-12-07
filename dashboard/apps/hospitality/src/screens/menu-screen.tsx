@@ -13,7 +13,7 @@
 import { DIRECT_ROUTE, type StationChoice } from "../model/stations";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowUpDown, BadgePercent, Ban, Check, Clock, Copy, FolderInput, Square, SquareCheck, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
+import { ArrowRightLeft, ArrowUpDown, BadgePercent, CopyCheck, Ban, Check, Clock, Copy, FolderInput, Square, SquareCheck, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
 import {
     Button,
     Checkbox,
@@ -71,6 +71,7 @@ import { PricingDialog } from "./pricing-panel";
 import { ScheduleField, scheduleText } from "./schedule-field";
 import { CategoryIcon } from "./category-icon";
 import { BulkEditDialog, type BulkEditMode } from "./bulk-edit-dialog";
+import { DuplicatesDialog, VenueCopyDialog, useDuplicateGroups } from "./catalog-tools";
 import { setScheduleAction } from "../actions/pricing";
 import type { Schedule } from "../model/availability";
 import { TOUCH } from "./touch";
@@ -141,6 +142,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
     /** Products picked for one change to all of them; null when the menu is not being picked from. */
     const [picked, setPicked] = useState<Set<string> | null>(null);
     const [bulk, setBulk] = useState<BulkEditMode | "prices" | null>(null);
+    const [tool, setTool] = useState<"duplicates" | "copy" | null>(null);
+    const duplicates = useDuplicateGroups(manager ? menu : null).groups.length;
     const togglePick = (id: string) =>
         setPicked((set) => {
             const next = new Set(set ?? []);
@@ -300,6 +303,17 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                         {menu.categories.length > 0 ? (
                                             <DropdownMenuItem onSelect={() => setArranging(true)}>
                                                 <ArrowUpDown aria-hidden /> {t("arrange.open")}
+                                            </DropdownMenuItem>
+                                        ) : null}
+                                        {menu.products.length > 1 ? (
+                                            <DropdownMenuItem onSelect={() => setTool("duplicates")} data-duplicates-open>
+                                                <CopyCheck aria-hidden /> {t("duplicates.open")}
+                                                {duplicates > 0 ? <span className="ms-auto rounded-full bg-primary/10 px-1.5 text-xs font-semibold tabular-nums">{duplicates}</span> : null}
+                                            </DropdownMenuItem>
+                                        ) : null}
+                                        {menu.venues.length > 1 ? (
+                                            <DropdownMenuItem onSelect={() => setTool("copy")}>
+                                                <ArrowRightLeft aria-hidden /> {t("venueCopy.open")}
                                             </DropdownMenuItem>
                                         ) : null}
                                         <DropdownMenuItem onSelect={() => setImporting(true)}>
@@ -491,6 +505,8 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             ) : bulk && picked && menu ? (
                 <BulkEditDialog mode={bulk} menu={menu} picked={picked} onClose={() => setBulk(null)} onSaved={load} />
             ) : null}
+            {tool === "duplicates" && menu ? <DuplicatesDialog menu={menu} money={money} onClose={() => setTool(null)} onSaved={load} /> : null}
+            {tool === "copy" && menu ? <VenueCopyDialog menu={menu} money={money} onClose={() => setTool(null)} onSaved={load} /> : null}
             {editing && menu ? (
                 <ProductDialog
                     key={typeof editing === "string" ? editing : editing.id}

@@ -9,6 +9,7 @@
 import { z } from "zod";
 import * as catalog from "../lib/catalog";
 import * as bulk from "../lib/catalog-bulk";
+import * as tools from "../lib/catalog-tools";
 import { ownVenue } from "../lib/audit";
 import { hospitalityT } from "../lib/i18n";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
@@ -235,4 +236,42 @@ export async function setOptionSoldOutAction(raw: unknown): Promise<Outcome<obje
         await catalog.setOptionSoldOut(venueId, optionId, soldOut, user.id);
         return {};
     }, "menu");
+}
+
+const mergeInput = z.object({ keepId: z.string().uuid(), dropId: z.string().uuid() });
+
+/** Merges a duplicate the person reviewed into the product they keep. Never run without being asked. */
+export async function mergeProductsAction(raw: unknown): Promise<Outcome<object>> {
+    const input = mergeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => (await tools.mergeProducts(input.data.keepId, input.data.dropId, user), {}));
+}
+
+const venuePair = z.object({ sourceId: z.string().uuid(), targetId: z.string().uuid() });
+const copyRow = z.object({
+    productId: z.string().uuid(),
+    name: z.string().max(200),
+    fromPrice: z.number().int().min(0).nullable(),
+    toPrice: z.number().int().min(0).nullable(),
+    fromAvailable: z.boolean(),
+    toAvailable: z.boolean()
+});
+
+/** What copying one venue's own prices and sold-out marks to another would change. */
+export async function previewVenueCopyAction(raw: unknown): Promise<Outcome<{ rows: tools.VenueCopyRow[] }>> {
+    const input = venuePair.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ rows: await tools.previewVenueCopy(input.data.sourceId, input.data.targetId) }));
+}
+
+export async function applyVenueCopyAction(raw: unknown): Promise<Outcome<{ changed: number; changeId: string | null }>> {
+    const input = venuePair.extend({ seen: z.array(copyRow).max(10_000) }).safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => tools.applyVenueCopy(input.data.sourceId, input.data.targetId, input.data.seen, user));
+}
+
+export async function undoVenueCopyAction(raw: unknown): Promise<Outcome<{ reverted: number }>> {
+    const input = undoChangeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => tools.undoVenueCopy(input.data.changeId, user));
 }

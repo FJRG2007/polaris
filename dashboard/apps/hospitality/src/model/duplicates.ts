@@ -111,3 +111,65 @@ export function findDuplicates<P extends Comparable>(
 export function sameProduct<P extends Comparable>(found: readonly Duplicate<P>[]): P | null {
     return found.find((d) => d.reason !== "similar")?.product ?? null;
 }
+
+/** What the menu-wide scan compares: a product as the menu lists it. */
+export interface Scanned extends Comparable {
+    /** The shared menu's price, in cents. */
+    readonly price: number;
+    /** Set for an area's own product; null is the shared menu. */
+    readonly areaId?: string | null;
+}
+
+/** A group of products that are, without any doubt, the same one. */
+export interface DuplicateGroup<P extends Scanned = Scanned> {
+    /** code: the same SKU/barcode; same: the same name, category and price. */
+    readonly reason: "code" | "same";
+    readonly products: readonly P[];
+}
+
+/**
+ * The duplicates the menu holds, with no false positives (owner, 2026-12-07):
+ * only products that are the same beyond doubt are grouped - the same code, or
+ * the same name (case, accents, spacing and punctuation set aside) in the same
+ * category at the same price. A near-identical name, the same name at another
+ * price ("Caña" and "Caña" at 2.50 and 3.00 are often a small and a large) or
+ * in another category is never offered here, and an area's own product is only
+ * compared with others of the same area. Nothing is merged: the screen offers
+ * it, the person decides.
+ *
+ * Linear in the menu's size (one pass, keyed maps).
+ */
+export function duplicateGroups<P extends Scanned>(products: readonly P[]): DuplicateGroup<P>[] {
+    const byCode = new Map<string, P[]>();
+    const bySame = new Map<string, P[]>();
+    for (const p of products) {
+        const area = p.areaId ?? "";
+        const code = normalizeCode(p.sku);
+        if (code) byCode.set(`${area}\u0000${code}`, [...(byCode.get(`${area}\u0000${code}`) ?? []), p]);
+        const name = normalizeName(p.name);
+        if (name) {
+            const key = `${area}\u0000${p.categoryId}\u0000${p.price}\u0000${name}`;
+            bySame.set(key, [...(bySame.get(key) ?? []), p]);
+        }
+    }
+    const groups: DuplicateGroup<P>[] = [];
+    const grouped = new Set<string>();
+    for (const list of byCode.values()) {
+        if (list.length < 2) continue;
+        groups.push({ reason: "code", products: list });
+        for (const p of list) grouped.add(p.id);
+    }
+    for (const list of bySame.values()) {
+        const left = list.filter((p) => !grouped.has(p.id));
+        if (left.length >= 2) groups.push({ reason: "same", products: left });
+    }
+    return groups;
+}
+
+/** A group's key, the same whatever order its products come in: what "Keep both" remembers. */
+export function groupKey(group: { readonly products: readonly { readonly id: string }[] }): string {
+    return group.products
+        .map((p) => p.id)
+        .sort()
+        .join(",");
+}

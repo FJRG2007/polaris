@@ -3540,5 +3540,34 @@
         "undone": "{count, plural, one {# producto restaurado} other {# productos restaurados}}",
         "categoryGone": "Esa familia ya no está en la carta. Elige otra.",
         "venueOnly": "Solo en {venue}."
+    },
+    "duplicates": {
+        "open": "Duplicados",
+        "title": "Productos duplicados",
+        "hint": "Solo los que son seguro el mismo: mismo código, o mismo nombre, familia y precio. Elige cuál se queda; nada se une solo.",
+        "none": "No hay duplicados en la carta.",
+        "reason": {
+            "code": "Mismo código",
+            "same": "Mismo nombre, familia y precio"
+        },
+        "keep": "Producto que se queda",
+        "kept": "Queda",
+        "keepBoth": "Dejar ambos",
+        "merge": "{count, plural, one {Unir # a este} other {Unir # a este}}",
+        "merged": "{name} unido",
+        "sameProduct": "Elige dos productos distintos."
+    },
+    "venueCopy": {
+        "open": "Copiar a otro local",
+        "title": "Copiar precios a un local",
+        "hint": "El otro local toma los precios propios y agotados de este. Revisa la lista antes de aplicar.",
+        "from": "Desde",
+        "to": "Hacia",
+        "same": "Los dos locales ya tienen los mismos precios.",
+        "menuPrice": "Precio carta",
+        "apply": "Copiar {count}",
+        "done": "{count, plural, one {# producto copiado} other {# productos copiados}}",
+        "moved": "Algo cambió mientras mirabas. Revisa la lista y copia otra vez.",
+        "same_venue": "Elige dos locales distintos."
     }
 }

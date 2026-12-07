@@ -636,7 +636,7 @@ export async function deleteCategory(
 }
 
 /** A dish a set menu still offers stays: the set menu would offer a dish that is gone. */
-async function refuseOfferedDishes(gone: ReadonlySet<string>): Promise<void> {
+export async function refuseOfferedDishes(gone: ReadonlySet<string>): Promise<void> {
     const sets = await prisma.hospitalityProduct.findMany({
         where: { setMenu: { not: Prisma.DbNull } },
         select: { id: true, name: true, setMenu: true },
