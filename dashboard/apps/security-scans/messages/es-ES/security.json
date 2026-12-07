@@ -371,8 +371,7 @@
             "notYet": "Aún sin respuesta",
             "notChecked": "Sin comprobar",
             "probeHint": "Polaris llama a cada puerto TCP desde fuera. Sin respuesta puede ser que aún no escuche nada. UDP no se comprueba.",
-            "copyAll": "Copiar reglas",
-            "loadFailed": "No se pudo leer el cortafuegos del proveedor."
+            "copyAll": "Copiar reglas"
         },
         "notify": {
             "review": {

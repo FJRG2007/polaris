@@ -371,8 +371,7 @@
             "notYet": "Not reached yet",
             "notChecked": "Not checked",
             "probeHint": "Polaris knocks on each TCP port from outside. Not reached yet can also mean nothing listens there yet. UDP cannot be checked.",
-            "copyAll": "Copy rules",
-            "loadFailed": "The provider firewall could not be read."
+            "copyAll": "Copy rules"
         },
         "notify": {
             "review": {
