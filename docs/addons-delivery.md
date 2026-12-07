@@ -21,6 +21,38 @@ Ed25519 over the exact bytes), signed with the same key: the repository secret
 key in the repository. The app catalog says `"kind": "apps"` and has no
 `plugins` list, so neither can be read as the other.
 
+## The AI provider feed
+
+The third signed document on the `app-catalog` release is `ai-providers.json`
+(plus `.sig`, the same key). It carries the curated AI providers Polar offers -
+the table in `apps/web/src/lib/integrations/model-providers.ts`, read by
+`dashboard/scripts/provider-catalog.mjs` with Node's type stripping, so the
+image and the feed come from one table - and says `"kind": "ai-providers"`.
+The `provider-catalog` job in `dashboard-publish.yml` publishes it from main
+whenever that table, its record schema or the writer change.
+
+An installed Polaris reads it at boot and on the daily model refresh
+(`lib/integrations/provider-feed.ts`), keeps the last good copy beside the app
+catalog on the data volume, and never takes a copy issued before the one it
+holds. Each record is validated on its own (`provider-record.ts`); a bad one,
+or one whose `requires` names a newer catalog level, is skipped and logged.
+With no feed at all the image's own table is the catalog.
+
+So adding, correcting, deprecating or removing a provider is a change to that
+table merged to main: installs pick it up within a day, without an update.
+
+| Field | Meaning |
+| --- | --- |
+| `status.state` | `deprecated`: keys already stored keep working, it is hidden from new connections and the keys screen names the replacement. `removed`: no run or chat uses it; stored keys stay readable with the reason. |
+| `status.reason` | `shutdown`, `renamed`, `merged`, `unsupported`, `unlisted` - each worded by the screens in every locale. |
+| `status.replacement` | The slug to move to. |
+| `logo` | A key the shared logo lookup knows, when it is not the slug. Never a URL. |
+| `requires` | The catalog level a build needs to read the record (`PROVIDER_CATALOG_LEVEL`). |
+
+Providers the public model index (models.dev) carries and no record curates
+are read from the index itself; one the index stops listing is marked
+deprecated (`unlisted`), never deleted, and is active again if it returns.
+
 ## Publishing an app
 
 1. Add a `polaris.catalog` section to the app's `package.json`:

@@ -87,7 +87,7 @@ export function IdentityContactList({
                             ) : null}
                         </div>
                         {problem ? (
-                            <p role="alert" className="text-xs text-destructive">
+                            <p role="alert" className="text-xs text-danger">
                                 {t(`identity.contacts.${problem}`)}
                             </p>
                         ) : null}

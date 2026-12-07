@@ -24,7 +24,7 @@ function Tile({ label, value, hint, tone }: { label: string; value: string | nul
     return (
         <div className="flex min-w-0 flex-col gap-1 rounded-lg border p-3">
             <span className="truncate text-xs text-muted-foreground" title={label}>{label}</span>
-            {value === null ? <Skeleton className="h-6 w-24" /> : <span className={cn("truncate text-lg font-semibold tabular-nums", tone === "bad" && "text-destructive")} title={value}>{value}</span>}
+            {value === null ? <Skeleton className="h-6 w-24" /> : <span className={cn("truncate text-lg font-semibold tabular-nums", tone === "bad" && "text-danger")} title={value}>{value}</span>}
             {hint ? <span className="truncate text-xs text-muted-foreground" title={hint}>{hint}</span> : null}
         </div>
     );
@@ -41,7 +41,7 @@ function ForecastLine({ days, label }: { days: InsightsView["forecast"]["days"];
     const zero = 100 - ((0 - low) / span) * 100;
     return (
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-32 w-full" role="img" aria-label={label}>
-            {low < 0 ? <line x1="0" x2="100" y1={zero} y2={zero} className="stroke-destructive/50" strokeWidth="0.5" vectorEffect="non-scaling-stroke" /> : null}
+            {low < 0 ? <line x1="0" x2="100" y1={zero} y2={zero} className="stroke-danger/50" strokeWidth="0.5" vectorEffect="non-scaling-stroke" /> : null}
             <polyline points={points} fill="none" className="stroke-primary" strokeWidth="2" vectorEffect="non-scaling-stroke" />
         </svg>
     );
@@ -79,7 +79,7 @@ export function InsightsScreen({ manager }: { manager: boolean }) {
                     {data.health.alerts.length ? (
                         <ul className="flex flex-col gap-2">
                             {data.health.alerts.map((alert) => (
-                                <li key={alert.type} className={cn("rounded-lg border px-3 py-2 text-sm", alert.severity === "critical" ? "border-destructive/50" : alert.severity === "warning" ? "border-amber-500/50" : "")}>
+                                <li key={alert.type} className={cn("rounded-lg border px-3 py-2 text-sm", alert.severity === "critical" ? "border-danger-edge" : alert.severity === "warning" ? "border-amber-500/50" : "")}>
                                     {t(`insights.alert.${alert.type}` as never, {
                                         amount: alert.cents !== undefined ? m(alert.cents) : "",
                                         percent: alert.percent !== undefined ? Math.round(alert.percent) : 0,
@@ -123,7 +123,7 @@ export function InsightsScreen({ manager }: { manager: boolean }) {
                                         <li key={`${flow.date}-${index}`} className="flex min-w-0 items-center gap-3 px-3 py-2">
                                             <span className="w-20 shrink-0 text-xs tabular-nums text-muted-foreground">{day(flow.date)}</span>
                                             <span className="min-w-0 flex-1 truncate" title={flow.label}>{flow.label}</span>
-                                            <span className={cn("shrink-0 tabular-nums", flow.cents < 0 ? "text-destructive" : "text-emerald-600 dark:text-emerald-400")}>{m(flow.cents)}</span>
+                                            <span className={cn("shrink-0 tabular-nums", flow.cents < 0 ? "text-danger" : "text-emerald-600 dark:text-emerald-400")}>{m(flow.cents)}</span>
                                             {manager ? <OccurrenceActions flow={flow} onChanged={insights.refresh} /> : null}
                                         </li>
                                     ))}

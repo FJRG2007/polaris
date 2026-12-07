@@ -99,7 +99,7 @@ function LinkChargeDialog({ subscription, period, onClose, onSaved }: { subscrip
             }}
         >
             {failed ? (
-                <p role="alert" className="text-sm text-destructive">{failed}</p>
+                <p role="alert" className="text-sm text-danger">{failed}</p>
             ) : candidates === null ? (
                 <p className="text-sm text-muted-foreground">{t("subscriptions.looking")}</p>
             ) : candidates.length === 0 ? (

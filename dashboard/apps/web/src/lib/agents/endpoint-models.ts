@@ -25,6 +25,7 @@ import { prisma } from "@polaris/db";
 import { listedAsChat } from "@/lib/agents/model-kind";
 import { configuredRequest, readCapped } from "@/lib/safe-fetch";
 import { catalogProviders } from "@/lib/integrations/provider-catalog-snapshot";
+import { isRunnable } from "@/lib/integrations/provider-record";
 
 /** Most endpoints asked in one refresh. */
 export const MAX_PROVIDERS = 50;
@@ -86,6 +87,8 @@ export function endpointProviders(only?: readonly string[]): Array<{ slug: strin
     const found: Array<{ slug: string; baseUrl: string }> = [];
     for (const row of catalogProviders()) {
         if (!row.outsideIndex || !row.baseUrl || (wanted && !wanted.has(row.slug))) continue;
+        // A removed provider is asked nothing: no run can use what it answers.
+        if (!isRunnable(row.status)) continue;
         found.push({ slug: row.slug, baseUrl: row.baseUrl.replace(/\/+$/, "") });
         if (found.length >= MAX_PROVIDERS) break;
     }

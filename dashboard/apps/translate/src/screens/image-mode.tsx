@@ -235,7 +235,7 @@ export function ImageMode({
                             role="status"
                         >
                             {error ? (
-                                <span className="text-destructive">{error}</span>
+                                <span className="text-danger">{error}</span>
                             ) : reading ? (
                                 t("image.reading")
                             ) : lines && lines.length === 0 ? (
@@ -249,7 +249,7 @@ export function ImageMode({
                     </div>
                 </>
             )}
-            {!url && error ? <p className="text-xs text-destructive">{error}</p> : null}
+            {!url && error ? <p className="text-xs text-danger">{error}</p> : null}
         </div>
     );
 }

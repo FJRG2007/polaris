@@ -205,7 +205,7 @@ export function CameraCapture({
                     </span>
                 ) : null}
             </div>
-            {live && problem ? <p className="text-[12px] text-destructive">{problem}</p> : null}
+            {live && problem ? <p className="text-[12px] text-danger">{problem}</p> : null}
             <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
                 {kinds.photo ? (
                     <Button disabled={!live || recording} onClick={snap}>
@@ -218,7 +218,7 @@ export function CameraCapture({
                         {recording ? (
                             <Square className="size-4 shrink-0" aria-hidden />
                         ) : (
-                            <Circle className="size-4 shrink-0 text-destructive" aria-hidden />
+                            <Circle className="size-4 shrink-0 text-danger" aria-hidden />
                         )}
                         {recording ? t("files.camera.stop") : t("files.camera.video")}
                     </Button>
