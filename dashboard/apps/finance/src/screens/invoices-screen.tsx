@@ -304,7 +304,7 @@ export function InvoicesScreen(_props: { manager: boolean }) {
                                             <DropdownMenuItem onSelect={() => void run(() => act.removeFromInvoiceBatchAction({ id: invoice.id }))}>{t("invoices.leaveBatch")}</DropdownMenuItem>
                                         ) : null}
                                         {canManage ? (
-                                            <DropdownMenuItem className="text-destructive" onSelect={() => void remove(invoice)}>
+                                            <DropdownMenuItem className="text-danger" onSelect={() => void remove(invoice)}>
                                                 {t("actions.remove")}
                                             </DropdownMenuItem>
                                         ) : null}

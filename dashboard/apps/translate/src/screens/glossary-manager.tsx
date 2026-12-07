@@ -311,7 +311,7 @@ export function GlossaryManager() {
                     </ul>
                 )}
                 {failed && glossaries !== null ? (
-                    <p className="text-xs text-destructive" role="status">
+                    <p className="text-xs text-danger" role="status">
                         {t("glossary.errors.loadFailed")}
                     </p>
                 ) : null}
@@ -400,7 +400,7 @@ function KeepList({
                             className={
                                 parsed.success
                                     ? "min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground"
-                                    : "min-w-0 flex-[1_1_16rem] text-xs text-destructive"
+                                    : "min-w-0 flex-[1_1_16rem] text-xs text-danger"
                             }
                             role="status"
                         >
@@ -595,7 +595,7 @@ function GlossaryEditor({
                         />
                     </div>
                     {value.from === value.to ? (
-                        <p className="text-xs text-destructive" role="status">
+                        <p className="text-xs text-danger" role="status">
                             {t("glossary.errors.samePair")}
                         </p>
                     ) : null}

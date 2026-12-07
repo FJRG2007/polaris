@@ -171,7 +171,7 @@ export function LitterControls({
                             <dd
                                 className={cn(
                                     "min-w-0 break-words tabular-nums",
-                                    row.tone === "danger" && "text-destructive",
+                                    row.tone === "danger" && "text-danger",
                                     row.tone === "warning" && "text-warning"
                                 )}
                             >

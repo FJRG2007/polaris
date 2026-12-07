@@ -106,7 +106,7 @@ export function LabCard({ scope, siteId, canEdit }: { scope: AnalyticsScope; sit
             <CardBody className="flex flex-col gap-4 pt-0">
                 {!lab ? (
                     failure ? (
-                        <p className="text-sm text-destructive">{failure}</p>
+                        <p className="text-sm text-danger">{failure}</p>
                     ) : (
                         <Skeleton className="h-28 w-full" />
                     )
@@ -146,7 +146,7 @@ export function LabCard({ scope, siteId, canEdit }: { scope: AnalyticsScope; sit
                                 </span>
                             )}
                         </div>
-                        {failure && <p className="text-sm text-destructive">{failure}</p>}
+                        {failure && <p className="text-sm text-danger">{failure}</p>}
                         {lab.runs.length === 0 ? (
                             <p className="text-sm text-muted-foreground">{t("lab.none")}</p>
                         ) : (
@@ -170,7 +170,7 @@ export function LabCard({ scope, siteId, canEdit }: { scope: AnalyticsScope; sit
                                             {!run || run.status === "queued" || run.status === "running" ? (
                                                 <Skeleton className="h-16 w-full" />
                                             ) : run.status === "error" ? (
-                                                <p className="text-sm text-destructive">{t(`lab.error.${run.error ?? "failed"}`)}</p>
+                                                <p className="text-sm text-danger">{t(`lab.error.${run.error ?? "failed"}`)}</p>
                                             ) : (
                                                 <>
                                                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -230,7 +230,7 @@ export function LabCard({ scope, siteId, canEdit }: { scope: AnalyticsScope; sit
                                                 </td>
                                                 <td className="py-1.5 pe-3">{t(`lab.strategy.${run.strategy}`)}</td>
                                                 {run.status === "error" ? (
-                                                    <td colSpan={SCORES.length} className="py-1.5 text-end text-xs text-destructive">
+                                                    <td colSpan={SCORES.length} className="py-1.5 text-end text-xs text-danger">
                                                         {t(`lab.error.${run.error ?? "failed"}`)}
                                                     </td>
                                                 ) : (
