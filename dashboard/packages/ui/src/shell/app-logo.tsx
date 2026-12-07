@@ -266,15 +266,16 @@ const LOGOS: Readonly<Record<string, LogoDefinition>> = {
             </>
         )
     },
-    // A wallet with a card tucked in and its clasp closed.
+    // A stack of coins with one standing in front, its rim drawn in.
     finance: {
         palette: ["#BEF264", "#84CC16", "#4D7C0F"],
         draw: ({ base, face }) => (
             <>
-                <rect x="7" y="4" width="17" height="10" rx="3" fill={face} />
-                <rect x="4" y="9" width="24" height="19" rx="5" fill={base} />
-                <rect x="18" y="15" width="10" height="7" rx="3.5" fill={face} />
-                <circle cx="22" cy="18.5" r="1.6" fill={WHITE} />
+                <rect x="4" y="22.5" width="16" height="5.5" rx="2.75" fill={base} />
+                <rect x="4" y="16.5" width="16" height="5.5" rx="2.75" fill={base} />
+                <rect x="4" y="10.5" width="16" height="5.5" rx="2.75" fill={base} />
+                <circle cx="20.5" cy="17.5" r="7.5" fill={face} />
+                <circle cx="20.5" cy="17.5" r="4.2" fill="none" stroke={WHITE} strokeWidth="2.6" opacity="0.9" />
             </>
         )
     },
