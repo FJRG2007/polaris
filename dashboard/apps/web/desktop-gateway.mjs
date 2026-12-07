@@ -54,6 +54,14 @@ const CONNECT_TIMEOUT_MS = 10_000;
 const MAX_TICKET_MS = 120_000;
 /** How often a live session is reported alive; the log closes one silent for three. */
 export const ALIVE_MS = 60_000;
+/**
+ * How much screen data may wait in the socket to the browser before the
+ * computer is paused, and how far it drains before it is resumed. At a typical
+ * 20-40 Mbit/s that is ~0.1-0.2 s of frames: enough to keep the link busy,
+ * short enough that a click is not answered by a screen seconds old.
+ */
+export const RELAY_HIGH_WATER = 512 * 1024;
+export const RELAY_LOW_WATER = 128 * 1024;
 
 export const DESKTOP_CLOSE = {
     ticket: 4001,
@@ -664,25 +672,33 @@ export function createDesktopGateway({
             if (done) return;
             done = true;
             clearInterval(alive);
+            if (draining) clearInterval(draining);
             live.delete(ws);
             remote.destroy();
             if (ws.readyState === ws.OPEN) ws.close(1000, "session ended");
             tell({ sid: claims.sid, event: "ended", bytesIn, bytesOut });
         };
         if (leftover?.length) remote.write(leftover);
+        // Every keystroke and mouse move is a few bytes: Nagle would hold each
+        // one back until the previous segment is acknowledged.
+        ws._socket?.setNoDelay?.(true);
+        let draining = null;
         remote.on("data", (chunk) => {
             bytesIn += chunk.length;
             ws.send(chunk, { binary: true });
             // Back-pressure: a slow browser holds the computer back instead of
-            // the sidecar buffering a whole screen's worth of updates.
-            if (ws.bufferedAmount > 4 * 1024 * 1024) {
+            // the sidecar queueing frames it will draw late. The bound is a
+            // fraction of a second of video, not seconds of it, so input stays
+            // answered by the screen it was typed against.
+            if (!draining && ws.bufferedAmount > RELAY_HIGH_WATER) {
                 remote.pause();
-                const drain = setInterval(() => {
-                    if (ws.bufferedAmount < 1024 * 1024 || ws.readyState !== ws.OPEN) {
-                        clearInterval(drain);
+                draining = setInterval(() => {
+                    if (ws.bufferedAmount < RELAY_LOW_WATER || ws.readyState !== ws.OPEN) {
+                        clearInterval(draining);
+                        draining = null;
                         remote.resume();
                     }
-                }, 20);
+                }, 10);
             }
         });
         ws.on("message", (data) => {
