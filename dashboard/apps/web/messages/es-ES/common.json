@@ -328,7 +328,7 @@
     "copyFallback": {
         "title": "Cópialo a mano",
         "description": "Este navegador bloqueó la copia. El texto está seleccionado: mantenlo pulsado y elige Copiar, o usa el atajo de copiar del teclado.",
-        "valueLabel": "Texto para copiar",
+        "valueLabel": "Texto a copiar",
         "copy": "Copiar",
         "close": "Cerrar",
         "stillBlocked": "Sigue bloqueado. Mantén pulsado el texto y elige Copiar."
