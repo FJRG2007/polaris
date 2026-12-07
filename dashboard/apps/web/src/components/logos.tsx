@@ -17,6 +17,7 @@ import { SIGNIN_PREFIX } from "@/lib/agents/agent-signins";
 import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
 import * as models from "./model-marks";
 import * as email from "./email-marks";
+import { PROVIDER_LOGO_FILES } from "./provider-logo-files";
 import themed from "./agent-logo.module.css";
 
 /** The Models catalog, keyed by its integration slug. Kept as a map because that
@@ -405,6 +406,7 @@ export function hasIntegrationLogo(slug: string, name?: string): boolean {
         slug in SERVICE_MARKS ||
         slug in MODEL_MARKS ||
         slug in PROVIDER_FILES ||
+        slug in PROVIDER_LOGO_FILES ||
         slug in PROVIDER_AGENTS ||
         SPEECH_PROVIDER_SEEDS.some((seed) => seed.slug === slug)
     );
@@ -434,7 +436,8 @@ export function IntegrationLogo({
         return <img src={image} alt="" className={cn("shrink-0 object-contain", className)} />;
     const Mark = SERVICE_MARKS[slug] ?? MODEL_MARKS[slug];
     if (Mark) return <Mark className={className} />;
-    const file = PROVIDER_FILES[slug];
+    // The drawn catalog first, then the long tail's files (`provider-logo-files.ts`).
+    const file = PROVIDER_FILES[slug] ?? PROVIDER_LOGO_FILES[slug];
     if (file?.ink === "mask") return <MaskMark src={file.src} className={className} />;
     if (file) return <img src={file.src} alt="" className={cn("shrink-0 object-contain", className)} />;
     // A coding agent named by its catalog id: a login it keeps on the

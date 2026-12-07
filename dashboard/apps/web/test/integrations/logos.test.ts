@@ -11,8 +11,8 @@
  * rather than on the screen.
  */
 
-import { join } from "node:path";
-import { existsSync } from "node:fs";
+import { join, relative } from "node:path";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createElement } from "react";
 import { AGENT_CLIS } from "@polaris/core";
 import { describe, expect, it } from "vitest";
@@ -21,6 +21,8 @@ import { AgentLogo, IntegrationLogo, hasIntegrationLogo } from "@/components/log
 import { MODEL_PROVIDER_SEEDS } from "@/lib/integrations/model-providers";
 import { INTEGRATIONS } from "@/lib/integrations/registry";
 import { DEVICE_CONNECTIONS } from "@polaris-app/places/src/lib/device-connections";
+import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
+import { INDEX_MONOGRAMS, PROVIDER_LOGO_FILES } from "@/components/provider-logo-files";
 
 describe("integration logos", () => {
     it("covers every entry in the catalog", () => {
@@ -124,10 +126,78 @@ describe("provider and agent logos", () => {
         expect(isMonogram(unknown)).toBe(true);
     });
 
+    it("draws every speech provider's own mark", () => {
+        for (const seed of SPEECH_PROVIDER_SEEDS) {
+            const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug: seed.slug }));
+            expect(isMonogram(markup), seed.slug).toBe(false);
+        }
+    });
+
     it("keeps the monogram for a slug nobody knows", () => {
         const markup = renderToStaticMarkup(
             createElement(AgentLogo, { id: "some-new-agent", label: "Some New Agent" })
         );
         expect(isMonogram(markup)).toBe(true);
     });
+});
+
+/**
+ * The index's long tail: the providers models.dev adds to the catalog at
+ * runtime. Each one with a file draws it; each one without is listed with its
+ * reason in `INDEX_MONOGRAMS`, and that list may only get shorter.
+ */
+describe("index provider logos", () => {
+    const MONOGRAM_CEILING = 14;
+
+    it("draws every provider that has a file, from a file that is in public/", () => {
+        for (const [slug, file] of Object.entries(PROVIDER_LOGO_FILES)) {
+            const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name: slug }));
+            expect(isMonogram(markup), slug).toBe(false);
+            expect(markup, slug).toContain(file.src);
+            expect(existsSync(join(process.cwd(), "public", file.src)), `${slug}: ${file.src}`).toBe(true);
+        }
+    });
+
+    it("keeps the monogram only for the providers listed with a reason", () => {
+        const listed = Object.keys(INDEX_MONOGRAMS);
+        expect(listed.length).toBeLessThanOrEqual(MONOGRAM_CEILING);
+        for (const slug of listed) {
+            expect(INDEX_MONOGRAMS[slug]?.length ?? 0, slug).toBeGreaterThan(0);
+            expect(slug in PROVIDER_LOGO_FILES, slug).toBe(false);
+            const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name: slug }));
+            expect(isMonogram(markup), slug).toBe(true);
+        }
+    });
+});
+
+/** Every SVG under public/logos, recursively. */
+function logoSvgs(dir = join(process.cwd(), "public", "logos")): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory()
+            ? logoSvgs(join(dir, entry.name))
+            : entry.name.endsWith(".svg")
+              ? [join(dir, entry.name)]
+              : []
+    );
+}
+
+describe("logo files", () => {
+    // A logo is served from our own origin, so a file that can run or fetch
+    // anything is a hole even if no browser would run it from an <img>: a tab
+    // opened on its address would.
+    it.each(logoSvgs().map((path) => [relative(process.cwd(), path).replace(/\\/g, "/"), path]))(
+        "%s is inert",
+        (_name, path) => {
+            const svg = readFileSync(path, "utf8");
+            expect(svg).toMatch(/^\s*(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/);
+            expect(svg).not.toMatch(/<script|<foreignObject|<iframe|<embed|<object|javascript:/i);
+            expect(svg).not.toMatch(/\son[a-z]+\s*=/i);
+            for (const [, href] of svg.matchAll(/href\s*=\s*"([^"]*)"/g)) {
+                expect(href).toMatch(/^#|^data:image\/(png|jpeg|webp);base64,/);
+            }
+            for (const [, target] of svg.matchAll(/url\(\s*['"]?([^)'"]*)/g)) {
+                expect(target).toMatch(/^#/);
+            }
+        }
+    );
 });
