@@ -18,7 +18,7 @@ import { TOUCH } from "./touch";
 import { Field } from "./menu-screen";
 import type { MenuView } from "../lib/catalog";
 import { download } from "./stock-shared";
-import { ArrowRight, Download, Undo2 } from "lucide-react";
+import { ArrowRight, Download, Undo2, Upload } from "lucide-react";
 import { unwrap, useHospitalityT } from "./i18n";
 import { useEffect, useMemo, useState } from "react";
 import type { VenueCopyRow } from "../lib/catalog-tools";
@@ -27,6 +27,9 @@ import { readMenuBundle, type ImportAction, type MenuBundle } from "../model/men
 import { duplicateGroups, groupKey, type DuplicateGroup } from "../model/duplicates";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Select, cn, useToast } from "@polaris/ui";
 import * as actions from "../actions/catalog";
+import { hostUi } from "@polaris/app-host/client";
+
+const { useChooseFiles } = hostUi.filePicker;
 
 type Money = (cents: number) => string;
 
@@ -259,6 +262,8 @@ export function MenuTransferDialog(props: { menu: MenuView; money: Money; onClos
     const others = props.menu.venues.filter((v) => v.id !== venueId);
     const [source, setSource] = useState(others[0]?.id ?? FROM_FILE);
     const [bundle, setBundle] = useState<MenuBundle | null>(null);
+    const [fileName, setFileName] = useState<string | null>(null);
+    const [choose, picker] = useChooseFiles();
     const [areas, setAreas] = useState<{ id: string; name: string }[]>([]);
     const [areaId, setAreaId] = useState("");
     const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -310,6 +315,7 @@ export function MenuTransferDialog(props: { menu: MenuView; money: Money; onClos
     const pickFile = async (file: File | undefined) => {
         setBundle(null);
         setFailed(null);
+        setFileName(file?.name ?? null);
         if (!file) return;
         const read = file.size <= MAX_FILE_BYTES ? readMenuBundle(await file.text()) : null;
         if (read) setBundle(read);
@@ -395,13 +401,16 @@ export function MenuTransferDialog(props: { menu: MenuView; money: Money; onClos
                     </div>
                     {source === FROM_FILE ? (
                         <Field label={`${t("menuTransfer.pickFile")} *`}>
-                            <input
-                                type="file"
-                                accept=".json,application/json"
-                                className="min-w-0 text-sm text-foreground file:me-3 file:rounded-md file:border file:bg-background file:px-3 file:py-2 file:text-foreground"
-                                onChange={(event) => void pickFile(event.target.files?.[0])}
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className={cn(TOUCH, "min-w-0 self-start")}
+                                onClick={() => void choose({ accept: ".json,application/json", title: t("menuTransfer.pickFile") }).then(([picked]) => (picked ? pickFile(picked) : undefined))}
                                 data-menu-file
-                            />
+                            >
+                                <Upload aria-hidden /> <span className="min-w-0 truncate" title={fileName ?? undefined}>{fileName ?? t("menuTransfer.pickFile")}</span>
+                            </Button>
+                            {picker}
                         </Field>
                     ) : null}
                     {failed ? <p className="text-sm text-danger-ink" role="alert">{failed}</p> : null}

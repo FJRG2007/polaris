@@ -143,6 +143,8 @@ export interface LineView {
     readonly modifiers: PricedModifier[];
     readonly note: string;
     readonly course: number;
+    /** "Send later": pending until its course is fired by hand. Absent on a cached copy from before it. */
+    readonly held?: boolean;
     /** The guest it is for (1, 2...), 0 when shared. */
     readonly seat: number;
     /** The sent line this one makes again at no charge, or null. */
@@ -292,6 +294,7 @@ export function lineView(line: Prisma.HospitalityOrderLineGetPayload<object>): L
         modifiers: readModifiers(line.modifiers),
         note: line.note,
         course: line.course,
+        held: line.held,
         seat: line.seat,
         remakeOf: line.remakeOf,
         station: line.station,
@@ -864,6 +867,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
                 modifiers: asJson(modifiers),
                 note: line.note,
                 course: line.course,
+                held: line.held ?? false,
                 seat: line.seat,
                 station: route(p.station ?? p.category.station),
                 ...(buffet ? { status: SET_STATUS } : {}),
@@ -901,6 +905,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
                     modifiers: [],
                     note: line.note,
                     course: line.course,
+                    held: line.held ?? false,
                     seat: line.seat,
                     station,
                     setOf: line.id,
@@ -1256,7 +1261,7 @@ export async function fireLines(
         // Read under the order's lock, so a second till firing at once finds them sent.
         const lines = await tx.hospitalityOrderLine.findMany({
             where: { orderId, status: { not: "void" } },
-            select: { id: true, course: true, status: true, setOf: true, station: true }
+            select: { id: true, course: true, held: true, status: true, setOf: true, station: true }
         });
         const picked = only ? new Set(only) : null;
         const going = lines.filter((l) =>

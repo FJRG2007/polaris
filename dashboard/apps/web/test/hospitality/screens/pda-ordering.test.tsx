@@ -168,4 +168,36 @@ describe("hospitality phone ordering", () => {
         expect(screen.getByTestId("order-total").textContent).toContain("10.00");
         expect(within(lines()).getByText("4")).toBeTruthy();
     });
+
+    it("chooses an item on the check and duplicates, notes and removes it from the action bar", async () => {
+        await openTable();
+        fireEvent.click(within(tiles()).getByRole("button", { name: /Refrescos/ }));
+        fireEvent.click(within(grid()).getByRole("button", { name: /Cola/ }));
+        const actions = screen.getByRole("navigation", { name: "orderActions.bar" });
+        const action = (id: string) => actions.querySelector<HTMLElement>(`[data-bar-action="${id}"]`)!;
+        // Nothing chosen: the line actions are there, off, and say why.
+        expect(action("remove").getAttribute("aria-disabled")).toBe("true");
+        expect(action("remove").getAttribute("title")).toBe("orderActions.chooseLine");
+        expect(action("charge")).toBeNull();
+        expect(action("send").getAttribute("aria-disabled")).toBeNull();
+        fireEvent.click(within(lines()).getByText("Cola"));
+        expect(action("remove").getAttribute("aria-disabled")).toBeNull();
+        fireEvent.click(action("duplicate"));
+        expect(within(lines()).getAllByText("Cola")).toHaveLength(2);
+        // The copy is chosen: its notes open beside the check.
+        fireEvent.click(action("notes"));
+        const sheet = await screen.findByRole("dialog");
+        fireEvent.click(within(sheet).getByRole("radio", { name: "order.courses.2" }));
+        fireEvent.click(within(sheet).getByRole("button", { name: /order\.quickNote\.noIce/ }));
+        fireEvent.click(within(sheet).getByRole("button", { name: /kitchenNotes\.hold/ }));
+        fireEvent.click(within(sheet).getByRole("button", { name: /kitchenNotes\.done/ }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(within(lines()).getByText("kitchenNotes.hold · order.quickNote.noIce")).toBeTruthy();
+        fireEvent.click(action("remove"));
+        expect(within(lines()).getAllByText("Cola")).toHaveLength(1);
+        expect(within(lines()).queryByText(/kitchenNotes\.hold/)).toBeNull();
+        // The round itself comes off with Remove all.
+        fireEvent.click(action("removeAll"));
+        expect(within(lines()).queryByText("Cola")).toBeNull();
+    });
 });
