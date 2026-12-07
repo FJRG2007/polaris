@@ -22567,7 +22567,12 @@ model RemoteComputer {
     routes       RemoteComputerRoute[]
     savedLogins  RemoteSavedLogin[]
 
+    // One per order and filter the list pages by.
     @@index([name])
+    @@index([protocol, name])
+    @@index([host, name])
+    @@index([lastUsedAt, name])
+    @@index([createdById])
     @@index([pathId])
 }
 
