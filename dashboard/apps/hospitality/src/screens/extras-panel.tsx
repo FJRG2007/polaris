@@ -186,7 +186,7 @@ function SoldOutOptions(props: { venueId: string; menu: MenuView | null; onMenu:
                                             <span className="truncate text-sm font-medium" title={option.name}>{option.name}</span>
                                             <span className="truncate text-xs text-muted-foreground" title={option.group}>{option.group}</span>
                                         </span>
-                                        <span className={out ? "shrink-0 text-xs font-semibold text-destructive" : "shrink-0 text-xs text-muted-foreground"}>{out ? t("extras.soldOut") : t("extras.available")}</span>
+                                        <span className={out ? "shrink-0 text-xs font-semibold text-danger" : "shrink-0 text-xs text-muted-foreground"}>{out ? t("extras.soldOut") : t("extras.available")}</span>
                                         <Switch checked={!out} onChange={(next) => mark(option.id, !next)} aria-label={`${option.name}: ${out ? t("extras.soldOut") : t("extras.available")}`} />
                                     </label>
                                 </li>

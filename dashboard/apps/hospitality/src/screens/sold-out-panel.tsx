@@ -57,7 +57,7 @@ export function SoldOutButton({ venueId }: { venueId: string | null }) {
             >
                 <PackageX aria-hidden />
                 <span className="truncate">{t("soldOut.open")}</span>
-                {out > 0 ? <span className="rounded-full bg-destructive/10 px-1.5 text-xs font-semibold tabular-nums text-destructive">{out}</span> : null}
+                {out > 0 ? <span className="rounded-full bg-danger/10 px-1.5 text-xs font-semibold tabular-nums text-danger">{out}</span> : null}
             </Button>
             {open ? <SoldOutDialog menu={menu} onMenu={setMenu} onClose={() => setOpen(false)} onRetry={load} /> : null}
         </>

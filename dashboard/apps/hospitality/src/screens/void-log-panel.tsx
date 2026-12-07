@@ -79,7 +79,7 @@ export function VoidLogPanel(props: { venueId: string; start: string; end: strin
                 </div>
             </div>
             <p className={HINT}>{t("voids.hint")}</p>
-            {failed && entries === null ? <p className="text-sm text-destructive" role="alert">{failed}</p> : null}
+            {failed && entries === null ? <p className="text-sm text-danger" role="alert">{failed}</p> : null}
             {entries === null && !failed ? <LinesSkeleton count={4} /> : null}
             {entries && entries.length === 0 ? <p className="text-sm text-muted-foreground">{t("voids.empty")}</p> : null}
             {entries && entries.length > 0 ? (
