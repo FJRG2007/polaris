@@ -58,6 +58,7 @@ import fileVoiceIcon from '../assets/file-voice.png'
 import fileDocumentIcon from '../assets/file-document.png'
 import fileGeneralIcon from '../assets/file-general.png'
 import { IconNewChat, IconSidebarCollapseLeft } from '../components/icons'
+import { writeClipboardText } from '@polaris/ui/clipboard'
 
 interface ToolActivity {
   name: string
@@ -478,7 +479,6 @@ export function AiPanel({
   const asideRef = useRef<HTMLElement>(null)
 
   // The .ai-dock wrapper owns the animated width (Excel-parity 180ms slide);
-import { writeClipboardText } from "@polaris/ui/clipboard";
   // it tracks the resizable panel width through this variable
   // `open` dep: the aside ref only exists while expanded
   useEffect(() => {
