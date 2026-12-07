@@ -3,6 +3,8 @@
 - Area: Android app
 - Status: Partly fixed, watching
 - Reported: 2026-12-01 (owner: on Android the app is unusable, everything takes long, an impressive delay)
+- Recurred: 2026-12-07 as [BUG-0334](BUG-0334-android-app-slow-everywhere.md), which found the cause of the
+  lag on every scroll and tap
 
 ## Seen
 
