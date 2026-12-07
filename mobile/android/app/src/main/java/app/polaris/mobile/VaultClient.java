@@ -107,6 +107,7 @@ final class VaultClient {
             connection.setConnectTimeout(15000);
             connection.setReadTimeout(30000);
             connection.setRequestMethod(method);
+            IpAccess.apply(context, connection);
             connection.setRequestProperty("User-Agent", AppAgent.of(context));
             connection.setRequestProperty("Accept", "application/json");
             if (bearer != null) connection.setRequestProperty("Authorization", "Bearer " + bearer);

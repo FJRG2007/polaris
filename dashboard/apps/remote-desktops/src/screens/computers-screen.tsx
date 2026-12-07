@@ -20,7 +20,7 @@ import { hostUi } from "@polaris/app-host/client";
 import { ImportDialog } from "./import-dialog";
 import { ComputerDialog } from "./computer-dialog";
 import { COMPUTER_SUBJECT, type ComputerCard } from "../model/computers";
-import { FileUp, History, Monitor, MoreHorizontal, Plus, SquareTerminal } from "lucide-react";
+import { FileUp, History, Monitor, MoreHorizontal, Network, Plus, SquareTerminal } from "lucide-react";
 import {
     Button,
     DropdownMenu,
@@ -94,8 +94,15 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                 title={t("title")}
                 description={manager ? t("manageDescription") : t("description")}
                 actions={
-                    manager ? (
-                        <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-2">
+                        <Button asChild variant="outline" size="sm">
+                            <Link href="/remote-desktops/networks">
+                                <Network className="size-4 shrink-0" aria-hidden />
+                                {t("actions.networks")}
+                            </Link>
+                        </Button>
+                        {manager ? (
+                            <>
                             <Button asChild variant="outline" size="sm">
                                 <Link href="/remote-desktops/activity">
                                     <History className="size-4 shrink-0" aria-hidden />
@@ -110,8 +117,9 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                                 <Plus className="size-4 shrink-0" aria-hidden />
                                 {t("actions.add")}
                             </Button>
-                        </div>
-                    ) : null
+                            </>
+                        ) : null}
+                    </div>
                 }
             />
             {computers === null && reading.error ? (
@@ -182,7 +190,11 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                                             t("card.neverUsed")
                                         )}
                                         {computer.storedSignIn ? null : ` · ${t("card.ownSignIn")}`}
+                                        {computer.via ? ` · ${t("card.via", { name: computer.via.name })}` : null}
                                     </span>
+                                    {computer.reach && computer.reach !== "reachable" ? (
+                                        <span className="truncate text-xs text-warning">{t(`reach.short.${computer.reach}`)}</span>
+                                    ) : null}
                                 </span>
                             </Link>
                             {manager ? (

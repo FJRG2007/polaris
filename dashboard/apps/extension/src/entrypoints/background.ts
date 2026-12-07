@@ -85,6 +85,7 @@ import {
     vaultBase
 } from "@/lib/server";
 import { learnOver, reachOrigin, reachStatus } from "@/lib/reach";
+import { installIpAccessFetch, parseAccessLink } from "@/lib/access-link";
 import { BrowserVpn, type VpnApi, type VpnLogin, type VpnRoute } from "@/lib/vpn";
 
 /**
@@ -3851,6 +3852,9 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                 if (!(await holdsOrigin(origin))) {
                     return { ok: false, error: await say("errors.noPermission") };
                 }
+                // An access link: the popup kept its credential while checking it, so
+                // the address is asked afresh rather than from an answer without it.
+                if (parseAccessLink(request.typed)) serverCheck.forget(origin);
                 const refusal = await notPolaris(origin);
                 if (refusal) return { ok: false, error: refusal };
                 await inTurn(async () => {
@@ -5147,6 +5151,9 @@ async function launcherEntries(): Promise<messages.Reply> {
 }
 
 export default defineBackground(() => {
+    // Every request the worker makes to an address reached by an access link
+    // carries its credential (`lib/access-link`).
+    void installIpAccessFetch();
     // The hosts list brought up to date with what this browser already holds -
     // the address in front written onto it for an install from before the list.
     // In a turn, so it cannot interleave with a switch the popup asks for.

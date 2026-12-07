@@ -2127,3 +2127,19 @@ span.vpn-conflict-icon svg {
         animation: none;
     }
 }
+
+/* The server in use has a domain now: a line and the button that moves it there. */
+.domain-offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin: 0 0 8px;
+}
+
+.domain-offer p {
+    flex: 1 1 10rem;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+}

@@ -23,7 +23,7 @@ import {
     Volume2,
     VolumeX
 } from "lucide-react";
-import { setSoundboardMuted, useSoundboardPrefs } from "./soundboard-prefs";
+import { setSoundboardMuted, usePersonSoundVolume, useSoundboardPrefs } from "./soundboard-prefs";
 import {
     canPopOut,
     closePopOut,
@@ -100,7 +100,9 @@ export function PersonMenu({
 }) {
     const t = useTranslations("chat");
     const [volume, setVolume] = useCallVolume(volumeKey);
-    const soundsMuted = useSoundboardPrefs().muted.includes(volumeKey);
+    const soundboard = useSoundboardPrefs();
+    const soundsMuted = soundboard.muted.includes(volumeKey);
+    const [soundsVolume, setSoundsVolume] = usePersonSoundVolume(volumeKey);
     // How they arrive against everybody else, measured here while each talks -
     // see `call-loudness`. What turns "they are quiet" into "they are quiet for
     // everybody", which is the difference between this slider and their
@@ -169,6 +171,34 @@ export function PersonMenu({
                     {volume === 0
                         ? t("callMenus.letThemThrough")
                         : t("callMenus.silenceThemForYou")}
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+                {/* How loud their soundboard sounds are, apart from their
+                    voice: on top of the soundboard volume, so it goes no
+                    higher than the sound itself. */}
+                <ContextMenuItem
+                    onSelect={(event) => event.preventDefault()}
+                    disabled={soundsMuted || !soundboard.enabled}
+                    className="flex-col items-stretch gap-1.5"
+                >
+                    <span className="text-xs text-muted-foreground">
+                        {t("soundboard.theirSounds")}
+                    </span>
+                    <Slider
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={soundsVolume}
+                        aria-label={t("soundboard.howLoudTheirSounds", { name })}
+                        format={volumeText}
+                        onValueChange={setSoundsVolume}
+                        disabled={soundsMuted || !soundboard.enabled}
+                    />
+                    {!soundboard.enabled && (
+                        <span className="text-[0.6875rem] text-muted-foreground">
+                            {t("soundboard.offForYou")}
+                        </span>
+                    )}
                 </ContextMenuItem>
                 {/* Their sounds and nothing else: their voice stays as loud as
                     the slider above says. Remembered against their account, for

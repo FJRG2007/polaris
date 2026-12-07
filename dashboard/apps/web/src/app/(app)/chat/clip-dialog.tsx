@@ -286,6 +286,9 @@ export function ClipDialog({
                             kind="video"
                             src={clip.preview}
                             download={clip.preview}
+                            // Room left in the dialog for its title and the
+                            // record and send controls under the clip.
+                            maxVideoHeight="calc(100dvh - 16rem)"
                             className="overflow-hidden rounded-md border border-border bg-black"
                         />
                     )}
