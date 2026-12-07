@@ -7,7 +7,7 @@
  * Every file is its owner's trademark, shown only to name the provider. `mask`
  * is a single-ink mark filled with `currentColor`, so it follows every theme;
  * `image` is a mark on a tile of its own that reads on any surface as it is;
- * `chip` is a multi-ink mark too faint for some surface, drawn on a small light
+ * `chip` is a multi-ink mark too faint for some surface, drawn on a small dark
  * backdrop of our own so it reads the same in every theme.
  */
 
@@ -80,7 +80,7 @@ export const PROVIDER_LOGO_FILES: Readonly<Record<string, ProviderLogoFile>> = {
         INDEX_MASKED.map((slug) => [slug, { src: `${INDEX_DIR}/${slug}.svg`, ink: "mask" }])
     ),
     // Multi-ink gray: a mask loses its detail and the bare image is under 3:1
-    // on light, so it sits on a light chip.
+    // on light (2.6:1 even on white), so it sits on a dark chip (about 6:1).
     "302ai": { src: `${INDEX_DIR}/302ai.svg`, ink: "chip" },
     // A full-color tile in the registry, so it is shown as it is.
     "atomic-chat": { src: `${INDEX_DIR}/atomic-chat.svg`, ink: "image" },

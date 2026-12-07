@@ -147,7 +147,7 @@ function MaskMark({ src, className }: { src: string; className?: string }) {
 }
 
 /**
- * A multi-ink mark too faint for one of the themes, drawn on a fixed light
+ * A multi-ink mark too faint for one of the themes, drawn on a fixed dark
  * backdrop of its own. The chip fills the box the caller sizes, and the mark
  * sits inside it, so it lines up with every mark beside it in any theme.
  */
@@ -157,7 +157,7 @@ function ChipMark({ src, className }: { src: string; className?: string }) {
             aria-hidden="true"
             data-chip=""
             className={cn(
-                "inline-flex shrink-0 items-center justify-center rounded-[22%] bg-white p-[12%] ring-1 ring-black/10",
+                "inline-flex shrink-0 items-center justify-center rounded-[22%] bg-neutral-900 p-[12%] ring-1 ring-white/10",
                 className
             )}
         >
@@ -280,7 +280,7 @@ const SERVICE_IMAGES: Record<string, string> = {
  * `/logos/providers/<slug>`. `mask` is a single-ink mark, filled with
  * `currentColor` (`MaskMark`) so it reads on both themes; `image` is a
  * full-colour mark, or one on a tile of its own, that reads on both as it is;
- * `chip` is a multi-ink mark drawn on a light backdrop of our own (`ChipMark`)
+ * `chip` is a multi-ink mark drawn on a dark backdrop of our own (`ChipMark`)
  * because it is too faint on one of the themes.
  * Bitmaps are resized to at most 256 px and re-encoded as WebP, colors
  * untouched; SVGs have only comments and sizing attributes removed. Each mark

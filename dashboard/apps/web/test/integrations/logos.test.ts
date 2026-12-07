@@ -158,12 +158,12 @@ describe("index provider logos", () => {
         }
     });
 
-    it("draws a chip mark on a light backdrop of its own", () => {
+    it("draws a chip mark on a dark backdrop of its own", () => {
         const chips = Object.entries(PROVIDER_LOGO_FILES).filter(([, file]) => file.ink === "chip");
         expect(chips.map(([slug]) => slug)).toContain("302ai");
         for (const [slug, file] of chips) {
             const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name: slug }));
-            expect(markup, slug).toMatch(/data-chip[^>]*bg-white|bg-white[^>]*data-chip/);
+            expect(markup, slug).toMatch(/data-chip[^>]*bg-neutral-900|bg-neutral-900[^>]*data-chip/);
             expect(markup, slug).toContain(`<img src="${file.src}"`);
         }
     });
