@@ -254,7 +254,7 @@ export function ReservationsScreen() {
                     {r.note ? <p className="min-w-0 break-words text-sm">{r.note}</p> : null}
                 </div>
                 {open ? (
-                    <div className="flex shrink-0 flex-wrap gap-2">
+                    <div className="flex min-w-0 max-w-full flex-wrap gap-2">
                         <Button className={TOUCH} onClick={() => setSeating(r)}>
                             {t("reservations.seat")}
                         </Button>

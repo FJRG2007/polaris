@@ -115,7 +115,8 @@ export function ExtrasPanel(props: { venueId: string }) {
     );
 }
 
-function SetDialog(props: { set: ModifierSetView | null; routes: Array<{ value: string; label: string }>; onClose: () => void; onSaved: () => void }) {
+/** A shared option group set, new or edited: from Settings, and from a product's dialog, which attaches what it saves. */
+export function SetDialog(props: { set: ModifierSetView | null; routes: Array<{ value: string; label: string }>; onClose: () => void; onSaved: (saved: { id: string; name: string }) => void }) {
     const t = useHospitalityT();
     const format = useHospitalityFormat();
     const [name, setName] = useState(props.set?.name ?? "");
@@ -129,7 +130,7 @@ function SetDialog(props: { set: ModifierSetView | null; routes: Array<{ value: 
             title={props.set ? t("extras.edit") : t("extras.new")}
             ready={ready}
             onClose={props.onClose}
-            submit={() => unwrap(() => saveModifierSetAction({ id: props.set?.id ?? null, name, groups: toGroups(groups) }), t("errors.saveFailed")).then(props.onSaved)}
+            submit={() => unwrap(() => saveModifierSetAction({ id: props.set?.id ?? null, name, groups: toGroups(groups) }), t("errors.saveFailed")).then((r) => props.onSaved({ id: r.id, name: name.trim() }))}
         >
             <label className="flex min-w-0 flex-col gap-1 text-sm">
                 <span className="font-medium">{`${t("extras.name")} *`}</span>

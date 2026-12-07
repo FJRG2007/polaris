@@ -25,6 +25,8 @@ export interface OptionDraft {
     readonly allergens?: readonly string[];
     /** Its price in an area or venue, as typed, keyed by its id; empty is the price above. */
     readonly prices?: Readonly<Record<string, string>>;
+    /** "Other": the waiter types the guest's words when choosing it. */
+    readonly other?: boolean;
 }
 
 export interface GroupDraft {
@@ -79,6 +81,7 @@ export function toDrafts(groups: readonly ModifierGroup[], typed: (cents: number
             name: o.name,
             price: signed(o.price, typed),
             ...(o.remove ? { remove: true } : {}),
+            ...(o.other ? { other: true } : {}),
             ...(o.station ? { station: o.station } : {}),
             ...(o.allergens?.length ? { allergens: [...o.allergens] } : {}),
             ...(o.prices && Object.keys(o.prices).length > 0 ? { prices: Object.fromEntries(Object.entries(o.prices).map(([k, v]) => [k, signed(v, typed) || "0"])) } : {})
@@ -138,6 +141,8 @@ export function toGroups(drafts: readonly GroupDraft[]): ModifierGroup[] {
                     // A removal never costs anything.
                     price: o.remove ? 0 : (parseDelta(o.price) ?? 0),
                     ...(o.remove ? { remove: true } : {}),
+                    // A removal is a fixed word; "Other" is the guest's own, so an option is one or the other.
+                    ...(o.other && !o.remove ? { other: true } : {}),
                     ...(o.station ? { station: o.station } : {}),
                     ...(o.allergens?.length ? { allergens: [...o.allergens] as ModifierGroup["options"][number]["allergens"] } : {}),
                     ...(prices.length > 0 && !o.remove ? { prices: Object.fromEntries(prices) } : {})

@@ -338,8 +338,9 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                     <Overlay>
                         <MonitorX className="size-8 shrink-0 text-muted-foreground" aria-hidden />
                         {reachProblem(phase.reason) ? (
-                            <div className="w-full max-w-md text-center">
+                            <div className="w-full max-w-md">
                                 <ReachNote
+                                    centered
                                     reach={checked ?? reachProblem(phase.reason)!}
                                     {...splitDestination(phase.destination)}
                                     canEditComputer={phase.manager}
