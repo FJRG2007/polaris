@@ -46,7 +46,8 @@ export function LineDialog(props: {
     const open = openGroups(groups, ids);
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-            <DialogContent className="flex flex-col overflow-hidden sm:max-w-lg">
+            {/* A phone gives the options the whole screen, the step between the product and the order on a handheld. */}
+            <DialogContent phone="full" className="flex flex-col overflow-hidden sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle className="truncate" title={props.product.name}>{props.product.name}</DialogTitle>
                 </DialogHeader>
