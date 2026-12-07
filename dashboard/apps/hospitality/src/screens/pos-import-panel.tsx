@@ -274,7 +274,7 @@ export function PosImportPanel(props: { venueId: string; currency: string }) {
                         ))}
                     </ul>
                 ) : null}
-                {twice.length > 0 ? (
+                {twice[0] ? (
                     <p className="text-sm text-danger-ink" role="alert">{t("posImport.twice", { sheet: t(`posImport.sheet.${twice[0]}`) })}</p>
                 ) : null}
                 {step.kind === "upload" ? (
@@ -290,7 +290,7 @@ export function PosImportPanel(props: { venueId: string; currency: string }) {
                 ) : null}
                 {failed ? <p className="text-sm text-danger-ink" role="alert">{failed}</p> : null}
                 <div className="flex flex-wrap justify-end gap-2">
-                    <Button variant={preview ? "outline" : "default"} aria-disabled={!canRead} className={cn(TOUCH, canRead ? undefined : "opacity-60")} onClick={() => canRead && void read()} data-pos-import-read>
+                    <Button variant={preview ? "outline" : "primary"} aria-disabled={!canRead} className={cn(TOUCH, canRead ? undefined : "opacity-60")} onClick={() => canRead && void read()} data-pos-import-read>
                         {preview ? t("posImport.readAgain") : t("posImport.read")}
                     </Button>
                 </div>

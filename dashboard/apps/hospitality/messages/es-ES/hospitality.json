@@ -3845,6 +3845,7 @@
         "undoTitle": "¿Deshacer la última importación?",
         "undoHint": "Se quita lo que añadió. Los clientes, y lo que siga en una cuenta abierta, se conservan.",
         "state": {
+            "uploading": "Subiendo",
             "committing": "Añadiendo",
             "committed": "Añadida",
             "undoing": "Deshaciendo",

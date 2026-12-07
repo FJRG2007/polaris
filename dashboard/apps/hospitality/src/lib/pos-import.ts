@@ -30,11 +30,14 @@ type CreatedEntity = "room" | "table" | "station" | "staff" | "customer";
 type Created = Record<CreatedEntity, string[]>;
 const NOTHING_CREATED: Created = { room: [], table: [], station: [], staff: [], customer: [] };
 
+/** Where a run stands: uploading until every chunk is in, then committing, committed, and undoing or undone if it is reverted. */
+export type PosRunStatus = "uploading" | "committing" | "committed" | "undoing" | "undone";
+
 export interface PosImportRun {
     readonly id: string;
     readonly venueId: string;
     readonly source: pos.PosSource;
-    readonly status: string;
+    readonly status: PosRunStatus;
     readonly received: number;
     readonly total: number;
     readonly at: Date;
@@ -83,7 +86,7 @@ type RunRow = Prisma.HospitalityImportRunGetPayload<{ select: typeof runSelect }
 
 function toRun(row: RunRow): PosImportRun {
     const summary = row.summary && typeof row.summary === "object" && "added" in row.summary ? (row.summary as unknown as PosCommitSummary) : null;
-    return { ...row, source: row.source as pos.PosSource, summary };
+    return { ...row, source: row.source as pos.PosSource, status: row.status as PosRunStatus, summary };
 }
 
 async function runOrRefuse(runId: string, actor: Actor) {
@@ -298,7 +301,7 @@ async function commitClaimed(
 
     const { menu } = await menuFor(run, bundle, mappings);
     const outcome = await transfer.applyMenuImport(menu, { venueId, areaId: options.areaId }, options.signature, options.choices, actor);
-    const byKey = (entity: string, codes: readonly string[], ids: Record<string, string> | undefined) =>
+    const byKey = (entity: pos.PosEntity, codes: readonly string[], ids: Record<string, string> | undefined) =>
         codes.flatMap((code) => {
             const target = ids?.[keyOf(entity, code)];
             return target ? [[code, target] as const] : [];

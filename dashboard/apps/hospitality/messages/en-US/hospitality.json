@@ -3845,6 +3845,7 @@
         "undoTitle": "Undo the last import?",
         "undoHint": "What it added is removed. Customers, and anything still on an open check, are kept.",
         "state": {
+            "uploading": "Uploading",
             "committing": "Adding",
             "committed": "Added",
             "undoing": "Reverting",

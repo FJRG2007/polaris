@@ -262,7 +262,7 @@ export async function importCustomers(venueId: string, rows: readonly ImportedCu
             allergies: "",
             marketingConsent: row.marketingConsent,
             consentAt: row.marketingConsent ? now : null,
-            code: taken.has(codes[i]) ? null : codes[i],
+            code: taken.has(codes[i] ?? "") ? null : (codes[i] ?? null),
             cardToken: randomBytes(24).toString("base64url")
         }));
         const made = await prisma.$transaction(async (tx) => {
