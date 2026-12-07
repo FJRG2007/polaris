@@ -5,9 +5,16 @@
  * server checks (`model/computers.ts`); a field not filled in yet is marked
  * required, not wrong. The saved password is never sent back: editing shows an
  * empty field that keeps it unless something is typed or it is forgotten.
+ *
+ * The network a computer is reached through is chosen here from the paths
+ * everybody it is shared with may travel (an organization's or everyone's,
+ * never one person's), and an edited computer can be checked on the spot.
  */
 
+import { ReachNote } from "./reach-note";
 import { unwrap, useRemoteT } from "./i18n";
+import type { ReachState } from "../model/reach";
+import { sharedPath, type PathView } from "../model/networks";
 import * as actions from "../actions/computers";
 import { hostUi } from "@polaris/app-host/client";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
@@ -32,7 +39,8 @@ const EMPTY: ComputerDraft = {
     password: "",
     forgetPassword: false,
     serverId: null,
-    description: ""
+    description: "",
+    pathId: null
 };
 
 export function ComputerDialog({
@@ -51,6 +59,34 @@ export function ComputerDialog({
     const [touched, setTouched] = useState<Partial<Record<keyof ComputerDraft, boolean>>>({});
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [paths, setPaths] = useState<PathView[]>([]);
+    const [check, setCheck] = useState<{ reach: ReachState | null; failed: boolean } | null>(null);
+    const [checking, setChecking] = useState(false);
+
+    useEffect(() => {
+        let live = true;
+        // The choice of network fills in when it arrives; Direct is there from the start.
+        unwrap(() => actions.listPathsAction(), t("errors.generic")).then(
+            (answer) => live && setPaths(answer.paths.filter(sharedPath)),
+            () => undefined
+        );
+        return () => {
+            live = false;
+        };
+    }, [t]);
+
+    const runCheck = async () => {
+        if (!computerId || checking) return;
+        setChecking(true);
+        try {
+            const answer = await unwrap(() => actions.checkReachAction({ id: computerId }), t("reach.checkFailed"));
+            setCheck({ reach: answer.reach, failed: answer.reach === null });
+        } catch {
+            setCheck({ reach: null, failed: true });
+        } finally {
+            setChecking(false);
+        }
+    };
 
     useEffect(() => {
         if (!computerId) return;
@@ -69,7 +105,8 @@ export function ComputerDialog({
                     password: "",
                     forgetPassword: false,
                     serverId: computer.serverId,
-                    description: computer.description
+                    description: computer.description,
+                    pathId: computer.pathId
                 };
                 setDraft(loaded);
                 setSnapshot(JSON.stringify(loaded));
@@ -169,6 +206,36 @@ export function ComputerDialog({
                                         />
                                     </Field>
                                 </div>
+                                <Field label={t("form.path")} hint={t("form.pathHint")}>
+                                    <Select
+                                        value={draft.pathId ?? ""}
+                                        onValueChange={(value) => set("pathId", value || null)}
+                                        aria-label={t("form.path")}
+                                        options={[
+                                            { value: "", label: t("form.pathDirect") },
+                                            ...paths.map((path) => ({ value: path.id, label: `${path.name} · ${path.orgName ?? t("networks.scope.instance")}` }))
+                                        ]}
+                                    />
+                                </Field>
+                                {computerId && !dirty ? (
+                                    check && check.reach ? (
+                                        <ReachNote
+                                            reach={check.reach}
+                                            host={draft.host}
+                                            port={Number(draft.port) || DEFAULT_PORTS[protocol]}
+                                            canEditComputer={false}
+                                            onCheck={() => void runCheck()}
+                                            checking={checking}
+                                        />
+                                    ) : (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Button type="button" size="sm" variant="outline" onClick={() => void runCheck()} disabled={checking}>
+                                                {checking ? t("reach.checking") : t("actions.check")}
+                                            </Button>
+                                            {check?.failed ? <span className="text-xs text-danger">{t("reach.checkFailed")}</span> : null}
+                                        </div>
+                                    )
+                                ) : null}
                                 <p className="text-xs text-muted-foreground">{t("form.signInHint")}</p>
                                 {protocol === "rdp" ? (
                                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -226,7 +293,7 @@ export function ComputerDialog({
     );
 }
 
-function Field({ label, required, hint, problem, children }: { label: string; required?: boolean; hint?: string; problem?: string | null; children: ReactNode }) {
+export function Field({ label, required, hint, problem, children }: { label: string; required?: boolean; hint?: string; problem?: string | null; children: ReactNode }) {
     return (
         <label className="flex min-w-0 flex-col gap-1 text-sm">
             <span className="truncate">

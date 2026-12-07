@@ -92,7 +92,7 @@ public final class LinkActivity extends Activity {
     /** Added only once it answers as a Polaris: a link can name any address at all. */
     private void check(DeepLink page) {
         worker.execute(() -> {
-            ServerProbe.Verdict verdict = ServerProbe.probe(page.server);
+            ServerProbe.Verdict verdict = ServerProbe.probe(this, page.server);
             main.post(() -> {
                 if (isFinishing()) return;
                 if (verdict == ServerProbe.Verdict.POLARIS) {

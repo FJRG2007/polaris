@@ -13,10 +13,17 @@
  * use it. "Saved login" on the end screen changes or forgets it.
  *
  * Every way it can end is said in words that point at the fix: off or out of
- * reach, sign-in refused, remote desktop switched off, connection lost.
+ * reach, sign-in refused, remote desktop switched off, connection lost. When
+ * the computer was not reached, the reason the gateway recorded (a private
+ * network, a jump host that refused its sign-in...) is read back and shown with
+ * the button that fixes it (`ReachNote`), and the log keeps the same reason.
  */
 
 import Link from "next/link";
+import { ReachNote } from "./reach-note";
+import { RouteDialog } from "./route-dialog";
+import { ComputerDialog } from "./computer-dialog";
+import { REACH_PROBLEMS, type ReachProblem, type ReachState, type SessionReason } from "../model/reach";
 import { Button, Checkbox, clearWindowControls, Input, useToast } from "@polaris/ui";
 import { useRouter } from "next/navigation";
 import { unwrap, useRemoteT } from "./i18n";
@@ -45,6 +52,11 @@ type Phase =
           readonly name: string;
           readonly failure: Failure | null;
           readonly stored: boolean;
+          readonly destination: string;
+          /** What the log recorded, once the server answered; null until then or when it went as it should. */
+          readonly reason: SessionReason | null;
+          readonly ownPathId: string | null;
+          readonly manager: boolean;
           /** The user name of this person's saved sign-in, for Change and Forget. */
           readonly saved: string | null;
       }
@@ -52,6 +64,16 @@ type Phase =
 
 /** A ticket is good for a minute; one older than this is renewed before use. */
 const TICKET_FRESH_MS = 45_000;
+
+function reachProblem(reason: SessionReason | null): ReachProblem | null {
+    return (REACH_PROBLEMS as readonly string[]).includes(reason ?? "") ? (reason as ReachProblem) : null;
+}
+
+/** `host:port` as the session start names the computer, split at the last colon. */
+function splitDestination(destination: string): { host: string; port: number } {
+    const at = destination.lastIndexOf(":");
+    return at < 0 ? { host: destination, port: 0 } : { host: destination.slice(0, at), port: Number(destination.slice(at + 1)) };
+}
 
 export function SessionScreen({ computerId }: { computerId: string }) {
     const t = useRemoteT();
@@ -62,6 +84,8 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     const stage = useRef<HTMLDivElement>(null);
     const frame = useRef<HTMLDivElement>(null);
     const engine = useRef<Engine | null>(null);
+    const [fixing, setFixing] = useState<"route" | "computer" | null>(null);
+    const [checked, setChecked] = useState<ReachState | null>(null);
 
     const start = useCallback(async (ask = false): Promise<SessionStart | null> => {
         try {
@@ -121,13 +145,35 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                 ended: (failure: Failure | null) => {
                     engine.current = null;
                     container.replaceChildren();
-                    if (failure) void actions.sessionFailedAction({ id: computerId }).catch(() => {});
                     // A saved sign-in the computer refused is asked for again at once.
                     if (failure === "refused" && session.savedLogin !== null) {
+                        void actions.sessionFailedAction({ id: computerId, failure }).catch(() => {});
                         void askAgain(session.savedLogin, true);
                         return;
                     }
-                    setPhase({ kind: "ended", name: session.name, failure, stored: !session.askSignIn && session.savedLogin === null, saved });
+                    const ended = {
+                        kind: "ended" as const,
+                        name: session.name,
+                        failure,
+                        stored: !session.askSignIn && session.savedLogin === null,
+                        saved,
+                        destination: session.destination,
+                        reason: null,
+                        ownPathId: null,
+                        manager: false
+                    };
+                    setChecked(null);
+                    setPhase(ended);
+                    if (!failure) return;
+                    // The log is settled and its reason read back, so the screen says why.
+                    void actions
+                        .sessionFailedAction({ id: computerId, failure })
+                        .then((answer) => {
+                            if (!answer?.ok) return;
+                            const { reason, ownPathId, manager } = answer;
+                            setPhase((now) => (now.kind === "ended" ? { ...now, reason, ownPathId, manager } : now));
+                        })
+                        .catch(() => {});
                 }
             };
             try {
@@ -255,7 +301,19 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                 {phase.kind === "ended" ? (
                     <Overlay>
                         <MonitorX className="size-8 shrink-0 text-muted-foreground" aria-hidden />
-                        <p className="max-w-md text-center text-sm">{endedText(t, phase)}</p>
+                        {reachProblem(phase.reason) ? (
+                            <div className="w-full max-w-md text-center">
+                                <ReachNote
+                                    reach={checked ?? reachProblem(phase.reason)!}
+                                    {...splitDestination(phase.destination)}
+                                    canEditComputer={phase.manager}
+                                    onChoosePath={() => setFixing("route")}
+                                    onEditComputer={() => setFixing("computer")}
+                                />
+                            </div>
+                        ) : (
+                            <p className="max-w-md text-center text-sm">{endedText(t, phase)}</p>
+                        )}
                         <div className="flex flex-wrap justify-center gap-2">
                             <Button onClick={() => void begin()}>{phase.failure ? t("actions.retry") : t("session.reconnect")}</Button>
                             <Button asChild variant="outline">
@@ -270,6 +328,21 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                             />
                         ) : null}
                     </Overlay>
+                ) : null}
+                {phase.kind === "ended" && fixing === "route" ? (
+                    <RouteDialog
+                        computerId={computerId}
+                        name={phase.name}
+                        current={phase.ownPathId}
+                        onOpenChange={(open) => !open && setFixing(null)}
+                        onSaved={(answer) => {
+                            setFixing(null);
+                            setChecked(answer.reach);
+                        }}
+                    />
+                ) : null}
+                {phase.kind === "ended" && fixing === "computer" ? (
+                    <ComputerDialog computerId={computerId} onOpenChange={(open) => !open && setFixing(null)} onSaved={() => setFixing(null)} />
                 ) : null}
                 {phase.kind === "error" ? (
                     <Overlay>

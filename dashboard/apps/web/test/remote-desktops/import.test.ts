@@ -64,6 +64,8 @@ vi.mock("@polaris/db", () => ({
                 return { ...row };
             })
         },
+        // Nobody here has a way of their own to a computer: every one is Direct.
+        remoteComputerRoute: { findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null) },
         // Nobody here has a login of their own saved (saved-logins.test.ts covers those).
         remoteSavedLogin: {
             findMany: vi.fn(async () => []),
