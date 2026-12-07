@@ -36,7 +36,7 @@ export function SetMenuEditor(props: {
         <fieldset className="flex min-w-0 flex-col gap-3">
             <legend className="mb-1 text-sm font-medium">{t("setMenu.courses")}</legend>
             <p className="text-xs text-muted-foreground">{t("setMenu.hint")}</p>
-            {courses.length === 0 ? <p className="text-sm text-destructive">{t("setMenu.problems.none")}</p> : null}
+            {courses.length === 0 ? <p className="text-sm text-danger">{t("setMenu.problems.none")}</p> : null}
             {courses.map((course, index) => (
                 <CourseCard
                     key={course.id}
@@ -87,7 +87,7 @@ function CourseCard(props: {
                     <Trash2 aria-hidden />
                 </Button>
             </div>
-            {props.check.course === "name" ? <p className="text-sm text-destructive">{t("setMenu.problems.name")}</p> : null}
+            {props.check.course === "name" ? <p className="text-sm text-danger">{t("setMenu.problems.name")}</p> : null}
             <div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-2">
                 <label className="flex w-40 min-w-0 flex-col gap-1 text-sm">
                     <span className="font-medium">{t("setMenu.firesAs")}</span>
@@ -143,7 +143,7 @@ function CourseCard(props: {
                                     <Trash2 aria-hidden />
                                 </Button>
                             </div>
-                            {bad ? <p className="text-sm text-destructive">{t("setMenu.problems.supplement")}</p> : null}
+                            {bad ? <p className="text-sm text-danger">{t("setMenu.problems.supplement")}</p> : null}
                             {/* A menu that changes dishes by day: none chosen is every day. */}
                             <DayChips
                                 value={o.days ?? []}
@@ -154,7 +154,7 @@ function CourseCard(props: {
                     );
                 })}
             </ul>
-            {props.check.course === "options" ? <p className="text-sm text-destructive">{t("setMenu.problems.options")}</p> : null}
+            {props.check.course === "options" ? <p className="text-sm text-danger">{t("setMenu.problems.options")}</p> : null}
             {/* The whole menu can be thousands of products: a searched list, never a row of buttons. */}
             <Select
                 aria-label={t("setMenu.addDish")}

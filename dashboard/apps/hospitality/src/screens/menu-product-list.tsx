@@ -38,7 +38,7 @@ export function MenuProductList(props: {
                             <div className="flex min-w-0 items-baseline gap-2">
                                 <h3 className="min-w-0 flex-1 font-medium break-words">{text.name}</h3>
                                 {p.soldOut ? (
-                                    <span className="shrink-0 rounded bg-destructive/10 px-1.5 text-xs font-semibold text-destructive">{props.words.soldOut}</span>
+                                    <span className="shrink-0 rounded bg-danger/10 px-1.5 text-xs font-semibold text-danger">{props.words.soldOut}</span>
                                 ) : (
                                     <span className="shrink-0 font-semibold tabular-nums">{props.money(p.price)}</span>
                                 )}

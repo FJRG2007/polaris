@@ -241,7 +241,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                             <Input type="date" value={draft.to} min={draft.from || undefined} onChange={(e) => typeDay("to", e.target.value)} aria-invalid={badRange || undefined} />
                         </label>
                     </div>
-                    {badRange ? <p role="alert" className="text-sm text-destructive">{t("reports.badRange")}</p> : null}
+                    {badRange ? <p role="alert" className="text-sm text-danger">{t("reports.badRange")}</p> : null}
                 </div>
             ) : null}
 
