@@ -22,10 +22,9 @@ import * as pos from "../model/pos-import/bundle";
 import { staffInput } from "../model/order-schemas";
 import * as adapters from "../model/pos-import/adapters";
 import { loadStations, removeStation, saveStation } from "./stations";
+import { POS_IMPORT_MAX_CHUNK, POS_IMPORT_MAX_CHUNKS } from "../model/pos-import/requests";
 
-/** At most this many parts, each at most this long: a 40 MB file is far past any real menu and customer list. */
-export const POS_IMPORT_MAX_CHUNKS = 40;
-export const POS_IMPORT_MAX_CHUNK = 1_000_000;
+export { POS_IMPORT_MAX_CHUNK, POS_IMPORT_MAX_CHUNKS };
 
 type CreatedEntity = "room" | "table" | "station" | "staff" | "customer";
 type Created = Record<CreatedEntity, string[]>;
