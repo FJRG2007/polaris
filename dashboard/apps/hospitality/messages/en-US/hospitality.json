@@ -175,7 +175,28 @@
         "deleteEmpty": "It has no products. It leaves the menu on every device.",
         "deleteWith": "{count, plural, one {Its # product goes with it.} other {Its # products go with it.}} Open checks keep what they have.",
         "deleteConfirmWith": "{count, plural, one {Delete with # product} other {Delete with # products}}",
-        "stationHint": "Served directly: drinks and tapas the waiter serves without a ticket."
+        "stationHint": "Served directly: drinks and tapas the waiter serves without a ticket.",
+        "icon": "Icon",
+        "icons": {
+            "utensils": "Food",
+            "coffee": "Coffee",
+            "cup-soda": "Soft drinks",
+            "beer": "Beer",
+            "wine": "Wine",
+            "martini": "Cocktails",
+            "glass-water": "Water",
+            "croissant": "Breakfast",
+            "sandwich": "Sandwiches",
+            "salad": "Salads",
+            "soup": "Soups",
+            "pizza": "Pizza",
+            "beef": "Meat",
+            "fish": "Fish",
+            "egg-fried": "Eggs",
+            "cake-slice": "Desserts",
+            "ice-cream-cone": "Ice cream",
+            "baby": "Kids"
+        }
     },
     "stations": {
         "kitchen": "Kitchen",
@@ -1591,7 +1612,13 @@
         "from": "From",
         "to": "Until",
         "channels": "Where",
-        "notNow": "Not now"
+        "notNow": "Not now",
+        "allDay": "All day",
+        "stretch": "Hours {n}",
+        "removeHours": "Remove hours {n}",
+        "addHours": "Add hours",
+        "summary": "Sold: {text}",
+        "categoryHint": "Applies to every item in it, on top of each item's own hours."
     },
     "days": {
         "d0": "Sun",

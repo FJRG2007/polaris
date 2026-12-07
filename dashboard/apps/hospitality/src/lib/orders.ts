@@ -58,7 +58,7 @@ import {
     channelOf,
     clockAt,
     readSchedule,
-    soldNow,
+    onSaleNow,
     venueZone,
     type Channel
 } from "../model/availability";
@@ -751,7 +751,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     const [products, area, stored, venue, route] = await Promise.all([
         prisma.hospitalityProduct.findMany({
             where: { id: { in: ids } },
-            include: { category: { select: { station: true } } }
+            include: { category: { select: { station: true, schedule: true } } }
         }),
         areaOfOrder(prisma, order),
         prisma.hospitalityOrderLine.findMany({
@@ -818,7 +818,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
         if (!p || !item) throw new HospitalityRefusal("orders.soldOut");
         // Named, so the waiter takes that one off and sends the rest: the round stays on their screen.
         if (!item.available) throw new HospitalityRefusal("orders.soldOutNamed", { name: p.name });
-        if (!item.listed || !soldNow(readSchedule(p.schedule), clock, channel))
+        if (!item.listed || !onSaleNow(readSchedule(p.schedule), readSchedule(p.category.schedule), clock, channel))
             throw new HospitalityRefusal("orders.unavailableNamed", { name: p.name });
         const setMenu = readSetMenu(p.setMenu);
         if (setMenu) return setRows(line, p, item.price, setMenu);
@@ -1054,7 +1054,7 @@ export async function addBuffetRound(input: BuffetRoundInput, actor: Actor): Pro
     const [products, area, venue, route] = await Promise.all([
         prisma.hospitalityProduct.findMany({
             where: { id: { in: ids } },
-            include: { category: { select: { station: true } } }
+            include: { category: { select: { station: true, schedule: true } } }
         }),
         areaOfTable(prisma, order.tableId),
         prisma.hospitalityVenue.findUnique({

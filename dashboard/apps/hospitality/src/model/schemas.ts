@@ -16,6 +16,7 @@ import { translationsSchema } from "./menu-translations";
 import { setMenuSchema } from "./set-menus";
 import { buffetSchema } from "./buffet";
 import { dayPricesSchema } from "./menu-days";
+import { scheduleSchema } from "./availability";
 
 const name = (max: number) => z.string().trim().min(1).max(max);
 const cents = z.number().int().min(0).max(100_000_000);
@@ -25,6 +26,29 @@ const pictureUrl = z.string().trim().max(500).nullable().default(null).transform
     .refine((v) => v === null || /^(https?:\/\/|\/)/i.test(v));
 
 export const CATEGORY_COLORS = ["slate", "red", "orange", "amber", "lime", "green", "teal", "sky", "blue", "violet", "pink"] as const;
+
+/** The icons a category can carry on the order screen (lucide names); "utensils" is the default every category already has. */
+export const CATEGORY_ICONS = [
+    "utensils",
+    "coffee",
+    "cup-soda",
+    "beer",
+    "wine",
+    "martini",
+    "glass-water",
+    "croissant",
+    "sandwich",
+    "salad",
+    "soup",
+    "pizza",
+    "beef",
+    "fish",
+    "egg-fried",
+    "cake-slice",
+    "ice-cream-cone",
+    "baby"
+] as const;
+export type CategoryIcon = (typeof CATEGORY_ICONS)[number];
 
 /** "ES", "ES-CN" (a region with its own tax), or "" (not set). */
 export const COUNTRY = /^([A-Z]{2}(-[A-Z0-9]{1,3})?)?$/;
@@ -93,7 +117,10 @@ export const categoryInput = z.object({
     station: z.string().trim().min(1).max(40).default("kitchen"),
     // Left out by an older screen: the category keeps its picture and translations.
     imageUrl: pictureUrl.optional(),
-    translations: translationsSchema.optional()
+    translations: translationsSchema.optional(),
+    // Left out by an older screen: the category keeps its icon and its hours.
+    icon: z.enum(CATEGORY_ICONS).optional(),
+    schedule: scheduleSchema.nullable().optional()
 });
 export type CategoryInput = z.infer<typeof categoryInput>;
 

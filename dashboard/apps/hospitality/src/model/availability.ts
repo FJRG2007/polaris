@@ -26,17 +26,53 @@ export function channelOf(order: { readonly tableId: string | null; readonly cha
 }
 
 const minute = z.number().int().min(0).max(1439);
+const weekDays = z.array(z.number().int().min(0).max(6)).max(7);
 
+/** One stretch of selling hours: on these days, from..to. Lunch 13:00-16:00 Mon-Fri is one. */
+export const hoursWindowSchema = z.object({
+    /** 0 Sunday .. 6 Saturday; empty is every day. */
+    days: weekDays.default([]),
+    /** Minutes after midnight; both null is all day. `from > to` runs past midnight. */
+    from: minute.nullable().default(null),
+    to: minute.nullable().default(null)
+});
+export type HoursWindow = z.infer<typeof hoursWindowSchema>;
+
+/** The most stretches one schedule holds: a lunch, a dinner and a weekend brunch fit with room to spare. */
+export const MAX_WINDOWS = 6;
+
+/**
+ * When something is sold. `windows` is the list of stretches (lunch and dinner
+ * are two), any of which puts it on sale. A schedule saved before there could
+ * be several has no `windows` and is read from its one `days`/`from`/`to`, so
+ * nothing stored changes meaning; a new save writes its first stretch there
+ * too, for a screen that has not been updated yet.
+ */
 export const scheduleSchema = z.object({
     /** 0 Sunday .. 6 Saturday; empty is every day. */
-    days: z.array(z.number().int().min(0).max(6)).max(7).default([]),
+    days: weekDays.default([]),
     /** Minutes after midnight; both null is all day. `from > to` runs past midnight. */
     from: minute.nullable().default(null),
     to: minute.nullable().default(null),
     /** Empty is every channel. */
-    channels: z.array(z.enum(CHANNELS)).max(3).default([])
+    channels: z.array(z.enum(CHANNELS)).max(3).default([]),
+    /** The stretches it is sold in; empty reads the one above. */
+    windows: z.array(hoursWindowSchema).max(MAX_WINDOWS).default([])
 });
 export type Schedule = z.infer<typeof scheduleSchema>;
+
+/** The stretches a schedule sells in: its own list, else the one stretch an older save kept. */
+export function windowsOf(schedule: Pick<Schedule, "days" | "from" | "to"> & { readonly windows?: readonly HoursWindow[] }): HoursWindow[] {
+    if (schedule.windows && schedule.windows.length > 0) return schedule.windows.map((w) => ({ days: [...w.days], from: w.from, to: w.to }));
+    return [{ days: [...schedule.days], from: schedule.from, to: schedule.to }];
+}
+
+/** A schedule as it is saved: its stretches, and the first one again where an older screen reads it. */
+export function scheduleFrom(windows: readonly HoursWindow[], channels: readonly Channel[]): Schedule {
+    const list = windows.length > 0 ? windows.slice(0, MAX_WINDOWS) : [{ days: [], from: null, to: null }];
+    const first = list[0]!;
+    return { days: [...first.days], from: first.from, to: first.to, channels: [...channels], windows: list.map((w) => ({ days: [...w.days], from: w.from, to: w.to })) };
+}
 
 /** A stored schedule, or null (always) when there is none or it cannot be read. */
 export function readSchedule(raw: unknown): Schedule | null {
@@ -118,9 +154,18 @@ export function inDates(startsOn: string | null | undefined, endsOn: string | nu
     return true;
 }
 
-/** Whether a product with `schedule` is sold at `clock` on `channel`. */
+/** Whether a product with `schedule` is sold at `clock` on `channel`: on one of its channels, in any of its stretches. */
 export function soldNow(schedule: Schedule | null, clock: Clock, channel: Channel): boolean {
     if (!schedule) return true;
     if (schedule.channels.length > 0 && !schedule.channels.includes(channel)) return false;
-    return inWindow(schedule.days, schedule.from, schedule.to, clock);
+    return windowsOf(schedule).some((w) => inWindow(w.days, w.from, w.to, clock));
+}
+
+/**
+ * Whether a product is sold now: its own schedule and its category's both
+ * allow it ("alcohol from 12:00" on the drinks, "lunch" on one dish). Either
+ * missing is always.
+ */
+export function onSaleNow(own: Schedule | null | undefined, category: Schedule | null | undefined, clock: Clock, channel: Channel): boolean {
+    return soldNow(own ?? null, clock, channel) && soldNow(category ?? null, clock, channel);
 }

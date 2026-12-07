@@ -175,7 +175,28 @@
         "deleteEmpty": "No tiene productos. Sale de la carta en todos los equipos.",
         "deleteWith": "{count, plural, one {Su # producto se borra con ella.} other {Sus # productos se borran con ella.}} Las cuentas abiertas mantienen lo que tienen.",
         "deleteConfirmWith": "{count, plural, one {Borrar con # producto} other {Borrar con # productos}}",
-        "stationHint": "Se sirve directo: bebidas y tapas que el camarero sirve sin comanda."
+        "stationHint": "Se sirve directo: bebidas y tapas que el camarero sirve sin comanda.",
+        "icon": "Icono",
+        "icons": {
+            "utensils": "Comida",
+            "coffee": "Café",
+            "cup-soda": "Refrescos",
+            "beer": "Cerveza",
+            "wine": "Vino",
+            "martini": "Cócteles",
+            "glass-water": "Agua",
+            "croissant": "Desayuno",
+            "sandwich": "Bocadillos",
+            "salad": "Ensaladas",
+            "soup": "Sopas",
+            "pizza": "Pizza",
+            "beef": "Carne",
+            "fish": "Pescado",
+            "egg-fried": "Huevos",
+            "cake-slice": "Postres",
+            "ice-cream-cone": "Helados",
+            "baby": "Infantil"
+        }
     },
     "stations": {
         "kitchen": "Cocina",
@@ -1591,7 +1612,13 @@
         "from": "Desde",
         "to": "Hasta",
         "channels": "Dónde",
-        "notNow": "Ahora no"
+        "notNow": "Ahora no",
+        "allDay": "Todo el día",
+        "stretch": "Horario {n}",
+        "removeHours": "Quitar horario {n}",
+        "addHours": "Añadir horas",
+        "summary": "Se vende: {text}",
+        "categoryHint": "Vale para todos sus productos, además del horario de cada uno."
     },
     "days": {
         "d0": "Dom",

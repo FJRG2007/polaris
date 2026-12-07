@@ -190,43 +190,6 @@ export function HoursFields(props: {
     );
 }
 
-/** A product's selling hours: "Always" by default; the rest only once it is turned off. */
-export function ScheduleField(props: {
-    value: Schedule | null;
-    onChange: (next: Schedule | null) => void;
-}) {
-    const t = useHospitalityT();
-    const always = props.value === null;
-    return (
-        <fieldset className="flex min-w-0 flex-col gap-2">
-            <div className="flex min-w-0 items-center justify-between gap-3">
-                <legend className="text-sm font-medium">{t("schedule.title")}</legend>
-                <label className={`flex min-h-8 items-center gap-2 text-sm ${TOUCH_ROW}`}>
-                    {t("schedule.always")}
-                    <Switch
-                        checked={always}
-                        onChange={(on: boolean) =>
-                            props.onChange(
-                                on ? null : { days: [], from: null, to: null, channels: [] }
-                            )
-                        }
-                        aria-label={t("schedule.always")}
-                    />
-                </label>
-            </div>
-            {props.value ? (
-                <HoursFields
-                    days={props.value.days}
-                    from={props.value.from}
-                    to={props.value.to}
-                    channels={props.value.channels}
-                    onChange={props.onChange}
-                />
-            ) : null}
-        </fieldset>
-    );
-}
-
 export function PricingDialog(props: {
     venueId: string;
     currency: string;
