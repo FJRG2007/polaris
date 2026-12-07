@@ -8,7 +8,10 @@
  */
 
 import { z } from "zod";
+import * as networks from "../lib/networks";
 import * as computers from "../lib/computers";
+import type { ReachState, SessionReason } from "../model/reach";
+import * as nets from "../model/networks";
 import { remoteDesktopsT } from "../lib/i18n";
 import { RDP_IMPORT_MAX_FILES } from "../model/rdp-file";
 import type { RemoteDesktopsKey } from "../../messages";
@@ -26,6 +29,17 @@ import {
 } from "../model/computers";
 
 const idInput = z.object({ id: z.string().uuid() });
+/** What the browser saw end a session; each is read as the log's reason below. */
+const failedInput = z.object({ id: z.string().uuid(), failure: z.enum(["unreachable", "refused", "tls", "lost", "expired"]).default("lost") });
+const routeInput = z.object({ computerId: z.string().uuid(), pathId: z.string().uuid().nullable() });
+
+const SEEN_REASON: Record<z.infer<typeof failedInput>["failure"], SessionReason> = {
+    unreachable: "noAnswer",
+    refused: "credentials",
+    tls: "tls",
+    lost: "lost",
+    expired: "expired"
+};
 const cursorInput = z.object({ cursor: z.string().uuid().nullable().default(null) });
 /** An import: each item is checked on its own below, against the single add's schema. */
 const importInput = z.object({ computers: z.array(z.unknown()).min(1).max(RDP_IMPORT_MAX_FILES) });
@@ -127,10 +141,65 @@ export async function forgetLoginAction(raw: unknown): Promise<Outcome<{ forgott
     });
 }
 
-export async function sessionFailedAction(raw: unknown): Promise<Outcome<{ settled: true }>> {
+/**
+ * The browser saw a session end without a desktop: the log is settled and the
+ * screen gets what it needs to say why and offer the fix.
+ */
+export async function sessionFailedAction(
+    raw: unknown
+): Promise<Outcome<{ reason: SessionReason; ownPathId: string | null; manager: boolean }>> {
     return outcome("remote-desktops.use", async (user) => {
-        await computers.settleSession(user, parse(idInput, raw).id, "failed");
-        return { settled: true as const };
+        const input = parse(failedInput, raw);
+        const reason = await computers.settleSession(user, input.id, SEEN_REASON[input.failure]);
+        return { reason, ...(await computers.failureContext(user, input.id)) };
+    });
+}
+
+/** Whether this Polaris reaches a computer now, the way the caller's sessions travel. */
+export async function checkReachAction(raw: unknown): Promise<Outcome<{ reach: ReachState | null; checkedAt: string }>> {
+    return outcome("remote-desktops.use", async (user) => computers.checkReach(user, parse(idInput, raw).id));
+}
+
+/** The network paths the caller may travel, the organizations they belong to, and where they may add one. */
+export async function listPathsAction(): Promise<Outcome<{ paths: nets.PathView[]; orgs: nets.PathOrg[]; scopes: nets.PathScope[]; tailnet: nets.TailnetSupport }>> {
+    return outcome("remote-desktops.use", (user) => networks.listPaths(user));
+}
+
+export async function savePathAction(raw: unknown): Promise<Outcome<{ path: nets.PathView }>> {
+    return outcome("remote-desktops.use", async (user) => {
+        if (!raw || typeof raw !== "object") throw new RemoteRefusal("errors.checkInput");
+        const input = parse(nets.pathSchema, nets.normalizePath(raw as nets.PathDraft));
+        return { path: await networks.savePath(user, input) };
+    });
+}
+
+export async function removePathAction(raw: unknown): Promise<Outcome<{ removed: true }>> {
+    return outcome("remote-desktops.use", async (user) => {
+        await networks.removePath(user, parse(idInput, raw).id);
+        return { removed: true as const };
+    });
+}
+
+/** Where a tailnet path's connector stands; its login link only for whoever manages the path. */
+export async function pathStatusAction(raw: unknown): Promise<Outcome<{ status: nets.ConnectorView }>> {
+    return outcome("remote-desktops.use", async (user) => ({ status: await networks.pathStatus(user, parse(idInput, raw).id) }));
+}
+
+/** Start a tailnet path's connector again. */
+export async function startPathAction(raw: unknown): Promise<Outcome<{ started: true }>> {
+    return outcome("remote-desktops.use", async (user) => {
+        await networks.startPath(user, parse(idInput, raw).id);
+        return { started: true as const };
+    });
+}
+
+/** The caller's own way to a computer they may open; null goes back to the computer's. */
+export async function setRouteAction(raw: unknown): Promise<Outcome<{ reach: ReachState | null; checkedAt: string }>> {
+    return outcome("remote-desktops.use", async (user) => {
+        const input = parse(routeInput, raw);
+        if (!(await computers.mayConnect(user, input.computerId))) throw new RemoteRefusal("errors.notFound");
+        await networks.setRoute(user, input.computerId, input.pathId);
+        return computers.checkReach(user, input.computerId);
     });
 }
 

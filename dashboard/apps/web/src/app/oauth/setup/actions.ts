@@ -16,7 +16,7 @@ import { assignRole, hasAnyUser, provisionUser, seedDefaultRoles, setUserAdmin }
 import { adoptRequestLocale, getTranslations } from "@/lib/i18n/request";
 import { validationMessage } from "@/components/i18n/validation-message";
 import { cookies, headers } from "next/headers";
-import { IP_ACCESS_COOKIE, IP_ACCESS_MAX_AGE_S, PUBLIC_IP_HEADER, signIpAccess } from "@/lib/public-ip-access-token";
+import { IP_ACCESS_COOKIE, IP_ACCESS_MAX_AGE_S, PUBLIC_IP_HEADER, PUBLIC_IP_POLICY_STAMP, signIpAccess } from "@/lib/public-ip-access-token";
 
 export async function completeSetupAction(input: unknown): Promise<{ error?: string }> {
     const t = await getTranslations("auth");
@@ -66,7 +66,8 @@ export async function completeSetupAction(input: unknown): Promise<{ error?: str
  */
 async function grantPublicIpAccess(): Promise<void> {
     const secret = loadEnv().POLARIS_AUTH_SECRET;
-    if (!secret || (await headers()).get(PUBLIC_IP_HEADER) !== "1") return;
+    const stamp = (await headers()).get(PUBLIC_IP_HEADER);
+    if (!secret || (stamp !== "1" && stamp !== PUBLIC_IP_POLICY_STAMP)) return;
     (await cookies()).set(IP_ACCESS_COOKIE, await signIpAccess(secret), {
         httpOnly: true,
         secure: true,
