@@ -10,18 +10,21 @@
  * stream's approval request and ends the stream, and the answer the screen
  * sends back resumes the same runner turn (`turns.ts`).
  *
+ * With no computer online, the same turn runs on the Polaris server instead
+ * (`server-turns.ts`), signed in with the subscription linked for Polar Code
+ * (`route.ts` decides). It yields the same events, so everything below treats
+ * the two alike; only a failure reads differently, because the fix is a
+ * different one.
+ *
  * Server-only.
  */
 
 import { randomUUID } from "node:crypto";
 import * as core from "@polaris/core";
 import type { LanguageModelMiddleware } from "ai";
-import {
-    CLAUDE_SUBSCRIPTION_PROVIDER,
-    resumePoint,
-    runSubscriptionTurn,
-    subscriptionRunnerFor
-} from "@/lib/polar/claude-subscription/turns";
+import { CLAUDE_SUBSCRIPTION_PROVIDER, resumePoint, runSubscriptionTurn } from "@/lib/polar/claude-subscription/turns";
+import { subscriptionRouteFor } from "@/lib/polar/claude-subscription/route";
+import { holdsServerTurn, runServerSubscriptionTurn } from "@/lib/polar/claude-subscription/server-turns";
 import { mintTurnToken } from "@/lib/polar/claude-subscription/mcp-token";
 import type { z } from "zod";
 import * as localModels from "@/lib/polar/local-models/catalogue";
@@ -92,13 +95,17 @@ export function localFailureFor(code: ErrorCode): LocalFailure {
 }
 
 /** A runner's error code, read for a Claude turn: a code only a local turn
- *  sends reads as `failed`. Pure. */
-function subscriptionFailureFor(code: ErrorCode): SubscriptionFailure {
+ *  sends reads as `failed`. On the server, a refused sign-in is the linked
+ *  subscription to link again and a missing Claude Code is the server's to
+ *  prepare, not the person's computer's. Pure. */
+export function subscriptionFailureFor(code: ErrorCode, onServer = false): SubscriptionFailure {
+    if (onServer && code === "signed-out") return "relink";
+    if (onServer && code === "not-installed") return "server-unavailable";
     return (SUBSCRIPTION_FAILURES as readonly string[]).includes(code) ? (code as SubscriptionFailure) : "failed";
 }
 
-function turnError(code: ErrorCode, local: { server: string } | null): Error {
-    return local ? new LocalTurnError(localFailureFor(code), local.server) : new SubscriptionTurnError(subscriptionFailureFor(code));
+function turnError(code: ErrorCode, local: { server: string } | null, onServer = false): Error {
+    return local ? new LocalTurnError(localFailureFor(code), local.server) : new SubscriptionTurnError(subscriptionFailureFor(code, onServer));
 }
 
 const APPROVAL_ID = /^cs1\.([0-9a-f-]{36})\.(\d{1,9})\.([0-9a-f-]{36})$/;
@@ -168,7 +175,7 @@ const NO_USAGE = {
 
 /** The runner's events as stream parts, in order. `seq` is where the turn
  *  resumes after the event just mapped, for an approval. Pure but for ids. */
-export function createEventMapper(turnId: string, calls: Set<string>, local: { server: string } | null = null) {
+export function createEventMapper(turnId: string, calls: Set<string>, local: { server: string } | null = null, onServer = false) {
     let open: { kind: "text" | "reasoning"; id: string } | null = null;
     const names = new Map<string, string>();
 
@@ -243,7 +250,7 @@ export function createEventMapper(turnId: string, calls: Set<string>, local: { s
             case "error":
                 return [
                     ...close(),
-                    { type: "error", error: turnError(event.code, local) },
+                    { type: "error", error: turnError(event.code, local, onServer) },
                     { type: "finish", usage: NO_USAGE, finishReason: { unified: "error", raw: event.code } }
                 ];
         }
@@ -355,40 +362,59 @@ export function subscriptionLanguageModel(userId: string, model: string, local?:
             const state = local ? await localModels.localModelState(userId, local) : "model-missing";
             if (state !== "ready") throw new LocalTurnError(state, server?.server ?? "");
         }
-        const runnerId = local ? local.runnerId : await subscriptionRunnerFor(userId);
-        if (!runnerId) throw new SubscriptionTurnError("offline");
         const read = readPrompt(options.prompt);
         if (local) read.resume = null;
+        // An answer to an approval goes back to wherever its turn waits; a
+        // new turn goes to the person's computer, else to the server.
+        const route: Awaited<ReturnType<typeof subscriptionRouteFor>> = local
+            ? { kind: "computer", runnerId: local.runnerId }
+            : read.resume && holdsServerTurn(read.resume.turnId)
+              ? { kind: "server" }
+              : await subscriptionRouteFor(userId);
+        if (route.kind === "none") throw new SubscriptionTurnError("offline");
+        const onServer = route.kind === "server";
         const tools = local ? localToolsOf(options.tools) : undefined;
         const turnId = read.resume?.turnId ?? randomUUID();
-        const events = runSubscriptionTurn({
-            userId,
-            runnerId,
-            turnId,
-            model: local ? null : model,
-            system: read.system,
-            messages: read.messages,
-            effort: null,
-            mcp: read.resume || local ? null : await turnMcp(userId, turnId),
-            ...(local
-                ? {
-                      local: {
-                          server: local.server,
-                          host: local.host,
-                          model: local.model,
-                          ...(tools ? { tools, conversation: localConversationOf(options.prompt) } : {})
-                      }
-                  }
-                : {}),
-            signal: options.abortSignal,
-            ...(read.resume ? { resume: { seq: read.resume.seq, answers: read.resume.answers } } : {})
-        });
+        const events = onServer
+            ? runServerSubscriptionTurn({
+                  userId,
+                  turnId,
+                  model,
+                  system: read.system,
+                  messages: read.messages,
+                  effort: null,
+                  mcp: read.resume ? null : await turnMcp(userId, turnId),
+                  signal: options.abortSignal,
+                  ...(read.resume ? { resume: { answers: read.resume.answers } } : {})
+              })
+            : runSubscriptionTurn({
+                  userId,
+                  runnerId: route.runnerId,
+                  turnId,
+                  model: local ? null : model,
+                  system: read.system,
+                  messages: read.messages,
+                  effort: null,
+                  mcp: read.resume || local ? null : await turnMcp(userId, turnId),
+                  ...(local
+                      ? {
+                            local: {
+                                server: local.server,
+                                host: local.host,
+                                model: local.model,
+                                ...(tools ? { tools, conversation: localConversationOf(options.prompt) } : {})
+                            }
+                        }
+                      : {}),
+                  signal: options.abortSignal,
+                  ...(read.resume ? { resume: { seq: read.resume.seq, answers: read.resume.answers } } : {})
+              });
         // A turn that fails before it says anything is thrown, so the router
         // can hand it to the next step of the plan.
         const first = await events.next();
         if (first.done) throw turnError("failed", server);
-        if (first.value.kind === "error") throw turnError(first.value.code, server);
-        const map = createEventMapper(turnId, read.calls, server);
+        if (first.value.kind === "error") throw turnError(first.value.code, server, onServer);
+        const map = createEventMapper(turnId, read.calls, server, onServer);
         let pending: core.RunnerChatEvent | null = first.value;
         const stream = new ReadableStream<StreamPart>({
             start(controller) {

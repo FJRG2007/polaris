@@ -106,7 +106,8 @@ import {
 import { polarLimitReached } from "@/lib/polar/usage";
 import { openRouterCannotPay, openRouterFreeModels } from "@/lib/polar/openrouter-free";
 import { TRIED_MOST, type FailureKind } from "@/lib/polar/provider-failure";
-import { CLAUDE_SUBSCRIPTION_PROVIDER, subscriptionRunnerFor } from "@/lib/polar/claude-subscription/turns";
+import { CLAUDE_SUBSCRIPTION_PROVIDER } from "@/lib/polar/claude-subscription/turns";
+import { subscriptionRouteFor } from "@/lib/polar/claude-subscription/route";
 import { subscriptionLanguageModel } from "@/lib/polar/claude-subscription/model";
 import * as localModels from "@/lib/polar/local-models/catalogue";
 import * as serverModels from "@/lib/polar/server-models/rows";
@@ -234,28 +235,36 @@ export function subscriptionProvider(name = "Claude", note?: string): PolarProvi
     };
 }
 
-/** `options` and, while one of the person's computers can run it, Claude on
- *  their own subscription. Never offered to Automatic: it is the person's own
- *  plan, picked by hand or named in their fallbacks. */
+/** `options` and, while it can run somewhere, Claude on their own
+ *  subscription: on one of their computers, or on the server with the
+ *  subscription they linked for Polar Code (`claude-subscription/route.ts`).
+ *  Never offered to Automatic: it is the person's own plan, picked by hand or
+ *  named in their fallbacks. */
 export async function withSubscription(
     userId: string,
     options: PolarProviderOption[],
     words?: { name: string; note: string; local?: string; servers?: string },
     access?: Pick<PolarAccess, "servers">
 ): Promise<PolarProviderOption[]> {
-    const [runner, local, servers] = await Promise.all([
-        subscriptionRunnerFor(userId).catch(() => null),
+    const [route, local, servers] = await Promise.all([
+        subscriptionRouteFor(userId).catch(() => ({ kind: "none" }) as const),
         localModels.localModelRunners(userId).catch(() => []),
         // The models on the deployment's own servers, for whoever `polar.servers` lets in.
         access?.servers
             ? import("@/lib/polar/local-models/runtime").then((runtime) => runtime.pickerEntries()).catch(() => [])
             : Promise.resolve([])
     ]);
+    // Claude Code is fetched ahead of the first turn that runs it here.
+    if (route.kind === "server") {
+        void import("@/lib/polar/claude-subscription/server-runtime")
+            .then((runtime) => runtime.prepareServerSdk())
+            .catch(() => undefined);
+    }
     const served = localModels.localModelsProvider(local, words?.local ?? "Your computers");
     const onServers = serverModels.serverModelsProvider(servers, words?.servers ?? "Your servers");
     return [
         ...options,
-        ...(runner ? [subscriptionProvider(words?.name, words?.note)] : []),
+        ...(route.kind !== "none" ? [subscriptionProvider(words?.name, words?.note)] : []),
         ...(served ? [served] : []),
         ...(onServers ? [onServers] : [])
     ];
