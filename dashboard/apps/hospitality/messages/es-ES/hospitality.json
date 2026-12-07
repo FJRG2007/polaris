@@ -412,6 +412,10 @@
         "setUp": "Preparar el local"
     },
     "floor": {
+        "search": "Buscar mesa o cuenta",
+        "searchHint": "Mesa, número o nombre",
+        "searchNone": "Nada en la sala coincide con \"{query}\"",
+        "searchOtherRoom": "{table} en {room}",
         "edit": "Editar sala",
         "done": "Listo",
         "table": "Mesa",

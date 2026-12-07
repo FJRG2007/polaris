@@ -412,6 +412,10 @@
         "setUp": "Set up the venue"
     },
     "floor": {
+        "search": "Find a table or check",
+        "searchHint": "Table, number or name",
+        "searchNone": "Nothing on the floor matches \"{query}\"",
+        "searchOtherRoom": "{table} in {room}",
         "edit": "Edit floor",
         "done": "Done",
         "table": "Table",
