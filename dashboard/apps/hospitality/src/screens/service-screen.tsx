@@ -536,7 +536,7 @@ function OrderPanel(props: {
         return () => window.clearInterval(timer);
     }, []);
     const categoryHours = useMemo(() => new Map(props.menu.categories.map((c) => [c.id, c.schedule ?? null])), [props.menu.categories]);
-    const onSale = (p: ProductView) => onSaleAt(p.schedule, zone, channel, now, categoryHours.get(p.categoryId));
+    const onSale = (p: ProductView) => onSaleAt(p.schedule, zone, channel, now, categoryHours.get(p.categoryId), area?.hours?.[p.id]);
     const [offering, setOffering] = useState(false);
     /** On a phone the table, the menu and the check take turns at the full height under three tabs (screens/pda-browse). */
     const [pane, setPane] = useState<PdaPane>("products");
@@ -1312,7 +1312,7 @@ function OrderPanel(props: {
                                 {t("modifiers.addExtras")}
                             </Button>
                         ) : null}
-                        {soldOut.has(d.product.id) || d.set.some((pick) => soldOut.has(pick.productId)) ? <span className="shrink-0 rounded bg-danger/10 px-1.5 text-xs font-semibold text-danger">{t("menu.soldOut")}</span> : null}
+                        {soldOut.has(d.product.id) || d.set.some((pick) => soldOut.has(pick.productId)) ? <span className="shrink-0 rounded bg-danger-soft px-1.5 text-xs font-semibold text-danger-ink">{t("menu.soldOut")}</span> : null}
                         {d.seat > 0 ? <span className="shrink-0 text-xs">{t("seats.short", { seat: d.seat })}</span> : null}
                         {d.product.setMenu ? null : <span className="shrink-0 text-xs">{t(`order.courses.${courseKey(d.course)}`)}</span>}
                         {d.product.openPrice ? (

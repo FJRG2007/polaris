@@ -163,10 +163,17 @@ export function soldNow(schedule: Schedule | null, clock: Clock, channel: Channe
 }
 
 /**
- * Whether a product is sold now: its own schedule and its category's both
- * allow it ("alcohol from 12:00" on the drinks, "lunch" on one dish). Either
- * missing is always.
+ * Whether a product is sold now: its own schedule, its category's and - where
+ * the check is in an area that gave it hours of its own ("no paella on the
+ * terrace after 16:00") - the area's all allow it. Any of them missing is
+ * always, so a product with no area hours sells exactly as it did before.
  */
-export function onSaleNow(own: Schedule | null | undefined, category: Schedule | null | undefined, clock: Clock, channel: Channel): boolean {
-    return soldNow(own ?? null, clock, channel) && soldNow(category ?? null, clock, channel);
+export function onSaleNow(
+    own: Schedule | null | undefined,
+    category: Schedule | null | undefined,
+    clock: Clock,
+    channel: Channel,
+    area?: Schedule | null
+): boolean {
+    return soldNow(own ?? null, clock, channel) && soldNow(category ?? null, clock, channel) && soldNow(area ?? null, clock, channel);
 }

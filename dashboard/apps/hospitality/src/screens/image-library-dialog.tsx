@@ -173,7 +173,7 @@ export function ImageLibraryDialog(props: {
                     </Button>
                 </div>
                 {problem ? (
-                    <p role="alert" className="text-sm text-danger">
+                    <p role="alert" className="text-sm text-danger-ink">
                         {problem}
                     </p>
                 ) : null}

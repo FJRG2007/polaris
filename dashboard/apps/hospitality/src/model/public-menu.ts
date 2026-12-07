@@ -119,7 +119,7 @@ export function projectMenu(source: MenuSource, at: Date | number): PublicMenu {
             ? source.item(p)
             : areaItem({ id: p.id, price: priceAt(p.price, readDayPrices(p.dayPrices), clock), available: p.available, areaId: p.areaId }, null, own ? { price: own.price, available: own.available } : null, null);
         if (!item?.listed) continue;
-        if (!onSaleNow(readSchedule(p.schedule), categoryHours.get(p.categoryId), clock, source.channel ?? "dineIn")) continue;
+        if (!onSaleNow(readSchedule(p.schedule), categoryHours.get(p.categoryId), clock, source.channel ?? "dineIn", item.hours)) continue;
         products.push({
             id: p.id,
             categoryId: p.categoryId,

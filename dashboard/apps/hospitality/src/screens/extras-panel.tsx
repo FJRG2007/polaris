@@ -16,6 +16,7 @@ import type { MenuView, ModifierSetView } from "../lib/catalog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { checkDrafts, toDrafts, toGroups, type GroupDraft } from "../model/modifier-draft";
+import { flipOption, menuOptions, searchOptions } from "../model/sold-out-options";
 import { deleteModifierSetAction, readMenuAction, saveModifierSetAction, setOptionSoldOutAction } from "../actions/catalog";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Skeleton, Switch, useToast } from "@polaris/ui";
 
@@ -146,17 +147,11 @@ function SoldOutOptions(props: { venueId: string; menu: MenuView | null; onMenu:
     const venue = props.menu?.venues.find((v) => v.id === props.venueId);
     const soldOut = new Set(venue?.soldOutOptions ?? []);
     // Every option on the menu once, named by its group, from products and shared groups alike.
-    const options = useMemo(() => {
-        const seen = new Map<string, { id: string; name: string; group: string }>();
-        const groups = [...(props.menu?.products.flatMap((p) => p.modifiers) ?? []), ...(props.menu?.modifierSets?.flatMap((s) => s.groups) ?? [])];
-        for (const group of groups) for (const option of group.options) if (!seen.has(option.id)) seen.set(option.id, { id: option.id, name: option.name, group: group.name });
-        return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
-    }, [props.menu]);
-    const folded = query.trim().toLocaleLowerCase();
-    const shown = (folded ? options.filter((o) => `${o.name} ${o.group}`.toLocaleLowerCase().includes(folded)) : options).slice(0, 200);
+    const options = useMemo(() => menuOptions(props.menu), [props.menu]);
+    const shown = searchOptions(options, query).slice(0, 200);
     const mark = (optionId: string, on: boolean) => {
         const write = (out: boolean) =>
-            props.onMenu((m) => m && { ...m, venues: m.venues.map((v) => (v.id !== props.venueId ? v : { ...v, soldOutOptions: out ? [...(v.soldOutOptions ?? []), optionId] : (v.soldOutOptions ?? []).filter((x) => x !== optionId) })) });
+            props.onMenu((m) => m && { ...m, venues: m.venues.map((v) => (v.id !== props.venueId ? v : { ...v, soldOutOptions: flipOption(v.soldOutOptions, optionId, out) })) });
         // Shown at once; put back if the server refuses.
         write(on);
         unwrap(() => setOptionSoldOutAction({ venueId: props.venueId, optionId, soldOut: on }), t("errors.saveFailed")).catch((caught: Error) => {
@@ -186,7 +181,7 @@ function SoldOutOptions(props: { venueId: string; menu: MenuView | null; onMenu:
                                             <span className="truncate text-sm font-medium" title={option.name}>{option.name}</span>
                                             <span className="truncate text-xs text-muted-foreground" title={option.group}>{option.group}</span>
                                         </span>
-                                        <span className={out ? "shrink-0 text-xs font-semibold text-danger" : "shrink-0 text-xs text-muted-foreground"}>{out ? t("extras.soldOut") : t("extras.available")}</span>
+                                        <span className={out ? "shrink-0 text-xs font-semibold text-danger-ink" : "shrink-0 text-xs text-muted-foreground"}>{out ? t("extras.soldOut") : t("extras.available")}</span>
                                         <Switch checked={!out} onChange={(next) => mark(option.id, !next)} aria-label={`${option.name}: ${out ? t("extras.soldOut") : t("extras.available")}`} />
                                     </label>
                                 </li>

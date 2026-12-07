@@ -21648,6 +21648,9 @@ model HospitalityAreaOverride {
     available Boolean?
     // On a subset or own menu, whether this catalog product is sold here.
     listed    Boolean  @default(true)
+    // When it is sold in this area, on top of its own and its category's hours
+    // (model/availability); null is whenever the product itself is sold.
+    schedule  Json?
     updatedAt DateTime @updatedAt
 
     area HospitalityArea @relation(fields: [areaId], references: [id], onDelete: Cascade)
