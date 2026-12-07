@@ -33,6 +33,7 @@
  */
 
 import type { IntegrationCatalogEntry } from "@/lib/integrations/registry";
+import type { ProviderLifecycle } from "@/lib/integrations/provider-record";
 
 /**
  * Whether a provider can be tried without paying, as the screens badge it.
@@ -95,6 +96,14 @@ export interface ModelProviderSeed {
     /** Where an Anthropic-compatible client is pointed, when the provider serves
      *  one beside its OpenAI-compatible endpoint. */
     anthropicBaseUrl?: string;
+    /** The key the shared logo lookup draws it by, when that is not its slug
+     *  (`IntegrationLogo`). Absent draws by slug, and a monogram without one. */
+    logo?: string;
+    /** Where it is in its life (`provider-record.ts`). Absent is active. */
+    status?: ProviderLifecycle;
+    /** The provider catalog level needed to read this record
+     *  (`PROVIDER_CATALOG_LEVEL`). Absent is 1. */
+    requires?: number;
 }
 
 /**
@@ -871,6 +880,29 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         baseUrl: "https://api.numes.ai/api/v1",
         wire: "openai",
         defaultModel: { label: "GPT 6 Luna (Numes)", slug: "numes/openai/gpt-6-luna" } // i18n-ignore
+    },
+    {
+        // Not in the public index. Every fact below is from its own site and
+        // docs (https://oneaiapikey.com/docs/api-reference, read 2026-12-07): an
+        // OpenAI-compatible API at /v1 and an Anthropic-compatible one at the
+        // root, a Bearer key, and a model list that answers 401 without one
+        // (observed), so that list is the key check. The default is the model
+        // its API reference sends. No free-tier badge: the site advertises free
+        // models, but the same reference says API keys need its paid Verified
+        // Go plan, and a badge that may be false is worse than none.
+        slug: "oneaiapikey",
+        name: "One AI API Key",
+        kind: "gateway",
+        envVar: "ONEAIAPIKEY_API_KEY",
+        summary: "Claude, GPT, Grok and more behind one key, billed from prepaid credit.",
+        docsUrl: "https://oneaiapikey.com/docs/quickstart",
+        keyUrl: "https://oneaiapikey.com/console/keys",
+        probe: "https://api.oneaiapikey.com/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.oneaiapikey.com/v1",
+        wire: "openai",
+        anthropicBaseUrl: "https://api.oneaiapikey.com",
+        defaultModel: { label: "GPT 6 Luna free (One AI API Key)", slug: "oneaiapikey/gpt-6-luna:free" } // i18n-ignore
     },
     // -----------------------------------------------------------------------
     // Free-tier providers the public index does not carry. Each endpoint is
