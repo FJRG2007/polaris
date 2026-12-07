@@ -35,7 +35,9 @@ export function EventStream({
     const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
     const list = useCursorList<EventRow>(
         (cursor, signal) => polls.telemetryEvents({ projectId, issueId: issueId ?? null, cursor }, signal),
-        `${projectId}|${issueId ?? ""}`
+        `${projectId}|${issueId ?? ""}`,
+        undefined,
+        "telemetry.events"
     );
     const rows = list.items;
     const virtualizer = useVirtualizer({

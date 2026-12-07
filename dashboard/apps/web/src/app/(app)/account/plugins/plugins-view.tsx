@@ -1153,6 +1153,19 @@ function PluginScreen({ id, mode, part = { kind: "general" } }: { id: string; mo
             </div>
         );
     }
+    // A screen of the plugin (actions, profiles...) opens on a one-line title, not
+    // on the plugin's icon and name, so its sketch does too: the heading's sketch
+    // put a 72px block where nothing lands and the screen jumped up when it
+    // arrived (BUG-0333).
+    if (state.kind === "loading" && mode === "open" && part.kind !== "general") {
+        return (
+            <div className="flex min-w-0 flex-col gap-6">
+                {back}
+                <Skeleton className="h-6 w-40" aria-hidden />
+                <Skeleton className="h-40 w-full" aria-hidden />
+            </div>
+        );
+    }
     if (state.kind === "loading") {
         return (
             <div className="flex min-w-0 flex-col gap-6">
