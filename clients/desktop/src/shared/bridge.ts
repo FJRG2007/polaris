@@ -19,6 +19,7 @@ import type { AppKeyPress, AppSettingChange } from "@polaris/core/app-settings";
 import type { MarkInput, StrokeInput } from "./annotate";
 import type { ServerRow } from "./servers";
 import type { CapturedKey } from "./keyboard-capture";
+import type { OpenResult, ProbeResult, RemoteDesktopTarget } from "./remote-desktop";
 import type { HostPageOutcome, LocalSettingsState } from "./settings-route";
 import type { InstallRequest, InstallResult } from "./install-tools";
 import type { ReleaseInstallProgress, ReleaseInstallRequest, ReleaseInstallResult } from "./release-install";
@@ -412,6 +413,12 @@ export interface PolarisDesktop {
         list(): Promise<{ name: string; isDefault: boolean }[]>;
         raw(printer: string, base64: string): Promise<{ ok: boolean; error?: string }>;
         page(printer: string, html: string): Promise<{ ok: boolean; error?: string }>;
+    };
+    /** A remote desktop dialed from this computer, through the person's own
+     *  network, when the Polaris server cannot reach it. Absent from older apps. */
+    readonly remoteDesktop?: {
+        probe(target: RemoteDesktopTarget): Promise<ProbeResult>;
+        open(target: RemoteDesktopTarget): Promise<OpenResult>;
     };
     readonly keyWrap?: {
         seal(data: string): Promise<string | null>;
@@ -887,6 +894,8 @@ export const CHANNELS = {
     receiptPrintersList: "desktop:receipt-printers-list",
     receiptPrintersRaw: "desktop:receipt-printers-raw",
     receiptPrintersPage: "desktop:receipt-printers-page",
+    remoteDesktopProbe: "desktop:remote-desktop-probe",
+    remoteDesktopOpen: "desktop:remote-desktop-open",
     keyWrapSeal: "desktop:key-wrap-seal",
     keyWrapOpen: "desktop:key-wrap-open",
     integrityCheck: "desktop:integrity-check",

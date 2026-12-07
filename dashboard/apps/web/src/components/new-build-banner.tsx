@@ -182,7 +182,7 @@ export function NewBuildBanner({ served }: { served: string | null }) {
     return (
         <div
             role="status"
-            className="pointer-events-auto flex w-72 flex-col gap-3 rounded-lg border border-border-strong bg-elevated p-3 shadow-modal"
+            className="pointer-events-auto flex w-72 flex-col gap-3 rounded-lg border border-border-strong bg-background p-3 shadow-modal"
         >
             <span className="flex items-center gap-2.5">
                 <ArrowUpCircle className="size-4 shrink-0 text-primary" />

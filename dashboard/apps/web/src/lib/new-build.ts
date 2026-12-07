@@ -16,7 +16,7 @@
  * of the flaws this deployment has not been updated past yet.
  */
 
-import { isStaleBuildError } from "@/lib/stale-build";
+import { staleBuildKind } from "@/lib/stale-build";
 import { noteServerUpdating } from "@/lib/update-in-progress";
 
 /** What the running build was when this document was served. Null on a build that
@@ -35,9 +35,72 @@ let refused = false;
 
 const listeners = new Set<() => void>();
 
+/** The builds this tab has been served, newest last. Session storage, so it
+ *  outlives the reload that picked up a build and dies with the tab. */
+const HISTORY_KEY = "polaris.servedBuilds";
+
+/** Enough to cover a few deploys in one sitting; older ones are never answered. */
+const HISTORY_LIMIT = 5;
+
+function servedHistory(): string[] {
+    try {
+        const stored = JSON.parse(window.sessionStorage.getItem(HISTORY_KEY) ?? "[]");
+        return Array.isArray(stored) ? stored.filter((v) => typeof v === "string") : [];
+    } catch {
+        return [];
+    }
+}
+
+function noteServed(stamp: string): void {
+    try {
+        const history = servedHistory().filter((build) => build !== stamp);
+        history.push(stamp);
+        const kept = JSON.stringify(history.slice(-HISTORY_LIMIT));
+        window.sessionStorage.setItem(HISTORY_KEY, kept);
+    } catch {
+        // Without the history a rollover can still be confirmed by asking twice.
+    }
+}
+
 /** Told to the store by the shell, from the server that rendered the page. */
 export function rememberServedBuild(stamp: string | null): void {
-    if (served === null) served = stamp;
+    if (served !== null) return;
+    served = stamp;
+    if (stamp !== null) noteServed(stamp);
+}
+
+/** The stamp the page was drawn with, as the root layout wrote it into the head.
+ *  Read once at load: an error boundary that replaced the shell never had
+ *  `rememberServedBuild` called, and still needs to know. */
+const metaBuild: string | null =
+    typeof document === "undefined"
+        ? null
+        : (document.querySelector('meta[name="polaris-build"]')?.getAttribute("content") ?? null);
+
+/** What this document was served with, from the shell or from the page's head. */
+export function servedBuild(): string | null {
+    return served ?? metaBuild;
+}
+
+/**
+ * The build the server answers with right now.
+ *
+ * Undefined when it could not be asked (offline, an error status), null when the
+ * build carries no stamp. Never throws: every caller treats "could not ask" as
+ * "nothing learned".
+ */
+export async function fetchCurrentBuild(): Promise<string | null | undefined> {
+    try {
+        const response = await fetch("/api/version", { cache: "no-store" });
+        if (!response.ok) return undefined;
+        const data = (await response.json()) as { build?: unknown; updating?: unknown };
+        // Learned while the server still answers, so the silence of the
+        // rollover reads as "updating" on every device, not only the one that pressed it.
+        if ("updating" in data) noteServerUpdating(data.updating === true);
+        return typeof data.build === "string" ? data.build : null;
+    } catch {
+        return undefined;
+    }
 }
 
 export function newBuildReady(): boolean {
@@ -69,7 +132,8 @@ export function subscribeToBuild(listener: () => void): () => void {
 export function watchForStaleFailures(): () => void {
     const onRejection = (event: PromiseRejectionEvent) => {
         const reason = event.reason as { name?: string; message?: string } | null;
-        if (isStaleBuildError(reason)) void checkForNewBuild({ failed: true });
+        const kind = staleBuildKind(reason);
+        if (kind) void checkForNewBuild({ failed: kind === "action" });
     };
     window.addEventListener("unhandledrejection", onRejection);
     return () => window.removeEventListener("unhandledrejection", onRejection);
@@ -78,12 +142,27 @@ export function watchForStaleFailures(): () => void {
 /** In flight, so a burst of failures asks once rather than once each. */
 let asking: Promise<boolean> | null = null;
 
+/** How long a different answer has to hold before it counts. While an update
+ *  rolls over both containers answer, so one odd answer proves nothing. */
+const CONFIRM_MS = 20_000;
+
+/** Whether `current` is a build the tab should announce as new. */
+function isNewer(current: string | null | undefined): current is string {
+    if (!current || current === served) return false;
+    // A build this tab was already served is the old container answering during
+    // a rollover, never an update. Trade-off: a rollback to one is not announced
+    // by the poll, but a refused action still recovers from it.
+    return !servedHistory().includes(current);
+}
+
 /**
  * Ask what is being served now.
  *
  * Every failure path is silent and answers "nothing has changed": this runs on a
  * timer and behind other people's errors, and a check that cannot reach the
- * server must never be the reason a banner appears.
+ * server must never be the reason a banner appears. A different answer is asked
+ * again after `CONFIRM_MS` and only counts if it holds - unless a call has
+ * already been refused, which is proof enough.
  */
 export async function checkForNewBuild(options: { failed?: boolean } = {}): Promise<boolean> {
     if (options.failed && !refused) {
@@ -93,19 +172,15 @@ export async function checkForNewBuild(options: { failed?: boolean } = {}): Prom
     if (moved || served === null) return moved;
     asking ??= (async () => {
         try {
-            const response = await fetch("/api/version", { cache: "no-store" });
-            if (!response.ok) return false;
-            const data = (await response.json()) as { build?: unknown; updating?: unknown };
-            // Learned while the server still answers, so the silence of the
-            // rollover reads as "updating" on every device, not only the one that pressed it.
-            if ("updating" in data) noteServerUpdating(data.updating === true);
-            const current = typeof data.build === "string" ? data.build : null;
-            if (current === null || current === served) return false;
+            const current = await fetchCurrentBuild();
+            if (!isNewer(current)) return false;
+            if (!refused) {
+                await new Promise((resolve) => setTimeout(resolve, CONFIRM_MS));
+                if ((await fetchCurrentBuild()) !== current) return false;
+            }
             moved = true;
             for (const listener of listeners) listener();
             return true;
-        } catch {
-            return false;
         } finally {
             asking = null;
         }

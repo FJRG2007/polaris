@@ -143,7 +143,7 @@ export function connectorSpec(pathId: string, settings: ConnectorSettings): Comp
 }
 
 /** Where a connector stands, as the Networks screen says it. */
-export type ConnectorState = "off" | "starting" | "needs-login" | "connected" | "stopped" | "limited" | "update";
+export type ConnectorState = "off" | "starting" | "needs-login" | "needs-approval" | "connected" | "stopped" | "limited" | "update";
 
 export interface ConnectorStatus {
     readonly state: ConnectorState;
@@ -182,6 +182,24 @@ export function connectorLoginUrl(raw: string, loginServer: string | null): stri
     return address.protocol === "https:" && address.host === expected ? address.toString() : null;
 }
 
+/**
+ * A status's state, told apart from the shared reading in one place: a machine
+ * that is signed in but waits for an admin to approve it on the tailnet
+ * (NeedsMachineAuth) is not "waiting for sign-in" - the sign-in is done, and
+ * saying otherwise sends the reader back to a link that does nothing. Pure.
+ */
+export function connectorStateOf(raw: string, parsed: ConnectorState): ConnectorState {
+    if (parsed !== "needs-login") return parsed;
+    let json: unknown;
+    try {
+        json = JSON.parse(raw.slice(raw.indexOf("{")));
+    } catch {
+        return parsed;
+    }
+    const status = authUrlSchema.safeParse(json);
+    return status.success && status.data.BackendState === "NeedsMachineAuth" ? "needs-approval" : parsed;
+}
+
 /** Start (or restart with new settings) a path's connector. Idempotent. */
 export async function startConnector(pathId: string, settings: ConnectorSettings): Promise<void> {
     const ports = new HostdPorts();
@@ -205,9 +223,10 @@ export async function connectorStatus(pathId: string, loginServer: string | null
         if (state === "stopped") return { state: "stopped", ...blank };
         const result = await ports.runIn(service, ["tailscale", "status", "--json"]).catch(() => ({ code: 1, output: "" }));
         const status = parseStatus(result.output);
+        const reading = connectorStateOf(result.output, status.state);
         return {
-            state: status.state,
-            loginUrl: status.state === "needs-login" ? connectorLoginUrl(result.output, loginServer) : null,
+            state: reading,
+            loginUrl: reading === "needs-login" ? connectorLoginUrl(result.output, loginServer) : null,
             host: status.host,
             tailnet: status.tailnet,
             peers: status.peers

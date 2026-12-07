@@ -257,7 +257,7 @@ export interface PathView {
 }
 
 /** Where a tailnet path's connector stands, as the Networks screen says it. */
-export type ConnectorState = "off" | "starting" | "needs-login" | "connected" | "stopped" | "limited" | "update";
+export type ConnectorState = "off" | "starting" | "needs-login" | "needs-approval" | "connected" | "stopped" | "limited" | "update";
 
 export interface ConnectorView {
     readonly state: ConnectorState;
@@ -265,6 +265,25 @@ export interface ConnectorView {
     readonly loginUrl: string | null;
     readonly host: string | null;
     readonly tailnet: string | null;
+}
+
+/** States a connector passes through on its way to Connected, read again quickly. */
+const SETTLING: ReadonlySet<ConnectorState> = new Set(["starting", "needs-login", "needs-approval"]);
+
+/**
+ * How long until a connector's row reads its status again, or null for never:
+ * every 2 s for the first two minutes it is on its way (a sign-in is done in
+ * that window, and the row should turn Connected within seconds of it), every
+ * 5 s after; once connected, every minute, to notice it dropping. A failed
+ * read never ends the loop - it backs off 2, 4, 8... up to 30 s, because a
+ * single blip (a restart, an update) used to freeze the row on its last word
+ * until the page was reloaded. Off, stopped and the edition states wait for
+ * the reader. Pure.
+ */
+export function connectorPollDelay(state: ConnectorState | null, settlingForMs: number, failures: number): number | null {
+    if (failures > 0) return Math.min(30_000, 2_000 * 2 ** (failures - 1));
+    if (state === null || SETTLING.has(state)) return settlingForMs < 120_000 ? 2_000 : 5_000;
+    return state === "connected" ? 60_000 : null;
 }
 
 /** An organization the reader belongs to, for the scope choice. */
