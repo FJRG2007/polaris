@@ -177,7 +177,6 @@ export function meshAddress(host) {
     return MESH_SUFFIXES.some((suffix) => value.endsWith(suffix));
 }
 
-const NO_ANSWER = new Set(["ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "EHOSTDOWN", "ENETDOWN", "ECONNRESET", "EPIPE"]);
 const NOT_FOUND = new Set(["ENOTFOUND", "EAI_AGAIN", "EAI_NONAME", "EAI_FAIL"]);
 
 /**
@@ -199,8 +198,8 @@ export function dialVerdict({ host, stage, code }) {
     }
     if (code === "ECONNREFUSED") return "refused";
     if (NOT_FOUND.has(code)) return meshAddress(host) ? "privateNetwork" : "unresolved";
-    if (NO_ANSWER.has(code)) return meshAddress(host) ? "privateNetwork" : "noAnswer";
-    return "noAnswer";
+    // Any other silence from a mesh address is this server not being on that network.
+    return meshAddress(host) ? "privateNetwork" : "noAnswer";
 }
 
 /** Where and why an `open` failed, for `dialVerdict`. */

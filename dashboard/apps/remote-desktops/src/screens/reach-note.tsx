@@ -9,7 +9,7 @@
 
 import Link from "next/link";
 import { useRemoteT } from "./i18n";
-import { Button } from "@polaris/ui";
+import { Button, cn } from "@polaris/ui";
 import { reachFix, type ReachState } from "../model/reach";
 
 export function ReachNote({
@@ -20,7 +20,8 @@ export function ReachNote({
     onChoosePath,
     onEditComputer,
     onCheck,
-    checking
+    checking,
+    centered = false
 }: {
     reach: ReachState;
     host: string;
@@ -30,14 +31,16 @@ export function ReachNote({
     onEditComputer?: () => void;
     onCheck?: () => void;
     checking?: boolean;
+    /** Text and buttons centered, for a note inside a centered panel. */
+    centered?: boolean;
 }) {
     const t = useRemoteT();
     if (reach === "reachable") return <p className="text-sm text-muted-foreground">{t("reach.reachable")}</p>;
     const fix = reachFix(reach);
     return (
-        <div className="flex min-w-0 flex-col gap-2">
+        <div className={cn("flex min-w-0 flex-col gap-2", centered && "items-center text-center")}>
             <p className="text-sm">{t(`reach.${reach}`, { host, port })}</p>
-            <div className="flex flex-wrap gap-2">
+            <div className={cn("flex flex-wrap gap-2", centered && "justify-center")}>
                 {fix === "choosePath" && onChoosePath ? <Button size="sm" onClick={onChoosePath}>{t("actions.choosePath")}</Button> : null}
                 {fix === "editComputer" && canEditComputer && onEditComputer ? (
                     <Button size="sm" onClick={onEditComputer}>
