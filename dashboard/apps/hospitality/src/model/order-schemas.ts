@@ -9,6 +9,8 @@ import { ALLERGEN_KEYS, allergenList } from "./allergens";
 import { PIN_ROLES } from "./discount-limits";
 import { deliveryDetails } from "./delivery-schemas";
 import { setPickSchema } from "./set-menus";
+import { OTHER_TEXT_MAX } from "./modifiers";
+import { NOTE_TARGETS } from "./check-note";
 
 const id = z.string().uuid();
 
@@ -52,6 +54,11 @@ export const addLinesInput = z.object({
                 productId: id,
                 quantity: z.number().int().min(1).max(999),
                 modifierIds: z.array(z.string().min(1).max(40)).max(40).default([]),
+                // The words typed for "Other" options, by option id (model/modifiers); a line queued before them has none.
+                modifierTexts: z
+                    .record(z.string().min(1).max(40), z.string().trim().min(1).max(OTHER_TEXT_MAX))
+                    .refine((texts) => Object.keys(texts).length <= 10)
+                    .optional(),
                 note: z.string().trim().max(200).default(""),
                 course: z.number().int().min(0).max(9).default(0),
                 // "Send later": stays pending on a send until its course is fired by hand; a line queued before it is not held.
@@ -115,6 +122,10 @@ export const allergiesInput = z.object({
     allergies: z.array(z.enum(ALLERGEN_KEYS)).max(14).transform((list) => allergenList(list))
 });
 export type AllergiesInput = z.infer<typeof allergiesInput>;
+
+/** A note on the whole check and the station it is for; an empty note clears it. */
+export const orderNoteInput = z.object({ orderId: id, note: z.string().trim().max(200), target: z.enum(NOTE_TARGETS) });
+export type OrderNoteInput = z.infer<typeof orderNoteInput>;
 
 export const lineSeatInput = z.object({ lineId: id, seat: z.number().int().min(0).max(99) });
 export type LineSeatInput = z.infer<typeof lineSeatInput>;

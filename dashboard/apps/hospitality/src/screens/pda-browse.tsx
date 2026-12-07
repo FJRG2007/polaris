@@ -79,8 +79,8 @@ export function PdaTabs(props: { pane: PdaPane; onPane: (pane: PdaPane) => void;
 /**
  * The categories as a strip of chips in their own colors, each with its icon
  * (or picture) and its name, so none is told apart by color alone; the open
- * one is ringed in the theme's ink and pressed for a screen reader. Two rows
- * that scroll sideways on a phone once there are more than three.
+ * one is ringed in the theme's ink and pressed for a screen reader. One row
+ * that scrolls sideways, so on a phone the product list keeps the height.
  */
 export function CategoryChips(props: { categories: readonly CategoryView[]; current: string | null; basic: boolean; onPick: (categoryId: string) => void; className?: string }) {
     const t = useHospitalityT();
@@ -89,7 +89,7 @@ export function CategoryChips(props: { categories: readonly CategoryView[]; curr
             data-category-chips
             role="group"
             aria-label={t("menu.categories")}
-            className={cn("grid min-w-0 auto-cols-max grid-flow-col gap-1.5 overflow-x-auto p-1", props.categories.length > 3 && "max-sm:grid-rows-2", props.className)}
+            className={cn("grid min-w-0 auto-cols-max grid-flow-col gap-1.5 overflow-x-auto p-1", props.className)}
         >
             {props.categories.map((c) => {
                 const current = c.id === props.current;

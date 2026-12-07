@@ -115,6 +115,8 @@ export interface QueuedLine {
     readonly held?: boolean;
     readonly seat: number;
     readonly modifierIds: string[];
+    /** The words typed for "Other" options, by option id; missing when there are none. */
+    readonly modifierTexts?: Readonly<Record<string, string>>;
     readonly note: string;
     readonly set: SetPick[];
     /** The amount typed for a product priced at sale; missing for any other. */

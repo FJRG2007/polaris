@@ -13,7 +13,7 @@
 import { DIRECT_ROUTE, defaultRoute, type StationChoice } from "../model/stations";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowRightLeft, ArrowUpDown, BadgePercent, CopyCheck, Ban, Check, Clock, Copy, FolderInput, Square, SquareCheck, Landmark, LayoutGrid, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
+import { ArrowRightLeft, ArrowUpDown, BadgePercent, CopyCheck, Ban, Check, Clock, Copy, FolderInput, Square, SquareCheck, Landmark, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Trash2, Upload } from "lucide-react";
 import {
     Button,
     Checkbox,
@@ -123,7 +123,7 @@ function download(name: string, content: string | Uint8Array) {
 export function HospitalityScreen({ manager }: { manager: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
-    const [mode, setMode] = useHospitalityMode();
+    const [mode] = useHospitalityMode();
     // The venue is picked in the app bar (BUG-0194); a new pick draws this screen afresh.
     const [venueId] = useState<string | null>(() => chosenVenue());
     const [menu, setMenu] = useState<MenuView | null>(() => readCache<MenuView>("menu"));
@@ -271,63 +271,58 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                 <ListChecks aria-hidden /> {t("setMenu.new")}
                             </Button>
                         ) : null}
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button className={TOUCH} variant="outline" size="icon" aria-label={t("menu.moreActions")}>
-                                    <MoreHorizontal aria-hidden />
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="min-w-56">
-                                <DropdownMenuItem onSelect={() => setMode(basic ? "standard" : "basic")}>
-                                    <LayoutGrid aria-hidden /> {basic ? t("mode.standard") : t("mode.basic")}
-                                </DropdownMenuItem>
-                                {manager && menu && menu.venues.length > 0 ? (
-                                    <>
-                                        {venue ? (
-                                            <DropdownMenuItem onSelect={() => setVenueSettings(true)}>
-                                                <Landmark aria-hidden /> {t("venue.settings")}
-                                            </DropdownMenuItem>
-                                        ) : null}
-                                        {menu.products.length > 0 ? (
-                                            <DropdownMenuItem onSelect={() => setPicked(new Set())}>
-                                                <SquareCheck aria-hidden /> {t("bulkEdit.select")}
-                                            </DropdownMenuItem>
-                                        ) : null}
-                                        <DropdownMenuItem onSelect={() => setPricing(true)}>
-                                            <Percent aria-hidden /> {t("menu.prices")}
+                        {manager && menu && menu.venues.length > 0 ? (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button className={TOUCH} variant="outline" size="icon" aria-label={t("menu.moreActions")}>
+                                        <MoreHorizontal aria-hidden />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="min-w-56">
+                                    {venue ? (
+                                        <DropdownMenuItem onSelect={() => setVenueSettings(true)}>
+                                            <Landmark aria-hidden /> {t("venue.settings")}
                                         </DropdownMenuItem>
-                                        {venue ? (
-                                            <DropdownMenuItem onSelect={() => setOffers(true)}>
-                                                <BadgePercent aria-hidden /> {t("pricing.open")}
-                                            </DropdownMenuItem>
-                                        ) : null}
-                                        {menu.categories.length > 0 ? (
-                                            <DropdownMenuItem onSelect={() => setArranging(true)}>
-                                                <ArrowUpDown aria-hidden /> {t("arrange.open")}
-                                            </DropdownMenuItem>
-                                        ) : null}
-                                        {menu.products.length > 1 ? (
-                                            <DropdownMenuItem onSelect={() => setTool("duplicates")} data-duplicates-open>
-                                                <CopyCheck aria-hidden /> {t("duplicates.open")}
-                                                {duplicates > 0 ? <span className="ms-auto rounded-full bg-primary/10 px-1.5 text-xs font-semibold tabular-nums">{duplicates}</span> : null}
-                                            </DropdownMenuItem>
-                                        ) : null}
-                                        {menu.venues.length > 1 ? (
-                                            <DropdownMenuItem onSelect={() => setTool("copy")}>
-                                                <ArrowRightLeft aria-hidden /> {t("venueCopy.open")}
-                                            </DropdownMenuItem>
-                                        ) : null}
-                                        <DropdownMenuItem onSelect={() => setTool("transfer")} data-menu-transfer-open>
-                                            <ArrowRightLeft aria-hidden /> {t("menuTransfer.open")}
+                                    ) : null}
+                                    {menu.products.length > 0 ? (
+                                        <DropdownMenuItem onSelect={() => setPicked(new Set())}>
+                                            <SquareCheck aria-hidden /> {t("bulkEdit.select")}
                                         </DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => setImporting(true)}>
-                                            <Upload aria-hidden /> {t("menu.import")}
+                                    ) : null}
+                                    <DropdownMenuItem onSelect={() => setPricing(true)}>
+                                        <Percent aria-hidden /> {t("menu.prices")}
+                                    </DropdownMenuItem>
+                                    {venue ? (
+                                        <DropdownMenuItem onSelect={() => setOffers(true)}>
+                                            <BadgePercent aria-hidden /> {t("pricing.open")}
                                         </DropdownMenuItem>
-                                        <ExportSubmenu onExport={exportCatalog} />
-                                    </>
-                                ) : null}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                                    ) : null}
+                                    {menu.categories.length > 0 ? (
+                                        <DropdownMenuItem onSelect={() => setArranging(true)}>
+                                            <ArrowUpDown aria-hidden /> {t("arrange.open")}
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                    {menu.products.length > 1 ? (
+                                        <DropdownMenuItem onSelect={() => setTool("duplicates")} data-duplicates-open>
+                                            <CopyCheck aria-hidden /> {t("duplicates.open")}
+                                            {duplicates > 0 ? <span className="ms-auto rounded-full bg-primary/10 px-1.5 text-xs font-semibold tabular-nums">{duplicates}</span> : null}
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                    {menu.venues.length > 1 ? (
+                                        <DropdownMenuItem onSelect={() => setTool("copy")}>
+                                            <ArrowRightLeft aria-hidden /> {t("venueCopy.open")}
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                    <DropdownMenuItem onSelect={() => setTool("transfer")} data-menu-transfer-open>
+                                        <ArrowRightLeft aria-hidden /> {t("menuTransfer.open")}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onSelect={() => setImporting(true)}>
+                                        <Upload aria-hidden /> {t("menu.import")}
+                                    </DropdownMenuItem>
+                                    <ExportSubmenu onExport={exportCatalog} />
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        ) : null}
                         {manager && venueSettings && venue ? <VenueSettingsDialog venue={venue} onClose={() => setVenueSettings(false)} onSaved={load} /> : null}
                     </div>
                 }
@@ -743,7 +738,7 @@ function ProductDialog(props: {
     );
     const setCheck = useMemo(() => checkSetDrafts(courses), [courses]);
     // Shared groups, prices by day, "Make it a meal", buffet, and a set menu's kind (screens/product-extras).
-    const extras = useProductExtras({ product: p, asSet: props.asSet === true, products: props.products, categories: props.categories, sets: props.sets, typed: format.typed });
+    const extras = useProductExtras({ product: p, asSet: props.asSet === true, products: props.products, categories: props.categories, sets: props.sets, typed: format.typed, routes: routeOptions(t, props.stations, null) });
     // Areas an option can be priced in: read once the dialog is open; until then (or unreadable) venues alone.
     const [areas, setAreas] = useState<Array<{ id: string; name: string; venueId: string }>>([]);
     useEffect(() => {
