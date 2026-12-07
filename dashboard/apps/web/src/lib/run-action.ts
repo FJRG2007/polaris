@@ -9,7 +9,7 @@
  */
 
 import { checkForNewBuild } from "@/lib/new-build";
-import { isStaleBuildError } from "@/lib/stale-build";
+import { isStaleBuildError, staleBuildKind } from "@/lib/stale-build";
 import { isNetworkFailure, noteRequestFailure, probeNow, reachability, subscribeReachability } from "@/lib/reachability";
 import { noteWriteAccepted, noteWriteRefused } from "@/lib/work-in-progress";
 
@@ -120,7 +120,8 @@ export async function runAction<T>(call: () => Promise<T>, onFailure: (message: 
             // this tab is holding action ids from a build that has been replaced. Asked
             // rather than assumed, and not awaited: the caller gets its answer now, and
             // if the deployment really has moved on the banner says so a moment later.
-            void checkForNewBuild({ failed: stale });
+            // Only a refused action id proves it; a chunk can fail on a blip too.
+            void checkForNewBuild({ failed: staleBuildKind(caught as Error | null) === "action" });
             // Or Polaris is not answering at all, which the connection banner says.
             noteRequestFailure(caught);
             if (!stale && isNetworkFailure(caught) && Date.now() < deadline && (await waitForPolaris(deadline))) continue;
