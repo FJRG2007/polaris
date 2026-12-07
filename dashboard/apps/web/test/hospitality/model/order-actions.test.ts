@@ -88,8 +88,16 @@ describe("hospitality order action bar", () => {
         expect(bar.blockedReason("notes", base)).toBeNull();
     });
 
+    it("locks the check's note once anything on it was sent, and keeps a new item's note open", () => {
+        const sentCheck = { ...base, checkSent: true };
+        expect(bar.orderActions(sentCheck).notes).toBe(false);
+        expect(bar.blockedReason("notes", sentCheck)).toBe("noteSent");
+        expect(bar.orderActions({ ...sentCheck, drafts: 1, chosen: draft }).notes).toBe(true);
+        expect(bar.blockedReason("notes", { ...sentCheck, chosen: sent })).toBe("notesUnsent");
+    });
+
     it("gives a reason for every action that is off, and none for one that is on", () => {
-        const states: bar.OrderActionState[] = [base, { ...base, hasOrder: false, left: 0 }, { ...base, drafts: 1 }, { ...base, chosen: draft }, { ...base, chosen: sent, paid: 100 }, { ...base, left: 0 }];
+        const states: bar.OrderActionState[] = [base, { ...base, hasOrder: false, left: 0 }, { ...base, drafts: 1 }, { ...base, chosen: draft }, { ...base, chosen: sent, paid: 100 }, { ...base, left: 0 }, { ...base, checkSent: true }];
         for (const state of states) {
             const can = bar.orderActions(state);
             for (const action of bar.ORDER_ACTIONS) expect(bar.blockedReason(action, state) === null).toBe(can[action]);

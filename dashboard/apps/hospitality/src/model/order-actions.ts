@@ -44,6 +44,8 @@ export interface OrderActionState {
     readonly firesSomething: boolean;
     readonly sending: boolean;
     readonly chosen: ChosenLine | null;
+    /** Something on the check reached a station: its whole-check note went out with it and stays as sent. */
+    readonly checkSent?: boolean;
 }
 
 export type OrderActionAvailability = Readonly<Record<OrderAction, boolean>>;
@@ -83,8 +85,8 @@ export function orderActions(state: OrderActionState, untouched = false): OrderA
         remove: removeKind(chosen) !== null,
         removeAll: removeAllKind(state, untouched) !== null,
         duplicate: chosen !== null && (chosen.kind === "draft" ? !chosen.setMenu : chosen.status !== "void" && !chosen.setMenu && chosen.onMenu),
-        // A draft chosen: its own note; nothing chosen: the note on the whole check.
-        notes: chosen === null || chosen.kind === "draft",
+        // A draft chosen: its own note; nothing chosen: the note on the whole check, until the check is sent.
+        notes: chosen === null ? !state.checkSent : chosen.kind === "draft",
         bill: settled,
         send: !state.sending && !nothingToSend,
         charge: settled
@@ -92,7 +94,7 @@ export function orderActions(state: OrderActionState, untouched = false): OrderA
 }
 
 /** Why an action is off, as an `orderActions.*` message key; "empty" is a check with nothing on it. */
-export type BlockedReason = "needsOrder" | "sendFirst" | "nothingDue" | "chooseLine" | "cannotCopy" | "notesUnsent" | "paidAlready" | "nothingToSend" | "empty";
+export type BlockedReason = "needsOrder" | "sendFirst" | "nothingDue" | "chooseLine" | "cannotCopy" | "notesUnsent" | "noteSent" | "paidAlready" | "nothingToSend" | "empty";
 
 /** The reason the bar gives for an action that is off; null when it can be used. */
 export function blockedReason(action: OrderAction, state: OrderActionState, untouched = false): BlockedReason | null {
@@ -111,7 +113,7 @@ export function blockedReason(action: OrderAction, state: OrderActionState, unto
         case "duplicate":
             return state.chosen ? "cannotCopy" : "chooseLine";
         case "notes":
-            return "notesUnsent";
+            return state.chosen === null && state.checkSent ? "noteSent" : "notesUnsent";
         case "removeAll":
             return state.paid > 0 ? "paidAlready" : "empty";
         case "send":

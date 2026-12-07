@@ -1483,6 +1483,9 @@ export async function setOrderNote(input: OrderNoteInput, actor: Actor): Promise
     });
     const target = input.note ? input.target : "all";
     if (before.note === input.note && readNoteTarget(before.noteTarget) === target) return;
+    // Once a ticket went out the note is on paper as it was: changing it here would leave the screens and the tickets disagreeing.
+    const sent = await prisma.hospitalityOrderLine.count({ where: { orderId: order.id, sentAt: { not: null } } });
+    if (sent > 0) throw new HospitalityRefusal("orders.noteSent");
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor);
         await tx.hospitalityOrder.update({

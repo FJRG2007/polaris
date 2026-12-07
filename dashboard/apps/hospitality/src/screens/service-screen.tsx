@@ -703,6 +703,8 @@ function OrderPanel(props: {
     /** The note on the whole check just written here, shown until the check read back carries it; before the check exists it waits for the first send. */
     const [heldNote, setHeldNote] = useState<CheckNote | null>(null);
     const [checkNoting, setCheckNoting] = useState(false);
+    /** Something on the check reached a station: the note went out on those tickets and is not changed after. */
+    const checkSent = props.order?.lines.some((l) => Boolean(l.sentAt)) ?? false;
     const storedNote: CheckNote = { note: props.order?.note ?? "", target: props.order?.noteTarget ?? "all" };
     const checkNote = heldNote ?? storedNote;
     const storedNoteKey = `${storedNote.target}:${storedNote.note}`;
@@ -886,7 +888,7 @@ function OrderPanel(props: {
           ? { kind: "line", status: chosenLine.status, setMenu: chosenLine.status === SET_STATUS, unsent: unsent(chosenLine), onMenu: copyOf(chosenLine) !== null }
           : null;
     const left = props.order ? Math.max(0, props.order.totals.total - props.order.paid) : 0;
-    const actionState: bar.OrderActionState = { hasOrder: Boolean(props.order), drafts: drafts.length, left, paid: props.order?.paid ?? 0, firesSomething, sending, chosen: chosenState };
+    const actionState: bar.OrderActionState = { hasOrder: Boolean(props.order), drafts: drafts.length, left, paid: props.order?.paid ?? 0, firesSomething, sending, chosen: chosenState, checkSent };
     const can = bar.orderActions(actionState, closable);
     const reasonOf = (action: bar.OrderAction) => {
         const reason = bar.blockedReason(action, actionState, closable);
@@ -1090,11 +1092,20 @@ function OrderPanel(props: {
             {checkNote.note ? (
                 // The note on the whole check, and which station it goes to; tapped, it is changed or taken off.
                 <div className="flex min-w-0 items-center gap-2 border-b px-3 py-1.5" data-check-note>
-                    <Button className={cn("h-auto min-w-0 max-w-full flex-[1_1_16rem] justify-start text-start", TOUCH)} size="sm" variant="ghost" onClick={() => setCheckNoting(true)} title={checkNote.note} aria-label={t("checkNote.edit")}>
-                        <StickyNote aria-hidden className="text-warning-ink" />
-                        <span className="min-w-0 flex-1 truncate">{checkNote.note}</span>
-                        <Badge variant="neutral" className="shrink-0">{t(`checkNote.targets.${checkNote.target}`)}</Badge>
-                    </Button>
+                    {checkSent ? (
+                        // Sent: the tickets carry it as it was, so it reads here and is no longer changed.
+                        <div className="flex min-w-0 max-w-full flex-[1_1_16rem] items-center gap-2 text-sm" title={checkNote.note} aria-label={t("checkNote.sent", { note: checkNote.note })} data-check-note-locked>
+                            <StickyNote aria-hidden className="size-4 shrink-0 text-warning-ink" />
+                            <span className="min-w-0 flex-1 truncate">{checkNote.note}</span>
+                            <Badge variant="neutral" className="shrink-0">{t(`checkNote.targets.${checkNote.target}`)}</Badge>
+                        </div>
+                    ) : (
+                        <Button className={cn("h-auto min-w-0 max-w-full flex-[1_1_16rem] justify-start text-start", TOUCH)} size="sm" variant="ghost" onClick={() => setCheckNoting(true)} title={checkNote.note} aria-label={t("checkNote.edit")}>
+                            <StickyNote aria-hidden className="text-warning-ink" />
+                            <span className="min-w-0 flex-1 truncate">{checkNote.note}</span>
+                            <Badge variant="neutral" className="shrink-0">{t(`checkNote.targets.${checkNote.target}`)}</Badge>
+                        </Button>
+                    )}
                 </div>
             ) : null}
             {props.order ? (
@@ -1290,6 +1301,12 @@ function OrderPanel(props: {
                         >
                             <LineName name={d.product.name} extras={[...modifiersOf(d).map((m) => modifierLabel(m, without)), d.held ? t("kitchenNotes.hold") : "", d.note]} clash={clashOfDraft(d)} />
                         </button>
+                        {chosenDraft?.id === d.id ? (
+                            // The chosen line's note is one tap away on every screen, not only behind the action bar.
+                            <Button className={cn("shrink-0", TOUCH)} variant="ghost" size="icon" aria-label={t("order.noteLine", { name: d.product.name })} title={t("order.noteLine", { name: d.product.name })} data-line-note onClick={() => setNoting(d.id)}>
+                                <MessageSquareText aria-hidden />
+                            </Button>
+                        ) : null}
                         {(() => {
                             const meal = mealOf(d);
                             const combo = meal ? props.menu.products.find((x) => x.id === meal.setId) : undefined;
