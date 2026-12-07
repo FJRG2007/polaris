@@ -399,6 +399,8 @@ interface Draft {
     /** The guest it is for (1, 2...), 0 when shared. */
     seat: number;
     modifierIds: string[];
+    /** The words typed for "Other" options, by option id. */
+    modifierTexts?: Record<string, string>;
     note: string;
     /** The dishes chosen when the product is a set menu. */
     set: SetPick[];
@@ -411,7 +413,7 @@ interface Draft {
  * a set menu's are the dishes chosen with their supplements.
  */
 function draftModifiers(d: Draft, products: readonly ProductView[], groups: readonly ModifierChoiceGroup[], context: ChoiceContext) {
-    const own = chooseModifiers(groups, d.modifierIds, context);
+    const own = chooseModifiers(groups, d.modifierIds, context, d.modifierTexts);
     if (d.product.setMenu) {
         const byId = new Map(products.map((p) => [p.id, p]));
         const choice = chooseSet(d.product.setMenu, d.set, (id) => dishFrom(byId.get(id)), new Date().getDay());
@@ -744,7 +746,7 @@ function OrderPanel(props: {
                     ? [{
                           id: `add:${drafts[0]?.id ?? orderId}`,
                           kind: "add",
-                          payload: { orderId, lines: drafts.map((d) => ({ id: d.id, productId: d.product.id, quantity: d.quantity, course: d.course, held: d.held ?? false, seat: d.seat, modifierIds: d.modifierIds, note: d.note, set: d.set, ...(d.price !== undefined ? { price: d.price } : {}) })) }
+                          payload: { orderId, lines: drafts.map((d) => ({ id: d.id, productId: d.product.id, quantity: d.quantity, course: d.course, held: d.held ?? false, seat: d.seat, modifierIds: d.modifierIds, ...(d.modifierTexts && Object.keys(d.modifierTexts).length > 0 ? { modifierTexts: d.modifierTexts } : {}), note: d.note, set: d.set, ...(d.price !== undefined ? { price: d.price } : {}) })) }
                       }]
                     : []),
                 // Later courses wait on the check for "Fire next" (model/courses).
@@ -1639,16 +1641,17 @@ function OrderPanel(props: {
                     groups={groupsOf(picking.product)}
                     context={context}
                     modifierIds={picking.draft?.modifierIds ?? []}
+                    modifierTexts={picking.draft?.modifierTexts}
                     note={picking.draft?.note ?? ""}
                     money={money}
                     onClose={() => setPicking(null)}
-                    onConfirm={(modifierIds, note) => {
+                    onConfirm={(modifierIds, note, modifierTexts) => {
                         const editing = picking.draft;
                         const typed = picking.price;
                         setDrafts((all) =>
                             editing
-                                ? all.map((d) => (d.id === editing.id ? { ...d, modifierIds, note } : d))
-                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: picking.quantity ?? 1, course, seat, modifierIds, note, set: [], ...(typed !== undefined ? { price: typed } : {}) }]
+                                ? all.map((d) => (d.id === editing.id ? { ...d, modifierIds, modifierTexts, note } : d))
+                                : [...all, { id: crypto.randomUUID(), product: picking.product, quantity: picking.quantity ?? 1, course, seat, modifierIds, modifierTexts, note, set: [], ...(typed !== undefined ? { price: typed } : {}) }]
                         );
                         setPicking(null);
                     }}

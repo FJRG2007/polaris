@@ -1750,6 +1750,24 @@
             "options": "Añade al menos una opción.",
             "repeated": "Esta opción ya está en el grupo.",
             "price": "Escribe un precio como 0,50 o -1,00."
+        },
+        "addSides": "Guarnición",
+        "addWithout": "Sin...",
+        "addCustom": "Grupo propio",
+        "custom": "Opciones",
+        "sides": {
+            "name": "Guarnición",
+            "fries": "Patatas fritas",
+            "salad": "Ensalada",
+            "rice": "Arroz",
+            "vegetables": "Verduras"
+        },
+        "without": {
+            "name": "Quitar",
+            "onion": "Cebolla",
+            "salt": "Sal",
+            "cheese": "Queso",
+            "gluten": "Gluten"
         }
     },
     "staff": {
@@ -3334,7 +3352,13 @@
         "freeLeft": "{count} gratis",
         "sharedBadge": "Común",
         "saved": "Guardado",
-        "deleted": "Eliminado"
+        "deleted": "Eliminado",
+        "otherAsk": "¿Qué quiere?",
+        "otherText": "Texto para {name}",
+        "otherMissing": "Escribe qué quiere el cliente en Otro.",
+        "other": "Lo escribe el cliente (Otro)",
+        "setsEmpty": "Aún no hay grupos compartidos. Crea uno aquí y queda puesto en este producto.",
+        "setCreate": "Nuevo grupo compartido"
     },
     "buffet": {
         "badge": "Buffet",

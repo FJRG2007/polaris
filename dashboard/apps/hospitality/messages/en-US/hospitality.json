@@ -1750,6 +1750,24 @@
             "options": "Add at least one option.",
             "repeated": "This option is already in the group.",
             "price": "Type a price like 0.50 or -1.00."
+        },
+        "addSides": "Sides",
+        "addWithout": "Without...",
+        "addCustom": "Custom group",
+        "custom": "Options",
+        "sides": {
+            "name": "Side",
+            "fries": "Fries",
+            "salad": "Salad",
+            "rice": "Rice",
+            "vegetables": "Vegetables"
+        },
+        "without": {
+            "name": "Leave out",
+            "onion": "Onion",
+            "salt": "Salt",
+            "cheese": "Cheese",
+            "gluten": "Gluten"
         }
     },
     "staff": {
@@ -3334,7 +3352,13 @@
         "freeLeft": "{count} free",
         "sharedBadge": "Shared",
         "saved": "Saved",
-        "deleted": "Deleted"
+        "deleted": "Deleted",
+        "otherAsk": "What should it be?",
+        "otherText": "Words for {name}",
+        "otherMissing": "Type what the guest wants for Other.",
+        "other": "Guest types it (Other)",
+        "setsEmpty": "No shared groups yet. Make one here and it is attached to this product.",
+        "setCreate": "New shared group"
     },
     "buffet": {
         "badge": "Buffet",

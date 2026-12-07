@@ -265,7 +265,8 @@ const modifiersSchema = z.array(
         count: z.number().int().optional(),
         paid: z.number().int().min(0).optional(),
         remove: z.boolean().optional(),
-        station: z.string().optional()
+        station: z.string().optional(),
+        text: z.string().optional()
     })
 );
 
@@ -834,7 +835,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
         if ((line.set ?? []).length > 0) throw new HospitalityRefusal("orders.modifiers");
         // The price of each chosen option comes from the product, never from the device,
         // and a line missing a required choice (or with too many) is refused.
-        const choice = chooseModifiers(allGroupsOf(p, item.price), line.modifierIds, context);
+        const choice = chooseModifiers(allGroupsOf(p, item.price), line.modifierIds, context, line.modifierTexts);
         if (!choice.ok)
             throw choice.soldOut
                 ? new HospitalityRefusal("orders.soldOutNamed", { name: choice.soldOut })
@@ -894,7 +895,8 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
                     id: childId(line.id, m.id),
                     orderId: order.id,
                     productId: null,
-                    name: m.name,
+                    // An "Other" carries its words to the station that makes it.
+                    name: m.text ? `${m.name}: ${m.text}` : m.name,
                     unitPrice: 0,
                     surcharge: 0,
                     taxRateBp: effectiveRate(p, rates),
