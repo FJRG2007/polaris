@@ -123,7 +123,7 @@ function CustomerSearch(props: { venueId: string; program: LoyaltyProgram; pendi
                     aria-label={t("customers.search")}
                 />
             </div>
-            {failed ? <p className="text-sm text-destructive">{failed}</p> : null}
+            {failed ? <p className="text-sm text-danger">{failed}</p> : null}
             {found && found.length === 0 ? <p className="text-sm text-muted-foreground">{t("customers.noMatch")}</p> : null}
             {found && found.length > 0 ? (
                 <ul className="flex max-h-72 min-w-0 flex-col gap-1 overflow-y-auto" aria-label={t("customers.results")}>
@@ -277,7 +277,7 @@ export function CustomerForm(props: { venueId: string; customer: CustomerCard | 
             <label className="flex flex-col gap-1 text-sm">
                 <span className="font-medium">{t("customers.email")}</span>
                 <Input value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} inputMode="email" aria-invalid={!emailOk} />
-                {!emailOk ? <span className="text-xs text-destructive">{t("customers.badEmail")}</span> : null}
+                {!emailOk ? <span className="text-xs text-danger">{t("customers.badEmail")}</span> : null}
             </label>
             <label className="flex flex-col gap-1 text-sm">
                 <span className="font-medium">{t("customers.allergies")}</span>

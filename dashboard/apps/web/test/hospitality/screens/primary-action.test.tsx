@@ -22,7 +22,8 @@ afterEach(() => cleanup());
 describe("hospitality primary actions", () => {
     it.each([
         "floor-plan.tsx",
-        "service-screen.tsx",
+        // The order screen's Send / Charge are pinned in its action bar.
+        "order-action-bar.tsx",
         "kitchen-screen.tsx",
         "expo-screen.tsx",
         "station-messages.tsx",
@@ -36,6 +37,13 @@ describe("hospitality primary actions", () => {
         "order-dialogs.tsx"
     ])("%s marks its primary action", (file) => {
         expect(read(file)).toContain("data-primary-action");
+    });
+
+    it("pins the order screen's Send or Charge, filled, in its action bar", () => {
+        const service = read("service-screen.tsx");
+        expect(service).toContain("<OrderActionBar");
+        expect(service).toContain("filled: nothingToSend");
+        expect(service).toMatch(/id: "send", [^\n]*filled: true/);
     });
 
     it("keeps the price editors' Save pinned under their scrolling body", () => {

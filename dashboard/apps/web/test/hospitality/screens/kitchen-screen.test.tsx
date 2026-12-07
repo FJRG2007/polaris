@@ -27,6 +27,7 @@ vi.mock("@polaris-app/hospitality/src/screens/live-client", () => ({ useHospital
 vi.mock("@polaris-app/hospitality/src/screens/offline", () => ({ useOfflineQueue: () => ({ waiting: 0, submit: async () => ({ refused: [], left: 0 }) }) }));
 vi.mock("@polaris-app/hospitality/src/actions/till", () => ({ readKitchenScreenAction: vi.fn(async () => state.answer) }));
 vi.mock("@polaris-app/hospitality/src/actions/kitchen", () => ({ ackMessageAction: vi.fn(), sendMessageAction: vi.fn(), readMessagesAction: vi.fn() }));
+vi.mock("@polaris-app/hospitality/src/screens/sold-out-panel", () => ({ SoldOutButton: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/format", () => ({ useHospitalityFormat: () => ({ time: (iso: string) => iso.slice(11, 16) }) }));
 
 const { KitchenScreen } = await import("@polaris-app/hospitality/src/screens/kitchen-screen");

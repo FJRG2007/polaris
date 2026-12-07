@@ -146,7 +146,7 @@ export function ItemsSection({ venueId }: { venueId: string | null }) {
                                 </p>
                             </div>
                             <div className="shrink-0 text-end">
-                                <p className={cn("font-medium tabular-nums", item.onHand < 0 && "text-destructive")}>{qty(item.onHand, item.unit)}</p>
+                                <p className={cn("font-medium tabular-nums", item.onHand < 0 && "text-danger")}>{qty(item.onHand, item.unit)}</p>
                                 <p className={cn(settingType.small, "tabular-nums text-muted-foreground")}>{money(item.value)}</p>
                             </div>
                             <Button variant="ghost" className={TOUCH} onClick={() => setMoving(item)} aria-label={t("stock.move.open", { name: item.name })} title={t("stock.move.open", { name: item.name })}>
@@ -267,7 +267,7 @@ function ItemDialog(props: { item: StockItemView | null; venueId: string; curren
             </Field>
             <p className={cn(settingType.small, "text-muted-foreground")}>{t("stock.item.productHint")}</p>
             {i ? (
-                <Button type="button" variant="outline" className="self-start text-destructive" onClick={() => void archive()}>
+                <Button type="button" variant="outline" className="self-start text-danger" onClick={() => void archive()}>
                     {t("stock.item.archive")}
                 </Button>
             ) : null}
@@ -376,7 +376,7 @@ function StockImportDialog(props: { venueId: string; onClose: () => void; onSave
             </Button>
             {picker}
             <Button type="button" variant="ghost" className="self-start" onClick={sample}>{t("stock.import.sample")}</Button>
-            {failed ? <p role="alert" className="text-sm text-destructive">{failed}</p> : null}
+            {failed ? <p role="alert" className="text-sm text-danger">{failed}</p> : null}
             {read && read.named ? (
                 <div className="flex flex-col gap-1 text-sm">
                     <p>{t("stock.import.ready", { count: read.rows.length })}</p>

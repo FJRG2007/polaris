@@ -191,7 +191,7 @@ export function PickupStatus(props: { token: string; initial: Status; vapidKey: 
                         <Button className="min-h-11" data-primary-action disabled={alert === "asking"} onClick={() => void turnOn()}>
                             <BellRing aria-hidden /> {words.notify}
                         </Button>
-                        {alert === "failed" ? <p className="text-sm text-destructive">{words.failed}</p> : null}
+                        {alert === "failed" ? <p className="text-sm text-danger">{words.failed}</p> : null}
                     </div>
                 ) : alert === "on" ? (
                     <div className="flex min-w-0 flex-col items-center gap-2">

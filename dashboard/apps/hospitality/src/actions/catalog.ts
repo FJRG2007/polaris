@@ -8,11 +8,16 @@
 
 import { z } from "zod";
 import * as catalog from "../lib/catalog";
+import * as bulk from "../lib/catalog-bulk";
+import * as tools from "../lib/catalog-tools";
+import * as transfer from "../lib/menu-transfer";
+import { bundleFileName, menuBundleSchema } from "../model/menu-bundle";
 import { ownVenue } from "../lib/audit";
 import { hospitalityT } from "../lib/i18n";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import {
     availabilityInput,
+    bulkEditInput,
     bulkPriceApplyInput,
     bulkPriceInput,
     categoryDeleteInput,
@@ -133,6 +138,19 @@ export async function applyBulkPriceAction(raw: unknown): Promise<Outcome<{ chan
     return outcome("hospitality.manage", (user) => catalog.applyBulkPrice(input.data, user));
 }
 
+/** One change to several products picked on the menu, recorded so it can be undone. */
+export async function bulkEditAction(raw: unknown): Promise<Outcome<{ changed: number; changeId: string }>> {
+    const input = bulkEditInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => bulk.applyBulkEdit(input.data, user));
+}
+
+export async function undoBulkEditAction(raw: unknown): Promise<Outcome<{ reverted: number }>> {
+    const input = undoChangeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => bulk.undoBulkEdit(input.data.changeId, user));
+}
+
 export async function lastPriceChangeAction(): Promise<Outcome<{ last: catalog.PriceChangeView | null }>> {
     return outcome("hospitality.manage", async () => ({ last: await catalog.lastPriceChange() }));
 }
@@ -220,4 +238,76 @@ export async function setOptionSoldOutAction(raw: unknown): Promise<Outcome<obje
         await catalog.setOptionSoldOut(venueId, optionId, soldOut, user.id);
         return {};
     }, "menu");
+}
+
+const mergeInput = z.object({ keepId: z.string().uuid(), dropId: z.string().uuid() });
+
+/** Merges a duplicate the person reviewed into the product they keep. Never run without being asked. */
+export async function mergeProductsAction(raw: unknown): Promise<Outcome<object>> {
+    const input = mergeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => (await tools.mergeProducts(input.data.keepId, input.data.dropId, user), {}));
+}
+
+const venuePair = z.object({ sourceId: z.string().uuid(), targetId: z.string().uuid() });
+const copyRow = z.object({
+    productId: z.string().uuid(),
+    name: z.string().max(200),
+    fromPrice: z.number().int().min(0).nullable(),
+    toPrice: z.number().int().min(0).nullable(),
+    fromAvailable: z.boolean(),
+    toAvailable: z.boolean()
+});
+
+/** What copying one venue's own prices and sold-out marks to another would change. */
+export async function previewVenueCopyAction(raw: unknown): Promise<Outcome<{ rows: tools.VenueCopyRow[] }>> {
+    const input = venuePair.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => ({ rows: await tools.previewVenueCopy(input.data.sourceId, input.data.targetId) }));
+}
+
+export async function applyVenueCopyAction(raw: unknown): Promise<Outcome<{ changed: number; changeId: string | null }>> {
+    const input = venuePair.extend({ seen: z.array(copyRow).max(10_000) }).safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => tools.applyVenueCopy(input.data.sourceId, input.data.targetId, input.data.seen, user));
+}
+
+export async function undoVenueCopyAction(raw: unknown): Promise<Outcome<{ reverted: number }>> {
+    const input = undoChangeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => tools.undoVenueCopy(input.data.changeId, user));
+}
+
+const destination = z.object({ venueId: z.string().uuid(), areaId: z.string().uuid().nullable() });
+const importChoices = z.record(z.string().uuid(), z.enum(["add", "skip", "price"])).refine((c) => Object.keys(c).length <= 5000);
+
+/** Everything a venue sells, as a menu file another venue imports. */
+export async function exportMenuAction(raw: unknown): Promise<Outcome<{ bundle: z.infer<typeof menuBundleSchema>; left: number; fileName: string }>> {
+    const input = z.object({ venueId: z.string().uuid() }).safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async () => {
+        const { bundle, left } = await transfer.exportVenueMenu(input.data.venueId);
+        return { bundle, left, fileName: bundleFileName(bundle.venue, new Date()) };
+    });
+}
+
+/** What importing a menu file into a venue would do, item by item. */
+export async function previewMenuImportAction(raw: unknown): Promise<Outcome<transfer.ImportPreview>> {
+    const input = destination.extend({ bundle: menuBundleSchema }).safeParse(raw);
+    if (!input.success) return invalid();
+    const { bundle, ...dest } = input.data;
+    return outcome("hospitality.manage", () => transfer.previewMenuImport(bundle, dest));
+}
+
+export async function applyMenuImportAction(raw: unknown): Promise<Outcome<transfer.ImportOutcome>> {
+    const input = destination.extend({ bundle: menuBundleSchema, signature: z.string().max(1_000_000), choices: importChoices }).safeParse(raw);
+    if (!input.success) return invalid();
+    const { bundle, signature, choices, ...dest } = input.data;
+    return outcome("hospitality.manage", (user) => transfer.applyMenuImport(bundle, dest, signature, choices, user));
+}
+
+export async function undoMenuImportAction(raw: unknown): Promise<Outcome<{ removed: number; kept: number }>> {
+    const input = undoChangeInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", (user) => transfer.undoMenuImport(input.data.changeId, user));
 }
