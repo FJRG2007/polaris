@@ -200,7 +200,7 @@ export function PolarSideQuestion({
                 {answer ? (
                     <MessageResponse>{answer}</MessageResponse>
                 ) : current.error && !picked ? (
-                    <p role="alert" className="text-destructive">
+                    <p role="alert" className="text-danger">
                         {t(`btw.errors.${current.error}`)}
                     </p>
                 ) : (

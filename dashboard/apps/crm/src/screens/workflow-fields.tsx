@@ -125,7 +125,7 @@ function ScheduleFields({
                 onChange={(event) => onChange({ ...trigger, cron: event.target.value })}
             />
             {trigger.cron !== "" && !valid ? (
-                <p className="text-[0.75rem] text-destructive">{t("workflows.badSchedule")}</p>
+                <p className="text-[0.75rem] text-danger">{t("workflows.badSchedule")}</p>
             ) : (
                 <p className="text-[0.75rem] text-muted-foreground">
                     {t("workflows.scheduleHint")}
@@ -226,7 +226,7 @@ export function ActionFields({ object, trigger, action, options, onChange }: Act
                     <p
                         className={
                             bad
-                                ? "text-[0.75rem] text-destructive"
+                                ? "text-[0.75rem] text-danger"
                                 : "text-[0.75rem] text-muted-foreground"
                         }
                     >

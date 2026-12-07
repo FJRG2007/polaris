@@ -78,7 +78,7 @@ export function Field({ label, required, error, children }: { label: string; req
                 {required ? " *" : ""}
             </span>
             {children}
-            {error ? <span className="text-xs text-destructive">{error}</span> : null}
+            {error ? <span className="text-xs text-danger">{error}</span> : null}
         </label>
     );
 }
@@ -106,7 +106,7 @@ export function Amount({ cents, currency, direction, className }: { cents: numbe
         <span
             className={cn(
                 "shrink-0 whitespace-nowrap font-mono tabular-nums",
-                direction === "out" ? "text-destructive" : direction === "in" ? "text-emerald-600 dark:text-emerald-400" : "",
+                direction === "out" ? "text-danger" : direction === "in" ? "text-emerald-600 dark:text-emerald-400" : "",
                 className
             )}
         >
@@ -119,7 +119,7 @@ export function Amount({ cents, currency, direction, className }: { cents: numbe
 export function ReadFailed({ message, retry }: { message: string; retry: () => void }) {
     const t = useFinanceT();
     return (
-        <div className="flex flex-col items-start gap-2 rounded-lg border border-destructive/40 p-4 text-sm">
+        <div className="flex flex-col items-start gap-2 rounded-lg border border-danger-edge p-4 text-sm">
             <p>{message}</p>
             <Button variant="outline" size="sm" onClick={retry}>
                 {t("actions.retry")}

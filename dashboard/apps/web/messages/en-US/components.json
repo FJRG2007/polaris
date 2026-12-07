@@ -1667,6 +1667,20 @@
             "turnOff": "Turn off",
             "deleteTitle": "{count, plural, one {Delete # key?} other {Delete # keys?}}",
             "deleteBody": "{count, plural, one {Runs stop using it at once. This cannot be undone.} other {Runs stop using them at once. This cannot be undone.}}"
+        },
+        "lifecycle": {
+            "deprecated": "Deprecated",
+            "removed": "Removed",
+            "deprecatedNote": "{provider} is being retired. {reason} Your keys still work, but it is no longer offered for new ones.",
+            "removedNote": "{provider} was removed. {reason} Runs no longer use this key; it is kept so you can see it and move it.",
+            "moveTo": "Move to {replacement}.",
+            "reason": {
+                "shutdown": "The provider is shutting it down.",
+                "renamed": "It now goes by another name.",
+                "merged": "It joined another provider.",
+                "unsupported": "Polaris can no longer reach it the way it needs to.",
+                "unlisted": "The public model index no longer lists it."
+            }
         }
     },
     "signinDialog": {
@@ -1734,6 +1748,11 @@
             "gateway": "Gateways",
             "listed": "Index",
             "custom": "Yours"
+        },
+        "connected": "Connected",
+        "lifecycle": {
+            "deprecated": "Deprecated",
+            "removed": "Removed"
         }
     },
     "viewAs": {

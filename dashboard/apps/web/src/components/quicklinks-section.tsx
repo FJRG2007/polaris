@@ -298,7 +298,7 @@ function QuicklinkDialog({ store, quicklink, onClose }: { store: Quicklinks; qui
                         </Labeled>
                     </div>
                     {refused ? (
-                        <p role="alert" className="text-xs text-destructive">
+                        <p role="alert" className="text-xs text-danger">
                             {refused}
                         </p>
                     ) : null}
@@ -384,7 +384,7 @@ export function ImportDialog({ store, words, onClose }: { store: ImportTarget; w
                     </DropZone>
                     {chooser}
                     {refused ? (
-                        <p role="alert" className="text-xs text-destructive">
+                        <p role="alert" className="text-xs text-danger">
                             {refused}
                         </p>
                     ) : null}
@@ -414,7 +414,7 @@ export function Labeled({
             </label>
             {children}
             {error ? (
-                <p className="text-xs text-destructive">{error}</p>
+                <p className="text-xs text-danger">{error}</p>
             ) : hint ? (
                 <p className="text-xs text-muted-foreground">{hint}</p>
             ) : null}
