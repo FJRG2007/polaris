@@ -23,6 +23,8 @@ interface Page {
 
 function minutes(row: SessionRow): number | null {
     if (!row.connectedAt || !row.endedAt) return null;
+    // Ended where it was last seen with no report after connecting: its length is not known.
+    if (Date.parse(row.endedAt) <= Date.parse(row.connectedAt)) return null;
     return Math.max(1, Math.round((Date.parse(row.endedAt) - Date.parse(row.connectedAt)) / 60_000));
 }
 
@@ -102,9 +104,21 @@ export function ActivityScreen() {
                                             {row.removed ? t("activity.removed", { name: row.computerName }) : row.computerName}
                                             <span className="text-muted-foreground"> · {t(`protocol.${row.protocol}`)}</span>
                                         </td>
-                                        <td className="whitespace-nowrap px-3 py-2">
-                                            {t(`activity.outcome.${row.outcome}`)}
-                                            {row.savedLogin ? <span className="text-muted-foreground"> · {t("activity.savedLogin")}</span> : null}
+                                        <td className="max-w-[18rem] px-3 py-2">
+                                            <span className="whitespace-nowrap">
+                                                {t(`activity.outcome.${row.outcome}`)}
+                                                {row.savedLogin ? <span className="text-muted-foreground"> · {t("activity.savedLogin")}</span> : null}
+                                            </span>
+                                            {row.reason ? (
+                                                <span className="block truncate text-xs text-muted-foreground" title={t(`reason.${row.reason}`)}>
+                                                    {t(`reason.${row.reason}`)}
+                                                </span>
+                                            ) : null}
+                                            {row.pathName ? (
+                                                <span className="block truncate text-xs text-muted-foreground" title={row.pathName}>
+                                                    {t("card.via", { name: row.pathName })}
+                                                </span>
+                                            ) : null}
                                         </td>
                                         <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
                                             {length === null ? "-" : t("activity.minutes", { count: length })}

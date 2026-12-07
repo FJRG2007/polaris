@@ -16,7 +16,11 @@
         "retry": "Try again",
         "import": "Import",
         "connect": "Connect",
-        "more": "More for {name}"
+        "more": "More for {name}",
+        "check": "Check again",
+        "choosePath": "Choose a way in",
+        "editComputer": "Edit computer",
+        "editPath": "Open networks"
     },
     "protocol": {
         "rdp": "Windows (RDP)",
@@ -25,7 +29,8 @@
     },
     "card": {
         "neverUsed": "Not used yet",
-        "ownSignIn": "You sign in"
+        "ownSignIn": "You sign in",
+        "via": "Through {name}"
     },
     "table": {
         "name": "Name",
@@ -85,7 +90,10 @@
         "notePlaceholder": "Second floor, by the window",
         "save": "Save",
         "saving": "Saving...",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "path": "Network",
+        "pathDirect": "Direct",
+        "pathHint": "How this Polaris reaches it. Choose a network when the computer is on one this server is not part of."
     },
     "remove": {
         "title": "Remove {name}?",
@@ -183,6 +191,135 @@
         "notFound": "This computer is no longer available to you.",
         "loadFailed": "The computers could not be loaded.",
         "checkInput": "Check the highlighted fields.",
-        "generic": "Something went wrong. Try again."
+        "generic": "Something went wrong. Try again.",
+        "orgRequired": "Choose an organization.",
+        "kindUnavailable": "That kind of network is not available yet.",
+        "usernameRequired": "Type the user name.",
+        "usernameInvalid": "Type a user name without spaces.",
+        "keyInvalid": "Paste the whole private key, from BEGIN to END.",
+        "passwordRequired": "Type the password.",
+        "keyRequired": "Paste the private key.",
+        "pathForbidden": "You cannot add a network there.",
+        "pathNotFound": "This network is no longer available to you.",
+        "pathNotYours": "This computer is reached through an organization's network you are not part of.",
+        "pathPersonal": "A computer's own network has to be an organization's or everyone's.",
+        "secretAgain": "Type the password or key again to change where it signs in.",
+        "gatewayDown": "The connection service did not answer. Try again in a moment.",
+        "kindChange": "A network's type cannot change. Add a new one instead.",
+        "tailnetLimited": "This edition of Polaris cannot run a Tailscale connector. Use an SSH jump host on that network.",
+        "tailnetUpdate": "Install the latest update from Settings to join a Tailscale network.",
+        "loginServerInvalid": "Type the control server's https address.",
+        "authKeyInvalid": "Paste the whole auth key, with no spaces."
+    },
+    "reach": {
+        "reachable": "This Polaris reaches it.",
+        "privateNetwork": "The server cannot reach {host}: it is on a private network. Connect it through a network this server can use.",
+        "noAnswer": "Nothing answers at {host}. It is switched off, or on a network this server is not part of.",
+        "refused": "{host} answered, but nothing listens on port {port}. Remote desktop may be off on it, or the port is wrong.",
+        "unresolved": "The server cannot find {host}. Check the name, or use its IP address.",
+        "jumpUnreachable": "The network's server does not answer. Check that it is on and its address is right.",
+        "jumpLogin": "The network's server did not accept the sign-in.",
+        "jumpIdentity": "The network's server is not the one that was saved. If it was replaced, save its sign-in again.",
+        "jumpForward": "The network's server accepts the sign-in but does not allow connections through it. Turn on TCP forwarding there.",
+        "networkOff": "Its network cannot carry connections from this Polaris yet.",
+        "checking": "Checking...",
+        "checkFailed": "Could not check right now. Try again.",
+        "askAdmin": "Ask an administrator to fix it.",
+        "short": {
+            "privateNetwork": "On a private network",
+            "noAnswer": "Not answering",
+            "refused": "Remote desktop off",
+            "unresolved": "Name not found",
+            "jumpUnreachable": "Network not answering",
+            "jumpLogin": "Network sign-in refused",
+            "jumpIdentity": "Network server changed",
+            "jumpForward": "Network blocks it",
+            "networkOff": "Network off",
+            "connectorDown": "Connector not signed in"
+        },
+        "connectorDown": "The network's connector is not signed in or not running. Open Networks to sign it in."
+    },
+    "reason": {
+        "privateNetwork": "On a private network the server is not part of",
+        "noAnswer": "The computer did not answer",
+        "refused": "Nothing listens on its port",
+        "unresolved": "Its name was not found",
+        "jumpUnreachable": "The network's server did not answer",
+        "jumpLogin": "The network's server refused the sign-in",
+        "jumpIdentity": "The network's server changed",
+        "jumpForward": "The network's server does not allow it through",
+        "networkOff": "Its network is off",
+        "tls": "Remote desktop is off on the computer",
+        "credentials": "User name or password refused",
+        "expired": "Took too long to start",
+        "lost": "Connection lost",
+        "abandoned": "Never reached the computer: the window was closed or nothing answered",
+        "connectorDown": "The network's connector was not signed in"
+    },
+    "networks": {
+        "title": "Networks",
+        "description": "Ways this Polaris reaches computers it cannot reach directly.",
+        "add": "Add network",
+        "empty": "No networks yet",
+        "emptyBody": "Add one when a computer is on a network this server is not part of, like a company VPN.",
+        "scope": {
+            "personal": "Only me",
+            "organization": "An organization",
+            "instance": "Everyone here"
+        },
+        "scopeField": "Who uses it",
+        "org": "Organization",
+        "kindField": "Type",
+        "kind": {
+            "ssh": "SSH jump host",
+            "tailscale": "Tailscale or Headscale",
+            "wireguard": "WireGuard",
+            "polaris-vpn": "Polaris VPN network"
+        },
+        "off": "Not available yet: this Polaris cannot join that kind of network on its own. Meanwhile, add an SSH jump host on it.",
+        "sshHint": "A computer on that network that accepts SSH. Polaris signs in to it and connects onward from there.",
+        "host": "Server address",
+        "port": "Port",
+        "username": "User name",
+        "auth": "Sign in with",
+        "authPassword": "Password",
+        "authKey": "Private key",
+        "privateKeyHint": "Paste the whole key, from BEGIN to END.",
+        "passphrase": "Key passphrase",
+        "secretKeep": "Leave empty to keep the saved one.",
+        "addTitle": "Add a network",
+        "editTitle": "Edit {name}",
+        "saving": "Checking...",
+        "removeTitle": "Remove {name}?",
+        "removeBody": "Computers that use it go back to connecting directly.",
+        "readOnly": "Managed by its owner",
+        "tailscaleHint": "Polaris joins the tailnet as its own machine and connects to computers on it.",
+        "loginServer": "Headscale server",
+        "loginServerHint": "Only for Headscale. Leave empty for Tailscale.",
+        "authKeyField": "Tailnet auth key",
+        "authKeyHint": "Optional. Without one, sign it in from the link shown here once saved.",
+        "tailnetLimited": "This edition of Polaris cannot run a Tailscale connector. Add an SSH jump host on that network instead.",
+        "tailnetUpdate": "Install the latest update from Settings to join a Tailscale network.",
+        "tailscaleServer": "Tailscale",
+        "signIn": "Sign in",
+        "start": "Start",
+        "connector": {
+            "off": "Not running",
+            "starting": "Starting...",
+            "needs-login": "Waiting for sign-in",
+            "connected": "Connected",
+            "stopped": "Stopped",
+            "limited": "Not available in this edition",
+            "update": "Needs the latest update"
+        },
+        "connectedAs": "Connected as {host}",
+        "signInBody": "Open the link and sign in with an account on that tailnet."
+    },
+    "route": {
+        "title": "How you reach {name}",
+        "body": "Only for you. Everybody else keeps the computer's own way in.",
+        "computerWay": "The computer's own way",
+        "save": "Use it",
+        "manage": "Manage networks"
     }
 }

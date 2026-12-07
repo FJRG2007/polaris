@@ -282,11 +282,16 @@ export async function syncDashboardRoute(): Promise<boolean> {
         // caught into a permissive default: writing the route without it would
         // republish the dashboard with its restrictions quietly removed, so the file
         // is left as it is and the error is reported instead.
-        const [hosts, waf, keepPublicIp] = await Promise.all([
+        const access = await import("./public-ip-access");
+        const [hosts, waf, kept, policy] = await Promise.all([
             dashboardHosts(),
             resolvePolarisWaf(),
-            import("./public-ip-access").then((access) => access.publicIpKept())
+            access.publicIpKept(),
+            access.publicIpPolicy()
         ]);
+        // An open or rules policy keeps the address open beside a domain too: the
+        // administrator chose who it answers to, so the domain does not close it.
+        const keepPublicIp = kept || policy.mode !== "link";
         // One scope, so at most one allowlist - Polaris's own rule has no parent to
         // narrow it further.
         const rule = {
@@ -299,6 +304,15 @@ export async function syncDashboardRoute(): Promise<boolean> {
             xssProtection: waf.xssProtection
         };
         await writeDynamicFile(FILE, renderDashboardConfig(hosts, rule, { keepPublicIp }));
+        // The public address's own routes (the apps' header, an open or rules
+        // policy), republished on the same occasions so a domain that closes the
+        // address closes them too. Best-effort: it is not this route's failure.
+        await access.syncPublicIpRoute(hosts.length > 0).catch((error: unknown) =>
+            console.error(
+                "polaris: publishing the public address route failed:",
+                error instanceof Error ? error.message : error
+            )
+        );
         // The call server's path rides on these same hostnames and carries the same
         // allowlist, so it is rewritten here rather than at each of the half-dozen
         // places a domain or a firewall rule changes - one of which would eventually

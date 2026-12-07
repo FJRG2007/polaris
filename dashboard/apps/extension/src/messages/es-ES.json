@@ -377,7 +377,8 @@
             "redirects": "{host} manda a otra dirección. Escribe la dirección de tu Polaris.",
             "unreachable": "{host} no responde. Revisa la dirección o que el servidor esté encendido.",
             "starting": "Polaris en {host} está arrancando. Prueba en un minuto.",
-            "unconfirmed": "Responde; el navegador lo comprueba cuando permitas la dirección."
+            "unconfirmed": "Responde; el navegador lo comprueba cuando permitas la dirección.",
+            "linkRefused": "Este enlace de acceso caducó o fue revocado. Pide uno nuevo a un administrador."
         },
         "transfer": {
             "title": "Mover tus hosts",
@@ -413,6 +414,10 @@
             "scanWrongQr": "Ese QR no es una lista de hosts de Polaris.",
             "scanRetry": "Reintentar",
             "scanClose": "Cerrar"
+        },
+        "domainOffer": {
+            "title": "Este Polaris ya tiene dominio: {domain}",
+            "switch": "Cambiar"
         }
     },
     "polar": {

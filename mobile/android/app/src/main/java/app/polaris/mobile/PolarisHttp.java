@@ -64,6 +64,7 @@ final class PolarisHttp {
             connection.setConnectTimeout(15000);
             connection.setReadTimeout(60000);
             connection.setRequestMethod(method);
+            IpAccess.apply(context, connection);
             String cookie = HostProfiles.cookieFor(context, address);
             if (cookie != null) connection.setRequestProperty("Cookie", cookie);
             connection.setRequestProperty("User-Agent", AppAgent.of(context));

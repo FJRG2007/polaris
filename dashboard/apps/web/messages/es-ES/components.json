@@ -2724,5 +2724,11 @@
             "reason": "Motivo",
             "error": "Error"
         }
+    },
+    "publicIpDomain": {
+        "title": "Polaris ya tiene dominio: {domain}",
+        "body": "Esta página está abierta en la IP pública, que solo tiene un certificado autofirmado. En el dominio vuelves a iniciar sesión.",
+        "switch": "Cambiar",
+        "dismiss": "Descartar"
     }
 }

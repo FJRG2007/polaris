@@ -2342,6 +2342,25 @@
             },
             {
                 "label": {
+                    "en-US": "Networks",
+                    "es-ES": "Redes"
+                },
+                "path": "/remote-desktops/networks",
+                "icon": "Globe",
+                "permission": "remote-desktops.use",
+                "keywords": [
+                    {
+                        "en-US": "jump host",
+                        "es-ES": "host de salto"
+                    },
+                    {
+                        "en-US": "network path",
+                        "es-ES": "ruta de red"
+                    }
+                ]
+            },
+            {
+                "label": {
                     "en-US": "Connection log",
                     "es-ES": "Registro"
                 },

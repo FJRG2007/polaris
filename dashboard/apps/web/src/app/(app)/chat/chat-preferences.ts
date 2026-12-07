@@ -13,6 +13,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import {
     DEFAULT_CHAT_PREFERENCES,
     readChatPreferences,
+    sameChatPreferences,
     type ChatPreferences
 } from "@/lib/chat/preference-schema";
 
@@ -21,10 +22,6 @@ const PREFIX = "polaris.chat.preferences.";
 const known = new Map<string, ChatPreferences>();
 const checked = new Set<string>();
 const listeners = new Set<() => void>();
-
-function same(a: ChatPreferences, b: ChatPreferences): boolean {
-    return a.captionPosition === b.captionPosition;
-}
 
 function kept(userId: string): ChatPreferences {
     const held = known.get(userId);
@@ -43,7 +40,7 @@ function kept(userId: string): ChatPreferences {
 /** Take a value as this account's settings, here and in this browser's copy. */
 export function rememberChatPreferences(userId: string, value: ChatPreferences): void {
     const current = known.get(userId);
-    if (current && same(current, value)) return;
+    if (current && sameChatPreferences(current, value)) return;
     known.set(userId, value);
     try {
         window.localStorage.setItem(PREFIX + userId, JSON.stringify(value));

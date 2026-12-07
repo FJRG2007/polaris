@@ -40,7 +40,7 @@ import {
     nextSort,
     rowClickIntent,
     useToast,
-    type SortDirection
+    type TableSortDirection as SortDirection
 } from "@polaris/ui";
 
 const { ShareDialog } = hostUi.accessShareDialog;
@@ -228,7 +228,7 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                             aria-label={t("table.protocol")}
                             options={[
                                 { value: model.ALL_PROTOCOLS, label: t("filters.allProtocols") },
-                                ...PROTOCOLS.map((value) => ({ value, label: t(`protocol.${value}`) }))
+                                ...model.PROTOCOLS.map((value) => ({ value, label: t(`protocol.${value}`) }))
                             ]}
                         />
                         <Select
@@ -400,7 +400,14 @@ function ComputerRow({
 }) {
     const t = useRemoteT();
     const lastUsed = computer.lastUsedAt ? <hostUi.relativeTime.RelativeTime iso={computer.lastUsedAt} /> : t("card.neverUsed");
-    const notes = [computer.description, computer.storedSignIn ? "" : t("card.ownSignIn")].filter(Boolean).join(" · ");
+    const notes = [
+        computer.description,
+        computer.storedSignIn ? "" : t("card.ownSignIn"),
+        computer.via ? t("card.via", { name: computer.via.name }) : ""
+    ]
+        .filter(Boolean)
+        .join(" · ");
+    const unreachable = computer.reach && computer.reach !== "reachable" ? t(`reach.short.${computer.reach}`) : "";
     return (
         <tr className="cursor-pointer border-t border-border hover:bg-card-hover" onClick={(event) => onOpen(event, computer)}>
             <td className="w-full max-w-0 px-3 py-2">
@@ -419,6 +426,11 @@ function ComputerRow({
                         {notes ? (
                             <span className="truncate text-xs text-muted-foreground" title={notes}>
                                 {notes}
+                            </span>
+                        ) : null}
+                        {unreachable ? (
+                            <span className="truncate text-xs text-warning" title={unreachable}>
+                                {unreachable}
                             </span>
                         ) : null}
                         {/* Where the columns are folded away, what they said, under the name. */}

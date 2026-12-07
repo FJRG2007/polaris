@@ -15,8 +15,34 @@ export const CAPTION_POSITIONS = ["above", "below"] as const;
 
 export type CaptionPosition = (typeof CAPTION_POSITIONS)[number];
 
+/** The most people one listener mutes or turns down on the soundboard. */
+export const SOUNDBOARD_PEOPLE_MAX = 500;
+
+/** An account id, or a guest's seat - never longer than a sound reference. */
+const personId = z.string().min(1).max(160);
+
+const level = z.number().finite().min(0).max(1);
+
+/**
+ * How other people's soundboard sounds play for this account, on every device -
+ * Discord keeps its soundboard volume on the account the same way. Absent until
+ * the account first changes one, so a device that already holds settings of its
+ * own hands them up instead of being reset to the defaults.
+ */
+export const soundboardSyncSchema = z.object({
+    enabled: z.boolean(),
+    volume: level,
+    muted: z.array(personId).max(SOUNDBOARD_PEOPLE_MAX),
+    people: z
+        .record(personId, level)
+        .refine((value) => Object.keys(value).length <= SOUNDBOARD_PEOPLE_MAX)
+});
+
+export type SoundboardSync = z.infer<typeof soundboardSyncSchema>;
+
 const fields = {
-    captionPosition: z.enum(CAPTION_POSITIONS)
+    captionPosition: z.enum(CAPTION_POSITIONS),
+    soundboard: soundboardSyncSchema.optional()
 };
 
 export const chatPreferencesSchema = z.object(fields);
@@ -38,11 +64,20 @@ export function readChatPreferences(raw: unknown): ChatPreferences {
     }
     const value = (parsed && typeof parsed === "object" ? parsed : {}) as Record<string, unknown>;
     const captionPosition = fields.captionPosition.safeParse(value.captionPosition);
+    // All or nothing: a half-readable copy is treated as never synced, so the
+    // device that reads it hands its own up rather than adopting a guess.
+    const soundboard = soundboardSyncSchema.safeParse(value.soundboard);
     return {
         captionPosition: captionPosition.success
             ? captionPosition.data
-            : DEFAULT_CHAT_PREFERENCES.captionPosition
+            : DEFAULT_CHAT_PREFERENCES.captionPosition,
+        ...(soundboard.success ? { soundboard: soundboard.data } : {})
     };
+}
+
+/** Whether two readings hold the same settings. */
+export function sameChatPreferences(a: ChatPreferences, b: ChatPreferences): boolean {
+    return JSON.stringify(readChatPreferences(a)) === JSON.stringify(readChatPreferences(b));
 }
 
 /** Whether a message's text is drawn under its attachments for this reader:
