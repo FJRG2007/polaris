@@ -21,6 +21,8 @@ const service = {
     revokeComputer: vi.fn(async () => true)
 };
 
+vi.unmock("@/components/polar/computers/computer-actions");
+
 vi.mock("@/lib/session", () => ({
     requireUser: async () => session.user,
     requirePermission: async () => session.user,
