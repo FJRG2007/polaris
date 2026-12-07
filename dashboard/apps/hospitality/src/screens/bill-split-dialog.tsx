@@ -123,7 +123,7 @@ export function BillSplitDialog(props: {
                 </ol>
                 {plan.mode === "percent" && check !== "ok" ? (
                     <div className="flex min-w-0 flex-wrap items-center gap-2" role="status">
-                        <p className="min-w-0 flex-1 text-sm text-warning-ink">
+                        <p className="min-w-0 flex-[1_1_16rem] text-sm text-warning-ink">
                             {check === "zero" ? t("billSplit.zero") : check === "under" ? t("billSplit.left", { percent: format.rate(left) }) : t("billSplit.over", { percent: format.rate(-left) })}
                         </p>
                         <Button className={cn("shrink-0", TOUCH)} size="sm" variant="outline" disabled={locked} onClick={() => { setTyped({}); props.onChange({ ...plan, percents: split.evenPercents(plan.parts) }); }}>
