@@ -430,6 +430,8 @@ export function PayDialog(props: {
     tillOpen?: boolean;
     manager?: boolean;
     onTillOpened?: () => void;
+    /** One part of a split made on the check (model/bill-split): that amount is charged, and no other way to split is offered. */
+    presetDue?: number;
     onClose: () => void;
     onPaid: (ticketNo: string | null, printed: PrintOutcome | null, extras?: PaidExtras) => void;
 }) {
@@ -460,7 +462,7 @@ export function PayDialog(props: {
     const paymentIds = useRef(new Map<string, string>());
     const due = Math.min(
         left,
-        mode === "items" ? itemsDue(live, props.order.totals.total, chosen) : mode === "even" ? (splitEvenly(left, parts)[0] ?? 0) : left
+        props.presetDue !== undefined ? props.presetDue : mode === "items" ? itemsDue(live, props.order.totals.total, chosen) : mode === "even" ? (splitEvenly(left, parts)[0] ?? 0) : left
     );
     const tipPercents = props.tipPercents ?? [];
     const tipsOn = tipPercents.length > 0;
@@ -578,7 +580,7 @@ export function PayDialog(props: {
                 <div className="flex max-h-[75dvh] flex-col gap-4 overflow-y-auto">
                     <TaxRows totals={props.order.totals} money={money} />
                     <CustomerScreenPicker screen={screen} onChange={setScreen} />
-                    <div className="grid grid-cols-3 gap-2" role="group" aria-label={t("pay.modeLabel")}>
+                    <div className={cn("grid grid-cols-3 gap-2", props.presetDue !== undefined && "hidden")} role="group" aria-label={t("pay.modeLabel")}>
                         {(["whole", "items", "even"] as const).map((m) => (
                             <Button className={cn(TOUCH, mode === m && "border-foreground bg-foreground text-background hover:border-foreground hover:bg-foreground/90")} key={m} size="sm" variant="outline" aria-pressed={mode === m} onClick={() => setMode(m)}>
                                 <span className="truncate">{t(`pay.modes.${m}`)}</span>
