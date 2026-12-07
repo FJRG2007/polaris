@@ -157,7 +157,7 @@
             "active": "All keys",
             "activeHint": "Every key goes to the remote computer. Ctrl+Alt+Home gives them back.",
             "unsupported": "Some keys",
-            "unsupportedHint": "This browser keeps system shortcuts. Send them from Keys.",
+            "unsupportedHint": "{surface, select, app {This app keeps system shortcuts. Send them from Keys.} other {This browser keeps system shortcuts. Send them from Keys.}}",
             "needsFullscreen": "Full screen",
             "needsFullscreenHint": "Go full screen to send every key, Windows key included.",
             "released": "Take keys",

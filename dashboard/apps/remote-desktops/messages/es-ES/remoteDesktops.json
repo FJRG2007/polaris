@@ -157,7 +157,7 @@
             "active": "Todas las teclas",
             "activeHint": "Cada tecla va al equipo remoto. Ctrl+Alt+Inicio te las devuelve.",
             "unsupported": "Algunas teclas",
-            "unsupportedHint": "Este navegador se queda los atajos. Envíalos desde Teclas.",
+            "unsupportedHint": "{surface, select, app {Esta app se queda los atajos. Envíalos desde Teclas.} other {Este navegador se queda los atajos. Envíalos desde Teclas.}}",
             "needsFullscreen": "Pantalla total",
             "needsFullscreenHint": "Pon pantalla total para enviar cada tecla, la de Windows incluida.",
             "released": "Tomar teclas",
