@@ -147,7 +147,7 @@ describe("provider and agent logos", () => {
  * reason in `INDEX_MONOGRAMS`, and that list may only get shorter.
  */
 describe("index provider logos", () => {
-    const MONOGRAM_CEILING = 14;
+    const MONOGRAM_CEILING = 13;
 
     it("draws every provider that has a file, from a file that is in public/", () => {
         for (const [slug, file] of Object.entries(PROVIDER_LOGO_FILES)) {
@@ -155,6 +155,16 @@ describe("index provider logos", () => {
             expect(isMonogram(markup), slug).toBe(false);
             expect(markup, slug).toContain(file.src);
             expect(existsSync(join(process.cwd(), "public", file.src)), `${slug}: ${file.src}`).toBe(true);
+        }
+    });
+
+    it("draws a chip mark on a light backdrop of its own", () => {
+        const chips = Object.entries(PROVIDER_LOGO_FILES).filter(([, file]) => file.ink === "chip");
+        expect(chips.map(([slug]) => slug)).toContain("302ai");
+        for (const [slug, file] of chips) {
+            const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name: slug }));
+            expect(markup, slug).toMatch(/data-chip[^>]*bg-white|bg-white[^>]*data-chip/);
+            expect(markup, slug).toContain(`<img src="${file.src}"`);
         }
     });
 

@@ -147,6 +147,26 @@ function MaskMark({ src, className }: { src: string; className?: string }) {
 }
 
 /**
+ * A multi-ink mark too faint for one of the themes, drawn on a fixed light
+ * backdrop of its own. The chip fills the box the caller sizes, and the mark
+ * sits inside it, so it lines up with every mark beside it in any theme.
+ */
+function ChipMark({ src, className }: { src: string; className?: string }) {
+    return (
+        <span
+            aria-hidden="true"
+            data-chip=""
+            className={cn(
+                "inline-flex shrink-0 items-center justify-center rounded-[22%] bg-white p-[12%] ring-1 ring-black/10",
+                className
+            )}
+        >
+            <img src={src} alt="" className="size-full object-contain" />
+        </span>
+    );
+}
+
+/**
  * PETKIT's own icon, as their site serves it (petkit.com, `PETKIT_Icon_Logo.png`),
  * re-encoded as lossless WebP. Not in any vector registry. It is a black mark on
  * nothing, so it is drawn as a mask.
@@ -259,12 +279,14 @@ const SERVICE_IMAGES: Record<string, string> = {
  * Catalog providers drawn from the vendor's own file, under
  * `/logos/providers/<slug>`. `mask` is a single-ink mark, filled with
  * `currentColor` (`MaskMark`) so it reads on both themes; `image` is a
- * full-colour mark, or one on a tile of its own, that reads on both as it is.
+ * full-colour mark, or one on a tile of its own, that reads on both as it is;
+ * `chip` is a multi-ink mark drawn on a light backdrop of our own (`ChipMark`)
+ * because it is too faint on one of the themes.
  * Bitmaps are resized to at most 256 px and re-encoded as WebP, colors
  * untouched; SVGs have only comments and sizing attributes removed. Each mark
  * is its owner's trademark, shown only to name the provider.
  */
-const PROVIDER_FILES: Record<string, { src: string; ink: "mask" | "image" }> = {
+const PROVIDER_FILES: Record<string, { src: string; ink: "mask" | "image" | "chip" }> = {
     // The keys mark in venice.ai's own header (drawn in currentColor there).
     venice: { src: "/logos/providers/venice.svg", ink: "mask" },
     // coarena.ai/icon.svg, the site's favicon.
@@ -439,6 +461,7 @@ export function IntegrationLogo({
     // The drawn catalog first, then the long tail's files (`provider-logo-files.ts`).
     const file = PROVIDER_FILES[slug] ?? PROVIDER_LOGO_FILES[slug];
     if (file?.ink === "mask") return <MaskMark src={file.src} className={className} />;
+    if (file?.ink === "chip") return <ChipMark src={file.src} className={className} />;
     if (file) return <img src={file.src} alt="" className={cn("shrink-0 object-contain", className)} />;
     // A coding agent named by its catalog id: a login it keeps on the
     // sessions' machine has no credential of its own to be looked up by.

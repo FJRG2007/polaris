@@ -6,12 +6,14 @@
  *
  * Every file is its owner's trademark, shown only to name the provider. `mask`
  * is a single-ink mark filled with `currentColor`, so it follows every theme;
- * `image` is a mark on a tile of its own that reads on any surface as it is.
+ * `image` is a mark on a tile of its own that reads on any surface as it is;
+ * `chip` is a multi-ink mark too faint for some surface, drawn on a small light
+ * backdrop of our own so it reads the same in every theme.
  */
 
 export interface ProviderLogoFile {
     readonly src: string;
-    readonly ink: "mask" | "image";
+    readonly ink: "mask" | "image" | "chip";
 }
 
 const INDEX_DIR = "/logos/providers/models-dev";
@@ -58,7 +60,6 @@ const INDEX_MASKED: readonly string[] = [
  * would be a mark nobody published.
  */
 export const INDEX_MONOGRAMS: Readonly<Record<string, string>> = {
-    "302ai": "multi-ink gray: a mask loses its detail, the image is under 3:1 on light",
     "abliteration-ai": "registry file is typeset text in a web font, not a vector mark",
     aigrow: "only a wordmark (5.8:1), unreadable at icon size",
     dinference: "registry file is a generic Lucide terminal icon, not a brand mark",
@@ -78,6 +79,9 @@ export const PROVIDER_LOGO_FILES: Readonly<Record<string, ProviderLogoFile>> = {
     ...Object.fromEntries(
         INDEX_MASKED.map((slug) => [slug, { src: `${INDEX_DIR}/${slug}.svg`, ink: "mask" }])
     ),
+    // Multi-ink gray: a mask loses its detail and the bare image is under 3:1
+    // on light, so it sits on a light chip.
+    "302ai": { src: `${INDEX_DIR}/302ai.svg`, ink: "chip" },
     // A full-color tile in the registry, so it is shown as it is.
     "atomic-chat": { src: `${INDEX_DIR}/atomic-chat.svg`, ink: "image" },
     // AMD's own token service, drawn with the registry's AMD file.
