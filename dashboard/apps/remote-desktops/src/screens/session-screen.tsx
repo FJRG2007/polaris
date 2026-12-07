@@ -31,6 +31,7 @@ import * as actions from "../actions/computers";
 import type { SessionStart } from "../model/computers";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { gatewayUrl, openRdp, openVnc, type Engine, type Failure } from "./engines";
+import * as direct from "../model/direct";
 import { ArrowLeft, Expand, Loader2, MonitorX, Power, Shrink, Keyboard } from "lucide-react";
 
 type Desktop = Extract<SessionStart, { kind: "desktop" }>;
@@ -84,6 +85,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     const stage = useRef<HTMLDivElement>(null);
     const frame = useRef<HTMLDivElement>(null);
     const engine = useRef<Engine | null>(null);
+    const lastSession = useRef<Desktop | null>(null);
     const [fixing, setFixing] = useState<"route" | "computer" | null>(null);
     const [checked, setChecked] = useState<ReachState | null>(null);
 
@@ -109,15 +111,20 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     );
 
     const open = useCallback(
-        async (session: Desktop, remember: { username: string; password: string } | null = null) => {
+        async (session: Desktop, remember: { username: string; password: string } | null = null, local = direct.readRoute(computerId) === "local" && direct.directBridge() !== null) => {
             const container = stage.current;
             if (!container) return;
             container.replaceChildren();
             setPhase({ kind: "connecting", start: session });
+            lastSession.current = session;
+            // "Direct from this computer": the Polaris app dials it from here instead of the server.
+            const bridge = local ? direct.directBridge() : null;
+            const target = direct.directTarget(session.protocol, session.destination);
+            const loopback = bridge && target ? await direct.openDirect(bridge, target) : null;
             const options = {
                 container,
-                url: gatewayUrl(session.path, window.location),
-                token: session.token,
+                url: loopback?.url ?? gatewayUrl(session.path, window.location),
+                token: loopback?.token ?? session.token,
                 destination: session.destination,
                 username: session.username,
                 password: session.password,
@@ -128,6 +135,8 @@ export function SessionScreen({ computerId }: { computerId: string }) {
             // What is shown as saved once this session ends: what it signed in with,
             // or what it was just asked to remember.
             let saved = session.savedLogin;
+            // One try from here per open, so a desktop neither side reaches ends instead of looping.
+            let triedDirect = local;
             const events = {
                 connected: () => {
                     setPhase({ kind: "open", start: session });
@@ -145,6 +154,11 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                 ended: (failure: Failure | null) => {
                     engine.current = null;
                     container.replaceChildren();
+                    if (direct.shouldTryDirect({ failure, hasBridge: direct.directBridge() !== null, local: triedDirect }) && target) {
+                        void tryDirect(session, remember, target, failure);
+                        return;
+                    }
+                    if (loopback && failure) direct.saveRoute(computerId, "server");
                     // A saved sign-in the computer refused is asked for again at once.
                     if (failure === "refused" && session.savedLogin !== null) {
                         void actions.sessionFailedAction({ id: computerId, failure }).catch(() => {});
@@ -164,7 +178,8 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                     };
                     setChecked(null);
                     setPhase(ended);
-                    if (!failure) return;
+                    // The server's log says nothing about a route it did not take.
+                    if (!failure || local) return;
                     // The log is settled and its reason read back, so the screen says why.
                     void actions
                         .sessionFailedAction({ id: computerId, failure })
@@ -176,6 +191,22 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                         .catch(() => {});
                 }
             };
+            // The server cannot reach it; if this computer can, open it from here.
+            const tryDirect = async (again: Desktop, login: typeof remember, to: direct.DirectTarget, failure: Failure) => {
+                triedDirect = true;
+                const app = direct.directBridge();
+                if (app && (await direct.reachableDirect(app, to))) {
+                    direct.saveRoute(computerId, "local");
+                    return void open(again, login, true);
+                }
+                events.ended(failure);
+            };
+            if (local && !loopback) {
+                // Asked for, but the app is gone or could not open it: say so, and go back to the server next time.
+                direct.saveRoute(computerId, "server");
+                events.ended("unreachable");
+                return;
+            }
             try {
                 engine.current = session.protocol === "rdp" ? await openRdp(options, events) : await openVnc(options, events);
             } catch (caught) {
@@ -316,10 +347,18 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                         )}
                         <div className="flex flex-wrap justify-center gap-2">
                             <Button onClick={() => void begin()}>{phase.failure ? t("actions.retry") : t("session.reconnect")}</Button>
+                            {direct.directBridge() && lastSession.current ? (
+                                <Button variant="outline" title={t("session.directHint")} onClick={() => lastSession.current && void open(lastSession.current, null, true)}>
+                                    {t("session.direct")}
+                                </Button>
+                            ) : null}
                             <Button asChild variant="outline">
                                 <Link href="/remote-desktops">{t("actions.back")}</Link>
                             </Button>
                         </div>
+                        {phase.failure === "unreachable" && !direct.directBridge() ? (
+                            <p className="max-w-md text-center text-xs text-muted-foreground">{t("session.directNoApp")}</p>
+                        ) : null}
                         {phase.saved !== null ? (
                             <SavedLogin
                                 username={phase.saved}

@@ -146,7 +146,10 @@
         "ctrlAltDel": "Ctrl+Alt+Supr",
         "disconnect": "Desconectar",
         "ended": "Te has desconectado de {name}.",
-        "reconnect": "Volver a conectar"
+        "reconnect": "Volver a conectar",
+        "direct": "Directo desde este equipo",
+        "directHint": "Ábrelo por tu propia red en lugar de por el servidor de Polaris.",
+        "directNoApp": "El servidor de Polaris no llega a este equipo. La app de escritorio de Polaris puede abrirlo directamente desde el tuyo."
     },
     "failure": {
         "unreachable": "{name} está apagado o no se alcanza. Comprueba que está encendido y en la red de la oficina.",
@@ -293,7 +296,7 @@
         "removeTitle": "¿Quitar {name}?",
         "removeBody": "Los equipos que la usan vuelven a conectar directamente.",
         "readOnly": "La gestiona su dueño",
-        "tailscaleHint": "Polaris se une a la tailnet como una máquina propia y conecta con sus equipos.",
+        "tailscaleHint": "Polaris se une a la tailnet como una máquina propia, lo que añade un dispositivo. La app de escritorio de Polaris también abre un equipo directamente desde el tuyo.",
         "loginServer": "Servidor Headscale",
         "loginServerHint": "Solo para Headscale. Vacío para Tailscale.",
         "authKeyField": "Clave de acceso",
