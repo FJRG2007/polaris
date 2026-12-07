@@ -486,7 +486,7 @@ function OrderPanel(props: {
         return () => window.clearInterval(timer);
     }, []);
     const categoryHours = useMemo(() => new Map(props.menu.categories.map((c) => [c.id, c.schedule ?? null])), [props.menu.categories]);
-    const onSale = (p: ProductView) => onSaleAt(p.schedule, zone, channel, now, categoryHours.get(p.categoryId));
+    const onSale = (p: ProductView) => onSaleAt(p.schedule, zone, channel, now, categoryHours.get(p.categoryId), area?.hours?.[p.id]);
     const [offering, setOffering] = useState(false);
     /** On a phone the menu and the check take turns at the full height (Square, Toast Go): this is the check's turn. */
     const [viewLines, setViewLines] = useState(false);

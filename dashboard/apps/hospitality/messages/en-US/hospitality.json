@@ -703,7 +703,8 @@
             "bizum": "Bizum",
             "other": "Other",
             "account": "On account",
-            "giftCard": "Gift card"
+            "giftCard": "Gift card",
+            "mixed": "Mixed"
         },
         "modes": {
             "whole": "All",
@@ -734,7 +735,16 @@
         "otherWays": "Other ways to pay",
         "tender": "{name} {amount}",
         "tenderHanded": "{name} handed",
-        "tenderExact": "Exact {amount}"
+        "tenderExact": "Exact {amount}",
+        "methodLabel": "Way to pay",
+        "tendered": "Tendered",
+        "quickCash": "Quick cash amounts",
+        "cashPart": "Paid in cash",
+        "restBy": "Rest paid by",
+        "mixedSplit": "{cash} in cash, {rest} by {method}",
+        "cashPartRange": "Type an amount above 0 and below {amount}.",
+        "changeLabel": "Change",
+        "charge": "Charge {amount}"
     },
     "discount": {
         "title": "Discount",
@@ -1138,7 +1148,12 @@
             "billAsked": "Bill asked for",
             "receiptAgain": "Print receipt {ticket}",
             "pickup": "Order",
-            "takeaway": "TAKEAWAY"
+            "takeaway": "TAKEAWAY",
+            "types": {
+                "dineIn": "DINE IN",
+                "takeaway": "TAKEAWAY",
+                "delivery": "DELIVERY"
+            }
         },
         "notPaid": "That check is not paid yet.",
         "test": {
@@ -1554,7 +1569,13 @@
         "changed": "{count, plural, one {# price saved} other {# prices saved}}",
         "delete": "Delete area",
         "deleteHint": "Its rooms go back to the venue prices. Open checks keep theirs.",
-        "reset": "Use venue price"
+        "reset": "Use venue price",
+        "hours": "Hours in this area",
+        "hoursSet": "Has its own hours here",
+        "hoursHere": "Here: {text}",
+        "hoursHint": "On top of the item's own hours. Always: sold here whenever the item is.",
+        "hoursSaved": "Hours saved for this area",
+        "hoursCleared": "Area hours removed"
     },
     "promotions": {
         "empty": "No offers yet",
@@ -2456,12 +2477,13 @@
         },
         "cancel": {
             "title": "Cancel delivery",
-            "body": "Its check is voided. What the kitchen already has needs a reason and a manager.",
+            "body": "Its check is voided. What the kitchen already has needs a reason.",
             "reason": "Reason",
             "pin": "Manager PIN",
             "confirm": "Cancel delivery",
             "keep": "Keep it",
-            "done": "Delivery canceled."
+            "done": "Delivery canceled.",
+            "bodyPin": "Its check is voided. What the kitchen already has needs a reason and a manager."
         },
         "check": {
             "toFree": "{amount} more for free delivery",
@@ -3642,7 +3664,14 @@
         "mark": "Sold out",
         "back": "Back in stock",
         "outDone": "{name} is sold out",
-        "backDone": "{name} is back in stock"
+        "backDone": "{name} is back in stock",
+        "dishes": "Dishes",
+        "extras": "Extras",
+        "noExtras": "The menu has no extras yet.",
+        "extrasNow": "Extras sold out now ({count})",
+        "noneExtras": "No extras are sold out.",
+        "markExtras": "Mark an extra as sold out",
+        "searchExtras": "Search extras"
     },
     "bulkEdit": {
         "picked": "{count, plural, one {# item picked} other {# items picked}}",
@@ -3738,5 +3767,10 @@
         "venueGone": "That venue is no longer here.",
         "areaGone": "That area is no longer in this venue.",
         "exportFailed": "This venue's items could not be saved to a file."
+    },
+    "orderType": {
+        "dineIn": "Dine in",
+        "takeaway": "Takeaway",
+        "delivery": "Delivery"
     }
 }

@@ -703,7 +703,8 @@
             "bizum": "Bizum",
             "other": "Otro",
             "account": "A cuenta",
-            "giftCard": "Tarj. regalo"
+            "giftCard": "Tarj. regalo",
+            "mixed": "Mixto"
         },
         "modes": {
             "whole": "Todo",
@@ -734,7 +735,16 @@
         "otherWays": "Otras formas de pago",
         "tender": "{name} {amount}",
         "tenderHanded": "{name} entregado",
-        "tenderExact": "Justo {amount}"
+        "tenderExact": "Justo {amount}",
+        "methodLabel": "Forma de pago",
+        "tendered": "Entregado",
+        "quickCash": "Importes rápidos",
+        "cashPart": "Pagado en efectivo",
+        "restBy": "Resto pagado con",
+        "mixedSplit": "{cash} en efectivo, {rest} con {method}",
+        "cashPartRange": "Escribe un importe mayor que 0 y menor que {amount}.",
+        "changeLabel": "Cambio",
+        "charge": "Cobrar {amount}"
     },
     "discount": {
         "title": "Descuento",
@@ -1138,7 +1148,12 @@
             "billAsked": "Cuenta pedida",
             "receiptAgain": "Imprimir ticket {ticket}",
             "pickup": "Pedido",
-            "takeaway": "PARA LLEVAR"
+            "takeaway": "PARA LLEVAR",
+            "types": {
+                "dineIn": "EN SALA",
+                "takeaway": "PARA LLEVAR",
+                "delivery": "A DOMICILIO"
+            }
         },
         "notPaid": "Esa cuenta aún no está pagada.",
         "test": {
@@ -1554,7 +1569,13 @@
         "changed": "{count, plural, one {# precio guardado} other {# precios guardados}}",
         "delete": "Eliminar zona",
         "deleteHint": "Sus salas vuelven a los precios del local. Las cuentas abiertas mantienen los suyos.",
-        "reset": "Usar precio general"
+        "reset": "Usar precio general",
+        "hours": "Horario en esta zona",
+        "hoursSet": "Tiene horario propio aquí",
+        "hoursHere": "Aquí: {text}",
+        "hoursHint": "Además del horario del producto. Siempre: se vende aquí cuando se vende el producto.",
+        "hoursSaved": "Horario guardado para esta zona",
+        "hoursCleared": "Horario de zona quitado"
     },
     "promotions": {
         "empty": "Aún sin ofertas",
@@ -2456,12 +2477,13 @@
         },
         "cancel": {
             "title": "Anular reparto",
-            "body": "Se anula su cuenta. Lo que ya tiene cocina necesita un motivo y un encargado.",
+            "body": "Se anula su cuenta. Lo que ya tiene la cocina necesita un motivo.",
             "reason": "Motivo",
             "pin": "PIN encargado",
             "confirm": "Anular reparto",
             "keep": "Mantener",
-            "done": "Reparto anulado."
+            "done": "Reparto anulado.",
+            "bodyPin": "Se anula su cuenta. Lo que ya tiene la cocina necesita un motivo y un encargado."
         },
         "check": {
             "toFree": "{amount} más para envío gratis",
@@ -3642,7 +3664,14 @@
         "mark": "Agotado",
         "back": "Vuelve a haber",
         "outDone": "{name} agotado",
-        "backDone": "Vuelve a haber {name}"
+        "backDone": "Vuelve a haber {name}",
+        "dishes": "Platos",
+        "extras": "Extras",
+        "noExtras": "La carta aún no tiene extras.",
+        "extrasNow": "Extras agotados ahora ({count})",
+        "noneExtras": "No hay extras agotados.",
+        "markExtras": "Marcar un extra como agotado",
+        "searchExtras": "Buscar extras"
     },
     "bulkEdit": {
         "picked": "{count, plural, one {# producto elegido} other {# productos elegidos}}",
@@ -3738,5 +3767,10 @@
         "venueGone": "Ese local ya no está.",
         "areaGone": "Esa zona ya no está en este local.",
         "exportFailed": "No se pudieron guardar los productos en un archivo."
+    },
+    "orderType": {
+        "dineIn": "En sala",
+        "takeaway": "Para llevar",
+        "delivery": "A domicilio"
     }
 }

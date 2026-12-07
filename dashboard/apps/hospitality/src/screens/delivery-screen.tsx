@@ -23,6 +23,8 @@ import { LoadFailed } from "./states";
 import { useOfflineQueue } from "./offline";
 import { useMoney } from "./menu-screen";
 import { ApprovalDialog } from "./approval-dialog";
+import { useReasons } from "./reason-picker";
+import { voidAsksPin } from "../model/void-approval";
 import { useWantedText } from "./delivery-parts";
 import { usePrintNotice } from "./print-notice";
 import { useDeviceCan } from "./device-grants";
@@ -53,6 +55,9 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
     const shown = useRef(board);
     shown.current = board;
     const mayDispatch = useDeviceCan("pickup");
+    // The venue's void reasons and PIN setting, as the table's check asks them (model/void-approval).
+    const voidReasons = useReasons(board, "void");
+    const cancelAsksPin = canceling !== null && voidAsksPin({ voidApproval: board?.voidApproval, fired: canceling.fired ?? canceling.status !== "received", manager });
 
     const load = useCallback(() => {
         unwrap(() => readDeliveryBoardAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
@@ -175,10 +180,11 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
             {canceling ? (
                 <ApprovalDialog
                     title={t("delivery.cancel.title")}
-                    body={<p className={HINT}>{t("delivery.cancel.body")}</p>}
+                    body={<p className={HINT}>{t(cancelAsksPin ? "delivery.cancel.bodyPin" : "delivery.cancel.body")}</p>}
                     confirmLabel={t("delivery.cancel.confirm")}
                     manager={manager}
-                    needsApproval={canceling.status !== "received"}
+                    needsApproval={cancelAsksPin}
+                    reasons={voidReasons}
                     onClose={() => setCanceling(null)}
                     run={(reason, pin) =>
                         unwrap(() => cancelDeliveryAction({ orderId: canceling.orderId, reason, pin }), t("errors.saveFailed")).then(() => {
@@ -212,7 +218,7 @@ function Card(props: {
     // Out needs a driver: the button stays until one is chosen, and says why.
     const blocked = next === "out" && !card.driverId;
     return (
-        <article className={cn("flex min-w-0 flex-col gap-2 rounded-lg border bg-background p-3 shadow-sm", card.late ? "border-red-600" : "border-border")} aria-label={card.name}>
+        <article className={cn("flex min-w-0 flex-col gap-2 rounded-lg border bg-background p-3 shadow-sm", card.late ? "border-danger-solid" : "border-border")} aria-label={card.name}>
             <header className="flex min-w-0 items-start gap-2">
                 <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-base font-semibold" title={card.name}>{card.name}</span>
@@ -222,7 +228,7 @@ function Card(props: {
                     </span>
                 </div>
                 {card.late ? (
-                    <Badge className="shrink-0 bg-red-600 text-white">
+                    <Badge className="shrink-0 bg-danger-solid text-danger-foreground">
                         <TriangleAlert className="size-3" aria-hidden /> {t("delivery.board.late")}
                     </Badge>
                 ) : null}
@@ -244,7 +250,7 @@ function Card(props: {
                         {t("delivery.board.collect", { amount: money(card.collect) })} - {t(`delivery.payments.${card.payment}`)}
                     </span>
                 )}
-                {card.change > 0 ? <span className="font-medium text-amber-800 dark:text-amber-300">{t("delivery.board.change", { amount: money(card.change) })}</span> : null}
+                {card.change > 0 ? <span className="font-medium text-warning-ink">{t("delivery.board.change", { amount: money(card.change) })}</span> : null}
             </div>
             <span className={settingType.small}>{t("delivery.board.taken", { time: format.time(card.receivedAt) })}</span>
             {card.status === "out" ? (

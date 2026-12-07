@@ -447,7 +447,7 @@ async function catalogFor(
             const item = items.get(p.id);
             const onSale =
                 Boolean(item?.listed) &&
-                onSaleNow(readSchedule(p.schedule), readSchedule(p.category.schedule), clock, place.channel) &&
+                onSaleNow(readSchedule(p.schedule), readSchedule(p.category.schedule), clock, place.channel, item?.hours) &&
                 selfOrderable(p);
             const price = item?.price ?? p.price;
             return [
