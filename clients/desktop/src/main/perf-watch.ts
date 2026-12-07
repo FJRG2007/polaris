@@ -9,6 +9,7 @@
 import { app } from "electron";
 import { join } from "node:path";
 import { monitorEventLoopDelay } from "node:perf_hooks";
+import { startHangWatch } from "./hang-watch";
 import { checkLoop, LOOP_CHECK_MS, PerfLog, writePageReport, writeRendererError, type PerfValue } from "./perf-log";
 
 let log: PerfLog | null = null;
@@ -43,6 +44,8 @@ export function startPerfWatch(accelerated: boolean): void {
     histogram.enable();
     const active = () => (typeof process.getActiveResourcesInfo === "function" ? process.getActiveResourcesInfo() : []);
     setInterval(() => checkLoop(histogram, current, active), LOOP_CHECK_MS).unref();
+    // A main process stuck for good never gets to the line above: a thread of its own writes that one.
+    startHangWatch(join(app.getPath("userData"), "logs", "perf.log"));
 
     app.on("child-process-gone", (_event, details) => {
         void current.write("child-gone", { type: details.type, reason: details.reason, code: details.exitCode, ...(details.name ? { name: details.name } : {}) });
