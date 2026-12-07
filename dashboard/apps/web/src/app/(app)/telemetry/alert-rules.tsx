@@ -511,7 +511,9 @@ function AlertHistory({ projectId, version }: { projectId: string; version: numb
     const [sentinel, setSentinel] = useState<HTMLLIElement | null>(null);
     const list = useCursorList<AlertFireRow>(
         (cursor, signal) => polls.telemetryAlertHistory({ projectId, cursor }, signal),
-        `${projectId}|${version}`
+        `${projectId}|${version}`,
+        undefined,
+        "telemetry.alert-history"
     );
     const { more, loadMore } = list;
     useEffect(() => {

@@ -254,7 +254,7 @@ export function ImportDialog(props: ImportDialogProps) {
                 </button>
                 {chooser}
                 {fileError ? (
-                    <p role="alert" className="text-[0.8125rem] text-destructive">
+                    <p role="alert" className="text-[0.8125rem] text-danger">
                         {fileError}
                     </p>
                 ) : null}
@@ -348,7 +348,7 @@ export function ImportDialog(props: ImportDialogProps) {
                         </label>
                     </div>
                 ) : (
-                    <p role="alert" className="text-[0.8125rem] text-destructive">
+                    <p role="alert" className="text-[0.8125rem] text-danger">
                         {t("import.needsName", { field: labelOf(primary) })}
                     </p>
                 )}

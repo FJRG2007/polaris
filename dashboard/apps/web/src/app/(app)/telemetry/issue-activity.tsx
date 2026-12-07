@@ -36,7 +36,9 @@ export function IssueActivity({
     const [sentinel, setSentinel] = useState<HTMLLIElement | null>(null);
     const list = useCursorList<ActivityRow>(
         (cursor, signal) => polls.telemetryActivity({ projectId, issueId, cursor }, signal),
-        `${projectId}|${issueId}|${version}`
+        `${projectId}|${issueId}|${version}`,
+        undefined,
+        "telemetry.activity"
     );
     const { more, loadMore } = list;
 

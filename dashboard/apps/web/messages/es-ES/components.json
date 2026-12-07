@@ -1667,6 +1667,20 @@
             "turnOff": "Desactivar",
             "deleteTitle": "{count, plural, one {¿Eliminar # clave?} other {¿Eliminar # claves?}}",
             "deleteBody": "{count, plural, one {Se deja de usar al instante. No se puede deshacer.} other {Se dejan de usar al instante. No se puede deshacer.}}"
+        },
+        "lifecycle": {
+            "deprecated": "Obsoleto",
+            "removed": "Retirado",
+            "deprecatedNote": "{provider} se está retirando. {reason} Tus claves siguen funcionando, pero ya no se ofrece para claves nuevas.",
+            "removedNote": "{provider} se retiró. {reason} Las ejecuciones ya no usan esta clave; se conserva para que la veas y la cambies.",
+            "moveTo": "Pásate a {replacement}.",
+            "reason": {
+                "shutdown": "El proveedor lo está cerrando.",
+                "renamed": "Ahora tiene otro nombre.",
+                "merged": "Se unió a otro proveedor.",
+                "unsupported": "Polaris ya no puede conectarse a él como necesita.",
+                "unlisted": "El índice público de modelos ya no lo incluye."
+            }
         }
     },
     "signinDialog": {
@@ -1734,6 +1748,11 @@
             "gateway": "Pasarelas",
             "listed": "Índice",
             "custom": "Tuyos"
+        },
+        "connected": "Conectado",
+        "lifecycle": {
+            "deprecated": "Obsoleto",
+            "removed": "Retirado"
         }
     },
     "viewAs": {

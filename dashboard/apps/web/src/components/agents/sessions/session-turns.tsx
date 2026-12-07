@@ -147,7 +147,7 @@ export function SessionTurns({
                 </div>
             </div>
             {problem ? (
-                <p role="alert" className="text-sm text-destructive">
+                <p role="alert" className="text-sm text-danger">
                     {problem}
                 </p>
             ) : null}

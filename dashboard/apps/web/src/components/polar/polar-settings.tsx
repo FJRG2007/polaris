@@ -97,7 +97,7 @@ export function DataSettings() {
             </div>
             <p className="text-sm text-muted-foreground">{t("settings.data.importHint")}</p>
             {problem ? (
-                <p role="alert" className="text-sm text-destructive">
+                <p role="alert" className="text-sm text-danger">
                     {problem}
                 </p>
             ) : null}
