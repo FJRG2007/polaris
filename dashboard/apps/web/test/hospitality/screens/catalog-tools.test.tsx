@@ -14,8 +14,11 @@ const state = vi.hoisted(() => ({
     previews: [] as unknown[],
     applies: [] as Array<Record<string, unknown>>,
     undos: [] as unknown[],
-    toasts: [] as Array<{ title: string; body?: string; actions?: Array<{ label: string; run: () => Promise<unknown> }> }>
+    toasts: [] as Array<{ title: string; body?: string; actions?: Array<{ label: string; run: () => Promise<unknown> }> }>,
+    choose: vi.fn(async () => [] as File[])
 }));
+
+vi.mock("@polaris/app-host/client", () => ({ hostUi: { filePicker: { useChooseFiles: () => [state.choose, null] } } }));
 
 const say = (key: string, values?: Record<string, unknown>) => (values ? `${key}:${Object.values(values).join(",")}` : key);
 
@@ -168,13 +171,15 @@ describe("MenuTransferDialog", () => {
         render(<MenuTransferDialog menu={menu()} money={money} onClose={() => undefined} onSaved={() => undefined} />);
         await screen.findByText("menuTransfer.summary:1,1,0");
         fireEvent.change(screen.getByRole("combobox", { name: "menuTransfer.source" }), { target: { value: "file" } });
-        const input = document.querySelector("[data-menu-file]") as HTMLInputElement;
+        const button = document.querySelector("[data-menu-file]") as HTMLButtonElement;
         const bad = new File(["not json"], "menu.json", { type: "application/json" });
-        fireEvent.change(input, { target: { files: [bad] } });
+        state.choose.mockResolvedValueOnce([bad]);
+        fireEvent.click(button);
         expect(await screen.findByRole("alert")).toHaveProperty("textContent", "menuTransfer.badFile");
         const before = state.previews.length;
         const good = new File([JSON.stringify(BUNDLE)], "menu.json", { type: "application/json" });
-        fireEvent.change(input, { target: { files: [good] } });
+        state.choose.mockResolvedValueOnce([good]);
+        fireEvent.click(button);
         await waitFor(() => expect(state.previews.length).toBe(before + 1));
         expect(screen.queryByRole("alert")).toBeNull();
     });

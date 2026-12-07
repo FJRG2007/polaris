@@ -28,6 +28,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
     EmptyState,
+    FloatingSaveBar,
     Input,
     PageHeader,
     Select,
@@ -479,13 +480,13 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             )}
 
             {picked && menu ? (
-                <div
+                <FloatingSaveBar
                     role="toolbar"
                     aria-label={t("bulkEdit.picked", { count: picked.size })}
                     data-bulk-bar
-                    className="sticky bottom-0 z-20 -mx-4 mt-4 flex min-w-0 flex-wrap items-center gap-2 border-t bg-background px-4 py-3 shadow-sm sm:-mx-6 sm:px-6"
+                    className="mt-4"
+                    status={<span className="text-sm font-medium text-foreground" aria-live="polite">{t("bulkEdit.picked", { count: picked.size })}</span>}
                 >
-                    <span className="me-auto min-w-0 truncate text-sm font-medium" aria-live="polite">{t("bulkEdit.picked", { count: picked.size })}</span>
                     <Button variant="ghost" className={TOUCH} onClick={() => setPicked(new Set([...picked, ...shown.map((p) => p.id)]))}>
                         {t("bulkEdit.selectAll")}
                     </Button>
@@ -501,7 +502,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                         </>
                     ) : null}
                     <Button className={TOUCH} onClick={() => setPicked(null)}>{t("bulkEdit.done")}</Button>
-                </div>
+                </FloatingSaveBar>
             ) : null}
             {bulk === "prices" && picked && menu ? (
                 <BulkPriceDialog menu={menu} money={money} productIds={picked} onClose={() => setBulk(null)} onSaved={load} />
