@@ -361,7 +361,7 @@
             "pending": "Sending the latest ports to {provider}...",
             "unsupported": "{provider} puts no firewall Polaris manages in front of this server. The host firewall decides alone.",
             "failed": "{provider} did not take the change: {error}",
-            "retry": "Retry",
+            "retry": "Try again",
             "retryDone": "Polaris will try again within a minute",
             "manualHint": "If your provider puts a firewall in front of this server, add these inbound rules there.",
             "port": "Port",

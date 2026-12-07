@@ -355,7 +355,7 @@
             "kept": "Mantenido"
         },
         "provider": {
-            "title": "Cortafuegos del proveedor",
+            "title": "Cortafuegos de la nube",
             "managedHint": "Polaris mantiene el cortafuegos de {provider} igual que los puertos de arriba, en IPv4 e IPv6.",
             "synced": "Al día desde {when}",
             "pending": "Enviando los últimos puertos a {provider}...",

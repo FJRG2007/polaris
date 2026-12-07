@@ -275,23 +275,23 @@ function ProviderFirewall({
                 </span>
             </div>
             <div className="overflow-x-auto">
-                <table className="w-full min-w-[28rem] text-left">
+                <table className="w-full min-w-[28rem] text-start">
                     <thead className="text-muted-foreground">
                         <tr>
-                            <th className="py-1 pr-3 font-normal">{t("firewall.provider.port")}</th>
-                            <th className="py-1 pr-3 font-normal">{t("firewall.provider.ipv4")}</th>
-                            <th className="py-1 pr-3 font-normal">{t("firewall.provider.ipv6")}</th>
+                            <th className="py-1 pe-3 font-normal">{t("firewall.provider.port")}</th>
+                            <th className="py-1 pe-3 font-normal">{t("firewall.provider.ipv4")}</th>
+                            <th className="py-1 pe-3 font-normal">{t("firewall.provider.ipv6")}</th>
                             <th className="py-1 font-normal" />
                         </tr>
                     </thead>
                     <tbody>
                         {view.rules.map((rule) => (
                             <tr key={`${rule.protocol}:${rule.port}`}>
-                                <td className="py-1 pr-3 font-mono">
+                                <td className="py-1 pe-3 font-mono">
                                     {portLabel(`${rule.protocol}:${rule.port}`)}
                                 </td>
-                                <td className="py-1 pr-3 font-mono">{rule.ipv4}</td>
-                                <td className="py-1 pr-3 font-mono">{rule.ipv6}</td>
+                                <td className="py-1 pe-3 font-mono">{rule.ipv4}</td>
+                                <td className="py-1 pe-3 font-mono">{rule.ipv6}</td>
                                 <td className="py-1">
                                     {rule.reachable === true ? (
                                         <Badge variant="success">
