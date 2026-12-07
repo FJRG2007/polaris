@@ -1,0 +1,67 @@
+name: Bug ledger index
+
+# Writes the row of each new bug report into docs/bugs/README.md once it is on
+# main, so a pull request filing a report adds only its BUG-*.md file.
+#
+# Every pull request used to append its row to the end of that table, so any two
+# open at once conflicted on the same line; each conflict was cleared by merging
+# main into the branch, and every such merge ran the branch's whole CI again
+# (BUG-0340). GitHub decides mergeability without custom or `union` merge
+# drivers (checked 2026-12-07: the merges API answered 409 for two branches each
+# appending a row under `merge=union`), so the row is written here instead.
+#
+# The commit is pushed with the workflow's own token, which starts no workflow,
+# and the README is not one of this trigger's paths: it cannot start itself.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/bugs/BUG-*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One at a time and none canceled: the next run indexes whatever this one missed.
+concurrency:
+  group: bug-ledger-index
+  cancel-in-progress: false
+
+jobs:
+  index:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: |
+            .github/scripts
+            docs/bugs
+
+      - name: Index the reports that have no row
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # main can move while this runs; start again from the new tip rather
+          # than rebase over a README somebody else just changed.
+          for attempt in 1 2 3; do
+            added="$(node .github/scripts/bug-ledger-index.mjs docs/bugs)"
+            if [ -z "$added" ]; then
+              echo "Every report already has a row."
+              exit 0
+            fi
+            git add docs/bugs/README.md
+            git commit --quiet -m "📝 docs(bugs): index ${added}"
+            if git push --quiet origin HEAD:main; then
+              echo "Indexed ${added}."
+              exit 0
+            fi
+            git fetch --quiet origin main
+            git reset --quiet --hard origin/main
+          done
+          # Housekeeping never turns a commit red: update and deploy checks read
+          # a failed check on main as a broken build.
+          echo "::warning::main kept moving; the next report's run will index ${added}."

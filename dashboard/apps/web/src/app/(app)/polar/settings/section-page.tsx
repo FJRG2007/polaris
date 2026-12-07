@@ -10,7 +10,7 @@ import { Suspense } from "react";
 import * as core from "@polaris/core";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { homePathForUser, requireUser } from "@/lib/session";
+import { homePathForUser, requireUser, sessionCan } from "@/lib/session";
 import { mcpTools } from "@/lib/mcp/catalog";
 import { PolarUsageSettings } from "./polar-usage";
 import { AccountProvidersPanel } from "./providers/account-panel";
@@ -41,6 +41,7 @@ import { listEnvironments } from "@/lib/agents/environments/store";
 import { actorForUser } from "@/lib/agents/environments/actor";
 import type { SessionUser } from "@/lib/session";
 import { PolarLocalModels } from "./local-models/polar-local-models";
+import { ComputerModels } from "./local-models/computer-models";
 import { PolarQuality } from "./polar-quality";
 import { qualitySettings } from "@/lib/polar/quality/settings";
 import { listHookProjects, listHookSets } from "@/lib/polar/user-hooks/store";
@@ -440,13 +441,22 @@ export async function SettingsSectionPage({
             return <ProvidersSection userId={user.id} />;
         case "usage":
             return <PolarUsageSettings />;
-        case "local-models":
-            if (!access.servers) redirect(settingsSection(FIRST_SETTINGS_SECTION));
+        case "local-models": {
+            // The deployment's servers for whoever may run them; their own
+            // computers' models for whoever may start sessions on them.
+            const computers = await sessionCan(user, "agents.manage");
+            if (!access.servers && !computers) redirect(settingsSection(FIRST_SETTINGS_SECTION));
             return (
-                <Messages namespaces={["servers", "account"]}>
-                    <PolarLocalModels />
-                </Messages>
+                <div className="flex flex-col gap-8">
+                    {computers ? <ComputerModels /> : null}
+                    {access.servers ? (
+                        <Messages namespaces={["servers", "account"]}>
+                            <PolarLocalModels />
+                        </Messages>
+                    ) : null}
+                </div>
             );
+        }
         case "data":
             return <DataSettings />;
     }

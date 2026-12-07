@@ -16,6 +16,8 @@ import { SessionKeeper } from "@/components/session-keeper";
 import { AccountWatcher } from "@/components/account-watcher";
 import { OfflineWrites } from "@/components/offline-writes";
 import { DeviceKeyHandover } from "@/components/device-key-handover";
+import { ComputerAutoPair } from "@/components/polar/computers/computer-auto-pair";
+import { ComputersDialogHost } from "@/components/polar/computers/computers-dialog";
 import { Messages } from "@/components/i18n/messages";
 import { PageTiming } from "@/components/telemetry/page-timing";
 import { getLocale } from "@/lib/i18n/request";
@@ -49,6 +51,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                     <DeviceKeyHandover userId={user.id} />
                 </Messages>
             )}
+            {/* Inside the desktop app, this computer joins Polar Code by itself. Never while viewing as somebody. */}
+            {user.viewingAs ? null : <ComputerAutoPair />}
+            {/* Your computers, opened from Polar Code's place picker. */}
+            <ComputersDialogHost />
             {children}
         </AppChrome>
     );
