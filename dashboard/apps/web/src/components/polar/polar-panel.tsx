@@ -19,7 +19,6 @@ import { chatStepGroup, chatStepKind } from "@/lib/polar/chat-step-group";
 import * as actionDisplay from "@/lib/polar/action-display";
 import { memoryApprovalLine } from "@/lib/polar/memory-notes";
 import Link from "next/link";
-import { PolarAllowedContext } from "./polar-allowed";
 import { PolarFailureNotice } from "./polar-failure";
 import type { RouteAliasEntry } from "@/lib/polar/routing";
 import * as polarFailure from "@/lib/polar/provider-failure";
@@ -31,7 +30,6 @@ import {
     type UIMessage
 } from "ai";
 import {
-    createContext,
     useCallback,
     useContext,
     useEffect,
@@ -53,8 +51,7 @@ import {
     DropdownMenu,
     DropdownMenuItem,
     DropdownMenuContent,
-    DropdownMenuTrigger,
-    useShortcutText
+    DropdownMenuTrigger
 } from "@polaris/ui";
 import {
     Copy,
@@ -119,7 +116,6 @@ import * as subagentSizing from "@/lib/polar/subagents/sizing";
 import * as polarShared from "@/lib/polar/shared";
 import * as polarSlash from "@/lib/polar/slash";
 import * as enigmaSlash from "@/lib/polar/enigma-slash";
-import * as embedBridge from "@/lib/polar/embed-bridge";
 import * as settingsPath from "@/lib/polar/settings-path";
 import { REPLY_PARAM } from "@/lib/notifications/view-subject";
 import { REPLY_TO_KEY, SIDEBAR_KEY, THREAD_KEY, readStored, writeStored } from "@/lib/polar/stored";
@@ -139,7 +135,6 @@ import { BusyVerb } from "@/components/polar/elements/busy-verb";
 import { BusyTip } from "@/components/polar/elements/busy-tip";
 import { Work } from "@/components/polar/elements/work";
 import { Reasoning } from "@/components/polar/elements/reasoning";
-import { useExitPresence } from "@/lib/use-exit-presence";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { UsageDialog } from "@/components/polar/polar-usage";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -249,90 +244,42 @@ import { SkillTrialBar, trialFromAddress, type SkillTrial } from "@/components/p
 import { AgentBar, type ChatAgent } from "@/components/polar/polar-agent-bar";
 import { agentNameAction } from "@/app/(app)/polar/settings/agents-actions";
 import { useAnnounceWrites } from "@/lib/polar/tool-changes";
-import { PolarReachContext } from "@/components/polar/polar-reach";
 import { listsCodeSessions } from "@/lib/polar/code-history";
 import { useViewSubject } from "@/components/notifications/presence-reporter";
 import { sessionViewSubject } from "@/lib/notifications/view-subject";
 import { PickedChips } from "@/components/preview/picked-chips";
 import { PreviewPickContext } from "@/components/preview/use-preview-picker";
 import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/preview-picker";
+import {
+    PolarContext,
+    onPolarPage,
+    reloaded,
+    takePanelCameBack,
+    type ExtraContext,
+    type PolarServerBinding
+} from "@/components/polar/polar-state";
+
+// The shell's side of Polar lives in `./polar-state`, so a page never loads the
+// chat to draw a closed panel. Re-exported for the callers that import it here.
+export {
+    onPolarPage,
+    PolarAside,
+    PolarProvider,
+    PolarRecord,
+    PolarToggle,
+    resetReloadForTests,
+    usePolar,
+    usePolarAllowed,
+    usePolarContext,
+    usePolarOptional,
+    type PolarServerBinding
+} from "@/components/polar/polar-state";
 
 // ---------------------------------------------------------------------------
 // Page context
 // ---------------------------------------------------------------------------
 
-type ExtraContext = Pick<PageContext, "record" | "selection">;
 type PolarMood = "idle" | "thinking" | "listening" | "speaking" | "done" | "trouble";
-
-interface PolarState {
-    /** Whether this account may use Polar at all: the same answer every Polar
-     *  route gives, read once by the shell. Nothing of Polar is drawn without it. */
-    allowed: boolean;
-    open: boolean;
-    setOpen: (open: boolean) => void;
-    extra: ExtraContext | null;
-    setExtra: (extra: ExtraContext | null) => void;
-    /** Text somebody asked Polar about from a menu, waiting for a chat to
-     *  quote it. Taken once, by whichever chat is on screen. */
-    asked: string | null;
-    /** A question typed in the composer from outside it - the extension's
-     *  right-click menu - taken with `asked`. */
-    drafted: string | null;
-    /** Quotes `text` in the composer, types `draft` under it, and opens the
-     *  panel. With `send`, the draft goes as if Enter had been pressed. Does
-     *  nothing for an account Polar is not for. */
-    ask: (text: string, draft?: string, send?: boolean, server?: PolarServerBinding | null) => void;
-    /** The server the chat was asked from (a terminal's Ask Polar): where
-     *  Polar's commands go when it names none. Cleared from its chip. */
-    server: PolarServerBinding | null;
-    setServer: (server: PolarServerBinding | null) => void;
-    /** Whether the waiting draft is to be sent as soon as it is typed. */
-    sendDrafted: boolean;
-    takeAsked: () => void;
-}
-
-/** A server a chat is bound to, with the name its chip shows. */
-export interface PolarServerBinding {
-    id: string;
-    root: boolean;
-    name: string;
-}
-
-const PolarContext = createContext<PolarState | null>(null);
-
-/** Whether this account may use Polar, where it is asked outside the provider too. */
-export function usePolarAllowed(): boolean {
-    return useContext(PolarContext)?.allowed ?? false;
-}
-
-/** Polar, where a component may also render outside the provider (a terminal
- *  shown in an embedded surface): null there instead of a thrown error. */
-export function usePolarOptional(): PolarState | null {
-    return useContext(PolarContext);
-}
-
-export function usePolar(): PolarState {
-    const state = useContext(PolarContext);
-    if (!state) throw new Error("usePolar outside PolarProvider");
-    return state;
-}
-
-/** What a page tells Polar about itself: the record open, what is selected. */
-export function usePolarContext(extra: ExtraContext | null): void {
-    const state = useContext(PolarContext);
-    const key = JSON.stringify(extra);
-    useEffect(() => {
-        if (!state) return;
-        state.setExtra(extra);
-        return () => state.setExtra(null);
-    }, [key]);
-}
-
-/** For a server-rendered screen: declares the record it shows, by name. */
-export function PolarRecord({ kind, id, name }: { kind: string; id: string; name?: string }) {
-    usePolarContext({ record: { kind, id, name } });
-    return null;
-}
 
 /** Route, title and the ids the URL names, everywhere. */
 export function pageContextFrom(
@@ -386,8 +333,6 @@ export function pageContextFrom(
 
 /** The longest prompt another screen may hand Polar through the address. */
 const MAX_HANDED_PROMPT = 6000;
-const OPEN_KEY = "polar.open";
-const WIDTH_KEY = "polar.width";
 /** The scoped chats remembered, newest last, so the oldest can be let go. */
 const SCOPES_KEY = "polar.thread.scopes";
 const SCOPES_MOST = 30;
@@ -439,250 +384,7 @@ function keepScope(key: string): void {
     }
     writeStored(SCOPES_KEY, JSON.stringify(next));
 }
-let reloadSeen = false;
-/** Whether the browser reloaded this very address (not another page of the
- *  dashboard, then moved here). */
-function pageReloaded(): boolean {
-    const entry = performance.getEntriesByType?.("navigation")[0] as
-        PerformanceNavigationTiming | undefined;
-    if (entry?.type !== "reload") return false;
-    try {
-        return new URL(entry.name, window.location.href).pathname === window.location.pathname;
-    } catch {
-        return false;
-    }
-}
-/** Whether this is the first chat since the browser reloaded the page it is
- *  on, not a visit or a later opening of Polar on the same page. */
-function reloaded(): boolean {
-    if (reloadSeen) return false;
-    reloadSeen = true;
-    return pageReloaded();
-}
-/** The side panel was open when the page reloaded: its first chat is the same
- *  view coming back, not Polar being opened. Set once, taken once. */
-let panelCameBack = false;
-function takePanelCameBack(): boolean {
-    const was = panelCameBack;
-    panelCameBack = false;
-    return was;
-}
 
-/** Treat the next chat as the first since the page loaded; `panelOpen` is the
- *  side panel kept open across that load, as `PolarProvider` reads it. Tests only. */
-export function resetReloadForTests({ panelOpen = false }: { panelOpen?: boolean } = {}): void {
-    reloadSeen = false;
-    panelCameBack = panelOpen && pageReloaded();
-}
-const MIN_WIDTH = 320;
-const MAX_WIDTH = 720;
-
-export function PolarProvider({
-    allowed = true,
-    children
-}: {
-    allowed?: boolean;
-    children: ReactNode;
-}) {
-    const [stored, setOpenState] = useState(false);
-    const open = allowed && stored;
-    const [extra, setExtra] = useState<ExtraContext | null>(null);
-    /** When this page's own Ctrl+J last toggled the panel. */
-    const lastKey = useRef(0);
-    useEffect(() => {
-        const wasOpen = readStored(OPEN_KEY) === "1";
-        // Only a panel actually on screen at that reload: /polar has none.
-        panelCameBack =
-            wasOpen && allowed && !onPolarPage(window.location.pathname) && pageReloaded();
-        setOpenState(wasOpen);
-    }, []);
-    const setOpen = useCallback((next: boolean) => {
-        setOpenState(next);
-        writeStored(OPEN_KEY, next ? "1" : "0");
-    }, []);
-    useEffect(() => {
-        if (!allowed) return;
-        function onKey(event: KeyboardEvent) {
-            if (
-                (event.ctrlKey || event.metaKey) &&
-                !event.altKey &&
-                !event.shiftKey &&
-                event.key.toLowerCase() === "j"
-            ) {
-                event.preventDefault();
-                lastKey.current = Date.now();
-                setOpenState((current) => {
-                    writeStored(OPEN_KEY, current ? "0" : "1");
-                    return !current;
-                });
-            }
-        }
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [allowed]);
-    const [asked, setAsked] = useState<string | null>(null);
-    const [drafted, setDrafted] = useState<string | null>(null);
-    const [sendDrafted, setSendDrafted] = useState(false);
-    const [server, setServer] = useState<PolarServerBinding | null>(null);
-    const ask = useCallback(
-        (text: string, draft?: string, send = false, bound: PolarServerBinding | null = null) => {
-            const quote = polarShared.selectionQuote(text);
-            const typed = draft?.trim().slice(0, 2000) || null;
-            if (!allowed || (!quote && !typed)) return;
-            setAsked(quote);
-            setDrafted(typed);
-            setSendDrafted(send);
-            // Asked from somewhere else, the chat is no longer about that server.
-            setServer(bound);
-            setOpen(true);
-        },
-        [allowed, setOpen]
-    );
-    const takeAsked = useCallback(() => {
-        setAsked(null);
-        setDrafted(null);
-        setSendDrafted(false);
-    }, []);
-    // The browser extension on this page: its shortcut is this page's Ctrl+J,
-    // which the browser hands to the extension first, so the extension passes
-    // it on here (`polarCommandFrom`). A press that reached this page as well
-    // is not counted twice.
-    useEffect(() => {
-        if (!allowed) return;
-        function onMessage(event: MessageEvent) {
-            const command = embedBridge.polarCommandFrom(event, window);
-            if (!command) return;
-            if (command.action === "toggle") {
-                if (Date.now() - lastKey.current < 500) return;
-                setOpenState((current) => {
-                    writeStored(OPEN_KEY, current ? "0" : "1");
-                    return !current;
-                });
-                return;
-            }
-            if (command.quote || command.draft) ask(command.quote ?? "", command.draft);
-            else setOpen(true);
-        }
-        window.addEventListener("message", onMessage);
-        return () => window.removeEventListener("message", onMessage);
-    }, [allowed, ask, setOpen]);
-    const value = useMemo(
-        () => ({
-            allowed,
-            open,
-            setOpen,
-            extra,
-            setExtra,
-            asked,
-            drafted,
-            sendDrafted,
-            ask,
-            server,
-            setServer,
-            takeAsked
-        }),
-        [allowed, open, setOpen, extra, asked, drafted, sendDrafted, ask, server, takeAsked]
-    );
-    return (
-        <PolarContext.Provider value={value}>
-            <PolarAllowedContext.Provider value={allowed}>
-                <PolarReachContext.Provider value={value}>{children}</PolarReachContext.Provider>
-            </PolarAllowedContext.Provider>
-        </PolarContext.Provider>
-    );
-}
-
-/** Whether this address is Polar's own page, where the side panel has no place:
- *  the page is the same chat, full size. Exact, so `/polaris-...` is not it. */
-export function onPolarPage(pathname: string): boolean {
-    return pathname === "/polar" || pathname.startsWith("/polar/");
-}
-
-/** The header button. */
-export function PolarToggle() {
-    const t = useTranslations("polar");
-    const { allowed, open, setOpen } = usePolar();
-    const online = usePolarOnline();
-    const shortcut = useShortcutText();
-    const pathname = usePathname();
-    // Hidden rather than offered: the administrator keeps Polar to some people,
-    // and a button that only ever answers "not for you" is noise in the header.
-    // On Polar's own page it would open a second copy of the chat on screen.
-    if (!allowed || onPolarPage(pathname)) return null;
-    return (
-        <button
-            type="button"
-            aria-pressed={open}
-            title={t("toggle.title", { keys: shortcut("Mod+J") })}
-            onClick={() => setOpen(!open)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md px-1.5 text-sm text-muted-foreground transition-colors duration-fast hover:bg-card-hover tb-sm:px-2 hover:text-foreground aria-pressed:bg-card-hover aria-pressed:text-foreground"
-        >
-            <PolarAvatar size={20} state={avatarStateFor({ open, online, busy: false })} />
-            <span className="hidden tb-lg:inline">{t("toggle.label")}</span>
-            <kbd className="hidden rounded border border-border px-1 font-mono text-[10px] text-foreground-subtle tb-xl:inline">
-                {shortcut("Mod+J")}
-            </kbd>
-        </button>
-    );
-}
-
-/** The side panel, rendered by the shell beside the content. */
-export function PolarAside() {
-    const { allowed } = usePolar();
-    return allowed ? <PolarAsideOpen /> : null;
-}
-
-function PolarAsideOpen() {
-    const t = useTranslations("polar");
-    const { open, setOpen } = usePolar();
-    const pathname = usePathname();
-    const [width, setWidth] = useState(400);
-    useEffect(() => {
-        const stored = Number(readStored(WIDTH_KEY));
-        if (stored >= MIN_WIDTH && stored <= MAX_WIDTH) setWidth(stored);
-    }, []);
-    const startResize = (event: React.PointerEvent) => {
-        event.preventDefault();
-        const startX = event.clientX;
-        const startWidth = width;
-        let last = startWidth;
-        const move = (next: PointerEvent) => {
-            last = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, startWidth + startX - next.clientX));
-            setWidth(last);
-        };
-        const up = () => {
-            window.removeEventListener("pointermove", move);
-            window.removeEventListener("pointerup", up);
-            writeStored(WIDTH_KEY, String(last));
-        };
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
-    };
-    // Kept on screen while it slides away; the page itself has no side panel.
-    const presence = useExitPresence(open && !onPolarPage(pathname));
-    if (!presence.mounted) return null;
-    return (
-        <aside
-            aria-label={t("page.title")}
-            data-state={presence.state}
-            onAnimationEnd={presence.onAnimationEnd}
-            style={{ ["--polar-width" as string]: `${width}px` }}
-            className="polar-aside fixed inset-0 top-[var(--window-controls-height)] z-50 flex flex-col overflow-hidden bg-card safe-p-0 sm:inset-auto sm:bottom-[var(--safe-bottom)] sm:end-[var(--safe-end)] sm:top-[calc(var(--connection-banner-height)+var(--header-safe-top)+var(--header-height))] sm:p-0 sm:w-[var(--polar-width)] sm:border-s sm:border-border sm:shadow-popover xl:static xl:z-auto xl:h-auto xl:shrink-0 xl:shadow-none"
-        >
-            <div
-                role="separator"
-                aria-orientation="vertical"
-                onPointerDown={startResize}
-                className="absolute inset-y-0 start-0 hidden w-1.5 cursor-col-resize hover:bg-primary/30 sm:block"
-            />
-            {/* Its own width from xl, so growing the panel uncovers it instead of
-                squeezing it. */}
-            <div className="flex min-h-0 flex-1 flex-col xl:w-[calc(var(--polar-width)-1px)]">
-                <PolarChat onClose={() => setOpen(false)} />
-            </div>
-        </aside>
-    );
-}
 
 // ---------------------------------------------------------------------------
 // The chat

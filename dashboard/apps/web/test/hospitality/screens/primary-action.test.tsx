@@ -22,7 +22,8 @@ afterEach(() => cleanup());
 describe("hospitality primary actions", () => {
     it.each([
         "floor-plan.tsx",
-        "service-screen.tsx",
+        // The order screen's Send / Charge are pinned in its action bar.
+        "order-action-bar.tsx",
         "kitchen-screen.tsx",
         "expo-screen.tsx",
         "station-messages.tsx",
@@ -38,13 +39,20 @@ describe("hospitality primary actions", () => {
         expect(read(file)).toContain("data-primary-action");
     });
 
+    it("pins the order screen's Send or Charge, filled, in its action bar", () => {
+        const service = read("service-screen.tsx");
+        expect(service).toContain("<OrderActionBar");
+        expect(service).toContain("filled: nothingToSend");
+        expect(service).toMatch(/id: "send", [^\n]*filled: true/);
+    });
+
     it("keeps the price editors' Save pinned under their scrolling body", () => {
         const pricing = read("pricing-panel.tsx");
         expect(pricing).toMatch(/const FOOT = "sticky bottom-0/);
         expect(pricing.match(/<div className=\{FOOT\}>/g)?.length).toBe(3);
     });
 
-    it("never paints a room switch or a report period in the action colour", () => {
+    it("never paints a room switch or a report period in the action color", () => {
         expect(read("service-screen.tsx")).not.toContain('variant={r.id === room.id ? "primary"');
         expect(read("reports-screen.tsx")).not.toContain('variant={query.preset === preset ? "primary"');
     });

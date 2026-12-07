@@ -142,12 +142,16 @@ export const CAMERA_LADDER: QualityLadder = {
  * unreadable and a game comes out choppy. It stays on the menu for whoever picks
  * it.
  *
- * Auto opens at 1080p30 instead, as Discord does. Measured on the same machine
- * (BUG-0161), three software VP8 copies of the source at 1440p60 cost the sharer
- * 1.12 cores; hardware H.264 at 1080p30 cost 0.35, and a slow viewer's voices
- * went from a sixth concealed (robotic) to 1.5% once the video left them room.
- * Most screens are read, not raced, and the rung that never stutters is the
- * better default.
+ * Auto opens at the source at 30 fps. It used to open at 1080p30, and on any
+ * monitor larger than that it meant every share started out scaled down: a
+ * 1440p or 4K screen of small text arrived soft for no reason anybody chose
+ * (BUG-0332). 1080p was chosen for the sharer's processor (BUG-0161): three
+ * software VP8 copies of the source at 1440p60 cost 1.12 cores, hardware H.264
+ * at 1080p30 with one extra copy 0.35. The frame rate and the encoders changed
+ * between those two as well as the size, and a share now goes out as hardware
+ * H.264 with one extra copy whatever its rung. Sixty frames stays a choice
+ * (`max`), and a machine that cannot keep up with its own size is walked down
+ * to 1080p by the same evidence as ever.
  */
 export const SCREEN_LADDER: QualityLadder = {
     rungs: {
@@ -167,13 +171,13 @@ export const SCREEN_LADDER: QualityLadder = {
             label: "callQuality.medium",
             detail: "1080p, 15 fps"
         },
+        // No size: the display's own, kept within `SCREEN_MAX_PIXELS`.
         high: {
-            width: 1920,
-            height: 1080,
             frameRate: 30,
-            maxBitrate: 6_000_000,
+            maxBitrate: 8_000_000,
             label: "callQuality.high",
-            detail: "1080p, 30 fps"
+            detail: "Source, 30 fps",
+            detailKey: "callQuality.fullSize30"
         },
         max: {
             frameRate: 60,

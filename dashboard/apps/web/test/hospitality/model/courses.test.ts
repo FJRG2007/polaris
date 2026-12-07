@@ -66,4 +66,32 @@ describe("hospitality courses", () => {
     it("names any course past dessert as dessert", () => {
         expect([0, 1, 2, 3, 7, -1].map(courseKey)).toEqual(["0", "1", "2", "3", "3", "0"]);
     });
+
+    describe("send later", () => {
+        const h = (course: number, status = "pending") => ({ course, status, held: true });
+
+        it("keeps a held line back on every send of the round, with or without hold", () => {
+            const all = [l(0), h(0), l(1), h(1)];
+            expect(all.map((x) => firesNow(x, all, true))).toEqual([true, false, true, false]);
+            expect(all.map((x) => firesNow(x, all, false))).toEqual([true, false, true, false]);
+        });
+
+        it("leaves held lines out of the course the table is on", () => {
+            // Only the held starter and an unheld main: the main is what fires now.
+            const all = [h(1), l(2)];
+            expect(currentCourse(all)).toBe(2);
+            expect(all.map((x) => firesNow(x, all, true))).toEqual([false, true]);
+        });
+
+        it("names a held line's course for Fire next, drinks included", () => {
+            expect(nextCourse([l(1, "sent"), h(1)])).toBe(1);
+            expect(nextCourse([l(0, "sent"), h(0)])).toBe(0);
+            expect(nextCourse([l(1), h(3), l(2)])).toBe(2);
+        });
+
+        it("treats lines from before it as never held", () => {
+            const all = [l(0), l(1)];
+            expect(all.every((x) => firesNow(x, all, true))).toBe(true);
+        });
+    });
 });

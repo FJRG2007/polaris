@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 const source = fs.readFileSync(path.resolve(__dirname, "../../../../hospitality/src/screens/service-screen.tsx"), "utf8");
 const browse = fs.readFileSync(path.resolve(__dirname, "../../../../hospitality/src/screens/pda-browse.tsx"), "utf8");
+const actionBar = fs.readFileSync(path.resolve(__dirname, "../../../../hospitality/src/screens/order-action-bar.tsx"), "utf8");
 
 describe("hospitality order screen layout", () => {
     it("hides the floor at every width while a table is open", () => {
@@ -18,14 +19,14 @@ describe("hospitality order screen layout", () => {
         expect(source).not.toContain('"hidden md:flex"');
     });
 
-    it("puts the categories down the left, the menu in the middle and the check on the right from lg", () => {
-        expect(source).toContain("lg:[grid-template-areas:'top_top_top'_'rail_chips_lines'_'rail_menu_lines'_'rail_menu_foot']");
-        for (const area of ["chips", "menu", "lines", "foot", "top"]) expect(source).toContain(`lg:[grid-area:${area}]`);
+    it("puts the categories down the left, the menu in the middle, the check on the right and the action bar across the foot from lg", () => {
+        expect(source).toContain("lg:[grid-template-areas:'top_top_top'_'rail_chips_lines'_'rail_menu_lines'_'rail_menu_foot'_'bar_bar_bar']");
+        for (const area of ["chips", "menu", "lines", "foot", "top", "bar"]) expect(source).toContain(`lg:[grid-area:${area}]`);
         expect(browse).toContain("lg:[grid-area:rail]");
     });
 
     it("never cuts the check total to an ellipsis", () => {
-        const total = source.slice(source.indexOf("<dd", source.indexOf("order.total")), source.indexOf('data-testid="order-total"'));
+        const total = source.slice(source.indexOf("<dd", source.indexOf('truncate">{t("order.total")}')), source.indexOf('data-testid="order-total"'));
         expect(total).toContain("shrink-0");
         expect(total).toContain("whitespace-nowrap");
         expect(total).not.toContain("truncate");
@@ -38,21 +39,37 @@ describe("hospitality order screen layout", () => {
 
     // BUG-0123: on a 360x740 phone the menu was 144 px tall under the check, and
     // a button that appeared or vanished with new items moved it under the finger.
-    it("gives a phone the menu or the check at full height, one at a time", () => {
-        expect(source).toContain('viewLines && "max-sm:hidden"');
+    it("gives a phone the table, the menu or the check at full height, one at a time, under three tabs", () => {
+        expect(source).toContain('offMenu && "max-sm:hidden"');
         expect(source).toContain('viewLines ? "max-sm:min-h-0 max-sm:flex-1" : "max-sm:hidden"');
-        expect(source).toContain('t("order.showLines", { count: shown.length + drafts.length + queuedDrafts.length })');
+        expect(source).toContain("<PdaTabs pane={pane} onPane={setPane} count={shown.length + drafts.length + queuedDrafts.length}");
+        expect(browse).toContain('role="tablist"');
     });
 
     it("never resizes the menu when an item is added", () => {
         expect(source).not.toContain("max-h-[30%]");
-        expect(source).toContain("{held !== null ? (");
-        expect(source).toContain("disabled={sending || drafts.length > 0}");
+        expect(source).toContain("...(held !== null ? [");
+        expect(source).toContain("disabled: sending || drafts.length > 0");
         expect(source).not.toContain("props.takeaway && drafts.length > 0 ?");
     });
 
     it("shows one filled action: Send while there are new items, Pay once there are none", () => {
-        expect(source).toContain("props.order && drafts.length === 0 ? (");
-        expect(source).toContain("props.order && nothingToSend ? null : (");
+        expect(source).toContain("props.order && drafts.length === 0 ? [");
+        expect(source).toContain("props.order && nothingToSend ? [] :");
+        expect(source).toContain("filled: nothingToSend");
+    });
+
+    it("keeps the total in the header whatever is open below", () => {
+        const head = source.slice(source.indexOf("data-table-badge"), source.indexOf('data-testid="order-total-head"'));
+        expect(head).toContain("whitespace-nowrap");
+        expect(head).not.toContain("truncate\" data-testid");
+    });
+
+    // The bar: secondary actions scroll sideways rather than clip, the main one stays pinned at the thumb.
+    it("scrolls the action bar sideways and pins Send or Charge at its end", () => {
+        expect(actionBar).toContain("overflow-x-auto");
+        expect(actionBar).toContain("line-clamp-2");
+        expect(actionBar).toMatch(/shrink-0 items-stretch gap-1 border-s/);
+        expect(actionBar).toContain("aria-disabled");
     });
 });

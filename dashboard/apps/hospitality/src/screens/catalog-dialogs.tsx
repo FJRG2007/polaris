@@ -24,7 +24,9 @@ import { hostUi } from "@polaris/app-host/client";
 import { xlsxToCsv } from "../model/catalog-xlsx";
 import { parseCsv, parsePrice } from "../model/catalog-csv";
 import type { Duplicate, DuplicateReason } from "../model/duplicates";
-import { previewBulkChange, ROUNDING_RULES, type BulkChange, type RoundingRule } from "../model/bulk-price";
+import { BULK_KINDS, previewBulkChange, ROUNDING_RULES, type BulkChange, type RoundingRule } from "../model/bulk-price";
+
+type BulkKind = (typeof BULK_KINDS)[number];
 import * as imp from "../model/catalog-import";
 import { unwrap, useHospitalityT } from "./i18n";
 import type { CategoryView, MenuView, ProductView } from "../lib/catalog";
@@ -105,12 +107,19 @@ function typedSigned(raw: string, percent: boolean): number | null {
     return cents === null ? null : cents * (negative ? -1 : 1);
 }
 
-export function BulkPriceDialog(props: { menu: MenuView; money: Money; onClose: () => void; onSaved: () => void }) {
+export function BulkPriceDialog(props: {
+    menu: MenuView;
+    money: Money;
+    onClose: () => void;
+    onSaved: () => void;
+    /** The products picked on the menu: the change covers these and nothing else. */
+    productIds?: ReadonlySet<string>;
+}) {
     const t = useHospitalityT();
     const toast = useToast();
     const [categoryIds, setCategoryIds] = useState<string[]>([]);
     const [search, setSearch] = useState("");
-    const [kind, setKind] = useState<"percent" | "amount">("percent");
+    const [kind, setKind] = useState<BulkKind>(props.productIds ? "set" : "percent");
     const [value, setValue] = useState("");
     const [rule, setRule] = useState<RoundingRule>("step5");
     const [excluded, setExcluded] = useState<Set<string>>(new Set());
@@ -123,12 +132,14 @@ export function BulkPriceDialog(props: { menu: MenuView; money: Money; onClose: 
             .catch(() => setLast(null));
     }, [t]);
 
-    const amount = typedSigned(value, kind === "percent");
-    const change: BulkChange | null = amount === null || amount === 0 ? null : { kind, value: amount, rule };
+    // A price set by hand is a price: never signed, and 0 (free) is one.
+    const amount = kind === "set" ? (value.trim().startsWith("-") ? null : parsePrice(value.trim())) : typedSigned(value, kind === "percent");
+    const change: BulkChange | null = amount === null || (amount === 0 && kind !== "set") ? null : { kind, value: amount, rule: kind === "set" ? "none" : rule };
+    const picked = props.productIds;
     const rows = useMemo(
-        () => (change ? previewBulkChange(props.menu.products, { categoryIds, search, excluded }, change) : []),
+        () => (change ? previewBulkChange(props.menu.products, picked ? { productIds: picked, excluded } : { categoryIds, search, excluded }, change) : []),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [props.menu.products, categoryIds, search, excluded, kind, amount, rule]
+        [props.menu.products, picked, categoryIds, search, excluded, kind, amount, rule]
     );
     const chosen = rows.filter((r) => !r.excluded);
     const ready = change !== null && chosen.length > 0 && !pending;
@@ -188,6 +199,10 @@ export function BulkPriceDialog(props: { menu: MenuView; money: Money; onClose: 
                     <DialogTitle>{t("prices.title")}</DialogTitle>
                 </DialogHeader>
                 <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+                    {picked ? (
+                        <p className="text-sm font-medium text-foreground">{t("bulkEdit.picked", { count: picked.size })}</p>
+                    ) : (
+                    <>
                     <div className="flex flex-col gap-1.5">
                         <span className="text-sm font-medium text-foreground">{t("prices.which")}</span>
                         <div className="flex flex-wrap gap-1.5">
@@ -200,22 +215,21 @@ export function BulkPriceDialog(props: { menu: MenuView; money: Money; onClose: 
                     <Label text={t("prices.search")}>
                         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("prices.searchHint")} maxLength={80} />
                     </Label>
+                    </>
+                    )}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <Label text={t("prices.how")}>
                             <Select
                                 value={kind}
-                                onValueChange={(k) => setKind(k as "percent" | "amount")}
-                                options={[
-                                    { value: "percent", label: t("prices.percent") },
-                                    { value: "amount", label: t("prices.amount") }
-                                ]}
+                                onValueChange={(k) => setKind(k as BulkKind)}
+                                options={BULK_KINDS.map((k) => ({ value: k, label: t(`prices.kinds.${k}`) }))}
                             />
                         </Label>
                         <Label text={`${t("prices.value")} *`}>
-                            <Input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" placeholder={kind === "percent" ? "5" : "0,50"} />
+                            <Input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" placeholder={kind === "percent" ? "5" : kind === "set" ? "2,50" : "0,50"} />
                         </Label>
                         <Label text={t("prices.rounding")}>
-                            <Select value={rule} onValueChange={(r) => setRule(r as RoundingRule)} options={ROUNDING_RULES.map((r) => ({ value: r, label: t(`prices.rule.${r}`) }))} />
+                            <Select value={kind === "set" ? "none" : rule} disabled={kind === "set"} onValueChange={(r) => setRule(r as RoundingRule)} options={ROUNDING_RULES.map((r) => ({ value: r, label: t(`prices.rule.${r}`) }))} />
                         </Label>
                     </div>
                     <p className="text-sm text-muted-foreground">{t("prices.hint")}</p>
