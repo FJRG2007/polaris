@@ -160,6 +160,17 @@ export async function readRun(runId: string, actor: Actor): Promise<PosImportRun
     return toRun(await runOrRefuse(runId, actor));
 }
 
+/** The venue's most recent import that got past its upload, for the settings screen's "last import" and its undo; null when there is none. */
+export async function latestRun(venueId: string, actor: Actor): Promise<PosImportRun | null> {
+    ownVenue(actor, venueId);
+    const row = await prisma.hospitalityImportRun.findFirst({
+        where: { venueId, status: { not: "uploading" } },
+        orderBy: { at: "desc" },
+        select: runSelect
+    });
+    return row ? toRun(row) : null;
+}
+
 async function readyRun(runId: string, actor: Actor) {
     const run = await runOrRefuse(runId, actor);
     if (run.status !== "uploading") throw new HospitalityRefusal("posImport.done");

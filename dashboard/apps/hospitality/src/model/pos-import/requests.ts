@@ -29,6 +29,8 @@ export const posImportAppendInput = z.object({
 
 export const posImportRunInput = z.object({ runId });
 
+export const posImportLatestInput = z.object({ venueId: z.string().uuid() });
+
 export const posImportPreviewInput = z.object({
     runId,
     areaId: z.string().uuid().nullable().default(null),

@@ -11,6 +11,7 @@ import { invalid, outcome, type Outcome } from "../lib/outcome";
 import {
     posImportAppendInput,
     posImportCommitInput,
+    posImportLatestInput,
     posImportPreviewInput,
     posImportRunInput,
     posImportStartInput
@@ -34,6 +35,13 @@ export async function readPosImportAction(raw: unknown): Promise<Outcome<{ run: 
     const input = posImportRunInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.manage", async (user) => ({ run: await run.readRun(input.data.runId, user) }));
+}
+
+/** The venue's last import that got past its upload, or null. */
+export async function latestPosImportAction(raw: unknown): Promise<Outcome<{ run: run.PosImportRun | null }>> {
+    const input = posImportLatestInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.manage", async (user) => ({ run: await run.latestRun(input.data.venueId, user) }));
 }
 
 export async function previewPosImportAction(raw: unknown): Promise<Outcome<run.PosPreview>> {
