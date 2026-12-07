@@ -44,6 +44,7 @@ import { publishHospitalityChange } from "./live";
 import { takeStock } from "./stock";
 import { sharedGroups } from "./modifier-sets";
 import type { Approve } from "./approval";
+import type { PrintLine } from "../model/order-tickets";
 import * as events from "./events";
 import {
     applyReprice,
@@ -1479,9 +1480,9 @@ export async function removeLine(
     seen?: number,
     reason = "",
     approve?: Approve
-): Promise<void> {
+): Promise<VoidedLines | null> {
     const line = await prisma.hospitalityOrderLine.findUnique({ where: { id: lineId } });
-    if (!line || line.status === "void") return;
+    if (!line || line.status === "void") return null;
     // A dish of a set menu comes off with its set menu, never alone: the set price would stay for less.
     // A buffet round's dish carries no money, so it comes off on its own.
     if (line.setOf && !line.remakeOf && line.round === 0)
@@ -1550,6 +1551,35 @@ export async function removeLine(
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
     if (fired && dishes.some((d) => d.status === "sent"))
         publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
+    // What the stations had and lost: their VOID paper is printed by the caller (lib/printing printVoid).
+    if (!fired) return null;
+    return { orderId: order.id, reason: reason.trim(), key: `line:${lineId}`, lines: [line, ...dishes].filter((l) => l.status !== "pending" && l.status !== SET_STATUS).map(voidedLine) };
+}
+
+/** Lines a station already had, taken off: what its VOID paper lists. */
+export interface VoidedLines {
+    readonly orderId: string;
+    readonly reason: string;
+    /** Unique per removal, so a retried one prints no second paper. */
+    readonly key: string;
+    readonly lines: PrintLine[];
+}
+
+function voidedLine(l: Prisma.HospitalityOrderLineGetPayload<object>): PrintLine {
+    return {
+        id: l.id,
+        name: l.name,
+        quantity: l.quantity,
+        unitPrice: l.unitPrice,
+        taxRateBp: l.taxRateBp,
+        modifiers: readModifiers(l.modifiers),
+        discount: readDiscount(l.discount),
+        note: l.note,
+        course: l.course,
+        station: l.station,
+        status: l.status,
+        seat: l.seat
+    };
 }
 
 const removedLine = z
@@ -2097,21 +2127,22 @@ export async function setCovers(orderId: string, covers: number, actor: Actor): 
  * them. A check with a payment on it is never voided here: that money is
  * refunded first. The table is free again; closing it twice changes nothing.
  */
-export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve): Promise<void> {
+export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve): Promise<VoidedLines | null> {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: input.orderId },
         select: {
             id: true,
             venueId: true,
             status: true,
-            lines: { where: { status: { not: "void" } }, select: { status: true, sentAt: true } },
+            total: true,
+            lines: { where: { status: { not: "void" } } },
             _count: { select: { payments: true } },
             channel: true
         }
     });
     if (!order) throw new HospitalityRefusal("orders.gone");
     ownVenue(actor, order.venueId);
-    if (order.status === "void") return;
+    if (order.status === "void") return null;
     if (!LIVE.includes(order.status)) throw new HospitalityRefusal("orders.closed");
     if (order._count.payments > 0) throw new HospitalityRefusal("orders.voidPaid");
     // A set menu's own line counts once its dishes are under way; its dishes count as any line.
@@ -2147,6 +2178,8 @@ export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve
                 reason: input.reason,
                 lines: order.lines.length,
                 fired,
+                // What the check came to when it was closed unpaid: the voids report's amount.
+                total: order.total,
                 approvedBy: approvedBy
                     ? { id: approvedBy.id, name: approvedBy.name, via: approvedBy.via }
                     : null
@@ -2154,4 +2187,6 @@ export async function voidOrder(input: VoidInput, actor: Actor, approve: Approve
         });
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    if (fired === 0) return null;
+    return { orderId: order.id, reason: input.reason ?? "", key: `order:${order.id}`, lines: order.lines.filter((l) => l.status !== "pending" && l.status !== SET_STATUS).map(voidedLine) };
 }

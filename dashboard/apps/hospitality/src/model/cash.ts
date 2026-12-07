@@ -207,6 +207,82 @@ export interface ShiftReport {
     readonly deliveryFees: number;
     /** Per driver, what they collected at the door; their cash is in `expected` and is theirs to hand over. */
     readonly drivers: readonly DriverTakings[];
+    /**
+     * What each way to pay outside the drawer should add up to (a card
+     * terminal's batch, Bizum's statement), to count against at the close.
+     * Missing on a report from before per-method counts.
+     */
+    readonly methodsExpected?: readonly MethodExpected[];
+    /** The shift's voids, refunds, comps and discounts per kind (model/void-log). Missing on an older report. */
+    readonly voids?: ReadonlyArray<{ readonly kind: string; readonly count: number; readonly amount: number; readonly unknown: number }>;
+}
+
+/** One way to pay outside the drawer, with what it took this shift. */
+export interface MethodExpected {
+    readonly method: string;
+    readonly expected: number;
+}
+
+/**
+ * Methods that bring no money of their own to count: a check charged to a tab
+ * (the money comes when it is settled), a gift card spent (the money came when
+ * it was sold).
+ */
+const NOT_COUNTED = new Set(["account", "giftCard"]);
+
+/**
+ * Per method outside the drawer, what the shift took: its payments with their
+ * tips, the tabs settled and the gift cards sold that way, less what went back
+ * that way with its tip. What a card terminal's end-of-day batch should show.
+ * Methods in the drawer are the cash count's, and are left out.
+ */
+export function methodTakings(input: {
+    payments: readonly ShiftPayment[];
+    settlements?: readonly ShiftSettlement[];
+    giftSales?: readonly ShiftSettlement[];
+    refunds?: readonly ShiftRefund[];
+    drawer?: DrawerTest;
+}): MethodExpected[] {
+    const drawer = input.drawer ?? cashOnly;
+    const sums = new Map<string, number>();
+    const add = (method: string, amount: number) => {
+        if (drawer(method) || NOT_COUNTED.has(method)) return;
+        sums.set(method, (sums.get(method) ?? 0) + amount);
+    };
+    for (const p of input.payments) add(p.method, p.amount + p.tip);
+    for (const s of input.settlements ?? []) add(s.method, s.amount);
+    for (const s of input.giftSales ?? []) add(s.method, s.amount);
+    for (const r of input.refunds ?? []) add(r.method, -(r.amount + (r.tip ?? 0)));
+    return [...sums.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([method, expected]) => ({ method, expected }));
+}
+
+/** One method's count at the close: what it should be, what was counted, and the difference (counted - expected). */
+export interface MethodCount {
+    readonly method: string;
+    readonly expected: number;
+    readonly counted: number;
+    readonly difference: number;
+}
+
+/**
+ * The per-method counts of a close: every expected method, and any counted
+ * one nobody expected (a payment taken on the terminal and never entered).
+ * A method left uncounted is not in `counted` and is not compared.
+ */
+export function methodCounts(expected: readonly MethodExpected[], counted: Readonly<Record<string, number>>): MethodCount[] {
+    const want = new Map(expected.map((m) => [m.method, m.expected]));
+    const methods = [...new Set([...want.keys(), ...Object.keys(counted)])].filter((m) => counted[m] !== undefined).sort();
+    return methods.map((method) => {
+        const e = want.get(method) ?? 0;
+        const c = counted[method]!;
+        return { method, expected: e, counted: c, difference: countDifference(c, e) };
+    });
+}
+
+/** Stored per-method counts read total: only whole cents under a method name. */
+export function readCounts(raw: unknown): Record<string, number> {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    return Object.fromEntries(Object.entries(raw).filter((e): e is [string, number] => Number.isSafeInteger(e[1]) && e[0].length <= 60));
 }
 
 const CHANNEL_ORDER: readonly Channel[] = ["dineIn", "takeaway", "delivery"];
