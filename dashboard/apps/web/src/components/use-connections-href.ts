@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { usePolarAllowed } from "@/components/polar/polar-panel";
+import { usePolarAllowed } from "@/components/polar/polar-state";
 import { aiProvidersHref, connectionsHref } from "@/lib/connections/hub-href";
 
 /** A link to Connected accounts that comes back to the screen it was followed from. */
