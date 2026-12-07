@@ -235,7 +235,11 @@ export function createMyInstantsClient(
                     if (page > 1) return { results: [], hasMore: false };
                     try {
                         return await fromSearchPage(query);
-                    } catch {
+                    } catch (fallback) {
+                        // Nothing by that name is an empty search, not a fault
+                        // (BUG-0326): either source saying "not found" means no results.
+                        const second = fallback instanceof MyInstantsError ? fallback.reason : "unavailable";
+                        if (reason === "notFound" || second === "notFound") return { results: [], hasMore: false };
                         throw new MyInstantsError(reason);
                     }
                 }
