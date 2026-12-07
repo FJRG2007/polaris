@@ -2896,12 +2896,16 @@
     "claudeSubscription": {
         "label": "Claude (your subscription)",
         "note": "Anthropic does not officially support using your subscription in other apps.",
-        "needsComputer": "Open Polaris on your computer to use your Claude subscription here.",
+        "needsComputer": "To use your Claude subscription here, sign in to it in Polar or open Polaris on your computer.",
+        "signIn": "Sign in to Claude",
+        "signInAgain": "Sign in again",
         "errors": {
             "signed-out": "Claude is signed out on your computer. Sign in again from Polar Code.",
             "rate-limited": "Your Claude plan has reached its limit for now. Try again later.",
             "not-installed": "Claude is not ready on your computer yet. Try again in a moment.",
-            "failed": "Claude stopped before answering. Try again."
+            "failed": "Claude stopped before answering. Try again.",
+            "relink": "Your Claude subscription sign-in stopped working. Sign in again.",
+            "server-unavailable": "Claude could not start on the server. Try again in a moment."
         }
     },
     "toolchain": {
