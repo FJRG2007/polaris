@@ -22,7 +22,7 @@ Two failures, on different runs, blocked merges:
 the failing computer shows every press of the bell opening the menu
 (`data-state="open"` on the trigger) and the menu never matching
 `getByRole("menu", { name: "Notifications" })`. Radix names the menu with
-`aria-labelledby` = the trigger's id from its own `useId()`. On those loads
+`aria-labeledby` = the trigger's id from its own `useId()`. On those loads
 the trigger kept the id the server rendered (`radix-_R_3f67viqbulb_`) while
 the client computed another (`radix-_R_rphvsmivlb_`): React does not patch an
 attribute that differs at hydration, so the menu pointed at an element that
@@ -50,7 +50,7 @@ tick until something else happens.
 
 ## Fix
 
-- The bell's menu is labelled by its own heading (`aria-labelledby` to the
+- The bell's menu is labeled by its own heading (`aria-labeledby` to the
   "Notifications" label inside it, both drawn in the same client render), not
   by the trigger's id.
 - Each bell row carries `data-notice-id`. `phoneOnBell` asks the database for
@@ -69,5 +69,5 @@ its name with a drifted trigger id) and `test/chat/delivered-stream.test.ts`
 ## If it happens again
 
 Download the job's `chat-e2ee-1` artifact and open `trace-trust-*.zip`: compare
-the bell trigger's `id` with the menu's `aria-labelledby`. For ticks, read the
+the bell trigger's `id` with the menu's `aria-labeledby`. For ticks, read the
 "What Lea's phone told the server" list in the job log.
