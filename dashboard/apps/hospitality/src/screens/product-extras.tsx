@@ -201,9 +201,9 @@ export function useProductExtras(props: {
                                 <Input value={rule.to} placeholder="16:00" aria-label={t("dayPrices.to")} inputMode="numeric" aria-invalid={parsed.to === undefined || undefined} onChange={(e) => setRule(index, { ...rule, to: e.target.value })} />
                                 <Input value={rule.price} placeholder="0,00" aria-label={t("dayPrices.price")} inputMode="decimal" aria-invalid={(rule.price !== "" && parsed.price === null) || undefined} onChange={(e) => setRule(index, { ...rule, price: e.target.value })} />
                             </div>
-                            {rule.days.length === 0 ? <p className="text-sm text-danger">{t("dayPrices.problems.days")}</p> : null}
-                            {parsed.from === undefined || parsed.to === undefined ? <p className="text-sm text-danger">{t("dayPrices.problems.time")}</p> : null}
-                            {rule.price !== "" && parsed.price === null ? <p className="text-sm text-danger">{t("dayPrices.problems.price")}</p> : null}
+                            {rule.days.length === 0 ? <p className="text-sm text-danger-ink">{t("dayPrices.problems.days")}</p> : null}
+                            {parsed.from === undefined || parsed.to === undefined ? <p className="text-sm text-danger-ink">{t("dayPrices.problems.time")}</p> : null}
+                            {rule.price !== "" && parsed.price === null ? <p className="text-sm text-danger-ink">{t("dayPrices.problems.price")}</p> : null}
                             <Button type="button" variant="ghost" className={cn("self-start", TOUCH)} onClick={() => setRules(rules.filter((_, i) => i !== index))}>
                                 <Trash2 aria-hidden /> {t("dayPrices.remove")}
                             </Button>
@@ -273,7 +273,7 @@ export function useProductExtras(props: {
                                     </Button>
                                 </div>
                             ))}
-                            {!tiersOk ? <p className="text-sm text-danger">{t("buffet.problems.tier")}</p> : null}
+                            {!tiersOk ? <p className="text-sm text-danger-ink">{t("buffet.problems.tier")}</p> : null}
                             <Button
                                 type="button"
                                 variant="ghost"

@@ -21,6 +21,7 @@
  * Server-only.
  */
 
+import { channelOf } from "../model/availability";
 import { loadStations } from "./stations";
 import { DIRECT, DIRECT_ROUTE, stationLabel, stationPrepMode, stepsOf } from "../model/stations";
 import { prisma } from "@polaris/db";
@@ -484,6 +485,7 @@ export async function printableOrder(orderId: string) {
         place: table?.name ?? order.label,
         brand: brand?.name ?? null,
         pickupNo: order.pickupNo,
+        channel: channelOf(order),
         covers: order.covers,
         waiterName: order.waiterName,
         note: order.note,

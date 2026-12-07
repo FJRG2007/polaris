@@ -52,7 +52,7 @@ describe("hospitality primary actions", () => {
         expect(pricing.match(/<div className=\{FOOT\}>/g)?.length).toBe(3);
     });
 
-    it("never paints a room switch or a report period in the action colour", () => {
+    it("never paints a room switch or a report period in the action color", () => {
         expect(read("service-screen.tsx")).not.toContain('variant={r.id === room.id ? "primary"');
         expect(read("reports-screen.tsx")).not.toContain('variant={query.preset === preset ? "primary"');
     });

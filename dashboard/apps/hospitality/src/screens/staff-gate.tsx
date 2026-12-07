@@ -167,7 +167,7 @@ export function StaffPicker(props: { duty: OnDutyView; onPicked: (id: string) =>
                 ) : null}
                 <h2 id="staff-picker-title" className="min-w-0 flex-1 truncate text-lg font-semibold">{t("staff.who")}</h2>
             </div>
-            {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+            {error ? <p role="alert" className="text-sm text-danger-ink">{error}</p> : null}
             {staff.length === 0 ? (
                 <div className="flex flex-col items-center gap-2 p-6 text-center">
                     <UserRound className="size-8 text-muted-foreground" aria-hidden />

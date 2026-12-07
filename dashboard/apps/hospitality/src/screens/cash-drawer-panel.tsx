@@ -99,7 +99,7 @@ export function CashDrawerPanel({ venueId }: { venueId: string }) {
                             ...printers.map((p) => ({ value: p.id, label: p.name }))
                         ]}
                     />
-                    {missingDevice ? <span className="text-xs text-danger">{t("drawerSetup.deviceNeeded")}</span> : null}
+                    {missingDevice ? <span className="text-xs text-danger-ink">{t("drawerSetup.deviceNeeded")}</span> : null}
                     {printers.length === 0 ? <span className={HINT}>{t("drawerSetup.noPrinters")}</span> : null}
                 </label>
             ) : null}

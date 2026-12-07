@@ -330,7 +330,7 @@ function PersonPanel(props: {
             {p.hasPin ? (
                 <PinPad pin={pin} onPin={setPin} error={error} errorId="clock-pin-error" autoFocus onSubmit={() => kinds[0] && act(kinds[0])} />
             ) : error ? (
-                <p role="alert" className="w-full max-w-md text-sm text-danger">{error}</p>
+                <p role="alert" className="w-full max-w-md text-sm text-danger-ink">{error}</p>
             ) : null}
             <div className="grid w-full max-w-md grid-cols-1 gap-2 sm:grid-cols-2">
                 {kinds.map((kind, i) => {
@@ -406,7 +406,7 @@ function MyHours(props: { person: ClockPerson; pin: string; venueId: string; onB
                 </h2>
                 <MonthNav month={month} onMonth={setMonth} />
             </div>
-            {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+            {error ? <p role="alert" className="text-sm text-danger-ink">{error}</p> : null}
             {data ? (
                 <>
                     <MonthTotals worker={data} />
