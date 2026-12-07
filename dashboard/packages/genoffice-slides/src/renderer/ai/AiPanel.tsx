@@ -478,6 +478,7 @@ export function AiPanel({
   const asideRef = useRef<HTMLElement>(null)
 
   // The .ai-dock wrapper owns the animated width (Excel-parity 180ms slide);
+import { writeClipboardText } from "@polaris/ui/clipboard";
   // it tracks the resizable panel width through this variable
   // `open` dep: the aside ref only exists while expanded
   useEffect(() => {
@@ -1888,7 +1889,7 @@ export function AiPanel({
   }
 
   const copyMessage = (text: string, idx: number) => {
-    void navigator.clipboard.writeText(text)
+    void writeClipboardText(text)
     setCopiedIdx(idx)
     window.setTimeout(() => setCopiedIdx((cur) => (cur === idx ? null : cur)), 1200)
   }

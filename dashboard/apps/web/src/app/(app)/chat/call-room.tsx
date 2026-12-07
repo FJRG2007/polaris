@@ -197,6 +197,7 @@ import { sharePress } from "./call-share-menu";
 import { useLayerRequest } from "./call-layer";
 import { MeetingLinkLimits } from "./meeting-link-limits";
 import { ownAudioCanBeLeftOut } from "./share-audio";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /**
  * The room.
@@ -3403,7 +3404,7 @@ function InviteToCallDialog({
         }
         setOpening(false);
         if (!address) return;
-        await navigator.clipboard.writeText(address).catch(() => undefined);
+        if (!(await writeClipboardText(address).then(() => true, () => false))) return;
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
     };

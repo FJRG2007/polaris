@@ -33,6 +33,7 @@ import { ENVIRONMENT_CHOICES, environmentWords } from "./environment-meta";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { cancelEnrollmentAction, openEnrollmentAction } from "./actions";
 import * as polls from "./servers-polls";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How often the page asks whether the machine has called home. Frequent enough
  *  to feel immediate, slow enough that a forgotten open dialog is not a load. */
@@ -248,7 +249,7 @@ export function QuickEnroll({
                         aria-label={t("enroll.copy")}
                         title={t("enroll.copy")}
                         onClick={() => {
-                            void navigator.clipboard.writeText(showing.command);
+                            void writeClipboardText(showing.command);
                             setCopied(true);
                         }}
                     >

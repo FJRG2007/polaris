@@ -93,6 +93,7 @@ import {
 import { List, Plus } from "lucide-react";
 import { grouped, percent, duration, notesByPoint } from "./analytics-format";
 import { Annotations } from "./annotations";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const RANGES: VisitRange[] = ["24h", "7d", "30d", "90d", "12m"];
 
@@ -1121,7 +1122,7 @@ function TrackerPanel({
                                 size="sm"
                                 className="shrink-0"
                                 onClick={() => {
-                                    void navigator.clipboard.writeText(snippet).then(() => {
+                                    void writeClipboardText(snippet).then(() => {
                                         setCopied(true);
                                         setTimeout(() => setCopied(false), 1500);
                                     });

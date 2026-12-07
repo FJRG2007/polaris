@@ -38,6 +38,7 @@ import {
     useResetOnOpen
 } from "@polaris/ui";
 import * as polls from "./chat-reads";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How long an invitation lasts, by its length in minutes. */
 export const INVITE_DURATION_KEYS: Readonly<Record<number, NamespaceKey<"chat">>> = {
@@ -156,7 +157,7 @@ export function InviteDialog({
 
     const copy = async () => {
         if (!link) return;
-        await navigator.clipboard?.writeText(link).catch(() => undefined);
+        if (!(await writeClipboardText(link).then(() => true, () => false))) return;
         setCopied(true);
     };
 

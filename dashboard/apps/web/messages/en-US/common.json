@@ -324,5 +324,13 @@
         "securing": "Securing this device",
         "protecting": "Securing your account with encryption",
         "working": "Almost there..."
+    },
+    "copyFallback": {
+        "title": "Copy it by hand",
+        "description": "This browser blocked the copy. The text is selected: press and hold it and choose Copy, or use your keyboard's copy shortcut.",
+        "valueLabel": "Text to copy",
+        "copy": "Copy",
+        "close": "Close",
+        "stillBlocked": "Still blocked. Press and hold the text, then choose Copy."
     }
 }

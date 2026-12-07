@@ -106,6 +106,7 @@ import * as toolPrefs from "@/components/polar/tool-prefs";
 import { PolarCodeView, PolarModeSwitch, usePolarCode } from "@/components/polar/polar-code";
 import type { PolarCodeTask } from "@/lib/polar/code-task";
 import { refusalOf, UPLOAD_ERRORS, uploadFile, type UploadError } from "@/components/polar/polar-uploads";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export { refusalOf };
 import * as polarRuns from "@/components/polar/polar-runs";
@@ -1881,8 +1882,7 @@ export function PolarChat({
             const last = [...chat.messages].reverse().find((message) => message.role === "assistant");
             const text = last ? textOf(last) : "";
             if (!text) return void toast.show({ title: t("control.nothingToCopy") });
-            return void navigator.clipboard
-                .writeText(text)
+            return void writeClipboardText(text)
                 .then(() => toast.show({ title: t("control.copied") }))
                 .catch(() => toast.show({ title: t("control.copyFailed") }));
         }
