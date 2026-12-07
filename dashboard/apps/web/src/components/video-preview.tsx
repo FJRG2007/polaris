@@ -84,6 +84,9 @@ export function VideoPreview({
                 poster={poster}
                 download={download}
                 preload="metadata"
+                // An upright clip attached in a message is never taller than
+                // most of the window.
+                maxVideoHeight="60dvh"
                 className={cn(
                     "overflow-hidden rounded-md border border-border bg-black",
                     className
