@@ -181,8 +181,37 @@ const desktops = createDesktopGateway({
             signal: AbortSignal.timeout(10_000)
         });
         if (!res.ok) throw new Error(`remote desktop log answered ${res.status}`);
+    },
+    // A network path's sign-in, for the session the dashboard recorded with it:
+    // asked by session id over loopback, never carried by the browser.
+    fetchVia: async (claims) => {
+        const res = await fetch(`http://127.0.0.1:${appPort}/api/deploy/remote-desktop/via`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-internal-key": internalKey },
+            body: JSON.stringify({ sid: claims.sid, via: claims.via }),
+            signal: AbortSignal.timeout(10_000)
+        }).catch(() => null);
+        if (!res?.ok) return null;
+        const body = await res.json().catch(() => null);
+        return body?.via ?? null;
     }
 });
+
+/** The Remote desktops app's Check: whether a computer answers, the same dial a session makes. */
+async function desktopProbe(req) {
+    let body = null;
+    try {
+        body = JSON.parse(await readBody(req, 32 * 1024));
+    } catch {
+        return { status: 400, body: { error: "invalid body" } };
+    }
+    const port = Number(body?.port);
+    if (typeof body?.host !== "string" || body.host.length === 0 || body.host.length > 253 || !Number.isInteger(port) || port < 1 || port > 65535) {
+        return { status: 400, body: { error: "invalid body" } };
+    }
+    const via = body.via && typeof body.via === "object" ? body.via : null;
+    return { status: 200, body: await desktops.probe({ host: body.host, port, via, capture: body.capture === true }) };
+}
 const desktopWss = new WebSocketServer({
     noServer: true,
     maxPayload: 4 * 1024 * 1024,
@@ -344,6 +373,16 @@ async function handleInternal(req, res) {
             }
             answer = terminals.internal(url.pathname, body) ?? { status: 404, body: { error: "not found" } };
         }
+        res.writeHead(answer.status, { "content-type": "application/json" });
+        res.end(JSON.stringify(answer.body));
+        return;
+    }
+    if (url.pathname === "/desktop/probe") {
+        const key = String(req.headers["x-internal-key"] ?? "");
+        const answer =
+            req.method === "POST" && internalKey && safeEqual(key, internalKey)
+                ? await desktopProbe(req)
+                : { status: 403, body: { error: "forbidden" } };
         res.writeHead(answer.status, { "content-type": "application/json" });
         res.end(JSON.stringify(answer.body));
         return;

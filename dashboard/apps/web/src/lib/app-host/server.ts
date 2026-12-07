@@ -438,7 +438,21 @@ export const serverHost = {
     remoteDesktopsHost: {
         mintDesktopTicket: later(load.remoteDesktopsHost, "mintDesktopTicket"),
         openRemoteSecret: later(load.remoteDesktopsHost, "openRemoteSecret"),
-        sealRemoteSecret: later(load.remoteDesktopsHost, "sealRemoteSecret")
+        sealRemoteSecret: later(load.remoteDesktopsHost, "sealRemoteSecret"),
+        // Host API 1.15: network paths - a path's sign-in sealed, a reachability
+        // check through the gateway, a jump host tried before it is saved, and the
+        // organizations a person may keep paths for.
+        sealPathSecret: later(load.remoteDesktopsHost, "sealPathSecret"),
+        probeRemoteDesktop: later(load.remoteDesktopsHost, "probeRemoteDesktop"),
+        testSshPath: later(load.remoteDesktopsHost, "testSshPath"),
+        networkOrgs: later(load.remoteDesktopsHost, "networkOrgs"),
+        // Also 1.15: a tailnet path's connector, started, read and taken down
+        // through the host daemon in the full edition.
+        tailnetSupport: later(load.remoteDesktopsHost, "tailnetSupport"),
+        startTailnetPath: later(load.remoteDesktopsHost, "startTailnetPath"),
+        tailnetPathStatus: later(load.remoteDesktopsHost, "tailnetPathStatus"),
+        removeTailnetPath: later(load.remoteDesktopsHost, "removeTailnetPath"),
+        sealTailnetKey: later(load.remoteDesktopsHost, "sealTailnetKey")
     },
     cloudServersHost: {
         cloudConnectionOrgs: later(load.cloudServersHost, "cloudConnectionOrgs"),

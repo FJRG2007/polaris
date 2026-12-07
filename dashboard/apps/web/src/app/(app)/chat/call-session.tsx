@@ -42,6 +42,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { CallHoldContext, useCallHold, type CallHold, type CallSession } from "./call-hold";
 import { clearLeft, markLeft } from "./call-departures";
 import { useShareAsked } from "./call-share-ask";
+import { useSoundboardSync } from "./soundboard-sync";
 import {
     AlertTriangle,
     Hand,
@@ -72,6 +73,9 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
     recorder.current = recording;
     // What the caller hears while the other side is rung.
     useRingBack(call, session, viewerId);
+    // How the soundboard plays for this account, kept in step across its
+    // devices - mounted here because this is beside every screen.
+    useSoundboardSync(viewerId);
 
     /**
      * The session as it is now, for the callbacks below to say which call is

@@ -46,7 +46,11 @@ import {
 import { useMicrophones } from "@/app/(app)/chat/mic-device";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHeldCall } from "@/app/(app)/chat/call-hold";
-import { useSoundboardVolume } from "@/app/(app)/chat/soundboard-prefs";
+import {
+    setSoundboardEnabled,
+    useSoundboardPrefs,
+    useSoundboardVolume
+} from "@/app/(app)/chat/soundboard-prefs";
 import { MicLevelMeter } from "@/app/(app)/chat/mic-level-meter";
 import { useSliderFormat, Slider, Button, Card, CardBody, Select, Switch, cn, settingType } from "@polaris/ui";
 import { useMicGain, GAIN_MAX, GAIN_MIN } from "@/app/(app)/chat/mic-gain";
@@ -835,6 +839,7 @@ function InputModeCard({ voice, setVoice }: { voice: VoiceSettings; setVoice: Ch
 function SoundboardCard() {
     const t = useTranslations("account");
     const [volume, setVolume] = useSoundboardVolume();
+    const { enabled } = useSoundboardPrefs();
     return (
         <Card>
             <CardBody className="flex flex-col gap-3">
@@ -842,6 +847,12 @@ function SoundboardCard() {
                     <h2 className="text-sm font-medium">{t("devices.soundboard.title")}</h2>
                     <p className={settingType.hint}>{t("devices.soundboard.intro")}</p>
                 </div>
+                <Toggle
+                    label={t("devices.soundboard.play")}
+                    note={t("devices.soundboard.playNote")}
+                    checked={enabled}
+                    onChange={setSoundboardEnabled}
+                />
                 <div className="flex flex-col gap-1">
                     <span className={settingType.body}>{t("devices.soundboard.volume")}</span>
                     <Slider
@@ -849,6 +860,7 @@ function SoundboardCard() {
                         max={100}
                         step={5}
                         value={Math.round(volume * 100)}
+                        disabled={!enabled}
                         aria-label={t("devices.soundboard.volume")}
                         format={(level) => percent(level / 100)}
                         onValueChange={(level) => setVolume(level / 100)}

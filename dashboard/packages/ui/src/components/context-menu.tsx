@@ -31,6 +31,7 @@ import {
 import { MenuSurfaceProvider, useMenuSurface } from "../lib/menu-surface";
 import { useMenuExtrasSource } from "../lib/menu-extras";
 import { clearOfWindowControls } from "../shell/window-controls";
+import { useOverflowMarquee } from "../lib/overflow-marquee";
 
 export const ContextMenu = RadixMenu.Root;
 export const ContextMenuTrigger = RadixMenu.Trigger;
@@ -105,6 +106,7 @@ export const ContextMenuContent = forwardRef<
     // menu where the pointer now is instead of doing nothing at all.
     const [surface, setSurface] = useState<HTMLDivElement | null>(null);
     useReopenElsewhere(surface);
+    useOverflowMarquee();
 
     return (
         <RadixMenu.Portal>
