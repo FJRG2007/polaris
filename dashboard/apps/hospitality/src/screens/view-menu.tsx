@@ -119,8 +119,12 @@ export function PhoneHint(props: { hint?: string }) {
     );
 }
 
-/** The tab strip's end: what to do on this screen, then the Device button. Applies the settings to the page. */
-export function ViewMenu(props: { hint?: string; device?: boolean }) {
+/**
+ * The tab strip's end: what to do on this screen, then the Device button.
+ * Applies the settings to the page even with `menu={false}`, where the screen
+ * offers them itself.
+ */
+export function ViewMenu(props: { hint?: string; device?: boolean; menu?: boolean }) {
     const t = useHospitalityT();
     const [hints, setHints] = useHintsPref();
     useViewPrefsOnRoot();
@@ -136,18 +140,20 @@ export function ViewMenu(props: { hint?: string; device?: boolean }) {
                     </Button>
                 </div>
             ) : null}
-            <Popover>
-                <PopoverTrigger asChild>
-                    <Button className={cn("shrink-0", TOUCH)} variant="ghost" size="sm" aria-label={t("view.title")}>
-                        <MonitorCog aria-hidden />
-                        <span className="max-md:sr-only">{t("view.button")}</span>
-                    </Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] p-4">
-                    <p className="mb-3 text-sm font-semibold">{t("view.title")}</p>
-                    <ViewPrefsFields device={props.device} />
-                </PopoverContent>
-            </Popover>
+            {props.menu === false ? null : (
+                <Popover>
+                    <PopoverTrigger asChild>
+                        <Button className={cn("shrink-0", TOUCH)} variant="ghost" size="sm" aria-label={t("view.title")}>
+                            <MonitorCog aria-hidden />
+                            <span className="max-md:sr-only">{t("view.button")}</span>
+                        </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] p-4">
+                        <p className="mb-3 text-sm font-semibold">{t("view.title")}</p>
+                        <ViewPrefsFields device={props.device} />
+                    </PopoverContent>
+                </Popover>
+            )}
         </div>
     );
 }
