@@ -999,7 +999,7 @@
         "enigmaHint": "Installs your policies, conventions and guardrails into every agent before it starts.",
         "inherit": "Inherit",
         "howMuch": "How much of it",
-        "subagents": "Subagent models",
+        "subagents": "Models for subagents",
         "subagentsHint": "By task sends searching to a fast model and keeps planning on a strong one.",
         "subagentsTask": "By task",
         "subagentsOne": "One model",

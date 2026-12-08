@@ -1128,7 +1128,7 @@
             "unavailable": "The skill list can't be loaded right now.",
             "failed": "Couldn't save. Try again.",
             "subagents": {
-                "label": "Subagent models",
+                "label": "Models for subagents",
                 "hint": "By task sends searching to a fast model and keeps planning on a strong one.",
                 "values": {
                     "task": "By task",
@@ -1136,7 +1136,7 @@
                 },
                 "model": "Model for every subagent",
                 "modelHint": "A model name. Empty means by task.",
-                "modelPlaceholder": "Model name"
+                "modelPlaceholder": "Model name or id"
             },
             "fields": {
                 "output-style": {

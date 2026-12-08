@@ -40,9 +40,9 @@ export function nativeModelId(choice: { readonly provider: string; readonly mode
 }
 
 /**
- * The cheaper sibling the model catalogue names for the session's model, as a
+ * The cheaper sibling the model catalog names for the session's model, as a
  * resolvable id, or null when it names none (or the model is unknown). Read from
- * the catalogue, never guessed.
+ * the catalog, never guessed.
  */
 export function cheaperSiblingOf(choice: { readonly provider: string; readonly model: string } | null): string | null {
     const wanted = nativeModelId(choice);

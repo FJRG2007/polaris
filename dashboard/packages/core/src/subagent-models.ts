@@ -197,7 +197,7 @@ export const NATIVE_TYPE_ROLES: Readonly<Record<string, SubagentRole>> = {
  * The model id per native subagent type. Model ids there are provider strings,
  * so none is ever guessed: `one` pins the operator's choice for every type, and
  * `task` sends only exploring to `cheaperSibling` (the weaker model the session
- * model's catalogue entry names). Planning and implementing stay on the
+ * model's catalog entry names). Planning and implementing stay on the
  * session's model, which is never weaker than their role. With no sibling the
  * map is empty and every subagent inherits.
  */
@@ -310,7 +310,7 @@ export function checkTranslation(pair: TranslationPair, keepsSource = false): Tr
     return faults;
 }
 
-/** Keys that differ between the source catalogue and a translated one. */
+/** Keys that differ between the source catalog and a translated one. */
 export function keySetFaults(
     source: Readonly<Record<string, string>>,
     target: Readonly<Record<string, string>>
