@@ -5,7 +5,9 @@
  * chat's model selector (provider marks, a fuzzy search, rows added as the
  * list scrolls), with each source - a subscription, an API key, the
  * deployment's keys, a machine's own sign-in - as a group, "Recent" on top and
- * the groups in the person's own order. Which tool runs the pick is
+ * the groups in the person's own order. A search instead ranks the maker's
+ * own group first (`isFirstParty`), and each model row draws its maker's own
+ * logo (`modelMaker`) beside it. Which tool runs the pick is
  * `resolveCodeEngine`'s business; no tool is named here.
  */
 
@@ -13,7 +15,15 @@ import Fuse from "fuse.js";
 import * as core from "@polaris/core";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownUp, Check, ChevronLeft, ChevronRight, History, KeyRound, Shuffle } from "lucide-react";
+import {
+    ArrowDownUp,
+    Check,
+    ChevronLeft,
+    ChevronRight,
+    History,
+    KeyRound,
+    Shuffle
+} from "lucide-react";
 import { cn, MenuSearch } from "@polaris/ui";
 import {
     SheetMenu,
@@ -30,7 +40,9 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     AUTOMATIC_PICK,
     isAutomaticPick,
+    isFirstParty,
     isPolarSource,
+    modelMaker,
     type CodePick,
     type CodeSource,
     type CodeSourceModel
@@ -66,7 +78,14 @@ export function sourceDetail(source: CodeSource, t: Words): string | null {
 }
 
 export function SourceMark({ source, className }: { source: CodeSource; className: string }) {
-    if (source.logo) return <IntegrationLogo slug={source.logo} className={className} />;
+    if (source.logo)
+        return (
+            <IntegrationLogo
+                slug={source.logo}
+                name={source.vendor || undefined}
+                className={className}
+            />
+        );
     const engine = source.engines[0];
     return engine ? (
         <AgentLogo id={engine} label={source.vendor} className={className} />
@@ -162,7 +181,11 @@ function EffortSteps({ effort, onBack }: { effort: ModelEffort; onBack: () => vo
                     ) : null}
                     <Check
                         aria-hidden
-                        className={level === effort.value ? "ms-auto size-3.5 shrink-0 text-primary" : "ms-auto size-3.5 shrink-0 opacity-0"}
+                        className={
+                            level === effort.value
+                                ? "ms-auto size-3.5 shrink-0 text-primary"
+                                : "ms-auto size-3.5 shrink-0 opacity-0"
+                        }
                     />
                 </SheetMenuItem>
             ))}
@@ -208,7 +231,8 @@ export function CodeModelPicker({
         () => applyOrder(sources ?? [], (source) => source.key, prefs.order),
         [sources, prefs.order]
     );
-    const rowName = (model: CodeSourceModel) => (model.model ? model.name : t("code.sources.default"));
+    const rowName = (model: CodeSourceModel) =>
+        model.model ? model.name : t("code.sources.default");
     const rows = useMemo<Row[]>(
         () =>
             ordered.flatMap((source) =>
@@ -223,15 +247,28 @@ export function CodeModelPicker({
         [ordered]
     );
     const index = useMemo(
-        () => new Fuse(rows, { keys: ["name", "model.model", "title"], threshold: 0.35, ignoreLocation: true }),
+        () =>
+            new Fuse(rows, {
+                keys: ["name", "model.model", "title"],
+                threshold: 0.35,
+                ignoreLocation: true
+            }),
         [rows]
     );
     const searching = query.trim().length > 0;
     const groups = useMemo(() => {
         const found = searching ? index.search(query.trim()).map((result) => result.item) : rows;
-        return ordered
+        const grouped = ordered
             .map((source) => ({ source, models: found.filter((row) => row.source === source.key) }))
             .filter((group) => group.models.length > 0);
+        if (!searching) return grouped;
+        // A model's maker answers first (Anthropic for "claude"), then the
+        // resellers; the person's own order holds within each (a stable sort).
+        const firstParty = (group: (typeof grouped)[number]) =>
+            group.models.some((row) => isFirstParty(group.source, row.model));
+        return [...grouped].sort(
+            (left, right) => Number(firstParty(right)) - Number(firstParty(left))
+        );
     }, [ordered, rows, index, query, searching]);
     const { shown, more } = useMemo(() => firstModels(groups, limit), [groups, limit]);
     // Any model id can be typed: a tool's list, however it was read, is never
@@ -289,10 +326,13 @@ export function CodeModelPicker({
                     ) : (
                         <KeyRound className="size-3.5 shrink-0" aria-hidden />
                     )}
-                    <span className="min-w-0 truncate text-foreground" title={label}>{label}</span>
+                    <span className="min-w-0 truncate text-foreground" title={label}>
+                        {label}
+                    </span>
                 </button>
             </SheetMenuTrigger>
-            <SheetMenuContent title={t("code.model")}
+            <SheetMenuContent
+                title={t("code.model")}
                 align="start"
                 className="max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain pt-2"
                 onEscapeKeyDown={(event) => {
@@ -309,7 +349,9 @@ export function CodeModelPicker({
                         <SourceOrderList
                             entries={ordered.map((entry) => ({
                                 key: entry.key,
-                                name: [sourceTitle(entry, t), sourceDetail(entry, t)].filter(Boolean).join(" - "),
+                                name: [sourceTitle(entry, t), sourceDetail(entry, t)]
+                                    .filter(Boolean)
+                                    .join(" - "),
                                 icon: <SourceMark source={entry} className="size-3.5 shrink-0" />
                             }))}
                             order={prefs.order}
@@ -333,7 +375,11 @@ export function CodeModelPicker({
                 ) : (
                     <>
                         {rows.length > 0 ? (
-                            <MenuSearch value={query} onChange={setQuery} placeholder={t("picker.search")} />
+                            <MenuSearch
+                                value={query}
+                                onChange={setQuery}
+                                placeholder={t("picker.search")}
+                            />
                         ) : null}
                         {searching && groups.length === 0 && typedSources.length === 0 ? (
                             <p className="px-2 py-3 text-center text-xs text-muted-foreground">
@@ -342,8 +388,14 @@ export function CodeModelPicker({
                         ) : null}
                         {!searching && automatic ? (
                             <>
-                                <SheetMenuItem onSelect={() => onChange(AUTOMATIC_PICK)} className="items-start">
-                                    <Shuffle className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
+                                <SheetMenuItem
+                                    onSelect={() => onChange(AUTOMATIC_PICK)}
+                                    className="items-start"
+                                >
+                                    <Shuffle
+                                        className="mt-0.5 size-3.5 shrink-0 text-primary"
+                                        aria-hidden
+                                    />
                                     <span className="flex min-w-0 flex-col">
                                         <span className="truncate">{t("picker.automatic")}</span>
                                         <span className="text-xs text-muted-foreground">
@@ -366,8 +418,14 @@ export function CodeModelPicker({
                                         key={`recent-${entry.source.key}-${entry.model.model ?? ""}`}
                                         onSelect={() => pick(entry.source, entry.model)}
                                     >
-                                        <SourceMark source={entry.source} className="size-3.5 shrink-0" />
-                                        <span className="min-w-0 truncate" title={rowName(entry.model)}>
+                                        <SourceMark
+                                            source={entry.source}
+                                            className="size-3.5 shrink-0"
+                                        />
+                                        <span
+                                            className="min-w-0 truncate"
+                                            title={rowName(entry.model)}
+                                        >
                                             {rowName(entry.model)}
                                         </span>
                                         <span className="min-w-0 shrink truncate text-xs text-muted-foreground">
@@ -383,8 +441,14 @@ export function CodeModelPicker({
                             return (
                                 <div key={group.source.key} data-source={group.source.key}>
                                     <SheetMenuLabel className="flex min-w-0 items-center gap-1.5">
-                                        <SourceMark source={group.source} className="size-3.5 shrink-0" />
-                                        <span className="min-w-0 truncate" title={sourceTitle(group.source, t)}>
+                                        <SourceMark
+                                            source={group.source}
+                                            className="size-3.5 shrink-0"
+                                        />
+                                        <span
+                                            className="min-w-0 truncate"
+                                            title={sourceTitle(group.source, t)}
+                                        >
                                             {sourceTitle(group.source, t)}
                                         </span>
                                         {detail ? (
@@ -406,10 +470,19 @@ export function CodeModelPicker({
                                             key={row.model.model ?? "default"}
                                             onSelect={() => pick(group.source, row.model)}
                                         >
+                                            {row.model.model ? (
+                                                <IntegrationLogo
+                                                    slug={modelMaker(row.model)}
+                                                    name={modelMaker(row.model)}
+                                                    className="size-3.5 shrink-0"
+                                                />
+                                            ) : null}
                                             <span className="min-w-0 truncate" title={row.name}>
                                                 {row.name}
                                             </span>
-                                            <Mark on={same(value, group.source.key, row.model.model)} />
+                                            <Mark
+                                                on={same(value, group.source.key, row.model.model)}
+                                            />
                                         </SheetMenuItem>
                                     ))}
                                 </div>
@@ -431,7 +504,10 @@ export function CodeModelPicker({
                                                 })
                                             }
                                         >
-                                            <SourceMark source={entry} className="size-3.5 shrink-0" />
+                                            <SourceMark
+                                                source={entry}
+                                                className="size-3.5 shrink-0"
+                                            />
                                             <span className="min-w-0 truncate" title={typed}>
                                                 {t("picker.useTyped", { model: typed })}
                                             </span>
@@ -462,11 +538,18 @@ export function CodeModelPicker({
                                             setChoosingEffort(true);
                                         }}
                                     >
-                                        <span className="min-w-0 flex-1 truncate">{t("effort.title")}</span>
-                                        <span className="min-w-0 truncate text-xs text-muted-foreground">
-                                            {effort.value === null ? t("effort.default") : effort.labelOf(effort.value)}
+                                        <span className="min-w-0 flex-1 truncate">
+                                            {t("effort.title")}
                                         </span>
-                                        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                                        <span className="min-w-0 truncate text-xs text-muted-foreground">
+                                            {effort.value === null
+                                                ? t("effort.default")
+                                                : effort.labelOf(effort.value)}
+                                        </span>
+                                        <ChevronRight
+                                            className="size-3.5 shrink-0 text-muted-foreground"
+                                            aria-hidden
+                                        />
                                     </SheetMenuItem>
                                 ) : null}
                                 {ordered.length > 1 ? (
@@ -481,7 +564,9 @@ export function CodeModelPicker({
                                     </SheetMenuItem>
                                 ) : null}
                                 <SheetMenuItem asChild>
-                                    <Link href="/polar/settings/providers">{t("picker.manage")}</Link>
+                                    <Link href="/polar/settings/providers">
+                                        {t("picker.manage")}
+                                    </Link>
                                 </SheetMenuItem>
                             </>
                         )}
