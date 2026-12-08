@@ -188,7 +188,7 @@ export function ProductTile(props: {
  * "How many": 1 to 9 over the foot of the menu, the next product tapped goes
  * on the order that many times and the strip goes back to one. From a tablet
  * up; a phone sets the quantity on the order, where nine 44 px keys fit.
- * Labelled on screen and each key reads "x2", so nobody has to guess that the
+ * Labeled on screen and each key reads "x2", so nobody has to guess that the
  * row of digits is a quantity rather than a table or a page.
  */
 export function QuantityStrip(props: { value: number; onChange: (next: number) => void }) {
