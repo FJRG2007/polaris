@@ -2189,30 +2189,7 @@
         "connection": "Address",
         "connectionOpened": "As opened",
         "connectionLan": "Local network",
-        "connectionHint": "As opened keeps the address this device was linked on. Local network moves it to the venue's own address when one answers.",
-        "hints": "Screen tips",
-        "hintsOn": "Shown",
-        "hintsOff": "Hidden",
-        "hintsHint": "A line beside the tabs saying what each screen is for.",
-        "hideHint": "Hide screen tips"
-    },
-    "hint": {
-        "service": "Tap a table to take its order",
-        "kitchen": "Tap a dish when it is ready",
-        "pass": "Send out the dishes that are ready",
-        "calling": "Call out the numbers that are ready",
-        "reservations": "Add bookings and seat whoever arrives",
-        "display": "What the customer sees at the till",
-        "till": "Take payments and close the day",
-        "reports": "Pick a period to see what was sold",
-        "menu": "Add products, prices and rooms",
-        "devices": "Link tablets, phones and screens",
-        "clock": "Clock in and out, and take breaks",
-        "delivery": "Send out deliveries and see where each one is",
-        "stock": "Items, recipes, counts and orders",
-        "customers": "Find regulars and set up loyalty",
-        "kiosk": "Guests order here and pay at the till",
-        "settings": "Name, taxes, tickets and payments"
+        "connectionHint": "As opened keeps the address this device was linked on. Local network moves it to the venue's own address when one answers."
     },
     "tipPool": {
         "title": "How tips are shared",

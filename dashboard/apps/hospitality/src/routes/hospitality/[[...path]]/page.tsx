@@ -95,7 +95,7 @@ export default async function HospitalityPage({ params, searchParams }: { params
     const venue = venueIdOrNull(one(query[VENUE_PARAM])) ?? "";
     const creating = manager && one(query[NEW_VENUE_PARAM]) === NEW_VENUE_VALUE;
     return (
-        <TabFrame title={t(screen.key)} tab={tab} hint={t(screen.hint)} venueKey={venueMemoryKey(user.id)} picker={<VenuePicker manager={manager} />}>
+        <TabFrame title={t(screen.key)} tab={tab} venueKey={venueMemoryKey(user.id)} picker={<VenuePicker manager={manager} />}>
             {creating ? <NewVenueDialog /> : null}
             <Fragment key={venue}>
             {tab === "menu" ? (
