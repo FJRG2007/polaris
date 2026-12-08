@@ -7,9 +7,7 @@
     "search": "Search models or makers",
     "filter": {
         "kind": "Type",
-        "kindAll": "All types",
         "host": "Runs on",
-        "hostAll": "Anywhere",
         "speed": "Speed",
         "speedAll": "Any speed",
         "openWeights": "Open weights",

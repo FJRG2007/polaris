@@ -17,6 +17,8 @@ import { Badge, Button, Card, CardBody, cn, Input, settingType } from "@polaris/
 import { refreshBedrockAction, refreshMarketAction, searchMarketAction } from "./actions";
 import { MARKET_HOSTS, MARKET_KINDS, MARKET_SPEEDS, type MarketCard } from "@/lib/marketplace/search";
 
+type MarketKey = Parameters<ReturnType<typeof useTranslations<"modelMarket">>>[0];
+
 type Filters = {
     q: string;
     kind: (typeof MARKET_KINDS)[number] | null;
@@ -107,11 +109,11 @@ function ModelCard({ model }: { model: MarketCard }) {
                     </p>
                 ) : null}
                 <div className="flex flex-wrap gap-1">
-                    <Badge>{t(`kind.${model.kind}`)}</Badge>
+                    <Badge>{t(`kind.${model.kind}` as MarketKey)}</Badge>
                     {modalities.map(item => <Badge key={item}>{item}</Badge>)}
                     {model.openWeights ? <Badge>{t("card.openWeights")}</Badge> : null}
                     {model.uncensored ? <Badge>{t("card.uncensored")}</Badge> : null}
-                    {list(model.hosts).map(host => <Badge key={host}>{t(`host.${host}`)}</Badge>)}
+                    {list(model.hosts).map(host => <Badge key={host}>{t(`host.${host}` as MarketKey)}</Badge>)}
                     {model.license ? <Badge>{model.license}</Badge> : null}
                     {list(model.tags).slice(0, 4).map(tag => <Badge key={tag}>{tag}</Badge>)}
                 </div>
@@ -224,7 +226,7 @@ export function MarketSection() {
                 </div>
             </div>
 
-            {error ? <p className={cn(settingType.hint, "text-destructive")} role="alert">{error}</p> : null}
+            {error ? <p className={cn(settingType.hint, "text-danger")} role="alert">{error}</p> : null}
 
             {items === null ? (
                 <CardSkeleton lines={3} />

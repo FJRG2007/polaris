@@ -1,20 +1,18 @@
 {
     "title": "Mercado de modelos",
     "hint": "Modelos de catalogos publicos, actualizados a diario. Precios, velocidades y pruebas solo se muestran si una fuente los publica.",
-    "refresh": "Actualizar ahora",
+    "refresh": "Actualizar",
     "refreshed": "Catalogo actualizado: {count} modelos.",
     "refreshFailed": "No se pudo leer: {sources}. Se conserva la lista anterior.",
     "search": "Buscar modelos o autores",
     "filter": {
         "kind": "Tipo",
-        "kindAll": "Todos los tipos",
-        "host": "Se ejecuta en",
-        "hostAll": "Cualquier sitio",
-        "speed": "Velocidad",
-        "speedAll": "Cualquier velocidad",
+        "host": "Corre en",
+        "speed": "Rapidez",
+        "speedAll": "Cualquiera",
         "openWeights": "Pesos abiertos",
         "uncensored": "Sin censura (segun las etiquetas del autor)",
-        "maxPrice": "Precio maximo de entrada por 1M",
+        "maxPrice": "Precio maximo entrada por 1M",
         "minContext": "Contexto minimo (tokens)"
     },
     "kind": {
@@ -39,7 +37,7 @@
     },
     "card": {
         "context": "Contexto",
-        "priceIn": "Entrada",
+        "priceIn": "Ent.",
         "priceOut": "Salida",
         "perMillion": "por 1M de tokens",
         "tokensPerSec": "{count} tokens/s",
@@ -53,9 +51,9 @@
     "loadMore": "Cargar mas",
     "error": "No se pudo leer el catalogo. Vuelve a intentarlo.",
     "targets": {
-        "title": "Donde se ejecutan los modelos",
+        "title": "Donde corren modelos",
         "bedrock": "Amazon Bedrock: conecta la cuenta en las claves de IA de arriba y carga aqui sus modelos. El chat usa el perfil de inferencia si el modelo no admite acceso directo.",
-        "bedrockLoad": "Cargar modelos de Bedrock",
+        "bedrockLoad": "Cargar modelos Bedrock",
         "bedrockLoaded": "Bedrock lista {count} modelos para esta cuenta.",
         "no-key": "Conecta antes Amazon Bedrock en las claves de IA de arriba.",
         "unreadable": "No se pudo leer la credencial de Bedrock guardada. Vuelve a anadirla.",

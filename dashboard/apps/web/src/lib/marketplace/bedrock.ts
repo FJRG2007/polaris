@@ -96,7 +96,7 @@ export function normalizeBedrock(models: unknown, profiles: unknown = null): Bed
 export function chatModelId(modelId: string, summaryTypes: readonly string[] | null, profiles: Record<string, string[]>): string | null {
     if (summaryTypes?.includes("ON_DEMAND")) return modelId;
     const listed = profiles[modelId];
-    if (listed && listed.length > 0) return listed.find(id => id.startsWith("global.")) ?? listed[0];
+    if (listed && listed.length > 0) return listed.find(id => id.startsWith("global.")) ?? listed[0] ?? null;
     return modelId === ERGO_MODEL_ID ? ERGO_DEFAULT_PROFILE : null;
 }
 

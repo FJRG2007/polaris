@@ -114,5 +114,5 @@ export async function searchMarket(search: z.output<typeof marketSearchSchema>) 
     });
     const more = rows.length > search.take;
     const items = more ? rows.slice(0, search.take) : rows;
-    return { items, nextCursor: more ? items[items.length - 1].id : null };
+    return { items, nextCursor: more ? items[items.length - 1]?.id ?? null : null };
 }
