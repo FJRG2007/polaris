@@ -27,12 +27,20 @@ import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
 import { backupPrinterInput, deviceJobsInput, printerInput, printerOnly, printerUpdateInput, printRefundInput, reassignInput, settleJobInput, stationPrinterInput, tillPrinterInput, virtualOnly, virtualPrinterInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
+import type { RecentTicket } from "../model/recent-bumps";
 import { accountInput, cashMoveInput, closedShiftsInput, discountInput, settleInput, kitchenInput, kitchenScreenInput, markInput, noSaleInput, orderOnly, payInput, refundInput, reopenInput, shiftCloseInput, shiftOnly, shiftOpenInput, tillScreenInput, walkOutInput } from "../model/till-schemas";
 
 export async function readKitchenAction(raw: unknown): Promise<Outcome<{ tickets: till.KitchenTicket[] }>> {
     const input = kitchenInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.use", async (user) => (ownVenue(user, input.data.venueId), { tickets: await till.readKitchen(input.data.venueId, input.data.station) }), "kitchen");
+}
+
+/** The tickets this station bumped lately, for the kitchen display's "Recent" drawer. */
+export async function readRecentBumpsAction(raw: unknown): Promise<Outcome<{ tickets: RecentTicket[] }>> {
+    const input = kitchenInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.use", async (user) => (ownVenue(user, input.data.venueId), { tickets: await till.readRecentBumps(input.data.venueId, input.data.station) }), "kitchen");
 }
 
 /** The kitchen screen's load in one request: which venue, its tickets, the station's pace and its messages. */

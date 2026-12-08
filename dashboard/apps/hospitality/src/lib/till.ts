@@ -38,6 +38,7 @@ import { shiftGiftSales, spendGiftCard, spendVoucher } from "./gift-cards";
 import { takeStock } from "./stock";
 import { loadStations, passStepOf } from "./stations";
 import { stationKindOf } from "../model/stations";
+import { RECENT_LINES, recentBumps, recentSince, type RecentTicket } from "../model/recent-bumps";
 import { noteFor, readNoteTarget } from "../model/check-note";
 import { cashSettlement, discountOf, lineGross, lineTotal, orderTotals, type Discount } from "../model/pricing";
 import { kicksDrawerNow, methodCounts, methodTakings, readCounts, shiftReport, type ShiftReport, type TipSplit } from "../model/cash";
@@ -186,6 +187,31 @@ export async function readKitchen(
         const note = noteFor(order.note, readNoteTarget(order.noteTarget), kinds);
         return note ? { ...ticket, note } : ticket;
     });
+}
+
+/** What a station bumped in the last half hour, for its "Recent" drawer: the latest 20 tickets. */
+export async function readRecentBumps(venueId: string, station: string | null): Promise<RecentTicket[]> {
+    const now = new Date();
+    // With no pass a bump serves the line, so a served line is a bump too; with one, it is the runner's.
+    const pass = await passStepOf(prisma, venueId);
+    const lines = await prisma.hospitalityOrderLine.findMany({
+        where: {
+            status: pass ? "ready" : { in: ["ready", "served"] },
+            readyAt: { gte: recentSince(now) },
+            ...(station ? { station } : {}),
+            order: { venueId, status: { in: ["open", "billed"] } }
+        },
+        orderBy: { readyAt: "desc" },
+        select: { id: true, orderId: true, name: true, quantity: true, readyAt: true, order: { select: { tableId: true, label: true } } },
+        take: RECENT_LINES
+    });
+    const tableIds = [...new Set(lines.flatMap((l) => (l.order.tableId ? [l.order.tableId] : [])))];
+    const tables = tableIds.length > 0 ? await prisma.hospitalityTable.findMany({ where: { id: { in: tableIds } }, select: { id: true, name: true } }) : [];
+    const names = new Map(tables.map((x) => [x.id, x.name]));
+    return recentBumps(
+        lines.map((l) => ({ id: l.id, orderId: l.orderId, table: (l.order.tableId && names.get(l.order.tableId)) || l.order.label, name: l.name, quantity: l.quantity, readyAt: l.readyAt })),
+        now
+    );
 }
 
 interface MovingLine {

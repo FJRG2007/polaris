@@ -622,6 +622,12 @@
         "totalHint": "{count, plural, one {En # comanda} other {En # comandas}}",
         "totalsMore": "+{count} más",
         "paceTitle": "Preparación",
+        "recent": "Recientes",
+        "recentTitle": "Listos hace poco",
+        "recentEmpty": "Nada listo hace poco",
+        "recentHint": "Aquí salen las comandas listas en los últimos 30 minutos.",
+        "recentAgo": "hace {count} min",
+        "recall": "Reabrir",
         "paceSummary": "{bumps, plural, one {# plato listo} other {# platos listos}} en la última hora, normalmente en {count} min.",
         "paceQuiet": "No se ha marcado nada en la última hora.",
         "paceCount": "{count, plural, one {# hecho} other {# hechos}}"

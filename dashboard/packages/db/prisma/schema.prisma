@@ -21114,6 +21114,7 @@ model HospitalityOrderLine {
 
     @@index([orderId])
     @@index([status, station, sentAt])
+    @@index([status, station, readyAt])
     // When the deployment is busiest, and whether a venue is serving right now:
     // read by the updater before it restarts anything.
     @@index([createdAt])

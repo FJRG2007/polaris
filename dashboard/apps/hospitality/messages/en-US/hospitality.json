@@ -622,6 +622,12 @@
         "totalHint": "{count, plural, one {On # ticket} other {On # tickets}}",
         "totalsMore": "+{count} more",
         "paceTitle": "Prep times",
+        "recent": "Recent",
+        "recentTitle": "Recently ready",
+        "recentEmpty": "Nothing marked ready lately",
+        "recentHint": "Tickets marked ready in the last 30 minutes show here.",
+        "recentAgo": "{count} min ago",
+        "recall": "Recall",
         "paceSummary": "{bumps, plural, one {# dish} other {# dishes}} ready in the last hour, usually in {count} min.",
         "paceQuiet": "Nothing was bumped in the last hour.",
         "paceCount": "{count, plural, one {# made} other {# made}}"
