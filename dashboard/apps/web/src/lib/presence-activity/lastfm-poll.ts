@@ -23,6 +23,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { activitySettingsFor } from "./settings";
 import { clearActivity, putActivity } from "./service";
+import { LOCAL_KEY_PREFIX } from "@/lib/connections/spotify-search";
 import { SPOTIFY_PROVIDER } from "@/lib/connections/spotify";
 import { getIntegrationSecret, getIntegrationState } from "@/lib/integration-service";
 import {
@@ -161,7 +162,7 @@ export async function pollLastfm(now: number = Date.now()): Promise<LastfmPass> 
                 held.due.delete(userId);
                 held.idle.delete(userId);
                 held.started.delete(userId);
-                await clearActivity(userId, "spotify").catch(() => undefined);
+                await clearActivity(userId, "spotify", new Date(), LOCAL_KEY_PREFIX).catch(() => undefined);
             }
             continue;
         }
@@ -203,7 +204,7 @@ async function askOne(
     const track = await readLastfmPlaying(apiKey, entry.name);
     if (!track) {
         held.started.delete(entry.userId);
-        await clearActivity(entry.userId, "spotify", new Date(now));
+        await clearActivity(entry.userId, "spotify", new Date(now), LOCAL_KEY_PREFIX);
         const streak = (held.idle.get(entry.userId) ?? 0) + 1;
         held.idle.set(entry.userId, streak);
         held.due.set(entry.userId, {

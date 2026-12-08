@@ -2123,7 +2123,12 @@
         "connection": "Address",
         "connectionOpened": "As opened",
         "connectionLan": "Local network",
-        "connectionHint": "As opened keeps the address this device was linked on. Local network moves it to the venue's own address when one answers."
+        "connectionHint": "As opened keeps the address this device was linked on. Local network moves it to the venue's own address when one answers.",
+        "hints": "Screen tips",
+        "hintsOn": "Shown",
+        "hintsOff": "Hidden",
+        "hintsHint": "A line beside the tabs saying what each screen is for.",
+        "hideHint": "Hide screen tips"
     },
     "hint": {
         "service": "Tap a table to take its order",

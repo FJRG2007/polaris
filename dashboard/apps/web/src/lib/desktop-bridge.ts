@@ -260,6 +260,13 @@ export interface PolarisDesktop {
     /** Hear a game start, stop, or still run (every minute). Only the app's main
      *  window hears it. */
     onGameActivity?(listener: (game: DesktopGame | null) => void): () => void;
+    /** The song the Spotify app on this computer is playing, and whether this
+     *  window is the one that reports it. Absent from an app older than it,
+     *  which then reports nothing. */
+    musicActivity?(): Promise<{ readonly track: DesktopTrack | null; readonly reporter: boolean }>;
+    /** Hear a song start, stop, or still play (every minute). Only the app's
+     *  main window hears it. */
+    onMusicActivity?(listener: (track: DesktopTrack | null) => void): () => void;
     /** Hand the app the programs this account added as games. */
     setCustomGames?(
         games: readonly { readonly executable: string; readonly name: string }[]
@@ -672,6 +679,16 @@ export interface DesktopGame {
     readonly startedAt: string;
     /** The store's id for the game (`steam:252950`), sent by desktop apps that know it. */
     readonly store?: string;
+}
+
+/** A song the desktop app read from the Spotify app on this computer. */
+export interface DesktopTrack {
+    readonly title: string;
+    readonly artist: string;
+    readonly album?: string;
+    readonly positionMs?: number;
+    readonly durationMs?: number;
+    readonly app: "spotify";
 }
 
 const METHODS = ["notify", "closeNotice", "pickFolder", "pushLocal", "openWindow"] as const;

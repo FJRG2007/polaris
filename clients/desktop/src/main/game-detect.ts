@@ -431,7 +431,7 @@ export function withoutApplications(seen: readonly RunningProcess[], rules: Game
     });
 }
 
-function run(command: string, args: readonly string[]): Promise<string> {
+export function run(command: string, args: readonly string[]): Promise<string> {
     return new Promise((resolve, reject) => {
         execFile(
             command,
@@ -634,6 +634,46 @@ export const KEYS_SOURCE = [
     "return \"sent\";}}"
 ].join("");
 
+/**
+ * The media session the Spotify app publishes to Windows (System Media
+ * Transport Controls, what the volume flyout shows), awaited through
+ * `AsTask` because Windows PowerShell 5.1 cannot await a WinRT call itself.
+ * Where WinRT cannot be loaded, `$polarisAsTask` stays empty and the look
+ * falls back to the window title.
+ */
+export const MEDIA_SETUP = [
+    "try { Add-Type -AssemblyName System.Runtime.WindowsRuntime -ErrorAction Stop;",
+    "$polarisAsTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation?1' })[0];",
+    "$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime];",
+    "$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]",
+    "} catch { $polarisAsTask = $null }\n",
+    "function PolarisAwait($op, $type) { $t = $polarisAsTask.MakeGenericMethod($type).Invoke($null, @($op)); if ($t.Wait(2000)) { $t.Result } else { $null } }\n"
+].join(" ");
+
+const MEDIA_TYPE = "Windows.Media.Control.GlobalSystemMediaTransportControlsSession";
+
+/**
+ * What the Spotify app is playing, only looked at while it runs: `r` when it
+ * does, then `g` with the media session's status, title, artist, album,
+ * position and length in milliseconds, or - with no session to read - `t`
+ * with each window title it has. Fields are tab-separated; any whitespace in
+ * them is folded to one space so a title cannot break a line.
+ */
+export const SPOTIFY_COMMAND = [
+    "$T = [char]9; $p = @(Get-Process -Name Spotify -ErrorAction SilentlyContinue);",
+    "if ($p.Count -gt 0) { 'r'; $done = $false;",
+    "if ($polarisAsTask) { try {",
+    `$m = PolarisAwait ([${MEDIA_TYPE}Manager]::RequestAsync()) ([${MEDIA_TYPE}Manager]); $s = $null;`,
+    "if ($m) { $s = @($m.GetSessions() | Where-Object { $_.SourceAppUserModelId -like '*Spotify*' })[0] };",
+    `if ($s) { $i = PolarisAwait ($s.TryGetMediaPropertiesAsync()) ([${MEDIA_TYPE}MediaProperties]);`,
+    "$b = $s.GetPlaybackInfo(); $l = $s.GetTimelineProperties(); $pos = $l.Position;",
+    "if ([string]$b.PlaybackStatus -eq 'Playing' -and $l.LastUpdatedTime.Year -gt 2000) { $pos = $pos + ([DateTimeOffset]::Now - $l.LastUpdatedTime) };",
+    "if ($i) { 'g' + $T + [string]$b.PlaybackStatus + $T + ($i.Title -replace '\\s+', ' ') + $T + ($i.Artist -replace '\\s+', ' ') + $T + ($i.AlbumTitle -replace '\\s+', ' ')",
+    "+ $T + [int64]$pos.TotalMilliseconds + $T + [int64]($l.EndTime - $l.StartTime).TotalMilliseconds; $done = $true } } } catch { } };",
+    "if (-not $done) { foreach ($w in $p) { if ($w.MainWindowTitle) { 't' + $T + ($w.MainWindowTitle -replace '\\s+', ' ') } } } };",
+    `'${LIST_END}'\n`
+].join(" ");
+
 const GLANCE_COMMAND = `if ('${GLANCE_TYPE}' -as [type]) { [${GLANCE_TYPE}]::Read() }; '${LIST_END}'\n`;
 
 /** What one glance saw: the program in front and the programs using the microphone, each by its file or package name. */
@@ -722,6 +762,17 @@ export class WindowsLister {
         });
     }
 
+    /**
+     * What the Spotify app is doing (`SPOTIFY_COMMAND`), as the shell wrote it.
+     * A shell that does not answer is a rejection, started again on the next ask.
+     */
+    spotify(): Promise<string> {
+        return this.ask(SPOTIFY_COMMAND, (text) => text).catch((error: unknown) => {
+            this.stop();
+            throw error;
+        });
+    }
+
     /** Press `codes` (Windows virtual-key codes, 1-254) as one hotkey. Answers whether the shell sent them. */
     async sendKeys(codes: readonly number[]): Promise<boolean> {
         if (codes.length === 0 || codes.length > 8 || !codes.every((code) => Number.isInteger(code) && code >= 1 && code <= 254)) return false;
@@ -753,6 +804,7 @@ export class WindowsLister {
         child.stdin.write(`try { Add-Type -TypeDefinition '${READER_SOURCE}' -ErrorAction Stop } catch { }\n`);
         child.stdin.write(`try { Add-Type -TypeDefinition '${GLANCE_SOURCE}' -ErrorAction Stop } catch { }\n`);
         child.stdin.write(`try { Add-Type -TypeDefinition '${KEYS_SOURCE}' -ErrorAction Stop } catch { }\n`);
+        child.stdin.write(MEDIA_SETUP);
         this.child = child;
         this.fresh = true;
         return child;

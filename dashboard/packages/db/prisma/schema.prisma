@@ -12771,6 +12771,9 @@ model GameArt {
     // A 128px square WebP. Null when the store had no picture, so it is not
     // asked again until `fetchedAt` is old enough.
     image     Bytes?
+    // `app` when Steam lists it as an Application or a Tool (Wallpaper Engine,
+    // SteamVR), `game` otherwise; null until its PICS info answered.
+    kind      String?
     fetchedAt DateTime
 }
 

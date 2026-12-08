@@ -22,6 +22,7 @@
             "spotify": "Listening to Spotify",
             "minecraft": "Playing on a server here",
             "playing": "Playing",
+            "using": "Using",
             "music": "Listening to music"
         },
         "by": "by {artist}",
@@ -31,7 +32,8 @@
         "trackPosition": "Track position",
         "short": {
             "listening": "Listening to {name}",
-            "playing": "Playing {name}"
+            "playing": "Playing {name}",
+            "using": "Using {name}"
         },
         "openInSpotify": "Play in Spotify",
         "fromStart": "Starts from the beginning, not in step with them.",

@@ -90,7 +90,12 @@ const resolveInstalled = cache(async (id: string, gameRoute: boolean) => {
 
 type Resolved = Awaited<ReturnType<typeof resolveInstalled>>;
 
-function checkTab(id: string, tab: string[] | undefined, { held, gameId }: Resolved, gameRoute: boolean): void {
+function checkTab(
+    id: string,
+    tab: string[] | undefined,
+    { held, gameId }: Resolved,
+    gameRoute: boolean
+): void {
     // An unknown slug is a mistyped link, not an error worth a page of its own.
     // Only a game server has screens; anything else is its shell and nothing more.
     const slug = tab?.[0] ?? "";
@@ -166,7 +171,13 @@ export async function InstalledAppScreen({
     ]);
     return (
         <Messages namespaces={["installed", "catalog", "marketplace"]}>
-            <PolarRecord kind="installed app" id={app.id} name={app.name} />
+            {/* A game server is named as one, so Polar reaches for the game tools
+                with this id as their serverId instead of asking which server. */}
+            <PolarRecord
+                kind={gameId ? "game server" : "installed app"}
+                id={app.id}
+                name={app.name}
+            />
             {/* The rail's screens, from the grants this page was drawn with, so
                 they are in the same paint as the screen and never after it. */}
             <SeedRailNav installed={{ id, nav: installedNavOf(app.name, app.catalogId, held) }} />

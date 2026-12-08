@@ -342,7 +342,7 @@ describe("Hercules Stream 100 plugin", () => {
             expect(manifest.view).toBe("view/index.html");
             const html = readFileSync(new URL("any/view/index.html", folder), "utf8");
             const loaded = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((match) => match[1]!);
-            expect(loaded.sort()).toEqual(["view.css", "view.js"]);
+            expect(loaded.sort()).toEqual(["programs.js", "view.css", "view.js"]);
             for (const path of loaded) expect(resolveViewFile(root, manifest.view!, path)).not.toBeNull();
             const scripts = html.match(/<script[^>]*>/g) ?? [];
             expect(scripts.length).toBeGreaterThan(0);

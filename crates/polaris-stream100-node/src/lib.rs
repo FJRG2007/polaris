@@ -386,6 +386,17 @@ impl Controller {
         json(&sessions)
     }
 
+    /// The programs with audio open, once each, with the category they count
+    /// in after the overrides and whether they are making sound, as
+    /// `{ name, playing, category }[]` JSON for the settings view.
+    #[napi(catch_unwind)]
+    pub fn programs_json(&mut self) -> napi::Result<String> {
+        let mixer = self.mixer()?;
+        let sessions = mixer.sessions().map_err(audio_error)?;
+        let peaks = mixer.peaks().map_err(audio_error)?;
+        json(&self.engine.programs(&sessions, &peaks))
+    }
+
     /// One input report. Applies its volume and mute changes and answers the
     /// deck action ids it asked for (`["call.mic"]`), for the caller to run.
     /// A change the backend refuses (the app closed meanwhile) is skipped.

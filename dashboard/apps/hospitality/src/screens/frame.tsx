@@ -68,7 +68,8 @@ export function TabFrame(props: { title: string; tab: string; hint?: string; ven
         // Where the screens find this account's remembered venue (`venue-choice`); a linked device's page has none.
         <div className={`${PAGE_BLEED} flex flex-col ${TOUCH_PAGE}`} {...(props.venueKey ? { [VENUE_KEY_ATTRIBUTE]: props.venueKey } : {})}>
             {props.picker}
-            <div data-hospitality-title-row className={`${STRIP_ROW} min-h-10 ${TOUCH_ROW}`}>
+            {/* On a phone with a check open, the title and the check's header read as one block: one rule under both, not two. */}
+            <div data-hospitality-title-row className={`${STRIP_ROW} min-h-10 ${TOUCH_ROW} max-sm:[body:has([data-order-screen])_&]:border-b-0`}>
                 <h1 className="min-w-0 truncate ps-3 text-sm font-semibold" title={props.title}>
                     {props.title}
                 </h1>

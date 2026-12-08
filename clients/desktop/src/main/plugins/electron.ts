@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { packageDir, pluginsFolder } from "./packages";
-import { judgeViewCall, readViewUrl, resolveViewFile, viewContentType, VIEW_CSP, VIEW_SCHEMES } from "./view";
+import { judgeViewCall, readViewUrl, resolveViewFile, viewContentType, viewPrograms, VIEW_CSP, VIEW_SCHEMES } from "./view";
 import { CHANNELS } from "@/shared/bridge";
 import type { PluginAction, PluginLive } from "@/shared/plugin-protocol";
 import { DeviceActions, heldActionNames, windowsKeyCodes } from "./device-actions";
@@ -23,7 +23,7 @@ import { pluginShortcuts, sameShortcuts, type PluginShortcuts } from "./ways-in"
 import type { PluginChild, WantedPlugin } from "./supervisor";
 import { createPluginManager, type PluginManager } from "./manager";
 import { createRequirements, type EnsureReason, type Requirements } from "./requirements";
-import { sharedWindowsLister } from "../game-detect";
+import { runningPrograms, sharedWindowsLister } from "../game-detect";
 import { watchProfileSignals } from "./profile-signals";
 import { closeVendorAction, createCollisionWatch, takeOverAction, CLOSE_VENDOR_ACTION, TAKE_OVER_ACTION, type CollisionWatch } from "./collision";
 import { answerOfficial, DRIVER_REQUIREMENT, driverRunnerFor, lookDriver, OFFICIAL_PLUGINS, officialRequestSchema, officialRunnerFor, parseOfficial, requirementRunnerFor, udevRunnerFor } from "./official";
@@ -293,6 +293,13 @@ let pluginLog: PerfLog | null = null;
 
 /** Each running plugin's newest live values, for a page that opens after they came. */
 const liveValues = new Map<string, PluginLive>();
+
+/** Every running program, listed at most every 10 s however often a view asks: a view polls every 2 s. */
+let runningSeen: { at: number; names: Promise<string[]> } | null = null;
+function runningNow(): Promise<string[]> {
+    if (!runningSeen || Date.now() - runningSeen.at > 10_000) runningSeen = { at: Date.now(), names: runningPrograms().catch(() => []) };
+    return runningSeen.names;
+}
 
 /** Which pages watch which plugins' live values; a plugin meters its channels while any does. */
 const watchers = new Map<string, Set<number>>();
@@ -645,6 +652,8 @@ export function registerPluginIpc(
             }
             // Only the Stream 100 has a driver of its own; any other view gets null.
             if (verdict.kind === "driver") return { ok: true, value: await lookDriver(driverRunnerFor(parsed.data, pluginsDir()), requirements?.failure(parsed.data, DRIVER_REQUIREMENT) ?? null) };
+            // The programs the plugin hears plus every other one running, for the drag-and-drop panel.
+            if (verdict.kind === "programs") return { ok: true, value: viewPrograms(liveValues.get(parsed.data) ?? null, await runningNow()) };
             if (verdict.method === "settings.get") return { ok: true, value: await running.settings(parsed.data) };
             if (verdict.method === "polaris.state") return { ok: true, value: await polarisState(parsed.data) };
             if (verdict.method === "system.launchOfficial") return { ok: true, value: await launchOfficial(parsed.data) };

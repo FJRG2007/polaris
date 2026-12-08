@@ -104,6 +104,7 @@ import { useVoiceSettings, voiceSettings } from "./voice-settings";
 import * as cues from "@/lib/call-cues";
 import { useWatchedStreams } from "./call-stream-audio";
 import * as arrivals from "./call-arrivals";
+import * as rosterSync from "./call-roster-sync";
 import { shareSound } from "./call-share-sound";
 import { withCameraDevice } from "./camera-device";
 import { callMuted, setCallMuted } from "./call-muted";
@@ -1004,11 +1005,21 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         setCameras(found.cameras);
     }, []);
 
+    // Reads of the roster overlap - joining alone starts one before the seat is
+    // taken and another once it is - and only the newest may land. An older one
+    // answered last put back a room with nobody else in it, and the people
+    // already in the call stayed off screen until something read it again.
+    const rosterReads = useRef(rosterSync.readGate());
+    // The roster last applied, so the call server's participants can be checked
+    // against it from the room's own events.
+    const rosterSeen = useRef<MeetingView["participants"]>([]);
     const refresh = useCallback(() => {
         if (!meetingId) return;
+        const ticket = rosterReads.current.next();
         void callRequests
             .readCall(meetingId)
             .then((result) => {
+                if (!rosterReads.current.current(ticket)) return;
                 // No seat. This browser is not in that call - it ended, the seat was
                 // swept, or another device took it over - and the honest thing is to
                 // let go rather than draw a sentence under a bar for a room nobody
@@ -1022,6 +1033,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     return;
                 }
                 setMeeting(result.meeting ?? null);
+                rosterSeen.current = result.meeting?.participants ?? [];
                 if (result.participantId) {
                     me.current = result.participantId;
                     setParticipantId(result.participantId);
@@ -1777,6 +1789,31 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
          *  each time - 1, 2, 4... up to 15 seconds - until it is back. */
         let rejoinAttempt = 0;
         let rejoinTimer: ReturnType<typeof setTimeout> | null = null;
+        /** The re-reads still due because the room holds somebody the roster lacks. */
+        const rosterChecks = new Set<ReturnType<typeof setTimeout>>();
+        /**
+         * Read the roster again while the media room holds somebody it does not
+         * list, since a tile is drawn from the roster alone: a read answered a
+         * moment before they sat leaves them out until the next roster frame.
+         * Twice more after the first, then it rests on the stream.
+         */
+        const reconcileRoster = (joined: Room) => {
+            const missing = () =>
+                rosterSync.missingFromRoster(
+                    rosterSeen.current,
+                    joined.remoteParticipants.keys(),
+                    me.current
+                ).length > 0;
+            if (stopped || rosterChecks.size > 0 || !missing()) return;
+            refresh();
+            for (const wait of [1_500, 4_000]) {
+                const check = setTimeout(() => {
+                    rosterChecks.delete(check);
+                    if (!stopped && room.current === joined && missing()) refresh();
+                }, wait);
+                rosterChecks.add(check);
+            }
+        };
         function rejoinLater(): void {
             if (stopped || rejoinTimer) return;
             const wait = Math.min(REJOIN_MAX_MS, 1_000 * 2 ** rejoinAttempt);
@@ -2019,6 +2056,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     // are in exactly the same race, and losing it is quieter but
                     // no less wrong.
                     announce();
+                    reconcileRoster(joined);
                     // A seat the call server dropped and took back, or one that
                     // was open before this browser came in and is only now
                     // really here - the roster says nothing about either.
@@ -2220,6 +2258,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             publishLocalPreview();
             resort();
             resortStates();
+            reconcileRoster(joined);
         }
 
         /**
@@ -2516,6 +2555,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             window.removeEventListener("pagehide", pageGone);
             rejoin.current = null;
             if (rejoinTimer) clearTimeout(rejoinTimer);
+            for (const check of rosterChecks) clearTimeout(check);
+            rosterChecks.clear();
             if (beat) clearInterval(beat);
             source?.close();
             // A scan plays a tone into the room on a timer of its own. Left
@@ -4262,6 +4303,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         let watched: MediaStreamTrack | null = null;
         let capture: sharePause.CaptureWatch | undefined;
         let send: shareHeal.SendWatch | undefined;
+        let sample: shareHeal.ShareSample | undefined;
         let busy = false;
         const timer = setInterval(() => {
             const track = screen.current;
@@ -4271,6 +4313,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 watched = track;
                 capture = undefined;
                 send = undefined;
+                sample = undefined;
             }
             const publication = current.localParticipant.getTrackPublication(SCREEN);
             const published = publication?.track as
@@ -4291,11 +4334,12 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     );
                     if (!counts) return;
                     const at = Date.now();
+                    const surface = (track.getSettings() as { displaySurface?: string }).displaySurface;
                     capture = sharePause.watchCapture(capture, { frames: counts.captured, at });
                     setShareStalled(
                         sharePause.sharePaused({
                             muted: false,
-                            surface: (track.getSettings() as { displaySurface?: string }).displaySurface,
+                            surface,
                             width: counts.width,
                             watch: capture,
                             at
@@ -4308,6 +4352,24 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         at
                     });
                     send = step.watch;
+                    // Where a picture that freezes for viewers stalls is only
+                    // visible from here, so it is written down now and then.
+                    if (!sample) sample = { ...counts, at };
+                    else if (at - sample.at >= shareHeal.SHARE_HEALTH_EVERY_MS) {
+                        const health = shareHeal.shareHealth(sample, { ...counts, at }, surface);
+                        sample = { ...counts, at };
+                        if (health) {
+                            const detail = {
+                                surface,
+                                width: counts.width,
+                                capturedFps: Math.round(health.capturedFps),
+                                sentFps: Math.round(health.sentFps),
+                                limitation: counts.limitation ?? "none"
+                            };
+                            if (health.trouble) console.warn("call: share health", health.trouble, detail);
+                            else console.info("call: share health", detail);
+                        }
+                    }
                     if (step.republish) {
                         console.warn("call: the shared screen is captured but not sent; putting it up again");
                         healShareRef.current();
@@ -4325,8 +4387,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      *
      * Every few seconds each shared screen this browser is subscribed to and
      * showing is asked how many frames it has decoded; one that has decoded
-     * none for a while is let go of and taken again, a few times, and only then
-     * is the viewer told - see `call-share-heal` for what counts. A screen not
+     * none for a while - or that keeps receiving frames it cannot decode, a
+     * picture stuck mid-stream - is let go of and taken again, a few times, and
+     * only then is the viewer told - see `call-share-heal` for what counts. A screen not
      * on show is not judged: the server is right to send it nothing.
      */
     useEffect(() => {
@@ -4361,21 +4424,29 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     // The clock stops; the tries already spent are kept, so a
                     // tile that blinks out of sight cannot reset the budget.
                     const held = watches.get(sid);
-                    if (held) watches.set(sid, { ...held, since: at });
+                    if (held) watches.set(sid, { ...held, since: at, stuckSince: null });
                     continue;
                 }
                 const receiver = publication.track as {
-                    getReceiverStats?: () => Promise<{ framesDecoded?: number } | undefined>;
+                    getReceiverStats?: () => Promise<
+                        { framesDecoded?: number; framesReceived?: number } | undefined
+                    >;
                 };
                 const stats = await receiver.getReceiverStats?.().catch(() => undefined);
                 if (stopped) return;
                 const { watch, verdict } = shareHeal.watchShare(watches.get(sid), {
                     sid,
                     frames: stats?.framesDecoded,
+                    received: stats?.framesReceived,
                     at
                 });
                 watches.set(sid, watch);
                 if (verdict === "resubscribe") {
+                    console.info("call: a shared screen is not decoding; taking it again", sid, {
+                        decoded: watch.frames,
+                        received: watch.received,
+                        tries: watch.tries
+                    });
                     const remote = publication as { setSubscribed?: (on: boolean) => void };
                     remote.setSubscribed?.(false);
                     setTimeout(() => {

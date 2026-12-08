@@ -114,6 +114,13 @@ describe("a game on somebody's computer", () => {
         render(withMessages(<ActivityCard activity={rocket} />, "es-ES"));
         expect(screen.getByLabelText("Jugando a Rocket League")).toBeTruthy();
     });
+
+    it("says Using, not Playing, for software from a game library", () => {
+        const wallpaper: ActivityView = { ...rocket, name: "Wallpaper Engine", kind: "app" };
+        render(withMessages(<ActivityCard activity={wallpaper} />, "es-ES"));
+        expect(screen.getByLabelText("Usando Wallpaper Engine")).toBeTruthy();
+        expect(screen.queryByLabelText("Jugando a Wallpaper Engine")).toBeNull();
+    });
 });
 
 describe("the line under a name", () => {
@@ -123,6 +130,9 @@ describe("the line under a name", () => {
         expect(activityLine(playing, es as never)).toBe("Jugando a Minecraft");
         expect(activityLine({ source: "spotify", name: "Clocks" }, es as never)).toBe(
             "Escuchando Clocks"
+        );
+        expect(activityLine({ source: "game", name: "Wallpaper Engine", kind: "app" }, es as never)).toBe(
+            "Usando Wallpaper Engine"
         );
     });
 });

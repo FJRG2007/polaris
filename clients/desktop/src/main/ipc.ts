@@ -64,6 +64,7 @@ import {
     type ComputerPairOutcome,
     type CustomGameInput,
     type GameActivity,
+    type MusicActivity,
     type Outcome,
     type PickedFolder,
     type HostImport,
@@ -108,6 +109,8 @@ import { bindingFromPress } from "@/shared/launcher-hotkey";
 export interface IpcHost extends PushHost {
     /** The game running now, as the watcher last saw it. */
     readonly runningGame: () => GameActivity | null;
+    /** The song the Spotify app plays now, as the music watcher last read it. */
+    readonly playingTrack: () => MusicActivity | null;
     /** Whether this page is the main window's, which is the one that reports. */
     readonly isReporter: (sender: WebContents) => boolean;
     readonly setCustomGames: (games: readonly CustomGameInput[]) => void;
@@ -517,6 +520,11 @@ export function registerIpc(host: IpcHost): void {
     ipcMain.handle(CHANNELS.gameCurrent, (event) => {
         if (!fromPolaris(event)) return { game: null, reporter: false };
         return { game: host.runningGame(), reporter: host.isReporter(event.sender) };
+    });
+
+    ipcMain.handle(CHANNELS.musicCurrent, (event) => {
+        if (!fromPolaris(event)) return { track: null, reporter: false };
+        return { track: host.playingTrack(), reporter: host.isReporter(event.sender) };
     });
 
     ipcMain.handle(CHANNELS.gameCustom, (event, raw: unknown): boolean => {

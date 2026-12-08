@@ -15,7 +15,11 @@
  */
 
 import { APP_SECTIONS } from "@/lib/apps";
-import { appIntegrations, compileRoute, type AppIntegrationsView } from "@/lib/apps/app-integrations";
+import {
+    appIntegrations,
+    compileRoute,
+    type AppIntegrationsView
+} from "@/lib/apps/app-integrations";
 
 /** One screen whose address names a record: the route as the file tree spells
  *  it, the kind of record, and the segment that holds its id. A null kind is a
@@ -35,7 +39,11 @@ export interface ScreenRecord {
 export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/o/[slug]", kind: "organization profile", id: "slug" },
     { route: "/u/[username]", kind: "user profile", id: "username" },
-    { route: "/account/plugins/[pluginId]/settings/[group]", kind: "device plugin", id: "pluginId" },
+    {
+        route: "/account/plugins/[pluginId]/settings/[group]",
+        kind: "device plugin",
+        id: "pluginId"
+    },
     { route: "/account/plugins/[pluginId]/profiles", kind: "device plugin", id: "pluginId" },
     { route: "/account/plugins/[pluginId]/actions", kind: "device plugin", id: "pluginId" },
     { route: "/account/plugins/[pluginId]/transfer", kind: "device plugin", id: "pluginId" },
@@ -58,13 +66,17 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/admin/users/[id]/sessions", kind: "user", id: "id" },
     { route: "/admin/users/[id]", kind: "user", id: "id" },
     { route: "/announcements/[id]", kind: "announcement", id: "id" },
-    { route: "/automations/code-review/orchestration/compare/[groupId]", kind: "agent comparison", id: "groupId" },
+    {
+        route: "/automations/code-review/orchestration/compare/[groupId]",
+        kind: "agent comparison",
+        id: "groupId"
+    },
     { route: "/apps/backups/[resourceId]", kind: "backup resource", id: "resourceId" },
     { route: "/apps/code/[owner]/[repo]/[number]", kind: "pull request", id: "number" },
     { route: "/apps/containers/[containerId]", kind: "container", id: "containerId" },
     { route: "/apps/deploy/[projectId]/[[...section]]", kind: "deploy project", id: "projectId" },
     { route: "/apps/installed/[id]/[[...tab]]", kind: "installed app", id: "id" },
-    { route: "/game-servers/[id]/[[...tab]]", kind: "installed app", id: "id" },
+    { route: "/game-servers/[id]/[[...tab]]", kind: "game server", id: "id" },
     { route: "/game-servers/[[...path]]", kind: null },
     { route: "/mail-server/[id]", kind: "mail server domain", id: "id" },
     { route: "/apps/marketplace/[appId]", kind: "marketplace app", id: "appId" },
@@ -111,12 +123,17 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
 const CORE = SCREEN_RECORDS.map((entry) => ({ entry, ...compileRoute(entry.route, "exact") }));
 
 /** The installed apps' screens, then core's, compiled once per registration. */
-let compiled: { from: readonly AppIntegrationsView[]; list: typeof CORE } = { from: [], list: CORE };
+let compiled: { from: readonly AppIntegrationsView[]; list: typeof CORE } = {
+    from: [],
+    list: CORE
+};
 
 function screens(): typeof CORE {
     const views = appIntegrations();
     if (compiled.from !== views) {
-        const own = views.flatMap((view) => view.screenKinds.map((entry) => ({ entry, ...compileRoute(entry.route, "exact") })));
+        const own = views.flatMap((view) =>
+            view.screenKinds.map((entry) => ({ entry, ...compileRoute(entry.route, "exact") }))
+        );
         compiled = { from: views, list: [...own, ...CORE] };
     }
     return compiled.list;

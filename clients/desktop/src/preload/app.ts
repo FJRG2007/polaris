@@ -26,6 +26,7 @@ import {
     VERSION_ARGUMENT,
     type ComputerState,
     type GameActivity,
+    type MusicActivity,
     type NoticeAction,
     type NoticeReply,
     type PolarisDesktop,
@@ -149,6 +150,14 @@ const bridge: PolarisDesktop = {
         ipcRenderer.on(CHANNELS.gameActivity, heard);
         return () => {
             ipcRenderer.removeListener(CHANNELS.gameActivity, heard);
+        };
+    },
+    musicActivity: () => ipcRenderer.invoke(CHANNELS.musicCurrent),
+    onMusicActivity: (listener) => {
+        const heard = (_event: unknown, track: MusicActivity | null) => listener(track);
+        ipcRenderer.on(CHANNELS.musicActivity, heard);
+        return () => {
+            ipcRenderer.removeListener(CHANNELS.musicActivity, heard);
         };
     },
     setCustomGames: (games) => ipcRenderer.invoke(CHANNELS.gameCustom, games),
