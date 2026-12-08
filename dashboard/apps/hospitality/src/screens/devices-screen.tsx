@@ -22,7 +22,7 @@ import { USER_CODE_EXAMPLE, codeFromLink } from "../model/device-link";
 import { unwrap, useHospitalityT } from "./i18n";
 import { chosenVenue } from "./venue-choice";
 import { DEFAULT_DEVICE_ROLE, DEVICE_ROLES, type DeviceRole } from "../model/device-roles";
-import { ChefHat, Gauge, Link2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, TabletSmartphone, Unlink } from "lucide-react";
+import { ChefHat, Gauge, Link2, Loader2, Monitor, MoreHorizontal, Pencil, Smartphone, Store, TabletSmartphone, Unlink } from "lucide-react";
 import { approveDeviceAction, listDevicesAction, renameDeviceAction, revokeDeviceAction, setDeviceLimitsAction, setDeviceRoleAction } from "../actions/devices";
 import {
     Badge,
@@ -44,6 +44,10 @@ import {
 } from "@polaris/ui";
 
 const DEVICES_TOPIC = ["devices"] as const;
+/** A device approved here appears once it has collected its token; the list asks again this often meanwhile. */
+const WAIT_POLL_MS = 2_000;
+/** How long a code stays good: past this the device will not come, and the list stops waiting. */
+const WAIT_MAX_MS = 5 * 60_000;
 
 const ROLE_ICON: Record<DeviceRole, typeof Smartphone> = { handheld: Smartphone, pos: Store, kds: ChefHat, customer: Monitor, kiosk: TabletSmartphone };
 
@@ -69,6 +73,8 @@ export function DevicesScreen() {
     const [revoking, setRevoking] = useState<DeviceView | null>(null);
     const [limiting, setLimiting] = useState<DeviceView | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
+    // A code approved here whose device has not collected its token yet: the ids listed when it was approved.
+    const [waiting, setWaiting] = useState<{ name: string; known: ReadonlySet<string>; since: number } | null>(null);
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
 
     const load = useCallback(() => {
@@ -83,6 +89,16 @@ export function DevicesScreen() {
     }, [t]);
     useEffect(load, [load]);
     useHospitalityLive(venueId ?? null, load, DEVICES_TOPIC);
+    // The approved device only exists once it asks again (a few seconds later), so the list keeps
+    // asking until it shows - it never depends on the live channel reaching this screen.
+    useEffect(() => {
+        if (!waiting) return;
+        const timer = setInterval(() => (Date.now() - waiting.since > WAIT_MAX_MS ? setWaiting(null) : load()), WAIT_POLL_MS);
+        return () => clearInterval(timer);
+    }, [waiting, load]);
+    useEffect(() => {
+        if (waiting && devices?.some((d) => !waiting.known.has(d.id))) setWaiting(null);
+    }, [devices, waiting]);
 
     const roleOptions = DEVICE_ROLES.map((r) => ({ value: r, label: t(`devices.roles.${r}`) }));
     const seen = (at: string | null) => (at ? format.dateTime(at) : t("devices.neverSeen"));
@@ -94,6 +110,7 @@ export function DevicesScreen() {
         unwrap(() => approveDeviceAction({ userCode: code.trim(), venueId, name: name.trim(), role }), t("errors.saveFailed"))
             .then(() => {
                 toast.show({ title: t("devices.linked", { name: name.trim() }) });
+                setWaiting({ name: name.trim(), known: new Set((devices ?? []).map((d) => d.id)), since: Date.now() });
                 setCode("");
                 setName("");
                 load();
@@ -181,6 +198,16 @@ export function DevicesScreen() {
                             </tr>
                         </thead>
                         <tbody>
+                            {waiting ? (
+                                <tr className="border-t border-border first:border-t-0">
+                                    <td colSpan={5} className="px-3 py-2.5">
+                                        <span role="status" className="flex min-w-0 items-center gap-2">
+                                            <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+                                            <span className="min-w-0 truncate">{t("devices.waitingDevice", { name: waiting.name })}</span>
+                                        </span>
+                                    </td>
+                                </tr>
+                            ) : null}
                             {devices === undefined ? (
                                 [0, 1].map((i) => (
                                     <tr key={i} className="border-t border-border">
@@ -189,7 +216,7 @@ export function DevicesScreen() {
                                         </td>
                                     </tr>
                                 ))
-                            ) : devices.length === 0 ? (
+                            ) : devices.length === 0 && !waiting ? (
                                 <tr>
                                     <td colSpan={5} className="px-3 py-10 text-center">
                                         <p className="font-medium">{t("devices.none")}</p>

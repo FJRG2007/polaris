@@ -101,7 +101,7 @@ describe("hospitality phone hint", () => {
     });
 
     it("sits under the tab strip in the dashboard and on a linked device", () => {
-        expect(read("frame.tsx")).toContain("<PhoneHint hint={props.hint} />");
+        expect(read("frame.tsx")).toContain("<PhoneHint hint={hint} />");
         expect(read("device-screens.tsx")).toContain("<PhoneHint hint=");
     });
 

@@ -38,6 +38,7 @@
 import net from "node:net";
 import { lookup } from "node:dns/promises";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { openTunnel, TunnelError } from "@polaris/ssh";
 import { CONNECT_TIMEOUT_MS, MAX_REQUEST_BYTES, RELAY_HIGH_WATER, RELAY_LOW_WATER, decodeRequest, encodeError, encodeResponse, pduLength, rdpHandshake, wsaCode } from "./rdcleanpath.mjs";
 
@@ -389,6 +390,60 @@ function throughPath(via, host, port, resolve, tunnel, connect, capture) {
 function dialCode(error) {
     if (error instanceof TunnelError) return error.failure.stage === "jump" ? 10060 : 10061;
     return wsaCode(error);
+}
+
+// ---------------------------------------------------------------------------
+// Where the gateway reports to, and where its key comes from
+// ---------------------------------------------------------------------------
+
+/**
+ * The secret tickets are signed with and the dashboard's internal calls are
+ * keyed by. Inside the WebSocket sidecar that is `POLARIS_AUTH_SECRET`, as it
+ * always was; a gateway running in a container of its own reads it from a
+ * file the dashboard writes on a shared volume (`POLARIS_DESKTOP_SECRET_FILE`),
+ * so the secret never has to travel through `.env`. An unreadable file reads
+ * as no secret, which refuses every ticket rather than accepting any.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @param {(path: string) => string} [read]
+ */
+export function gatewaySecret(env = process.env, read = (path) => readFileSync(path, "utf8")) {
+    const file = env.POLARIS_DESKTOP_SECRET_FILE;
+    if (!file) return env.POLARIS_AUTH_SECRET || "";
+    try {
+        return read(file).trim();
+    } catch {
+        return "";
+    }
+}
+
+/**
+ * The gateway's two calls back into the dashboard: the session log and a
+ * network path's sign-in. `base` is the dashboard's own address; inside the
+ * sidecar that is loopback on the app's port, as it always was.
+ * @param {{ base: string, internalKey: string, fetchImpl?: typeof fetch }} options
+ */
+export function desktopCallbacks({ base, internalKey, fetchImpl = fetch }) {
+    const post = (path, body) =>
+        fetchImpl(`${base}${path}`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-internal-key": internalKey },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(10_000)
+        });
+    return {
+        report: async (event) => {
+            const res = await post("/api/deploy/remote-desktop", event);
+            if (!res.ok) throw new Error(`remote desktop log answered ${res.status}`);
+        },
+        // A network path's sign-in, for the session the dashboard recorded with it:
+        // asked by session id, never carried by the browser.
+        fetchVia: async (claims) => {
+            const res = await post("/api/deploy/remote-desktop/via", { sid: claims.sid, via: claims.via }).catch(() => null);
+            if (!res?.ok) return null;
+            const body = await res.json().catch(() => null);
+            return body?.via ?? null;
+        }
+    };
 }
 
 // ---------------------------------------------------------------------------

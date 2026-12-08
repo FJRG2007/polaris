@@ -278,6 +278,8 @@
         "notRdp": "This is not a Remote Desktop file.",
         "addressMissing": "The file has no computer address.",
         "notFound": "This computer is no longer available to you.",
+        "notMember": "You are no longer part of this organization. Open another workspace.",
+        "forbidden": "You cannot add or change computers in this workspace.",
         "loadFailed": "The computers could not be loaded.",
         "checkInput": "Check the highlighted fields.",
         "generic": "Something went wrong. Try again.",
