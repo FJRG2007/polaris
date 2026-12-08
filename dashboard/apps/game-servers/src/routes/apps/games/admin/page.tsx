@@ -4,11 +4,15 @@
  * (`/admin/apps/game-servers/settings`), the one address every app's settings
  * have; that page draws the frame and the way back. At the app's own address
  * it is not found.
+ *
+ * Where game servers keep their worlds is set here too. The NAS locations it
+ * chooses among are Polaris's own, added in Management > Storage.
  */
 
 import { host } from "@polaris/app-host";
 import { notFound } from "next/navigation";
 import { playerAddressesShared } from "../../../../lib/player-address-setting";
+import { StoragePolicyCard } from "../../../../screens/admin/storage-policy-card";
 import { PlayerAddressesCard } from "../../../../screens/admin/player-addresses-card";
 
 export const dynamic = "force-dynamic";
@@ -22,9 +26,16 @@ async function requireInstanceAdmin() {
 
 export default async function GameServersAdminPage() {
     await requireInstanceAdmin();
+    const [shared, policy, nas, outOfReach] = await Promise.all([
+        playerAddressesShared(),
+        host.appStorage.readPolicy(),
+        host.appStorage.nasLocations(),
+        host.appStorage.gameServersOutOfReach()
+    ]);
     return (
         <div className="flex min-w-0 max-w-2xl flex-col gap-4">
-            <PlayerAddressesCard shared={await playerAddressesShared()} />
+            <PlayerAddressesCard shared={shared} />
+            <StoragePolicyCard policy={policy} nas={nas} outOfReach={outOfReach} />
         </div>
     );
 }
