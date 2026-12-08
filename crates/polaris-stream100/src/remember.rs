@@ -22,7 +22,7 @@
 //! settle-then-hands-off shape is what Windows' own per-app volume memory
 //! does, applied as a session starts and never again.
 
-use crate::audio::{members, Session, Target};
+use crate::audio::{members_with, Overrides, Session, Target};
 use crate::engine::Command;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -167,6 +167,19 @@ impl Remembered {
         is_game: impl Fn(&str) -> bool,
         now_ms: u64,
     ) -> Vec<Command> {
+        self.restore_with(targets, sessions, is_game, &Overrides::default(), now_ms)
+    }
+
+    /// [`Self::restore`] with the categories put right by hand
+    /// ([`crate::audio::category_of`]).
+    pub fn restore_with(
+        &mut self,
+        targets: &[Target; 4],
+        sessions: &[Session],
+        is_game: impl Fn(&str) -> bool,
+        overrides: &Overrides,
+        now_ms: u64,
+    ) -> Vec<Command> {
         let seen = &self.seen;
         let settling = &mut self.settling;
         settling.retain(|id, since| {
@@ -182,7 +195,7 @@ impl Remembered {
                 let Some(level) = level.as_ref().filter(|level| level.target == *target) else {
                     continue;
                 };
-                let Some(ids) = members(target, sessions, &is_game) else {
+                let Some(ids) = members_with(target, sessions, &is_game, overrides) else {
                     continue;
                 };
                 let held: Vec<&Session> = sessions

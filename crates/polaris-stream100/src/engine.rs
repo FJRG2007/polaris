@@ -7,7 +7,7 @@
 //! (the plugin process) applies the commands and the engine stays pure and
 //! tested without a device.
 
-use crate::audio::{resolve, Session, Target};
+use crate::audio::{category_of, program_key, resolve_with, Category, Session, Target};
 use crate::device_actions::DeviceAction;
 use crate::encoder::{apply, Encoder};
 use crate::plugin::{action_name, knob_value, screen_name, Locale};
@@ -60,6 +60,25 @@ pub struct Output {
 const MAX_ACTION_NAMES: usize = 256;
 /// Longest action name kept, in characters.
 const MAX_ACTION_NAME: usize = 40;
+
+/// A program with audio open, as the settings view shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Program {
+    pub name: String,
+    pub playing: bool,
+    pub category: Option<Category>,
+}
+
+/// A program's name without its folder or `.exe`, as a person reads it.
+fn display_name(program: &str) -> String {
+    let file = program.rsplit(['\\', '/']).next().unwrap_or(program).trim();
+    match file.len().checked_sub(4) {
+        Some(cut) if file.is_char_boundary(cut) && file[cut..].eq_ignore_ascii_case(".exe") => {
+            file[..cut].to_owned()
+        }
+        _ => file.to_owned(),
+    }
+}
 
 #[derive(Debug)]
 pub struct Engine {
@@ -206,10 +225,11 @@ impl Engine {
     /// `now_ms` is a monotonic clock.
     pub fn restore(&mut self, sessions: &[Session], now_ms: u64) -> Vec<Command> {
         let games = &self.games;
-        let commands = self.remembered.restore(
+        let commands = self.remembered.restore_with(
             &self.settings.knobs,
             sessions,
             |key| games.contains(key),
+            &self.settings.overrides,
             now_ms,
         );
         if self.settings.enabled {
@@ -606,10 +626,37 @@ impl Engine {
         })
     }
 
+    /// Every program with audio open right now, once each, with the category
+    /// it counts in after the overrides (`None` when taken out of every one)
+    /// and whether any of its sessions is making sound (`peaks`). The settings
+    /// view lists these so a program can be dragged where it belongs.
+    pub fn programs(&self, sessions: &[Session], peaks: &[(String, f32)]) -> Vec<Program> {
+        let sounding = |key: &str| {
+            sessions.iter().any(|s| {
+                program_key(&s.program) == key
+                    && peaks.iter().any(|(id, peak)| *id == s.id && *peak > 0.001)
+            })
+        };
+        let mut seen = HashSet::new();
+        sessions
+            .iter()
+            .filter(|s| !s.program.trim().is_empty())
+            .filter(|s| seen.insert(program_key(&s.program)))
+            .map(|s| Program {
+                name: display_name(&s.program),
+                playing: sounding(&program_key(&s.program)),
+                category: category_of(s, |key| self.games.contains(key), &self.settings.overrides),
+            })
+            .collect()
+    }
+
     fn targets<'a>(&self, knob: usize, sessions: &'a [Session]) -> Option<Vec<&'a str>> {
-        resolve(self.knob_target(knob), sessions, |key| {
-            self.games.contains(key)
-        })
+        resolve_with(
+            self.knob_target(knob),
+            sessions,
+            |key| self.games.contains(key),
+            &self.settings.overrides,
+        )
     }
 
     fn turn(
@@ -796,12 +843,7 @@ fn knob_label(target: &Target, locale: Locale) -> String {
             .first()
             .map(|app| app.trim_end_matches(".exe").to_owned())
             .unwrap_or_default(),
-        Target::Program { program } => program
-            .rsplit(['/', '\\'])
-            .next()
-            .unwrap_or(program)
-            .trim_end_matches(".exe")
-            .to_owned(),
+        Target::Program { program } => display_name(program),
         other => {
             let (en, es) = screen_name(knob_value(other));
             locale.pick(en, es).to_owned()
@@ -1246,6 +1288,77 @@ mod tests {
             Output::default(),
         );
         assert!(commands.is_empty());
+    }
+
+    #[test]
+    fn the_programs_list_names_each_once_with_its_category() {
+        let mut engine = engine();
+        engine.set_games(["curseforge".to_owned()]);
+        engine.set_settings(Settings {
+            overrides: crate::audio::overrides("games-: CurseForge; games+: javaw"),
+            ..Default::default()
+        });
+        let sessions = [
+            session("1", "C:\\Apps\\Spotify.exe", 50, false),
+            session("2", "spotify.exe", 50, false),
+            session("3", "CurseForge.exe", 50, false),
+            session("4", "javaw.exe", 50, false),
+            session("5", "", 50, false),
+        ];
+        assert_eq!(
+            engine.programs(&sessions, &[("2".to_owned(), 0.4), ("3".to_owned(), 0.0)]),
+            vec![
+                Program {
+                    name: "Spotify".into(),
+                    playing: true,
+                    category: Some(Category::Music)
+                },
+                Program {
+                    name: "CurseForge".into(),
+                    playing: false,
+                    category: Some(Category::Other)
+                },
+                Program {
+                    name: "javaw".into(),
+                    playing: false,
+                    category: Some(Category::Games)
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_category_knob_follows_the_programs_put_right_by_hand() {
+        let mut engine = engine();
+        engine.set_games(["eldenring".to_owned(), "curseforge".to_owned()]);
+        engine.set_settings(Settings {
+            overrides: crate::audio::overrides("games+: javaw; games-: CurseForge"),
+            ..Default::default()
+        });
+        let sessions = [
+            session("j", "javaw.exe", 80, false),
+            session("c", "CurseForge.exe", 80, false),
+            session("e", "eldenring.exe", 80, false),
+        ];
+        let commands = engine.feed(
+            &report(0, [0, 0, DETENT_COUNTS as i16, 0]),
+            1_000,
+            &sessions,
+            Output::default(),
+        );
+        assert_eq!(
+            commands,
+            vec![
+                Command::SetVolume {
+                    id: "j".into(),
+                    volume: 82
+                },
+                Command::SetVolume {
+                    id: "e".into(),
+                    volume: 82
+                }
+            ]
+        );
     }
 
     #[test]

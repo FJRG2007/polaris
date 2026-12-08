@@ -148,6 +148,9 @@ pub struct Settings {
     pub mute_selected: [bool; 4],
     /// The volume `device:presetN` sets, 0-100.
     pub preset_volume: u8,
+    /// Programs put into or taken out of a category by hand, read from the
+    /// `programs` line beside the knobs' own entries ([`crate::audio::overrides`]).
+    pub overrides: crate::audio::Overrides,
 }
 
 /// The longest knob name, as Stream Control's track name.
@@ -189,6 +192,7 @@ impl Default for Settings {
             knobs2: Default::default(),
             mute_selected: [true, true, false, false],
             preset_volume: 50,
+            overrides: Default::default(),
         }
     }
 }
@@ -242,6 +246,7 @@ impl Settings {
         each(&mut settings.mute_selected, stored.get("muteSelected"));
         set(&mut settings.preset_volume, stored.get("presetVolume"));
         settings.preset_volume = settings.preset_volume.min(100);
+        set(&mut settings.overrides, stored.get("overrides"));
         settings
     }
 }
