@@ -22,6 +22,8 @@ type Db = Prisma.TransactionClient | typeof prisma;
 
 /** The settings a venue made by a move starts with: how the venue it came from works. */
 const CARRIED = {
+    // A venue split off one keeps its organization, so it stays on the same shelf.
+    orgId: true,
     currency: true,
     country: true,
     taxRates: true,
@@ -808,11 +810,11 @@ export async function unarchiveVenue(venueId: string, actor: Actor): Promise<voi
 }
 
 /** The archived venues, newest first, to bring one back. */
-export function listArchivedVenues(): Promise<
+export function listArchivedVenues(shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<
     Array<{ id: string; name: string; archivedAt: Date | null }>
 > {
     return prisma.hospitalityVenue.findMany({
-        where: { archivedAt: { not: null } },
+        where: { AND: [{ archivedAt: { not: null } }, shelf] },
         select: { id: true, name: true, archivedAt: true },
         orderBy: { archivedAt: "desc" },
         take: 100

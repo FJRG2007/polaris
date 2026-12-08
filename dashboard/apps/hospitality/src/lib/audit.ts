@@ -22,6 +22,8 @@ export interface Actor {
     readonly role?: DeviceRole;
     /** The staff profile serving on a shared device, when the venue asks who is serving. */
     readonly staffId?: string;
+    /** A Polaris instance admin (never a device): reaches every organization's shelf. */
+    readonly isAdmin?: boolean;
 }
 
 /**

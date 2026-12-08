@@ -169,6 +169,7 @@
         "couldNotReadTheWorld": "No se pudo leer el mundo",
         "checkTheDetailsAndTry": "Revisa los datos y vuelve a intentarlo",
         "couldNotCreateTheServer": "No se pudo crear el servidor",
+        "notAllowedInOrganization": "Tu rol en esta organización no permite añadir servidores. Pídeselo a un propietario o cambia a tu espacio personal.",
         "giveTheTemplateAName": "Ponle nombre a la plantilla",
         "couldNotSaveThisAs": "No se pudo guardar como plantilla",
         "couldNotDeleteThatTemplate": "No se pudo borrar la plantilla",

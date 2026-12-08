@@ -21,6 +21,7 @@ import { sessionStateWord } from "@/lib/agents/words";
 import * as tags from "@/lib/agents/session-tags";
 import * as lifecycle from "@/lib/agents/session-lifecycle";
 import * as schedules from "@/lib/agents/session-schedules";
+import * as agentShelf from "@/lib/agents/shelf";
 import * as webhooks from "@/lib/agents/session-webhooks";
 import { agentChoicesFor } from "@/lib/agents/agent-readiness";
 import {
@@ -203,7 +204,12 @@ export async function codeSchedules(
 ): Promise<{ schedules: PersonalScheduleView[]; agents: { id: string; label: string }[] } | { error: string }> {
     const t = await getTranslations("polar");
     if (!(await may(user, "manage"))) return { error: t("sessionLifecycle.errors.noAccess") };
-    const [rows, choices] = await Promise.all([schedules.listPersonalSchedules(user.id), agentChoicesFor(user.id)]);
+    // The open workspace's tasks; an organization this person left lists none.
+    const shelf = agentShelf.agentShelfOrg(await agentShelf.openAgentShelf(user));
+    const [rows, choices] = await Promise.all([
+        shelf ? schedules.listPersonalSchedules(user.id, shelf.orgId) : [],
+        agentChoicesFor(user.id)
+    ]);
     return { schedules: rows, agents: choices.map((choice) => ({ id: choice.id, label: choice.label })) };
 }
 
@@ -216,7 +222,11 @@ export async function codeScheduleSave(
     if (!(await may(user, "manage"))) return { error: t("sessionLifecycle.errors.noAccess") };
     const parsed = personalScheduleInputSchema.safeParse(raw);
     if (!parsed.success) return { error: t("sessionLifecycle.errors.scheduleInvalid") };
-    const saved = await schedules.savePersonalSchedule(parsed.data, user.id);
+    // A task is saved on the open workspace, where this person's role there
+    // lets them start the organization's agent work.
+    const shelf = await agentShelf.openAgentShelf(user);
+    if (!shelf.member || !shelf.canManage) return { error: t("sessionLifecycle.errors.noAccess") };
+    const saved = await schedules.savePersonalSchedule(parsed.data, user.id, undefined, shelf.orgId);
     if ("refusal" in saved)
         return {
             error:

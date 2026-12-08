@@ -14,6 +14,7 @@
 
 import * as codeMessages from "@/lib/polar/code-messages";
 import * as search from "@/lib/agents/session-search";
+import * as agentShelf from "@/lib/agents/shelf";
 import * as steps from "@/lib/polar/code-steps";
 import * as core from "@polaris/core";
 import { repoAgentFiles, type RepoAgentFile } from "@/lib/polar/agents/repo-agents";
@@ -317,7 +318,10 @@ export async function polarCodeSearch(
     page: number
 ): Promise<{ results: search.SessionSearchHit[]; more: boolean }> {
     if ((await accessOf(user)) === "none") return { results: [], more: false };
-    return search.searchSessions(user.id, text, page);
+    // The open workspace's sessions, the same as the history beside it.
+    const shelf = agentShelf.agentShelfOrg(await agentShelf.openAgentShelf(user));
+    if (!shelf) return { results: [], more: false };
+    return search.searchSessions(user.id, text, page, shelf.orgId);
 }
 
 /** Why a session ended, in words, from the reason its tool reported. */
