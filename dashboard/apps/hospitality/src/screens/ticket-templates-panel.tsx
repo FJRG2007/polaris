@@ -126,6 +126,14 @@ function normalized(template: TicketTemplate): TicketTemplate {
     return { ...template, header: template.header.map((l) => l.trim()).filter(Boolean), footer: template.footer.map((l) => l.trim()).filter(Boolean) };
 }
 
+/**
+ * The preview's font size: 11px where the column has room, smaller where a whole
+ * line of `columns` monospace characters (about 0.6em each) would not fit.
+ */
+export function paperFont(columns: number): string {
+    return `min(11px, calc(100cqw / ${(columns * 0.6).toFixed(1)}))`;
+}
+
 function TicketPreview(props: { kind: TemplateKind; template: TicketTemplate; venue: CashSettings["venue"] }) {
     const t = useHospitalityT();
     const locale = useHospitalityLocale();
@@ -157,14 +165,17 @@ function TicketPreview(props: { kind: TemplateKind; template: TicketTemplate; ve
                 </div>
             </div>
             {/* The paper is white in either theme, as it comes out of the printer; its ink stays black for contrast. */}
-            <div role="img" aria-label={t("templates.previewOf", { kind: t(`templates.kinds.${props.kind}`) })} className="max-h-[70dvh] min-w-0 overflow-auto rounded-md border border-border bg-white p-3 text-black shadow-sm">
+            {/* The roll is drawn at the width of its column: the font shrinks until a full
+                line of the paper fits, so a 58 or 80 mm ticket never asks for a sideways scroll. */}
+            <div role="img" aria-label={t("templates.previewOf", { kind: t(`templates.kinds.${props.kind}`) })} className="max-h-[70dvh] min-w-0 overflow-y-auto overflow-x-hidden rounded-md border border-border bg-white p-3 text-black shadow-sm">
+                <div className="min-w-0" style={{ containerType: "inline-size" }}>
                 {document ? (
-                    <pre className="m-0 font-mono text-[11px] leading-snug" style={{ width: `${columns}ch` }}>
+                    <pre className="m-0 font-mono leading-snug" style={{ width: `${columns}ch`, fontSize: paperFont(columns) }}>
                         {document.blocks.map((block, index) => {
                             if (block.type === "text" || block.type === "row" || block.type === "rule") {
                                 const style = styleOf(block);
                                 return (
-                                    <span key={index} className={cn("block whitespace-pre", style.bold && "font-bold", style.size && style.size !== "normal" && "text-[15px]")}>
+                                    <span key={index} className={cn("block whitespace-pre", style.bold && "font-bold", style.size && style.size !== "normal" && "text-[1.36em]")}>
                                         {blockLines(block, columns, profile.codepage).join("\n")}
                                     </span>
                                 );
@@ -178,6 +189,7 @@ function TicketPreview(props: { kind: TemplateKind; template: TicketTemplate; ve
                 ) : (
                     <p className="text-sm">{t("templates.previewFailed")}</p>
                 )}
+                </div>
             </div>
         </>
     );
