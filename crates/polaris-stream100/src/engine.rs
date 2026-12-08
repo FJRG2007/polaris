@@ -14,7 +14,7 @@ use crate::plugin::{action_name, knob_value, screen_name, Locale};
 use crate::remember::Remembered;
 use crate::report::{Decoder, Event, KnobMap, Report};
 use crate::screen::{Call, Idle, Knob, NowPlaying, Screen};
-use crate::settings::Settings;
+use crate::settings::{Settings, MAX_DEVICE_PAGES};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
@@ -94,7 +94,7 @@ pub struct Engine {
     action_names: HashMap<String, String>,
     /// The look decoded once (pictures scaled, palette built), not per page.
     theme: std::sync::Arc<crate::theme::Theme>,
-    /// The page shown: 0 the first, 1 the second (`device:page`).
+    /// The page shown, 0 the first (`device:page` and the other page actions).
     page: usize,
     /// The knob a held control mutes until it is let go: buttons 0-3, knob presses 4-7.
     holding: [Option<usize>; 8],
@@ -133,20 +133,19 @@ impl Engine {
         }
     }
 
-    /// The page shown now, 0 or 1.
+    /// The page shown now, 0 the first.
     pub fn page(&self) -> usize {
         self.page
     }
 
-    /// What `knob` follows on the page shown: on the second, its own target
+    /// What `knob` follows on the page shown: on a later page, its own target
     /// when it has one, else the first page's.
     fn knob_target(&self, knob: usize) -> &Target {
         let first = &self.settings.knobs[knob % 4];
-        if self.page == 1 {
-            self.settings.knobs2[knob % 4].as_ref().unwrap_or(first)
-        } else {
-            first
-        }
+        self.settings
+            .later_page(self.page)
+            .and_then(|page| page.knobs[knob % 4].as_ref())
+            .unwrap_or(first)
     }
 
     /// `knob`'s name on the page shown: the name typed for it, else what it
@@ -160,30 +159,49 @@ impl Engine {
         }
     }
 
-    /// Turns to the other page; what was turned under the old page's knobs is dropped.
-    fn turn_page(&mut self) {
-        self.page = 1 - self.page.min(1);
+    /// Turns to `page` (0 the first), kept for the next start; what was
+    /// turned under the old page's knobs is dropped.
+    fn go_to_page(&mut self, page: usize) {
+        if page == self.page || page >= self.pages() as usize {
+            return;
+        }
+        self.page = page;
         self.encoders.iter_mut().for_each(Encoder::discard);
+        self.remembered.set_page(page as u8);
     }
 
-    /// What `button` (0-3) runs on the page shown.
+    /// Turns to the next page, from the last back to the first.
+    fn next_page(&mut self) {
+        self.go_to_page((self.page + 1) % self.pages() as usize);
+    }
+
+    /// Turns to the page before, from the first round to the last.
+    fn previous_page(&mut self) {
+        let count = self.pages() as usize;
+        self.go_to_page((self.page + count - 1) % count);
+    }
+
+    /// What `button` (0-3) runs on the page shown; on a later page, empty
+    /// when that page gives it nothing.
     fn button_action(&self, button: usize) -> &str {
-        let second = self.settings.buttons2[button % 4].trim();
-        if self.page == 1 && !second.is_empty() {
-            second
-        } else {
-            self.settings.buttons[button % 4].trim()
+        if self.page == 0 {
+            return self.settings.buttons[button % 4].trim();
         }
+        self.settings
+            .later_page(self.page)
+            .and_then(|page| page.buttons[button % 4].as_deref())
+            .map_or("", str::trim)
     }
 
     /// What pressing `knob` runs on the page shown; empty mutes what it follows.
     fn press_action(&self, knob: usize) -> &str {
-        let second = self.settings.knob_press2[knob % 4].trim();
-        if self.page == 1 && !second.is_empty() {
-            second
-        } else {
-            self.settings.knob_press[knob % 4].trim()
+        if self.page == 0 {
+            return self.settings.knob_press[knob % 4].trim();
         }
+        self.settings
+            .later_page(self.page)
+            .and_then(|page| page.knob_press[knob % 4].as_deref())
+            .map_or("", str::trim)
     }
 
     pub fn settings(&self) -> &Settings {
@@ -199,8 +217,9 @@ impl Engine {
         self.remembered.retarget(&settings.knobs);
         self.settings = settings;
         self.encoders.iter_mut().for_each(Encoder::discard);
-        if self.pages() < 2 {
+        if self.page >= self.pages() as usize {
             self.page = 0;
+            self.remembered.set_page(0);
         }
     }
 
@@ -210,7 +229,13 @@ impl Engine {
         remembered.retarget(&self.settings.knobs);
         // Read back is not a change to store again.
         let _ = remembered.take_changed();
+        let page = remembered.page() as usize;
         self.remembered = remembered;
+        // The page it was on, unless that page has been deleted since.
+        if page != self.page && page < self.pages() as usize {
+            self.page = page;
+            self.encoders.iter_mut().for_each(Encoder::discard);
+        }
     }
 
     /// The file to store when a knob was set to another level since the last
@@ -400,10 +425,9 @@ impl Engine {
                     }
                 }
             }
-            // Two pages: the next and the previous are both the other one.
-            DeviceAction::Page | DeviceAction::PageNext | DeviceAction::PagePrevious => {
-                self.turn_page()
-            }
+            DeviceAction::Page | DeviceAction::PageNext => self.next_page(),
+            DeviceAction::PagePrevious => self.previous_page(),
+            DeviceAction::PageGoto(page) => self.go_to_page(usize::from(page) - 1),
             DeviceAction::Nothing => {}
             DeviceAction::Media(key) => commands.push(Command::Media { key }),
             // The plugin's JavaScript runs them through Discord's local RPC,
@@ -755,33 +779,9 @@ impl Engine {
         }
     }
 
-    /// How many pages the controls have: two once the second has anything on
-    /// it or a control turns the page, else one.
+    /// How many pages the controls have, 1 to [`MAX_DEVICE_PAGES`].
     pub fn pages(&self) -> u8 {
-        let settings = &self.settings;
-        let second = settings
-            .buttons2
-            .iter()
-            .chain(&settings.knob_press2)
-            .any(|action| !action.trim().is_empty())
-            || settings.knobs2.iter().any(Option::is_some);
-        let turns = settings
-            .buttons
-            .iter()
-            .chain(&settings.knob_press)
-            .chain(&settings.buttons2)
-            .chain(&settings.knob_press2)
-            .any(|action| {
-                matches!(
-                    DeviceAction::parse(action),
-                    Some(DeviceAction::Page | DeviceAction::PageNext | DeviceAction::PagePrevious)
-                )
-            });
-        if second || turns {
-            2
-        } else {
-            1
-        }
+        self.settings.page_count.clamp(1, MAX_DEVICE_PAGES as u8)
     }
 
     /// A knob press mutes what it follows, or unmutes it when all of it is muted.

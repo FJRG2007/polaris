@@ -73,6 +73,10 @@ impl Level {
 struct Stored {
     version: u32,
     knobs: Vec<serde_json::Value>,
+    /// The page the controls were on, 0 the first; a file from before pages
+    /// has none and starts on the first.
+    #[serde(default)]
+    page: u8,
 }
 
 /// The four knobs' remembered levels and the sessions already seen.
@@ -84,6 +88,8 @@ pub struct Remembered {
     /// Sessions of a remembered knob that appeared less than [`SETTLE_MS`]
     /// ago, with when they appeared.
     settling: HashMap<String, u64>,
+    /// The page the controls are on, 0 the first.
+    page: u8,
     /// A level changed since the last [`Remembered::take_changed`].
     changed: bool,
 }
@@ -102,6 +108,7 @@ impl Remembered {
         if stored.version != VERSION {
             return remembered;
         }
+        remembered.page = stored.page.min(crate::settings::MAX_DEVICE_PAGES as u8 - 1);
         for (slot, value) in remembered.levels.iter_mut().zip(stored.knobs) {
             *slot = serde_json::from_value::<Level>(value)
                 .ok()
@@ -118,8 +125,22 @@ impl Remembered {
                 .iter()
                 .map(|level| serde_json::to_value(level).unwrap_or(serde_json::Value::Null))
                 .collect(),
+            page: self.page,
         };
         serde_json::to_string(&stored).unwrap_or_default()
+    }
+
+    /// The page the controls were last on, 0 the first.
+    pub fn page(&self) -> u8 {
+        self.page
+    }
+
+    /// The controls turned to `page`, kept so a restart comes back to it.
+    pub fn set_page(&mut self, page: u8) {
+        if self.page != page {
+            self.page = page;
+            self.changed = true;
+        }
     }
 
     pub fn level(&self, knob: usize) -> Option<&Level> {

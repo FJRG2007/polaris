@@ -105,6 +105,20 @@ pub struct Page {
     pub buttons: [PageButton; 4],
 }
 
+/// The most pages the controls may have, as many as Stream Deck offers a profile.
+pub const MAX_DEVICE_PAGES: usize = 10;
+
+/// What one page after the first puts on the controls. On that page a button
+/// without an action does nothing, a knob press without one mutes what the
+/// knob follows, and a knob without a target follows the first page's.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PageControls {
+    pub buttons: [Option<ActionId>; 4],
+    pub knob_press: [Option<ActionId>; 4],
+    pub knobs: [Option<Target>; 4],
+}
+
 /// Pages that come up while one of `apps` is in front.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {
@@ -138,12 +152,12 @@ pub struct Settings {
     /// A name typed for each knob, at most [`MAX_KNOB_NAME`] characters; empty
     /// shows what it follows.
     pub knob_names: [String; 4],
-    /// The second page's buttons and knob presses (`device:page` turns to it).
-    pub buttons2: [ActionId; 4],
-    pub knob_press2: [ActionId; 4],
-    /// What each knob follows on the second page; `None` keeps the first page's.
-    /// Its name is the first page's typed one, or what it follows.
-    pub knobs2: [Option<Target>; 4],
+    /// How many pages the controls have, 1 to [`MAX_DEVICE_PAGES`]; the
+    /// first is `knobs`, `buttons` and `knob_press`.
+    pub page_count: u8,
+    /// The controls of each page after the first, in order; a page past the
+    /// end of the list has nothing of its own.
+    pub later_pages: Vec<PageControls>,
     /// The knobs `device:muteSelected` mutes.
     pub mute_selected: [bool; 4],
     /// The volume `device:presetN` sets, 0-100.
@@ -187,9 +201,8 @@ impl Default for Settings {
             profiles: Vec::new(),
             look: crate::theme::Look::default(),
             knob_names: Default::default(),
-            buttons2: Default::default(),
-            knob_press2: Default::default(),
-            knobs2: Default::default(),
+            page_count: 1,
+            later_pages: Vec::new(),
             mute_selected: [true, true, false, false],
             preset_volume: 50,
             overrides: Default::default(),
@@ -240,14 +253,48 @@ impl Settings {
         for name in settings.knob_names.iter_mut() {
             *name = knob_name(name);
         }
-        each(&mut settings.buttons2, stored.get("buttons2"));
-        each(&mut settings.knob_press2, stored.get("knobPress2"));
-        each(&mut settings.knobs2, stored.get("knobs2"));
+        set(&mut settings.page_count, stored.get("pageCount"));
+        settings.later_pages = valid_items(stored.get("laterPages"), MAX_DEVICE_PAGES - 1);
+        if stored.get("pageCount").is_none() {
+            settings.carry_second_page(stored);
+        }
+        settings.page_count = settings.page_count.clamp(1, MAX_DEVICE_PAGES as u8);
         each(&mut settings.mute_selected, stored.get("muteSelected"));
         set(&mut settings.preset_volume, stored.get("presetVolume"));
         settings.preset_volume = settings.preset_volume.min(100);
         set(&mut settings.overrides, stored.get("overrides"));
         settings
+    }
+
+    /// A file from before pages kept one fixed second page (`buttons2`,
+    /// `knobPress2`, `knobs2`); it becomes page 2. An empty action there used
+    /// the first page's, so it is carried over as that action.
+    fn carry_second_page(&mut self, stored: &serde_json::Value) {
+        let mut buttons: [ActionId; 4] = Default::default();
+        let mut presses: [ActionId; 4] = Default::default();
+        let mut knobs: [Option<Target>; 4] = Default::default();
+        each(&mut buttons, stored.get("buttons2"));
+        each(&mut presses, stored.get("knobPress2"));
+        each(&mut knobs, stored.get("knobs2"));
+        let used = buttons.iter().chain(&presses).any(|action| !action.trim().is_empty())
+            || knobs.iter().any(Option::is_some);
+        if !used {
+            return;
+        }
+        let own = |action: &ActionId, first: &ActionId| {
+            Some(if action.trim().is_empty() { first.clone() } else { action.clone() })
+        };
+        self.later_pages = vec![PageControls {
+            buttons: std::array::from_fn(|index| own(&buttons[index], &self.buttons[index])),
+            knob_press: std::array::from_fn(|index| own(&presses[index], &self.knob_press[index])),
+            knobs,
+        }];
+        self.page_count = 2;
+    }
+
+    /// What `page` (0 the first) puts on the controls, when it is a later page.
+    pub fn later_page(&self, page: usize) -> Option<&PageControls> {
+        page.checked_sub(1).and_then(|index| self.later_pages.get(index))
     }
 }
 
