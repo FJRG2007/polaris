@@ -40,6 +40,13 @@ describe("paged settings", () => {
         expect(read({ knob1: "mic", page2Knob1: "mic" })["@pages"]).toBe(1);
     });
 
+    it("carry an old page's empty action over as page 1's, without counting it as a page", () => {
+        const values = read({ button1: "media:next", page2Button1: null, page2Knob1: "mic" });
+        expect(values["@pages"]).toBe(2);
+        expect(values["button1@2"]).toBe("media:next");
+        expect(read({ button1: "media:next", page2Button1: "" })["@pages"]).toBe(1);
+    });
+
     it("prefer the new key over the old one and the stored count over a guess", () => {
         const values = read({ "@pages": 3, page2Button1: "media:mute", "button1@2": "media:stop", "@name@3": "  Games  " });
         expect(values["@pages"]).toBe(3);

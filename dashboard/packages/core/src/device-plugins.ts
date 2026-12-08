@@ -122,7 +122,8 @@ export const PLUGIN_PAGE_MAX = 10;
  * person adds (`knob1` on page 1, `knob1@2` on page 2, ...). A page that never
  * set one reads `pageDefault` when it is given, else page 1's value.
  * `formerly` names the key a page's value was stored under before pages
- * (`{ "2": "page2Knob1" }`), so an older settings file is carried over.
+ * (`{ "2": "page2Knob1" }`), so an older settings file is carried over; an
+ * action left empty there meant "as on page 1" and is carried over as that.
  * An app that predates these fields ignores them and keeps page 1.
  */
 const pagedFields = {
@@ -652,7 +653,8 @@ export function readPluginSettingValues(settings: readonly PluginSetting[], stor
     const paged = settings.filter((setting) => setting.paged === true);
     if (paged.length === 0) return values;
     // A page's own value: the one stored under `key@N`, else, for a file from before pages, the old key it was kept under.
-    const own = (setting: PluginSetting, page: number): PluginSettingValue | undefined => {
+    // `counting` asks only for what the user set, to tell how many pages there are.
+    const own = (setting: PluginSetting, page: number, counting = false): PluginSettingValue | undefined => {
         const key = pluginPageKey(setting.key, page);
         if (Object.hasOwn(source, key)) {
             const value = settingValue(setting, source[key]);
@@ -660,7 +662,12 @@ export function readPluginSettingValues(settings: readonly PluginSetting[], stor
         }
         const former = setting.formerly?.[String(page)];
         if (former === undefined || !Object.hasOwn(source, former)) return undefined;
-        const value = settingValue(setting, source[former]);
+        let value = settingValue(setting, source[former]);
+        // An old page left an action empty to repeat page 1's; it was the default, so it is no sign of a page.
+        if (setting.kind === "action" && (value === null || value === "")) {
+            if (counting) return undefined;
+            value = values[setting.key];
+        }
         // A carried-over value the page would read anyway is left out, so an untouched old page does not count as one.
         return value === undefined || value === pageFallback(setting, values) ? undefined : value;
     };
@@ -668,7 +675,7 @@ export function readPluginSettingValues(settings: readonly PluginSetting[], stor
     if (Object.hasOwn(source, PLUGIN_PAGES_KEY)) count = pluginPageCount(source);
     else {
         for (let page = 2; page <= PLUGIN_PAGE_MAX; page += 1) {
-            if (paged.some((setting) => own(setting, page) !== undefined)) count = page;
+            if (paged.some((setting) => own(setting, page, true) !== undefined)) count = page;
         }
     }
     values[PLUGIN_PAGES_KEY] = count;
