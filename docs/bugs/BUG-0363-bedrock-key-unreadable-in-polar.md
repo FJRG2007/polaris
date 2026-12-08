@@ -1,7 +1,7 @@
 # BUG-0363: Polar could not answer with an Amazon Bedrock key that AWS accepts
 
 - Area: Polar, AI providers
-- Status: Open (cause found, fix not written yet)
+- Status: Fixed, watching
 - Reported: 2026-12-08
 - Where: `dashboard/apps/web/src/lib/polar/cloud-models.ts`,
   `dashboard/apps/web/src/lib/agents/cloud-credentials.ts`
@@ -50,3 +50,10 @@ trouble, and Polar never says why.
 Add a Bedrock key from every place Polar offers one, then chat with a Bedrock
 model, including a global inference profile. It answers, or it says what to
 change and where.
+
+## What was changed
+
+- Every save path (`createModelKey`, `updateModelKey`) now refuses a bare secret for a cloud provider (`assertCloudSecretReadable`); the key actions answer with a sentence that points to the provider's own sign-in form.
+- A row that is already unreadable throws `CloudCredentialError` (status 401), so the chat shows the existing "key" notice with its edit-key action instead of the generic sentence.
+- Bedrock inference-profile and on-demand-throughput refusals are read as a model problem.
+- Not verified: AWS documentation for the Ergo global profile id (mapping `global.amazon.ergo-1.0` left as it was); nothing was run against AWS or a container.
