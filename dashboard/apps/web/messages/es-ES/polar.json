@@ -2673,7 +2673,7 @@
             "keyName": "Polar en un editor",
             "keyFailed": "No se pudo crear la clave.",
             "keyMade": "Tu nueva clave está en el bloque. Cópiala ahora: no se volverá a mostrar.",
-            "keyHint": "O usa una de <link>Claves de API</link> con el permiso de Polar.",
+            "keyHint": "O usa una de <link>Claves API</link> con el permiso de Polar.",
             "node": "Requiere Node.js 20 o posterior en este equipo. Polar se actualiza al iniciarlo el editor.",
             "noAccess": "Tu cuenta no tiene permiso para usar Polar.",
             "noKeys": "Tu cuenta no puede usar claves con el permiso de Polar.",
@@ -4321,9 +4321,11 @@
         "nav": "API",
         "title": "Polar como API",
         "intro": "Conecta otros programas a Polar: usan tus modelos, tu enrutado y tus alternativas, y lo que gastan aparece en tu uso.",
+        "manage": "Las claves, los tokens de URL y los perfiles de cliente se gestionan en",
+        "manageLink": "Cuenta > Claves API",
         "addresses": {
             "title": "Direcciones",
-            "intro": "Cada tipo de cliente usa una dirección base distinta. Todos usan una clave de las de abajo.",
+            "intro": "Cada tipo de cliente usa una dirección base distinta. Todos usan una clave o un token de URL de Cuenta > Claves API.",
             "openai": "Compatible con OpenAI",
             "openaiHint": "Chat completions, completions, responses, embeddings, imágenes, audio, modelos y uso.",
             "anthropic": "Anthropic y Claude Code",
@@ -4337,52 +4339,6 @@
                 "loopback": "Activa, para clientes en el propio servidor de Polaris, con una clave o token de URL.",
                 "key": "Activa, para cualquier cliente con una clave o token de URL."
             }
-        },
-        "keys": {
-            "title": "Claves",
-            "intro": "Claves de API de Polaris que solo pueden usar Polar. Cada una puede seguir un perfil de cliente.",
-            "new": "Nueva clave",
-            "newHint": "La clave se muestra una sola vez, justo al crearla.",
-            "empty": "Aún no has creado claves aquí. También sirven las de Cuenta > Claves de API con acceso a Polar.",
-            "expires": "Caduca",
-            "never": "Nunca",
-            "days": "{count, plural, one {En # día} other {En # días}}",
-            "revokeTitle": "¿Revocar {name}?",
-            "revokeHint": "Todos los clientes que la usan dejan de funcionar al momento. No se puede deshacer."
-        },
-        "tokens": {
-            "title": "Tokens de URL",
-            "intro": "Para un cliente al que solo se le puede dar una dirección: el token va en la propia dirección. Revócalo en cuanto se filtre.",
-            "new": "Nuevo token",
-            "newHint": "La dirección se muestra una sola vez, justo al crearla. Solo se guarda su huella.",
-            "empty": "No hay tokens de URL.",
-            "revokeTitle": "¿Revocar {name}?",
-            "revokeHint": "Todas las direcciones con este token dejan de funcionar al momento."
-        },
-        "profiles": {
-            "title": "Perfiles de cliente",
-            "intro": "Reglas que se aplican a una clave o token de URL, envíe lo que envíe el cliente.",
-            "new": "Nuevo perfil",
-            "editTitle": "Editar perfil",
-            "editHint": "Los cambios se aplican a todas las claves y tokens que siguen este perfil.",
-            "empty": "No hay perfiles. Una clave sin perfil solo sigue tu propio enrutado.",
-            "label": "Perfil",
-            "none": "Sin perfil",
-            "noRules": "Aún sin reglas",
-            "hasPrompt": "Prompt impuesto",
-            "pinned": "Siempre {model}",
-            "tokenCap": "{count, plural, one {# token al mes} other {# tokens al mes}}",
-            "requestCap": "{count, plural, one {# petición al mes} other {# peticiones al mes}}",
-            "prompt": "Prompt de sistema",
-            "promptPlaceholder": "Eres el asistente de...",
-            "promptHint": "Se envía primero en cada llamada. Un cliente puede añadir sus instrucciones detrás, pero no quitarlo ni sustituirlo.",
-            "model": "Modelo",
-            "anyModel": "El que pida el cliente",
-            "monthlyTokens": "Tokens al mes",
-            "monthlyRequests": "Peticiones al mes",
-            "noCap": "Sin límite",
-            "deleteTitle": "¿Eliminar {name}?",
-            "deleteHint": "Se revocan las claves y tokens que lo siguen, para que ningún cliente pierda sus reglas sin darse cuenta."
         },
         "snippets": {
             "title": "Conectar un cliente",
@@ -4411,13 +4367,6 @@
                 "ollama": "La mayoría de clientes de Ollama aceptan la dirección. Uno que no pueda enviar clave usa una dirección con token de URL."
             }
         },
-        "secret": {
-            "title": "Cópialo ahora",
-            "once": "Es la única vez que se muestra. Guárdalo en un lugar seguro.",
-            "key": "Clave",
-            "tokenOpenai": "Dirección compatible con OpenAI",
-            "tokenOllama": "Dirección Ollama"
-        },
         "admin": {
             "title": "Para todo este Polaris",
             "intro": "Solo los administradores ven esto. Se aplica a las llamadas de todos.",
@@ -4436,26 +4385,15 @@
             "ollamaHint": "Cada llamada sigue necesitando una clave o un token de URL.",
             "saved": "Guardado."
         },
-        "lastUsed": "Usada <time></time>",
-        "neverUsed": "Nunca usada",
-        "notLive": "Revocada o caducada",
-        "name": "Nombre",
-        "edit": "Editar",
-        "delete": "Eliminar",
-        "revoke": "Revocar",
-        "create": "Crear",
-        "cancel": "Cancelar",
         "save": "Guardar",
-        "done": "Hecho",
         "errors": {
             "noAccess": "Esta cuenta no tiene permiso para usar Polar.",
             "viewingAs": "Estás viendo como otra persona, así que no se puede cambiar nada.",
             "invalid": "Revisa el formulario e inténtalo de nuevo.",
             "not_found": "Eso ya no existe.",
             "too_many": "Has llegado al máximo que puede tener una cuenta.",
-            "rateLimited": "Demasiadas claves nuevas en poco tiempo. Inténtalo más tarde.",
-            "adminOnly": "Solo un administrador puede cambiar esto.",
-            "wholeNumber": "Los límites son números enteros mayores que cero, o vacíos para ninguno."
+            "rateLimited": "Demasiados tokens de URL nuevos en poco tiempo. Inténtalo más tarde.",
+            "adminOnly": "Solo un administrador puede cambiar esto."
         }
     },
     "nativeLaunch": {

@@ -1039,6 +1039,69 @@
             "maskAddresses": "Mask",
             "maskedHint": "Addresses are shown to their network (/24, /48).",
             "revealFailed": "Full addresses could not be loaded. Try again."
+        },
+        "polar": {
+            "tokens": {
+                "title": "URL tokens",
+                "intro": "For a client that can only be given an address: the token goes in the address itself. Revoke one the moment it leaks.",
+                "new": "New URL token",
+                "newHint": "The address is shown once, right after it is made. Only a fingerprint of it is kept.",
+                "empty": "No URL tokens.",
+                "revokeTitle": "Revoke {name}?",
+                "revokeHint": "Every address with this token stops working at once."
+            },
+            "profiles": {
+                "title": "Client profiles",
+                "intro": "Rules a key or URL token is held to, whatever the client sends.",
+                "new": "New profile",
+                "editTitle": "Edit profile",
+                "editHint": "Changes apply to every key and URL token that follows this profile.",
+                "empty": "No profiles. A key without one is held only to your own routing.",
+                "label": "Profile",
+                "none": "No profile",
+                "noRules": "No rules yet",
+                "hasPrompt": "Enforced prompt",
+                "pinned": "Always {model}",
+                "tokenCap": "{count, plural, one {# token a month} other {# tokens a month}}",
+                "requestCap": "{count, plural, one {# request a month} other {# requests a month}}",
+                "prompt": "System prompt",
+                "promptPlaceholder": "You are the assistant for...",
+                "promptHint": "Sent first on every call. A client can add its own instructions after it, but cannot remove or replace it.",
+                "model": "Model",
+                "anyModel": "Whatever the client asks",
+                "monthlyTokens": "Tokens a month",
+                "monthlyRequests": "Requests a month",
+                "noCap": "No limit",
+                "deleteTitle": "Delete {name}?",
+                "deleteHint": "Keys and URL tokens that follow it are revoked, so no client loses its rules without noticing."
+            },
+            "secret": {
+                "title": "Copy it now",
+                "once": "This is the only time it is shown. Store it somewhere safe.",
+                "tokenOpenai": "OpenAI-compatible address",
+                "tokenOllama": "Ollama address"
+            },
+            "lastUsed": "Used <time></time>",
+            "neverUsed": "Never used",
+            "notLive": "Revoked or expired",
+            "name": "Name",
+            "edit": "Edit",
+            "delete": "Delete",
+            "revoke": "Revoke",
+            "create": "Create",
+            "cancel": "Cancel",
+            "save": "Save",
+            "done": "Done",
+            "errors": {
+                "wholeNumber": "Limits are whole numbers above zero, or empty for none.",
+                "invalid": "Check the form and try again."
+            },
+            "title": "Polar as an API",
+            "hint": "URL tokens and client profiles for programs that call Polar. Keys are the ones above: give a key the Polar permission to use it.",
+            "keyProfile": {
+                "title": "Polar client profile",
+                "hint": "The rules this key is held to when a program calls Polar with it. Profiles are made at the bottom of the keys page."
+            }
         }
     },
     "connections": {

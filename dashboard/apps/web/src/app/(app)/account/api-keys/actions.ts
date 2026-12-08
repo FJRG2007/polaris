@@ -27,6 +27,31 @@ import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { firstIssue, localized } from "../security/action-messages";
 import { newDeviceRefusal } from "@/lib/device-grace";
+import { polarAccessFor } from "@/lib/polar/access";
+import { ownsProfile, setKeyProfile } from "@/lib/polar/gateway/profiles";
+
+/**
+ * The client profile a key was given in the form, which only means something
+ * for a key that may use Polar. `undefined` leaves the key's profile as it is;
+ * `null` takes it off. A profile that is not the caller's is refused before
+ * anything is written.
+ */
+async function polarProfileOf(
+    userId: string,
+    scopes: readonly string[],
+    input: unknown
+): Promise<{ profileId: string | null | undefined } | { error: string }> {
+    const raw = (input as { polarProfileId?: unknown } | null)?.polarProfileId;
+    const parsed = z.string().uuid().nullable().optional().safeParse(raw);
+    if (!parsed.success) return { error: (await getTranslations("account"))("errors.checkForm") };
+    const profileId = parsed.data;
+    if (profileId === undefined || !scopes.includes("polar.use")) return { profileId: undefined };
+    if (!(await polarAccessFor(userId)).use) return { profileId: undefined };
+    if (profileId !== null && !(await ownsProfile(userId, profileId))) {
+        return { error: (await getTranslations("account"))("errors.checkForm") };
+    }
+    return { profileId };
+}
 
 export async function createApiKeyAction(
     input: unknown
@@ -42,7 +67,10 @@ export async function createApiKeyAction(
     if (scopes.length === 0)
         return { error: (await getTranslations("account"))("apiKeys.form.noneHeld") };
 
+    const polar = await polarProfileOf(user.id, scopes, input);
+    if ("error" in polar) return { error: polar.error };
     const created = await createApiKey(user.id, { ...parsed.data, scopes });
+    if (polar.profileId) await setKeyProfile(user.id, created.id, polar.profileId);
     await recordAudit({
         actorId: user.id,
         action: "account.api-key.created",
@@ -73,7 +101,10 @@ export async function updateApiKeyAction(input: unknown): Promise<{ error?: stri
     if (scopes.length === 0)
         return { error: (await getTranslations("account"))("apiKeys.form.noneHeld") };
 
+    const polar = await polarProfileOf(user.id, scopes, input);
+    if ("error" in polar) return { error: polar.error };
     await updateApiKey(user.id, { ...parsed.data, scopes });
+    if (polar.profileId !== undefined) await setKeyProfile(user.id, parsed.data.id, polar.profileId);
     await recordAudit({
         actorId: user.id,
         action: "account.api-key.updated",

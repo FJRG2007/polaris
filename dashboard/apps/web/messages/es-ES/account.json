@@ -1039,6 +1039,69 @@
             "maskAddresses": "Ocultar",
             "maskedHint": "Direcciones mostradas por su red (/24, /48).",
             "revealFailed": "No se cargaron las direcciones completas. Reinténtalo."
+        },
+        "polar": {
+            "tokens": {
+                "title": "Tokens de URL",
+                "intro": "Para un cliente al que solo se le puede dar una dirección: el token va en la propia dirección. Revócalo en cuanto se filtre.",
+                "new": "Nuevo token",
+                "newHint": "La dirección se muestra una sola vez, justo al crearla. Solo se guarda su huella.",
+                "empty": "No hay tokens de URL.",
+                "revokeTitle": "¿Revocar {name}?",
+                "revokeHint": "Todas las direcciones con este token dejan de funcionar al momento."
+            },
+            "profiles": {
+                "title": "Perfiles de cliente",
+                "intro": "Reglas que se aplican a una clave o token de URL, envíe lo que envíe el cliente.",
+                "new": "Nuevo perfil",
+                "editTitle": "Editar perfil",
+                "editHint": "Los cambios se aplican a todas las claves y tokens que siguen este perfil.",
+                "empty": "No hay perfiles. Una clave sin perfil solo sigue tu propio enrutado.",
+                "label": "Perfil",
+                "none": "Sin perfil",
+                "noRules": "Aún sin reglas",
+                "hasPrompt": "Prompt impuesto",
+                "pinned": "Siempre {model}",
+                "tokenCap": "{count, plural, one {# token al mes} other {# tokens al mes}}",
+                "requestCap": "{count, plural, one {# petición al mes} other {# peticiones al mes}}",
+                "prompt": "Prompt de sistema",
+                "promptPlaceholder": "Eres el asistente de...",
+                "promptHint": "Se envía primero en cada llamada. Un cliente puede añadir sus instrucciones detrás, pero no quitarlo ni sustituirlo.",
+                "model": "Modelo",
+                "anyModel": "El que pida el cliente",
+                "monthlyTokens": "Tokens al mes",
+                "monthlyRequests": "Peticiones al mes",
+                "noCap": "Sin límite",
+                "deleteTitle": "¿Eliminar {name}?",
+                "deleteHint": "Se revocan las claves y tokens que lo siguen, para que ningún cliente pierda sus reglas sin darse cuenta."
+            },
+            "secret": {
+                "title": "Cópialo ahora",
+                "once": "Es la única vez que se muestra. Guárdalo en un lugar seguro.",
+                "tokenOpenai": "Dirección compatible con OpenAI",
+                "tokenOllama": "Dirección Ollama"
+            },
+            "lastUsed": "Usada <time></time>",
+            "neverUsed": "Nunca usada",
+            "notLive": "Revocada o caducada",
+            "name": "Nombre",
+            "edit": "Editar",
+            "delete": "Eliminar",
+            "revoke": "Revocar",
+            "create": "Crear",
+            "cancel": "Cancelar",
+            "save": "Guardar",
+            "done": "Hecho",
+            "errors": {
+                "wholeNumber": "Los límites son números enteros mayores que cero, o vacíos para ninguno.",
+                "invalid": "Revisa el formulario e inténtalo de nuevo."
+            },
+            "title": "Polar como API",
+            "hint": "Tokens de URL y perfiles de cliente para los programas que llaman a Polar. Las claves son las de arriba: dale a una clave el permiso de Polar para usarla.",
+            "keyProfile": {
+                "title": "Perfil de cliente de Polar",
+                "hint": "Las reglas a las que se somete esta clave cuando un programa llama a Polar con ella. Los perfiles se crean al final de la página de claves."
+            }
         }
     },
     "connections": {

@@ -36,7 +36,6 @@ import { PolarCustomTools } from "./polar-custom-tools";
 import { PolarHooks } from "./polar-hooks";
 import { PolarEnvironments } from "./polar-environments";
 import { PolarGateway } from "./polar-gateway";
-import { gatewayView } from "@/lib/polar/gateway/profiles";
 import { gatewaySettings } from "@/lib/polar/gateway/settings";
 import { listEnvironments } from "@/lib/agents/environments/store";
 import { actorForUser } from "@/lib/agents/environments/actor";
@@ -154,20 +153,19 @@ async function QualitySection({ userId, readOnly }: { userId: string; readOnly: 
     return <PolarQuality initial={initial} models={models} readOnly={readOnly} />;
 }
 
-/** The gateway's keys, tokens and profiles, the models a profile may pin, and
- *  for an administrator the deployment's options. */
+/** The models the client setups may name, and for an administrator the
+ *  deployment's options. */
 async function GatewaySection({ user }: { user: SessionUser }) {
     const access = await polarAccessFor(user.id);
     const admin = user.isAdmin && !user.viewingAs;
-    const [initial, providers, options] = await Promise.all([
-        gatewayView(user.id),
+    const [providers, options] = await Promise.all([
         polarModelOptions(user.id, access).catch(() => []),
         admin ? gatewaySettings() : Promise.resolve(null)
     ]);
     const models = providers
         .flatMap((provider) => provider.models.map((option) => `${option.provider}/${option.model}`))
         .slice(0, 1000);
-    return <PolarGateway initial={initial} models={models} options={options} readOnly={Boolean(user.viewingAs)} />;
+    return <PolarGateway models={models} options={options} readOnly={Boolean(user.viewingAs)} />;
 }
 
 /** The Code environments this person may use, once read. Secrets by name only. */
