@@ -49,7 +49,7 @@ import {
     type HeartbeatReason
 } from "./schedule";
 import * as Store from "./state";
-import { gamesHash, localCloudGames } from "./games";
+import { gamesAppInstalled, gamesHash, localCloudGames } from "./games";
 import { cloudCertificateExpiry, orderCloudCertificate, removeCloudCertificate } from "./certificate";
 
 /** A refusal whose message is meant for the screen. */
@@ -519,6 +519,8 @@ export interface CloudView {
     readonly error: Store.CloudProblem | null;
     readonly warnings: Store.CloudStatus["warnings"];
     readonly certificate: { readonly expiresAt: string | null; readonly error: Store.CloudProblem | null; readonly retryAt: string | null };
+    /** Whether the Game servers app is installed; without it the card says nothing about games. */
+    readonly gamesApp: boolean;
     readonly games: { readonly label: string; readonly port: number; readonly hostname: string | null }[];
     readonly gamesError: Store.CloudProblem | null;
 }
@@ -526,7 +528,12 @@ export interface CloudView {
 const iso = (value: number | null): string | null => (value === null ? null : new Date(value).toISOString());
 
 export async function cloudView(): Promise<CloudView> {
-    const [link, pending, status] = await Promise.all([Store.readLink(), Store.readPending(), Store.readStatus()]);
+    const [link, pending, status, gamesApp] = await Promise.all([
+        Store.readLink(),
+        Store.readPending(),
+        Store.readStatus(),
+        gamesAppInstalled()
+    ]);
     const livePending = pending && Date.parse(pending.expiresAt) > Date.now() ? pending : null;
     // A link started again after the account unlinked this one is pending, not revoked.
     const state: CloudState =
@@ -548,6 +555,7 @@ export async function cloudView(): Promise<CloudView> {
         error: status.error,
         warnings: status.warnings,
         certificate: { expiresAt: iso(expiresAt), error: status.certError, retryAt: iso(status.certRetryAt) },
+        gamesApp,
         games: status.games,
         gamesError: status.gamesError
     };

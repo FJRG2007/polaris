@@ -36,6 +36,7 @@ vi.mock("@/lib/polaris-cloud/certificate", () => ({
 }));
 vi.mock("@/lib/polaris-cloud/games", () => ({
     localCloudGames: async () => localGames,
+    gamesAppInstalled: async () => true,
     gamesHash: (games: unknown) => JSON.stringify(games)
 }));
 vi.mock("@polaris/config", () => ({ getCapabilities: () => ({ deploy: false }) }));
