@@ -61,7 +61,7 @@ export function TillScreen({ manager, device = false }: { manager: boolean; devi
     const paidNotice = usePaidNotice();
     const invoices = useInvoiceOffer();
     // `country`, the tenders and the tip settings are missing from a venue cached before they were read.
-    const [venue, setVenue] = useState<{ id: string; currency: string; cashRoundingCents: number; country?: string; tenders?: Tender[]; tipsEnabled?: boolean; tipPercents?: number[] } | null>(null);
+    const [venue, setVenue] = useState<{ id: string; currency: string; cashRoundingCents: number; country?: string; tenders?: Tender[]; tipsEnabled?: boolean; tipPercents?: number[]; customerScreen?: { enabled: boolean } } | null>(null);
     const [till, setTill] = useState<Till | undefined>(undefined);
     const [float, setFloat] = useState("");
     const [move, setMove] = useState({ kind: "out", amount: "", reason: "" });
@@ -210,6 +210,7 @@ export function TillScreen({ manager, device = false }: { manager: boolean; devi
                     country={venue.country ?? ""}
                     tenders={venue.tenders ?? []}
                     tipPercents={offeredTips(venue)}
+                    customerScreen={venue.customerScreen?.enabled !== false}
                     onClose={() => { setCollecting(null); load(); }}
                     onPaid={(ticketNo, printed, extras) => {
                         const orderId = collecting.id;
@@ -457,6 +458,8 @@ export function PayDialog(props: {
     tenders?: readonly Tender[];
     /** Suggested tips in percent; empty: the venue takes no tips and none is asked. */
     tipPercents?: readonly number[];
+    /** False when the venue has no customer screen: nothing is put on one and no screen is offered. */
+    customerScreen?: boolean;
     queue: OfflineQueue;
     /** False when the till is known to be closed: a manager opens it here, as Square asks to start the drawer on Charge. */
     tillOpen?: boolean;
@@ -508,7 +511,7 @@ export function PayDialog(props: {
     const tipUnreadable = tipsOn && tipPercent === null && tipTyped.trim() !== "" && parsePrice(tipTyped) === null;
     const tip = !tipsOn ? 0 : tipPercent !== null ? tipFor(due, tipPercent) : (parsePrice(tipTyped) ?? 0);
     const total = due + tip;
-    const [screen, setScreen] = useCustomerScreen(props.venueId, props.order.id, total);
+    const [screen, setScreen] = useCustomerScreen(props.venueId, props.order.id, total, props.customerScreen !== false);
     // Cash that settles the whole rest of the check rounds to the venue's step; the
     // server works out the same rounding itself and never takes it from here.
     const settle = due === left ? cashSettlement(left, props.cashRounding) : { amount: due, rounding: 0 };
@@ -659,7 +662,7 @@ export function PayDialog(props: {
                 ) : (
                 <div className="flex max-h-[75dvh] flex-col gap-4 overflow-y-auto">
                     <TaxRows totals={props.order.totals} money={money} />
-                    <CustomerScreenPicker screen={screen} onChange={setScreen} />
+                    {props.customerScreen !== false && <CustomerScreenPicker screen={screen} onChange={setScreen} />}
                     <div className={cn("grid grid-cols-3 gap-2", props.presetDue !== undefined && "hidden")} role="group" aria-label={t("pay.modeLabel")}>
                         {(["whole", "items", "even"] as const).map((m) => (
                             <Button className={cn(TOUCH, mode === m && "border-foreground bg-foreground text-background hover:border-foreground hover:bg-foreground/90")} key={m} size="sm" variant="outline" aria-pressed={mode === m} onClick={() => setMode(m)}>

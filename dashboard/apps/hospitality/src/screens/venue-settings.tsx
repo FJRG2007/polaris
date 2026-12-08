@@ -41,6 +41,7 @@ import { PrintersPanel } from "./printers-panel";
 import { KitchenSplitPanel } from "./kitchen-split-panel";
 import { TicketTemplatesPanel } from "./ticket-templates-panel";
 import { CashDrawerPanel } from "./cash-drawer-panel";
+import { CustomerScreenPanel } from "./customer-screen-panel";
 import { ServicePanel } from "./service-settings";
 import { RoomsPanel } from "./rooms-settings";
 import { PictureField } from "./picture-field";
@@ -526,6 +527,7 @@ function VenueSettings(props: {
                 ) : null}
                 {/* Saves on its own, switch by switch: outside the page's Save. */}
                 <CashDrawerPanel venueId={v.id} />
+                <CustomerScreenPanel venueId={v.id} />
             </>
         ),
         invoicing: (

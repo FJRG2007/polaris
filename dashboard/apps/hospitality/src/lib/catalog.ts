@@ -15,6 +15,7 @@ import { HospitalityRefusal } from "./outcome";
 import { changedPrice } from "../model/pricing";
 import { readLimits, type DiscountLimits } from "../model/discount-limits";
 import { readStaffMode, type StaffMode } from "../model/staff-mode";
+import { readCustomerScreen, type CustomerScreen } from "../model/customer-screen";
 import { audit, type Actor } from "./audit";
 import {
     effectiveRate,
@@ -119,6 +120,8 @@ export interface VenueView {
     readonly tipPool?: TipPool;
     /** Option ids sold out ("86") here; missing on a cached copy (none). */
     readonly soldOutOptions?: string[];
+    /** The customer screen beside a till (model/customer-screen); missing on a cached copy, which reads as on. */
+    readonly customerScreen?: CustomerScreen;
 }
 
 /** What the till, the pay dialog and the bill need of a venue. */
@@ -130,6 +133,8 @@ export interface VenueMoney {
     readonly tenders: Tender[];
     readonly tipsEnabled: boolean;
     readonly tipPercents: number[];
+    /** The customer screen beside the till (model/customer-screen). */
+    readonly customerScreen: CustomerScreen;
 }
 
 export interface CategoryView {
@@ -272,7 +277,8 @@ const VENUE_SELECT = {
     tipsEnabled: true,
     tipPercents: true,
     tipPool: true,
-    soldOutOptions: true
+    soldOutOptions: true,
+    customerScreen: true
 } as const;
 
 /**
@@ -287,7 +293,8 @@ export async function resolveVenue(venueId: string | null): Promise<VenueMoney |
         country: true,
         tenders: true,
         tipsEnabled: true,
-        tipPercents: true
+        tipPercents: true,
+        customerScreen: true
     } as const;
     // An archived venue takes no new sales: a screen asking for it works on the first open one.
     const own = venueId
@@ -308,7 +315,8 @@ export async function resolveVenue(venueId: string | null): Promise<VenueMoney |
               ...row,
               tenders: readTenders(row.tenders),
               tipsEnabled: row.tipsEnabled === true,
-              tipPercents: readTipPercents(row.tipPercents)
+              tipPercents: readTipPercents(row.tipPercents),
+              customerScreen: readCustomerScreen(row.customerScreen)
           }
         : null;
 }
@@ -406,7 +414,8 @@ export async function readMenu(venueId: string | null): Promise<MenuView> {
         tipsEnabled: v.tipsEnabled === true,
         tipPercents: readTipPercents(v.tipPercents),
         tipPool: readTipPool(v.tipPool),
-        soldOutOptions: v.soldOutOptions ?? []
+        soldOutOptions: v.soldOutOptions ?? [],
+        customerScreen: readCustomerScreen(v.customerScreen)
     }));
     const venue = venues.find((v) => v.id === venueId) ?? venues[0] ?? null;
     const [overrides, sales, stations] = !venue

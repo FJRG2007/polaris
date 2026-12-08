@@ -21,7 +21,7 @@ import * as messages from "../lib/kitchen-messages";
 import type { KitchenPace } from "../model/kitchen-stats";
 import { z } from "zod";
 import { approver, discountApprover } from "../lib/approval";
-import { resolveVenue } from "../lib/catalog";
+import { resolveVenue, type VenueMoney } from "../lib/catalog";
 import { readOpenChecks, type OpenCheck } from "../lib/service-load";
 import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
@@ -104,7 +104,7 @@ export async function readTillAction(raw: unknown): Promise<Outcome<{ till: Awai
 
 /** The till screen's load in one request: which venue (and its currency), and its X report. */
 export async function readTillScreenAction(raw: unknown): Promise<
-    Outcome<{ venue: { id: string; currency: string; cashRoundingCents: number; country: string } | null; till: Awaited<ReturnType<typeof till.xReport>> | null; checks: OpenCheck[] }>
+    Outcome<{ venue: VenueMoney | null; till: Awaited<ReturnType<typeof till.xReport>> | null; checks: OpenCheck[] }>
 > {
     const input = tillScreenInput.safeParse(raw);
     if (!input.success) return invalid();

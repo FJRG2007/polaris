@@ -834,6 +834,7 @@
         "credit": "Foto: {author}, {license}"
     },
     "devices": {
+        "staffMode": "Quién atiende: {mode}",
         "badCode": "Ese código no vale o ha caducado. Pide uno nuevo en el aparato.",
         "linkTitle": "Vincular dispositivo",
         "linkHint": "Abre Hostelería en la PDA, la caja o la pantalla de cocina y escribe el código que muestra.",
@@ -2422,6 +2423,18 @@
         "countedOf": "{method} contado",
         "otherMethods": "Otras formas de pago",
         "otherMethodsHint": "Escribe lo que marca el datáfono o cada extracto en este turno. Deja vacío lo que no cuentes."
+    },
+    "customerScreen": {
+        "title": "Pantalla cliente",
+        "hint": "Una pantalla de cara al cliente junto a la caja. Apagada, no se ofrece al vincular y cobrar nunca la espera.",
+        "enabled": "Usar pantalla de cliente",
+        "shows": "Qué muestra",
+        "parts": {
+            "paying": "El importe al cobrar",
+            "thanks": "Gracias y cambio al pagar",
+            "receiptQr": "QR del ticket",
+            "idle": "Logo y nombre en reposo"
+        }
     },
     "drawerSetup": {
         "title": "Cajón",

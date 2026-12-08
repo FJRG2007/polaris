@@ -834,6 +834,7 @@
         "credit": "Photo: {author}, {license}"
     },
     "devices": {
+        "staffMode": "Who is serving: {mode}",
         "badCode": "That code is wrong or has expired. Ask the device for a new one.",
         "linkTitle": "Link a device",
         "linkHint": "Open Hospitality on the handheld, register or kitchen screen and type the code it shows.",
@@ -2422,6 +2423,18 @@
         "countedOf": "{method} counted",
         "otherMethods": "Other ways to pay",
         "otherMethodsHint": "Type what the card terminal or each statement shows for this shift. Leave empty what you do not count."
+    },
+    "customerScreen": {
+        "title": "Customer screen",
+        "hint": "A screen facing the customer beside the till. Off, it is not offered when linking a device and paying never waits on it.",
+        "enabled": "Use a customer screen",
+        "shows": "What it shows",
+        "parts": {
+            "paying": "The amount while charging",
+            "thanks": "Thanks and change once paid",
+            "receiptQr": "Receipt QR code",
+            "idle": "Logo and name while idle"
+        }
     },
     "drawerSetup": {
         "title": "Cash drawer",
