@@ -20846,6 +20846,9 @@ model HospitalityCategory {
     // True once a manager put its products in an order of their own: the order
     // screen then keeps that order instead of putting the best sellers first.
     handOrdered Boolean @default(false)
+    // Shared option group sets (HospitalityModifierSet ids) every product in it
+    // offers after its own groups and its own sets.
+    modifierSets String[] @default([])
     createdAt DateTime @default(now())
 
     products HospitalityProduct[]

@@ -20,7 +20,7 @@ import { voucherOnCheck } from "./voucher-pricing";
 import { sharedGroups } from "./modifier-sets";
 import { modifierGroupSchema } from "../model/schemas";
 import { priceAt, readDayPrices } from "../model/menu-days";
-import { repriceChosen, withShared } from "../model/modifiers";
+import { repriceChosen, setRefsOf, withShared } from "../model/modifiers";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -340,6 +340,7 @@ export async function previewReprice(
             openPrice: true,
             modifiers: true,
             modifierSets: true,
+            category: { select: { modifierSets: true } },
             dayPrices: true
         }
     });
@@ -360,11 +361,11 @@ export async function previewReprice(
         products.map((p) => ({ ...p, price: priceAt(p.price, readDayPrices(p.dayPrices), clock) }))
     );
     // Options with a price of their own in the new area (or the venue) are repriced with the dish.
-    const library = await sharedGroups(products.flatMap((p) => p.modifierSets ?? []));
+    const library = await sharedGroups(products.flatMap(setRefsOf));
     const groupsOf = new Map(
         products.map((p) => [
             p.id,
-            withShared(readGroups(p.modifiers), p.modifierSets ?? [], library)
+            withShared(readGroups(p.modifiers), setRefsOf(p), library)
         ])
     );
     const keys = [...(to ? [to.id] : []), venueId];

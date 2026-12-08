@@ -41,6 +41,11 @@ export function ExtrasPanel(props: { venueId: string }) {
     const [deleting, setDeleting] = useState<ModifierSetView | null>(null);
     const sets = menu?.modifierSets ?? [];
     const usedBy = (id: string) => menu?.products.filter((p) => p.modifierSets?.includes(id)).length ?? 0;
+    const usedByCategories = (id: string) => menu?.categories.filter((c) => c.modifierSets?.includes(id)).length ?? 0;
+    const used = (id: string) => {
+        const categories = usedByCategories(id);
+        return categories > 0 ? t("extras.usedCategories", { count: usedBy(id), categories }) : t("extras.used", { count: usedBy(id) });
+    };
 
     return (
         <div className="flex min-w-0 flex-col gap-6">
@@ -63,7 +68,7 @@ export function ExtrasPanel(props: { venueId: string }) {
                                 <button type="button" className="flex min-w-0 flex-1 flex-col text-start" onClick={() => setEditing(set)}>
                                     <span className="truncate font-medium" title={set.name}>{set.name}</span>
                                     <span className="truncate text-xs text-muted-foreground">
-                                        {`${t("extras.groups", { count: set.groups.length })} - ${t("extras.used", { count: usedBy(set.id) })}`}
+                                        {`${t("extras.groups", { count: set.groups.length })} - ${used(set.id)}`}
                                     </span>
                                 </button>
                                 <Button variant="ghost" size="icon" className={TOUCH} aria-label={t("extras.edit")} onClick={() => setEditing(set)}>

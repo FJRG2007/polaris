@@ -3,7 +3,9 @@
 /**
  * One change to the products picked on the menu: move them to a category,
  * mark them sold out or back on at this venue, send them to another printer
- * or station, set their tax class, or set their selling hours. The menu shows
+ * or station, set their tax class, set their selling hours, or attach and
+ * detach shared option sets (Square's modifier sets, Toast's shared modifier
+ * groups: one set edited once, every product using it follows). The menu shows
  * the change at once and takes it back if the server refuses it. The products it touches are listed before anything is
  * written; applied, the toast offers Undo, which puts back only what nobody
  * edited since. Prices have their own dialog (catalog-dialogs BulkPriceDialog),
@@ -17,15 +19,16 @@ import { Field, routeOptions } from "./menu-screen";
 import type { MenuView, ProductView } from "../lib/catalog";
 import { unwrap, useHospitalityT } from "./i18n";
 import { ScheduleField } from "./schedule-field";
+import { nextSets } from "../model/modifiers";
 import type { Schedule } from "../model/availability";
 import { TAX_CLASSES, type TaxClass } from "../model/tax-presets";
 import { bulkEditAction, undoBulkEditAction } from "../actions/catalog";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Select, cn, useToast } from "@polaris/ui";
 
-export type BulkEditMode = "move" | "soldOut" | "backOn" | "station" | "tax" | "hours";
+export type BulkEditMode = "move" | "soldOut" | "backOn" | "station" | "tax" | "hours" | "sets";
 
 /** What the menu shows for the picked products until the server answers. */
-export type BulkPatch = Partial<Pick<ProductView, "categoryId" | "available" | "station" | "taxClass" | "schedule">>;
+export type BulkPatch = Partial<Pick<ProductView, "categoryId" | "available" | "station" | "taxClass" | "schedule" | "modifierSets">>;
 
 /** The station choice "each follows its category" (no station of its own): never a route key. */
 const FOLLOW = "follow";
@@ -40,7 +43,7 @@ export function BulkEditDialog(props: {
     onClose: () => void;
     onSaved: () => void;
     /** Shows the change on the menu before the server answers; returns what takes it back. */
-    onOptimistic?: (ids: readonly string[], patch: BulkPatch) => () => void;
+    onOptimistic?: (ids: readonly string[], patch: BulkPatch | ((product: ProductView) => BulkPatch)) => () => void;
 }) {
     const t = useHospitalityT();
     const toast = useToast();
@@ -50,8 +53,17 @@ export function BulkEditDialog(props: {
     const [taxClass, setTaxClass] = useState<string>(OWN_RATE);
     const [schedule, setSchedule] = useState<Schedule | null>(null);
     const [station, setStation] = useState<string>(FOLLOW);
+    const [attach, setAttach] = useState<string[]>([]);
+    const [detach, setDetach] = useState<string[]>([]);
     const [pending, setPending] = useState(false);
-    const ready = !pending && products.length > 0 && (props.mode !== "move" || categoryId !== "");
+    const sets = props.menu.modifierSets ?? [];
+    const ready =
+        !pending && products.length > 0 && (props.mode !== "move" || categoryId !== "") && (props.mode !== "sets" || attach.length + detach.length > 0);
+    /** Flips one set in `list`, and takes it off the other list: a set is attached or detached, never both. */
+    const toggle = (id: string, list: string[], set: (v: string[]) => void, other: (f: (v: string[]) => string[]) => void) => {
+        set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id].slice(0, 10));
+        other((v) => v.filter((x) => x !== id));
+    };
 
     const body = () => {
         const ids = products.map((p) => p.id);
@@ -67,10 +79,12 @@ export function BulkEditDialog(props: {
                 return { ids, taxClass: taxClass === OWN_RATE ? null : (taxClass as TaxClass) };
             case "hours":
                 return { ids, schedule };
+            case "sets":
+                return { ids, attachSets: attach, detachSets: detach };
         }
     };
 
-    const patch = (): BulkPatch => {
+    const patch = (): BulkPatch | ((product: ProductView) => BulkPatch) => {
         switch (props.mode) {
             case "move":
                 return { categoryId };
@@ -83,6 +97,8 @@ export function BulkEditDialog(props: {
                 return { taxClass: taxClass === OWN_RATE ? null : (taxClass as TaxClass) };
             case "hours":
                 return { schedule };
+            case "sets":
+                return (p) => ({ modifierSets: nextSets(p.modifierSets ?? [], attach, detach) });
         }
     };
 
@@ -162,6 +178,35 @@ export function BulkEditDialog(props: {
                         </Field>
                     ) : null}
                     {props.mode === "hours" ? <ScheduleField value={schedule} onChange={setSchedule} /> : null}
+                    {props.mode === "sets" && sets.length === 0 ? <p className="text-sm text-muted-foreground">{t("extras.setsEmpty")}</p> : null}
+                    {props.mode === "sets" && sets.length > 0
+                        ? ([
+                              ["attach", attach, setAttach, setDetach],
+                              ["detach", detach, setDetach, setAttach]
+                          ] as const).map(([key, list, set, other]) => (
+                              <Field key={key} label={t(`bulkEdit.${key}`)}>
+                                  <div className="flex flex-wrap gap-2">
+                                      {sets.map((s) => {
+                                          const on = list.includes(s.id);
+                                          return (
+                                              <Button
+                                                  key={s.id}
+                                                  type="button"
+                                                  size="sm"
+                                                  variant={on ? "primary" : "outline"}
+                                                  aria-pressed={on}
+                                                  className={cn("min-w-0 max-w-full", TOUCH)}
+                                                  title={s.name}
+                                                  onClick={() => toggle(s.id, list, set, other)}
+                                              >
+                                                  <span className="truncate">{s.name}</span>
+                                              </Button>
+                                          );
+                                      })}
+                                  </div>
+                              </Field>
+                          ))
+                        : null}
                     {(props.mode === "soldOut" || props.mode === "backOn") && venue ? (
                         <p className="text-sm text-muted-foreground">{t("bulkEdit.venueOnly", { venue: venue.name })}</p>
                     ) : null}
