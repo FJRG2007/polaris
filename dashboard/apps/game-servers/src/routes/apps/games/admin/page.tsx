@@ -6,12 +6,15 @@
  * it is not found.
  *
  * Where game servers keep their worlds is set here too. The NAS locations it
- * chooses among are Polaris's own, added in Management > Storage.
+ * chooses among are Polaris's own, added in Management > Storage. So are the
+ * ports the servers answer on, which Management > Domains > Ports used to show
+ * whether or not this app was installed.
  */
 
 import { host } from "@polaris/app-host";
 import { notFound } from "next/navigation";
 import { playerAddressesShared } from "../../../../lib/player-address-setting";
+import { GamePortsSection } from "../../../../screens/admin/game-ports-section";
 import { StoragePolicyCard } from "../../../../screens/admin/storage-policy-card";
 import { PlayerAddressesCard } from "../../../../screens/admin/player-addresses-card";
 
@@ -33,9 +36,12 @@ export default async function GameServersAdminPage() {
         host.appStorage.gameServersOutOfReach()
     ]);
     return (
-        <div className="flex min-w-0 max-w-2xl flex-col gap-4">
-            <PlayerAddressesCard shared={shared} />
-            <StoragePolicyCard policy={policy} nas={nas} outOfReach={outOfReach} />
+        <div className="flex min-w-0 flex-col gap-6">
+            <div className="flex min-w-0 max-w-2xl flex-col gap-4">
+                <PlayerAddressesCard shared={shared} />
+                <StoragePolicyCard policy={policy} nas={nas} outOfReach={outOfReach} />
+            </div>
+            <GamePortsSection />
         </div>
     );
 }

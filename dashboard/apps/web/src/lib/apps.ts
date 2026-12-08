@@ -1067,7 +1067,7 @@ const ADMIN_AREAS: AppSubapp[] = [
                 adminOnly: true,
                 group: DOMAINS_GROUP,
                 icon: EthernetPort,
-                keywords: ["port forwarding", "router", "game ports", "call ports", "nat"]
+                keywords: ["port forwarding", "router", "call ports", "nat"]
             },
             {
                 label: "Certificates", // i18n-ignore
