@@ -10,15 +10,15 @@ import { readCloudSecret } from "@/lib/agents/cloud-credentials";
 import { listBedrock } from "@/lib/marketplace/bedrock";
 import { refreshMarketplace, searchMarket, storeRows } from "@/lib/marketplace/refresh";
 import { marketSearchSchema } from "@/lib/marketplace/search";
-import { instanceScope } from "../providers/scope";
+import { requireAdmin } from "@/lib/session";
 
 export async function searchMarketAction(input: unknown) {
-    await instanceScope();
+    await requireAdmin();
     return searchMarket(marketSearchSchema.parse(input));
 }
 
 export async function refreshMarketAction(): Promise<{ stored: number; failed: string[] }> {
-    await instanceScope();
+    await requireAdmin();
     return refreshMarketplace();
 }
 
@@ -26,7 +26,7 @@ export type BedrockListResult = { ok: true; models: number } | { ok: false; reas
 
 /** Reads the connected Bedrock account's models and stores them as cards hosted there. */
 export async function refreshBedrockAction(): Promise<BedrockListResult> {
-    await instanceScope();
+    await requireAdmin();
     const key = (await listModelKeys(INSTANCE)).find(item => item.provider === "amazon-bedrock" && item.enabled);
     if (!key) return { ok: false, reason: "no-key" };
     const held = await heldModelKey(INSTANCE, key.id);

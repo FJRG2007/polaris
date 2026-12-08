@@ -186,7 +186,7 @@ export function MarketSection() {
     return (
         <section className="space-y-3">
             <div className="flex flex-wrap items-start gap-3">
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="min-w-0 flex-[1_1_16rem] space-y-1">
                     <h2 className={cn(settingType.body, "font-medium")}>{t("title")}</h2>
                     <p className={settingType.hint}>{t("hint")}</p>
                 </div>

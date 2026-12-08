@@ -1273,7 +1273,7 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         key: "model-marketplace",
         // Daily: the public catalogs change by the day, and a failed source keeps its rows.
         everyMs: 24 * HOUR,
-        leaseMs: 30 * MINUTE,
+        leaseMs: 25 * HOUR,
         run: async () => (await import("@/lib/marketplace/refresh")).refreshMarketplace()
     }
 ];
