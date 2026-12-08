@@ -3,6 +3,8 @@
  * offered on, and only on the platforms it exists for.
  */
 
+import { resolve } from "node:path";
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AUTHENTICATOR_APPS, appsFor } from "@/lib/authenticator/catalog";
 
@@ -30,8 +32,11 @@ describe("authenticator catalog", () => {
         for (const { href } of appsFor("desktop")) expect(href).toMatch(/^https:\/\//);
     });
 
-    it("gives every app a logo under the brands folder", () => {
-        for (const app of AUTHENTICATOR_APPS) expect(app.logo).toMatch(/^\/logos\/brands\/[\w-]+\.svg$/);
+    it("gives every app a logo that is served", () => {
+        for (const app of AUTHENTICATOR_APPS) {
+            expect(app.logo).toMatch(/^\/logos\/(brands|authenticators)\/[\w-]+\.svg$/);
+            expect(existsSync(resolve(__dirname, "../../../public", app.logo.slice(1)))).toBe(true);
+        }
     });
 
     it("lists each app once", () => {
