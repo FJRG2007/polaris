@@ -62,11 +62,12 @@ export interface StockVenue {
 }
 
 /** The venue a stock screen works on: the one asked for, else the first. */
-export async function stockVenue(venueId: string | null): Promise<StockVenue | null> {
+export async function stockVenue(venueId: string | null, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<StockVenue | null> {
     const select = { id: true, name: true, currency: true, pricesIncludeTax: true, stockAutoSoldOut: true } as const;
-    const own = venueId ? await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select }) : null;
+    // A venue off the open workspace's shelf - another organization's - reads as gone.
+    const own = venueId ? await prisma.hospitalityVenue.findFirst({ where: { id: venueId, ...shelf }, select }) : null;
     if (venueId && !own) throw new HospitalityRefusal("orders.gone");
-    const row = own ?? (await prisma.hospitalityVenue.findFirst({ where: { archivedAt: null }, select, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }));
+    const row = own ?? (await prisma.hospitalityVenue.findFirst({ where: { archivedAt: null, ...shelf }, select, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }));
     return row ? { id: row.id, name: row.name, currency: row.currency, pricesIncludeTax: row.pricesIncludeTax, autoSoldOut: row.stockAutoSoldOut } : null;
 }
 
