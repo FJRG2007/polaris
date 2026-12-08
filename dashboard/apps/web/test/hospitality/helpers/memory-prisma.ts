@@ -19,7 +19,7 @@ export interface MemoryStore {
 const MODELS: Record<string, { table: string; defaults?: () => Row }> = {
     hospitalityVenue: { table: "venue" },
     hospitalityArea: { table: "area" },
-    hospitalityCategory: { table: "category" },
+    hospitalityCategory: { table: "category", defaults: () => ({ modifierSets: [] }) },
     hospitalityModifierSet: { table: "set" },
     hospitalityProduct: {
         table: "product",

@@ -14,14 +14,15 @@ import type { MenuView, ProductView } from "../lib/catalog";
 import { Clock, Minus, Plus, Send, Trash2 } from "lucide-react";
 import { buffetRoundAction, buffetWasteAction } from "../actions/orders";
 import type { OfflineQueue } from "./offline";
-import { withShared, type ChoiceContext, type ModifierChoiceGroup } from "../model/modifiers";
+import { setRefsOf, withShared, type ChoiceContext, type ModifierChoiceGroup } from "../model/modifiers";
 import { inRounds, minutesLeft, roundLimit, tierGroup, wasteTotal, type Buffet } from "../model/buffet";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, cn, useToast } from "@polaris/ui";
 
-/** The groups a product offers on the till: a buffet's prices first, then its own, then the shared ones. */
-export function tillGroups(product: ProductView, menu: Pick<MenuView, "modifierSets">, price = product.price): ModifierChoiceGroup[] {
+/** The groups a product offers on the till: a buffet's prices first, then its own, then the shared ones (its own sets, then its category's). */
+export function tillGroups(product: ProductView, menu: Pick<MenuView, "modifierSets"> & Partial<Pick<MenuView, "categories">>, price = product.price): ModifierChoiceGroup[] {
     const tiers = product.buffet ? tierGroup(product.buffet, price) : null;
-    return [...(tiers ? [tiers] : []), ...withShared(product.modifiers, product.modifierSets, menu.modifierSets ?? [])];
+    const category = menu.categories?.find((c) => c.id === product.categoryId);
+    return [...(tiers ? [tiers] : []), ...withShared(product.modifiers, setRefsOf({ modifierSets: product.modifierSets, category }), menu.modifierSets ?? [])];
 }
 
 /** What is sold out at the venue, and where an option's own price is looked up: the area's, then the venue's. */
