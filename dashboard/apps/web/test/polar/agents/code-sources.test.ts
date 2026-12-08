@@ -231,6 +231,49 @@ describe("a key's models match what chat lists", () => {
         const plan = cs.codeSourcesFor(rows(PLAN, "CLAUDE_CODE_OAUTH_TOKEN", ["claude"], false), []);
         expect(cs.withProviderModels(plan, chat)).toEqual(plan);
     });
+
+    it("lists a Gemini key's added models under the tool's own provider, so the pick reaches it", () => {
+        const gemini = cs.codeSourcesFor(rows(KEY, "GEMINI_API_KEY", ["gemini"], true), []);
+        const [merged] = cs.withProviderModels(gemini, [
+            { provider: "google-ai", models: [{ provider: "google-ai", model: "gemini-2.5-pro", name: "Gemini 2.5 Pro" }] }
+        ]);
+        const added = merged!.models.find((model) => model.model === "gemini-2.5-pro")!;
+        expect(added.provider).toBe("google");
+        expect(cs.resolveCodeEngine(merged!, added, { needsSession: true })?.modelChoice).toEqual({
+            provider: "google",
+            model: "gemini-2.5-pro",
+            payer: null
+        });
+    });
+
+    it("adds nothing to an engine kept to its saved list", () => {
+        const policies = new Map([
+            [
+                "claude",
+                {
+                    models: [{ provider: "anthropic", model: "claude-opus-4-1" }],
+                    modelPolicy: "required" as const
+                }
+            ]
+        ]) as unknown as ReadonlyMap<string, cs.EnginePolicy>;
+        const kept = cs.codeSourcesFor(
+            rows(KEY, "ANTHROPIC_API_KEY", readers("ANTHROPIC_API_KEY"), true),
+            [{ provider: "anthropic", model: "claude-opus-4-1", name: "Claude Opus 4.1" }],
+            policies
+        );
+        expect(cs.withProviderModels(kept, chat, policies)).toEqual(kept);
+    });
+
+    it("adds only what Polar's own list keeps to, when it keeps to one", () => {
+        const source = keyed.find((entry) => entry.polarProvider === "anthropic")!;
+        const polarPolicy = {
+            models: [{ provider: "anthropic", model: "claude-haiku-4-5" }],
+            modelPolicy: "required"
+        } as unknown as cs.EnginePolicy;
+        const ids = cs.withProviderModels([source], chat, new Map(), polarPolicy)[0]!.models.map((model) => model.model);
+        expect(ids).toContain("claude-haiku-4-5");
+        expect(ids).not.toContain("claude-sonnet-4-5");
+    });
 });
 
 describe("who made a model", () => {

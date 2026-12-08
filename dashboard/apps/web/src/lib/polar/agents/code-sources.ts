@@ -374,19 +374,35 @@ export function polarSourcesFor(
  * The key's source comes from the tool (a capped, engine-shaped list), while
  * the same key in chat lists the provider's whole catalogue. Code offers both:
  * the provider's models beyond what the tool named are added after them, only
- * where the key reaches the provider as is (a source with a chat provider).
+ * where the key reaches the provider as is (a source with a chat provider) and
+ * its engine takes a model from Polaris. They are listed under the engine's own
+ * provider, the one `resolveCodeEngine` hands a model to. An engine kept to its
+ * saved list gets nothing added; Polar's own list, when it keeps to one, limits
+ * what is added.
  */
 export function withProviderModels(
     sources: readonly CodeSource[],
-    providers: readonly { provider: string; models: readonly { provider: string; model: string; name: string }[] }[]
+    providers: readonly { provider: string; models: readonly { provider: string; model: string; name: string }[] }[],
+    policies: ReadonlyMap<string, EnginePolicy> = new Map(),
+    polarPolicy: EnginePolicy | null = null
 ): CodeSource[] {
+    const keepsTo = (policy: EnginePolicy | null | undefined, provider: string) =>
+        policy?.modelPolicy === "required" && policy.models.some((entry) => entry.provider === provider);
+    const polarKeeps = polarPolicy?.modelPolicy === "required" && polarPolicy.models.length > 0;
     return sources.map((source) => {
         const own = source.polarProvider ? providers.find((entry) => entry.provider === source.polarProvider) : null;
-        if (!own) return source;
+        const engine = source.engines[0];
+        const provider = engine ? core.agentCliById(engine)?.model?.provider : undefined;
+        if (!own || !engine || !provider || keepsTo(policies.get(engine), provider)) return source;
         const offered = new Set(source.models.map((model) => model.model));
         const extra = own.models
             .filter((model) => !offered.has(model.model))
-            .map((model) => ({ provider: model.provider, model: model.model, name: model.name }));
+            .filter(
+                (model) =>
+                    !polarKeeps ||
+                    polarPolicy.models.some((entry) => entry.provider === model.provider && entry.model === model.model)
+            )
+            .map((model) => ({ provider, model: model.model, name: model.name }));
         return extra.length > 0 ? { ...source, models: [...source.models, ...extra] } : source;
     });
 }

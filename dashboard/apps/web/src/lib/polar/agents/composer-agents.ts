@@ -20,11 +20,13 @@ import * as core from "@polaris/core";
 import { listAgents } from "@/lib/polar/agents/store";
 import { latestCatalogModels } from "@/lib/agents/model-catalog";
 import { nativeModelsFor } from "@/lib/agents/native-models-service";
+import { polarModelOptions } from "@/lib/polar/models";
 import type { AgentOption } from "@/lib/agents/agent-readiness";
 import {
     codeSourcesFor,
     polarSourceKey,
     sourceForWork,
+    withProviderModels,
     type CodePersona,
     type CodePick,
     type CodeSource,
@@ -178,7 +180,7 @@ export async function codeComposerFor(
     userId: string,
     options: readonly AgentOption[]
 ): Promise<CodeComposer> {
-    const [defaults, custom, catalogue, native] = await Promise.all([
+    const [defaults, custom, catalogue, native, chat] = await Promise.all([
         agentDefaultsFor(userId).catch(() => new Map<string, AgentWork>()),
         listAgents(userId).catch(() => []),
         toolCatalogue().catch(() => []),
@@ -186,7 +188,10 @@ export async function codeComposerFor(
         // failed read offers the index's models alone.
         nativeModelsFor(userId, [...new Set(options.map((option) => option.cli))]).catch(
             () => new Map<string, never[]>()
-        )
+        ),
+        // Chat's providers, whose models a key's source also offers; a failed
+        // read offers the tool's list alone.
+        polarModelOptions(userId).catch(() => [])
     ]);
     const policies = new Map<string, EnginePolicy>(
         [...defaults.entries()].map(([engine, work]) => [
@@ -194,7 +199,14 @@ export async function codeComposerFor(
             { models: work.models, modelPolicy: work.modelPolicy }
         ])
     );
-    const sources = codeSourcesFor(options, catalogue, policies, native);
+    const polarWork = defaults.get(POLAR_ENGINE) ?? blankWork(POLAR_ENGINE);
+    const polarPolicy: EnginePolicy = { models: polarWork.models, modelPolicy: polarWork.modelPolicy };
+    const sources = withProviderModels(
+        codeSourcesFor(options, catalogue, policies, native),
+        chat,
+        policies,
+        polarPolicy
+    );
     // An agent only other agents start (OpenCode's "subagent" mode) is not
     // one to pick in the composer.
     const personas: CodePersona[] = custom.filter((agent) => agent.mode !== "subagent").map((agent) => {
@@ -219,10 +231,5 @@ export async function codeComposerFor(
         }
         return { id: agent.id, name: agent.name, description: agent.description, pick };
     });
-    const polarWork = defaults.get(POLAR_ENGINE) ?? blankWork(POLAR_ENGINE);
-    return {
-        sources,
-        personas,
-        polarPolicy: { models: polarWork.models, modelPolicy: polarWork.modelPolicy }
-    };
+    return { sources, personas, polarPolicy };
 }
