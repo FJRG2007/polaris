@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ticketLabels, ticketWords } from "../model/ticket-words";
 import { unwrap, useHospitalityLocale, useHospitalityT } from "./i18n";
 import { samplePrint, type SampleWords } from "../model/ticket-samples";
+import { venueLocale } from "../model/money-format";
 import { Button, Select, Switch, cn, useToast } from "@polaris/ui";
 import { readCashSettingsAction, saveTemplateAction } from "../actions/cash-settings";
 import { blockLines, columnsOf, styleOf, type PrintDocument } from "@polaris/core/receipt-print";
@@ -128,7 +129,9 @@ function normalized(template: TicketTemplate): TicketTemplate {
 
 function TicketPreview(props: { kind: TemplateKind; template: TicketTemplate; venue: CashSettings["venue"] }) {
     const t = useHospitalityT();
-    const locale = useHospitalityLocale();
+    const language = useHospitalityLocale();
+    // Amounts and dates as the venue's country writes them, like the printed paper.
+    const locale = useMemo(() => venueLocale(language, props.venue.country), [language, props.venue.country]);
     const [paper, setPaper] = useState<(typeof PAPERS)[number]>("80");
     const document = useMemo<PrintDocument | null>(() => {
         const words: SampleWords = {

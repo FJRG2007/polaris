@@ -31,9 +31,9 @@ import { hospitalityT, type HospitalityTranslator } from "./i18n";
 import { readDiscount, readModifiers } from "./orders";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
-import { numberLocaleFor } from "@polaris/core";
 import { ticketDocumentSchema, ticketToPrint, type PrintBlock } from "@polaris/core/receipt-print";
 import { lineTotal } from "../model/pricing";
+import { venueLocale } from "../model/money-format";
 import { inDrawer, methodLabel, readTenders, readTipPercents, type Tender } from "../model/tenders";
 import { allergenList } from "../model/allergens";
 import { HospitalityRefusal } from "./outcome";
@@ -457,17 +457,10 @@ export function slipWords(t: HospitalityTranslator, tenders: readonly Tender[] =
 
 const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true, tipsEnabled: true, tipPercents: true, invoiceRequestDays: true, country: true, ticketTemplates: true, cashDrawer: true } as const;
 
-/**
- * The locale a venue's papers are printed with: the words stay in the language
- * of whoever pressed Print, but amounts, rates and dates are written the way the
- * venue's country writes them - a receipt in Madrid reads "12,50 €" even when
- * the till is in English, and never the region of whoever happens to reprint it.
- * A venue with no country yet follows the language, as it always did.
- */
+/** The locale a venue's papers are printed with: the words in the language of whoever pressed Print, the numbers of the venue's country (`venueLocale`), never the region of whoever reprints it. */
 export async function ticketLocale(country: string | null | undefined): Promise<string> {
     const language = await host.i18nRequest.getLocale();
-    // A venue's country may carry a subdivision ("ES-CN"); the country decides.
-    return numberLocaleFor(language, country ? country.slice(0, 2).toUpperCase() : null);
+    return venueLocale(language, country);
 }
 
 /** The venue's tip suggestions for the bill: none when it does not take tips. */
