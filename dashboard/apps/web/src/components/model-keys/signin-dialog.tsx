@@ -32,6 +32,7 @@
 
 import { runAction } from "@/lib/run-action";
 import type { AgentSignin } from "@/lib/agents/agent-signins";
+import { nameIsTaken, nextFreeName, signinLabelDefault } from "@/lib/agents/next-free-name";
 import type { SigninIdentity, SigninView } from "@/lib/agents/signin-runtime";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, ChevronDown, CornerDownLeft, ExternalLink, Loader2, Terminal } from "lucide-react";
@@ -86,11 +87,16 @@ export function SigninDialog({
     signin,
     actions,
     mode = "login",
+    takenNames,
     onClose,
     onDone
 }: {
     signin: AgentSignin;
     actions: SigninDialogActions;
+    /** Names already in use (lowercased, trimmed). The label opens on the next
+     *  free one and a taken one is refused as it is typed; the server still
+     *  decides. */
+    takenNames?: ReadonlySet<string>;
     /** A sign-out runs the same machine and screen, and stores nothing. */
     mode?: SigninDialogMode;
     onClose: () => void;
@@ -109,7 +115,8 @@ export function SigninDialog({
     // What to call this one. Asked because an account may hold several - a
     // personal subscription and a work one - and "Claude subscription token"
     // twice is a list nobody can choose from.
-    const [name, setName] = useState("");
+    const [name, setName] = useState(() => signinLabelDefault(signin.label, takenNames));
+    const nameTaken = nameIsTaken(name, takenNames);
     const [busy, setBusy] = useState(false);
     const [linked, setLinked] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -246,6 +253,8 @@ export function SigninDialog({
     // not there yet is a retry on the next read, not an error on the screen.
     const link = useCallback(
         (quiet: boolean) => {
+            // The label field says why; the login is kept once it is changed.
+            if (nameTaken) return;
             setBusy(true);
             // The identity is read before the container goes, because after
             // that there is nothing left to ask. A tool that will not answer
@@ -274,8 +283,11 @@ export function SigninDialog({
                     }
                     value = captured.value;
                 }
-                const label =
+                const picked =
                     name.trim() || shortName(view?.signedInAs ?? "") || shortName(identity.email ?? identity.organization ?? "");
+                // A name taken since the dialog opened, or derived from the
+                // account, still lands on a free one.
+                const label = takenNames && picked ? nextFreeName(picked, takenNames) : picked;
                 const result = await runAction(() => actions.save(value, identity, label || "account"), setError);
                 setBusy(false);
                 if (result?.error) {
@@ -288,7 +300,7 @@ export function SigninDialog({
             })();
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [id, secret, name, capture, view?.signedInAs, signin.env, signin.onScreen, finished]
+        [id, secret, name, nameTaken, capture, view?.signedInAs, signin.env, signin.onScreen, finished]
     );
 
     // Kept the moment the CLI says it worked, with no button to find. Only for
@@ -529,7 +541,11 @@ export function SigninDialog({
                                 value={name}
                                 onChange={(event) => setName(event.target.value)}
                                 placeholder={t("signinDialog.namePlaceholder")}
+                                aria-invalid={nameTaken || undefined}
                             />
+                            {nameTaken ? (
+                                <span className="text-xs text-danger">{t("signinDialog.nameTaken")}</span>
+                            ) : null}
                         </label>
                     ) : null}
 
@@ -569,7 +585,7 @@ export function SigninDialog({
                             {showLink ? (
                                 <Button
                                     onClick={() => link(false)}
-                                    disabled={busy || (capture ? !ready : secret.trim().length === 0)}
+                                    disabled={busy || nameTaken || (capture ? !ready : secret.trim().length === 0)}
                                 >
                                     {busy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
                                     {t("signinDialog.link")}

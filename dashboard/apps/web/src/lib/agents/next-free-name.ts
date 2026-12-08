@@ -26,6 +26,17 @@ export function nextFreeName(
     return root;
 }
 
+/** Whether `name` is already in `taken` (lowercased, trimmed names). */
+export function nameIsTaken(name: string, taken: ReadonlySet<string> | undefined): boolean {
+    return taken !== undefined && name.trim() !== "" && taken.has(name.trim().toLowerCase());
+}
+
+/** What a sign-in dialog's label field opens with: the next free name for the
+ *  login's own label, or empty when the caller has no names to avoid. */
+export function signinLabelDefault(label: string, taken: ReadonlySet<string> | undefined): string {
+    return taken === undefined ? "" : nextFreeName(keyNameBase(label), taken);
+}
+
 /** A provider's display name as a key name: the shape `modelKeyNameSchema`
  *  accepts (letters, digits, hyphen, underscore), never longer than it allows. */
 export function keyNameBase(label: string): string {

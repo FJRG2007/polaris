@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keyNameBase, nextFreeName } from "@/lib/agents/next-free-name";
+import { keyNameBase, nameIsTaken, nextFreeName, signinLabelDefault } from "@/lib/agents/next-free-name";
 
 describe("nextFreeName", () => {
     it("keeps the base when it is free", () => {
@@ -32,5 +32,24 @@ describe("keyNameBase", () => {
         expect(keyNameBase("Open AI")).toBe("Open-AI");
         expect(keyNameBase("  Z.ai (coding)  ")).toBe("Z-ai-coding");
         expect(keyNameBase("An Extremely Long Provider Name")).toHaveLength(20);
+    });
+});
+
+describe("sign-in dialog name", () => {
+    it("opens on the next free name for the login's label", () => {
+        expect(signinLabelDefault("Claude subscription", new Set())).toBe("Claude-subscription");
+        expect(signinLabelDefault("Claude subscription", new Set(["claude-subscription"]))).toBe("Claude-subscriptio-2");
+    });
+
+    it("opens empty when the caller has no names to avoid", () => {
+        expect(signinLabelDefault("Claude subscription", undefined)).toBe("");
+    });
+
+    it("refuses a taken name as it is typed, ignoring case and spaces", () => {
+        const taken = new Set(["work"]);
+        expect(nameIsTaken(" Work ", taken)).toBe(true);
+        expect(nameIsTaken("work-2", taken)).toBe(false);
+        expect(nameIsTaken("", taken)).toBe(false);
+        expect(nameIsTaken("work", undefined)).toBe(false);
     });
 });

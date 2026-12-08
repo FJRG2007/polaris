@@ -2020,12 +2020,14 @@ function KeyDialog({
             {signingIn && signin && assist ? (
                 <SigninDialog
                     signin={signin}
+                    takenNames={takenNames}
                     actions={{
                         ...assist.actions,
                         save: async (value: string, found, chosen: string) => {
                             setSecret(value);
                             setIdentity(found as Record<string, string>);
-                            if (!name.trim()) setName(chosen);
+                            // The dialog asked for the name last, opened on a free one.
+                            if (chosen.trim()) setName(chosen);
                             return {};
                         }
                     }}
