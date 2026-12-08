@@ -6,6 +6,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BY_MANAGE } from "@polaris-app/hospitality/src/lib/own-permission";
 
 const A = "0190f0a0-0000-7000-8000-00000000000a";
 const B = "0190f0a0-0000-7000-8000-00000000000b";
@@ -19,15 +20,18 @@ const state = vi.hoisted(() => ({
     created: [] as unknown[]
 }));
 
+// The coarse manage key and every finer one it grants, as the host resolves them.
+const managerOnly = (permission: string) => permission === "hospitality.manage" || (BY_MANAGE as readonly string[]).includes(permission);
+
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (state.cookie ? { value: state.cookie } : undefined) }) }));
 vi.mock("@polaris/app-host", () => ({
     host: {
         session: {
             requirePermission: async (permission: string) => {
-                if (!state.signedIn || (permission === "hospitality.manage" && !state.manager)) throw new Error("forbidden");
+                if (!state.signedIn || (managerOnly(permission) && !state.manager)) throw new Error("forbidden");
                 return { id: "user-1", name: "Ana" };
             },
-            sessionCan: async (_user: unknown, permission: string) => permission === "hospitality.manage" && state.manager
+            sessionCan: async (_user: unknown, permission: string) => managerOnly(permission) && state.manager
         }
     }
 }));
