@@ -340,3 +340,4 @@ row by hand when its status changes.
 | BUG-0349 | Minecraft: Java Edition was not picked up as a game, so the Stream 100 "Games" knob ignored it | Desktop, Stream 100 device plugin | Fixed, watching | clients/desktop/src/main/game-detect.ts | 2026-12-08 |
 | BUG-0350 | a modded server kicks every player on join (LuckPerms) | - | - | - | - |
 | BUG-0354 | A shared game server arrived without any alert | Chat, Game servers | Fixed, watching | dashboard/apps/web/src/lib/chat/game-server-card-post.ts, dashboard/apps/web/src/lib/chat/game-server-card.ts, dashboard/apps/web/src/app/(app)/chat/message-list.tsx | 2026-12-08 |
+| BUG-0348 | The Android app still lags - late taps, a chat that freezes, maps that stutter | Android app, phone layout of the dashboard | Partly fixed, measuring | - | 2026-12-08 |
