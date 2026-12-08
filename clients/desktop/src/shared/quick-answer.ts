@@ -58,10 +58,30 @@ const PLAIN_NUMBER = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
 const CONTINUE_OPERATORS = "+-*/x^%";
 const TIGHT_OPERATORS = "*/x^%";
 
-/** `ans` in what is typed, spelled as the last answer in brackets; the text as
- *  it is when there is no answer yet (and `ans` is then just an unknown word). */
+/** `ans` (or "resultado", its Spanish name) in what is typed, spelled as the last
+ *  answer in brackets; the text as it is when there is no answer yet (and the word
+ *  is then just an unknown word). */
 export function withAnswer(text: string, ans: string | null | undefined): string {
-    return ans && PLAIN_NUMBER.test(ans) ? text.replace(/\bans\b/gi, `(${ans})`) : text;
+    return ans && PLAIN_NUMBER.test(ans) ? text.replace(/\b(?:ans|resultado)\b/gi, `(${ans})`) : text;
+}
+
+/**
+ * An answer with no formatting (Raycast's Copy Unformatted Answer): the digits of
+ * a number without the reader's grouping marks or unit signs, with a point for a
+ * decimal comma, `1,234.5 km` -> `1234.5`. `copy` is the plain digits the
+ * calculator already gave for money. An answer that is not a single number (a
+ * date, a time) is returned as it is.
+ */
+export function unformattedAnswer(value: string, copy: string | undefined, locale: string): string {
+    if (copy && PLAIN_NUMBER.test(copy)) return copy;
+    const parts = new Intl.NumberFormat(locale).formatToParts(-12345.6);
+    const group = parts.find((part) => part.type === "group")?.value ?? ",";
+    const decimal = parts.find((part) => part.type === "decimal")?.value ?? ".";
+    const found = value.match(/\d[\d.,\s  ']*/g);
+    if (!found || found.length !== 1 || /[:/]/.test(value) || !/^[^\p{L}\d]*\d/u.test(value)) return value;
+    const digits = (found[0] ?? "").trim().split(group).join("").replace(/[\s  ']/g, "").replace(decimal, ".");
+    if (!PLAIN_NUMBER.test(digits)) return value;
+    return /(^|[^\d])-\s?\d/.test(value) ? `-${digits}` : digits;
 }
 
 /**

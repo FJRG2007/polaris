@@ -44,7 +44,7 @@ import { browserLaunch } from "./quicklink-browser";
 import { holdGlobalKey } from "./call-hotkeys";
 import { listedGame, runningPrograms, storeGameFolders, type StoreGame } from "./game-detect";
 import { answerWithRates } from "./currency-rates";
-import type { QuickAnswer } from "@/shared/quick-answer";
+import { unformattedAnswer, type QuickAnswer } from "@/shared/quick-answer";
 import type { LauncherStatus } from "@/shared/bridge";
 import { takeFocus } from "./window-front";
 import { launcherBounds, samePlace, type Rect } from "./launcher-placement";
@@ -291,7 +291,7 @@ function rowsFor(text: string, answer: QuickAnswer | null, hostOnly = false): La
     // The card is the launcher's own panel's (Raycast's calculator card); a palette ignores it.
     const card = answer?.card ? { card: answer.card } : {};
     if (answer?.unavailable) add({ kind: "answer", title: answer.value, subtitle: answer.label, ...card }, () => undefined);
-    else if (answer) add({ kind: "answer", title: answer.value, subtitle: `${answer.label} - Enter copies it`, ...card, use: answer.copy ?? answer.value }, () => void clipboard.writeText(answer.copy ?? answer.value));
+    else if (answer) add({ kind: "answer", title: answer.value, subtitle: `${answer.label} - Enter copies it`, ...card, use: answer.copy ?? answer.value, plain: unformattedAnswer(answer.value, answer.copy, "en-US") }, () => void clipboard.writeText(answer.copy ?? answer.value));
 
     if (/^clip(\s|$)/i.test(query) && settings.toggle("launcherClipboard")) {
         const rest = query.slice(4).trim();
@@ -1045,11 +1045,11 @@ export function startLauncher(given: LauncherHost): void {
     ipcMain.handle(LAUNCHER_CHANNELS.clearClipboard, (event) => {
         if (fromLauncher(event)) clearClipboardHistory();
     });
-    // Quick AI's answer into the program in front: the instance's palette only,
-    // since only it answers questions. The clipboard keeps the text either way.
+    // Quick AI's answer, or a calculator answer, into the program in front. The
+    // clipboard keeps the text either way.
     ipcMain.handle(LAUNCHER_CHANNELS.paste, async (event, raw: unknown) => {
         const text = z.string().min(1).max(PASTE_MAX).safeParse(raw);
-        if (!fromLauncher(event) || !remote || !text.success) return false;
+        if (!fromLauncher(event) || !text.success) return false;
         clipboard.writeText(text.data);
         hide();
         await new Promise((done) => setTimeout(done, FOCUS_BACK_MS));

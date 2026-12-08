@@ -55,6 +55,8 @@ export interface LauncherRow {
     readonly card?: QuickAnswerCard;
     /** What Ctrl+Enter (Cmd+Enter) on an answer puts in the field to go on with it. */
     readonly use?: string;
+    /** The answer with no formatting (no grouping marks or unit), for Raycast's Copy Unformatted Answer. */
+    readonly plain?: string;
 }
 
 export interface LauncherAnswer {
@@ -336,12 +338,15 @@ export function highlightAfter(rows: readonly { readonly id: string }[], previou
 }
 
 /** What a key does in the launcher's own panel beyond moving and opening. */
-export type LauncherKeyAction = "quick-ai" | "use-answer" | null;
+export type LauncherKeyAction = "quick-ai" | "use-answer" | "paste-answer" | "copy-plain" | "copy-both" | "history" | null;
 
 /**
- * Tab asks Polar what was typed (the "Quick AI" hint at the end of the field,
- * as Raycast's), when Polar is there to ask; Ctrl+Enter (Cmd+Enter on a Mac)
- * on an answer puts it in the field instead of copying it.
+ * Raycast's calculator keys. Tab asks Polar what was typed (the "Quick AI" hint
+ * at the end of the field), when Polar is there to ask. On an answer, Ctrl+Enter
+ * (Cmd+Enter on a Mac) pastes it into the program that was in front, Ctrl+Shift+Enter
+ * puts it in the field to go on with it, Ctrl+Alt+C copies it without formatting
+ * and Ctrl+Alt+Shift+C copies the question with its answer. Ctrl+Y opens the
+ * history from anywhere.
  */
 export function launcherKeyAction(
     key: { readonly key: string; readonly ctrlKey: boolean; readonly metaKey: boolean; readonly shiftKey: boolean; readonly altKey: boolean },
@@ -349,6 +354,16 @@ export function launcherKeyAction(
 ): LauncherKeyAction {
     if (key.key === "Tab" && !key.shiftKey && !key.ctrlKey && !key.metaKey && !key.altKey && state.quickAi) return "quick-ai";
     const modifier = state.mac ? key.metaKey : key.ctrlKey;
-    if (key.key === "Enter" && modifier && !key.altKey && state.row?.kind === "answer" && state.row.use) return "use-answer";
+    const other = state.mac ? key.ctrlKey : key.metaKey;
+    if (!modifier || other) return null;
+    const letter = key.key.toLowerCase();
+    if (letter === "y" && !key.altKey && !key.shiftKey) return "history";
+    const answer = state.row?.kind === "answer" ? state.row : undefined;
+    if (!answer) return null;
+    if (key.key === "Enter" && !key.altKey) {
+        if (!answer.use) return null;
+        return key.shiftKey ? "use-answer" : "paste-answer";
+    }
+    if (letter === "c" && key.altKey) return key.shiftKey ? "copy-both" : "copy-plain";
     return null;
 }
