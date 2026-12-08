@@ -29,6 +29,7 @@ import { getSetting } from "@/lib/setting-store";
 import { enabledKeyless, KEYLESS_PROVIDERS } from "@/lib/polar/keyless";
 import { BUDGET_WEBHOOK_SETTING } from "@/lib/agents/key-budget-alerts";
 import { modelProviderName } from "@/lib/agents/model-key-providers";
+import { MarketSection } from "../marketplace/market-section";
 import { GatewaySettingsCard } from "./gateway-settings-card";
 import { DeploymentUsageCard } from "./deployment-usage-card";
 
@@ -37,7 +38,7 @@ export async function PolarProvidersScreen() {
     const [t, marketplace] = await Promise.all([getTranslations("polar"), getTranslations("marketplace")]);
 
     return (
-        <Messages namespaces={["polar"]}>
+        <Messages namespaces={["polar", "modelMarket"]}>
             <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-4">
                 <Link
                     data-swipe-back
@@ -76,6 +77,7 @@ export async function PolarProvidersScreen() {
                 <Suspense fallback={<CardSkeleton lines={1} />}>
                     <Catalog />
                 </Suspense>
+                <MarketSection />
             </div>
         </Messages>
     );

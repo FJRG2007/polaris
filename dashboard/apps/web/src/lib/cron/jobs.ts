@@ -1268,6 +1268,13 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
             const sent = await outbound.runOutboundHooks();
             return { ...sent, receiptsPruned: await inbound.pruneInboundReceipts() };
         }
+    },
+    {
+        key: "model-marketplace",
+        // Daily: the public catalogs change by the day, and a failed source keeps its rows.
+        everyMs: 24 * HOUR,
+        leaseMs: 30 * MINUTE,
+        run: async () => (await import("@/lib/marketplace/refresh")).refreshMarketplace()
     }
 ];
 
