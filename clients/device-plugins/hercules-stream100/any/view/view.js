@@ -71,8 +71,6 @@ const WORDS = {
         programs: {
             title: "Programs",
             hint: "Drag a program onto a category, or select it and choose Put here.",
-            search: "Search programs",
-            searchEmpty: "No program matches.",
             none: "No programs are running.",
             unavailable: "Running programs show here in the Polaris desktop app.",
             playing: "Playing sound",
@@ -124,8 +122,6 @@ const WORDS = {
         programs: {
             title: "Programas",
             hint: "Arrastra un programa a una categoría, o selecciónalo y elige Poner aquí.",
-            search: "Buscar programas",
-            searchEmpty: "Sin coincidencias.",
             none: "No hay programas abiertos.",
             unavailable: "Los programas abiertos salen aquí en la app de escritorio Polaris.",
             playing: "Con sonido",
@@ -218,7 +214,7 @@ if (typeof document !== "undefined") {
     // `programs` is the stored rule line, `running` what programs.look last
     // answered (null when the app gave none), `selected` the chip picked to be
     // put somewhere without dragging, and `notice` why the last change did not stick.
-    const state = { words: WORDS.en, values: null, driver: null, programs: "", running: undefined, selected: null, notice: null, search: "" };
+    const state = { words: WORDS.en, values: null, driver: null, programs: "", running: undefined, selected: null, notice: null };
     const replies = new Map();
     let nextCall = 1;
     const parentWindow = window.parent;
@@ -452,9 +448,6 @@ if (typeof document !== "undefined") {
         const words = state.words.programs;
         byId("programs-title").textContent = words.title;
         byId("programs-hint").textContent = words.hint;
-        const search = byId("programs-search");
-        search.placeholder = words.search;
-        search.setAttribute("aria-label", words.search);
         const notice = byId("programs-notice");
         notice.hidden = state.notice === null;
         notice.textContent = state.notice ? words[state.notice] : "";
@@ -464,14 +457,12 @@ if (typeof document !== "undefined") {
         running.setAttribute("aria-label", words.dropOut);
         running.title = words.dropOut;
         const list = state.running ?? [];
-        const query = state.search.trim().toLowerCase();
-        const shown = list.filter((program) => !query || program.name.toLowerCase().includes(query));
-        for (const program of shown) running.append(chip({ name: program.name, playing: program.playing, category: program.category, kind: null, from: null }));
+        for (const program of list) running.append(chip({ name: program.name, playing: program.playing, category: program.category, kind: null, from: null }));
         const empty = byId("programs-empty");
         if (state.running === null) empty.textContent = words.unavailable;
         else if (state.running === undefined) empty.textContent = "";
         else if (list.length === 0) empty.textContent = words.none;
-        else empty.textContent = shown.length === 0 ? words.searchEmpty : "";
+        else empty.textContent = "";
         empty.hidden = empty.textContent === "";
 
         const rules = Programs.parseRules(state.programs);
@@ -531,10 +522,6 @@ if (typeof document !== "undefined") {
         }
     });
 
-    byId("programs-search").addEventListener("input", (event) => {
-        state.search = event.target.value;
-        drawPrograms();
-    });
     // The running list is where a program dragged out of a zone is dropped to take it out.
     dropTarget(byId("programs-running"), (item) => item.from !== null, takeOut);
     setInterval(() => {

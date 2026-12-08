@@ -140,17 +140,6 @@ main {
     overflow-wrap: anywhere;
 }
 
-.programs-search {
-    min-width: 0;
-    max-width: 320px;
-    padding: 6px 10px;
-    border: 1px solid hsl(var(--border));
-    border-radius: var(--radius);
-    background: hsl(var(--card));
-    color: inherit;
-    font: inherit;
-}
-
 .programs-notice {
     margin: 0;
     font-size: 12px;
