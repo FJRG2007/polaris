@@ -39,7 +39,18 @@ export class HospitalityRefusal extends Error {
  * before anything is read (a handheld never reaches the kitchen tickets).
  */
 export async function outcome<T extends object>(permission: "hospitality.manage", work: (user: Actor) => Promise<T>): Promise<Outcome<T>>;
+/**
+ * A manage action a linked device may also run when its role includes
+ * `capability` (the register on the till). A signed-in person still needs
+ * `hospitality.manage`.
+ */
+export async function outcome<T extends object>(permission: "hospitality.manage", work: (user: Actor) => Promise<T>, capability: DeviceCapability): Promise<Outcome<T>>;
 export async function outcome<T extends object>(permission: "hospitality.use", work: (user: Actor) => Promise<T>, capability: DeviceCapability): Promise<Outcome<T>>;
+/**
+ * A linked device's own settings, whatever its role (a customer screen too).
+ * `work` decides what it may change - its role only behind a manager's PIN.
+ */
+export async function outcome<T extends object>(permission: "hospitality.use", work: (user: Actor) => Promise<T>): Promise<Outcome<T>>;
 export async function outcome<T extends object>(
     permission: HospitalityPermission,
     work: (user: Actor) => Promise<T>,
@@ -59,13 +70,15 @@ export async function outcome<T extends object>(
 
 /**
  * Who is acting. A linked device (its token in an httpOnly cookie) can take
- * orders and payments for its venue and nothing else: never a manage action,
- * never another app, never the session of whoever linked it - and, given a
- * `capability`, only when its role includes it. Without one (the live channel)
+ * orders and payments for its venue and nothing else: never a manage action
+ * that names no capability (the register names `till`), never another app,
+ * never the session of whoever linked it - and, given a `capability`, only
+ * when its role includes it. Without one (the live channel)
  * any role is let in, for reading its own venue's change signal.
  */
 export async function actorFor(permission: HospitalityPermission, capability?: DeviceCapability): Promise<Actor> {
-    if (permission === "hospitality.use") {
+    // A manage action names a capability only when a device may run it too.
+    if (permission === "hospitality.use" || capability) {
         const token = (await cookies()).get(DEVICE_COOKIE)?.value;
         const device = token ? await deviceFromToken(token) : null;
         if (device) {

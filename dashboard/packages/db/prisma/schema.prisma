@@ -21537,6 +21537,9 @@ model HospitalityVenue {
     // Where the cash drawer is and what a payment does (model/cash-drawer): { mode, printerId,
     // methods: { cash: { drawer, receipt, invoice } } }. Null: wired to the till printer, cash opens it.
     cashDrawer        Json?
+    // The customer screen beside a till (model/customer-screen): { enabled, paying, thanks, receiptQr, idle }.
+    // Null: on, everything shown.
+    customerScreen    Json?
     // Voiding what the kitchen already has asks a manager's PIN (true) or only the reason (false).
     // Venues that existed before the setting were migrated to true (they always asked); new ones start false.
     voidApproval      Boolean @default(false)

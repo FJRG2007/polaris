@@ -17,6 +17,7 @@ import { prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { CARRY_TTL_MS } from "../model/device-carry";
+import { readCustomerScreen } from "../model/customer-screen";
 import { deviceRole, type DeviceRole } from "../model/device-roles";
 import { createHash, randomBytes } from "node:crypto";
 import { LINK_TTL_MS, SEEN_EVERY_MS, normalizeUserCode, pollAnswer, userCodeFrom, type PollAnswer } from "../model/device-link";
@@ -58,9 +59,10 @@ export async function startLink(): Promise<{ deviceCode: string; userCode: strin
 export async function approveLink(input: { userCode: string; venueId: string; name: string; role: DeviceRole }, actorId: string): Promise<void> {
     const userCode = normalizeUserCode(input.userCode);
     if (!userCode) throw new HospitalityRefusal("devices.badCode");
-    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: input.venueId }, select: { id: true, archivedAt: true } });
+    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: input.venueId }, select: { id: true, archivedAt: true, customerScreen: true } });
     if (!venue) throw new HospitalityRefusal("devices.badCode");
     if (venue.archivedAt) throw new HospitalityRefusal("venues.archived");
+    refuseOffCustomer(input.role, venue.customerScreen);
     const approved = await prisma.hospitalityDeviceLink.updateMany({
         where: { userCode, approvedAt: null, deviceId: null, expiresAt: { gt: new Date() } },
         data: { approvedAt: new Date(), approvedById: actorId, venueId: venue.id, name: input.name, role: input.role }
@@ -174,8 +176,18 @@ export async function renameDevice(id: string, name: string, actorId: string): P
     await changed(id, actorId);
 }
 
+/** A venue with the customer screen switched off has no device in that role. */
+function refuseOffCustomer(role: DeviceRole, customerScreen: unknown): void {
+    if (role === "customer" && !readCustomerScreen(customerScreen).enabled) throw new HospitalityRefusal("devices.customerOff");
+}
+
 /** Takes effect on the device's next request: the server checks the role on every action. */
 export async function setDeviceRole(id: string, role: DeviceRole, actorId: string): Promise<void> {
+    if (role === "customer") {
+        const device = await prisma.hospitalityDevice.findUnique({ where: { id }, select: { venueId: true } });
+        const venue = device ? await prisma.hospitalityVenue.findUnique({ where: { id: device.venueId }, select: { customerScreen: true } }) : null;
+        refuseOffCustomer(role, venue?.customerScreen ?? null);
+    }
     await prisma.hospitalityDevice.updateMany({ where: { id, revokedAt: null }, data: { role } });
     await changed(id, actorId);
 }

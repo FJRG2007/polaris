@@ -13,6 +13,7 @@
  */
 
 import { HINT, TOUCH } from "./touch";
+import type { ReactNode } from "react";
 import { useHospitalityT } from "./i18n";
 import { MonitorCog, X } from "lucide-react";
 import { Button, Popover, PopoverContent, PopoverTrigger, SegmentedControl, cn, settingType } from "@polaris/ui";
@@ -124,7 +125,7 @@ export function PhoneHint(props: { hint?: string }) {
  * Applies the settings to the page even with `menu={false}`, where the screen
  * offers them itself.
  */
-export function ViewMenu(props: { hint?: string; device?: boolean; menu?: boolean }) {
+export function ViewMenu(props: { hint?: string; device?: boolean; menu?: boolean; extra?: ReactNode }) {
     const t = useHospitalityT();
     const [hints, setHints] = useHintsPref();
     useViewPrefsOnRoot();
@@ -150,6 +151,7 @@ export function ViewMenu(props: { hint?: string; device?: boolean; menu?: boolea
                     </PopoverTrigger>
                     <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] p-4">
                         <p className="mb-3 text-sm font-semibold">{t("view.title")}</p>
+                        {props.extra ? <div className="mb-4 border-b border-border pb-4">{props.extra}</div> : null}
                         <ViewPrefsFields device={props.device} />
                     </PopoverContent>
                 </Popover>

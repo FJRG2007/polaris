@@ -1505,6 +1505,7 @@ function OrderPanel(props: {
                     onTillOpened={props.onChanged}
                     tenders={venue?.tenders ?? []}
                     tipPercents={offeredTips(venue)}
+                    customerScreen={venue?.customerScreen?.enabled !== false}
                     {...(payingPart ? { presetDue: Math.min(payingPart.amount, left) } : {})}
                     onClose={() => { setPaying(false); setPayingPart(null); props.onChanged(); }}
                     onPaid={(ticketNo, printed, extras) => {

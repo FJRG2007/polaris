@@ -42,6 +42,7 @@ import { usePaidNotice, paidExtras, type PaidExtras } from "./print-notice";
 import { useInvoiceOffer } from "./invoice-dialog";
 import { ClosedMethods, MethodCountFields, VoidSummary, typedCounts } from "./close-counts";
 import { PastZReports, PrintXButton } from "./past-z-reports";
+import { ApprovalDialog } from "./approval-dialog";
 import { DrawerButton, drawerWords } from "./drawer-button";
 import { CustomerScreenPicker, useCustomerScreen } from "./display-push";
 import type { PrintOutcome } from "../lib/printing";
@@ -50,13 +51,17 @@ import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Select
 type Till = Awaited<ReturnType<typeof xReport>>;
 type Closed = Awaited<ReturnType<typeof closeShift>>;
 
-export function TillScreen({ manager }: { manager: boolean }) {
+/**
+ * `device`: shown on a linked till (the pos role). It opens the shift, moves
+ * cash and opens the drawer itself; closing the day asks a manager's PIN.
+ */
+export function TillScreen({ manager, device = false }: { manager: boolean; device?: boolean }) {
     const t = useHospitalityT();
     const toast = useToast();
     const paidNotice = usePaidNotice();
     const invoices = useInvoiceOffer();
     // `country`, the tenders and the tip settings are missing from a venue cached before they were read.
-    const [venue, setVenue] = useState<{ id: string; currency: string; cashRoundingCents: number; country?: string; tenders?: Tender[]; tipsEnabled?: boolean; tipPercents?: number[] } | null>(null);
+    const [venue, setVenue] = useState<{ id: string; currency: string; cashRoundingCents: number; country?: string; tenders?: Tender[]; tipsEnabled?: boolean; tipPercents?: number[]; customerScreen?: { enabled: boolean } } | null>(null);
     const [till, setTill] = useState<Till | undefined>(undefined);
     const [float, setFloat] = useState("");
     const [move, setMove] = useState({ kind: "out", amount: "", reason: "" });
@@ -65,6 +70,8 @@ export function TillScreen({ manager }: { manager: boolean }) {
     const [closed, setClosed] = useState<Closed | null>(null);
     // Closing with checks still open asks first: they pass to the next shift, outside this Z.
     const [confirmClose, setConfirmClose] = useState(false);
+    // On a linked till the Z waits for a manager's PIN.
+    const [askZPin, setAskZPin] = useState(false);
     const [reprinting, setReprinting] = useState(false);
     const [failed, setFailed] = useState<string | null>(null);
     const [checks, setChecks] = useState<OpenCheck[]>([]);
@@ -149,12 +156,22 @@ export function TillScreen({ manager }: { manager: boolean }) {
     const moveCents = parsePrice(move.amount);
     const countCents = parsePrice(count);
     const methodCents = typedCounts(methodCount);
-    const closeNow = () =>
-        countCents !== null &&
-        methodCents !== null &&
-        unwrap(() => closeShiftAction({ venueId: venue.id, counted: countCents, methods: methodCents }), t("errors.saveFailed"))
-            .then((x) => { setConfirmClose(false); setClosed(x.closed); setCount(""); setMethodCount({}); })
-            .catch(fail);
+    const closeWith = async (pin?: string) => {
+        if (countCents === null || methodCents === null) return;
+        const x = await unwrap(() => closeShiftAction({ venueId: venue.id, counted: countCents, methods: methodCents, pin }), t("errors.saveFailed"));
+        setConfirmClose(false);
+        setClosed(x.closed);
+        setCount("");
+        setMethodCount({});
+    };
+    const closeNow = () => {
+        if (device) {
+            setConfirmClose(false);
+            setAskZPin(true);
+            return;
+        }
+        closeWith().catch(fail);
+    };
     return (
         <div className="mx-auto grid w-full max-w-5xl items-start gap-6 p-4 sm:p-6 lg:grid-cols-2">
             <section className="flex min-w-0 flex-col gap-4" aria-labelledby="hospitality-till-shift">
@@ -171,7 +188,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                 />
                 <Report report={till.report} money={money} tenders={venue.tenders ?? []} hideExpected />
                 <VoidSummary voids={till.report.voids} money={money} />
-                {manager ? (
+                {manager || device ? (
                     <div className="flex min-w-0 justify-start">
                         <PrintXButton venueId={venue.id} />
                     </div>
@@ -193,6 +210,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                     country={venue.country ?? ""}
                     tenders={venue.tenders ?? []}
                     tipPercents={offeredTips(venue)}
+                    customerScreen={venue.customerScreen?.enabled !== false}
                     onClose={() => { setCollecting(null); load(); }}
                     onPaid={(ticketNo, printed, extras) => {
                         const orderId = collecting.id;
@@ -207,7 +225,7 @@ export function TillScreen({ manager }: { manager: boolean }) {
                 <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4">
                     <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                         <h3 className="text-base font-semibold">{t("till.moveTitle")}</h3>
-                        {manager ? <DrawerButton venueId={venue.id} /> : null}
+                        {manager || device ? <DrawerButton venueId={venue.id} /> : null}
                     </div>
                     <div className="flex gap-2">
                         <Select
@@ -269,6 +287,17 @@ export function TillScreen({ manager }: { manager: boolean }) {
                             </div>
                         </DialogContent>
                     </Dialog>
+                    {askZPin ? (
+                        <ApprovalDialog
+                            title={t("till.zPinTitle")}
+                            body={<p className={settingType.body}>{t("till.zPinBody")}</p>}
+                            confirmLabel={t("till.close")}
+                            manager={false}
+                            noReason
+                            onClose={() => setAskZPin(false)}
+                            run={(_, pin) => closeWith(pin)}
+                        />
+                    ) : null}
                 </div>
                 {manager ? <PastZReports venueId={venue.id} money={money} /> : null}
             </section>
@@ -429,6 +458,8 @@ export function PayDialog(props: {
     tenders?: readonly Tender[];
     /** Suggested tips in percent; empty: the venue takes no tips and none is asked. */
     tipPercents?: readonly number[];
+    /** False when the venue has no customer screen: nothing is put on one and no screen is offered. */
+    customerScreen?: boolean;
     queue: OfflineQueue;
     /** False when the till is known to be closed: a manager opens it here, as Square asks to start the drawer on Charge. */
     tillOpen?: boolean;
@@ -480,7 +511,7 @@ export function PayDialog(props: {
     const tipUnreadable = tipsOn && tipPercent === null && tipTyped.trim() !== "" && parsePrice(tipTyped) === null;
     const tip = !tipsOn ? 0 : tipPercent !== null ? tipFor(due, tipPercent) : (parsePrice(tipTyped) ?? 0);
     const total = due + tip;
-    const [screen, setScreen] = useCustomerScreen(props.venueId, props.order.id, total);
+    const [screen, setScreen] = useCustomerScreen(props.venueId, props.order.id, total, props.customerScreen !== false);
     // Cash that settles the whole rest of the check rounds to the venue's step; the
     // server works out the same rounding itself and never takes it from here.
     const settle = due === left ? cashSettlement(left, props.cashRounding) : { amount: due, rounding: 0 };
@@ -631,7 +662,7 @@ export function PayDialog(props: {
                 ) : (
                 <div className="flex max-h-[75dvh] flex-col gap-4 overflow-y-auto">
                     <TaxRows totals={props.order.totals} money={money} />
-                    <CustomerScreenPicker screen={screen} onChange={setScreen} />
+                    {props.customerScreen !== false && <CustomerScreenPicker screen={screen} onChange={setScreen} />}
                     <div className={cn("grid grid-cols-3 gap-2", props.presetDue !== undefined && "hidden")} role="group" aria-label={t("pay.modeLabel")}>
                         {(["whole", "items", "even"] as const).map((m) => (
                             <Button className={cn(TOUCH, mode === m && "border-foreground bg-foreground text-background hover:border-foreground hover:bg-foreground/90")} key={m} size="sm" variant="outline" aria-pressed={mode === m} onClick={() => setMode(m)}>

@@ -60,23 +60,29 @@ export type DeviceCapability =
     /** Guests order for themselves at the counter (lib/self-order). */
     | "kiosk"
     /** Send the tickets of a printer plugged into this device (USB, serial, Bluetooth, its print dialog). */
-    | "print";
+    | "print"
+    /**
+     * The cash register: open the shift with its float, cash in and out, open
+     * the drawer, print the X. Closing the day (the Z) also asks a manager's PIN.
+     */
+    | "till";
 
 const GRANTS: Readonly<Record<DeviceRole, readonly DeviceCapability[]>> = {
     handheld: ["menu", "service", "pay", "pickup", "messages", "clock", "print"],
-    pos: ["menu", "service", "pay", "checks", "pickup", "board", "reservations", "displayPush", "pass", "messages", "clock", "print"],
+    pos: ["menu", "service", "pay", "checks", "pickup", "board", "reservations", "displayPush", "pass", "messages", "clock", "print", "till"],
     kds: ["menu", "kitchen", "pickup", "board", "pass", "messages", "clock", "print"],
     customer: ["display", "board"],
     kiosk: ["kiosk", "print"]
 };
 
 /** The screens a device opens, in the order its switch shows them. */
-export type DeviceWork = "service" | "kitchen" | "pass" | "calling" | "delivery" | "reservations" | "display" | "clock" | "kiosk";
+export type DeviceWork = "till" | "service" | "kitchen" | "pass" | "calling" | "delivery" | "reservations" | "display" | "clock" | "kiosk";
 
 const WORKS: Readonly<Record<DeviceRole, readonly DeviceWork[]>> = {
     handheld: ["service", "clock"],
-    // The front desk dispatches deliveries: the board is its work too.
-    pos: ["service", "pass", "calling", "delivery", "reservations", "clock"],
+    // The register first: the till is what this device is for. The front desk
+    // dispatches deliveries, so the board is its work too.
+    pos: ["till", "service", "pass", "calling", "delivery", "reservations", "clock"],
     kds: ["kitchen", "pass", "calling", "clock"],
     customer: ["display", "calling"],
     kiosk: ["kiosk"]
