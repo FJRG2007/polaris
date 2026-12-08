@@ -4580,23 +4580,6 @@
             "originShared": "Another volume still uses the original, so it can only be kept."
         },
         "policy": {
-            "title": "Game servers",
-            "description": "Where game servers keep their worlds.",
-            "default": "New game servers",
-            "defaultHint": "Applies to servers created from now on. Existing ones stay where they are until someone chooses.",
-            "server": "This server",
-            "park": "{nas} while stopped (runs here)",
-            "nas": "Always on {nas}",
-            "ownersChoose": "Owners choose where their servers are kept",
-            "ownersChooseOn": "Each owner picks from their server's Settings, among the locations allowed below.",
-            "ownersChooseOff": "Every game server follows the default. Each one moves there the next time it's stopped, never while running.",
-            "allowed": "Locations owners may pick",
-            "noNas": "Add a NAS location above to offer it to game servers.",
-            "save": "Save",
-            "saved": "Saved",
-            "invalid": "That couldn't be saved. Reload and try again.",
-            "needsNas": "Choose which NAS the default uses.",
-            "outOfReach": "{count, plural, one {This game server's owner doesn't have that NAS, so it stays where it is: {servers}} other {These game servers' owners don't have that NAS, so they stay where they are: {servers}}}",
             "refused": {
                 "missing": "This service no longer exists.",
                 "notDeployed": "Deploy this service first; there is nothing to keep yet.",
@@ -4604,7 +4587,7 @@
                 "sameLocation": "It's already there.",
                 "notOffered": "That location isn't available for this service.",
                 "swarm": "Services on a swarm can't be moved from here yet.",
-                "locked": "Game servers follow the default above while owners may not choose.",
+                "locked": "Game servers follow the default set in the Game servers app while owners may not choose.",
                 "notParkable": "Only for services that keep their data in one volume.",
                 "noVolumes": "This service keeps no files of its own."
             }

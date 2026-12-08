@@ -110,6 +110,9 @@ export const ORG_PERMISSIONS = [
     // somebody open the company's shelf, because a permission no existing role
     // holds would be an empty shelf on every organization that already exists.
     "drive.manage",
+    // Starting the organization's agent sessions and scheduled tasks, and
+    // running its shared environments. Seeing them is being on the roster.
+    "agents.manage",
     "activity.read",
     "settings.manage"
 ] as const;
@@ -158,7 +161,11 @@ export const ORG_PERMISSION_META: Readonly<
     "drive.manage": { area: "Work", label: "Add to and change the organization's files" },
     // Giving somebody the company address or the support mailbox, and taking
     // it back when they leave. Never reading what is in one.
-    "mail.manage": { area: "Work", label: "Hand out the organization's mailboxes" }
+    "mail.manage": { area: "Work", label: "Hand out the organization's mailboxes" },
+    "agents.manage": {
+        area: "Work",
+        label: "Start the organization's agent sessions and run its environments"
+    }
 };
 
 /** The areas in the order the editor draws them. Read off the meta rather than

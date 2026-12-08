@@ -28,6 +28,7 @@ import * as sessions from "@/lib/agents/session-service";
 import * as permissions from "@/lib/agents/session-permissions";
 import * as queue from "@/lib/agents/session-queue";
 import * as environments from "@/lib/agents/environments/store";
+import * as agentShelf from "@/lib/agents/shelf";
 import * as work from "@/lib/agents/session-work";
 import * as repoOptions from "@/lib/agents/repo-options";
 import { sessionCursorSchema } from "@/lib/agents/session-cursor";
@@ -130,9 +131,14 @@ export async function listSessionsAction(
     const where = listPage.safeParse(page ?? {});
     // A page that does not parse lists nothing rather than everything.
     if (!where.success) return [];
+    // Only the open workspace's sessions; an organization this person left
+    // lists nothing rather than somebody else's shelf.
+    const shelf = agentShelf.agentShelfOrg(await agentShelf.openAgentShelf(user));
+    if (!shelf) return [];
     return sessions.listSessions(user.id, {
         limit: take.success ? take.data : undefined,
-        ...where.data
+        ...where.data,
+        orgId: shelf.orgId
     });
 }
 
@@ -185,7 +191,11 @@ export async function startSessionAction(
             error: (message ? knownAgentText(t, message) : null) ?? t("sessions.errors.checkForm")
         };
     }
-    return startParsed(user.id, parsed.data, t, null, permissionRulesSchema.catch([]).parse(rules));
+    // A session starts on the open workspace, and only where this person's
+    // role there lets them start the organization's agent work.
+    const shelf = await agentShelf.openAgentShelf(user);
+    if (!shelf.member || !shelf.canManage) return { error: t("sessions.errors.shelfDenied") };
+    return startParsed(user.id, parsed.data, t, null, permissionRulesSchema.catch([]).parse(rules), shelf.orgId);
 }
 
 /** Everything a start checks and does once the form has parsed. `fork` names
@@ -196,7 +206,9 @@ async function startParsed(
     value: core.StartAgentSessionInput,
     t: Awaited<ReturnType<typeof getTranslations>>,
     fork: { parentId: string; enigma: core.EnigmaSettings | null; carry?: Carry } | null,
-    agentPermission: PermissionRule[] = []
+    agentPermission: PermissionRule[] = [],
+    /** The workspace shelf it starts on; absent for a fork, which stays on its parent's. */
+    orgId?: string | null
 ): Promise<{ id?: string; error?: string; githubGap?: GithubInstallGap; queuedAt?: number | null }> {
     const user = { id: userId };
     let repoFullName: string | null = null;
@@ -264,7 +276,7 @@ async function startParsed(
 
     // The environment, settled once, here, against what this person may use:
     // the runtime reads it on every start without asking again.
-    const environment = await environmentOfStart(user.id, value, repoFullName, fork?.parentId ?? null);
+    const environment = await environmentOfStart(user.id, value, repoFullName, fork?.parentId ?? null, orgId);
     if ("problem" in environment) return { error: t(`environments.errors.${environment.problem}`) };
 
     // Before a row exists, because a session that could never have signed in is
@@ -324,6 +336,7 @@ async function startParsed(
         baseRef: value.baseRef,
         taskId: value.taskId,
         parentId: fork?.parentId ?? null,
+        orgId,
         enigma: fork
             ? fork.enigma
             : value.enigma
@@ -388,7 +401,9 @@ async function environmentOfStart(
     userId: string,
     value: Pick<core.StartAgentSessionInput, "place" | "environmentId">,
     repository: string | null,
-    parentId: string | null
+    parentId: string | null,
+    /** The workspace shelf it starts on; absent considers every shelf's. */
+    orgId?: string | null
 ): Promise<{ id: string | null } | { problem: "notYours" | "containerOnly" }> {
     if (value.environmentId === "none") return { id: null };
     if (value.place !== "local") return value.environmentId ? { problem: "containerOnly" } : { id: null };
@@ -398,7 +413,7 @@ async function environmentOfStart(
         if (!parent?.environmentId) return { id: null };
         explicit = parent.environmentId;
     }
-    const picked = await environments.environmentForStart(userId, { explicit, repository });
+    const picked = await environments.environmentForStart(userId, { explicit, repository }, orgId);
     return "problem" in picked ? { problem: "notYours" } : picked;
 }
 

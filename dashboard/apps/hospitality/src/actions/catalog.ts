@@ -13,6 +13,7 @@ import * as tools from "../lib/catalog-tools";
 import * as transfer from "../lib/menu-transfer";
 import { bundleFileName, menuBundleSchema } from "../model/menu-bundle";
 import { ownVenue } from "../lib/audit";
+import { openVenueShelf } from "../lib/shelf";
 import { hospitalityT } from "../lib/i18n";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import {
@@ -46,7 +47,7 @@ export async function readMenuAction(raw: unknown): Promise<Outcome<{ menu: cata
     return outcome("hospitality.menu.read", async (user) => {
         const venueId = user.device ? (input.data.venueId ?? user.venueId ?? null) : input.data.venueId;
         if (user.device) ownVenue(user, venueId);
-        return { menu: await catalog.readMenu(venueId) };
+        return { menu: await catalog.readMenu(venueId, await openVenueShelf(user)) };
     }, "menu");
 }
 

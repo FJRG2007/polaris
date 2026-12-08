@@ -31,7 +31,7 @@ const { resetPluginsCache, resetPluginSettingsCache } = await import("@/lib/devi
 const raw = JSON.parse(readFileSync(join(process.cwd(), "../../../clients/device-plugins/hercules-stream100/manifest.json"), "utf8")) as Record<string, unknown>;
 const manifest = readPluginManifest(raw)!;
 
-function open(setSetting: (id: string, key: string, value: unknown) => Promise<unknown>, live: unknown = null) {
+function open(setSetting: (id: string, key: string, value: unknown) => Promise<unknown>, live: unknown = null, stored: Record<string, unknown> = {}) {
     desktop.bridge = {
         plugins: {
             get: async () => ({
@@ -42,7 +42,7 @@ function open(setSetting: (id: string, key: string, value: unknown) => Promise<u
                 installing: {}
             }),
             onChange: () => () => undefined,
-            settings: async () => ({}),
+            settings: async () => stored,
             setSetting,
             setEnabled: vi.fn(async () => true),
             uninstall: vi.fn(async () => true),
@@ -160,28 +160,31 @@ describe("the device replica", () => {
         expect(setSetting).toHaveBeenCalledTimes(1);
     });
 
-    it("reads each button and press from the page the device is on", () => {
+    it("reads each button and press from the page the device is on, for an app that still names its second page's keys", () => {
+        // An app from before pages of your own: its second page is settings of its own, named by the device.
+        const copy = (key: string, as: string) => ({ ...manifest.settings.find((setting) => setting.key === key)!, key: as, paged: false });
+        const legacy = { settings: [...manifest.settings, copy("button1", "page2Button1"), copy("press2", "page2Press2")] };
         const second = { button1: "page2Button1", press2: "page2Press2", button3: "nowhere", button4: "knob1" };
-        const paged = pagedLayout(layout, manifest, second);
+        const paged = pagedLayout(layout, legacy, second);
         expect(paged.buttons.map((button) => button.key)).toEqual(["page2Button1", "button2", "button3", "button4"]);
         expect(paged.knobs.map((knob) => [knob.turn?.key, knob.press?.key])[1]).toEqual(["knob2", "page2Press2"]);
         // The first page, or an app older than pages: the layout as declared.
-        expect(pagedLayout(layout, manifest, null)).toBe(layout);
-        expect(pagedLayout(layout, manifest, {})).toBe(layout);
+        expect(pagedLayout(layout, legacy, null)).toBe(layout);
+        expect(pagedLayout(layout, legacy, {})).toBe(layout);
     });
 
     it("draws the second page's controls while the device shows it, and says which page it is", async () => {
         const live = {
             knobs: [],
-            page: { index: 1, count: 2, slots: { button1: "page2Button1", button2: "page2Button2", button3: "page2Button3", button4: "page2Button4", press1: "page2Press1", press2: "page2Press2", press3: "page2Press3", press4: "page2Press4" } }
+            page: { index: 1, count: 2, slots: { button1: "button1@2", button2: "button2@2", press1: "press1@2", press2: "press2@2" } }
         };
         const setSetting = app();
-        open(setSetting, live);
+        open(setSetting, live, { "@pages": 2 });
         expect(await screen.findByText(/plugins.replica.page/)).toBeTruthy();
         const buttons = screen.getByRole("region", { name: "Botones iluminados" });
         const library = screen.getByRole("complementary", { name: "plugins.replica.library" });
         dragOnto(within(library).getByRole("button", { name: "plugins.action.camera" }), within(buttons).getAllByRole("button")[0]!);
-        await waitFor(() => expect(setSetting).toHaveBeenCalledWith(manifest.id, "page2Button1", "call.camera"));
+        await waitFor(() => expect(setSetting).toHaveBeenCalledWith(manifest.id, "button1@2", "call.camera"));
     });
 
     it("shelves the device's own actions under the app each one reaches, apart from the custom ones", async () => {

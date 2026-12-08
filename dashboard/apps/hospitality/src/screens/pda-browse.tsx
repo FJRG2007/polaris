@@ -188,12 +188,17 @@ export function ProductTile(props: {
  * "How many": 1 to 9 over the foot of the menu, the next product tapped goes
  * on the order that many times and the strip goes back to one. From a tablet
  * up; a phone sets the quantity on the order, where nine 44 px keys fit.
+ * Labeled on screen and each key reads "x2", so nobody has to guess that the
+ * row of digits is a quantity rather than a table or a page.
  */
 export function QuantityStrip(props: { value: number; onChange: (next: number) => void }) {
     const t = useHospitalityT();
     return (
         <div data-quantity-strip className="pointer-events-none sticky bottom-0 col-span-full hidden justify-center pt-1 sm:flex">
-            <div className="pointer-events-auto flex min-w-0 max-w-full flex-wrap justify-center gap-0.5 rounded-xl border bg-background/95 p-1 shadow-lg backdrop-blur" role="group" aria-label={t("order.quantityNext")}>
+            <div className="pointer-events-auto flex min-w-0 max-w-full flex-wrap items-center justify-center gap-0.5 rounded-xl border bg-background/95 p-1 shadow-lg backdrop-blur" role="group" aria-label={t("order.quantityNext")}>
+                <span className="shrink-0 px-2 text-sm font-medium text-muted-foreground" aria-hidden>
+                    {t("order.quantityNext")}
+                </span>
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
                     <Button
                         key={n}
@@ -205,7 +210,7 @@ export function QuantityStrip(props: { value: number; onChange: (next: number) =
                         aria-label={t("order.quantityTimes", { count: n })}
                         onClick={() => props.onChange(props.value === n ? 1 : n)}
                     >
-                        {n}
+                        x{n}
                     </Button>
                 ))}
             </div>

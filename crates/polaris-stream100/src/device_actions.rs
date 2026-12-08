@@ -6,10 +6,10 @@
 //! - Mute all, mute the selected knobs, solo a knob, push-to-mute (held),
 //!   set a knob to the preset volume: volume and mute commands the engine
 //!   answers itself.
-//! - The pages: the buttons, knob presses and knobs switch to page 2's
-//!   (`device:page` the other page, `device:page.next` and
-//!   `device:page.previous` as Stream Control names them).
-//! - Nothing: a page-2 button that does nothing, where an empty one keeps page 1's.
+//! - The pages: the buttons, knob presses and knobs switch to another page's
+//!   (`device:page` and `device:page.next` the next one, wrapping round,
+//!   `device:page.previous` the one before, `device:page.goto.N` page N).
+//! - Nothing: a button that does nothing, on any page.
 //! - Discord (mute and deafen on, off or over, push to talk, join or leave a
 //!   voice channel, play a soundboard sound): handed to the plugin's
 //!   JavaScript, which asks the app to run them through Discord's local RPC
@@ -112,6 +112,8 @@ pub enum DeviceAction {
     Page,
     PageNext,
     PagePrevious,
+    /// Page 1 to [`MAX_DEVICE_PAGES`](crate::settings::MAX_DEVICE_PAGES).
+    PageGoto(u8),
     /// Does nothing, on purpose.
     Nothing,
     Media(MediaKey),
@@ -139,6 +141,16 @@ fn knob_of(rest: &str) -> Option<usize> {
         "4" => Some(3),
         _ => None,
     }
+}
+
+fn page_of(rest: &str) -> Option<u8> {
+    if rest.starts_with('0') || rest.len() > 2 {
+        return None;
+    }
+    let page: u8 = rest.parse().ok()?;
+    (1..=crate::settings::MAX_DEVICE_PAGES as u8)
+        .contains(&page)
+        .then_some(page)
 }
 
 impl DeviceAction {
@@ -177,6 +189,9 @@ impl DeviceAction {
                         .iter()
                         .find(|known| **known == name)
                         .map(|known| DeviceAction::Stream(known));
+                }
+                if let Some(page) = rest.strip_prefix("page.goto.") {
+                    return page_of(page).map(DeviceAction::PageGoto);
                 }
                 if let Some(knob) = rest.strip_prefix("solo") {
                     return knob_of(knob).map(DeviceAction::Solo);
@@ -250,7 +265,7 @@ fn catalog() -> Vec<(String, Names, Names)> {
     }
     list.push(fixed(
         "page",
-        ("Switch to the other page", "Cambiar a la otra página"),
+        ("Turn the page", "Pasar de página"),
         ("Page", "Página"),
     ));
     list.push(fixed(
@@ -263,11 +278,17 @@ fn catalog() -> Vec<(String, Names, Names)> {
         ("Previous page", "Página anterior"),
         ("Prev. page", "Pág. ant."),
     ));
-    list.push(fixed(
-        "none",
-        ("Nothing (even on page 2)", "Nada (también en la página 2)"),
-        ("", ""),
-    ));
+    for page in 1..=crate::settings::MAX_DEVICE_PAGES {
+        list.push(fixed(
+            &format!("page.goto.{page}"),
+            (
+                &format!("Go to page {page}"),
+                &format!("Ir a la página {page}"),
+            ),
+            (&format!("Page {page}"), &format!("Página {page}")),
+        ));
+    }
+    list.push(fixed("none", ("Nothing", "Nada"), ("", "")));
     list.push(fixed(
         "discord.mute",
         ("Discord: mute", "Discord: silenciar"),
@@ -417,7 +438,10 @@ pub fn glyph(action: DeviceAction) -> Option<Glyph> {
         }
         DeviceAction::Solo(_) => Glyph::Solo,
         DeviceAction::Preset(_) => Glyph::Slider,
-        DeviceAction::Page | DeviceAction::PageNext | DeviceAction::PagePrevious => Glyph::Pages,
+        DeviceAction::Page
+        | DeviceAction::PageNext
+        | DeviceAction::PagePrevious
+        | DeviceAction::PageGoto(_) => Glyph::Pages,
         DeviceAction::Nothing => return None,
         DeviceAction::Discord(
             DiscordAction::Mute
@@ -498,6 +522,18 @@ mod tests {
             DeviceAction::parse("device:page.previous"),
             Some(DeviceAction::PagePrevious)
         );
+        assert_eq!(
+            DeviceAction::parse("device:page.goto.10"),
+            Some(DeviceAction::PageGoto(10))
+        );
+        for id in [
+            "device:page.goto.0",
+            "device:page.goto.11",
+            "device:page.goto.01",
+            "device:page.goto.",
+        ] {
+            assert_eq!(DeviceAction::parse(id), None, "{id}");
+        }
         assert_eq!(glyph(DeviceAction::Nothing), None);
     }
 

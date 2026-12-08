@@ -8,6 +8,19 @@
         "id": "home",
         "extension": "src/lib/places-extension.ts#placesExtension",
         "slot": "src/screens/extension-slot.tsx#PlacesSlot",
+        "orgPermissionDefs": [
+            {
+                "key": "places.manage",
+                "label": {
+                    "en-US": "Manage the organization's places",
+                    "es-ES": "Gestionar los lugares de la organización"
+                },
+                "area": {
+                    "en-US": "Places",
+                    "es-ES": "Lugares"
+                }
+            }
+        ],
         "integrations": {
             "shortcuts": {
                 "list": "places",

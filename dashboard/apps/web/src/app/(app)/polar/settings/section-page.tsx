@@ -172,13 +172,13 @@ async function GatewaySection({ user }: { user: SessionUser }) {
 /** The Code environments this person may use, once read. Secrets by name only. */
 async function EnvironmentsSection({ user }: { user: SessionUser }) {
     const actor = await actorForUser(user);
-    const initial = await listEnvironments(actor);
+    const initial = actor ? await listEnvironments(actor) : [];
     // The variables are Deploy's editor, in its words (its raw editor finds with the Drive viewer's bar).
     return (
         <Messages namespaces={["deployConfig", "driveViewer"]}>
             <PolarEnvironments
                 initial={initial}
-                manageOrganization={actor.manageOrganization}
+                manageOrganization={actor?.manageOrganization ?? false}
                 readOnly={Boolean(user.viewingAs)}
             />
         </Messages>

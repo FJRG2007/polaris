@@ -5,7 +5,8 @@
  * Both answer for whoever is calling, never for what the address says. A linked
  * device is held to the venue it was linked to: it is offered that one alone
  * and is told it cannot switch. Every other caller with `hospitality.use` works
- * on every venue, which is how the screens' own actions already treat them.
+ * on every venue the open shelf lists (`lib/shelf`): the venues with no
+ * organization, plus the open organization's.
  *
  * Server-only.
  */
@@ -31,10 +32,11 @@ const SELECT = { id: true, name: true } as const;
  */
 export async function venueOptions(
     request: { readonly query: string; readonly cursor: string | null; readonly ids?: readonly string[] },
-    lockedTo: string | null
+    lockedTo: string | null,
+    shelf: Prisma.HospitalityVenueWhereInput = {}
 ): Promise<{ items: VenueOption[]; next: string | null }> {
     // Archived venues are out of the picker; a device locked to one still names it.
-    const own: Prisma.HospitalityVenueWhereInput = lockedTo ? { id: lockedTo } : { archivedAt: null };
+    const own: Prisma.HospitalityVenueWhereInput = lockedTo ? { id: lockedTo } : { AND: [{ archivedAt: null }, shelf] };
     if (request.ids) {
         const items = await prisma.hospitalityVenue.findMany({ where: { AND: [own, { id: { in: [...request.ids] } }] }, select: SELECT, orderBy: ORDER });
         return { items, next: null };
@@ -58,8 +60,12 @@ export async function venueOptions(
  * resolve it: the one asked for when it exists, else the first. A linked device
  * is on its own venue whatever it asked for, and `locked`.
  */
-export async function pickedVenue(asked: string | null, lockedTo: string | null): Promise<{ venue: VenueOption | null; locked: boolean }> {
+export async function pickedVenue(
+    asked: string | null,
+    lockedTo: string | null,
+    shelf: Prisma.HospitalityVenueWhereInput = {}
+): Promise<{ venue: VenueOption | null; locked: boolean }> {
     if (lockedTo) return { venue: await prisma.hospitalityVenue.findUnique({ where: { id: lockedTo }, select: SELECT }), locked: true };
-    const own = asked ? await prisma.hospitalityVenue.findFirst({ where: { id: asked, archivedAt: null }, select: SELECT }) : null;
-    return { venue: own ?? (await prisma.hospitalityVenue.findFirst({ where: { archivedAt: null }, select: SELECT, orderBy: ORDER })), locked: false };
+    const own = asked ? await prisma.hospitalityVenue.findFirst({ where: { AND: [{ id: asked, archivedAt: null }, shelf] }, select: SELECT }) : null;
+    return { venue: own ?? (await prisma.hospitalityVenue.findFirst({ where: { AND: [{ archivedAt: null }, shelf] }, select: SELECT, orderBy: ORDER })), locked: false };
 }

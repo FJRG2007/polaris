@@ -79,6 +79,31 @@ describe("drain policy", () => {
         expect(drain.workersToRetire([at("a", 1, 2, 3), at("b", 5, 100)], 1_100, limit)).toEqual(["a"]);
         expect(drain.supersededAt(at("a", 1, 2), [at("a", 1, 2), at("b", 5, 300), at("c", 7, 200)])).toBe(200);
     });
+
+    it("tells a worker from its supervisor by the role it was forked with", () => {
+        expect(drain.gatewayRole({})).toBe("supervisor");
+        expect(drain.gatewayRole({ POLARIS_DESKTOP_ROLE: "worker" })).toBe("worker");
+        expect(drain.gatewayRole({ POLARIS_DESKTOP_ROLE: "other" })).toBe("supervisor");
+    });
+
+    it("starts a worker from the bundle on the volume when the dashboard copied one there", () => {
+        const shipped = "/v/desktop-gateway-service.bundle.cjs";
+        expect(drain.workerScript("/v", (p) => p === shipped, "/app/self.cjs")).toBe(shipped);
+        expect(drain.workerScript("/v", () => false, "/app/self.cjs")).toBe("/app/self.cjs");
+    });
+
+    it("applies a worker's ready and session count, ignoring anything else", () => {
+        const workers = [at("a", 1, null)];
+        drain.applyWorkerMessage(workers, "a", { type: "ready" }, 10);
+        drain.applyWorkerMessage(workers, "a", { type: "ready" }, 20);
+        expect(workers[0].readyAt).toBe(10);
+        drain.applyWorkerMessage(workers, "a", { type: "sessions", count: 4 }, 30);
+        drain.applyWorkerMessage(workers, "a", { type: "sessions", count: -1 }, 30);
+        drain.applyWorkerMessage(workers, "a", { type: "sessions", count: 1.5 }, 30);
+        drain.applyWorkerMessage(workers, "a", "ready", 30);
+        drain.applyWorkerMessage(workers, "zzz", { type: "sessions", count: 9 }, 30);
+        expect(workers[0].sessions).toBe(4);
+    });
 });
 
 describe("supervisor handoff", () => {

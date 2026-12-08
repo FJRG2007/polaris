@@ -4731,10 +4731,15 @@ model InstalledApp {
     // installing | running | stopped | failed | removed
     status          String   @default("installing")
     installedById   String?  @db.Uuid
+    // The organization shelf it was installed on, or null for a personal one.
+    // Every install made before shelves existed stays null and so stays on its
+    // owner's personal shelf. Not a foreign key, like every other orgId here.
+    orgId           String?  @db.Uuid
     createdAt       DateTime @default(now())
     updatedAt       DateTime @updatedAt
 
     @@index([ownerId])
+    @@index([orgId])
     @@index([ownerId, name, id])
     @@index([name, id])
     @@index([createdAt, id])
@@ -9890,6 +9895,9 @@ model AgentSessionSchedule {
     repo      AgentRepo?                @relation(fields: [repoId], references: [id], onDelete: Cascade)
     createdBy User                      @relation(fields: [createdById], references: [id], onDelete: Cascade)
     runs      AgentSessionScheduleRun[]
+    // The organization whose shelf it was saved on; null is personal, which
+    // every schedule made before workspaces scoped them stays.
+    orgId     String?                   @db.Uuid
 
     @@index([enabled, nextRunAt])
     @@index([repoId])
@@ -9897,6 +9905,7 @@ model AgentSessionSchedule {
     // "My scheduled tasks", newest first, a page at a time.
     @@index([createdById, createdAt])
     @@index([targetSessionId])
+    @@index([orgId])
 }
 
 // One firing of a session schedule: the session it started, or why it did not.
@@ -10188,6 +10197,9 @@ model AgentSession {
     // which is how every session before environments ran.
     environmentId String?           @db.Uuid
     environment   AgentEnvironment? @relation(fields: [environmentId], references: [id], onDelete: SetNull)
+    // The organization whose shelf it was started on; null is personal, which
+    // every session from before workspaces scoped them stays.
+    orgId         String?           @db.Uuid
 
     @@unique([tokenHash])
     @@index([repoId, createdAt])
@@ -10222,6 +10234,7 @@ model AgentSession {
     @@index([spawnedById])
     // Which live sessions run in an environment, asked before one is deleted.
     @@index([environmentId, state])
+    @@index([orgId])
 }
 
 // A URL that delivers whatever is posted to it, signed, into one session as a
@@ -13429,6 +13442,10 @@ model Place {
     /// Both null until then, and sun automations wait for it.
     latitude       Float?
     longitude      Float?
+    /// The organization whose shelf this place is on, or null for the personal
+    /// shelf - every place made before places could belong to one. Stamped from
+    /// the open workspace when the place is created. Bare uuid.
+    orgId          String? @db.Uuid
 
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
@@ -13443,6 +13460,7 @@ model Place {
     panels      PlacePanel[]
 
     @@index([installedAppId])
+    @@index([orgId])
 }
 
 // A wall panel at a place: a grid of cards (a device, a room, a clock) drawn
@@ -18407,6 +18425,9 @@ model Ups {
     // is one event; and since when the UPS has not answered.
     lastFlags               String?
     commLostAt              DateTime?
+    // When losing the UPS is due to be told, while that is held back; null once
+    // told (or with nothing lost), so a restart neither drops it nor repeats it.
+    commNoticeAt            DateTime?
     // Energy: the price of a kWh in `currency` (null: no cost shown), and the
     // UPS's real power rating for one that does not report it.
     currency                String      @default("EUR")
@@ -18847,10 +18868,15 @@ model AgentEnvironment {
     updatedAt            DateTime  @updatedAt
     sessions             AgentSession[]
     defaults             AgentEnvironmentDefault[]
+    // The organization an organization-wide environment belongs to; null for a
+    // personal one, and for the organization-wide ones made before workspaces,
+    // which stay on the personal shelf.
+    orgId                String?   @db.Uuid
 
     @@index([ownerId, name])
     @@index([scope, name])
     @@index([repositories], type: Gin)
+    @@index([orgId])
 }
 
 // The environment one person's sessions start in when none is picked.
@@ -21518,6 +21544,8 @@ model HospitalityVenue {
     ticketTemplates   Json?
     // Archived (a venue a merge left empty): out of the pickers and new sales; its history stays readable.
     archivedAt   DateTime?
+    // The organization it belongs to; null: none, listed on every shelf (every venue made before this).
+    orgId        String?  @db.Uuid
     position     Float    @default(0)
     createdAt    DateTime @default(now())
     updatedAt    DateTime @updatedAt
@@ -21529,6 +21557,8 @@ model HospitalityVenue {
     overrides HospitalityPriceOverride[]
     reservations HospitalityReservation[]
     displays     HospitalityDisplay[]
+
+    @@index([orgId])
 }
 
 // A venue's own price or availability for a product of the shared menu.

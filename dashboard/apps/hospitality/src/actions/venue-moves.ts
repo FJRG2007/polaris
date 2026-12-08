@@ -11,6 +11,7 @@ import * as rooms from "../lib/rooms";
 import * as moves from "../lib/venue-moves";
 import * as scenarios from "../model/venue-scenarios";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
+import { openVenueShelf, venueShelfWhere } from "../lib/shelf";
 
 type Archived = { id: string; name: string; archivedAt: string | null };
 
@@ -21,11 +22,11 @@ export async function readRoomsSettingsAction(
 > {
     const input = scenarios.movesInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.settings.read", async () => {
+    return outcome("hospitality.settings.read", async (user) => {
         const [view, list, archived] = await Promise.all([
             rooms.readRoomsSettings(input.data.venueId),
             moves.listMoves(input.data.venueId),
-            moves.listArchivedVenues()
+            moves.listArchivedVenues(venueShelfWhere(await openVenueShelf(user)))
         ]);
         return {
             view,

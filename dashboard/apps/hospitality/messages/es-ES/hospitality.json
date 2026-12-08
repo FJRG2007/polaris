@@ -3434,7 +3434,10 @@
         "archiveChecks": "{count, plural, one {Tiene # cuenta abierta. Ciérrala antes.} other {Tiene # cuentas abiertas. Ciérralas antes.}}",
         "archiveTill": "Su caja está abierta. Haz su Z antes.",
         "archiveDevices": "{count, plural, one {Aún tiene # equipo vinculado. Muévelo o desvincúlalo antes.} other {Aún tiene # equipos vinculados. Muévelos o desvincúlalos antes.}}",
-        "archiveLast": "Es el único local abierto."
+        "archiveLast": "Es el único local abierto.",
+        "orgManageOnly": "Solo quien gestiona los locales de esta organización puede hacerlo.",
+        "belongsTo": "Pertenece a",
+        "noOrg": "Sin organización (todos los espacios)"
     },
     "brands": {
         "pick": "Marca",

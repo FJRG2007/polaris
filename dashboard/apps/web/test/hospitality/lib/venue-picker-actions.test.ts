@@ -51,6 +51,7 @@ vi.mock("@polaris/db", () => ({
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (state.cookie ? { value: state.cookie } : undefined) }) }));
 vi.mock("@polaris/app-host", () => ({
     host: {
+        workspaceScope: { currentShelf: async () => ({ orgId: null, orgName: null }), orgAccess: async () => null },
         session: {
             requirePermission: async () => {
                 if (!state.signedIn) throw new Error("forbidden");

@@ -76,3 +76,42 @@ export function workersToRetire(workers, now, limitMs) {
     }
     return out;
 }
+
+/**
+ * Which half of desktop-gateway-service.mjs this process runs: a worker when
+ * its supervisor forked it so, the supervisor otherwise.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {"worker"|"supervisor"}
+ */
+export function gatewayRole(env = process.env) {
+    return env.POLARIS_DESKTOP_ROLE === "worker" ? "worker" : "supervisor";
+}
+
+/**
+ * The code a new worker runs: the bundle the dashboard copied onto the shared
+ * volume when there is one, so an update reaches the gateway without the
+ * gateway's container being recreated; the code this supervisor was started
+ * from otherwise.
+ * @param {string} dir - the shared volume
+ * @param {(path: string) => boolean} exists
+ * @param {string} self - this process's own script
+ */
+export function workerScript(dir, exists, self) {
+    const shipped = `${dir}/desktop-gateway-service.bundle.cjs`;
+    return exists(shipped) ? shipped : self;
+}
+
+/**
+ * A worker's IPC message applied to the supervisor's records: `ready` once it
+ * serves, `sessions` with the count it carries. Anything else is ignored.
+ * @param {Array<object>} workers
+ * @param {string} id
+ * @param {unknown} msg
+ * @param {number} now
+ */
+export function applyWorkerMessage(workers, id, msg, now) {
+    const w = workers.find((x) => x.id === id);
+    if (!w || !msg || typeof msg !== "object") return;
+    if (msg.type === "ready" && w.readyAt == null) w.readyAt = now;
+    if (msg.type === "sessions" && Number.isInteger(msg.count) && msg.count >= 0) w.sessions = msg.count;
+}

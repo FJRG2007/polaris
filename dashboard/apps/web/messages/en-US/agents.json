@@ -235,6 +235,7 @@
             "signInLocal": "Nothing here signs {agent} in, so it would start and sit at its own login prompt. Add {ways} under AI providers.",
             "or": "or",
             "taskUnreachable": "That task is not one you can reach.",
+            "shelfDenied": "Your role in this organization cannot start agent sessions. Switch to your personal workspace, or ask an owner for access.",
             "saySomething": "Say something",
             "gone": "That session no longer exists.",
             "queueFull": "{count} messages are already waiting. Send this once the agent takes them.",

@@ -184,6 +184,10 @@ RUN mkdir -p /build/core-rs-runtime/scripts /build/core-rs-runtime/native /build
 RUN node_modules/.bin/esbuild apps/web/ws-server.mjs --bundle --platform=node \
     --format=cjs --external:bufferutil --external:utf-8-validate --external:ssh2 \
     --outfile=apps/web/ws-server.bundle.cjs
+# The remote desktop gateway, built the same way. It runs as a service of its
+# own so a desktop session outlives the web container; the dashboard copies this
+# bundle onto the gateway's volume so an update reaches it without a restart.
+RUN node_modules/.bin/esbuild apps/web/desktop-gateway-service.mjs --bundle --platform=node     --format=cjs --external:bufferutil --external:utf-8-validate --external:ssh2     --outfile=apps/web/desktop-gateway-service.bundle.cjs
 
 # The standalone tracer omits an app that ships no public/ dir; guarantee the
 # directory exists so the runtime COPY below never fails.
@@ -425,6 +429,7 @@ COPY --from=builder --chown=node:node /build/apps/web/public ./apps/web/public
 # the builder stage. server.js does not import it, so Next's output tracing omits
 # it; the bundle inlines every dependency, so no node_modules copy is needed.
 COPY --from=builder --chown=node:node /build/apps/web/ws-server.bundle.cjs ./apps/web/ws-server.bundle.cjs
+COPY --from=builder --chown=node:node /build/apps/web/desktop-gateway-service.bundle.cjs ./apps/web/desktop-gateway-service.bundle.cjs
 
 # Which app bundle belongs to this build (and, built here, the bundles themselves).
 COPY --from=app-bundles-build --chown=node:node /build/app-bundles-image ./app-bundles
@@ -464,7 +469,7 @@ RUN chmod +x /usr/local/bin/polaris && ln -sf /usr/local/bin/polaris /usr/local/
 # runtime user. Create and own it here so a fresh named volume inherits node's
 # ownership; the backup service still falls back to a temp dir if a bind mount
 # overrides this with root ownership.
-RUN mkdir -p /var/lib/polaris /dynamic /call-keys && chown -R node:node /var/lib/polaris /dynamic /call-keys
+RUN mkdir -p /var/lib/polaris /dynamic /call-keys /desktop-gateway && chown -R node:node /var/lib/polaris /dynamic /call-keys /desktop-gateway
 
 # Where the mDNS responder publishes the host's LAN address. Created and owned
 # here as well as in the responder's image: Docker seeds a fresh named volume

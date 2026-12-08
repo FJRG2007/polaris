@@ -169,6 +169,7 @@
         "couldNotReadTheWorld": "Could not read the world",
         "checkTheDetailsAndTry": "Check the details and try again",
         "couldNotCreateTheServer": "Could not create the server",
+        "notAllowedInOrganization": "Your role in this organization cannot add servers. Ask an owner, or switch to your personal workspace.",
         "giveTheTemplateAName": "Give the template a name",
         "couldNotSaveThisAs": "Could not save this as a template",
         "couldNotDeleteThatTemplate": "Could not delete that template",
@@ -1611,6 +1612,25 @@
         "playerAddresses": {
             "title": "Show player addresses to game server managers",
             "hint": "Off by default. Managers still allow, remove and compare addresses, shown as a code per server. Turned on, they see the real addresses players connect and sign in from."
+        },
+        "storage": {
+            "title": "Where game servers keep their worlds",
+            "default": "New game servers",
+            "defaultHint": "Applies to servers created from now on. Existing ones stay where they are until someone chooses.",
+            "server": "This server",
+            "park": "{nas} while stopped (runs here)",
+            "nas": "Always on {nas}",
+            "ownersChoose": "Owners choose where their servers are kept",
+            "ownersChooseOn": "Each owner picks from their server's Settings, among the locations allowed below.",
+            "ownersChooseOff": "Every game server follows the default. Each one moves there the next time it's stopped, never while running.",
+            "allowed": "Locations owners may pick",
+            "save": "Save",
+            "saved": "Saved",
+            "invalid": "That couldn't be saved. Reload and try again.",
+            "needsNas": "Choose which NAS the default uses.",
+            "outOfReach": "{count, plural, one {This game server's owner doesn't have that NAS, so it stays where it is: {servers}} other {These game servers' owners don't have that NAS, so they stay where they are: {servers}}}",
+            "noNas": "No NAS locations yet.",
+            "openStorage": "Add one in Storage"
         },
         "errors": {
             "onOrOff": "Choose on or off.",
