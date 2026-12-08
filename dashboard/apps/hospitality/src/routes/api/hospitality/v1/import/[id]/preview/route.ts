@@ -12,7 +12,7 @@ import { posImportPreviewInput } from "../../../../../../../model/pos-import/req
 
 const body = posImportPreviewInput.omit({ runId: true });
 
-export const POST = apiRoute({ scope: "hospitality.manage", weight: "read" }, async (call) => {
+export const POST = apiRoute({ scope: "hospitality.menu.write", weight: "read" }, async (call) => {
     const id = uuid.safeParse(call.params.id);
     if (!id.success) notFound();
     const input = await parseBody(call.request, body);

@@ -420,6 +420,17 @@ export interface AppPermissionDefinition {
     readonly implies?: readonly string[];
     /** It changes something: the read-only policy template denies it. */
     readonly writes?: boolean;
+    /**
+     * Older, broader permissions of the same app that already let their holder do
+     * this. Checked when the permission is asked for, so a role, key or grant
+     * stored before an app split a coarse permission into finer ones keeps exactly
+     * the reach it had - without rewriting a single stored row.
+     */
+    readonly grantedBy?: readonly string[];
+    /** Hidden from pickers: kept only so grants stored with it still resolve. */
+    readonly legacy?: boolean;
+    /** Moves money, removes records or changes how the app runs: pickers flag it. */
+    readonly dangerous?: boolean;
 }
 
 type AppPermissionRegistry = Map<string, { app: string; area: string; definitions: readonly AppPermissionDefinition[] }>;
@@ -443,7 +454,8 @@ export function registerAppPermissions(app: string, area: string, definitions: r
     const keys = new Set(own.map((definition) => definition.key));
     const kept = own.map((definition) => ({
         ...definition,
-        implies: (definition.implies ?? []).filter((implied) => keys.has(implied) && implied !== definition.key)
+        implies: (definition.implies ?? []).filter((implied) => keys.has(implied) && implied !== definition.key),
+        grantedBy: (definition.grantedBy ?? []).filter((broader) => keys.has(broader) && broader !== definition.key)
     }));
     if (kept.length === 0) appRegistry.delete(app);
     else appRegistry.set(app, { app, area, definitions: kept });
@@ -479,6 +491,27 @@ export function knownPermissions(): Permission[] {
 export function isAppScopedPermission(permission: string): boolean {
     // Under a built-in area (`drive.`, `chat.`) it is a typo or a forgery, not an app's.
     return APP_KEY.test(permission) && !BUILT_IN_AREAS.has(permission.slice(0, permission.indexOf(".")));
+}
+
+/**
+ * Whether a registered app permission is kept only so grants stored with it
+ * still resolve: an app split it into finer ones, so nothing offers it anew.
+ */
+export function isLegacyPermission(permission: string): boolean {
+    return appDefinition(permission)?.definition.legacy === true;
+}
+
+/**
+ * Whether a registered app permission moves money, removes records or changes
+ * how the app runs: pickers flag it, and no "all of it" shortcut picks it.
+ */
+export function isDangerousPermission(permission: string): boolean {
+    return appDefinition(permission)?.definition.dangerous === true;
+}
+
+/** Whether a registered app permission changes something (`writes` in its manifest). */
+export function isAppWritePermission(permission: string): boolean {
+    return appDefinition(permission)?.definition.writes === true;
 }
 
 /** The registered app permissions that change something, for the read-only template. */
@@ -590,6 +623,40 @@ export function expandPermissions(granted: Iterable<Permission>): Permission[] {
 }
 
 /**
+ * The grants that satisfy a required permission: itself, then the broader ones
+ * its app declared as already covering it (`grantedBy`). A built-in permission is
+ * satisfied by itself alone.
+ */
+export function grantingPermissions(required: string): readonly string[] {
+    const broader = appDefinition(required)?.definition.grantedBy ?? [];
+    return broader.length === 0 ? [required] : [required, ...broader];
+}
+
+/**
+ * The grants that open what a broader permission gates as a whole (an app's
+ * entry, its rail): itself, then every finer permission its app declared as
+ * granted by it, or by a sibling that implies it (`manage` implying `use`). A
+ * role built only from the finer ones still reaches the app.
+ */
+export function openingPermissions(broader: string): readonly string[] {
+    const entry = appDefinition(broader);
+    if (!entry) return [broader];
+    const definitions = appRegistry.get(entry.app)?.definitions ?? [];
+    const coarse = new Set([broader]);
+    // Siblings that imply it, however far down the chain.
+    for (let grew = true; grew; ) {
+        grew = false;
+        for (const definition of definitions) {
+            if (coarse.has(definition.key) || !definition.implies?.some((implied) => coarse.has(implied))) continue;
+            coarse.add(definition.key);
+            grew = true;
+        }
+    }
+    const finer = definitions.filter((definition) => definition.grantedBy?.some((key) => coarse.has(key)));
+    return [...new Set([...coarse, ...finer.map((definition) => definition.key)])];
+}
+
+/**
  * Resolve whether a set of granted permissions satisfies a required one. The
  * wildcard grant short-circuits to true, which is how the admin role implies
  * everything without enumerating each key.
@@ -598,8 +665,9 @@ export function hasPermission(granted: Iterable<GrantedPermission>, required: Pe
     // A permission nobody registered (a dropped app's) is granted to nobody, the
     // wildcard included: a stored grant of it stays inert until the app is back.
     if (!isKnownPermission(required)) return false;
+    const satisfying = grantingPermissions(required);
     for (const grant of granted) {
-        if (grant === ALL_PERMISSIONS || grant === required) return true;
+        if (grant === ALL_PERMISSIONS || satisfying.includes(grant)) return true;
     }
     return false;
 }

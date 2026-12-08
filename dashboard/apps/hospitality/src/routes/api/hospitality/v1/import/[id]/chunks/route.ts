@@ -16,7 +16,7 @@ const body = posImportAppendInput.omit({ runId: true });
 /** JSON escaping can grow a part past its length; this leaves room for that and the envelope. */
 const CHUNK_BODY_BYTES = POS_IMPORT_MAX_CHUNK * 2 + 1024;
 
-export const POST = apiRoute({ scope: "hospitality.manage", weight: "write" }, async (call) => {
+export const POST = apiRoute({ scope: "hospitality.menu.write", weight: "write" }, async (call) => {
     const id = uuid.safeParse(call.params.id);
     if (!id.success) notFound();
     const input = await parseBody(call.request, body, CHUNK_BODY_BYTES);

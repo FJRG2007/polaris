@@ -29,7 +29,7 @@ const reading = new Set<string>();
 
 async function manager(): Promise<string | null> {
     try {
-        const user = await host.session.requirePermission(own("hospitality.manage"));
+        const user = await host.session.requirePermission(own("hospitality.menu.write"));
         return user.id;
     } catch {
         return null;

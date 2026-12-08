@@ -10,5 +10,5 @@ import { invalid, outcome, type Outcome } from "../lib/outcome";
 export async function readGettingStartedAction(raw: unknown): Promise<Outcome<{ facts: SetupFacts }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async () => ({ facts: await readSetupFacts(input.data.venueId) }));
+    return outcome("hospitality.settings.read", async () => ({ facts: await readSetupFacts(input.data.venueId) }));
 }

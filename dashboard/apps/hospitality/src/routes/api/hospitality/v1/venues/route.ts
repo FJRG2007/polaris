@@ -10,7 +10,7 @@ import { cursorParam, takeParam, uuid } from "../../../../../model/api";
 
 const query = z.object({ take: takeParam(), cursor: cursorParam(uuid) });
 
-export const GET = apiRoute({ scope: "hospitality.use", weight: "read" }, async (call) => {
+export const GET = apiRoute({ scope: "hospitality.venues.read", weight: "read" }, async (call) => {
     const q = parseQuery(call, query);
     return { body: await readVenuePage({ take: q.take, after: q.cursor, userId: call.caller.userId }) };
 });
