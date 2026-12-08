@@ -20,7 +20,7 @@ import { loginRequest, type LoginRequest } from "@/lib/agents/provider-login-htt
 const CODEX_MODELS_URL = "https://chatgpt.com/backend-api/codex/models";
 
 /** Sent as `client_version`: the newest Codex release at the time of writing, so
- *  the plan's catalogue does not hide a model newer than an old number. */
+ *  the plan's catalog does not hide a model newer than an old number. */
 const CLIENT_VERSION = "0.174.0";
 
 const FOUND_TTL_MS = 5 * 60_000;
