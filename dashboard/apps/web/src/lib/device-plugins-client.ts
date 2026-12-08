@@ -15,6 +15,7 @@ import type { PolarisDesktop } from "@/lib/desktop-bridge";
 import { useDesktopBridge } from "@/components/desktop-app";
 import {
     pluginInstallResultSchema,
+    PLUGIN_PAGE_MAX,
     comparePluginVersions,
     readPluginsSnapshot,
     pluginStatusText,
@@ -479,9 +480,9 @@ const pluginLiveSchema = z.object({
     /** The page its controls are on, once it has more than one; `slots` names the setting each control runs from there (an app older than pages sends none). */
     page: z
         .object({
-            index: z.number().int().min(0).max(7),
-            count: z.number().int().min(2).max(8),
-            slots: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/)).refine((slots) => Object.keys(slots).length <= 32).optional()
+            index: z.number().int().min(0).max(PLUGIN_PAGE_MAX - 1),
+            count: z.number().int().min(2).max(PLUGIN_PAGE_MAX),
+            slots: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}(@[0-9]{1,2})?$/)).refine((slots) => Object.keys(slots).length <= 32).optional()
         })
         .optional()
         .catch(undefined)
