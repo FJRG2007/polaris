@@ -225,7 +225,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                     );
                 },
                 ended: (failure: Failure | null, detail: string | null = null) => {
-                    // A session that drops within seconds of opening is being turned away (a logon or licence refusal), not cut: say why instead of dialing again.
+                    // A session that drops within seconds of opening is being turned away (a logon or license refusal), not cut: say why instead of dialing again.
                     const wasOpen = openedAt !== null && Date.now() - openedAt > 10_000;
                     engine.current = null;
                     container.replaceChildren();
