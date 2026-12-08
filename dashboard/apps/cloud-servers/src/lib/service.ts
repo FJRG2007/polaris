@@ -779,3 +779,120 @@ async function firewallFailure(error: unknown): Promise<string> {
     console.error("[cloud-servers] provider firewall sync failed", error);
     return (await cloudT())("errors.firewallSync");
 }
+
+// ---- Power links -------------------------------------------------------------
+//
+// Another app (Remote desktops) turns one of the person's instances on and off
+// through the `cloud-power/1` feed. It reaches only the accounts this person may
+// use here, and only the instance it names.
+
+/** The EC2 permission each power call needs, named when the account lacks it. */
+export type Ec2Permission = "ec2:DescribeInstances" | "ec2:StartInstances" | "ec2:StopInstances";
+
+/** The most instances one search answers with. */
+const INSTANCE_LIMIT = 50;
+
+/** What one instance is doing, in the words the link stores. */
+export interface InstancePower {
+    readonly state: CloudMachine["status"];
+    readonly address: string | null;
+}
+
+/**
+ * A provider failure in plain words. A refusal for a missing permission names
+ * the permission to grant; anything else is the provider's own sentence.
+ */
+export async function powerFailure(caught: unknown, permission: Ec2Permission): Promise<never> {
+    if (caught instanceof CloudRefusal) throw caught;
+    if (caught instanceof ProviderError) {
+        const t = await cloudT();
+        if (
+            caught.status === 403 ||
+            /not authorized|UnauthorizedOperation|AuthFailure/i.test(caught.message)
+        ) {
+            throw new CloudRefusal(t("errors.missingPermission", { permission }));
+        }
+        throw new CloudRefusal(t("errors.provider", { detail: caught.message }));
+    }
+    console.error("[cloud-servers] power call failed", caught);
+    throw new CloudRefusal((await cloudT())("errors.generic"));
+}
+
+/** An account a power link can use: one at a provider that turns instances on and off. */
+async function powerAccount(userId: string, accountId: string) {
+    const account = await ownAccount(userId, accountId);
+    if (account.provider !== "aws") return refuse("errors.accountNotFound");
+    return account;
+}
+
+/** The accounts a power link can be made at. */
+export async function powerAccounts(userId: string): Promise<AccountView[]> {
+    return (await listAccounts(userId)).filter((account) => account.provider === "aws");
+}
+
+export async function powerRegions(userId: string, accountId: string) {
+    const adapter = await adapterOf(await powerAccount(userId, accountId));
+    return adapter.listRegions().catch((caught) => powerFailure(caught, "ec2:DescribeInstances"));
+}
+
+/** The instances of one region, narrowed by name or id, at most {@link INSTANCE_LIMIT}. */
+export async function powerInstances(
+    userId: string,
+    accountId: string,
+    region: string,
+    query: string
+): Promise<CloudMachine[]> {
+    const adapter = await adapterOf(await powerAccount(userId, accountId));
+    if (!adapter.listMachines) return refuse("errors.accountNotFound");
+    const machines = await adapter
+        .listMachines(region)
+        .catch((caught) => powerFailure(caught, "ec2:DescribeInstances"));
+    const needle = query.trim().toLowerCase();
+    return machines
+        .filter(
+            (machine) =>
+                needle === "" ||
+                machine.providerId.toLowerCase().includes(needle) ||
+                machine.name.toLowerCase().includes(needle)
+        )
+        .slice(0, INSTANCE_LIMIT);
+}
+
+export async function describeInstance(
+    userId: string,
+    accountId: string,
+    region: string,
+    instanceId: string
+): Promise<InstancePower> {
+    const adapter = await adapterOf(await powerAccount(userId, accountId));
+    const machine = await adapter
+        .get({ providerId: instanceId, region })
+        .catch((caught) => powerFailure(caught, "ec2:DescribeInstances"));
+    if (!machine) return refuse("errors.instanceNotFound");
+    return { state: machine.status, address: machine.ipv4 };
+}
+
+/** Turns one instance on or off; it is moving between states right after. */
+export async function setInstancePower(
+    userId: string,
+    accountId: string,
+    region: string,
+    instanceId: string,
+    action: "power_on" | "power_off"
+): Promise<InstancePower> {
+    const account = await powerAccount(userId, accountId);
+    const adapter = await adapterOf(account);
+    await adapter
+        .action({ providerId: instanceId, region }, action)
+        .catch((caught) =>
+            powerFailure(caught, action === "power_on" ? "ec2:StartInstances" : "ec2:StopInstances")
+        );
+    await host.auditService.recordAudit({
+        actorId: userId,
+        action: `cloud.instance.${action}`,
+        targetType: "cloud-account",
+        targetId: account.id,
+        metadata: { instance: instanceId, region }
+    });
+    return { state: "transitioning", address: null };
+}
