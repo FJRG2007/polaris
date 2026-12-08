@@ -229,6 +229,9 @@ export interface NativeSessionOptions {
     /** A model by id, for an Agent call or a subagent type that names one;
      *  null when it cannot be had, and the session's model runs instead. */
     readonly modelFor?: (name: string) => LanguageModel | null;
+    /** The model a subagent type runs on when neither the call nor the type
+     *  names one (the "Subagent models" setting); absent keeps the session's. */
+    readonly roleModels?: Readonly<Record<string, string>>;
     /** The custom subagent types (`agent-tool.ts`). */
     readonly subagentTypes?: readonly SubagentType[];
     /** Folders added beside the workspace, and read-only ones. */
@@ -1156,7 +1159,8 @@ export class NativeSession {
             tree = made;
             cwd = made.path;
         }
-        const wanted = task.model ?? custom?.model;
+        // The call's own model, then the type's, then the role table's.
+        const wanted = task.model ?? custom?.model ?? this.options.roleModels?.[agentType];
         const named = wanted && !/^(inherit|sonnet|opus|haiku|fable)$/i.test(wanted) ? (this.options.modelFor?.(wanted) ?? null) : null;
         const child = new NativeSession({
             ...this.options,
