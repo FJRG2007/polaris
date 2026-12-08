@@ -31,6 +31,13 @@ describe("reading a menu", () => {
         expect(parsePrice("1.234,50")).toBe(123_450);
         expect(parsePrice("12.5")).toBe(1250);
         expect(parsePrice("abc")).toBeNull();
+        for (const raw of ["10,00€", "10.00€", "10€", "10 €", "€10"]) expect(parsePrice(raw)).toBe(1000);
+        expect(parsePrice("1,234.50")).toBe(123_450);
+        expect(parsePrice("1.234")).toBe(123_400);
+    });
+
+    it("refuses a price it cannot read exactly instead of patching it", () => {
+        for (const raw of ["12,3456", "1.2.3,4", "-5", "10 x", "€10€"]) expect(parsePrice(raw)).toBeNull();
     });
 });
 

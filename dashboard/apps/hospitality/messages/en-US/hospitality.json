@@ -843,6 +843,21 @@
             "kds": "A kitchen or bar station: its tickets and the pickup call. Takes no orders or payments.",
             "customer": "Faces the guest: shows the bill and the pickup numbers, nothing else.",
             "kiosk": "A screen at the counter where guests order to take away and pay at the till. Nothing else."
+        },
+        "limits": {
+            "menu": "Limits",
+            "title": "Limits of {name}",
+            "openTables": "Max open tables",
+            "openTablesHint": "Empty: no limit",
+            "openTablesInvalid": "A whole number from 1 to {max}",
+            "discount": "Max discount (%)",
+            "discountHint": "Empty: no limit. Above it, nobody can approve it here.",
+            "discountInvalid": "A percent from 0 to 100, up to 2 decimals",
+            "none": "No limit",
+            "tablesShort": "{count, plural, one {Up to # table} other {Up to # tables}}",
+            "discountShort": "Max {max}% off",
+            "openTablesReached": "This device already has {max} open tables. Close one or ask an admin to raise its limit.",
+            "discountOver": "This device can give at most {max}% off. Ask an admin to raise its limit."
         }
     },
     "link": {
@@ -3745,11 +3760,16 @@
         "tax": "Tax",
         "hours": "Hours",
         "pick": "Pick {name}",
+        "station": "Printer",
+        "followCategory": "Each follows its category",
+        "pickCategory": "Pick all",
+        "unpickCategory": "Unpick all",
         "title": {
             "move": "Move to a category",
             "soldOut": "Mark sold out",
             "backOn": "Put back on sale",
             "tax": "Change the tax",
+            "station": "Send to a printer or station",
             "hours": "Change selling hours"
         },
         "category": "Category",

@@ -476,6 +476,8 @@ export function PayDialog(props: {
     const tipPercents = props.tipPercents ?? [];
     const tipsOn = tipPercents.length > 0;
     const offered = (props.tenders ?? []).filter((x) => !x.archived);
+    // A typed tip that cannot be read blocks the charge; it is never taken as no tip.
+    const tipUnreadable = tipsOn && tipPercent === null && tipTyped.trim() !== "" && parsePrice(tipTyped) === null;
     const tip = !tipsOn ? 0 : tipPercent !== null ? tipFor(due, tipPercent) : (parsePrice(tipTyped) ?? 0);
     const total = due + tip;
     const [screen, setScreen] = useCustomerScreen(props.venueId, props.order.id, total);
@@ -586,7 +588,7 @@ export function PayDialog(props: {
     });
     const handedField = method === "cash" || (method !== MIXED && givesChange(method, props.tenders ?? []));
     const quick = quickTenders(chargeTotal({ method, due, cashDue: settle.amount, tip }));
-    const charge = () => plan.ok && send(plan.payments, plan.change);
+    const charge = () => plan.ok && !tipUnreadable && send(plan.payments, plan.change);
     const paymentId = (key: string) => {
         const known = paymentIds.current.get(key);
         if (known) return known;
@@ -614,7 +616,7 @@ export function PayDialog(props: {
                 </div>
                 {onGift ? (
                     <div className="max-h-[75dvh] overflow-y-auto">
-                        <GiftCardPay venueId={props.venueId} orderId={props.order.id} due={due} money={money} disabled={pending} onPay={(code, amount) => pay("giftCard", 0, null, { code, amount })} onBack={() => setOnGift(false)} />
+                        <GiftCardPay venueId={props.venueId} orderId={props.order.id} due={due} money={money} disabled={pending || tipUnreadable} onPay={(code, amount) => pay("giftCard", 0, null, { code, amount })} onBack={() => setOnGift(false)} />
                     </div>
                 ) : onAccount ? (
                     <div className="max-h-[75dvh] overflow-y-auto">
@@ -702,6 +704,7 @@ export function PayDialog(props: {
                             onChange={(e) => { setTipTyped(e.target.value); setTipPercent(null); }}
                             placeholder="0,00"
                             aria-label={t("pay.tip")}
+                            aria-invalid={tipUnreadable}
                         />
                     </div>
                     ) : null}
@@ -780,7 +783,7 @@ export function PayDialog(props: {
                                 </div>
                             ) : null}
                             {!plan.ok && plan.reason === "short" ? <p className="text-sm font-medium text-danger-ink">{t("pay.short", { amount: money(plan.short) })}</p> : null}
-                            <Button className={cn(TOUCH_TALL, "w-full text-base font-semibold")} data-primary-action data-pay-charge disabled={pending || !plan.ok} onClick={charge}>
+                            <Button className={cn(TOUCH_TALL, "w-full text-base font-semibold")} data-primary-action data-pay-charge disabled={pending || !plan.ok || tipUnreadable} onClick={charge}>
                                 <span className="min-w-0 truncate">{t("pay.charge", { amount: money(plan.total) })}</span>
                             </Button>
                             {due < left ? <p className="text-sm text-muted-foreground">{t("pay.partial", { amount: money(left - due) })}</p> : null}

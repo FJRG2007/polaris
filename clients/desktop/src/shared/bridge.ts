@@ -18,6 +18,7 @@
 import type { AppKeyPress, AppSettingChange } from "@polaris/core/app-settings";
 import type { MarkInput, StrokeInput } from "./annotate";
 import type { ServerRow } from "./servers";
+import type { CapturedKey } from "./keyboard-capture";
 import type { OpenResult, ProbeResult, RemoteDesktopTarget } from "./remote-desktop";
 import type { HostPageOutcome, LocalSettingsState } from "./settings-route";
 import type { InstallRequest, InstallResult } from "./install-tools";
@@ -100,6 +101,15 @@ export type PickedFolder =
     | { readonly ok: false; readonly error: string; }
     | null;
 
+export interface KeyboardCaptureBridge {
+    /** Ask for the capture (`true`) or end it. Answers whether this system can. */
+    set(on: boolean): Promise<boolean>;
+    /** A key taken from the system, to send to the remote computer. */
+    onKey(listener: (key: CapturedKey) => void): () => void;
+    /** Ctrl+Alt+Home, or the capture ended on its own. */
+    onRelease(listener: () => void): () => void;
+}
+
 export interface PolarisDesktop {
     /** This app's version. */
     readonly version: string;
@@ -115,6 +125,11 @@ export interface PolarisDesktop {
     /** Keep this window out of screenshots and recordings while `on`, where the
      *  system allows it: a view-once file is on screen. */
     protectFromCapture(on: boolean): Promise<void>;
+    /** Take the system shortcuts (Windows key, Alt+Tab, Alt+F4, Print Screen)
+     *  away from the system while this window is in front, for a remote desktop
+     *  session. Absent on builds before it; `set` answers false where the
+     *  system does not allow it. */
+    readonly keyboardCapture?: KeyboardCaptureBridge;
     /** Hear what is written in a notice's answer field. Answers the way to stop. */
     onNoticeReply(listener: (reply: NoticeReply) => void): () => void;
     /** Hear a press on one of a notice's buttons. Answers the way to stop. */
@@ -853,6 +868,9 @@ export const CHANNELS = {
     noticeAction: "desktop:notice-action",
     closeNotice: "desktop:close-notice",
     protectFromCapture: "desktop:protect-from-capture",
+    keyboardCaptureSet: "desktop:keyboard-capture",
+    keyboardCaptureKey: "desktop:keyboard-capture-key",
+    keyboardCaptureRelease: "desktop:keyboard-capture-release",
     pickFolder: "desktop:pick-folder",
     pushLocal: "desktop:push-local",
     openWindow: "desktop:open-window",

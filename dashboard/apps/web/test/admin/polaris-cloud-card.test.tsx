@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
 /**
- * The Polaris Cloud card: a Link button before anything, the paste-a-code step
- * while a link waits (with the button held until the code is whole), and once
+ * The Polaris Cloud card: a Link button before anything, a link that finishes by
+ * itself while it waits (the code form one click away, and the only way on a
+ * service that cannot be asked), and once
  * linked the address, what it points at, the certificate and the game servers -
  * each with something to copy.
  */
@@ -14,9 +15,11 @@ import type { CloudView } from "@/lib/polaris-cloud/service";
 import { cleanup, fireEvent, render as draw, screen, waitFor } from "@testing-library/react";
 
 const completeCloudLinkAction = vi.fn();
+const pollCloudLinkAction = vi.fn();
 vi.mock("@/app/(app)/admin/domains/cloud-actions", () => ({
     startCloudLinkAction: vi.fn(),
     completeCloudLinkAction,
+    pollCloudLinkAction,
     cancelCloudLinkAction: vi.fn(),
     unlinkCloudAction: vi.fn(),
     refreshCloudAction: vi.fn()
@@ -29,6 +32,8 @@ const { CloudCard } = await import("@/app/(app)/admin/domains/cloud-card");
 const render = (ui: ReactElement) => draw(ui, { wrapper: MessagesWrapper });
 
 afterEach(() => {
+    vi.useRealTimers();
+    pollCloudLinkAction.mockReset();
     search = new URLSearchParams();
     cleanup();
     vi.unstubAllGlobals();
@@ -53,6 +58,16 @@ const UNLINKED: CloudView = {
     gamesError: null
 };
 
+const PENDING: CloudView = {
+    ...UNLINKED,
+    state: "pending",
+    pending: {
+        authorizeUrl: "https://panel.example/link?request=1",
+        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+        redirect: false
+    }
+};
+
 function serve(view: CloudView) {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(view), { status: 200 })));
 }
@@ -72,28 +87,94 @@ describe("Polaris Cloud card", () => {
         expect(screen.getByRole("button", { name: "Link" })).toBeTruthy();
     });
 
-    it("asks for the code while a link waits, and holds Finish until it is whole", async () => {
-        serve({
-            ...UNLINKED,
-            state: "pending",
-            pending: {
-                authorizeUrl: "https://panel.example/link?request=1",
-                expiresAt: new Date(Date.now() + 600_000).toISOString(),
-                redirect: false
-            }
-        });
+    it("takes the code on request while a link waits, and holds Finish until it is whole", async () => {
+        serve(PENDING);
+        pollCloudLinkAction.mockResolvedValue({ view: null, error: null, poll: { state: "pending", intervalSeconds: 5 } });
         completeCloudLinkAction.mockResolvedValue({ view: null, error: null });
         render(<CloudCard />);
-        const finish = await screen.findByRole("button", { name: "Finish linking" });
-        expect(finish.getAttribute("aria-disabled")).toBe("true");
+        expect(await screen.findByText("Waiting for your approval...")).toBeTruthy();
         expect(screen.getByText("Open the approval page again").closest("a")?.getAttribute("href")).toBe(
             "https://panel.example/link?request=1"
         );
+        expect(screen.queryByPlaceholderText("XXXX-XXXX-XXXX")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Have a code?" }));
+        const finish = screen.getByRole("button", { name: "Finish linking" });
+        expect(finish.getAttribute("aria-disabled")).toBe("true");
         const input = screen.getByPlaceholderText("XXXX-XXXX-XXXX");
         fireEvent.change(input, { target: { value: "abcd-2345-efgh" } });
         expect(finish.getAttribute("aria-disabled")).toBe("false");
         fireEvent.click(finish);
         await waitFor(() => expect(completeCloudLinkAction).toHaveBeenCalledWith({ code: "ABCD-2345-EFGH" }));
+    });
+
+    it("finishes by itself once the link is approved", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        serve(PENDING);
+        const linked: CloudView = { ...UNLINKED, state: "linked", hostname: "myhome.onpolaris.app", linkedAt: new Date().toISOString(), plan: "free" };
+        pollCloudLinkAction.mockResolvedValueOnce({ view: null, error: null, poll: { state: "pending", intervalSeconds: 1 } });
+        pollCloudLinkAction.mockResolvedValueOnce({ view: linked, error: null, poll: { state: "linked" } });
+        render(<CloudCard />);
+        await screen.findByText("Waiting for your approval...");
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(pollCloudLinkAction).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(await screen.findByText("https://myhome.onpolaris.app")).toBeTruthy();
+        expect(pollCloudLinkAction).toHaveBeenCalledTimes(2);
+    });
+
+    it("opens the code form when the service cannot be asked", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        serve(PENDING);
+        pollCloudLinkAction.mockResolvedValue({ view: null, error: null, poll: { state: "unsupported" } });
+        render(<CloudCard />);
+        await screen.findByText("Waiting for your approval...");
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(await screen.findByPlaceholderText("XXXX-XXXX-XXXX")).toBeTruthy();
+        expect(screen.queryByText("Waiting for your approval...")).toBeNull();
+        expect(screen.getByText(/type the code it shows here/)).toBeTruthy();
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(pollCloudLinkAction).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops asking once the request expires", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        serve({ ...PENDING, pending: { ...PENDING.pending!, expiresAt: new Date(Date.now() + 5_000).toISOString() } });
+        pollCloudLinkAction.mockResolvedValue({ view: null, error: null, poll: { state: "pending", intervalSeconds: 1 } });
+        render(<CloudCard />);
+        await screen.findByText("Waiting for your approval...");
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(pollCloudLinkAction.mock.calls.length).toBeLessThanOrEqual(2);
+        const settled = pollCloudLinkAction.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(pollCloudLinkAction).toHaveBeenCalledTimes(settled);
+    });
+
+    it("waits while the tab is hidden and asks again when it is back", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        serve(PENDING);
+        pollCloudLinkAction.mockResolvedValue({ view: null, error: null, poll: { state: "pending", intervalSeconds: 1 } });
+        const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+        render(<CloudCard />);
+        await screen.findByText("Waiting for your approval...");
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(pollCloudLinkAction).not.toHaveBeenCalled();
+        visibility.mockReturnValue("visible");
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(pollCloudLinkAction).toHaveBeenCalledTimes(1);
+        visibility.mockRestore();
+    });
+
+    it("says why when the request is declined", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        serve(PENDING);
+        pollCloudLinkAction.mockResolvedValue({ view: null, error: "The link was declined.", poll: { state: "closed", message: "declined", code: "access_denied" } });
+        render(<CloudCard />);
+        await screen.findByText("Waiting for your approval...");
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(await screen.findByText("The link was declined.")).toBeTruthy();
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(pollCloudLinkAction).toHaveBeenCalledTimes(1);
     });
 
     it("shows the address, what it points at and the game servers once linked", async () => {

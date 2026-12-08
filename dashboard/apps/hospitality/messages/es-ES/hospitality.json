@@ -843,6 +843,21 @@
             "kds": "Una partida de cocina o barra: sus comandas y el aviso de recogida. No toma pedidos ni cobra.",
             "customer": "De cara al cliente: muestra la cuenta y los números de recogida, nada más.",
             "kiosk": "Una pantalla en la barra donde los clientes piden para llevar y pagan en caja. Nada más."
+        },
+        "limits": {
+            "menu": "Límites",
+            "title": "Límites de {name}",
+            "openTables": "Mesas abiertas máx.",
+            "openTablesHint": "Vacío: sin límite",
+            "openTablesInvalid": "Un número entero del 1 al {max}",
+            "discount": "Descuento máx. (%)",
+            "discountHint": "Vacío: sin límite. Por encima, nadie puede aprobarlo aquí.",
+            "discountInvalid": "Un porcentaje de 0 a 100, hasta 2 decimales",
+            "none": "Sin límite",
+            "tablesShort": "{count, plural, one {Hasta # mesa} other {Hasta # mesas}}",
+            "discountShort": "Desc. máx. {max}%",
+            "openTablesReached": "Este equipo ya tiene {max} mesas abiertas. Cierra una o pide a un admin que suba su límite.",
+            "discountOver": "Este equipo puede dar como mucho un {max}% de descuento. Pide a un admin que suba su límite."
         }
     },
     "link": {
@@ -3745,11 +3760,16 @@
         "tax": "IVA",
         "hours": "Horario",
         "pick": "Elegir {name}",
+        "station": "Impresora",
+        "followCategory": "Cada uno según su familia",
+        "pickCategory": "Marcar todo",
+        "unpickCategory": "Quitar todos",
         "title": {
             "move": "Mover a una familia",
             "soldOut": "Marcar agotados",
             "backOn": "Volver a vender",
             "tax": "Cambiar el IVA",
+            "station": "Enviar a impresora o puesto",
             "hours": "Cambiar el horario"
         },
         "category": "Familia",

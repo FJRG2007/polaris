@@ -10,6 +10,8 @@
  *   above 12 in the second position). 03/04/2026 is the 3rd of April.
  */
 
+import { decimalSeparatorAt } from "../money-input.js";
+
 /**
  * The magnitude of an amount as printed, separators read per document.
  * @param raw - "1.234,56 €", "1,234.56", "12,5", "-3,20".
@@ -23,23 +25,11 @@ export function parseAmount(raw: string): number | null {
     const token = raw.replace(/[^\d.,]/g, "").replace(/^[.,]+|[.,]+$/g, "");
     if (!/\d/.test(token)) return null;
 
-    const lastComma = token.lastIndexOf(",");
-    const lastDot = token.lastIndexOf(".");
-    let decimal: "," | "." | null = null;
-    if (lastComma > -1 && lastDot > -1) {
-        // Both printed: the one written last separates the decimals.
-        decimal = lastComma > lastDot ? "," : ".";
-    } else if (lastComma > -1 || lastDot > -1) {
-        const separator = lastComma > -1 ? "," : ".";
-        const groups = token.split(separator);
-        const tail = groups[groups.length - 1] ?? "";
-        // One separator followed by one or two digits is a decimal one; groups of
-        // three ("1.234", "1,234,567") are thousands.
-        decimal = groups.length === 2 && tail.length <= 2 ? separator : null;
-    }
-
-    const whole = decimal ? token.slice(0, token.lastIndexOf(decimal)) : token;
-    const fraction = decimal ? token.slice(token.lastIndexOf(decimal) + 1) : "";
+    // The shared rule: the last separator followed by one or two digits is the
+    // decimal one; every other separator groups thousands ("1.234", "1,234,567").
+    const at = decimalSeparatorAt(token);
+    const whole = at === -1 ? token : token.slice(0, at);
+    const fraction = at === -1 ? "" : token.slice(at + 1);
     const normalized = `${whole.replace(/[.,]/g, "")}${fraction ? `.${fraction}` : ""}`;
     const value = Number.parseFloat(normalized);
     if (!Number.isFinite(value)) return null;

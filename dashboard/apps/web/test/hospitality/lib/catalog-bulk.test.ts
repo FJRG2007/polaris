@@ -24,10 +24,11 @@ interface Row {
     categoryId: string;
     taxClass: string | null;
     schedule: unknown;
+    station?: string | null;
 }
 
 const db = vi.hoisted(() => ({
-    products: new Map<string, { id: string; categoryId: string; taxClass: string | null; schedule: unknown }>(),
+    products: new Map<string, { id: string; categoryId: string; taxClass: string | null; schedule: unknown; station?: string | null }>(),
     overrides: new Map<string, { venueId: string; productId: string; available: boolean }>(),
     trail: [] as Array<{ id: string; kind: string; payload: unknown; revertsId?: string }>,
     publish: vi.fn()
@@ -97,8 +98,8 @@ const lunch = { days: [], from: 780, to: 960, channels: [], windows: [{ days: []
 
 beforeEach(() => {
     db.products = new Map([
-        [A, { id: A, categoryId: TAPAS, taxClass: "reduced", schedule: null }],
-        [B, { id: B, categoryId: TAPAS, taxClass: null, schedule: null }]
+        [A, { id: A, categoryId: TAPAS, taxClass: "reduced", schedule: null, station: "bar" }],
+        [B, { id: B, categoryId: TAPAS, taxClass: null, schedule: null, station: null }]
     ]);
     db.overrides = new Map();
     db.trail = [];
@@ -139,6 +140,15 @@ describe("a bulk edit of products picked on the menu", () => {
         expect([...db.overrides.values()].map((o) => o.available)).toEqual([true, true]);
     });
 
+    it("sends them to another station, back to their category's, and as they were on Undo", async () => {
+        await applyBulkEdit({ ids: [A, B], station: "kitchen" }, actor);
+        expect([...db.products.values()].map((p) => p.station)).toEqual(["kitchen", "kitchen"]);
+        await undoBulkEdit("change-1", actor);
+        expect([...db.products.values()].map((p) => p.station)).toEqual(["bar", null]);
+        await applyBulkEdit({ ids: [A], station: null }, actor);
+        expect(db.products.get(A)!.station).toBeNull();
+    });
+
     it("is undone once, however many press Undo", async () => {
         await applyBulkEdit({ ids: [A], categoryId: DRINKS }, actor);
         await undoBulkEdit("change-1", actor);
@@ -157,5 +167,6 @@ describe("a bulk edit of products picked on the menu", () => {
         expect(bulkEditInput.safeParse({ ids: [A], available: false }).success).toBe(false);
         expect(bulkEditInput.safeParse({ ids: [A], available: false, venueId: VENUE }).success).toBe(true);
         expect(bulkEditInput.safeParse({ ids: [], categoryId: TAPAS }).success).toBe(false);
+        expect(bulkEditInput.safeParse({ ids: [A], station: null }).success).toBe(true);
     });
 });

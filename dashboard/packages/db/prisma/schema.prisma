@@ -521,7 +521,8 @@ model User {
     clockStopwatch       ClockStopwatch?
     clockStopwatchLanes  ClockStopwatchLane[]
 
-    remoteSavedLogins RemoteSavedLogin[]
+    remoteSavedLogins        RemoteSavedLogin[]
+    remoteSessionPreferences RemoteSessionPreference[]
 
     // The people directory reads accounts a page at a time, oldest first, and
     // resumes after the last one it showed - see `pagination/cursor`.
@@ -20962,6 +20963,8 @@ model HospitalityOrder {
     waiterName String    @default("")
     // The staff profile tapped on a shared device, when there was one.
     staffId    String?   @db.Uuid
+    // The linked device that opened it (its per-device limits count it); null: a person or an older row.
+    deviceId   String?   @db.Uuid
     // The whole order's discount: { kind, value, reason } or null.
     discount   Json?
     note       String    @default("")
@@ -21028,6 +21031,7 @@ model HospitalityOrder {
     @@index([reopenedFrom])
     @@index([venueId, pickupNo])
     @@index([customerId, status])
+    @@index([venueId, deviceId, status])
 }
 
 model HospitalityOrderLine {
@@ -21530,6 +21534,10 @@ model HospitalityDevice {
     // The staff profile serving on it now (venue staffMode tap, pin or shift); null: the device itself.
     staffId     String?   @db.Uuid
     staffSince  DateTime?
+    // Admin limits for this device; null: no limit. Open tables it may hold at
+    // once, and the largest discount it may give, in basis points of the order.
+    maxOpenTables Int?
+    maxDiscountBp Int?
 
     venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
 
@@ -22654,6 +22662,7 @@ model RemoteComputer {
     sessions     RemoteDesktopSession[]
     routes       RemoteComputerRoute[]
     savedLogins  RemoteSavedLogin[]
+    sessionPreferences RemoteSessionPreference[]
 
     // One per order and filter the list pages by.
     @@index([name])
@@ -22734,6 +22743,23 @@ model RemoteSavedLogin {
 
     @@unique([computerId, userId])
     @@index([userId])
+}
+
+/// What one person chose to connect with: for one computer, or (computerId
+/// null) their default for every computer. `options` is read through
+/// normalizeSessionOptions, so a stale row keeps its still-valid fields.
+model RemoteSessionPreference {
+    id         String          @id @default(uuid(7)) @db.Uuid
+    userId     String          @db.Uuid
+    user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+    computerId String?         @db.Uuid
+    computer   RemoteComputer? @relation(fields: [computerId], references: [id], onDelete: Cascade)
+    options    Json
+    createdAt  DateTime        @default(now())
+    updatedAt  DateTime        @updatedAt
+
+    @@unique([userId, computerId])
+    @@index([computerId])
 }
 
 // Who opened which computer, when, and how it ended: the app's audit log.

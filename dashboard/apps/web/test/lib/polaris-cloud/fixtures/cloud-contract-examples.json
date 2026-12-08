@@ -51,6 +51,32 @@
             "message": "No Polaris Cloud name is assigned to this account yet. Names are given by whoever runs Polaris Cloud: ask them to assign one to the email you sign in with."
         }
     },
+    "linkPoll": {
+        "method": "POST",
+        "path": "/link/token",
+        "request": {
+            "requestId": "0190a7c2-6d6e-4c1a-9f00-00000000000a",
+            "codeVerifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        },
+        "status": 200,
+        "response": {
+            "instanceId": "0190a7c2-6d6e-4c1a-9f00-00000000000b",
+            "name": "x",
+            "hostname": "x.onpolaris.app",
+            "apiBaseUrl": "https://api.onpolaris.app/v1",
+            "heartbeatIntervalSeconds": 300
+        }
+    },
+    "linkPollPending": {
+        "method": "POST",
+        "path": "/link/token",
+        "request": {
+            "requestId": "0190a7c2-6d6e-4c1a-9f00-00000000000a",
+            "codeVerifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        },
+        "status": 400,
+        "response": { "error": "authorization_pending", "message": "Waiting for approval.", "interval": 2 }
+    },
     "heartbeat": {
         "method": "PUT",
         "path": "/instance/heartbeat",
