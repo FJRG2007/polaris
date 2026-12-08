@@ -217,6 +217,22 @@ describe("enigmaSkillsArgv", () => {
     });
 });
 
+describe("subagentModels", () => {
+    it("is by task unless a tier says otherwise, and the nearest tier decides", () => {
+        expect(resolveEnigma().subagentModels).toEqual({ mode: "task", model: "" });
+        const one = { mode: "one", model: "haiku" } as const;
+        expect(resolveEnigma({ ...INHERIT_ENIGMA, subagentModels: one }, INHERIT_ENIGMA).subagentModels).toEqual(one);
+    });
+
+    it("reads back a stored choice and falls back on junk", () => {
+        expect(parseEnigmaSettings(JSON.stringify({ subagentModels: { mode: "one", model: "haiku" } })).subagentModels).toEqual({
+            mode: "one",
+            model: "haiku"
+        });
+        expect(parseEnigmaSettings(JSON.stringify({ subagentModels: 7 })).subagentModels).toBeNull();
+    });
+});
+
 describe("enigmaConfigureScript", () => {
     it("applies every setting in one call, with the gate last, and one call per value if that is refused", () => {
         const script = enigmaConfigureScript({ ...DEFAULT_ENIGMA, config: { "commit-emoji": "off", gate: "on" }, gate: "off" });

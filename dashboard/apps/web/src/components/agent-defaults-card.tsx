@@ -18,7 +18,7 @@ import * as core from "@polaris/core";
 import { Trash2 } from "lucide-react";
 import { runAction } from "@/lib/run-action";
 import { useState, useTransition } from "react";
-import { Badge, Button, Card, CardBody, isDirty, Select } from "@polaris/ui";
+import { Badge, Button, Card, CardBody, Input, isDirty, Select } from "@polaris/ui";
 import { ModelFallbackList } from "@/components/model-fallback-list";
 import { ReviewFields } from "@/components/agents/review-fields";
 import { ReviewOutputFields } from "@/components/agents/review-output-fields";
@@ -110,7 +110,11 @@ function storedOf(tier: AgentDefaultsView) {
         poolId: tier.poolId,
         model: tier.model,
         fallback: tier.fallback,
-        enigma: { ...tier.enigma, skillsOff: tier.enigma.skillsOff ? [...tier.enigma.skillsOff] : null },
+        enigma: {
+            ...tier.enigma,
+            skillsOff: tier.enigma.skillsOff ? [...tier.enigma.skillsOff] : null,
+            subagentModels: tier.enigma.subagentModels ?? null
+        },
         review: tier.review,
         effort: tier.effort,
         push: tier.push,
@@ -303,6 +307,48 @@ export function AgentDefaultsCard({
                             ]}
                         />
                     </Field>
+                    <Field
+                        label={t("defaultsCard.subagents")}
+                        hint={t("defaultsCard.subagentsHint")}
+                    >
+                        <Select
+                            value={tier.enigma.subagentModels?.mode ?? INHERIT}
+                            onValueChange={(next) =>
+                                setEnigma(
+                                    "subagentModels",
+                                    next === INHERIT
+                                        ? null
+                                        : {
+                                              mode: next === "one" ? "one" : "task",
+                                              model: next === "one" ? (tier.enigma.subagentModels?.model ?? "") : ""
+                                          }
+                                )
+                            }
+                            options={[
+                                { value: INHERIT, label: t("defaultsCard.inherit") },
+                                { value: "task", label: t("defaultsCard.subagentsTask") },
+                                { value: "one", label: t("defaultsCard.subagentsOne") }
+                            ]}
+                        />
+                    </Field>
+                    {tier.enigma.subagentModels?.mode === "one" ? (
+                        <Field
+                            label={t("defaultsCard.subagentModel")}
+                            hint={t("defaultsCard.subagentModelHint")}
+                        >
+                            <Input
+                                value={tier.enigma.subagentModels.model}
+                                maxLength={100}
+                                aria-label={t("defaultsCard.subagentModel")}
+                                onChange={(event) =>
+                                    setEnigma("subagentModels", {
+                                        mode: "one",
+                                        model: event.target.value.trim()
+                                    })
+                                }
+                            />
+                        </Field>
+                    ) : null}
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

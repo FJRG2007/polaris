@@ -1127,6 +1127,17 @@
             "useSkill": "Usar {name}",
             "unavailable": "Ahora no se puede cargar la lista de skills.",
             "failed": "No se pudo guardar. Inténtalo de nuevo.",
+            "subagents": {
+                "label": "Modelos de subagentes",
+                "hint": "Por tarea manda las búsquedas a un modelo rápido y deja planificar a uno potente.",
+                "values": {
+                    "task": "Por tarea",
+                    "one": "Un modelo"
+                },
+                "model": "Modelo de todos los subagentes",
+                "modelHint": "Un nombre de modelo. Vacío es por tarea.",
+                "modelPlaceholder": "Nombre del modelo"
+            },
             "fields": {
                 "output-style": {
                     "label": "Extensión",

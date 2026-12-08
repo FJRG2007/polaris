@@ -346,7 +346,8 @@ async function startParsed(
                   gate: value.enigma.gate ?? null,
                   version: value.enigma.version ?? null,
                   config: value.enigma.config ?? null,
-                  skillsOff: value.enigma.skillsOff ?? null
+                  skillsOff: value.enigma.skillsOff ?? null,
+                  subagentModels: value.enigma.subagentModels ?? null
               }
             : null
     },
