@@ -26,6 +26,7 @@ import { own } from "./own-permission";
 import { host } from "@polaris/app-host";
 import { RemoteRefusal } from "./outcome";
 import * as networks from "./networks";
+import { currentShelf, managesIn, memberOf } from "./access";
 import { computerKey } from "../model/rdp-file";
 import { computerOrder, computerWhere, cursorValues, decodeCursor, effectiveQuery, encodeCursor, keysetAfter } from "./computer-query";
 import { PATH_KIND_AVAILABLE, type PathKind } from "../model/networks";
@@ -73,7 +74,7 @@ const CARD_FIELDS = {
     path: { select: { id: true, name: true } }
 } as const;
 
-const SETTINGS_FIELDS = { ...CARD_FIELDS, host: true, port: true, domain: true, serverId: true } as const;
+const SETTINGS_FIELDS = { ...CARD_FIELDS, host: true, port: true, domain: true, serverId: true, orgId: true } as const;
 
 type CardRow = {
     id: string;
@@ -146,12 +147,13 @@ async function savedFor(userId: string, computerIds: readonly string[]): Promise
  */
 async function logLoginEvent(
     user: SessionUser,
-    computer: { id: string; name: string; protocol: string },
+    computer: { id: string; name: string; protocol: string; orgId: string | null },
     event: "loginSaved" | "loginForgotten"
 ): Promise<void> {
     const now = new Date();
     await prisma.remoteDesktopSession.create({
         data: {
+            orgId: computer.orgId,
             computerId: computer.id,
             computerName: computer.name,
             userId: user.id,
@@ -179,17 +181,18 @@ export async function canManage(user: SessionUser): Promise<boolean> {
  * the database, the next page continuing after the last row by its sort keys.
  */
 export async function listComputers(user: SessionUser, asked: ComputerQuery = computerQuerySchema.parse({})): Promise<ComputerPage> {
-    const manager = await canManage(user);
+    const shelf = await currentShelf(user);
+    const manager = shelf.manager;
     const query = effectiveQuery(asked, manager);
     const needsShared = !manager || query.access === "shared";
     const granted = needsShared ? [...(await host.accessGrants.grantedSubjects(user.id, COMPUTER_SUBJECT)).keys()] : [];
-    // A share taken back takes this person's saved sign-in for it with it.
+    // A share taken back takes this person's saved sign-in for it with it (this shelf's only).
     if (!manager && !query.cursor) {
-        await prisma.remoteSavedLogin.deleteMany({ where: { userId: user.id, computerId: { notIn: granted } } });
+        await prisma.remoteSavedLogin.deleteMany({ where: { userId: user.id, computerId: { notIn: granted }, computer: { orgId: shelf.orgId } } });
     }
     const sharedIds = granted.slice(0, MAX_SHARED);
     if (needsShared && sharedIds.length === 0) return { computers: [], manager, next: null };
-    const where = computerWhere(query, { manager, userId: user.id, sharedIds });
+    const where = computerWhere(query, { manager, userId: user.id, orgId: shelf.orgId, sharedIds });
     const after = query.cursor ? decodeCursor(query.cursor, query.sort, query.direction) : null;
     if (after) where.AND = [...((where.AND as unknown[] | undefined) ?? []), keysetAfter(query.sort, query.direction, after)];
     const rows = (await prisma.remoteComputer.findMany({

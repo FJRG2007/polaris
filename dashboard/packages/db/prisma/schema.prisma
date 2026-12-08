@@ -22681,6 +22681,10 @@ model RemoteComputer {
     // (model/reach.ts REACH_PROBLEMS), and when.
     reachState   String?
     reachCheckedAt DateTime?
+    // The organization whose shelf it was added on, stamped once at creation
+    // and never moved; null is the creator's personal shelf (and every
+    // computer added before shelves existed).
+    orgId        String?   @db.Uuid
 
     sessions     RemoteDesktopSession[]
     routes       RemoteComputerRoute[]
@@ -22694,6 +22698,7 @@ model RemoteComputer {
     @@index([lastUsedAt, name])
     @@index([createdById])
     @@index([pathId])
+    @@index([orgId, name])
 }
 
 // How this Polaris reaches computers it cannot dial directly: an SSH jump host
@@ -22813,8 +22818,12 @@ model RemoteDesktopSession {
     signIn      String         @default("")
     bytesIn     BigInt         @default(0)
     bytesOut    BigInt         @default(0)
+    // The computer's organization when it was opened, so the log of one shelf
+    // stays its own after the computer is removed; null is personal.
+    orgId       String?        @db.Uuid
 
     @@index([computerId, requestedAt])
     @@index([userId, requestedAt])
     @@index([requestedAt])
+    @@index([orgId, requestedAt])
 }
