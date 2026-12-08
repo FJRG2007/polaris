@@ -14,6 +14,7 @@ import type { UIMessage } from "ai";
 import { prisma, Prisma } from "@polaris/db";
 import { answerText, shownParts } from "@/lib/polar/control-tags";
 import { FAILURE_PART, keepStoredFailures } from "@/lib/polar/provider-failure";
+import { polarScope, type PolarOrg } from "@/lib/polar/shelf";
 import { polarCodeTaskSchema, type PolarCodeTask } from "@/lib/polar/code-task";
 import {
     keepSharedAttachments,
@@ -126,18 +127,23 @@ export async function listPolarThreads(
 /** Everything the sidebar opens on, in one round trip: the first page of
  *  recents and of the pinned chats, whether each has another, and the
  *  projects. */
-export async function polarSidebar(userId: string): Promise<{
+export async function polarSidebar(
+    userId: string,
+    org?: PolarOrg
+): Promise<{
     threads: PolarThreadRow[];
     more: boolean;
     pinned: PolarThreadRow[];
     morePinned: boolean;
     projects: PolarProjectRow[];
 }> {
+    const scope = polarScope(org);
     const [recent, pinned, projects] = await Promise.all([
         listPolarThreads(userId),
         listPolarThreads(userId, undefined, "pinned"),
         prisma.polarProject.findMany({
-            where: { ownerId: userId },
+            // A shelf that lists nothing still answers in the same shape.
+            where: scope ? { ownerId: userId, ...scope } : { id: { in: [] } },
             select: { id: true, name: true, instructions: true },
             orderBy: [{ updatedAt: "desc" }, { id: "desc" }]
         })
@@ -292,9 +298,14 @@ export function titleFrom(text: string): string {
     return line.length > 80 ? `${line.slice(0, 79)}...` : line || "New conversation";
 }
 
-/** Whether the project is this person's. */
-async function ownsProject(userId: string, projectId: string): Promise<boolean> {
-    return (await prisma.polarProject.count({ where: { id: projectId, ownerId: userId } })) > 0;
+/** Whether the project is this person's, and on the open shelf when one is given. */
+async function ownsProject(userId: string, projectId: string, org?: PolarOrg): Promise<boolean> {
+    const scope = polarScope(org);
+    if (!scope) return false;
+    return (
+        (await prisma.polarProject.count({ where: { id: projectId, ownerId: userId, ...scope } })) >
+        0
+    );
 }
 
 /** The thread, made if it is new - filed under `projectId` when that project is
@@ -434,9 +445,10 @@ export interface PolarThreadChange {
 export async function changePolarThread(
     userId: string,
     id: string,
-    change: PolarThreadChange
+    change: PolarThreadChange,
+    org?: PolarOrg
 ): Promise<boolean> {
-    if (change.projectId && !(await ownsProject(userId, change.projectId))) return false;
+    if (change.projectId && !(await ownsProject(userId, change.projectId, org))) return false;
     const current = await prisma.polarThread.findFirst({
         where: { id, userId },
         select: { pinnedAt: true, archivedAt: true, updatedAt: true }
@@ -583,7 +595,8 @@ export async function deletePolarThread(userId: string, id: string): Promise<boo
 export async function changePolarThreads(
     userId: string,
     ids: readonly string[],
-    change: { kind: "move"; projectId: string | null } | { kind: "archive" }
+    change: { kind: "move"; projectId: string | null } | { kind: "archive" },
+    org?: PolarOrg
 ): Promise<number | null> {
     if (ids.length === 0) return 0;
     const list = [...ids];
@@ -594,7 +607,7 @@ export async function changePolarThreads(
             WHERE "userId" = ${userId}::uuid AND "id" = ANY(${list}::uuid[])
         `);
     }
-    if (change.projectId && !(await ownsProject(userId, change.projectId))) return null;
+    if (change.projectId && !(await ownsProject(userId, change.projectId, org))) return null;
     return prisma.$executeRaw(Prisma.sql`
         UPDATE "PolarThread"
         SET "projectId" = ${change.projectId}::uuid
