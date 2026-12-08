@@ -19,6 +19,7 @@ export function CalendarFeedSection() {
     const toast = useToast();
     const format = hostUi.displayFormat.useDisplayFormat();
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
+    const appUrl = hostUi.appUrl.useAppUrl();
     const read = useCallback(async () => (await unwrap(() => readCalendarFeedAction(), t("errors.readFailed"))).feed, [t]);
     const feed = useFinanceRead<CalendarFeedView>("calendar-feed", read);
     const [address, setAddress] = useState<string | null>(null);
@@ -32,7 +33,7 @@ export function CalendarFeedSection() {
         setBusy(true);
         try {
             const made = await unwrap(() => makeCalendarFeedAction(), t("errors.saveFailed"));
-            setAddress(`${window.location.origin}${made.path}`);
+            setAddress(`${appUrl}${made.path}`);
             feed.refresh();
         } catch (caught) {
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });

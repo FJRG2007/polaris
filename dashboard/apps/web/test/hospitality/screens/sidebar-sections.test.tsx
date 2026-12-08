@@ -34,7 +34,11 @@ vi.mock("@polaris/app-host", () => ({
 }));
 vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string) => `t:${key}` }));
 vi.mock("@polaris-app/hospitality/src/screens/view-menu", () => ({
-    ViewMenu: (props: { hint?: string }) => <div data-testid="view-menu">{props.hint}</div>,
+    ViewMenu: (props: { hint?: string; menu?: boolean }) => (
+        <div data-testid="view-menu" data-menu={props.menu === false ? "off" : "on"}>
+            {props.hint}
+        </div>
+    ),
     PhoneHint: () => null
 }));
 vi.mock("@polaris-app/hospitality/src/screens/connection", () => ({ DegradedBanner: () => null }));
@@ -177,7 +181,10 @@ describe("every Hospitality route renders its own screen", () => {
         render(await page(route.path ? [route.path] : []));
         expect(screen.getByTestId("screen").textContent).toBe(route.path || "service");
         expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(`t:${route.key}`);
-        expect(screen.getByTestId("view-menu").textContent).toBe(`t:${route.hint}`);
+        // Settings is only its title: its pages are the rail, and the Device button lives on its Device page.
+        const settings = route.path === "settings";
+        expect(screen.getByTestId("view-menu").textContent).toBe(settings ? "" : `t:${route.hint}`);
+        expect(screen.getByTestId("view-menu").getAttribute("data-menu")).toBe(settings ? "off" : "on");
         // The rail is the list of screens: the page draws no second one.
         expect(screen.queryByRole("navigation")).toBeNull();
         expect(screen.queryAllByRole("link")).toHaveLength(0);

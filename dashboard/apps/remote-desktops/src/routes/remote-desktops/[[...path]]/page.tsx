@@ -10,6 +10,7 @@
 
 import { host } from "@polaris/app-host";
 import { notFound } from "next/navigation";
+import { currentShelf } from "../../../lib/access";
 import { own } from "../../../lib/own-permission";
 import { SessionScreen } from "../../../screens/session-screen";
 import { ActivityScreen } from "../../../screens/activity-screen";
@@ -24,12 +25,13 @@ export default async function RemoteDesktopsPage({ params }: { params: Promise<R
     const [user, raw] = await Promise.all([host.session.requirePermission(own("remote-desktops.use")), params.then((all) => all.path)]);
     const path = raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
     if (path.length === 0) {
-        return <ComputersScreen manager={await host.session.sessionCan(user, own("remote-desktops.manage"))} />;
+        return <ComputersScreen manager={(await currentShelf(user)).manager} />;
     }
     if (path.length === 2 && path[0] === "connect" && UUID.test(path[1] ?? "")) return <SessionScreen computerId={path[1]!} />;
     if (path.length === 1 && path[0] === "networks") return <NetworksScreen />;
     if (path.length === 1 && path[0] === "activity") {
-        if (!(await host.session.sessionCan(user, own("remote-desktops.manage")))) notFound();
+        // The log of the open workspace, for those who manage its computers.
+        if (!(await currentShelf(user)).manager) notFound();
         return <ActivityScreen />;
     }
     notFound();

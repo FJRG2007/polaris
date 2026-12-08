@@ -32,7 +32,7 @@ export function CheckNoteSheet(props: { initial: CheckNote; onClose: () => void;
     };
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-            <SheetContent className="gap-4 p-4 sm:w-[26rem]">
+            <SheetContent className="gap-4 p-4 sm:p-4 sm:w-[26rem]">
                 <DialogHeader className="min-w-0 pe-8">
                     <DialogTitle>{t("checkNote.title")}</DialogTitle>
                     <DialogDescription>{t("checkNote.hint")}</DialogDescription>
