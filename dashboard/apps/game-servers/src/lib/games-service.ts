@@ -906,6 +906,12 @@ export async function syncFirewallBans(
         await import("./minecraft/lucky-race-service")
             .then((service) => service.applyLuckyRaceSetup(ownerId, install.id, install.config))
             .catch(() => undefined);
+        // A server whose map or blueprint runs on command blocks, made before the
+        // template turned them on, gets the variable once; it applies on the next
+        // start, never by restarting the server here.
+        await import("./minecraft/blueprint-env-service")
+            .then((service) => service.applyCommandBlocks(ownerId, install.id, install.config))
+            .catch(() => undefined);
         // A Shrinking world server's border grows from 0,0, so its spawn is moved
         // there, once, or a first join lands outside the border and dies.
         await import("./minecraft/shrinking-world-service")
