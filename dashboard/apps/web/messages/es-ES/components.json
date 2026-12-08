@@ -1506,7 +1506,9 @@
             "loading": "Cargando proveedores...",
             "none": "Nada coincide con esa búsqueda.",
             "failed": "No se pudieron cargar los proveedores. Reinténtalo.",
-            "more": "Ver más",
+            "loadingMore": "Cargando más proveedores...",
+            "moreFailed": "No se pudieron cargar más proveedores.",
+            "retry": "Reintentar",
             "methods": {
                 "key": "Pago por uso con una clave de API",
                 "login": "Usa un plan que ya pagas",
@@ -1715,6 +1717,13 @@
         "ended": "El acceso se detuvo antes de terminar. Reinicia para otro código.",
         "expired": "Este acceso caducó. Reinicia para obtener otro código.",
         "restart": "Reiniciar",
+        "deviceSwitch": {
+            "notice": "El inicio de sesión con código de dispositivo debe estar activado en los ajustes de seguridad de ChatGPT.",
+            "open": "Abrir ajustes de seguridad de ChatGPT",
+            "offTitle": "Acceso por código desactivado",
+            "offBody": "Activa el inicio de sesión con código de dispositivo para Codex en los ajustes de seguridad de ChatGPT y vuelve a intentarlo.",
+            "retry": "Reintentar"
+        },
         "done": "Listo",
         "fellBack": "El acceso rápido no respondió, así que Polaris usa el de la propia herramienta.",
         "pasteStepOpen": "Abre la página de acceso y apruébalo.",

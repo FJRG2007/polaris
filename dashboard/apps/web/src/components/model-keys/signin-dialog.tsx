@@ -48,6 +48,8 @@ import {
     useCopied
 } from "@polaris/ui";
 
+const CHATGPT_SECURITY_URL = "https://chatgpt.com/settings/security";
+
 /** How often the terminal is re-read. Fast enough that a code appearing feels
  *  immediate, slow enough that a dialog left open is not a call a second. */
 const POLL_MS = 1500;
@@ -131,6 +133,12 @@ export function SigninDialog({
     const code = view?.code ?? null;
     const finished = view?.finished ?? false;
     const stopped = view !== null && view.exitCode !== null && !finished;
+    // The vendor refused to start: a switch on the account is off. Said in
+    // words with the page that flips it, never as the tool's own sentence.
+    const refused = !finished ? (view?.refusal ?? null) : null;
+    // Codex device sign-in is off by default on a ChatGPT account, so the
+    // switch is named before the code is requested, not only after a refusal.
+    const needsDeviceSwitch = signin.env === "CODEX_CHATGPT_AUTH" && mode === "login" && !refused;
     // Whether this run ends in a stored row. A sign-out and a login kept in the
     // home store nothing: they are over when the tool says it is done.
     const keeps = mode === "login" && !signin.home;
@@ -380,7 +388,7 @@ export function SigninDialog({
                             finished={finished}
                             signedInAs={view?.signedInAs ?? null}
                         />
-                    ) : ready && mode === "login" && !device && !stopped && !expired ? (
+                    ) : refused ? null : ready && mode === "login" && !device && !stopped && !expired ? (
                         <PasteSteps
                             code={view?.flow !== "open"}
                             url={url}
@@ -395,7 +403,41 @@ export function SigninDialog({
                         />
                     ) : null}
 
-                    {(stopped || expired) && !done ? (
+                    {needsDeviceSwitch && !done && !linked ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-muted-foreground min-w-0 flex-[1_1_16rem] text-xs">
+                                {t("signinDialog.deviceSwitch.notice")}
+                            </p>
+                            <Button className="ms-auto" size="sm" variant="outline" asChild>
+                                <a href={CHATGPT_SECURITY_URL} target="_blank" rel="noreferrer">
+                                    <ExternalLink className="size-4 shrink-0" />
+                                    {t("signinDialog.deviceSwitch.open")}
+                                </a>
+                            </Button>
+                        </div>
+                    ) : null}
+
+                    {refused === "device-code-disabled" && !done ? (
+                        <div className="flex flex-col gap-2" role="alert">
+                            <p className="text-danger text-sm font-medium">{t("signinDialog.deviceSwitch.offTitle")}</p>
+                            <p className="text-muted-foreground min-w-0 break-words text-xs">
+                                {t("signinDialog.deviceSwitch.offBody")}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Button size="sm" variant="outline" asChild>
+                                    <a href={CHATGPT_SECURITY_URL} target="_blank" rel="noreferrer">
+                                        <ExternalLink className="size-4 shrink-0" />
+                                        {t("signinDialog.deviceSwitch.open")}
+                                    </a>
+                                </Button>
+                                <Button size="sm" onClick={restart}>
+                                    {t("signinDialog.deviceSwitch.retry")}
+                                </Button>
+                            </div>
+                        </div>
+                    ) : null}
+
+                    {(stopped || expired) && !done && !refused ? (
                         <div className="flex flex-wrap items-center gap-2">
                             <p className="text-danger min-w-0 flex-[1_1_16rem] text-sm">
                                 {expired ? t("signinDialog.expired") : t("signinDialog.ended")}
@@ -427,7 +469,7 @@ export function SigninDialog({
                     {/* Only the CLI rung has a terminal. The direct rung is the
                         vendor's endpoints called from the server, with nothing
                         to type and nothing to show. */}
-                    {ready && !done && view?.rung !== "direct" ? (
+                    {ready && !done && !refused && view?.rung !== "direct" ? (
                         <div className="flex flex-col gap-2">
                             <Button
                                 size="sm"

@@ -23,7 +23,8 @@ import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { IntegrationLogo } from "@/components/logos";
 import type { AgentSignin } from "@/lib/agents/agent-signins";
-import { SigninDialog, type SigninDialogActions, type SigninDialogMode } from "./signin-dialog";
+import { keyNameBase, nextFreeName } from "@/lib/agents/next-free-name";
+import { SigninDialog,type SigninDialogActions, type SigninDialogMode } from "./signin-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { SigninStatus } from "@/lib/agents/signin-status";
@@ -1565,7 +1566,11 @@ function KeyDialog({
     );
     // The row the async picker answered with, which the table's list may lack.
     const [picked, setPicked] = useState<ProviderRow | null>(existing ? null : (initial ?? null));
-    const [name, setName] = useState(existing?.name ?? "");
+    const [name, setName] = useState(
+        existing?.name ?? (initial ? nextFreeName(keyNameBase(initial.name), takenNames) : "")
+    );
+    // Set once somebody types a name: from then on a provider change leaves it.
+    const nameEdited = useRef(false);
     const [secret, setSecret] = useState("");
     const [signingIn, setSigningIn] = useState(false);
     // Whose account this is, once the login says. Carried to the write so the
@@ -1586,12 +1591,19 @@ function KeyDialog({
         (picked?.slug === provider ? picked : null) ??
         providers.find((row) => row.slug === provider) ??
         null;
+    // A new key starts on the next free name for its provider ("OpenAI-2" when
+    // "OpenAI" is in use), so the field is valid before anybody touches it.
+    const entryName = entry?.name ?? "";
+    useEffect(() => {
+        if (existing || nameEdited.current || entryName === "") return;
+        setName(nextFreeName(keyNameBase(entryName), takenNames));
+    }, [existing, entryName, takenNames]);
     // The machine's own login holds no key: only its name and end date change.
     const machine = existing !== null && machineLoginEnv(existing.config) !== null;
     const nameCheck = modelKeyNameSchema.safeParse(name);
     const taken = takenNames.has(name.trim().toLowerCase());
     const nameError =
-        touched && name.length > 0
+        (touched || taken) && name.length > 0
             ? taken
                 ? t("modelKeys.nameTaken")
                 : nameCheck.success
@@ -1791,6 +1803,7 @@ function KeyDialog({
                                 autoComplete="off"
                                 aria-invalid={nameError !== null}
                                 onChange={(event) => {
+                                    nameEdited.current = true;
                                     setName(event.target.value);
                                     setTouched(true);
                                 }}

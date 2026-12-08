@@ -17,7 +17,7 @@
  * never waits on the list, and the server is asked once the typing settles.
  */
 
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { IntegrationLogo } from "@/components/logos";
 import type { ProviderReader } from "./provider-select";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -122,6 +122,18 @@ export function groupConnections(options: readonly ConnectionOption[], rows: rea
     for (const group of groups.values())
         group.ways.sort((a, b) => METHOD_ORDER.indexOf(a.option.method) - METHOD_ORDER.indexOf(b.option.method));
     return [...groups.values()];
+}
+
+/**
+ * The provider rows that are not also an account or home option. An agent's
+ * sign-in is listed twice by the page - as a provider row for the keys table
+ * and as the account/home way Add connection offers - and the second one is the
+ * way: the row would otherwise stand as a loose entry beside its maker's group.
+ * One slug is one way. Pure.
+ */
+export function withoutWayRows(options: readonly ConnectionOption[], rows: readonly ProviderRow[]): ProviderRow[] {
+    const ways = new Set(options.filter((one) => one.method === "account" || one.method === "home").map((one) => one.slug));
+    return rows.filter((row) => !ways.has(row.slug));
 }
 
 /** Whether a typed search finds a way: every word somewhere in its names, case
@@ -231,20 +243,39 @@ export function AddConnectionDialog({
         };
     }, [scope, searchProviders, wantsProviders]);
 
+    const [paging, setPaging] = useState(false);
+    const [pagingFailed, setPagingFailed] = useState(false);
+    const pagingNow = useRef(false);
+
+    // The next page, asked for when the end of the list scrolls into view. One
+    // request at a time: the sentinel can fire again before an answer lands.
     async function more() {
-        if (!searchProviders || !page?.next) return;
-        const [text, k, f] = scope.split("|");
+        if (!searchProviders || !page?.next || pagingNow.current) return;
+        pagingNow.current = true;
+        setPaging(true);
+        setPagingFailed(false);
+        const asked = scope;
+        const [text, k, f] = asked.split("|");
         const answer = await searchProviders({
             query: text,
             cursor: page.next,
             kind: k === "all" ? null : k,
             free: f === "all" ? null : f
         }).catch(() => null);
-        if (!answer || "error" in answer) return;
+        pagingNow.current = false;
+        setPaging(false);
+        if (!answer || "error" in answer) {
+            setPagingFailed(true);
+            return;
+        }
         const merged = { items: [...page.items, ...answer.items], next: answer.next };
-        remember(scope, merged);
-        setPage(merged);
+        remember(asked, merged);
+        // An answer for a search nobody is looking at any more stays in the
+        // cache and off the screen.
+        if (asked === latestScope.current) setPage(merged);
     }
+    const latestScope = useRef(scope);
+    latestScope.current = scope;
 
     const options = hub?.options;
     // The rows known before the catalog answers: the table's own, narrowed
@@ -253,12 +284,12 @@ export function AddConnectionDialog({
         if (!wantsProviders) return [];
         const known = filtered
             ? []
-            : providers.filter((row) =>
+            : withoutWayRows(options ?? [], providers).filter((row) =>
                   matchesConnection({ method: "key", slug: row.slug, name: row.name, vendor: row.name, aliases: row.aliases }, typed)
               );
         const seen = new Set(known.map((row) => row.slug));
-        return [...known, ...(page?.items ?? []).filter((row) => !seen.has(row.slug))];
-    }, [wantsProviders, filtered, providers, typed, page]);
+        return [...known, ...withoutWayRows(options ?? [], page?.items ?? []).filter((row) => !seen.has(row.slug))];
+    }, [wantsProviders, filtered, providers, typed, page, options]);
 
     const groups = useMemo(() => {
         const matching = filtered ? [] : (options ?? []).filter((option) => matchesConnection(option, typed));
@@ -428,9 +459,16 @@ export function AddConnectionDialog({
                                         ))}
                                     </div>
                                 ) : page?.next && wantsProviders ? (
-                                    <Button variant="ghost" size="sm" className="self-start" onClick={() => void more()}>
-                                        {t("modelKeys.connect.more")}
-                                    </Button>
+                                    <PageSentinel
+                                        seen={page.items.length}
+                                        paging={paging}
+                                        failed={pagingFailed}
+                                        onReach={() => void more()}
+                                        onRetry={() => void more()}
+                                        loadingLabel={t("modelKeys.connect.loadingMore")}
+                                        failedLabel={t("modelKeys.connect.moreFailed")}
+                                        retryLabel={t("modelKeys.connect.retry")}
+                                    />
                                 ) : null
                             }
                         />
@@ -459,4 +497,58 @@ function wayLabel(t: NamespaceTranslator<"components">, one: Way): string {
         default:
             return one.option.name;
     }
+}
+
+/** The end of a paged list: asks for the next page when it scrolls into view,
+ *  shows a skeleton row meanwhile, and a retry when the request failed. It
+ *  observes again after every page (`seen`), so a sentinel still in view after
+ *  a short page asks for the one after it. */
+function PageSentinel({
+    seen,
+    paging,
+    failed,
+    onReach,
+    onRetry,
+    loadingLabel,
+    failedLabel,
+    retryLabel
+}: {
+    seen: number;
+    paging: boolean;
+    failed: boolean;
+    onReach: () => void;
+    onRetry: () => void;
+    loadingLabel: string;
+    failedLabel: string;
+    retryLabel: string;
+}) {
+    const ref = useRef<HTMLDivElement>(null);
+    const reach = useRef(onReach);
+    reach.current = onReach;
+    useEffect(() => {
+        const node = ref.current;
+        if (!node || failed || typeof IntersectionObserver === "undefined") return;
+        const observer = new IntersectionObserver((hits) => hits.some((hit) => hit.isIntersecting) && reach.current(), {
+            rootMargin: "200px 0px"
+        });
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, [seen, failed]);
+    return (
+        <div ref={ref} className="flex flex-col gap-1 px-2 py-1">
+            {failed ? (
+                <div className="flex min-w-0 flex-wrap items-center gap-2 py-1 text-sm text-muted-foreground">
+                    <span className="min-w-0">{failedLabel}</span>
+                    <Button variant="ghost" size="sm" onClick={onRetry}>
+                        {retryLabel}
+                    </Button>
+                </div>
+            ) : (
+                <div aria-label={loadingLabel} aria-busy={paging} className="flex items-center gap-3 py-1">
+                    <Skeleton className="size-6 shrink-0 rounded" />
+                    <Skeleton className="h-4 w-40" />
+                </div>
+            )}
+        </div>
+    );
 }

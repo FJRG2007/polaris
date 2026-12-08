@@ -886,6 +886,7 @@ async function directView(id: string, env: string, pending: DirectAttempt): Prom
         signedInAs: finished ? pending.email : null,
         exitCode,
         finished,
+        refusal: null,
         ready: true,
         flow: "device",
         rung: "direct",

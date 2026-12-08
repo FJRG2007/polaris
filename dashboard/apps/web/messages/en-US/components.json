@@ -1506,7 +1506,9 @@
             "loading": "Loading providers...",
             "none": "Nothing matches that search.",
             "failed": "Providers couldn't be loaded. Try again.",
-            "more": "Show more",
+            "loadingMore": "Loading more providers...",
+            "moreFailed": "More providers couldn't be loaded.",
+            "retry": "Try again",
             "methods": {
                 "key": "Pay per use with an API key",
                 "login": "Use a plan you already pay for",
@@ -1715,6 +1717,13 @@
         "ended": "The sign-in stopped before it finished. Start again for a new code.",
         "expired": "This sign-in expired. Start again for a new code.",
         "restart": "Start again",
+        "deviceSwitch": {
+            "notice": "Device code sign-in must be turned on in your ChatGPT security settings.",
+            "open": "Open ChatGPT security settings",
+            "offTitle": "Device code sign-in is off",
+            "offBody": "Turn on device code sign-in for Codex in your ChatGPT security settings, then try again.",
+            "retry": "Try again"
+        },
         "done": "Done",
         "fellBack": "The quick sign-in did not answer, so Polaris is running the tool's own sign-in instead.",
         "pasteStepOpen": "Open the sign-in page and approve it.",
