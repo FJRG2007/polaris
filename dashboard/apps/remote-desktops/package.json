@@ -156,7 +156,20 @@
                     ]
                 }
             ]
-        }
+        },
+        "orgPermissionDefs": [
+            {
+                "key": "remote-desktops.manage",
+                "label": {
+                    "en-US": "Manage the organization's remote desktops",
+                    "es-ES": "Gestionar los escritorios remotos de la organización"
+                },
+                "area": {
+                    "en-US": "Remote desktops",
+                    "es-ES": "Escritorios remotos"
+                }
+            }
+        ]
     },
     "dependencies": {
         "@devolutions/iron-remote-desktop": "0.12.0",
