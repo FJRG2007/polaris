@@ -10,6 +10,8 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
     hasPermission,
+    isAppWritePermission,
+    isDangerousPermission,
     isLegacyPermission,
     openingPermissions,
     registerAppPermissions,
@@ -87,6 +89,17 @@ describe("hospitality split", () => {
     it("flags the money and settings keys as dangerous", () => {
         const dangerous = finer.filter((definition) => definition.dangerous).map((definition) => definition.key);
         expect(dangerous).toEqual(expect.arrayContaining(["hospitality.refunds", "hospitality.cash.write", "hospitality.settings.write"]));
+    });
+
+    it("answers what pickers ask about a key from its definition", () => {
+        for (const definition of finer) {
+            expect(isDangerousPermission(definition.key), definition.key).toBe(definition.dangerous === true);
+            expect(isAppWritePermission(definition.key), definition.key).toBe(definition.writes === true);
+        }
+        expect(isDangerousPermission("hospitality.menu.read")).toBe(false);
+        expect(isAppWritePermission("hospitality.menu.write")).toBe(true);
+        expect(isDangerousPermission("calendar.manage")).toBe(false);
+        expect(isAppWritePermission("not.a.key")).toBe(false);
     });
 });
 

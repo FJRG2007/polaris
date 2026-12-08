@@ -501,6 +501,19 @@ export function isLegacyPermission(permission: string): boolean {
     return appDefinition(permission)?.definition.legacy === true;
 }
 
+/**
+ * Whether a registered app permission moves money, removes records or changes
+ * how the app runs: pickers flag it, and no "all of it" shortcut picks it.
+ */
+export function isDangerousPermission(permission: string): boolean {
+    return appDefinition(permission)?.definition.dangerous === true;
+}
+
+/** Whether a registered app permission changes something (`writes` in its manifest). */
+export function isAppWritePermission(permission: string): boolean {
+    return appDefinition(permission)?.definition.writes === true;
+}
+
 /** The registered app permissions that change something, for the read-only template. */
 export function appWritePermissions(): Permission[] {
     return [...appRegistry.values()].flatMap((entry) =>
