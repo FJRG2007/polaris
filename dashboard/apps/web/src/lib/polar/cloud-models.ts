@@ -152,10 +152,23 @@ export function snowflakeBody(body: Record<string, unknown>): Record<string, unk
     return most === undefined ? rest : { ...rest, max_completion_tokens: most };
 }
 
+/**
+ * A stored cloud key that cannot be read (saved as a bare string, or without
+ * its region). Carries a 401 so the failure reads as "the key" and the chat
+ * offers the edit-key action, never the generic sentence.
+ */
+export class CloudCredentialError extends Error {
+    readonly statusCode = 401;
+    constructor() {
+        super("polar: unreadable cloud credential");
+        this.name = "CloudCredentialError";
+    }
+}
+
 /** The AI SDK model for a stored cloud credential's secret. */
 export function cloudLanguageModel(secret: string, model: string): LanguageModel {
     const credential = readCloudSecret(secret);
-    if (!credential) throw new Error("polar: unreadable cloud credential");
+    if (!credential) throw new CloudCredentialError();
     switch (credential.provider) {
         case "amazon-bedrock":
             return bedrockModel(credential, model);

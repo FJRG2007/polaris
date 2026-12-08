@@ -208,6 +208,25 @@ export function readCloudSecret(secret: string): CloudCredential | null {
     }
 }
 
+/** A cloud provider's secret that is not in the stored credential form. */
+export class RawCloudSecretError extends Error {
+    constructor(readonly provider: CloudProvider) {
+        super(`${provider} key is not a stored cloud credential`);
+        this.name = "RawCloudSecretError";
+    }
+}
+
+/**
+ * A cloud provider's key is a credential with a method and a region, written
+ * by `writeCloudSecret`. A bare string stored for one of them can never be
+ * read back, so every save path refuses it here. Other providers pass.
+ */
+export function assertCloudSecretReadable(provider: string, secret: string | undefined): void {
+    if (secret === undefined || !isCloudProvider(provider)) return;
+    const credential = readCloudSecret(secret);
+    if (!credential || credential.provider !== provider) throw new RawCloudSecretError(provider);
+}
+
 /**
  * The one value an agent CLI could spend from its own variable
  * (`AWS_BEARER_TOKEN_BEDROCK`, `AZURE_API_KEY`, `SNOWFLAKE_CORTEX_PAT`,
