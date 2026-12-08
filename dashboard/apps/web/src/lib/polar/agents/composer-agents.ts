@@ -22,6 +22,7 @@ import * as core from "@polaris/core";
 import { listAgents } from "@/lib/polar/agents/store";
 import type { PolarOrg } from "@/lib/polar/shelf";
 import { latestCatalogModels } from "@/lib/agents/model-catalog";
+import { chatgptPlanModels } from "@/lib/agents/plan-models";
 import { nativeModelsFor } from "@/lib/agents/native-models-service";
 import { polarModelOptions } from "@/lib/polar/models";
 import type { AgentOption } from "@/lib/agents/agent-readiness";
@@ -184,7 +185,7 @@ export async function codeComposerFor(
     options: readonly AgentOption[],
     org?: PolarOrg
 ): Promise<CodeComposer> {
-    const [defaults, custom, catalogue, native, chat] = await Promise.all([
+    const [defaults, custom, catalogue, reported, chat, plan] = await Promise.all([
         agentDefaultsFor(userId).catch(() => new Map<string, AgentWork>()),
         listAgents(userId, org).catch(() => []),
         toolCatalogue().catch(() => []),
@@ -195,8 +196,15 @@ export async function codeComposerFor(
         ),
         // Chat's providers, whose models a key's source also offers; a failed
         // read offers the tool's list alone.
-        polarModelOptions(userId).catch(() => [])
+        polarModelOptions(userId).catch(() => []),
+        // A ChatGPT plan's own list, read from the plan so it is there right
+        // after connecting, before any session has reported one.
+        options.some((option) => option.cli === "codex")
+            ? chatgptPlanModels(userId).catch(() => [])
+            : Promise.resolve([])
     ]);
+    const native = new Map(reported);
+    if (plan.length > 0 && (native.get("codex") ?? []).length === 0) native.set("codex", plan);
     const policies = new Map<string, EnginePolicy>(
         [...defaults.entries()].map(([engine, work]) => [
             engine,

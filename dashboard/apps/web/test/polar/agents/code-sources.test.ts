@@ -416,6 +416,29 @@ describe("a key's models match what chat lists", () => {
     });
 });
 
+describe("a ChatGPT plan's models", () => {
+    const plan = [
+        { id: "plan-model-a", name: "Plan Model A", provider: "openai" },
+        { id: "plan-model-b", name: "Plan Model B", provider: "openai" }
+    ];
+    const options = () => rows(PLAN, "CODEX_CHATGPT_AUTH", ["codex"], false);
+
+    it("lists the models read from the plan under OpenAI with its logo", () => {
+        const [source] = cs.codeSourcesFor(options(), [], new Map(), new Map([["codex", plan]]));
+        expect(source!.kind).toBe("subscription");
+        expect(source!.vendor).toBe("OpenAI");
+        expect(source!.logo).toBe("openai");
+        const listed = source!.models.filter((model) => model.model !== null);
+        expect(listed.map((model) => model.model)).toEqual(["plan-model-a", "plan-model-b"]);
+        expect(listed.every((model) => model.provider === "openai")).toBe(true);
+    });
+
+    it("lists none of them without the plan's list", () => {
+        const [source] = cs.codeSourcesFor(options(), [], new Map(), new Map());
+        expect(source!.models.map((model) => model.model)).not.toContain("plan-model-a");
+    });
+});
+
 describe("who made a model", () => {
     const own = (provider: string, model: string) => ({ provider, model, name: model });
 
