@@ -9,15 +9,25 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { PhoneHint } from "@polaris-app/hospitality/src/screens/view-menu";
 import { WIDE, WIDE_ICON } from "@polaris-app/hospitality/src/screens/touch";
+
+vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({ useHospitalityT: () => (key: string) => key }));
 
 const app = path.resolve(__dirname, "../../../../hospitality/src/screens");
 const read = (file: string) => fs.readFileSync(path.join(app, file), "utf8");
 
-afterEach(() => cleanup());
+const kept = new Map<string, string>();
+const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+
+beforeEach(() => vi.stubGlobal("localStorage", storage));
+afterEach(() => {
+    cleanup();
+    kept.clear();
+    vi.unstubAllGlobals();
+});
 
 describe("hospitality primary actions", () => {
     it.each([
@@ -70,8 +80,19 @@ describe("hospitality phone hint", () => {
     it("shows the screen's hint on its own line below md", () => {
         render(<PhoneHint hint="Toca una mesa para tomar nota" />);
         const line = screen.getByText("Toca una mesa para tomar nota");
-        expect(line.className).toContain("md:hidden");
+        expect(line.closest("[data-screen-hint-compact]")?.className).toContain("md:hidden");
         expect(line.getAttribute("title")).toBe("Toca una mesa para tomar nota");
+    });
+
+    it("stays hidden once somebody dismisses it", () => {
+        render(<PhoneHint hint="Toca una mesa para tomar nota" />);
+        fireEvent.click(screen.getByRole("button", { name: "view.hideHint" }));
+        expect(screen.queryByText("Toca una mesa para tomar nota")).toBeNull();
+        expect(kept.get("hospitality:hints")).toBe("off");
+        // Clearing the choice elsewhere brings the tip back, and leaves the next test a fresh device.
+        kept.clear();
+        act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "hospitality:hints" })));
+        expect(screen.getByText("Toca una mesa para tomar nota")).toBeTruthy();
     });
 
     it("draws nothing without a hint", () => {
@@ -86,7 +107,7 @@ describe("hospitality phone hint", () => {
 
     it("gives its line to the product list on the order screen", () => {
         render(<PhoneHint hint="Toca un producto" />);
-        expect(screen.getByText("Toca un producto").className).toContain("[body:has([data-order-screen])_&]:hidden");
+        expect(screen.getByText("Toca un producto").closest("[data-screen-hint-compact]")?.className).toContain("[body:has([data-order-screen])_&]:hidden");
         expect(read("service-screen.tsx")).toContain("<section data-order-screen ");
     });
 });
