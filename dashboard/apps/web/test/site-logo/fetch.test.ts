@@ -92,4 +92,21 @@ describe("findSiteLogo", () => {
         expect(await findSiteLogo("none.example")).toBeNull();
         expect(heldSiteLogo("none.example")).toBeNull();
     });
+
+    it("answers no logo when the certificate does not match, so the list draws letters", async () => {
+        // Verification stays on: a refused handshake is a failed request, never
+        // retried without it.
+        const refused = () => {
+            throw Object.assign(new TypeError("fetch failed"), {
+                cause: { code: "ERR_TLS_CERT_ALTNAME_INVALID" }
+            });
+        };
+        for (const path of ["/favicon.ico", "/apple-touch-icon.png", "/"]) {
+            sites.set(`https://example.onpolaris.app${path}`, refused);
+            sites.set(`https://onpolaris.app${path}`, refused);
+            sites.set(`https://www.onpolaris.app${path}`, refused);
+        }
+        expect(await findSiteLogo("example.onpolaris.app")).toBeNull();
+        expect(asked.some((href) => href.startsWith("https://example.onpolaris.app/"))).toBe(true);
+    });
 });

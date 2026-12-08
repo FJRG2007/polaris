@@ -88,6 +88,23 @@ export function siteHost(input: string): string | null {
 }
 
 /**
+ * The first public host among several addresses, or null when none names one.
+ *
+ * For a saved login with more than one website: its logo is the first site that
+ * can actually have one. A login saved for a server's bare address and for the
+ * name it is reached by (`https://203.0.113.10/` and `https://example.onpolaris.app/`)
+ * used to be drawn from the address alone, which is refused before anything is
+ * asked, so the name that does carry a logo was never consulted.
+ */
+export function firstSiteHost(sites: readonly string[]): string | null {
+    for (const site of sites) {
+        const host = siteHost(site);
+        if (host) return host;
+    }
+    return null;
+}
+
+/**
  * The second-level suffixes worth knowing, by their top level.
  *
  * Not the whole list - that is the point. These are the ones a mailbox actually

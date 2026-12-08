@@ -21,6 +21,7 @@
 import { cn } from "@polaris/ui";
 import * as core from "@polaris/core";
 import { SiteLogo } from "@/components/site-logo";
+import { firstSiteHost } from "@/lib/site-logo/site";
 import { ITEM_API_KEY, itemKind, type VaultItem } from "./vault-model";
 import { Contact, CreditCard, FileText, KeyRound, KeySquare, Terminal } from "lucide-react";
 
@@ -68,6 +69,17 @@ export function readLogosChoice(): boolean {
     }
 }
 
+/**
+ * Which of a login's websites its logo is drawn from: the first one that names a
+ * public site, else the first one saved, which draws its letters.
+ *
+ * Not simply the first: a login saved for a server's bare address and then for
+ * its name has a logo only under the name, and an address is never asked for.
+ */
+function logoSite(uris: readonly { uri: string }[]): string {
+    return firstSiteHost(uris.map((entry) => entry.uri)) ?? uris[0]?.uri ?? "";
+}
+
 export function ItemIcon({
     item,
     logos,
@@ -100,7 +112,7 @@ export function ItemIcon({
         return (
             <span data-item-icon={size} className={box} aria-hidden="true">
                 <SiteLogo
-                    site={item.login.uris[0]?.uri ?? ""}
+                    site={logoSite(item.login.uris)}
                     label={item.name}
                     size={BOX_PX[size]}
                     fetch={logos}

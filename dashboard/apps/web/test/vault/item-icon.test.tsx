@@ -105,6 +105,28 @@ describe("the item square", () => {
         const lan = render(<ItemIcon item={KINDS["login on a LAN host"]!} logos />);
         expect(lan.container.querySelector("img")).toBeNull();
     });
+
+    it("draws the logo from a later website when the first is a bare address", () => {
+        const login = item(core.CIPHER_LOGIN, (draft) => {
+            draft.login.uris = [
+                { uri: "https://203.0.113.10/", match: null },
+                { uri: "https://example.onpolaris.app/", match: null }
+            ];
+        });
+        const { container } = render(<ItemIcon item={login} logos />);
+        expect(container.querySelector("img")?.getAttribute("src")).toBe(
+            "/api/site-logo/example.onpolaris.app"
+        );
+    });
+
+    it("draws letters, never an empty box, for a login with only a bare address", () => {
+        const login = item(core.CIPHER_LOGIN, (draft) => {
+            draft.login.uris = [{ uri: "https://203.0.113.10/", match: null }];
+        });
+        const { container } = render(<ItemIcon item={login} logos />);
+        expect(container.querySelector("img")).toBeNull();
+        expect(box(container).textContent?.trim()).not.toBe("");
+    });
 });
 
 describe("the logo choice", () => {
