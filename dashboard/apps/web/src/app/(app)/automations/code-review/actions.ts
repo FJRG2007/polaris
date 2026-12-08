@@ -17,6 +17,7 @@ import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/session";
+import { polarShelfOrg } from "@/lib/polar/shelf";
 import type { GithubRepo } from "@/lib/github-service";
 import { listReposForUser } from "@/lib/github-access";
 import {
@@ -270,12 +271,17 @@ export async function enableRepoAction(
 
     let repoId: string;
     try {
-        const saved = await upsertAgentRepo(user.id, {
-            repoFullName: match.fullName,
-            installationId: parsed.data.installationId,
-            isPrivate: match.private,
-            config: parsed.data.config
-        });
+        const saved = await upsertAgentRepo(
+            user.id,
+            {
+                repoFullName: match.fullName,
+                installationId: parsed.data.installationId,
+                isPrivate: match.private,
+                config: parsed.data.config
+            },
+            await polarShelfOrg(user)
+        );
+        if (!saved) return { error: await say("errors.repoOtherWorkspace") };
         repoId = saved.id;
         // A repository with no rules answers a mention and nothing else, so
         // somebody who just added one and opened an issue would wait for a run
@@ -332,7 +338,8 @@ export async function updateRepoConfigAction(
     if (!parsed.success)
         return { error: await schemaSay(parsed.error.issues[0]?.message, "errors.checkSettings") };
 
-    const existing = await getAgentRepo(user.id, parsed.data.repoId);
+    const org = await polarShelfOrg(user);
+    const existing = await getAgentRepo(user.id, parsed.data.repoId, org);
     if (!existing) return { error: await say("errors.repoNotFound") };
 
     // Same refusal as the enable path: a model whose provider has no stored key
@@ -343,12 +350,17 @@ export async function updateRepoConfigAction(
     }
 
     try {
-        await upsertAgentRepo(user.id, {
-            repoFullName: existing.repoFullName,
-            installationId: existing.installationId,
-            isPrivate: existing.isPrivate,
-            config: parsed.data.config
-        });
+        const saved = await upsertAgentRepo(
+            user.id,
+            {
+                repoFullName: existing.repoFullName,
+                installationId: existing.installationId,
+                isPrivate: existing.isPrivate,
+                config: parsed.data.config
+            },
+            org
+        );
+        if (!saved) return { error: await say("errors.repoNotFound") };
         if (parsed.data.setup) {
             await prisma.agentRepo.update({
                 where: { id: existing.id },
@@ -400,14 +412,15 @@ export async function setRepoEnabledAction(
     const user = await requirePermission("agents.manage");
     const parsed = z.object({ repoId: z.string().uuid(), enabled: z.boolean() }).safeParse(input);
     if (!parsed.success) return { error: await say("errors.checkRequest") };
-    if (!(await setAgentRepoEnabled(user.id, parsed.data.repoId, parsed.data.enabled))) {
+    const org = await polarShelfOrg(user);
+    if (!(await setAgentRepoEnabled(user.id, parsed.data.repoId, parsed.data.enabled, org))) {
         return { error: await say("errors.repoNotFound") };
     }
 
     // Turning a repository off takes its workflow with it. Left behind, it is a
     // workflow anybody can still start by hand from the Actions tab against a
     // repository Polaris no longer considers enabled.
-    const repo = await getAgentRepo(user.id, parsed.data.repoId);
+    const repo = await getAgentRepo(user.id, parsed.data.repoId, org);
     const { error } = repo
         ? await syncRepoWorkflow({
               repoId: repo.id,
@@ -431,7 +444,8 @@ export async function removeRepoAction(
 
     // Taken out before the row goes, because afterwards there is nothing left to
     // say which repository the file was in.
-    const repo = await getAgentRepo(user.id, parsed.data.repoId);
+    const org = await polarShelfOrg(user);
+    const repo = await getAgentRepo(user.id, parsed.data.repoId, org);
     const warning = repo
         ? (
               await syncRepoWorkflow({
@@ -444,7 +458,7 @@ export async function removeRepoAction(
           ).error
         : undefined;
 
-    if (!(await removeAgentRepo(user.id, parsed.data.repoId)))
+    if (!(await removeAgentRepo(user.id, parsed.data.repoId, org)))
         return { error: await say("errors.repoNotFound") };
     revalidatePath(AGENTS_PATH);
     return warningText(warning);

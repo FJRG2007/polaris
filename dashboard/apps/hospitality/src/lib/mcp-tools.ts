@@ -11,6 +11,7 @@ import { prisma } from "@polaris/db";
 import { hospitalityT } from "./i18n";
 import { hospitalityImportMcpTools } from "./mcp-import-tools";
 import { readReport } from "./reports";
+import { shelfForUser, venueFilter, venueIsOnShelf, venueShelfWhere } from "./shelf";
 import { changeBp } from "../model/report-shape";
 import { reportInput } from "../model/report-ranges";
 import type { AppHostTypes } from "@polaris/app-host";
@@ -23,10 +24,11 @@ const MAX_ORDERS = 200;
 const str = (value: unknown) => (typeof value === "string" && value ? value : null);
 
 /** The orders still open, newest first: in one venue, or in all of them. */
-const openOrders: AppMcpToolHandler = async (input) => {
+const openOrders: AppMcpToolHandler = async (input, context) => {
     const venueId = str(input.venueId);
+    // Only the venues on the caller's personal shelf: another organization's are not listed.
     const rows = await prisma.hospitalityOrder.findMany({
-        where: { status: "open", ...(venueId ? { venueId } : {}) },
+        where: { status: "open", ...(await venueFilter(venueId, context.userId)) },
         orderBy: { openedAt: "desc" },
         take: MAX_ORDERS,
         select: { id: true, venueId: true, tableId: true, label: true, covers: true, total: true, waiterName: true, openedAt: true }
@@ -53,9 +55,11 @@ const openOrders: AppMcpToolHandler = async (input) => {
 };
 
 /** Whether a product can be ordered: everywhere, or in one venue (its own setting there wins). */
-const availability: AppMcpToolHandler = async (input) => {
+const availability: AppMcpToolHandler = async (input, context) => {
     const productId = str(input.productId);
     const venueId = str(input.venueId);
+    // Another organization's venue reads as gone.
+    if (venueId && !(await venueIsOnShelf(await shelfForUser(context.userId), venueId))) return { refused: (await hospitalityT())("orders.gone") };
     const product = productId
         ? await prisma.hospitalityProduct.findUnique({ where: { id: productId }, select: { id: true, name: true, available: true } })
         : null;
@@ -76,7 +80,7 @@ const MAX_PRODUCTS = 50;
  * Sales over a period at one venue (or the first): the totals, what the same
  * stretch before made, and the best sellers. Amounts in cents.
  */
-const sales: AppMcpToolHandler = async (input) => {
+const sales: AppMcpToolHandler = async (input, context) => {
     const parsed = reportInput.safeParse({
         venueId: str(input.venueId),
         preset: str(input.period) ?? (str(input.from) ? "custom" : "today"),
@@ -84,7 +88,7 @@ const sales: AppMcpToolHandler = async (input) => {
         to: str(input.to) ?? str(input.from) ?? undefined
     });
     if (!parsed.success) return { refused: (await hospitalityT())("errors.checkInput") };
-    const report = await readReport(parsed.data);
+    const report = await readReport(parsed.data, new Date(), venueShelfWhere(await shelfForUser(context.userId)));
     if (!report) return { refused: (await hospitalityT())("service.noFloor") };
     const totals = report.totals;
     const change = changeBp(totals.sales, report.previous.sales);

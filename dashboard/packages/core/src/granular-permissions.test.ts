@@ -65,13 +65,13 @@ describe("hospitality split", () => {
     });
 
     it("gives a stored use grant every use key and no manage key", () => {
-        for (const key of useChildren) expect(hasPermission([USE], key as Permission), key).toBe(true);
-        for (const key of manageChildren) expect(hasPermission([USE], key as Permission), key).toBe(false);
+        for (const key of useChildren) expect(hasPermission([USE as Permission], key as Permission), key).toBe(true);
+        for (const key of manageChildren) expect(hasPermission([USE as Permission], key as Permission), key).toBe(false);
     });
 
     it("gives a stored manage grant every manage key and no use key on its own", () => {
-        for (const key of manageChildren) expect(hasPermission([MANAGE], key as Permission), key).toBe(true);
-        for (const key of useChildren) expect(hasPermission([MANAGE], key as Permission), key).toBe(false);
+        for (const key of manageChildren) expect(hasPermission([MANAGE as Permission], key as Permission), key).toBe(true);
+        for (const key of useChildren) expect(hasPermission([MANAGE as Permission], key as Permission), key).toBe(false);
     });
 
     it("does not let a finer key reach its parent or a sibling it does not imply", () => {

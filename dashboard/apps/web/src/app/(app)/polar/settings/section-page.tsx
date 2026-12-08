@@ -11,6 +11,7 @@ import * as core from "@polaris/core";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { homePathForUser, requireUser, sessionCan } from "@/lib/session";
+import { polarShelfOrg, type PolarOrg } from "@/lib/polar/shelf";
 import { mcpTools } from "@/lib/mcp/catalog";
 import { PolarUsageSettings } from "./polar-usage";
 import { AccountProvidersPanel } from "./providers/account-panel";
@@ -186,8 +187,8 @@ async function EnvironmentsSection({ user }: { user: SessionUser }) {
 }
 
 /** The skills, once read; a viewer acting as somebody else reads and never writes. */
-async function SkillsSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
-    const [initial, summaries] = await Promise.all([listSkills(userId), overrideSummaries(userId, [])]);
+async function SkillsSection({ userId, readOnly, org }: { userId: string; readOnly: boolean; org: PolarOrg }) {
+    const [initial, summaries] = await Promise.all([listSkills(userId, org), overrideSummaries(userId, [])]);
     return <PolarSkills initial={initial} summaries={summaries} readOnly={readOnly} />;
 }
 
@@ -207,8 +208,8 @@ async function EnigmaSection({ userId, readOnly }: { userId: string; readOnly: b
 }
 
 /** The writing settings, with the names of the skills a rewrite may follow. */
-async function WritingSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
-    const skills = await listSkills(userId);
+async function WritingSection({ userId, readOnly, org }: { userId: string; readOnly: boolean; org: PolarOrg }) {
+    const skills = await listSkills(userId, org);
     return (
         <PolarWritingSettings
             skills={skills.filter((skill) => skill.enabled).map((skill) => skill.name)}
@@ -222,17 +223,19 @@ async function AgentsSection({
     userId,
     readOnly,
     admin,
-    part
+    part,
+    org
 }: {
     userId: string;
     readOnly: boolean;
     admin: boolean;
     part: "agents" | "tools";
+    org: PolarOrg;
 }) {
     const access = await polarAccessFor(userId);
     const [agents, skills, connectors, providers, engines, defaults] = await Promise.all([
-        listAgents(userId),
-        listSkills(userId),
+        listAgents(userId, org),
+        listSkills(userId, org),
         access.connectors ? listConnectorViews(userId) : Promise.resolve([]),
         polarModelOptions(userId, access).catch(() => []),
         agentOptionsFor(userId)
@@ -299,6 +302,7 @@ export async function SettingsSectionPage({
     connector?: string | null;
 }) {
     const user = await requireUser();
+    const org = await polarShelfOrg(user);
     const access = await polarAccessFor(user.id);
     // The layout sends somebody without Polar away; this is the same gate for
     // a page reached on its own.
@@ -377,7 +381,7 @@ export async function SettingsSectionPage({
             return (
                 <div className="flex flex-col gap-8">
                     <Suspense fallback={<ListSkeleton />}>
-                        <SkillsSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
+                        <SkillsSection userId={user.id} readOnly={Boolean(user.viewingAs)} org={org} />
                     </Suspense>
                     <Suspense fallback={<ListSkeleton />}>
                         <EnigmaSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
@@ -387,7 +391,7 @@ export async function SettingsSectionPage({
         case "agents":
             return (
                 <Suspense fallback={<ListSkeleton />}>
-                    <AgentsSection userId={user.id} readOnly={Boolean(user.viewingAs)} admin={user.isAdmin && !user.viewingAs} part="agents" />
+                    <AgentsSection userId={user.id} readOnly={Boolean(user.viewingAs)} admin={user.isAdmin && !user.viewingAs} part="agents" org={org} />
                 </Suspense>
             );
         case "display":
@@ -402,7 +406,7 @@ export async function SettingsSectionPage({
         case "writing":
             return (
                 <Suspense fallback={<ListSkeleton />}>
-                    <WritingSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
+                    <WritingSection userId={user.id} readOnly={Boolean(user.viewingAs)} org={org} />
                 </Suspense>
             );
         case "routing":
@@ -420,7 +424,7 @@ export async function SettingsSectionPage({
                         <SessionEngineSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
                     </Suspense>
                     <Suspense fallback={<ListSkeleton />}>
-                        <AgentsSection userId={user.id} readOnly={Boolean(user.viewingAs)} admin={user.isAdmin && !user.viewingAs} part="tools" />
+                        <AgentsSection userId={user.id} readOnly={Boolean(user.viewingAs)} admin={user.isAdmin && !user.viewingAs} part="tools" org={org} />
                     </Suspense>
                     <PolarRoutingSettings part="tools" />
                 </div>

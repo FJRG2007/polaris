@@ -548,8 +548,8 @@
             },
             "ports": {
                 "title": "Ports",
-                "description": "The ports game servers and calls need open on your router, and whether they answer.",
-                "empty": "Nothing on this server needs an open port right now. Game servers and calls show their ports here when they do."
+                "description": "The ports calls need open on your router, and whether they answer.",
+                "empty": "Nothing on this server needs an open port right now. Calls show their ports here when they do."
             },
             "certificates": {
                 "title": "Certificates",

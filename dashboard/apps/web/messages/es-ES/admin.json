@@ -548,8 +548,8 @@
             },
             "ports": {
                 "title": "Puertos",
-                "description": "Los puertos que los servidores de juegos y las llamadas necesitan abiertos en tu router, y si responden.",
-                "empty": "Nada en este servidor necesita un puerto abierto ahora mismo. Los servidores de juegos y las llamadas muestran aquí sus puertos cuando lo necesiten."
+                "description": "Los puertos que las llamadas necesitan abiertos en tu router, y si responden.",
+                "empty": "Nada en este servidor necesita un puerto abierto ahora mismo. Las llamadas muestran aquí sus puertos cuando lo necesiten."
             },
             "certificates": {
                 "title": "Certificados",

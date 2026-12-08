@@ -16,6 +16,7 @@ import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { audit, LIVE, type Actor } from "./audit";
+import { venueOnShelf } from "./shelf";
 import * as scenarios from "../model/venue-scenarios";
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -255,6 +256,12 @@ export interface MovePreview {
     readonly seriesClash: string | null;
 }
 
+/** Both ends of a move must be on the open workspace's shelf. */
+export async function moveOnShelf(input: scenarios.MovePreviewInput, actor: Actor): Promise<void> {
+    await venueOnShelf(actor, input.venueId);
+    if (input.target.kind === "existing") await venueOnShelf(actor, input.target.venueId);
+}
+
 /** What a move would do, read now. Changes nothing. */
 export async function previewMove(input: scenarios.MovePreviewInput): Promise<MovePreview> {
     const [source, target] = await Promise.all([
@@ -312,6 +319,7 @@ export async function moveRooms(
     input: scenarios.MoveInput,
     actor: Actor
 ): Promise<{ venueId: string }> {
+    await moveOnShelf(input, actor);
     const done = await prisma.hospitalityVenueMove.findUnique({
         where: { id: input.id },
         select: { toVenueId: true }
@@ -673,6 +681,7 @@ async function refuseStationClash(
  * whatever it sold.
  */
 export async function undoMove(input: scenarios.UndoMoveInput, actor: Actor): Promise<void> {
+    await venueOnShelf(actor, input.venueId);
     const venues = await prisma.$transaction(
         async (tx) => {
             const move = await tx.hospitalityVenueMove.findUnique({
@@ -758,6 +767,7 @@ export async function undoMove(input: scenarios.UndoMoveInput, actor: Actor): Pr
  * a check open, a till open or a linked device, and for the last open venue.
  */
 export async function archiveVenue(venueId: string, actor: Actor): Promise<void> {
+    await venueOnShelf(actor, venueId);
     const done = await prisma.$transaction(
         async (tx) => {
             const venue = await tx.hospitalityVenue.findUnique({
@@ -798,6 +808,7 @@ export async function archiveVenue(venueId: string, actor: Actor): Promise<void>
 
 /** Brings an archived venue back to the pickers and to sales, as it was. */
 export async function unarchiveVenue(venueId: string, actor: Actor): Promise<void> {
+    await venueOnShelf(actor, venueId);
     const done = await prisma.$transaction(async (tx) => {
         const changed = await tx.hospitalityVenue.updateMany({
             where: { id: venueId, archivedAt: { not: null } },

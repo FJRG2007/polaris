@@ -11,6 +11,7 @@ import * as voids from "../lib/voids";
 import * as settings from "../lib/cash-settings";
 import { venueOnly } from "../model/order-schemas";
 import { cashDrawerInput } from "../model/cash-drawer";
+import { customerScreenSchema } from "../model/customer-screen";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import { TEMPLATE_KINDS, ticketTemplateSchema } from "../model/ticket-templates";
 
@@ -36,6 +37,14 @@ export async function setVoidApprovalAction(raw: unknown): Promise<Outcome<objec
     const input = approvalSave.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.cash.write", async (user) => (await settings.setVoidApproval(input.data.venueId, input.data.on, user), {}));
+}
+
+const customerScreenSave = z.object({ venueId: id, customerScreen: customerScreenSchema });
+
+export async function saveCustomerScreenAction(raw: unknown): Promise<Outcome<object>> {
+    const input = customerScreenSave.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.settings.write", async (user) => (await settings.saveCustomerScreen(input.data.venueId, input.data.customerScreen, user), {}));
 }
 
 const templateSave = z.object({ venueId: id, kind: z.enum(TEMPLATE_KINDS), template: ticketTemplateSchema });

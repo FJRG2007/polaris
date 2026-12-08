@@ -10,6 +10,7 @@ import { z } from "zod";
 import type { Actor } from "./audit";
 import { createHash } from "node:crypto";
 import { audit, ownVenue } from "./audit";
+import { venueOnShelf } from "./shelf";
 import * as transfer from "./menu-transfer";
 import { Prisma, prisma } from "@polaris/db";
 import { importCustomers } from "./customers";
@@ -131,6 +132,7 @@ export async function createRun(venueId: string, source: pos.PosSource, chunkCou
     ownVenue(actor, venueId);
     const venue = await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { id: true } });
     if (!venue) throw new HospitalityRefusal("posImport.gone");
+    await venueOnShelf(actor, venueId);
     if (!Number.isInteger(chunkCount) || chunkCount < 1 || chunkCount > POS_IMPORT_MAX_CHUNKS) throw new HospitalityRefusal("posImport.file");
     const row = await prisma.hospitalityImportRun.create({
         data: { venueId, source, total: chunkCount, actorId: actor.device ? null : actor.id, actorName: actor.name, created: NOTHING_CREATED },

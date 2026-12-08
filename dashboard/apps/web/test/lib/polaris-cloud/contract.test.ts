@@ -38,7 +38,8 @@ vi.mock("@/lib/polaris-cloud/certificate", async (importActual) => ({
 }));
 vi.mock("@/lib/polaris-cloud/games", () => ({
     localCloudGames: async () => localGames,
-    gamesHash: (games: unknown) => JSON.stringify(games)
+    gamesHash: (games: unknown) => JSON.stringify(games),
+    gamesAppInstalled: async () => true
 }));
 vi.mock("@polaris/config", () => ({ getCapabilities: () => ({ deploy: true }) }));
 vi.mock("@/lib/domain-edge", () => ({ syncDashboardRoute: async () => true, dashboardOrigin: () => "https://home.example.com" }));

@@ -11,11 +11,16 @@
  * `/hospitality-link/b/<slug>` a venue's booking page, for guests to book a table.
  */
 
+import { prisma } from "@polaris/db";
+import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
+import { readStaffMode } from "../../../model/staff-mode";
+import { readCustomerScreen } from "../../../model/customer-screen";
 import { deviceFromToken } from "../../../lib/devices";
 import { DEVICE_COOKIE } from "../../../model/device-link";
 import { DeviceWork, LinkScreen } from "../../../screens/device-screens";
+import { ProductCardsSkeleton } from "../../../screens/skeleton-shapes";
 import { ReceiptPage } from "../../../screens/receipt-page";
 import { InvoicePage } from "../../../screens/invoice-page";
 import { PublicMenuPage } from "../../../screens/public-menu-page";
@@ -34,7 +39,25 @@ export default async function HospitalityLinkPage({ params }: { params: Promise<
     if (Array.isArray(path) && path.length === 2 && path[0] === "t" && path[1]) return <SelfOrderPage token={path[1]} />;
     if (Array.isArray(path) && path.length === 2 && path[0] === "b" && path[1]) return <BookingPage slug={path[1]} />;
     if (path && (!Array.isArray(path) || path.length > 0)) notFound();
+    return (
+        <Suspense fallback={<ProductCardsSkeleton className="p-4" />}>
+            <DeviceArea />
+        </Suspense>
+    );
+}
+
+/** The device linked from this browser, with what its venue lets it do, or the link screen. */
+async function DeviceArea() {
     const token = (await cookies()).get(DEVICE_COOKIE)?.value;
     const device = token ? await deviceFromToken(token) : null;
-    return device ? <DeviceWork name={device.name} role={device.role} /> : <LinkScreen />;
+    if (!device) return <LinkScreen />;
+    const venue = await prisma.hospitalityVenue.findUnique({ where: { id: device.venueId }, select: { staffMode: true, customerScreen: true } });
+    return (
+        <DeviceWork
+            name={device.name}
+            role={device.role}
+            staffMode={readStaffMode(venue?.staffMode)}
+            customerScreen={readCustomerScreen(venue?.customerScreen).enabled}
+        />
+    );
 }

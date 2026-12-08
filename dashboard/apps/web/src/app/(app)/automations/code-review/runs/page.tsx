@@ -3,6 +3,7 @@ import { RunsView } from "./runs-view";
 import { readAgentPause } from "@/lib/agents/agent-pause";
 import { requirePermission, sessionCan } from "@/lib/session";
 import { listAgentRepos } from "@/lib/agents/agent-repo-service";
+import { polarShelfOrg } from "@/lib/polar/shelf";
 import { listAgentRuns } from "@/lib/agents/agent-run-service";
 import { getTranslations } from "@/lib/i18n/request";
 
@@ -13,7 +14,7 @@ export default async function AgentRunsPage() {
     const t = await getTranslations("agents");
     const [runs, repos, pause, canManage] = await Promise.all([
         listAgentRuns(user.id, { limit: 100 }),
-        listAgentRepos(user.id),
+        polarShelfOrg(user).then((org) => listAgentRepos(user.id, org)),
         readAgentPause(user.id),
         sessionCan(user, "agents.manage")
     ]);

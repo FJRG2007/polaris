@@ -21,7 +21,7 @@ import * as messages from "../lib/kitchen-messages";
 import type { KitchenPace } from "../model/kitchen-stats";
 import { z } from "zod";
 import { approver, discountApprover } from "../lib/approval";
-import { resolveVenue } from "../lib/catalog";
+import { resolveVenue, type VenueMoney } from "../lib/catalog";
 import { readOpenChecks, type OpenCheck } from "../lib/service-load";
 import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
@@ -104,57 +104,66 @@ export async function readTillAction(raw: unknown): Promise<Outcome<{ till: Awai
 
 /** The till screen's load in one request: which venue (and its currency), and its X report. */
 export async function readTillScreenAction(raw: unknown): Promise<
-    Outcome<{ venue: { id: string; currency: string; cashRoundingCents: number; country: string } | null; till: Awaited<ReturnType<typeof till.xReport>> | null; checks: OpenCheck[] }>
+    Outcome<{ venue: VenueMoney | null; till: Awaited<ReturnType<typeof till.xReport>> | null; checks: OpenCheck[] }>
 > {
     const input = tillScreenInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.cash.read", async () => {
-        const venue = await resolveVenue(input.data.venueId);
+    // A till device reads its own venue's register, whatever venue it was asked for.
+    return outcome("hospitality.cash.read", async (user) => {
+        const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId);
         if (!venue) return { venue, till: null, checks: [] };
         const [report, checks] = await Promise.all([till.xReport(venue.id), readOpenChecks(venue.id)]);
         return { venue, till: report, checks };
-    });
+    }, "till");
 }
 
 export async function openShiftAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = shiftOpenInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.cash.write", async (user) => ({ id: await till.startShift(input.data.venueId, input.data.float, user) }));
+    return outcome("hospitality.cash.write", async (user) => (ownVenue(user, input.data.venueId), { id: await till.startShift(input.data.venueId, input.data.float, user) }), "till");
 }
 
 export async function moveCashAction(raw: unknown): Promise<Outcome<{ drawer: printing.PrintOutcome | null }>> {
     const input = cashMoveInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.cash.write", (user) => till.moveCash(input.data, user));
+    return outcome("hospitality.cash.write", (user) => till.moveCash(input.data, user), "till");
 }
 
 /** The drawer opened with nothing sold, with its reason in the audit log. */
 export async function openDrawerAction(raw: unknown): Promise<Outcome<{ drawer: printing.PrintOutcome }>> {
     const input = noSaleInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.cash.write", (user) => till.openDrawerNoSale(input.data, user));
+    return outcome("hospitality.cash.write", (user) => till.openDrawerNoSale(input.data, user), "till");
 }
 
+/**
+ * Close the day (the Z). From a manager's session as it always was; from the
+ * till device only with a manager's PIN, checked and logged by `approver`.
+ */
 export async function closeShiftAction(
     raw: unknown
 ): Promise<Outcome<{ closed: Awaited<ReturnType<typeof till.closeShift>> }>> {
     const input = shiftCloseInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.cash.write", async (user) => ({ closed: await till.closeShift(input.data.venueId, input.data.counted, user, input.data.methods) }));
+    return outcome("hospitality.cash.write", async (user) => {
+        ownVenue(user, input.data.venueId);
+        if (user.device) await approver(user, input.data.pin)(input.data.venueId);
+        return { closed: await till.closeShift(input.data.venueId, input.data.counted, user, input.data.methods) };
+    }, "till");
 }
 
 /** The Z of a closed shift, printed again on the till printer. */
 export async function reprintZAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
     const input = shiftOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.cash.write", async (user) => ({ printed: await till.reprintZ(input.data.shiftId, user) }));
+    return outcome("hospitality.cash.write", async (user) => ({ printed: await till.reprintZ(input.data.shiftId, user) }), "till");
 }
 
 /** The open shift's X report on the till printer; closes nothing. */
 export async function printXAction(raw: unknown): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.cash.write", async (user) => (ownVenue(user, input.data.venueId), { printed: await till.printXReport(input.data.venueId) }));
+    return outcome("hospitality.cash.write", async (user) => (ownVenue(user, input.data.venueId), { printed: await till.printXReport(input.data.venueId) }), "till");
 }
 
 /** A venue's past Z reports, newest first, to read or print again. */

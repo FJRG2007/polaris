@@ -8,6 +8,7 @@
 import { staffVenuesInput } from "../model/staff-venues";
 import { z } from "zod";
 import { ownVenue } from "../lib/audit";
+import { openVenueShelf } from "../lib/shelf";
 import * as orders from "../lib/orders";
 import * as printing from "../lib/printing";
 import * as load from "../lib/service-load";
@@ -38,7 +39,7 @@ export async function readServiceScreenAction(raw: unknown): Promise<Outcome<loa
         // A linked device only ever sees its own venue, whatever it asks for.
         const venueId = user.device ? (input.data.venueId ?? user.venueId ?? null) : input.data.venueId;
         if (user.device) ownVenue(user, venueId);
-        return { ...(await load.readServiceScreen(venueId)), me: user.device ? null : user.id };
+        return { ...(await load.readServiceScreen(venueId, await openVenueShelf(user))), me: user.device ? null : user.id };
     }, "service");
 }
 

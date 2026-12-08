@@ -10,6 +10,7 @@ import { ownVenue, type Actor } from "./audit";
 import { publishHospitalityChange } from "./live";
 import { printableOrder, quietly, receiptLink } from "./printing";
 import { displayView, type DisplayView } from "../model/display";
+import { readCustomerScreen } from "../model/customer-screen";
 
 const SHOWN = ["open", "billed"];
 
@@ -51,13 +52,14 @@ export async function clearDisplay(input: { venueId: string; screen: number; ord
 /** What a screen shows now: the check being paid, its thank-you, or the venue's name. */
 export async function readDisplay(venueId: string, screen: number, now = Date.now()): Promise<DisplayView> {
     const [venue, row] = await Promise.all([
-        prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { name: true, currency: true, logo: true, footer: true } }),
+        prisma.hospitalityVenue.findUniqueOrThrow({ where: { id: venueId }, select: { name: true, currency: true, logo: true, footer: true, customerScreen: true } }),
         prisma.hospitalityDisplay.findUnique({ where: { venueId_screen: { venueId, screen } }, select: { orderId: true, amount: true } })
     ]);
     const found = row?.orderId ? await printableOrder(row.orderId) : null;
     const order = found && found.order.venueId === venueId ? { ...found.print, status: found.order.status, closedAt: found.order.closedAt } : null;
-    const view = displayView({ venueName: venue.name, currency: venue.currency, logo: venue.logo, footer: venue.footer, order, amount: row?.amount ?? null, link: null, now });
-    if (view.state !== "paid" || !row?.orderId) return view;
+    const show = readCustomerScreen(venue.customerScreen);
+    const view = displayView({ venueName: venue.name, currency: venue.currency, logo: venue.logo, footer: venue.footer, order, amount: row?.amount ?? null, link: null, show, now });
+    if (view.state !== "paid" || !row?.orderId || !show.receiptQr) return view;
     const orderId = row.orderId;
     return { ...view, link: await quietly("receipt link", () => receiptLink(orderId)) };
 }

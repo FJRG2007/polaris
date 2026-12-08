@@ -20,6 +20,7 @@
  */
 
 import * as core from "@polaris/core";
+import { modelAliases } from "@polaris/agent-runtime/shared";
 import { NATIVE_BUNDLE_ROUTE } from "@/lib/polar/native/bundle";
 
 /** The routing alias the compatible API reads as Polar's Automatic. */
@@ -38,7 +39,21 @@ export function nativeModelId(choice: { readonly provider: string; readonly mode
     return `${provider}/${model}`;
 }
 
+/**
+ * The cheaper sibling the model catalog names for the session's model, as a
+ * resolvable id, or null when it names none (or the model is unknown). Read from
+ * the catalog, never guessed.
+ */
+export function cheaperSiblingOf(choice: { readonly provider: string; readonly model: string } | null): string | null {
+    const wanted = nativeModelId(choice);
+    const source = modelAliases.find((alias) => alias.slug === wanted || alias.resolve === wanted);
+    if (!source?.subagentModel) return null;
+    return modelAliases.find((alias) => alias.slug === source.subagentModel)?.resolve ?? null;
+}
+
 export interface NativeLaunchInput {
+    /** The "Subagent models" setting; the code default (by task) when absent. */
+    readonly subagentModels?: core.SubagentModels;
     /** This Polaris's own address, as the session's hooks already use it. */
     readonly baseUrl: string;
     readonly sessionId: string;
@@ -54,6 +69,7 @@ export interface NativeLaunchInput {
 /** The variables, every value a plain token (`guardEnv` holds them to it). */
 export function nativeLaunchEnv(input: NativeLaunchInput): Record<string, string> {
     const base = input.baseUrl.replace(/\/+$/, "");
+    const roles = core.nativeRoleModels(input.subagentModels ?? core.DEFAULT_SUBAGENT_MODELS, cheaperSiblingOf(input.modelChoice));
     return {
         POLARIS_URL: base,
         POLARIS_SESSION_ID: input.sessionId,
@@ -65,6 +81,8 @@ export function nativeLaunchEnv(input: NativeLaunchInput): Record<string, string
         POLARIS_REPOSITORY: input.repoFullName,
         // Only a level the agent takes; empty is the model's own default.
         POLARIS_EFFORT: core.isAgentEffortLevel(input.effort) ? input.effort : "",
+        // The model each kind of sub-task runs on; empty keeps the session's own.
+        POLARIS_SUBAGENT_MODELS: Object.keys(roles).length > 0 ? JSON.stringify(roles) : "",
         // Where the boot fetches the agent from (`INSTALL_NATIVE`).
         POLARIS_NATIVE_BUNDLE: `${base}${NATIVE_BUNDLE_ROUTE}`
     };

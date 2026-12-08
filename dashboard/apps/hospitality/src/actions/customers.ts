@@ -10,6 +10,7 @@
 
 import { z } from "zod";
 import { ownVenue } from "../lib/audit";
+import { openVenueShelf, venueShelfWhere } from "../lib/shelf";
 import * as loyalty from "../lib/loyalty";
 import * as customers from "../lib/customers";
 import { resolveVenue } from "../lib/catalog";
@@ -100,7 +101,7 @@ export async function exportCustomersAction(raw: unknown): Promise<Outcome<{ csv
 export async function readLoyaltyAction(raw: unknown): Promise<Outcome<{ settings: loyalty.LoyaltySettings }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.customers.manage", async (user) => (ownVenue(user, input.data.venueId), { settings: await loyalty.readLoyaltySettings(input.data.venueId) }));
+    return outcome("hospitality.customers.manage", async (user) => (ownVenue(user, input.data.venueId), { settings: await loyalty.readLoyaltySettings(input.data.venueId, venueShelfWhere(await openVenueShelf(user))) }));
 }
 
 export async function saveProgramAction(raw: unknown): Promise<Outcome<{ program: LoyaltyProgram }>> {

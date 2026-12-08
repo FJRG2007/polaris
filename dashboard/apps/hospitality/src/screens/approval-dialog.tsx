@@ -26,6 +26,8 @@ export function ApprovalDialog(props: {
     ready?: boolean;
     /** The venue's reasons, one tap each; without them, a field to type one. */
     reasons?: readonly string[];
+    /** The step asks no reason (closing the day): only the PIN. */
+    noReason?: boolean;
     onClose: () => void;
     run: (reason: string, pin: string | undefined) => Promise<unknown>;
 }) {
@@ -35,7 +37,7 @@ export function ApprovalDialog(props: {
     const [pin, setPin] = useState("");
     const [pending, setPending] = useState(false);
     const askPin = (props.needsApproval ?? true) && !props.manager;
-    const why = reason.trim();
+    const why = props.noReason ? "-" : reason.trim();
     const pinOk = !askPin || /^\d{4,8}$/.test(pin);
     const ready = why !== "" && pinOk && !pending && (props.ready ?? true);
     const submit = () => {
@@ -58,7 +60,7 @@ export function ApprovalDialog(props: {
                 </DialogHeader>
                 <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
                     {props.body}
-                    {props.reasons ? (
+                    {props.noReason ? null : props.reasons ? (
                         <ReasonPicker reasons={props.reasons} value={reason} onChange={setReason} label={t("approval.reason")} autoFocus />
                     ) : (
                         <label className="flex flex-col gap-1 text-sm">
@@ -77,6 +79,7 @@ export function ApprovalDialog(props: {
                                 value={pin}
                                 onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
                                 aria-required
+                                autoFocus={props.noReason}
                                 aria-describedby="approval-pin-hint"
                             />
                             <span id="approval-pin-hint" className="text-xs text-muted-foreground">{t("approval.pinHint")}</span>

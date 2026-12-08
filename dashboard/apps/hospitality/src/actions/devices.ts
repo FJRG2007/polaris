@@ -3,13 +3,15 @@
 /**
  * The venue admin's side of devices: approve a code, list, rename, set the
  * role and limits, revoke.
- * All of it needs `hospitality.manage`. Every input is validated first.
+ * All of it needs `hospitality.manage`, except a linked device changing its own
+ * role, which needs a manager's PIN. Every input is validated first.
  */
 
 import * as devices from "../lib/devices";
-import { invalid, outcome, type Outcome } from "../lib/outcome";
+import { approver } from "../lib/approval";
+import { HospitalityRefusal, invalid, outcome, type Outcome } from "../lib/outcome";
 import { venueOnly } from "../model/order-schemas";
-import { approveDeviceInput, deviceLimitsInput, deviceOnly, deviceRoleInput, renameDeviceInput } from "../model/device-schemas";
+import { approveDeviceInput, deviceLimitsInput, deviceOnly, deviceRoleInput, ownDeviceRoleInput, renameDeviceInput } from "../model/device-schemas";
 
 export async function listDevicesAction(raw: unknown): Promise<Outcome<{ devices: devices.DeviceView[] }>> {
     const input = venueOnly.safeParse(raw);
@@ -46,4 +48,16 @@ export async function setDeviceLimitsAction(raw: unknown): Promise<Outcome<objec
     if (!input.success) return invalid();
     const { id, ...limits } = input.data;
     return outcome("hospitality.settings.write", async (user) => (await devices.setDeviceLimits(id, limits, user.id), {}));
+}
+
+/** This device changes its own role, on a manager's PIN (a signed-in manager needs none). */
+export async function setOwnDeviceRoleAction(raw: unknown): Promise<Outcome<object>> {
+    const input = ownDeviceRoleInput.safeParse(raw);
+    if (!input.success) return invalid();
+    return outcome("hospitality.venues.read", async (user) => {
+        if (!user.device || !user.venueId) throw new HospitalityRefusal("devices.notAllowed");
+        await approver(user, input.data.pin)(user.venueId);
+        await devices.setDeviceRole(user.id, input.data.role, user.id);
+        return {};
+    });
 }

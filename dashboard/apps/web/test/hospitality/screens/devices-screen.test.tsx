@@ -24,7 +24,7 @@ vi.mock("@polaris-app/hospitality/src/screens/i18n", () => ({
     }
 }));
 vi.mock("@polaris-app/hospitality/src/screens/offline", () => ({ queuedCount: async () => 0 }));
-vi.mock("@polaris-app/hospitality/src/actions/catalog", () => ({ readMenuAction: async () => ({ ok: true, menu: { venueId: "venue-a" } }) }));
+vi.mock("@polaris-app/hospitality/src/actions/catalog", () => ({ readMenuAction: async () => ({ ok: true, menu: { venueId: "venue-a", venues: [] } }) }));
 vi.mock("@polaris-app/hospitality/src/actions/devices", () => ({
     listDevicesAction: vi.fn(async () => ({ ok: true, devices: state.devices })),
     approveDeviceAction: vi.fn(async () => ({ ok: true })),

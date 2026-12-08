@@ -10,6 +10,7 @@ import { z } from "zod";
 import * as stock from "../lib/stock";
 import * as purchasing from "../lib/purchasing";
 import { readStockReport } from "../lib/stock-reports";
+import { openVenueShelf, venueShelfWhere } from "../lib/shelf";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import {
     autoSoldOutInput,
@@ -42,7 +43,7 @@ const search = z.object({ q: z.string().trim().max(80).default(""), take: z.numb
 export async function readStockItemsAction(raw: unknown): Promise<Outcome<{ view: stock.StockItemsView | null }>> {
     const input = itemQuery.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.stock.read", async () => ({ view: await stock.readItems(input.data) }));
+    return outcome("hospitality.stock.read", async (user) => ({ view: await stock.readItems(input.data, venueShelfWhere(await openVenueShelf(user))) }));
 }
 
 export async function saveStockItemAction(raw: unknown): Promise<Outcome<{ id: string }>> {
@@ -84,7 +85,7 @@ export async function recordMovementAction(raw: unknown): Promise<Outcome<object
 export async function readMovementsAction(raw: unknown): Promise<Outcome<{ view: Awaited<ReturnType<typeof stock.readMovements>> }>> {
     const input = movementQuery.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.stock.read", async () => ({ view: await stock.readMovements(input.data) }));
+    return outcome("hospitality.stock.read", async (user) => ({ view: await stock.readMovements(input.data, venueShelfWhere(await openVenueShelf(user))) }));
 }
 
 export async function setAutoSoldOutAction(raw: unknown): Promise<Outcome<object>> {
@@ -96,7 +97,7 @@ export async function setAutoSoldOutAction(raw: unknown): Promise<Outcome<object
 export async function readRecipeAction(raw: unknown): Promise<Outcome<{ recipe: stock.RecipeView }>> {
     const input = productOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.stock.read", async () => ({ recipe: await stock.readRecipe(input.data.productId, input.data.venueId) }));
+    return outcome("hospitality.stock.read", async (user) => ({ recipe: await stock.readRecipe(input.data.productId, input.data.venueId, venueShelfWhere(await openVenueShelf(user))) }));
 }
 
 export async function saveRecipeAction(raw: unknown): Promise<Outcome<object>> {
@@ -108,13 +109,13 @@ export async function saveRecipeAction(raw: unknown): Promise<Outcome<object>> {
 export async function readRecipeCostsAction(raw: unknown): Promise<Outcome<{ view: Awaited<ReturnType<typeof stock.recipeOverview>> }>> {
     const input = venueOnly.merge(search).safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.stock.read", async () => ({ view: await stock.recipeOverview(input.data.venueId, input.data.q, input.data.take) }));
+    return outcome("hospitality.stock.read", async (user) => ({ view: await stock.recipeOverview(input.data.venueId, input.data.q, input.data.take, venueShelfWhere(await openVenueShelf(user))) }));
 }
 
 export async function readCountsAction(raw: unknown): Promise<Outcome<{ view: Awaited<ReturnType<typeof stock.readCounts>> }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.stock.read", async () => ({ view: await stock.readCounts(input.data.venueId) }));
+    return outcome("hospitality.stock.read", async (user) => ({ view: await stock.readCounts(input.data.venueId, venueShelfWhere(await openVenueShelf(user))) }));
 }
 
 export async function startCountAction(raw: unknown): Promise<Outcome<{ id: string }>> {
@@ -174,7 +175,7 @@ export async function archiveSupplierAction(raw: unknown): Promise<Outcome<objec
 export async function readPurchasesAction(raw: unknown): Promise<Outcome<{ view: Awaited<ReturnType<typeof purchasing.readPurchases>> }>> {
     const input = purchaseQuery.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.stock.read", async () => ({ view: await purchasing.readPurchases(input.data.venueId, input.data.status, input.data.take) }));
+    return outcome("hospitality.stock.read", async (user) => ({ view: await purchasing.readPurchases(input.data.venueId, input.data.status, input.data.take, venueShelfWhere(await openVenueShelf(user))) }));
 }
 
 export async function readPurchaseAction(raw: unknown): Promise<Outcome<{ order: purchasing.PurchaseView }>> {

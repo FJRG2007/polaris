@@ -9,6 +9,7 @@
 
 import { z } from "zod";
 import { requireUser } from "@/lib/session";
+import { polarShelfOrg, type PolarOrg } from "@/lib/polar/shelf";
 import { polarCodeRepoAgentFiles } from "@/lib/polar/code";
 import * as store from "@/lib/polar/agents/store";
 import { polarAccessFor } from "@/lib/polar/access";
@@ -19,13 +20,15 @@ import { AGENT_FILE_MAX, parseAgentFile, type AgentFile } from "@/lib/polar/agen
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
-async function caller(write: boolean): Promise<{ id: string; admin: boolean } | { error: string }> {
+async function caller(
+    write: boolean
+): Promise<{ id: string; admin: boolean; org: PolarOrg } | { error: string }> {
     const t = await getTranslations("polar");
     const user = await requireUser();
     const access = await polarAccessFor(user.id);
     if (!access.use) return { error: t("settings.agents.errors.noAccess") };
     if (write && user.viewingAs) return { error: t("settings.agents.errors.viewingAs") };
-    return { id: user.id, admin: user.isAdmin && !user.viewingAs };
+    return { id: user.id, admin: user.isAdmin && !user.viewingAs, org: await polarShelfOrg(user) };
 }
 
 async function answer(result: AgentView | store.AgentRefusal): Promise<Result<AgentView>> {
@@ -38,7 +41,7 @@ async function answer(result: AgentView | store.AgentRefusal): Promise<Result<Ag
 export async function listAgentsAction(): Promise<Result<AgentView[]>> {
     const who = await caller(false);
     if ("error" in who) return { ok: false, error: who.error };
-    return { ok: true, value: await store.listAgents(who.id) };
+    return { ok: true, value: await store.listAgents(who.id, who.org) };
 }
 
 /** The name a chat started with an agent shows, or null when it is gone. */
@@ -47,7 +50,7 @@ export async function agentNameAction(input: unknown): Promise<string | null> {
     if (!parsed.success) return null;
     const who = await caller(false);
     if ("error" in who) return null;
-    return (await store.agentFor(who.id, parsed.data.id))?.name ?? null;
+    return (await store.agentFor(who.id, parsed.data.id, who.org))?.name ?? null;
 }
 
 const saveSchema = z.object({
@@ -63,8 +66,8 @@ export async function saveAgentAction(input: unknown): Promise<Result<AgentView>
     const { id, agent } = parsed.data;
     return answer(
         id
-            ? await store.updateAgent(who.id, id, agent, who.admin)
-            : await store.createAgent(who.id, agent, who.admin)
+            ? await store.updateAgent(who.id, id, agent, who.admin, who.org)
+            : await store.createAgent(who.id, agent, who.admin, who.org)
     );
 }
 
@@ -118,7 +121,7 @@ export async function deleteAgentAction(input: unknown): Promise<Result<null>> {
         return { ok: false, error: t("settings.agents.errors.failed") };
     }
     // Already gone is what was asked for.
-    await store.deleteAgent(who.id, parsed.data.id);
+    await store.deleteAgent(who.id, parsed.data.id, who.org);
     return { ok: true, value: null };
 }
 
