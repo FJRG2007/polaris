@@ -48,7 +48,7 @@ import {
 import { followConsole } from "./console-follow.mjs";
 import { RUNNER_LIMITS, RUNNER_SOCKET_PATH, createRunnerSidecar } from "./runner-sidecar.mjs";
 import { TERMINAL_CLOSE, TERMINAL_LIMITS, TERMINAL_SOCKET_PATH, createTerminalRelay } from "./terminal-relay.mjs";
-import { DESKTOP_RDP_PATH, DESKTOP_VNC_PATH, createDesktopGateway, desktopCallbacks, gatewaySecret, ticketKey } from "./desktop-gateway.mjs";
+import { DESKTOP_RDP_PATH, DESKTOP_VNC_PATH, createDesktopGateway, desktopCallbacks, gatewaySecret, sharedTicketKey, ticketKey } from "./desktop-gateway.mjs";
 import os from "node:os";
 
 const port = Number(process.env.POLARIS_WS_PORT || 3001);
@@ -171,8 +171,15 @@ const terminalWss = new WebSocketServer({
  * an ended account's sessions are closed with the rest.
  */
 const desktopSecret = gatewaySecret();
+const desktopKey = ticketKey(desktopSecret);
+// The dashboard signs with the key on the volume it shares with the standalone
+// gateway whenever that volume is mounted, so the sidecar - the fallback while
+// that gateway is missing or down - accepts that key as well as its own.
+const desktopSharedKey = sharedTicketKey(
+    `${process.env.POLARIS_DESKTOP_GATEWAY_DIR || "/desktop-gateway"}/secret`
+);
 const desktops = createDesktopGateway({
-    key: ticketKey(desktopSecret),
+    key: () => [desktopKey, desktopSharedKey()],
     live: liveTerminals,
     ...desktopCallbacks({
         base: process.env.POLARIS_DESKTOP_CALLBACK_URL || `http://127.0.0.1:${appPort}`,

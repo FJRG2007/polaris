@@ -37,6 +37,9 @@ describe("tickets", () => {
         const token = signDesktopTicket(CLAIMS, SECRET, now);
         expect(gw.verifyTicket(token, gw.ticketKey("other-secret"))).toBeNull();
         expect(gw.ticketKey("")).toBeNull();
+        expect(gw.verifyTicket(token, [gw.ticketKey("other-secret"), null, gw.ticketKey(SECRET)])).toMatchObject(CLAIMS);
+        expect(gw.verifyTicket(token, [gw.ticketKey("other-secret"), null])).toBeNull();
+        expect(gw.verifyTicket(token, [])).toBeNull();
         expect(gw.verifyTicket(signDesktopTicket(CLAIMS, "", now), gw.ticketKey(""))).toBeNull();
         const [body, mac] = token.split(".");
         const changed = Buffer.from(

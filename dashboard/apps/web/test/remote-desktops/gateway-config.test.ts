@@ -27,6 +27,31 @@ describe("gatewaySecret", () => {
     });
 });
 
+describe("sharedTicketKey", () => {
+    it("finds the key once the dashboard has written it, and keeps it", () => {
+        let clock = 0;
+        const read = vi.fn((): string => {
+            throw new Error("ENOENT");
+        });
+        const key = gateway.sharedTicketKey("/shared/secret", read, () => clock);
+        expect(key()).toBeNull();
+        clock += 1_000;
+        expect(key()).toBeNull();
+        expect(read).toHaveBeenCalledTimes(1);
+        read.mockImplementation(() => "minted\n");
+        clock += 30_000;
+        expect(key()).toEqual(gateway.ticketKey("minted"));
+        clock += 60_000;
+        key();
+        expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it("is no key when no file is named or the file is empty", () => {
+        expect(gateway.sharedTicketKey(undefined)()).toBeNull();
+        expect(gateway.sharedTicketKey("/shared/secret", () => "\n")()).toBeNull();
+    });
+});
+
 describe("desktopCallbacks", () => {
     const answer = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status });
 

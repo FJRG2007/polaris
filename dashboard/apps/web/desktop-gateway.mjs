@@ -80,15 +80,23 @@ const HOST = /^[A-Za-z0-9.:\-[\]%]{1,253}$/;
 /**
  * The ticket's claims when its signature holds, it has not expired and it is
  * well formed; null otherwise. Pure.
+ *
+ * `key` may be one key or a list of them: the sidecar accepts a ticket signed
+ * with the auth secret's key or with the key on the shared volume, since which
+ * one the dashboard signs with depends on whether that volume is mounted.
  */
 export function verifyTicket(token, key, now = Date.now()) {
-    if (!key || typeof token !== "string" || token.length > 2048) return null;
+    const keys = [].concat(key).filter(Boolean);
+    if (keys.length === 0 || typeof token !== "string" || token.length > 2048) return null;
     const dot = token.indexOf(".");
     if (dot <= 0 || dot !== token.lastIndexOf(".")) return null;
     const body = token.slice(0, dot);
     const mac = Buffer.from(token.slice(dot + 1), "base64url");
-    const expected = createHmac("sha256", key).update(body).digest();
-    if (mac.length !== expected.length || !timingSafeEqual(mac, expected)) return null;
+    // Every key is tried, so the time taken does not say which one matched.
+    const matched = keys
+        .map((each) => createHmac("sha256", each).update(body).digest())
+        .map((expected) => mac.length === expected.length && timingSafeEqual(mac, expected));
+    if (!matched.includes(true)) return null;
     let claims;
     try {
         claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
@@ -417,6 +425,31 @@ export function gatewaySecret(env = process.env, read = (path) => readFileSync(p
 }
 
 /**
+ * The key on the volume the dashboard shares with the standalone gateway, read
+ * when asked and kept once found. The sidecar accepts it beside its own, since
+ * a dashboard with that volume signs every ticket with it; until the dashboard
+ * has written it there is nothing to read, so a miss is tried again later
+ * rather than remembered. Never throws.
+ * @param {string | undefined} file
+ * @param {(path: string) => string} [read]
+ * @param {() => number} [now]
+ */
+export function sharedTicketKey(file, read = (path) => readFileSync(path, "utf8"), now = Date.now) {
+    let key = null;
+    let triedAt = -Infinity;
+    return () => {
+        if (key || !file || now() - triedAt < 30_000) return key;
+        triedAt = now();
+        try {
+            key = ticketKey(read(file).trim());
+        } catch {
+            key = null;
+        }
+        return key;
+    };
+}
+
+/**
  * The gateway's two calls back into the dashboard: the session log and a
  * network path's sign-in. `base` is the dashboard's own address; inside the
  * sidecar that is loopback on the app's port, as it always was.
@@ -452,7 +485,8 @@ export function desktopCallbacks({ base, internalKey, fetchImpl = fetch }) {
 
 /**
  * @param {object} options
- * @param {Buffer} options.key - from `ticketKey`
+ * @param {Buffer | Buffer[] | (() => Buffer | Buffer[] | null)} options.key - from
+ *   `ticketKey`; a function is asked on every ticket, for a key that may appear later
  * @param {(event: object) => Promise<void>} options.report - session events for the audit log
  * @param {Map} options.live - sockets by account, so an ended account's sessions end too
  * @param {(host: string) => Promise<string>} [options.resolve] - for tests
@@ -515,7 +549,7 @@ export function createDesktopGateway({
     }
 
     function claim(token, proto) {
-        const claims = verifyTicket(token, key);
+        const claims = verifyTicket(token, typeof key === "function" ? key() : key);
         if (!claims || claims.proto !== proto || !spent.spend(claims)) return null;
         return claims;
     }

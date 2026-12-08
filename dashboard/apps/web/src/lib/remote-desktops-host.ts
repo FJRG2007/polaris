@@ -17,6 +17,7 @@ import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { createHmac } from "node:crypto";
 import { loadEnv } from "@polaris/config";
+import { ensureDesktopGatewayKey } from "@/lib/remote-desktops-gateway-key";
 import { managedConnectionOrgs, orgActorFor } from "@/lib/connections/org-scope";
 import type { SealedSecret } from "@/lib/calendar-host";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
@@ -56,9 +57,16 @@ export function signDesktopTicket(claims: DesktopTicketClaims, secret: string, n
     return `${body}.${mac}`;
 }
 
-/** The ticket the app hands the browser for a session it has just recorded. */
+/**
+ * The ticket the app hands the browser for a session it has just recorded.
+ *
+ * Signed with the gateway key on the shared volume, which both gateways accept,
+ * so the ticket opens whichever of them the edge routes the session to. The
+ * auth secret signs only when there is no volume - a dev run, or a compose file
+ * older than the image - and then only the sidecar is there to read it.
+ */
 export async function mintDesktopTicket(claims: DesktopTicketClaims): Promise<{ token: string; path: string; expiresAt: number }> {
-    const secret = process.env.POLARIS_AUTH_SECRET ?? "";
+    const secret = (await ensureDesktopGatewayKey()) ?? process.env.POLARIS_AUTH_SECRET ?? "";
     if (!secret) throw new Error("POLARIS_AUTH_SECRET is not set");
     const now = Date.now();
     return { token: signDesktopTicket(claims, secret, now), path: DESKTOP_GATEWAY_PATHS[claims.proto], expiresAt: now + DESKTOP_TICKET_MS };
