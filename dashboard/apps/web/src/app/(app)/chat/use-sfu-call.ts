@@ -104,6 +104,7 @@ import { useVoiceSettings, voiceSettings } from "./voice-settings";
 import * as cues from "@/lib/call-cues";
 import { useWatchedStreams } from "./call-stream-audio";
 import * as arrivals from "./call-arrivals";
+import * as rosterSync from "./call-roster-sync";
 import { shareSound } from "./call-share-sound";
 import { withCameraDevice } from "./camera-device";
 import { callMuted, setCallMuted } from "./call-muted";
@@ -1004,11 +1005,21 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         setCameras(found.cameras);
     }, []);
 
+    // Reads of the roster overlap - joining alone starts one before the seat is
+    // taken and another once it is - and only the newest may land. An older one
+    // answered last put back a room with nobody else in it, and the people
+    // already in the call stayed off screen until something read it again.
+    const rosterReads = useRef(rosterSync.readGate());
+    // The roster last applied, so the call server's participants can be checked
+    // against it from the room's own events.
+    const rosterSeen = useRef<MeetingView["participants"]>([]);
     const refresh = useCallback(() => {
         if (!meetingId) return;
+        const ticket = rosterReads.current.next();
         void callRequests
             .readCall(meetingId)
             .then((result) => {
+                if (!rosterReads.current.current(ticket)) return;
                 // No seat. This browser is not in that call - it ended, the seat was
                 // swept, or another device took it over - and the honest thing is to
                 // let go rather than draw a sentence under a bar for a room nobody
@@ -1022,6 +1033,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     return;
                 }
                 setMeeting(result.meeting ?? null);
+                rosterSeen.current = result.meeting?.participants ?? [];
                 if (result.participantId) {
                     me.current = result.participantId;
                     setParticipantId(result.participantId);
@@ -1777,6 +1789,31 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
          *  each time - 1, 2, 4... up to 15 seconds - until it is back. */
         let rejoinAttempt = 0;
         let rejoinTimer: ReturnType<typeof setTimeout> | null = null;
+        /** The re-reads still due because the room holds somebody the roster lacks. */
+        const rosterChecks = new Set<ReturnType<typeof setTimeout>>();
+        /**
+         * Read the roster again while the media room holds somebody it does not
+         * list, since a tile is drawn from the roster alone: a read answered a
+         * moment before they sat leaves them out until the next roster frame.
+         * Twice more after the first, then it rests on the stream.
+         */
+        const reconcileRoster = (joined: Room) => {
+            const missing = () =>
+                rosterSync.missingFromRoster(
+                    rosterSeen.current,
+                    joined.remoteParticipants.keys(),
+                    me.current
+                ).length > 0;
+            if (stopped || rosterChecks.size > 0 || !missing()) return;
+            refresh();
+            for (const wait of [1_500, 4_000]) {
+                const check = setTimeout(() => {
+                    rosterChecks.delete(check);
+                    if (!stopped && room.current === joined && missing()) refresh();
+                }, wait);
+                rosterChecks.add(check);
+            }
+        };
         function rejoinLater(): void {
             if (stopped || rejoinTimer) return;
             const wait = Math.min(REJOIN_MAX_MS, 1_000 * 2 ** rejoinAttempt);
@@ -2019,6 +2056,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     // are in exactly the same race, and losing it is quieter but
                     // no less wrong.
                     announce();
+                    reconcileRoster(joined);
                     // A seat the call server dropped and took back, or one that
                     // was open before this browser came in and is only now
                     // really here - the roster says nothing about either.
@@ -2220,6 +2258,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             publishLocalPreview();
             resort();
             resortStates();
+            reconcileRoster(joined);
         }
 
         /**
@@ -2516,6 +2555,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             window.removeEventListener("pagehide", pageGone);
             rejoin.current = null;
             if (rejoinTimer) clearTimeout(rejoinTimer);
+            for (const check of rosterChecks) clearTimeout(check);
+            rosterChecks.clear();
             if (beat) clearInterval(beat);
             source?.close();
             // A scan plays a tone into the room on a timer of its own. Left
