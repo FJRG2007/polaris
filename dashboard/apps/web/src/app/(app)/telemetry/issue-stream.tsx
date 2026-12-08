@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { copyText } from "@/app/(app)/chat/links";
 import { useCursorList } from "./use-cursor-list";
+import { useAppUrl } from "@/components/app-url";
 import { IssueSearchBar } from "./issue-search-bar";
 import { useEffect, useMemo, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -102,6 +103,7 @@ export function IssueStream({
 }) {
     const t = useTranslations("telemetry");
     const toast = useToast();
+    const appUrl = useAppUrl();
     const router = useRouter();
     const [editable, setEditable] = useState<ReadonlySet<string>>(new Set());
     const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -313,7 +315,7 @@ export function IssueStream({
                                             onTask={() => setTasking(row)}
                                             onCopy={async () => {
                                                 await copyText(
-                                                    `${window.location.origin}${issueHref(row.projectId, row.id)}`
+                                                    `${appUrl}${issueHref(row.projectId, row.id)}`
                                                 );
                                                 toast.show({ title: t("menu.copied") });
                                             }}
