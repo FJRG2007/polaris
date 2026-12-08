@@ -25,6 +25,7 @@ import * as places from "../../lib/places";
 import type { Coordinate } from "@polaris/core";
 import * as devices from "../../lib/devices";
 import { requireHome } from "../../lib/access";
+import { openPlaceShelf } from "../../lib/shelf";
 import { guard } from "../../lib/action-guard";
 import * as auto from "../../lib/automation-kinds";
 import * as automations from "../../lib/automations";
@@ -291,7 +292,8 @@ export async function startAutomationAction(
     const parsed = startInput.safeParse(input);
     if (!parsed.success) return { error: t("automations.errors.name") };
     const result = await guard(async () => {
-        const place = await places.getPlace(install.id, parsed.data.placeId);
+        // An automation starts only in a place on the open workspace's shelf.
+        const place = await places.getPlace(install.id, parsed.data.placeId, await openPlaceShelf(user));
         if (!place) return { refused: "automations.errors.placeGone" } as const;
         const graph = draftGraph(place.id, parsed.data.definition);
         if (!graph) return { refused: "automations.errors.template" } as const;

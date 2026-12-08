@@ -3453,7 +3453,10 @@
         "archiveChecks": "{count, plural, one {It has # check open. Close it first.} other {It has # checks open. Close them first.}}",
         "archiveTill": "Its till is open. Close its Z first.",
         "archiveDevices": "{count, plural, one {# device is still linked to it. Move or unlink it first.} other {# devices are still linked to it. Move or unlink them first.}}",
-        "archiveLast": "It is the only open venue."
+        "archiveLast": "It is the only open venue.",
+        "orgManageOnly": "Only someone who manages this organization's venues can do that.",
+        "belongsTo": "Belongs to",
+        "noOrg": "No organization (every workspace)"
     },
     "brands": {
         "pick": "Brand",

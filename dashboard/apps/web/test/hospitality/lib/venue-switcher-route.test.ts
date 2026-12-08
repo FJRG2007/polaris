@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (state.cookie ? { value: state.cookie } : undefined) }) }));
 vi.mock("@polaris/app-host", () => ({
     host: {
+        workspaceScope: { currentShelf: async () => ({ orgId: null, orgName: null }), orgAccess: async () => null },
         session: {
             requirePermission: async (permission: string) => {
                 if (!state.signedIn || (permission === "hospitality.manage" && !state.manager)) throw new Error("forbidden");

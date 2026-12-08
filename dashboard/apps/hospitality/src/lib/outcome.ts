@@ -90,7 +90,7 @@ export async function actorFor(permission: HospitalityPermission, capability?: D
         }
     }
     const user = await host.session.requirePermission(own(permission));
-    return { id: user.id, name: user.name ?? "" };
+    return { id: user.id, name: user.name ?? "", isAdmin: user.isAdmin };
 }
 
 export async function invalid(): Promise<{ readonly ok: false; readonly error: string }> {

@@ -117,7 +117,9 @@ export const venueInput = z.object({
     tipsEnabled: z.boolean().optional(),
     tipPercents: tipPercentList.optional(),
     // Left out by an older screen: the venue keeps how it shares tips.
-    tipPool: tipPoolSchema.optional()
+    tipPool: tipPoolSchema.optional(),
+    // The organization it belongs to (null: none, every shelf). Left out: it keeps the one it has.
+    orgId: z.string().uuid().nullable().optional()
 });
 export type VenueInput = z.infer<typeof venueInput>;
 
