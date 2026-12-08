@@ -1077,9 +1077,9 @@
                 "setup": "Polaris builds the course on the first start: everyone waits in the lobby, and standing on the emerald block starts a round for up to four racers. The last one standing wins, and the course rebuilds itself after every round. No mod or resource pack needed to join."
             },
             "shrinking-world": {
-                "name": "Shrinking world",
-                "summary": "A border that keeps moving, so nobody settles down.",
-                "setup": "The border moves on the schedule in the plugin's config, and /dwb on and /dwb off stop and start it."
+                "name": "Growing world",
+                "summary": "A border that starts tiny at the center and grows every minute.",
+                "setup": "Everyone starts at the center inside a one-block border that grows every minute. /dwb off stops it and /dwb on starts it again."
             },
             "lucky-challenge-race": {
                 "name": "Lucky Block Race",

@@ -1077,9 +1077,9 @@
                 "setup": "Polaris construye el circuito al arrancar por primera vez: todos esperan en el lobby, y pisar el bloque de esmeralda empieza una ronda de hasta cuatro jugadores. Gana el último en pie, y el circuito se reconstruye solo tras cada ronda. Para entrar no hace falta ningún mod ni paquete de recursos."
             },
             "shrinking-world": {
-                "name": "Mundo menguante",
-                "summary": "Un borde que no para de moverse, para que nadie se asiente.",
-                "setup": "El borde se mueve según el horario de la configuración del plugin, y /dwb on y /dwb off lo paran y lo arrancan."
+                "name": "Mundo creciente",
+                "summary": "Un borde que empieza diminuto en el centro y crece cada minuto.",
+                "setup": "Todos empiezan en el centro dentro de un borde de un bloque que crece cada minuto. /dwb off lo para y /dwb on lo vuelve a arrancar."
             },
             "lucky-challenge-race": {
                 "name": "Lucky Block Race",
