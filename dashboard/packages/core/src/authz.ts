@@ -105,8 +105,8 @@ export function evaluateStatements(
     // An app permission split out of a broader one is still held by whoever holds
     // the broader one, so a grant stored before the split keeps its reach. A deny
     // on the finer permission itself was already answered above and still wins.
-    for (let i = 1; i < broader.length; i++)
-        if (evaluateAction(list, broader[i], resource) === "allow") return "allow";
+    for (const permission of broader.slice(1))
+        if (evaluateAction(list, permission, resource) === "allow") return "allow";
     return "implicit-deny";
 }
 
