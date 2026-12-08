@@ -81,6 +81,7 @@ const PAIRS: Array<[string, string]> = [
     ["muted-foreground", "background"], // hints, the % sign
     ["background", "foreground"], // a picked course, mode or "Send later"
     ["foreground", "muted"], // a pressed bar action, a paid part
+    ["muted-foreground", "muted"], // a phone tab that is not open, on its track
     ["danger-ink", "background"], // Remove, Remove all, a bad percentage
     ["success-ink", "background"], // a part marked paid
     ["warning-ink", "background"] // what is left to assign

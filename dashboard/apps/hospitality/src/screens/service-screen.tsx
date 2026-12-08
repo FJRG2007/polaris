@@ -57,7 +57,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bike } from "lucide-react";
-import { Beer, ArrowLeft, ArrowRightLeft, BadgePercent, Ban, BellRing, CopyPlus, Euro, ListX, MessageSquareText, Split, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, StickyNote, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
+import { Beer, ArrowLeft, LayoutGrid, ArrowRightLeft, BadgePercent, Ban, BellRing, CopyPlus, Euro, ListX, MessageSquareText, Split, PackageCheck, ShoppingBag, SprayCan, Minus, MoreHorizontal, Move, Plus, Users, Percent, Receipt, Repeat, RotateCcw, Send, ChefHat, SkipForward, StickyNote, Trash2, TriangleAlert, User, UserRoundCog, UserX, X } from "lucide-react";
 import type { LineView, OrderView, PaidPickup, RoomView, ServiceArea, ServiceView, TableView } from "../lib/orders";
 import { areaOfRoom, draftPrice, minimumLeft, onSaleAt } from "../model/check-view";
 import { venueZone } from "../model/availability";
@@ -71,7 +71,7 @@ import { refusedAny, sendOrQueue, useOfflineQueue } from "./offline";
 import { queuedForCheck } from "../model/offline-queue";
 import { LoadFailed, NoVenue } from "./states";
 import { DeliveryDialog } from "./delivery-dialog";
-import { OrderActionBar, type BarAction } from "./order-action-bar";
+import { BAR_BUTTON, OrderActionBar, type BarAction } from "./order-action-bar";
 import { KitchenNotesSheet } from "./kitchen-notes-sheet";
 import { CheckNoteSheet, type CheckNote } from "./check-note-sheet";
 import { BillSplitDialog } from "./bill-split-dialog";
@@ -1159,7 +1159,7 @@ function OrderPanel(props: {
                 </AllergyBanner>
             ) : null}
             </div>
-            <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 max-sm:gap-1.5 max-sm:py-1.5 lg:[grid-area:chips]", offMenu && "max-sm:hidden")}>
+            <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-b px-3 py-2 max-sm:border-b-0 lg:[grid-area:chips]", offMenu && "max-sm:hidden")}>
             {props.takeaway && !barTab && brands.length > 0 ? (
                 // Which brand this order is for: picked before the first round, then fixed (its menu, prices and papers).
                 <div className="flex min-w-0 items-center gap-2 overflow-x-auto" role="group" aria-label={t("brands.pick")}>
@@ -1197,16 +1197,18 @@ function OrderPanel(props: {
                 </div>
             ) : null}
             {!searching && products.length === 0 ? (
-                <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 text-center lg:[grid-area:menu]", offMenu && "max-sm:hidden")}>
-                    <p className="font-medium">{t("menu.empty")}</p>
-                    {props.manager ? (
-                        <>
-                            <p className="text-sm text-muted-foreground">{t("menu.emptyManager")}</p>
+                <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center p-4 lg:[grid-area:menu]", offMenu && "max-sm:hidden")}>
+                    <EmptyState
+                        bare
+                        icon={<LayoutGrid aria-hidden />}
+                        title={t("menu.empty")}
+                        description={props.manager ? t("menu.emptyManager") : undefined}
+                        action={props.manager ? (
                             <Button asChild className={TOUCH} variant="outline">
                                 <Link href="/hospitality/menu">{t("tabs.menu")}</Link>
                             </Button>
-                        </>
-                    ) : null}
+                        ) : undefined}
+                    />
                 </div>
             ) : null}
             <div data-touch-grid className={cn("grid min-h-36 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 lg:[grid-area:menu]", props.basic ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 min-[400px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-5", products.length === 0 && "hidden", offMenu && "max-sm:hidden")}>
@@ -1439,7 +1441,7 @@ function OrderPanel(props: {
                     <li className="flex">
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <button type="button" data-bar-action="more" aria-label={t("order.moreActions")} title={t("order.moreActions")} className={cn("flex w-[4.75rem] shrink-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-center text-xs font-medium leading-tight text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", TOUCH_TALL)}>
+                                <button type="button" data-bar-action="more" aria-label={t("order.moreActions")} title={t("order.moreActions")} className={cn(BAR_BUTTON, "text-foreground hover:bg-muted", TOUCH_TALL)}>
                                     <MoreHorizontal className="size-5 shrink-0" aria-hidden />
                                     <span className="line-clamp-2 max-w-full whitespace-normal break-words">{t("orderActions.more")}</span>
                                 </button>
