@@ -69,7 +69,34 @@ describe("hospitality order screen layout", () => {
     it("scrolls the action bar sideways and pins Send or Charge at its end", () => {
         expect(actionBar).toContain("overflow-x-auto");
         expect(actionBar).toContain("line-clamp-2");
-        expect(actionBar).toMatch(/shrink-0 items-stretch gap-1 border-s/);
+        expect(actionBar).toMatch(/shrink-0 items-stretch gap-2 border-s/);
         expect(actionBar).toContain("aria-disabled");
+    });
+
+    // A phone at 360-430 px: a label cut by the edge with nothing saying the row moves read as broken.
+    it("fades the scrolling actions, never truncates a label, and clears the home indicator", () => {
+        expect(actionBar).toContain('<ScrollRow as="ul"');
+        expect(actionBar).toContain("env(safe-area-inset-bottom)");
+        const label = actionBar.slice(actionBar.indexOf("<Icon"), actionBar.indexOf("</button>"));
+        expect(label).not.toContain("truncate");
+        expect(source).toContain("cn(BAR_BUTTON");
+    });
+
+    it("draws a disabled action greyed, never in its danger color", () => {
+        expect(actionBar).toContain("action.danger && !action.disabled");
+    });
+
+    it("keeps one rule under the header and none under the phone tabs or the search", () => {
+        const tabs = browse.slice(browse.indexOf("data-pda-tabs"), browse.indexOf("{PANES.map"));
+        expect(tabs).not.toContain("border-b");
+        expect(source).toContain("max-sm:border-b-0 lg:[grid-area:chips]");
+    });
+
+    it("centers an empty menu with the shared empty state", () => {
+        // The menu's own empty state, not the floor's, which shares the file.
+        const at = source.indexOf('title={t("menu.empty")}');
+        const empty = source.slice(source.lastIndexOf("<div", at), at);
+        expect(empty).toContain("items-center justify-center");
+        expect(empty).toContain("<EmptyState");
     });
 });
