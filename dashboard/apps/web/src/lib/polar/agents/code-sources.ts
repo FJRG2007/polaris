@@ -570,7 +570,7 @@ export function polarSourcesFor(
  * An API key's source with every model chat lists for its provider.
  *
  * The key's source comes from the tool (a capped, engine-shaped list), while
- * the same key in chat lists the provider's whole catalogue. Code offers both:
+ * the same key in chat lists the provider's whole catalog. Code offers both:
  * the provider's models beyond what the tool named are added after them, only
  * where the key reaches the provider as is (a source with a chat provider) and
  * its engine takes a model from Polaris. They are listed under the engine's own
