@@ -33,7 +33,7 @@ export const AUTHENTICATOR_APPS: readonly AuthenticatorApp[] = [
     {
         id: "google",
         name: "Google Authenticator",
-        logo: "/logos/brands/google-authenticator.svg",
+        logo: "/logos/authenticators/google-authenticator.svg",
         ios: "https://apps.apple.com/us/app/google-authenticator/id388497605",
         android: "https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2"
     },
@@ -47,7 +47,7 @@ export const AUTHENTICATOR_APPS: readonly AuthenticatorApp[] = [
     {
         id: "proton",
         name: "Proton Authenticator",
-        logo: "/logos/brands/proton-authenticator.svg",
+        logo: "/logos/authenticators/proton-authenticator.svg",
         ios: "https://apps.apple.com/app/apple-store/id6741758667?pt=106513916&ct=pme_all_auto&mt=8",
         android: "https://play.google.com/store/apps/details?id=proton.android.authenticator",
         desktop: "https://proton.me/authenticator/download"
@@ -55,7 +55,7 @@ export const AUTHENTICATOR_APPS: readonly AuthenticatorApp[] = [
     {
         id: "twofas",
         name: "2FAS",
-        logo: "/logos/brands/2fas.svg",
+        logo: "/logos/authenticators/2fas.svg",
         ios: "https://apps.apple.com/us/app/2fas-auth/id1217793794",
         android: "https://play.google.com/store/apps/details?id=com.twofasapp",
         desktop: "https://2fas.com/auth/"
@@ -63,21 +63,21 @@ export const AUTHENTICATOR_APPS: readonly AuthenticatorApp[] = [
     {
         id: "authy",
         name: "Authy",
-        logo: "/logos/brands/authy.svg",
+        logo: "/logos/authenticators/authy.svg",
         ios: "https://apps.apple.com/us/app/twilio-authy/id494168017",
         android: "https://play.google.com/store/apps/details?id=com.authy.authy"
     },
     {
         id: "ente",
         name: "Ente Auth",
-        logo: "/logos/brands/ente.svg",
+        logo: "/logos/authenticators/ente.svg",
         ios: "https://apps.apple.com/us/app/ente-auth/id6444121398",
         android: "https://play.google.com/store/apps/details?id=io.ente.auth"
     },
     {
         id: "aegis",
         name: "Aegis",
-        logo: "/logos/brands/aegis.svg",
+        logo: "/logos/authenticators/aegis.svg",
         android: "https://play.google.com/store/apps/details?id=com.beemdevelopment.aegis"
     }
 ];

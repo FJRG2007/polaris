@@ -97,7 +97,7 @@ export function AuthenticatorGuide({
                         <span className="min-w-0 flex-1 truncate text-sm" title={app.name}>
                             {app.name}
                             {notes[app.id] && (
-                                <span className="ml-1.5 text-xs text-muted-foreground">
+                                <span className="ms-1.5 text-xs text-muted-foreground">
                                     {notes[app.id]}
                                 </span>
                             )}
