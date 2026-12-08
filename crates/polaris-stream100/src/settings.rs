@@ -256,7 +256,7 @@ impl Settings {
         set(&mut settings.page_count, stored.get("pageCount"));
         settings.later_pages = valid_items(stored.get("laterPages"), MAX_DEVICE_PAGES - 1);
         if stored.get("pageCount").is_none() {
-            settings.carry_second_page(stored);
+            settings.carry_second_page(&stored);
         }
         settings.page_count = settings.page_count.clamp(1, MAX_DEVICE_PAGES as u8);
         each(&mut settings.mute_selected, stored.get("muteSelected"));
@@ -269,20 +269,27 @@ impl Settings {
     /// A file from before pages kept one fixed second page (`buttons2`,
     /// `knobPress2`, `knobs2`); it becomes page 2. An empty action there used
     /// the first page's, so it is carried over as that action.
-    fn carry_second_page(&mut self, stored: &serde_json::Value) {
+    fn carry_second_page(&mut self, stored: &serde_json::Map<String, serde_json::Value>) {
         let mut buttons: [ActionId; 4] = Default::default();
         let mut presses: [ActionId; 4] = Default::default();
         let mut knobs: [Option<Target>; 4] = Default::default();
         each(&mut buttons, stored.get("buttons2"));
         each(&mut presses, stored.get("knobPress2"));
         each(&mut knobs, stored.get("knobs2"));
-        let used = buttons.iter().chain(&presses).any(|action| !action.trim().is_empty())
+        let used = buttons
+            .iter()
+            .chain(&presses)
+            .any(|action| !action.trim().is_empty())
             || knobs.iter().any(Option::is_some);
         if !used {
             return;
         }
         let own = |action: &ActionId, first: &ActionId| {
-            Some(if action.trim().is_empty() { first.clone() } else { action.clone() })
+            Some(if action.trim().is_empty() {
+                first.clone()
+            } else {
+                action.clone()
+            })
         };
         self.later_pages = vec![PageControls {
             buttons: std::array::from_fn(|index| own(&buttons[index], &self.buttons[index])),
@@ -294,7 +301,8 @@ impl Settings {
 
     /// What `page` (0 the first) puts on the controls, when it is a later page.
     pub fn later_page(&self, page: usize) -> Option<&PageControls> {
-        page.checked_sub(1).and_then(|index| self.later_pages.get(index))
+        page.checked_sub(1)
+            .and_then(|index| self.later_pages.get(index))
     }
 }
 
@@ -472,5 +480,33 @@ mod tests {
             settings.profiles.is_empty(),
             "a profile pointing past the pages is dropped"
         );
+    }
+
+    #[test]
+    fn the_fixed_second_page_of_an_old_file_becomes_page_two() {
+        let old = r#"{"buttons":["device:muteAll","","",""],"buttons2":["device:preset1","","",""],"knobs2":[null,{"kind":"output"},null,null]}"#;
+        let settings = Settings::from_json(old);
+        assert_eq!(settings.page_count, 2);
+        let two = settings.later_page(1).unwrap();
+        assert_eq!(two.buttons[0].as_deref(), Some("device:preset1"));
+        assert_eq!(
+            two.buttons[1].as_deref(),
+            Some(settings.buttons[1].as_str()),
+            "an empty action there was page 1's"
+        );
+        assert_eq!(two.knobs[1], Some(Target::Output));
+        assert_eq!(two.knobs[0], None);
+    }
+
+    #[test]
+    fn an_old_file_with_no_second_page_keeps_one_and_pages_are_capped() {
+        let settings =
+            Settings::from_json(r#"{"buttons2":["","","",""],"knobs2":[null,null,null,null]}"#);
+        assert_eq!(settings.page_count, 1);
+        assert!(settings.later_page(1).is_none());
+        let many = Settings::from_json(r#"{"pageCount":40,"laterPages":[]}"#);
+        assert_eq!(usize::from(many.page_count), MAX_DEVICE_PAGES);
+        let none = Settings::from_json(r#"{"pageCount":0}"#);
+        assert_eq!(none.page_count, 1);
     }
 }

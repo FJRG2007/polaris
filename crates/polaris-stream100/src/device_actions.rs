@@ -148,7 +148,9 @@ fn page_of(rest: &str) -> Option<u8> {
         return None;
     }
     let page: u8 = rest.parse().ok()?;
-    (1..=crate::settings::MAX_DEVICE_PAGES as u8).contains(&page).then_some(page)
+    (1..=crate::settings::MAX_DEVICE_PAGES as u8)
+        .contains(&page)
+        .then_some(page)
 }
 
 impl DeviceAction {
@@ -279,15 +281,14 @@ fn catalog() -> Vec<(String, Names, Names)> {
     for page in 1..=crate::settings::MAX_DEVICE_PAGES {
         list.push(fixed(
             &format!("page.goto.{page}"),
-            (&format!("Go to page {page}"), &format!("Ir a la página {page}")),
+            (
+                &format!("Go to page {page}"),
+                &format!("Ir a la página {page}"),
+            ),
             (&format!("Page {page}"), &format!("Página {page}")),
         ));
     }
-    list.push(fixed(
-        "none",
-        ("Nothing", "Nada"),
-        ("", ""),
-    ));
+    list.push(fixed("none", ("Nothing", "Nada"), ("", "")));
     list.push(fixed(
         "discord.mute",
         ("Discord: mute", "Discord: silenciar"),
@@ -525,7 +526,12 @@ mod tests {
             DeviceAction::parse("device:page.goto.10"),
             Some(DeviceAction::PageGoto(10))
         );
-        for id in ["device:page.goto.0", "device:page.goto.11", "device:page.goto.01", "device:page.goto."] {
+        for id in [
+            "device:page.goto.0",
+            "device:page.goto.11",
+            "device:page.goto.01",
+            "device:page.goto.",
+        ] {
             assert_eq!(DeviceAction::parse(id), None, "{id}");
         }
         assert_eq!(glyph(DeviceAction::Nothing), None);

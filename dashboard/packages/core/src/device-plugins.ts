@@ -1073,7 +1073,10 @@ export function readPluginProfiles(settings: readonly PluginSetting[], stored: u
 /** The values a plugin runs with under one profile: the settings file, with that profile's grouped values over it. */
 export function pluginProfileValues(flat: Record<string, PluginSettingValue>, profiles: PluginProfiles, id: string): Record<string, PluginSettingValue> {
     const profile = profiles.list.find((item) => item.id === id);
-    return profile ? { ...flat, ...profile.values } : flat;
+    if (!profile) return flat;
+    // A profile with pages has its own: none of the file's later pages or names may show through where it left a page sparse.
+    const base = Object.hasOwn(profile.values, PLUGIN_PAGES_KEY) ? Object.fromEntries(Object.entries(flat).filter(([key]) => !key.includes("@"))) : flat;
+    return { ...base, ...profile.values };
 }
 
 /** What the app can tell right now, for the rules. */

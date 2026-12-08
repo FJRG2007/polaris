@@ -57,11 +57,11 @@ export const pluginNoteSchema = z.object({
     text: z.string().trim().min(1).max(200)
 });
 
-/** Which of its device's pages is shown, and the setting each control reads from there (`button1` -> `page2Button1`). */
+/** Which of its device's pages is shown, and the setting each control reads from there (`button1` -> `button1@2`). */
 export const pluginPageSchema = z.object({
-    index: z.number().int().min(0).max(7),
-    count: z.number().int().min(2).max(8),
-    slots: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/)).refine((slots) => Object.keys(slots).length <= 32).optional()
+    index: z.number().int().min(0).max(9),
+    count: z.number().int().min(2).max(10),
+    slots: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}(@[0-9]{1,2})?$/)).refine((slots) => Object.keys(slots).length <= 32).optional()
 });
 
 /** A program its device can move, as the plugin's settings page lists it: the name, whether it plays audio now, and the category it counts in (null: none). */

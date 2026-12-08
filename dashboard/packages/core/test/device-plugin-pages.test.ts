@@ -141,3 +141,11 @@ describe("page requests", () => {
         expect(moved.ok && read(moved.values)).toEqual(moved.ok && moved.values);
     });
 });
+
+describe("pages in a profile", () => {
+    it("are the profile's own, with none of the file's later pages showing through", () => {
+        const profiles: plugins.PluginProfiles = { manual: null, list: [{ id: "work", name: "Work", rules: plugins.NO_PLUGIN_PROFILE_RULES, values: { button1: "media:next", "@pages": 1 } }] };
+        const flat = { button1: "media:play", "button1@2": "media:mute", "@name@2": "Games", "@pages": 2, lights: true };
+        expect(plugins.pluginProfileValues(flat, profiles, "work")).toEqual({ button1: "media:next", "@pages": 1, lights: true });
+    });
+});

@@ -442,21 +442,23 @@ pub fn latest_screen_json() -> String {
     read.to_string()
 }
 
-/// The page shown, for the plugin's drawing of the device to follow: on the
-/// second, each knob, button and press reads from its `page2` setting.
+/// The page shown, for the plugin's drawing of the device to follow: on a
+/// later page, each knob, button and press reads from its paged setting
+/// (`button1@2` for the first button of page 2).
 fn page_json(mark: screen::PageMark) -> Option<serde_json::Value> {
     if mark.count < 2 {
         return None;
     }
     let mut slots = serde_json::Map::new();
-    if mark.index == 1 {
+    if mark.index > 0 {
+        let page = mark.index + 1;
         for index in 1..=4 {
-            slots.insert(
-                format!("button{index}"),
-                format!("page2Button{index}").into(),
-            );
-            slots.insert(format!("press{index}"), format!("page2Press{index}").into());
-            slots.insert(format!("knob{index}"), format!("page2Knob{index}").into());
+            for kind in ["button", "press", "knob"] {
+                slots.insert(
+                    format!("{kind}{index}"),
+                    format!("{kind}{index}@{page}").into(),
+                );
+            }
         }
     }
     Some(serde_json::json!({ "index": mark.index, "count": mark.count, "slots": slots }))
