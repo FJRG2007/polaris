@@ -166,7 +166,8 @@ export function percentile(values: readonly number[], p: number): number | null 
     const index = (sorted.length - 1) * p;
     const low = Math.floor(index);
     const high = Math.ceil(index);
-    return sorted[low] + (sorted[high] - sorted[low]) * (index - low);
+    const below = sorted[low] ?? 0;
+    return below + ((sorted[high] ?? below) - below) * (index - low);
 }
 
 export function median(values: readonly number[]): number | null {

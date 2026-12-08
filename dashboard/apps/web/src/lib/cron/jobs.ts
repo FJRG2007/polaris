@@ -270,7 +270,9 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // the budget and a busy line decide whether one actually runs.
         everyMs: 5 * MINUTE,
         // Leased: two runners would each spend the line on a test.
-        leaseMs: 3 * MINUTE,
+        // Longer than the five-minute cadence, as every lease here is: a capped
+        // test ends well inside it and releases it on the way out.
+        leaseMs: 10 * MINUTE,
         run: () => runScheduledSpeedTest()
     },
     {

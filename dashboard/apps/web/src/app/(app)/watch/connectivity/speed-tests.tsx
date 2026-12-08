@@ -42,17 +42,33 @@ const VALUE_OF: Record<SpeedSignal, (row: SpeedRow) => number | null> = {
     bufferbloat: (row) => bloatOf(row)
 };
 
+function isSpeedReport(body: unknown): body is SpeedReport {
+    if (typeof body !== "object" || body === null) return false;
+    const value = body as Partial<SpeedReport>;
+    return (
+        typeof value.baseline === "object" &&
+        value.baseline !== null &&
+        typeof value.settings === "object" &&
+        value.settings !== null &&
+        Array.isArray(value.history) &&
+        Array.isArray(value.degraded)
+    );
+}
+
 export function SpeedTests() {
     const t = useTranslations("watch");
     const format = useDisplayFormat();
     const [pending, startTransition] = useTransition();
     const [message, setMessage] = useState<{ text: string; tone: "info" | "danger" } | null>(null);
-    const { data: report, loading, error, refresh } = useLiveResource<SpeedReport>({
+    const { data, loading, error, refresh } = useLiveResource<SpeedReport>({
         url: "/api/watch/connectivity/speed",
         cacheKey: "watch.connectivity.speed",
         intervalMs: POLL_MS,
-        select: (body) => body as SpeedReport
+        select: (body) => (isSpeedReport(body) ? body : null)
     });
+    // A server from before speed tests answers without these fields; that reads
+    // as no tests yet rather than as a crash.
+    const report = isSpeedReport(data) ? data : null;
 
     const mbps = (value: number) =>
         t("connectivity.speed.mbps", {
