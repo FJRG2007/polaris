@@ -13,9 +13,8 @@
 
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
-import { numberLocaleFor } from "@polaris/core";
 import { hospitalityTFor } from "./i18n";
-import { formatMoney } from "../model/money-format";
+import { formatMoney, venueLocale } from "../model/money-format";
 import type { HospitalityKey } from "../../messages";
 import type { StockUnit } from "../model/stock-units";
 import { own } from "./own-permission";
@@ -40,7 +39,7 @@ export interface OfflineStepAlert {
 /** The venue's money as its own country writes it, like its receipts (see
  *  `ticketLocale` in printing.ts), with the words in the manager's language. */
 function venueNumbers(language: string, country: string) {
-    const locale = numberLocaleFor(language, country ? country.slice(0, 2).toUpperCase() : null);
+    const locale = venueLocale(language, country);
     return { number: (value: number | null | undefined, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat(locale, options).format(value ?? 0) };
 }
 

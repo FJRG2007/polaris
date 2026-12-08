@@ -76,6 +76,12 @@ export interface VenueView {
     readonly businessName: string;
     readonly taxId: string;
     readonly address: string;
+    /** Contact lines printed under the address; missing on a cached copy. */
+    readonly phone?: string;
+    readonly email?: string;
+    readonly website?: string;
+    /** The venue's logo picture ("" none); missing on a cached copy. */
+    readonly logo?: string;
     readonly currency: string;
     readonly footer: string;
     readonly ticketPrefix: string;
@@ -144,6 +150,8 @@ export interface CategoryView {
     readonly icon?: CategoryIcon;
     /** When its products are sold, on top of each one's own; null (or missing on a cached copy) is always. */
     readonly schedule?: Schedule | null;
+    /** Shared option groups every product in it offers, after each product's own; missing on a cached copy (none). */
+    readonly modifierSets?: string[];
 }
 
 export interface ProductView {
@@ -243,6 +251,10 @@ const VENUE_SELECT = {
     businessName: true,
     taxId: true,
     address: true,
+    phone: true,
+    email: true,
+    website: true,
+    logo: true,
     currency: true,
     footer: true,
     ticketPrefix: true,
@@ -366,7 +378,8 @@ export async function readMenu(venueId: string | null, shelf: VenueShelf | null 
                 translations: true,
                 handOrdered: true,
                 icon: true,
-                schedule: true
+                schedule: true,
+                modifierSets: true
             },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 500
@@ -481,7 +494,7 @@ const TAX_FIELDS = {
  * with what it was and what it became, in the same transaction.
  */
 export async function saveVenue(input: VenueInput, actor: Actor): Promise<string> {
-    const { id, taxRates, discountLimits, tenders, tipPool, orgId, ...rest } = input;
+    const { id, taxRates, discountLimits, tenders, tipPool, orgId, logoRaster, ...rest } = input;
     const belongs = await venueOrgChange(id, orgId, actor);
     // The full invoices are a series of their own: never sharing the tickets' prefix.
     if (
@@ -500,6 +513,7 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
                   cashRoundingCents: input.cashRoundingCents ?? preset.cashRoundingCents
               }
             : {}),
+        ...(rest.logo !== undefined ? { logoRaster: logoRasterValue(rest.logo, logoRaster) } : {}),
         ...(discountLimits !== undefined
             ? { discountLimits: { ...discountLimits } as Prisma.InputJsonValue }
             : {}),
@@ -550,7 +564,21 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
         return row;
     });
     publishHospitalityChange({ venueId: saved.id, actorId: actor.id, topic: "menu" });
+    // The customer screen shows the venue's name and logo while it waits.
+    publishHospitalityChange({ venueId: saved.id, actorId: actor.id, topic: "display" });
     return saved.id;
+}
+
+/**
+ * The printer rasters kept with a logo: none without a logo, and none for a
+ * logo sent without them (it prints nothing rather than an old picture). A
+ * save that leaves the logo out never reaches here and keeps what it had.
+ */
+function logoRasterValue(
+    logo: string,
+    rasters: VenueInput["logoRaster"]
+): Prisma.InputJsonValue | typeof Prisma.DbNull {
+    return logo && rasters ? (rasters as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
 }
 
 const SERIES_FIELDS = { taxId: true, ticketPrefix: true, invoicePrefix: true } as const;
@@ -1405,7 +1433,7 @@ export async function saveModifierSet(input: ModifierSetInput, actorId: string):
     return saved.id;
 }
 
-/** Deletes a shared set and takes it off every product that used it, in one transaction. */
+/** Deletes a shared set and takes it off every product and category that used it, in one transaction. */
 export async function deleteModifierSet(id: string, actorId: string): Promise<void> {
     await prisma.$transaction(async (tx) => {
         const users = await tx.hospitalityProduct.findMany({
@@ -1417,6 +1445,16 @@ export async function deleteModifierSet(id: string, actorId: string): Promise<vo
             await tx.hospitalityProduct.update({
                 where: { id: user.id },
                 data: { modifierSets: user.modifierSets.filter((s) => s !== id) }
+            });
+        const categories = await tx.hospitalityCategory.findMany({
+            where: { modifierSets: { has: id } },
+            select: { id: true, modifierSets: true },
+            take: 500
+        });
+        for (const category of categories)
+            await tx.hospitalityCategory.update({
+                where: { id: category.id },
+                data: { modifierSets: category.modifierSets.filter((s) => s !== id) }
             });
         await tx.hospitalityModifierSet.deleteMany({ where: { id } });
     });

@@ -16,6 +16,7 @@ import { remoteDesktopsT } from "../lib/i18n";
 import { RDP_IMPORT_MAX_FILES } from "../model/rdp-file";
 import type { RemoteDesktopsKey } from "../../messages";
 import { outcome, RemoteRefusal, type Outcome } from "../lib/outcome";
+import { currentShelf } from "../lib/access";
 import {
     computerSchema,
     computerQuerySchema,
@@ -66,7 +67,7 @@ export async function listComputersAction(raw: unknown = {}): Promise<Outcome<Co
 }
 
 export async function computerSettingsAction(raw: unknown): Promise<Outcome<{ computer: ComputerSettings }>> {
-    return outcome("remote-desktops.manage", async () => ({ computer: await computers.computerSettings(parse(idInput, raw).id) }));
+    return outcome("remote-desktops.manage", async (user) => ({ computer: await computers.computerSettings(user, parse(idInput, raw).id) }));
 }
 
 export async function saveComputerAction(raw: unknown): Promise<Outcome<{ computer: ComputerCard }>> {
@@ -79,7 +80,10 @@ export async function saveComputerAction(raw: unknown): Promise<Outcome<{ comput
 
 /** Which of these addresses are computers already here, so an import can leave them unticked. */
 export async function existingComputersAction(raw: unknown): Promise<Outcome<{ keys: string[] }>> {
-    return outcome("remote-desktops.manage", async () => ({ keys: [...(await computers.existingKeys(parse(addressesInput, raw).computers))] }));
+    return outcome("remote-desktops.manage", async (user) => {
+        const shelf = await currentShelf(user);
+        return { keys: [...(await computers.existingKeys(shelf.orgId, parse(addressesInput, raw).computers))] };
+    });
 }
 
 /**
@@ -207,5 +211,5 @@ export async function setRouteAction(raw: unknown): Promise<Outcome<{ reach: Rea
 }
 
 export async function listSessionsAction(raw: unknown): Promise<Outcome<{ rows: SessionRow[]; next: string | null }>> {
-    return outcome("remote-desktops.manage", async () => computers.listSessions(parse(cursorInput, raw ?? {}).cursor));
+    return outcome("remote-desktops.manage", async (user) => computers.listSessions(user, parse(cursorInput, raw ?? {}).cursor));
 }

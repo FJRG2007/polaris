@@ -25,6 +25,7 @@ import {
     Webhook
 } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useAppUrl } from "@/components/app-url";
 import * as core from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { appLink } from "@/lib/open-in-app";
@@ -260,7 +261,8 @@ function Webhooks({ sessionId }: { sessionId: string }) {
     const [made, setMade] = useState<{ url: string; secret: string } | null>(null);
     const [revoking, setRevoking] = useState<SessionWebhookView | null>(null);
     const [busy, setBusy] = useState(false);
-    const origin = typeof window === "undefined" ? "" : window.location.origin;
+    // Called from outside this network: the instance's public address.
+    const origin = useAppUrl();
     const read = useCallback(async () => {
         try {
             const answer = await readLifecycle<{ hooks?: SessionWebhookView[] }>("/api/polar/code/webhooks", { sessionId });
@@ -406,8 +408,11 @@ function CopyRow({ label, value }: { label: string; value: string }) {
 function ContinueElsewhere({ sessionId }: { sessionId: string }) {
     const t = useTranslations("polar");
     const toast = ui.useToast();
+    // The desktop app reconnects to the server this tab is on; the shared
+    // address is the instance's public one, which a phone can open.
+    const appUrl = useAppUrl();
     const origin = typeof window === "undefined" ? "" : window.location.origin;
-    const url = `${origin}${sessionPath(sessionId)}`;
+    const url = `${appUrl}${sessionPath(sessionId)}`;
     const share = async () => {
         try {
             if (typeof navigator !== "undefined" && typeof navigator.share === "function") {

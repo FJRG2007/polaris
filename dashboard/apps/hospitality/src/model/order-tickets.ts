@@ -25,6 +25,8 @@ export interface VenueHeader {
     readonly businessName: string;
     readonly taxId: string;
     readonly address: string;
+    /** Printed under the address; empty or missing prints nothing. */
+    readonly phone?: string;
     readonly currency: string;
     readonly footer: string;
 }
@@ -179,6 +181,7 @@ export function header(venue: VenueHeader, title: string): NonNullable<TicketDoc
         ...(venue.businessName && venue.businessName !== venue.name ? [{ text: venue.name, align: "center" as const }] : []),
         ...(venue.taxId ? [{ text: venue.taxId, align: "center" as const }] : []),
         ...venue.address.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 4).map((text) => ({ text, align: "center" as const })),
+        ...(venue.phone?.trim() ? [{ text: venue.phone.trim(), align: "center" as const }] : []),
         { text: title, bold: true, large: true, align: "center" }
     ];
 }

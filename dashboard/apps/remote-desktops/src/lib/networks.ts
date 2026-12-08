@@ -116,10 +116,29 @@ async function usableRows(actor: nets.PathActor): Promise<ViewRow[]> {
     });
 }
 
+/**
+ * The caller as seen from the open shelf: on their own, no organization's
+ * paths; in an organization, that organization's only (and none when they are
+ * no longer a member of it).
+ */
+async function shelfActor(user: SessionUser): Promise<{ actor: nets.PathActor; orgs: nets.PathOrg[] }> {
+    const [{ actor, orgs }, shelf] = await Promise.all([pathActor(user), host.workspaceScope.currentShelf(user.id)]);
+    const open = orgs.filter((org) => org.id === shelf.orgId);
+    return {
+        actor: {
+            ...actor,
+            memberOrgs: new Set(open.map((org) => org.id)),
+            managedOrgs: new Set(open.filter((org) => org.manages).map((org) => org.id))
+        },
+        orgs: open
+    };
+}
+
+/** The paths of the open shelf: the caller's own, the open organization's, the instance's. */
 export async function listPaths(
     user: SessionUser
 ): Promise<{ paths: nets.PathView[]; orgs: nets.PathOrg[]; scopes: nets.PathScope[]; tailnet: nets.TailnetSupport }> {
-    const { actor, orgs } = await pathActor(user);
+    const { actor, orgs } = await shelfActor(user);
     const [rows, tailnet] = await Promise.all([usableRows(actor), host.remoteDesktopsHost.tailnetSupport()]);
     return { paths: rows.map((row) => view(row, actor, orgs)), orgs, scopes: nets.creatableScopes(actor), tailnet };
 }

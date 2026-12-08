@@ -17,6 +17,7 @@ import { firesNow } from "../model/courses";
 import { allergenList, type Allergen } from "../model/allergens";
 import {
     chooseModifiers,
+    setRefsOf,
     withShared,
     type ChoiceContext,
     type ChosenModifier
@@ -797,7 +798,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     const [products, area, stored, venue, route] = await Promise.all([
         prisma.hospitalityProduct.findMany({
             where: { id: { in: ids } },
-            include: { category: { select: { station: true, schedule: true } } }
+            include: { category: { select: { station: true, schedule: true, modifierSets: true } } }
         }),
         areaOfOrder(prisma, order),
         prisma.hospitalityOrderLine.findMany({
@@ -813,7 +814,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     ]);
     const clock = clockAt(Date.now(), venueZone(venue ?? {}));
     // The shared option groups the products use, in one query.
-    const library = await sharedGroups(products.flatMap((p) => p.modifierSets ?? []));
+    const library = await sharedGroups(products.flatMap(setRefsOf));
     // Catalog (at today's price, model/menu-days) -> venue -> area, in one query per layer (lib/pricing).
     const items = await itemsInArea(
         prisma,
@@ -841,7 +842,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
         const tiers = buffet ? tierGroup(buffet, price) : null;
         return [
             ...(tiers ? [tiers] : []),
-            ...withShared(groupsOf(p.modifiers), p.modifierSets, library)
+            ...withShared(groupsOf(p.modifiers), setRefsOf(p), library)
         ];
     };
     // A dish of a set menu as the venue (and the table's area) has it now: a dish sold out refuses that choice.
@@ -980,7 +981,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
             });
         // The set menu's own options (a wine pairing), priced like any line's.
         const own = chooseModifiers(
-            withShared(groupsOf(p.modifiers), p.modifierSets, library),
+            withShared(groupsOf(p.modifiers), setRefsOf(p), library),
             line.modifierIds,
             context
         );
@@ -1103,7 +1104,7 @@ export async function addBuffetRound(input: BuffetRoundInput, actor: Actor): Pro
     const [products, area, venue, route] = await Promise.all([
         prisma.hospitalityProduct.findMany({
             where: { id: { in: ids } },
-            include: { category: { select: { station: true, schedule: true } } }
+            include: { category: { select: { station: true, schedule: true, modifierSets: true } } }
         }),
         areaOfTable(prisma, order.tableId),
         prisma.hospitalityVenue.findUnique({
@@ -1113,7 +1114,7 @@ export async function addBuffetRound(input: BuffetRoundInput, actor: Actor): Pro
         routerFor(prisma, order.venueId, order.tableId)
     ]);
     const items = await itemsInArea(prisma, order.venueId, area, products);
-    const library = await sharedGroups(products.flatMap((p) => p.modifierSets ?? []));
+    const library = await sharedGroups(products.flatMap(setRefsOf));
     const context: ChoiceContext = { soldOut: new Set(venue?.soldOutOptions ?? []), priceKeys: [] };
     const rates = readRates(venue?.taxRates);
     const byId = new Map(products.map((p) => [p.id, p]));
@@ -1173,7 +1174,7 @@ export async function addBuffetRound(input: BuffetRoundInput, actor: Actor): Pro
                         .array(modifierGroupSchema)
                         .catch([])
                         .parse(p.modifiers ?? []),
-                    p.modifierSets,
+                    setRefsOf(p),
                     library
                 ),
                 line.modifierIds,

@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { WebSocket, WebSocketServer } from "ws";
 import { afterEach, describe, expect, it } from "vitest";
-import { signDesktopTicket, type DesktopTicketClaims } from "@/lib/remote-desktops-host";
+import { desktopProbeTargets, signDesktopTicket, type DesktopTicketClaims } from "@/lib/remote-desktops-host";
 import * as gw from "../../desktop-gateway.mjs";
 
 const SECRET = "test-auth-secret-for-remote-desktops";
@@ -37,6 +37,9 @@ describe("tickets", () => {
         const token = signDesktopTicket(CLAIMS, SECRET, now);
         expect(gw.verifyTicket(token, gw.ticketKey("other-secret"))).toBeNull();
         expect(gw.ticketKey("")).toBeNull();
+        expect(gw.verifyTicket(token, [gw.ticketKey("other-secret"), null, gw.ticketKey(SECRET)])).toMatchObject(CLAIMS);
+        expect(gw.verifyTicket(token, [gw.ticketKey("other-secret"), null])).toBeNull();
+        expect(gw.verifyTicket(token, [])).toBeNull();
         expect(gw.verifyTicket(signDesktopTicket(CLAIMS, "", now), gw.ticketKey(""))).toBeNull();
         const [body, mac] = token.split(".");
         const changed = Buffer.from(
@@ -55,6 +58,25 @@ describe("tickets", () => {
         const claims = gw.verifyTicket(signDesktopTicket(CLAIMS, SECRET), gw.ticketKey(SECRET))!;
         expect(spent.spend(claims)).toBe(true);
         expect(spent.spend(claims)).toBe(false);
+    });
+});
+
+describe("where a Check is asked", () => {
+    it("asks the gateway container first with its own key, then the dashboard's gateway", () => {
+        expect(desktopProbeTargets({ POLARIS_AUTH_SECRET: "auth" }, "volume-key")).toEqual([
+            { url: "http://desktop-gateway:3002/desktop/probe", key: "volume-key" },
+            { url: "http://127.0.0.1:3001/desktop/probe", key: "auth" }
+        ]);
+    });
+
+    it("asks only the dashboard's gateway when there is no shared key", () => {
+        expect(desktopProbeTargets({ POLARIS_WS_PORT: "4001", POLARIS_AUTH_SECRET: "auth" }, null)).toEqual([
+            { url: "http://127.0.0.1:4001/desktop/probe", key: "auth" }
+        ]);
+    });
+
+    it("follows an overridden gateway address, without a doubled slash", () => {
+        expect(desktopProbeTargets({ POLARIS_DESKTOP_GATEWAY_URL: "http://gw:9000/" }, "k")[0].url).toBe("http://gw:9000/desktop/probe");
     });
 });
 

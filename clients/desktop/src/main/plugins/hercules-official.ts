@@ -387,7 +387,7 @@ export interface ImportedControl {
     readonly official: string;
     readonly name: string;
     readonly sources: readonly string[];
-    /** The plugin setting and value it became, or null when Polaris has no equivalent (or keeps only two pages). */
+    /** The plugin setting and value it became, or null when Polaris has no equivalent (or the page is past the ones kept). */
     readonly mapped: { readonly key: string; readonly value: string; } | null;
     /** Whether it was kept in the imported layout (`layout`), for when the plugin can do it. */
     readonly kept: boolean;
@@ -439,8 +439,8 @@ export interface StreamControlImport {
     readonly pages: number;
     readonly controls: readonly ImportedControl[];
     /**
-     * Flat plugin values for the first two pages (`knob1`, `programs`,
-     * `button4`, `page2Knob2`, `page2Button1`...), what the plugin's settings
+     * Flat plugin values for the kept pages (`knob1`, `programs`,
+     * `button4`, `knob2@2`, `button1@3`...), what the plugin's settings
      * become; a control with no equivalent leaves its keys out.
      */
     readonly values: Readonly<Record<string, string | null>>;
@@ -450,8 +450,8 @@ export interface StreamControlImport {
 /** Stream Control's knob preset names, to the plugin's knob categories. */
 const KNOB_PRESETS: Readonly<Record<string, string>> = { calls: "calls", chat: "calls", music: "music", games: "games", gaming: "games", browser: "browser", system: "system" };
 
-/** The pages the plugin's settings hold (crates/polaris-stream100/src/plugin.rs, `page2*`). */
-export const PLUGIN_PAGES = 2;
+/** The pages an import keeps: all of Stream Control's (the plugin holds up to ten, `PLUGIN_PAGE_MAX`). */
+export const PLUGIN_PAGES = 8;
 /** The longest knob name the plugin shows (settings.rs, `MAX_KNOB_NAME`). */
 const MAX_KNOB_NAME = 10;
 /** The longest line of programs a page's knobs share (settings.rs, `MAX_APPS_TEXT`). */
@@ -511,28 +511,23 @@ function buttonSetting(action: LayoutAction): string | null {
 }
 
 /**
- * The plugin's flat settings for a layout's first two pages, every control
- * of both set so the device ends up as Stream Control had it: a knob press
- * goes back to muting its knob (Stream Control's), a second-page knob that is
- * the first page's is `same`, and an empty second-page button is
- * `device:none` (an empty one would run the first page's). A knob's name is
- * the first page's on both, as the plugin shows it.
+ * The plugin's flat settings for a layout's pages, every control set so the
+ * device ends up as Stream Control had it: a knob press goes back to muting
+ * its knob (Stream Control's). Page 1 keeps the plain keys (`knob1`,
+ * `button1`); a later page N writes `knob1@N`, `press1@N`, `button1@N` and
+ * `programs@N`, an empty button as null (it holds nothing) and a knob that is
+ * page 1's left out (a missing one follows page 1). A knob's name is page 1's
+ * on every page, as the plugin shows it.
  */
 export function layoutValues(layout: Layout): Record<string, string | null> {
     const values: Record<string, string | null> = {};
-    const [first, second] = layout.pages;
+    const [first, ...later] = layout.pages.slice(0, PLUGIN_PAGES);
     if (!first) return values;
-    const knobs = [0, 1, 2, 3].map((index) => {
-        const knob = first.knobs[index];
+    const knobsOf = (page: Layout["pages"][number]) => [0, 1, 2, 3].map((index) => {
+        const knob = page.knobs[index];
         return knob ? knobSetting(knob) : null;
     });
-    const knobs2 = [0, 1, 2, 3].map((index) => {
-        const knob = second?.knobs[index];
-        const setting = knob ? knobSetting(knob) : null;
-        const mine = knobs[index] ?? null;
-        const same = !second || (setting !== null && mine !== null && setting.choice === mine.choice && setting.apps.join("\n") === mine.apps.join("\n"));
-        return same ? "same" : setting;
-    });
+    const knobs = knobsOf(first);
     for (let slot = 1; slot <= 4; slot++) {
         const knob = knobs[slot - 1];
         if (knob) {
@@ -542,15 +537,24 @@ export function layoutValues(layout: Layout): Record<string, string | null> {
         const button = first.buttons[slot - 1];
         if (button) values[`button${slot}`] = buttonSetting(button.action);
         values[`press${slot}`] = null;
-        values[`page2Press${slot}`] = null;
-        const knob2 = knobs2[slot - 1];
-        if (knob2 === "same") values[`page2Knob${slot}`] = "same";
-        else if (knob2) values[`page2Knob${slot}`] = knob2.choice;
-        const button2 = second?.buttons[slot - 1];
-        values[`page2Button${slot}`] = second ? (button2 ? (buttonSetting(button2.action) ?? "device:none") : "device:none") : null;
     }
     values.programs = programsLine(knobs.map((knob) => (knob?.choice === "apps" ? knob : null)));
-    values.page2Programs = programsLine(knobs2.map((knob) => (knob !== "same" && knob?.choice === "apps" ? knob : null)));
+    later.forEach((page, index) => {
+        const at = `@${index + 2}`;
+        const own = knobsOf(page).map((setting, slot) => {
+            const mine = knobs[slot] ?? null;
+            const same = setting !== null && mine !== null && setting.choice === mine.choice && setting.apps.join("\n") === mine.apps.join("\n");
+            return same ? null : setting;
+        });
+        for (let slot = 1; slot <= 4; slot++) {
+            const knob = own[slot - 1];
+            if (knob) values[`knob${slot}${at}`] = knob.choice;
+            values[`press${slot}${at}`] = null;
+            const button = page.buttons[slot - 1];
+            values[`button${slot}${at}`] = button ? buttonSetting(button.action) : null;
+        }
+        values[`programs${at}`] = programsLine(own.map((knob) => (knob?.choice === "apps" ? knob : null)));
+    });
     return values;
 }
 
@@ -644,7 +648,7 @@ export function importStreamControl(text: string): StreamControlImport | null {
     const mappedControls = controls.map((c) => {
         const position = order.indexOf(c.page);
         if (position >= PLUGIN_PAGES) return c;
-        const key = position === 0 ? `${c.control}${c.slot}` : `page2${c.control === "knob" ? "Knob" : "Button"}${c.slot}`;
+        const key = `${c.control}${c.slot}${position === 0 ? "" : `@${position + 1}`}`;
         const value = values[key];
         return typeof value === "string" && c.kept ? { ...c, mapped: { key, value } } : c;
     });

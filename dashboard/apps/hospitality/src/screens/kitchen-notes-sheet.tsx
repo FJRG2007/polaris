@@ -40,7 +40,7 @@ export function KitchenNotesSheet(props: {
     const save = () => props.onSave({ note: note.trim().slice(0, NOTE_MAX), course, held: props.setMenu ? false : held });
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-            <SheetContent className="gap-4 p-4 sm:w-[26rem]">
+            <SheetContent className="gap-4 p-4 sm:p-4 sm:w-[26rem]">
                 <DialogHeader className="min-w-0 pe-8">
                     <DialogTitle className="truncate" title={props.name}>{t("kitchenNotes.title", { name: props.name })}</DialogTitle>
                     <DialogDescription>{t("kitchenNotes.hint")}</DialogDescription>

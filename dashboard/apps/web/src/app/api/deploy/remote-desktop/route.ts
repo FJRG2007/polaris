@@ -30,7 +30,7 @@ const bodySchema = z.object({
  * with the reason, so the list says so without anybody pressing Check.
  */
 export async function POST(request: Request): Promise<Response> {
-    if (!safeInternalKey(request)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    if (!(await safeInternalKey(request))) return NextResponse.json({ error: "forbidden" }, { status: 403 });
     const parsed = bodySchema.safeParse(await request.json().catch(() => null));
     // i18n-ignore read by a machine, not shown to a person
     if (!parsed.success) return NextResponse.json({ error: "invalid body" }, { status: 400 });

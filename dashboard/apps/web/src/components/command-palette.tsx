@@ -20,6 +20,7 @@
  */
 
 import * as core from "@polaris/core";
+import { useAppUrl } from "@/components/app-url";
 import { ArrowLeft, Compass, CornerDownRight, Loader2, Search, Star, Tag, X } from "lucide-react";
 import { useLauncherItems } from "@/lib/search/use-launcher-items";
 import { useQuicklinks } from "@/lib/search/use-quicklinks";
@@ -330,6 +331,7 @@ export function CommandPalette({
     const t = useTranslations("components");
     const locale = useLocale();
     const toast = useToast();
+    const appUrl = useAppUrl();
     const display = useDisplayFormat();
     const navLabel = useNavLabel();
     const [open, setOpen] = useState(Boolean(host));
@@ -1720,7 +1722,7 @@ export function CommandPalette({
             openedRef.current = true;
             window.open(target.href, "_blank", "noopener");
             setOpen(false);
-        } else if (action === "copyLink") copyText(new URL(target.href, window.location.origin).toString());
+        } else if (action === "copyLink") copyText(new URL(target.href, appUrl).toString());
         else copyText(target.label);
     }
 
