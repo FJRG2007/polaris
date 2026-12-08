@@ -71,10 +71,7 @@ export const LOADED_MAX = 40;
  * The loaded tools a step is sent: what this turn's discovery found first,
  * then what earlier turns used, newest first, at most `LOADED_MAX`.
  */
-export function boundedLoad(
-    found: ReadonlySet<string>,
-    used: ReadonlySet<string>
-): Set<string> {
+export function boundedLoad(found: ReadonlySet<string>, used: ReadonlySet<string>): Set<string> {
     return new Set([...found, ...[...used].reverse()].slice(0, LOADED_MAX));
 }
 
@@ -301,10 +298,10 @@ export function findToolsTool(catalog: readonly SearchEntry[]): ToolSet {
                 const asked = new Set(names ?? []);
                 const named = catalog.filter((entry) => asked.has(entry.name));
                 const ranked = query?.trim() ? rankTools(catalog, query) : [];
-                const found = [
-                    ...named,
-                    ...ranked.filter((entry) => !asked.has(entry.name))
-                ].slice(0, LOAD_MAX);
+                const found = [...named, ...ranked.filter((entry) => !asked.has(entry.name))].slice(
+                    0,
+                    LOAD_MAX
+                );
                 const unknown = [...asked].filter(
                     (name) => !named.some((entry) => entry.name === name)
                 );

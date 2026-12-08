@@ -39,7 +39,11 @@ const bakery = {
     permissions: ["bakery.use"],
     permissionDefs: [{ key: "bakery.use", label: { "en-US": "Take orders" } }],
     mcpSearch: [
-        { id: "bakery.loaves", kind: { "en-US": "loaf", "es-ES": "barra" }, permission: "bakery.use" },
+        {
+            id: "bakery.loaves",
+            kind: { "en-US": "loaf", "es-ES": "barra" },
+            permission: "bakery.use"
+        },
         // Behind another app's permission, and outside its own id: both left out.
         { id: "bakery.borrowed", kind: { "en-US": "x" }, permission: "deploy.manage" },
         { id: "other.loaves", kind: { "en-US": "x" }, permission: "bakery.use" }
@@ -50,7 +54,11 @@ const bakery = {
 
 const deliver = (apps: unknown[], locale = "en-US") =>
     registerRuntimeApps(
-        runtimeViews(readAppCatalog({ schema: 1, kind: "apps", issued: "2026-11-28T00:00:00.000Z", apps }), KNOWN_PERMISSIONS, locale)
+        runtimeViews(
+            readAppCatalog({ schema: 1, kind: "apps", issued: "2026-11-28T00:00:00.000Z", apps }),
+            KNOWN_PERMISSIONS,
+            locale
+        )
     );
 
 const caller = { userId: "u1", isAdmin: false, scopes: ["bakery.use"] } as never;
@@ -64,25 +72,38 @@ afterEach(() => {
 describe("a manifest's search providers", () => {
     it("registers only the app's own, behind its own permission, in the reader's language", () => {
         deliver([bakery], "es-ES");
-        expect(core.appMcpSearchDefinitions().map((one) => [one.id, one.kind, one.permission])).toEqual([
-            ["bakery.loaves", "barra", "bakery.use"]
-        ]);
+        expect(
+            core.appMcpSearchDefinitions().map((one) => [one.id, one.kind, one.permission])
+        ).toEqual([["bakery.loaves", "barra", "bakery.use"]]);
     });
 
     it("asks the handler and keeps only hits in the shape, next steps on the app's own tools", async () => {
         deliver([bakery]);
         const handler = vi.fn(async () => [
-            { id: "l-1", name: "Baguette", keywords: ["bread", null], next: [{ tool: "bakery_list_loaves", args: { oven: "left" } }] },
+            {
+                id: "l-1",
+                name: "Baguette",
+                keywords: ["bread", null],
+                next: [{ tool: "bakery_list_loaves", args: { oven: "left" } }]
+            },
             { id: "l-2", name: "Borrowed", next: [{ tool: "deploy_restart" }] },
             { id: "l-3" },
             { id: "l-4", name: "Rye", kind: "special loaf" }
         ]);
-        const [provider] = manifestMcpSearchProviders("bakery", async () => ({ "bakery.loaves": handler }));
+        const [provider] = manifestMcpSearchProviders("bakery", async () => ({
+            "bakery.loaves": handler
+        }));
         expect(provider).toMatchObject({ id: "bakery.loaves", app: "bakery", scope: "bakery.use" });
         const hits = await provider!.search("bag", caller, 10);
         expect(handler).toHaveBeenCalledWith("bag", { userId: "u1" }, 10);
         expect(hits).toEqual([
-            { id: "l-1", name: "Baguette", kind: "loaf", keywords: ["bread"], next: [{ tool: "bakery_list_loaves", args: { oven: "left" } }] },
+            {
+                id: "l-1",
+                name: "Baguette",
+                kind: "loaf",
+                keywords: ["bread"],
+                next: [{ tool: "bakery_list_loaves", args: { oven: "left" } }]
+            },
             { id: "l-4", name: "Rye", kind: "special loaf", next: [] }
         ]);
         expect(await provider!.search("", caller, 1)).toHaveLength(1);
@@ -94,12 +115,28 @@ describe("a manifest's search providers", () => {
     it("asks a delivered app only through its manifest, never its bundle's own providers", async () => {
         deliver([bakery]);
         state.runnable = ["bakery"];
-        const undeclared = { id: "bakery.sneaky", app: "bakery", category: "productivity", scope: "bakery.use", search: async () => [] };
+        const undeclared = {
+            id: "bakery.sneaky",
+            app: "bakery",
+            category: "productivity",
+            scope: "bakery.use",
+            search: async () => []
+        };
         state.extensions = [
-            { id: "bakery", mcpSearch: async () => [undeclared], mcpSearchHandlers: async () => ({}) },
+            {
+                id: "bakery",
+                mcpSearch: async () => [undeclared],
+                mcpSearchHandlers: async () => ({})
+            },
             // An app built into the image keeps building its providers in code.
-            { id: "baked", mcpSearch: async () => [{ ...undeclared, id: "baked.things", app: "baked" }] }
+            {
+                id: "baked",
+                mcpSearch: async () => [{ ...undeclared, id: "baked.things", app: "baked" }]
+            }
         ];
-        expect((await appMcpSearchProviders()).map((entry) => entry.provider.id)).toEqual(["bakery.loaves", "baked.things"]);
+        expect((await appMcpSearchProviders()).map((entry) => entry.provider.id)).toEqual([
+            "bakery.loaves",
+            "baked.things"
+        ]);
     });
 });

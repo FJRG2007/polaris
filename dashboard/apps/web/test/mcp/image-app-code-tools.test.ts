@@ -11,10 +11,17 @@ import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ index: null as unknown, installed: true, extensions: [] as unknown[] }));
+const state = vi.hoisted(() => ({
+    index: null as unknown,
+    installed: true,
+    extensions: [] as unknown[]
+}));
 vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@/lib/deploy/api/surface", () => ({}));
-vi.mock("@/lib/app-bundles/store", () => ({ bundleRoot: () => "/nonexistent-polaris-test", bundleIndex: () => state.index }));
+vi.mock("@/lib/app-bundles/store", () => ({
+    bundleRoot: () => "/nonexistent-polaris-test",
+    bundleIndex: () => state.index
+}));
 vi.mock("@/lib/app-extensions/installed", () => ({ installedExtensions: () => state.extensions }));
 vi.mock("@/lib/apps/install-presence", () => ({ isAppInstalled: async () => state.installed }));
 
@@ -28,14 +35,27 @@ let entry: Record<string, unknown>;
 
 beforeAll(async () => {
     const writer = pathToFileURL(join(__dirname, "../../../../scripts/app-catalog.mjs")).href;
-    const { catalogEntry } = (await import(writer)) as { catalogEntry: (...args: unknown[]) => Record<string, unknown> };
-    const pkg = JSON.parse(readFileSync(join(__dirname, "../../../game-servers/package.json"), "utf8")) as unknown;
-    entry = catalogEntry(pkg, { file: "game-servers.zip", digest: `sha256:${"a".repeat(64)}`, size: 4096 }, "1.5", ISSUED);
+    const { catalogEntry } = (await import(writer)) as {
+        catalogEntry: (...args: unknown[]) => Record<string, unknown>;
+    };
+    const pkg = JSON.parse(
+        readFileSync(join(__dirname, "../../../game-servers/package.json"), "utf8")
+    ) as unknown;
+    entry = catalogEntry(
+        pkg,
+        { file: "game-servers.zip", digest: `sha256:${"a".repeat(64)}`, size: 4096 },
+        "1.5",
+        ISSUED
+    );
 });
 
 /** Boot as a production image does: its bundle index carries game servers, whose tools are code. */
 function boot(): void {
-    state.index = { format: 1, build: "", apps: { "game-servers": { ...(entry.bundle as object), catalog: entry } } };
+    state.index = {
+        format: 1,
+        build: "",
+        apps: { "game-servers": { ...(entry.bundle as object), catalog: entry } }
+    };
     registerRuntimeApps(catalogViews(null, "en-US"));
     state.extensions = [
         {
@@ -77,7 +97,13 @@ describe("an app the image carries, with its tools in code", () => {
         expect((await connection.list()).map((tool) => tool.name)).toContain("games_console");
         const listed = await connection.call("polaris_tools", { category: "games" });
         expect(listed.kind).toBe("result");
-        const groups = (listed as { structured: { categories: { category: string; tools: { name: string }[] }[] } }).structured.categories;
-        expect(groups.find((group) => group.category === "games")?.tools.map((tool) => tool.name)).toContain("games_console");
+        const groups = (
+            listed as {
+                structured: { categories: { category: string; tools: { name: string }[] }[] };
+            }
+        ).structured.categories;
+        expect(
+            groups.find((group) => group.category === "games")?.tools.map((tool) => tool.name)
+        ).toContain("games_console");
     });
 });

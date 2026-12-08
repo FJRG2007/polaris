@@ -151,8 +151,16 @@ describe("find_tools", () => {
 describe("find_tools with nothing matched", () => {
     const withPlaces: relevance.CatalogEntry[] = [
         ...catalog,
-        { name: "places_devices", description: "The devices in this account's places.", category: "home" },
-        { name: "places_device_control", description: "Switch something on or off.", category: "home" }
+        {
+            name: "places_devices",
+            description: "The devices in this account's places.",
+            category: "home"
+        },
+        {
+            name: "places_device_control",
+            description: "Switch something on or off.",
+            category: "home"
+        }
     ];
 
     it("lists the areas the person has tools in, so a query in another language is not a dead end", async () => {
