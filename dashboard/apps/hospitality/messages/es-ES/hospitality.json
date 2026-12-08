@@ -175,6 +175,7 @@
         "deleteWith": "{count, plural, one {Su # producto se borra con ella.} other {Sus # productos se borran con ella.}} Las cuentas abiertas mantienen lo que tienen.",
         "deleteConfirmWith": "{count, plural, one {Borrar con # producto} other {Borrar con # productos}}",
         "stationHint": "Se sirve directo: bebidas y tapas que el camarero sirve sin comanda.",
+        "setsHint": "Todos los productos de esta familia los ofrecen, tras sus grupos propios.",
         "icon": "Icono",
         "icons": {
             "utensils": "Comida",
@@ -297,7 +298,8 @@
             "lightspeed": "Lightspeed",
             "loyverse": "Loyverse",
             "odoo": "Odoo",
-            "generic": "Otra hoja"
+            "generic": "Otra hoja",
+            "photos": "Fotos de la carta impresa"
         },
         "about": {
             "auto": "Las columnas se reconocen por su nombre. Puedes cambiar cualquiera en el paso siguiente.",
@@ -310,7 +312,8 @@
             "lightspeed": "Exportación de artículos del Back Office. Solo las filas de tipo Item son productos; el IVA va en grupos contables, se usa el 10 %.",
             "loyverse": "Artículos > Exportar. Cada variante es un producto; el IVA se lee de las columnas Tax.",
             "odoo": "Exporta los productos con nombre, precio de venta, categoría, código de barras e impuestos de cliente.",
-            "generic": "Cualquier CSV o Excel con un producto por fila. Asigna las columnas en el paso siguiente."
+            "generic": "Cualquier CSV o Excel con un producto por fila. Asigna las columnas en el paso siguiente.",
+            "photos": "Haz una foto de cada página. Las secciones son categorías, los tamaños y variantes son opciones, y el IVA usa el 10 %."
         },
         "step": {
             "file": "Importar carta",
@@ -371,6 +374,33 @@
             "updated": "{count, plural, one {# actualizado} other {# actualizados}}",
             "unchanged": "{count, plural, one {# ya al día} other {# ya al día}}",
             "categories": "{count, plural, one {# familia nueva} other {# familias nuevas}}"
+        },
+        "photos": {
+            "choose": "Elegir fotos",
+            "reading": "Leyendo foto {n} de {total}...",
+            "count": "{count, plural, one {# foto} other {# fotos}}",
+            "none": "No se encontraron productos con precio en esas fotos.",
+            "failed": "No se pudo leer la foto {n}.",
+            "tooMany": "Elige hasta {max} fotos a la vez.",
+            "notConfigured": "Leer fotos necesita un modelo de visión en Polar.",
+            "openPolar": "Abrir ajustes de Polar",
+            "labels": {
+                "category": "Carta",
+                "size": "Tamaño",
+                "variant": "Variante"
+            },
+            "errors": {
+                "notConfigured": "No hay un modelo de visión configurado en Polar.",
+                "unsupported": "Ese archivo no es una foto que se pueda leer.",
+                "tooLarge": "La foto pasa de 10 MB. Hazla de nuevo a menor tamaño.",
+                "unreadable": "No se encontró texto. Prueba una foto nítida y con luz.",
+                "limit": "Se alcanzó el límite de lectura. Prueba más tarde.",
+                "rateLimited": "El modelo está ocupado. Prueba en un minuto.",
+                "providerAuth": "El proveedor del modelo rechazó la clave. Revísala en Polar.",
+                "providerError": "Falló el proveedor del modelo. Prueba de nuevo.",
+                "busy": "Todavía se está leyendo otra foto.",
+                "forbidden": "Necesitas permiso para gestionar la carta."
+            }
         }
     },
     "allergens": {
@@ -3429,6 +3459,7 @@
         "deleteTitle": "¿Eliminar {name}?",
         "deleteBody": "Los productos que lo usan pierden estas opciones. Las líneas ya tomadas las conservan.",
         "used": "En {count} productos",
+        "usedCategories": "En {count} productos y {categories} familias",
         "groups": "{count} grupos",
         "soldOutTitle": "Opciones agotadas",
         "soldOutHint": "Desactiva una opción que se te acabó. Vuelve cuando la actives.",
@@ -3789,6 +3820,9 @@
         "backOn": "Hay",
         "tax": "IVA",
         "hours": "Horario",
+        "sets": "Opciones",
+        "attach": "Poner estos grupos",
+        "detach": "Quitar estos grupos",
         "pick": "Elegir {name}",
         "station": "Impresora",
         "followCategory": "Cada uno según su familia",
@@ -3800,7 +3834,8 @@
             "backOn": "Volver a vender",
             "tax": "Cambiar el IVA",
             "station": "Enviar a impresora o puesto",
-            "hours": "Cambiar el horario"
+            "hours": "Cambiar el horario",
+            "sets": "Poner o quitar grupos comunes"
         },
         "category": "Familia",
         "taxClass": "Tipo de IVA",
@@ -3811,7 +3846,9 @@
         "undo": "Deshacer",
         "undone": "{count, plural, one {# producto restaurado} other {# productos restaurados}}",
         "categoryGone": "Esa familia ya no está en la carta. Elige otra.",
-        "venueOnly": "Solo en {venue}."
+        "venueOnly": "Solo en {venue}.",
+        "setGone": "Ese grupo común ya no está en la carta. Elige otro.",
+        "tooManySets": "Un producto admite hasta 10 grupos comunes. Quita uno antes."
     },
     "duplicates": {
         "open": "Duplicados",

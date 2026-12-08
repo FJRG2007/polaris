@@ -133,7 +133,9 @@ export const categoryInput = z.object({
     translations: translationsSchema.optional(),
     // Left out by an older screen: the category keeps its icon and its hours.
     icon: z.enum(CATEGORY_ICONS).optional(),
-    schedule: scheduleSchema.nullable().optional()
+    schedule: scheduleSchema.nullable().optional(),
+    // Shared option groups every product in it offers. Left out by an older screen: kept as they are.
+    modifierSets: z.array(id).max(10).refine((ids) => new Set(ids).size === ids.length).optional()
 });
 export type CategoryInput = z.infer<typeof categoryInput>;
 
@@ -261,7 +263,7 @@ const importRow = z.object({
     available: z.boolean(),
     station: z.string().trim().max(40).nullable().transform((v) => v || null),
     imageUrl: z.string().trim().max(500).nullable().transform((v) => v || null).refine((v) => v === null || /^(https?:\/\/|\/)/i.test(v)),
-    options: z.array(z.object({ group: name(60), name: name(60), price: z.number().int().min(0).max(100_000) })).max(400),
+    options: z.array(z.object({ group: name(60), name: name(60), price: z.number().int().min(0).max(100_000), pick: z.literal("one").optional() })).max(400),
     /** Languages read from `name_fr`-style columns; only those the file has are written. */
     translations: translationsSchema.optional()
 });
@@ -314,11 +316,21 @@ export const bulkEditInput = z
         taxClass: z.enum(TAX_CLASSES).nullable().optional(),
         schedule: scheduleSchema.nullable().optional(),
         /** Where their lines print (a route or station key); null: each follows its category's. */
-        station: z.string().trim().max(40).nullable().optional().transform((v) => (v === "" ? null : v))
+        station: z.string().trim().max(40).nullable().optional().transform((v) => (v === "" ? null : v)),
+        /** Shared option group sets added to each product (after the ones it already uses) or taken off it. */
+        attachSets: z.array(id).max(10).optional(),
+        detachSets: z.array(id).max(10).optional()
     })
     .refine(
         (edit) =>
-            edit.categoryId !== undefined || edit.available !== undefined || edit.taxClass !== undefined || edit.schedule !== undefined || edit.station !== undefined
+            edit.categoryId !== undefined ||
+            edit.available !== undefined ||
+            edit.taxClass !== undefined ||
+            edit.schedule !== undefined ||
+            edit.station !== undefined ||
+            (edit.attachSets?.length ?? 0) > 0 ||
+            (edit.detachSets?.length ?? 0) > 0
     )
+    .refine((edit) => !(edit.attachSets ?? []).some((s) => (edit.detachSets ?? []).includes(s)))
     .refine((edit) => edit.available === undefined || typeof edit.venueId === "string");
 export type BulkEditInput = z.infer<typeof bulkEditInput>;
