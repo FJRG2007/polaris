@@ -1883,8 +1883,8 @@
         },
         "modeHints": {
             "none": "Los pedidos llevan el nombre del dispositivo. Nada que tocar antes de pedir.",
-            "tap": "Quien coge el dispositivo toca su nombre. Tras cada Enviar vuelve a preguntar.",
-            "pin": "Como tocar tu nombre, y además tu PIN. Tras cada Enviar vuelve a preguntar.",
+            "tap": "Quien coge el dispositivo toca su nombre. Sigue siendo suyo hasta que queda sin uso o alguien toca Cambiar.",
+            "pin": "Como tocar tu nombre, y además tu PIN. Sigue siendo tuyo hasta que queda sin uso o alguien toca Cambiar.",
             "shift": "Entras una vez con tu nombre (y PIN si lo tienes). Es tuyo hasta que salgas."
         },
         "title": "Personal",
@@ -1921,7 +1921,15 @@
         "fromVenue": "De {venue}",
         "leave": "Quitar a {name} de este local",
         "pinToShare": "Escribe el PIN de {name} para añadir un local: no puede tenerlo nadie más allí.",
-        "openSettings": "Abrir Personal"
+        "openSettings": "Abrir Personal",
+        "unavailable": "Sin personal: los pedidos salen a nombre del dispositivo",
+        "idleLabel": "Cerrar sesión sin uso",
+        "idleOff": "Nunca",
+        "idleMinutes": "Tras {count} min",
+        "idleSeconds": "Tras {count} s",
+        "idleHint": "Un dispositivo sin tocar este tiempo vuelve a preguntar quién atiende.",
+        "askAfterSend": "Preguntar en cada envío",
+        "askAfterSendHint": "Cada Enviar libera el dispositivo y el siguiente pedido pregunta quién atiende."
     },
     "reports": {
         "title": "Informe de ventas",

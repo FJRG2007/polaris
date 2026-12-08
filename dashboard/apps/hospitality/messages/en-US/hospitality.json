@@ -1883,8 +1883,8 @@
         },
         "modeHints": {
             "none": "Orders carry the device's name. Nothing to tap before taking an order.",
-            "tap": "Whoever picks up the device taps their name. After each Send it asks again.",
-            "pin": "Like tapping your name, plus your PIN. After each Send it asks again.",
+            "tap": "Whoever picks up the device taps their name. It stays theirs until it sits idle or someone taps Switch.",
+            "pin": "Like tapping your name, plus your PIN. It stays yours until it sits idle or someone taps Switch.",
             "shift": "Sign in once with your name (and PIN if you have one). The device stays yours until you sign out."
         },
         "title": "Staff",
@@ -1921,7 +1921,15 @@
         "fromVenue": "From {venue}",
         "leave": "Stop {name} working here",
         "pinToShare": "Type {name}'s PIN to add a venue: it must be nobody else's there.",
-        "openSettings": "Open Staff settings"
+        "openSettings": "Open Staff settings",
+        "unavailable": "No staff list: orders go out under the device name",
+        "idleLabel": "Sign out when idle",
+        "idleOff": "Never",
+        "idleMinutes": "After {count} min",
+        "idleSeconds": "After {count} s",
+        "idleHint": "A device left untouched this long asks who is serving again.",
+        "askAfterSend": "Ask after each send",
+        "askAfterSendHint": "Each Send hands the device back, so the next order asks who is serving."
     },
     "reports": {
         "title": "Sales reports",
