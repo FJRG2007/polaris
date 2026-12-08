@@ -226,7 +226,7 @@ async function askOne(
             name: track.name,
             details: track.artists,
             state: track.album,
-            // Last.fm often has no art, or a grey star: Spotify's own cover then.
+            // Last.fm often has no art, or a gray star: Spotify's own cover then.
             imageUrl: track.imageUrl ?? (await findSpotifyCover(track.name, track.artists, now)),
             linkUrl: track.linkUrl,
             startedAt: new Date(startedAt),

@@ -121,7 +121,7 @@ const BLANK_ART = "2a96cbd8b46e442fc41c2b86b821562f";
 function picture(images: z.infer<typeof trackSchema>["image"]): string | null {
     for (const image of [...(images ?? [])].reverse()) {
         const url = httpsUrl(image["#text"]);
-        // Last.fm answers a grey star for a song with no art: not a cover.
+        // Last.fm answers a gray star for a song with no art: not a cover.
         if (url && !url.includes(BLANK_ART)) return url;
     }
     return null;
