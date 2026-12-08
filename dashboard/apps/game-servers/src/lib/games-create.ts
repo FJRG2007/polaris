@@ -111,6 +111,7 @@ import { host } from "@polaris/app-host";
 import type { AppHostTypes } from "@polaris/app-host";
 import { modToken } from "./minecraft/mod-token";
 import { loaderSpecOf } from "./minecraft/loader-pin";
+import { isModpackType } from "./minecraft/runtime";
 import { archiveUrl, readArchive, type ArchiveInfo } from "./minecraft/archives/store";
 
 const { availableHostPort } = host.appsPortRegistry;
@@ -1202,7 +1203,21 @@ export function protectionFor(
     // the modded protection below would be three downloads the server either
     // ignores or refuses to boot past. What is already on the list is left alone:
     // it is somebody else's decision, not this one.
-    if (!loader) return current;
+    //
+    // Except the plugin seed on a modpack: the pack's loader is a mod loader, and
+    // a LuckPerms left on the list resolves to its NeoForge build, which kicks
+    // every player on 1.21.1. Only the optional seeded entries go - a slug written
+    // without the "?" was added by somebody and stays.
+    if (!loader) {
+        if (!isModpackType(software)) return current;
+        const seeded = new Set([...seededPlugins(edition), ...RETIRED_PROJECTS]);
+        return formatProjectList(
+            parseProjectList(current).filter((entry) => {
+                const slug = projectSlug(entry)?.toLowerCase();
+                return !(slug && entry.trim().endsWith("?") && seeded.has(slug));
+            })
+        );
+    }
     // What the manifest seeds now and what Polaris used to: a modded server
     // carrying either was given a Bukkit plugin it cannot load.
     const seeded = new Set([...seededPlugins(edition), ...RETIRED_PROJECTS]);

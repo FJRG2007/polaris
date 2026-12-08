@@ -21,6 +21,7 @@ import { markModsChanged } from "../../lib/minecraft/mods-restart-service";
 import {
     pinInstalledLoader,
     readLoaderPin,
+    readPackLoader,
     releaseLoaderOnce,
     chooseLoaderVersion,
     loaderVersionsFor,
@@ -2210,6 +2211,22 @@ export async function readLoaderPinAction(
                     ? await messageText(caught.message)
                     : words("errors.couldNotReadTheLoader")
         };
+    }
+}
+
+/**
+ * The loader a modpack server's pack runs on, for the Mods tab. Null when the
+ * pack does not say or the server cannot be read; the tab browses every loader
+ * then, so this never fails the screen.
+ */
+export async function readPackLoaderAction(installedAppId: string): Promise<string | null> {
+    const parsed = z.string().uuid().safeParse(installedAppId);
+    if (!parsed.success) return null;
+    try {
+        const { access } = await requireGameServer("games.read", parsed.data);
+        return await readPackLoader(access.ownerId, parsed.data);
+    } catch {
+        return null;
     }
 }
 
