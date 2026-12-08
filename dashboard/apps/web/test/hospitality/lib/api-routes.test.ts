@@ -148,7 +148,7 @@ describe("who may call", () => {
         key("hospitality.use");
         const answer = await invoices.GET(get("/invoices"));
         expect(answer.status).toBe(403);
-        expect(await error(answer)).toEqual({ code: "forbidden", message: 't:api.forbidden{"scope":"hospitality.manage"}' });
+        expect(await error(answer)).toEqual({ code: "forbidden", message: 't:api.forbidden{"scope":"hospitality.reports.read"}' });
         expect(state.lib.readInvoicePage).not.toHaveBeenCalled();
         key("hospitality.manage");
         expect((await venues.GET(get("/venues"))).status).toBe(403);
