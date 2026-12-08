@@ -103,7 +103,7 @@ a computer with the phone on USB; release builds cannot.
 
 - `vitest --maxWorkers=1` on `test/chat/typing-everywhere.test.ts` and
   `test/lib/phone-perf.test.ts`: 17/17 pass (same array on a repeat frame, a new
-  one on a new typist or an expiry; ring size, dropped-frame maths, path
+  one on a new typist or an expiry; ring size, dropped-frame math, path
   stripping, the report schema).
 - `tsc --noEmit` for `apps/web`: clean.
 
