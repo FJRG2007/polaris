@@ -11,7 +11,7 @@
 
 import { ExtrasPanel } from "./extras-panel";
 import { Fragment, useState, type ReactNode } from "react";
-import type { VenueView } from "../lib/catalog";
+import type { MenuView, VenueView } from "../lib/catalog";
 import { useDetectedCountry, useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
 import { FormDialog, Field } from "./menu-screen";
@@ -104,10 +104,11 @@ function rateText(bp: number | undefined): string {
 
 export function VenueSettingsDialog(props: {
     venue: VenueView;
+    assignOrg?: AssignOrg;
     onClose: () => void;
     onSaved: () => void;
 }) {
-    return <VenueSettings venue={props.venue} onClose={props.onClose} onSaved={props.onSaved} />;
+    return <VenueSettings venue={props.venue} assignOrg={props.assignOrg} onClose={props.onClose} onSaved={props.onSaved} />;
 }
 
 /**
@@ -117,20 +118,29 @@ export function VenueSettingsDialog(props: {
  */
 export function VenueSettingsPage(props: {
     venue: VenueView;
+    assignOrg?: AssignOrg;
     onSaved: () => void;
     page?: SettingsPage;
 }) {
     return (
         <VenueSettings
             venue={props.venue}
+            assignOrg={props.assignOrg}
             onSaved={props.onSaved}
             page={props.page ?? SETTINGS_PAGES[0]}
         />
     );
 }
 
+/** The "belongs to" choice for no organization (an option's value cannot be empty). */
+const NO_ORG = "none";
+
+/** The open organization a manager of its venues may assign this one to (MenuView.assignOrg). */
+type AssignOrg = MenuView["assignOrg"];
+
 function VenueSettings(props: {
     venue: VenueView;
+    assignOrg?: AssignOrg;
     onSaved: () => void;
     onClose?: () => void;
     page?: SettingsPage;
@@ -140,6 +150,9 @@ function VenueSettings(props: {
     const v = props.venue;
     const detected = useDetectedCountry();
     const [name, setName] = useState(v.name);
+    const [orgId, setOrgId] = useState<string | null>(v.orgId ?? null);
+    // Only a manager of the open organization's venues is offered the choice; a venue already in it is listed only there.
+    const assignOrg = props.assignOrg ?? null;
     const [footer, setFooter] = useState(v.footer);
     const footerText = normalFooter(footer);
     const footerOk = footerFits(footerText);
@@ -230,6 +243,7 @@ function VenueSettings(props: {
         address: invoice.address.trim(),
         footer: footerText,
         ticketPrefix: v.ticketPrefix,
+        ...(orgId !== (v.orgId ?? null) ? { orgId } : {}),
         ...(invoicing
             ? {
                   invoicePrefix: typedPrefix(invoice.invoicePrefix) ?? "F",
@@ -280,6 +294,18 @@ function VenueSettings(props: {
                             {t("venue.nameHint")}
                         </span>
                     </Field>
+                    {assignOrg ? (
+                        <Field label={t("venues.belongsTo")}>
+                            <Select
+                                value={orgId ?? NO_ORG}
+                                onValueChange={(value) => setOrgId(value === NO_ORG ? null : value)}
+                                options={[
+                                    { value: NO_ORG, label: t("venues.noOrg") },
+                                    { value: assignOrg.id, label: assignOrg.name || assignOrg.id }
+                                ]}
+                            />
+                        </Field>
+                    ) : null}
                     <Field label={t("venue.footer")}>
                         <Textarea
                             value={footer}

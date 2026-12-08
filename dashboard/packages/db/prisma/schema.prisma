@@ -21529,6 +21529,8 @@ model HospitalityVenue {
     ticketTemplates   Json?
     // Archived (a venue a merge left empty): out of the pickers and new sales; its history stays readable.
     archivedAt   DateTime?
+    // The organization it belongs to; null: none, listed on every shelf (every venue made before this).
+    orgId        String?  @db.Uuid
     position     Float    @default(0)
     createdAt    DateTime @default(now())
     updatedAt    DateTime @updatedAt
@@ -21540,6 +21542,8 @@ model HospitalityVenue {
     overrides HospitalityPriceOverride[]
     reservations HospitalityReservation[]
     displays     HospitalityDisplay[]
+
+    @@index([orgId])
 }
 
 // A venue's own price or availability for a product of the shared menu.

@@ -340,7 +340,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                                 </DropdownMenuContent>
                             </DropdownMenu>
                         ) : null}
-                        {manager && venueSettings && venue ? <VenueSettingsDialog venue={venue} onClose={() => setVenueSettings(false)} onSaved={load} /> : null}
+                        {manager && venueSettings && venue ? <VenueSettingsDialog venue={venue} assignOrg={menu?.assignOrg} onClose={() => setVenueSettings(false)} onSaved={load} /> : null}
                     </div>
                 }
             />

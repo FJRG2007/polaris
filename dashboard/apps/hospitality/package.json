@@ -7,6 +7,19 @@
     "polaris": {
         "id": "hospitality",
         "hostApi": "1.16",
+        "orgPermissionDefs": [
+            {
+                "key": "hospitality.manage",
+                "label": {
+                    "en-US": "Manage the organization's venues",
+                    "es-ES": "Gestionar los locales de la organización"
+                },
+                "area": {
+                    "en-US": "Hospitality",
+                    "es-ES": "Hostelería"
+                }
+            }
+        ],
         "extension": "src/lib/hospitality-extension.ts#hospitalityExtension",
         "assets": {
             "library": "assets/library"
