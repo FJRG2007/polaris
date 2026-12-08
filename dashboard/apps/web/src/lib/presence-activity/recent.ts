@@ -124,9 +124,10 @@ function visitEntries(
         const key = visit.game.toLowerCase();
         byGame.set(key, [...(byGame.get(key) ?? []), visit]);
     }
-    return [...byGame.entries()].map(([game, group]) => {
+    return [...byGame.entries()].flatMap(([game, group]) => {
         const sorted = [...group].sort((a, b) => b.endedAt.getTime() - a.endedAt.getTime());
         const [newest] = sorted;
+        if (!newest) return [];
         const seen = new Set<string>();
         const servers: RecentServerView[] = [];
         for (const visit of sorted) {
@@ -139,16 +140,16 @@ function visitEntries(
             .sort((a, b) => b.endedAt.localeCompare(a.endedAt))[0];
         if (own) servers.push({ name: "", endedAt: own.endedAt });
         servers.sort((a, b) => b.endedAt.localeCompare(a.endedAt));
-        return {
+        return [{
             source: "minecraft" as const,
             key: `server:${newest.installedAppId}`,
             name: newest.game,
             details: newest.server,
             imageUrl: newest.imageUrl ?? null,
             gameId: newest.gameId ?? null,
-            endedAt: servers[0].endedAt,
+            endedAt: servers[0]?.endedAt ?? newest.endedAt.toISOString(),
             servers
-        };
+        }];
     });
 }
 
