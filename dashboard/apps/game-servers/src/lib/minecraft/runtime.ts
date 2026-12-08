@@ -156,7 +156,7 @@ export function isModdedType(type: string): boolean {
  * Every server used to be created with `coreprotect?,luckperms?` whatever its
  * software. Both are Bukkit plugins, but LuckPerms also publishes a NeoForge
  * build on Modrinth, so on a modded server the image downloads that build - and
- * on NeoForge 1.21.1 it throws "Capability has not been initialised" as a player
+ * on NeoForge 1.21.1 it fails on a capability that is not set up yet as a player
  * joins, which kicks every player with "Invalid player data".
  *
  * The seed is recognized by `coreprotect?`: CoreProtect has no modded build at
