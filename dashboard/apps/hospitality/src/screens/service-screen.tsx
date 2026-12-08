@@ -11,7 +11,7 @@
  * prices every line and computes every total.
  */
 
-import { ReceiptQrButton } from "./receipt-qr";
+import { ReceiptQrButton, useReceiptQrOffer } from "./receipt-qr";
 import { CategoryChips, CategoryRail, PdaTabs, ProductTile, QuantityStrip, type PdaPane } from "./pda-browse";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { HINT, TOUCH, TOUCH_ROW, TOUCH_TALL, WIDE } from "./touch";
@@ -94,6 +94,9 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const toast = useToast();
     const [mode] = useHospitalityMode();
     const basic = mode === "basic";
+    // Offered after paying, so they outlive the order panel that closes on payment.
+    const invoices = useInvoiceOffer();
+    const receiptQrs = useReceiptQrOffer();
     const [menu, setMenu] = useState<MenuView | null>(() => readCache<MenuView>("menu"));
     const [service, setService] = useState<ServiceView | null>(() => readCache<ServiceView>("service"));
     const [roomId, setRoomId] = useState<string | null>(null);
@@ -403,10 +406,14 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     onClose={() => pick({})}
                     onChanged={load}
                     onPaidTakeaway={(id) => pick({ paid: id })}
+                    onInvoice={invoices.offer}
+                    onReceiptQr={receiptQrs.offer}
                     tillOpen={service.tillOpen}
                 />
             ) : null}
             {paidPickup && !table ? <PaidPickupPanel key={paidPickup.id} pickup={paidPickup} currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"} onChanged={load} onClose={() => pick({})} /> : null}
+            {invoices.dialog}
+            {receiptQrs.dialog}
             {handing ? <HandoverDialog venueId={venueId} orders={service.orders} onOptimistic={patchWaiter} onDone={load} onClose={() => setHanding(false)} /> : null}
             {askingTab ? (
                 <BarTabDialog
@@ -499,6 +506,10 @@ function OrderPanel(props: {
     onChanged: () => void;
     /** A takeaway just paid: the screen shows it as waiting to be collected. */
     onPaidTakeaway?: (orderId: string) => void;
+    /** Opens the invoice dialog for a check just paid. */
+    onInvoice?: (orderId: string, ticketNo: string | null) => void;
+    /** Opens the receipt QR for a dine-in check just settled. */
+    onReceiptQr?: (orderId: string, ticketNo: string | null) => void;
     /** From the service read: false means Pay has to open the till first. */
     tillOpen?: boolean;
 }) {
@@ -506,7 +517,6 @@ function OrderPanel(props: {
     const toast = useToast();
     const notice = usePrintNotice();
     const paidNotice = usePaidNotice();
-    const invoices = useInvoiceOffer();
     const venue = props.menu.venues.find((v) => v.id === props.venueId);
     const money = useMoney(venue?.currency ?? "EUR");
     const [chosen, setCategory] = useState(props.menu.categories[0]?.id ?? null);
@@ -1529,19 +1539,21 @@ function OrderPanel(props: {
                         const part = payingPart;
                         setPaying(false);
                         setPayingPart(null);
-                        paidNotice(t("pay.done", { ticket: ticketNo ?? "" }), printed, extras, () => printReceiptAction({ orderId }), () => invoices.offer(orderId, ticketNo));
-                        props.onChanged();
                         // One part of a split paid: the check stays open on the parts still to charge.
-                        if (part && splitPlan) {
-                            const next = { ...splitPlan, paid: [...splitPlan.paid, part.index] };
-                            if (next.paid.length < planShares(next).length && part.amount < left) {
-                                setSplitPlan(next);
-                                setSplitting(true);
-                                return;
-                            }
+                        const next = part && splitPlan ? { ...splitPlan, paid: [...splitPlan.paid, part.index] } : null;
+                        const stillOpen = part !== null && next !== null && next.paid.length < planShares(next).length && part.amount < left;
+                        // A pickup has its own Receipt QR on the paid-pickup screen it moves to.
+                        const pickup = Boolean(props.takeaway && props.order?.pickupNo && props.onPaidTakeaway);
+                        const offerQr = !stillOpen && !pickup && props.onReceiptQr ? () => props.onReceiptQr?.(orderId, ticketNo) : undefined;
+                        paidNotice(t("pay.done", { ticket: ticketNo ?? "" }), printed, extras, () => printReceiptAction({ orderId }), () => props.onInvoice?.(orderId, ticketNo), offerQr);
+                        props.onChanged();
+                        if (stillOpen && next) {
+                            setSplitPlan(next);
+                            setSplitting(true);
+                            return;
                         }
                         setSplitPlan(null);
-                        if (props.takeaway && props.order?.pickupNo && props.onPaidTakeaway) props.onPaidTakeaway(orderId);
+                        if (pickup && props.onPaidTakeaway) props.onPaidTakeaway(orderId);
                         else props.onClose();
                     }}
                 />
@@ -1617,7 +1629,6 @@ function OrderPanel(props: {
                     onSaved={props.onChanged}
                 />
             ) : null}
-            {invoices.dialog}
             {voiding && props.order ? (
                 <ApprovalDialog
                     title={t("void.title")}
