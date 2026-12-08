@@ -24,6 +24,7 @@ import { captureEvent } from "./store";
 import { buildStamp } from "@/lib/build-stamp";
 import { systemProject } from "./project-service";
 import { readOsRelease } from "./environment";
+import * as phonePerf from "@/lib/phone-perf";
 
 /** How many of the same fault to accept in a row before going quiet for a
  *  while. A dashboard in a crash loop must not spend its remaining capacity
@@ -314,6 +315,97 @@ export async function captureInternal(
     } catch {
         // The thing being reported already happened. Failing to write it down is
         // not worth a second failure on top.
+    }
+}
+
+/**
+ * A performance report one of the phone apps sent from its settings
+ * (`lib/phone-perf.ts`), into Polaris' own project as an `info` event, so the
+ * administrator reads "the app lags" with the numbers next to it: one crumb per
+ * slow thing the phone recorded, a summary per kind, and the streams it had
+ * open. All reports group into one issue; each is an event under it. Never
+ * throws.
+ */
+export async function capturePhonePerformance(
+    report: phonePerf.PhonePerfReport,
+    user: { id: string; label: string }
+): Promise<void> {
+    try {
+        const project = await systemProject();
+        if (!project) return;
+        const summary = phonePerf.summarizePerf(report.records);
+        const value =
+            summary.map((line) => `${line.kind}: ${line.count} (worst ${line.worstMs} ms${line.dropped ? `, ${line.dropped} frames dropped` : ""})`).join("; ") ||
+            "nothing slow recorded";
+        const read: Parameters<typeof core.fingerprintOf>[0] = {
+            type: "PhoneAppPerformance",
+            value: `${value}; ${report.streams.length} streams over ${report.protocol || "unknown"}`,
+            culprit: "phone-app",
+            frames: []
+        };
+        const field = (key: string, value: string | number | null) => ({ key, value: value === null ? "" : String(value) });
+        await captureEvent(project, {
+            eventId: null,
+            level: "info",
+            type: read.type,
+            value: read.value,
+            culprit: read.culprit,
+            platform: "javascript",
+            release: buildStamp(),
+            environment: process.env.NODE_ENV === "production" ? "production" : "development",
+            serverName: os.hostname() || null,
+            transaction: report.path,
+            url: null,
+            method: null,
+            user: user.label,
+            userKey: `id:${user.id}`,
+            tags: { source: "polaris", surface: "phone-app", protocol: report.protocol || "unknown" },
+            frames: [],
+            breadcrumbs: report.records.map((record) => ({
+                at: null,
+                type: "default",
+                category: record.kind,
+                message: `${record.label || record.kind} ${record.duration} ms`,
+                level: "info" as const,
+                data: [
+                    field("at_ms", record.at),
+                    field("path", record.path),
+                    ...(record.dropped ? [field("frames_dropped", record.dropped)] : []),
+                    ...(record.protocol ? [field("protocol", record.protocol)] : [])
+                ]
+            })),
+            contexts: [
+                {
+                    name: "device",
+                    fields: [
+                        field("screen", `${report.screen.width}x${report.screen.height}@${report.screen.ratio}`),
+                        field("memory_mb", report.memoryMb),
+                        field("processor_count", report.cores),
+                        field("uptime_ms", report.uptimeMs)
+                    ]
+                },
+                {
+                    name: "streams",
+                    fields: [
+                        field("protocol", report.protocol),
+                        field("open", report.streams.length),
+                        ...report.streams.map((stream, index) => field(`stream_${index + 1}`, `${stream.path} (open since ${stream.openedAt} ms)`))
+                    ]
+                },
+                ...summary.map((line) => ({
+                    name: `slow_${line.kind}`,
+                    fields: [field("count", line.count), field("worst_ms", line.worstMs), field("frames_dropped", line.dropped)]
+                }))
+            ],
+            request: null,
+            sdk: { name: "polaris", version: buildStamp() ?? "" },
+            ip: null,
+            at: new Date(),
+            // One issue for every report, whatever its numbers say.
+            fingerprint: core.fingerprintOf(read, ["phone-app-performance"])
+        });
+    } catch (error) {
+        console.error("polaris: could not record a phone performance report:", error);
     }
 }
 

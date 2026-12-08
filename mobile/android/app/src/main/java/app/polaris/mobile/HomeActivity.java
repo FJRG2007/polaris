@@ -280,6 +280,13 @@ public final class HomeActivity extends Activity {
         settings.setSupportMultipleWindows(false);
         // How the instance tells this app from a browser on its sessions screen.
         settings.setUserAgentString(AppAgent.of(this));
+        // The page is the whole app: its renderer keeps foreground priority even while the activity is briefly
+        // covered (a dialog, the share sheet), instead of being treated as a background tab and starved.
+        view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true);
+        // Rasterizes a little past the visible edge, so a fling shows painted rows instead of blank tiles.
+        settings.setOffscreenPreRaster(true);
+        // A debug build can be inspected from a desktop browser; a release build never can.
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);
         // Passkeys on the page, answered by the phone's own credential manager (the instance publishes the app in
         // its Digital Asset Links, which is what lets this app use its passkeys).
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {

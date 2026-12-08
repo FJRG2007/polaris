@@ -20,7 +20,7 @@
  */
 
 import { cn } from "@polaris/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { MAP_MAX_ZOOM, TILE_SOURCES, maxZoomOf, sourcesOf, tilePath, type MapStyle } from "@/lib/map-layers";
@@ -122,12 +122,41 @@ export function TileMap({
     zoomRef.current = zoom;
     const maxRef = useRef(maxZoom);
     maxRef.current = maxZoom;
+    // A drag moves the drawn layer with a transform, once a frame, instead of
+    // re-laying every tile on every pointer move - which on a phone is a render
+    // of the whole map per move and the reason panning stuttered (BUG-0348).
+    // `drag` is what has moved and not reached `pan` yet; `pending` has been
+    // handed to `pan` but not drawn yet, so the transform covers it until then.
+    const layer = useRef<HTMLDivElement>(null);
+    const drag = useRef({ x: 0, y: 0 });
+    const pending = useRef({ x: 0, y: 0 });
+    const frame = useRef(0);
+
+    /** Puts the not-yet-laid-out part of the drag on the layer. */
+    const paint = () => {
+        frame.current = 0;
+        const x = drag.current.x + pending.current.x;
+        const y = drag.current.y + pending.current.y;
+        if (layer.current) layer.current.style.transform = x || y ? `translate3d(${-x}px, ${-y}px, 0)` : "";
+    };
+
+    /** Hands the drag so far to `pan`, which lays the tiles out again around it. */
+    const commit = () => {
+        const { x, y } = drag.current;
+        if (!x && !y) return;
+        drag.current = { x: 0, y: 0 };
+        pending.current = { x: pending.current.x + x, y: pending.current.y + y };
+        setPan((current) => ({ x: current.x + x, y: current.y + y }));
+    };
+
+    useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
     /** One zoom step in or out, keeping the middle of the view where it is. */
     const zoomBy = (by: number) => {
         const next = Math.max(MIN_ZOOM, Math.min(maxRef.current, zoomRef.current + by));
         if (next === zoomRef.current) return;
         const scale = 2 ** (next - zoomRef.current);
+        commit();
         zoomRef.current = next;
         setPan((current) => ({ x: current.x * scale, y: current.y * scale }));
         setZoom(next);
@@ -179,13 +208,15 @@ export function TileMap({
             }
             return;
         }
-        const dx = event.clientX - last.x;
-        const dy = event.clientY - last.y;
-        setPan((current) => ({ x: current.x - dx, y: current.y - dy }));
+        drag.current = { x: drag.current.x - (event.clientX - last.x), y: drag.current.y - (event.clientY - last.y) };
+        // Half a tile out, the edge would show: lay the tiles out around the new middle.
+        if (Math.abs(drag.current.x) > TILE / 2 || Math.abs(drag.current.y) > TILE / 2) commit();
+        if (!frame.current) frame.current = requestAnimationFrame(paint);
     };
     const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
         pointers.current.delete(event.pointerId);
         pinch.current = spread(pointers.current);
+        if (pointers.current.size === 0) commit();
     };
 
     const view = useMemo(() => {
@@ -228,6 +259,11 @@ export function TileMap({
         });
         return { tiles, pins };
     }, [points, zoom, tall, pan, style, imagery]);
+    // The new layout has the committed drag in it: only what moved since stays on the transform.
+    useLayoutEffect(() => {
+        pending.current = { x: 0, y: 0 };
+        paint();
+    }, [view]);
     const credits = sourcesOf(style).flatMap((source) =>
         source === "imagery" ? imagery.credits : [TILE_SOURCES[source].credit]
     );
@@ -248,92 +284,94 @@ export function TileMap({
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
         >
-            {view.tiles.map((tile) => (
-                <img
-                    key={tile.key}
-                    src={tile.src}
-                    alt=""
-                    draggable={false}
-                    loading="lazy"
-                    width={tile.size}
-                    height={tile.size}
-                    className="absolute max-w-none"
-                    style={{ left: `calc(50% + ${tile.left}px)`, top: `calc(50% + ${tile.top}px)` }}
-                />
-            ))}
-            {view.pins.map(({ point, left, top, radius }, index) => (
-                <div
-                    key={index}
-                    className="pointer-events-none absolute"
-                    style={{ left: `calc(50% + ${left}px)`, top: `calc(50% + ${top}px)` }}
-                >
-                    {radius > 6 && radius < MAX_WIDTH ? (
-                        <span
-                            aria-hidden
-                            className={cn(
-                                "absolute rounded-full border",
-                                point.self ? "border-sky-500/40 bg-sky-500/15" : "border-primary/40 bg-primary/15"
-                            )}
-                            style={{ width: radius * 2, height: radius * 2, left: -radius, top: -radius }}
-                        />
-                    ) : null}
-                    {point.self ? (
-                        <span
-                            className="absolute -left-2 -top-2 size-4 rounded-full border-[3px] border-white bg-sky-500 shadow-md"
-                            title={point.label}
-                        />
-                    ) : point.callout ? (
-                        <>
-                            {/* A dropped pin: a red head on a stick, the point at its foot. */}
-                            <span aria-hidden className="absolute -left-px -top-6 h-6 w-0.5 rounded-full bg-neutral-500" />
+            <div ref={layer} className="absolute inset-0">
+                {view.tiles.map((tile) => (
+                    <img
+                        key={tile.key}
+                        src={tile.src}
+                        alt=""
+                        draggable={false}
+                        loading="lazy"
+                        width={tile.size}
+                        height={tile.size}
+                        className="absolute max-w-none"
+                        style={{ left: `calc(50% + ${tile.left}px)`, top: `calc(50% + ${tile.top}px)` }}
+                    />
+                ))}
+                {view.pins.map(({ point, left, top, radius }, index) => (
+                    <div
+                        key={index}
+                        className="pointer-events-none absolute"
+                        style={{ left: `calc(50% + ${left}px)`, top: `calc(50% + ${top}px)` }}
+                    >
+                        {radius > 6 && radius < MAX_WIDTH ? (
                             <span
                                 aria-hidden
-                                className="absolute -left-2 -top-9 size-4 rounded-full border border-red-800 bg-red-500 shadow"
+                                className={cn(
+                                    "absolute rounded-full border",
+                                    point.self ? "border-sky-500/40 bg-sky-500/15" : "border-primary/40 bg-primary/15"
+                                )}
+                                style={{ width: radius * 2, height: radius * 2, left: -radius, top: -radius }}
                             />
-                            {point.live ? (
-                                <span
-                                    aria-hidden
-                                    className="absolute -left-2 -top-2 size-4 animate-ping rounded-full bg-emerald-500 opacity-50"
-                                />
-                            ) : null}
-                            <span className="absolute bottom-11 left-0 flex w-max max-w-[min(18rem,80vw)] -translate-x-1/2 flex-col items-center">
-                                <span className="flex min-w-0 max-w-full items-stretch overflow-hidden rounded-xl bg-neutral-800/95 text-white shadow-lg">
-                                    <span className="grid w-11 shrink-0 place-items-center bg-emerald-500 text-sm font-semibold">
-                                        {point.label ? initials(point.label) : null}
-                                    </span>
-                                    <span className="flex min-w-0 flex-col justify-center px-3 py-2">
-                                        <span className="truncate text-[15px] leading-5">{point.callout.title}</span>
-                                        {point.callout.detail ? (
-                                            <span className="truncate text-xs leading-4 text-white/70">
-                                                {point.callout.detail}
-                                            </span>
-                                        ) : null}
-                                    </span>
-                                </span>
-                                <span
-                                    aria-hidden
-                                    className="size-0 border-x-[7px] border-t-[7px] border-x-transparent border-t-neutral-800/95"
-                                />
-                            </span>
-                        </>
-                    ) : (
-                        <>
-                            {point.live ? (
-                                <span
-                                    aria-hidden
-                                    className="absolute -left-3 -top-3 size-6 animate-ping rounded-full bg-primary/40"
-                                />
-                            ) : null}
+                        ) : null}
+                        {point.self ? (
                             <span
-                                className="absolute -left-3 -top-3 grid size-6 place-items-center overflow-hidden rounded-full border-2 border-background bg-primary text-[10px] font-semibold text-primary-foreground shadow"
+                                className="absolute -left-2 -top-2 size-4 rounded-full border-[3px] border-white bg-sky-500 shadow-md"
                                 title={point.label}
-                            >
-                                {point.label ? initials(point.label) : null}
-                            </span>
-                        </>
-                    )}
-                </div>
-            ))}
+                            />
+                        ) : point.callout ? (
+                            <>
+                                {/* A dropped pin: a red head on a stick, the point at its foot. */}
+                                <span aria-hidden className="absolute -left-px -top-6 h-6 w-0.5 rounded-full bg-neutral-500" />
+                                <span
+                                    aria-hidden
+                                    className="absolute -left-2 -top-9 size-4 rounded-full border border-red-800 bg-red-500 shadow"
+                                />
+                                {point.live ? (
+                                    <span
+                                        aria-hidden
+                                        className="absolute -left-2 -top-2 size-4 animate-ping rounded-full bg-emerald-500 opacity-50"
+                                    />
+                                ) : null}
+                                <span className="absolute bottom-11 left-0 flex w-max max-w-[min(18rem,80vw)] -translate-x-1/2 flex-col items-center">
+                                    <span className="flex min-w-0 max-w-full items-stretch overflow-hidden rounded-xl bg-neutral-800/95 text-white shadow-lg">
+                                        <span className="grid w-11 shrink-0 place-items-center bg-emerald-500 text-sm font-semibold">
+                                            {point.label ? initials(point.label) : null}
+                                        </span>
+                                        <span className="flex min-w-0 flex-col justify-center px-3 py-2">
+                                            <span className="truncate text-[15px] leading-5">{point.callout.title}</span>
+                                            {point.callout.detail ? (
+                                                <span className="truncate text-xs leading-4 text-white/70">
+                                                    {point.callout.detail}
+                                                </span>
+                                            ) : null}
+                                        </span>
+                                    </span>
+                                    <span
+                                        aria-hidden
+                                        className="size-0 border-x-[7px] border-t-[7px] border-x-transparent border-t-neutral-800/95"
+                                    />
+                                </span>
+                            </>
+                        ) : (
+                            <>
+                                {point.live ? (
+                                    <span
+                                        aria-hidden
+                                        className="absolute -left-3 -top-3 size-6 animate-ping rounded-full bg-primary/40"
+                                    />
+                                ) : null}
+                                <span
+                                    className="absolute -left-3 -top-3 grid size-6 place-items-center overflow-hidden rounded-full border-2 border-background bg-primary text-[10px] font-semibold text-primary-foreground shadow"
+                                    title={point.label}
+                                >
+                                    {point.label ? initials(point.label) : null}
+                                </span>
+                            </>
+                        )}
+                    </div>
+                ))}
+            </div>
             {zoomButtons ? (
                 <div className="absolute right-2 top-2 flex flex-col overflow-hidden rounded-md border border-border bg-background shadow">
                     <button
