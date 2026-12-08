@@ -4262,6 +4262,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         let watched: MediaStreamTrack | null = null;
         let capture: sharePause.CaptureWatch | undefined;
         let send: shareHeal.SendWatch | undefined;
+        let sample: shareHeal.ShareSample | undefined;
         let busy = false;
         const timer = setInterval(() => {
             const track = screen.current;
@@ -4271,6 +4272,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 watched = track;
                 capture = undefined;
                 send = undefined;
+                sample = undefined;
             }
             const publication = current.localParticipant.getTrackPublication(SCREEN);
             const published = publication?.track as
@@ -4291,11 +4293,12 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     );
                     if (!counts) return;
                     const at = Date.now();
+                    const surface = (track.getSettings() as { displaySurface?: string }).displaySurface;
                     capture = sharePause.watchCapture(capture, { frames: counts.captured, at });
                     setShareStalled(
                         sharePause.sharePaused({
                             muted: false,
-                            surface: (track.getSettings() as { displaySurface?: string }).displaySurface,
+                            surface,
                             width: counts.width,
                             watch: capture,
                             at
@@ -4308,6 +4311,24 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         at
                     });
                     send = step.watch;
+                    // Where a picture that freezes for viewers stalls is only
+                    // visible from here, so it is written down now and then.
+                    if (!sample) sample = { ...counts, at };
+                    else if (at - sample.at >= shareHeal.SHARE_HEALTH_EVERY_MS) {
+                        const health = shareHeal.shareHealth(sample, { ...counts, at }, surface);
+                        sample = { ...counts, at };
+                        if (health) {
+                            const detail = {
+                                surface,
+                                width: counts.width,
+                                capturedFps: Math.round(health.capturedFps),
+                                sentFps: Math.round(health.sentFps),
+                                limitation: counts.limitation ?? "none"
+                            };
+                            if (health.trouble) console.warn("call: share health", health.trouble, detail);
+                            else console.info("call: share health", detail);
+                        }
+                    }
                     if (step.republish) {
                         console.warn("call: the shared screen is captured but not sent; putting it up again");
                         healShareRef.current();
@@ -4325,8 +4346,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      *
      * Every few seconds each shared screen this browser is subscribed to and
      * showing is asked how many frames it has decoded; one that has decoded
-     * none for a while is let go of and taken again, a few times, and only then
-     * is the viewer told - see `call-share-heal` for what counts. A screen not
+     * none for a while - or that keeps receiving frames it cannot decode, a
+     * picture stuck mid-stream - is let go of and taken again, a few times, and
+     * only then is the viewer told - see `call-share-heal` for what counts. A screen not
      * on show is not judged: the server is right to send it nothing.
      */
     useEffect(() => {
@@ -4361,21 +4383,29 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                     // The clock stops; the tries already spent are kept, so a
                     // tile that blinks out of sight cannot reset the budget.
                     const held = watches.get(sid);
-                    if (held) watches.set(sid, { ...held, since: at });
+                    if (held) watches.set(sid, { ...held, since: at, stuckSince: null });
                     continue;
                 }
                 const receiver = publication.track as {
-                    getReceiverStats?: () => Promise<{ framesDecoded?: number } | undefined>;
+                    getReceiverStats?: () => Promise<
+                        { framesDecoded?: number; framesReceived?: number } | undefined
+                    >;
                 };
                 const stats = await receiver.getReceiverStats?.().catch(() => undefined);
                 if (stopped) return;
                 const { watch, verdict } = shareHeal.watchShare(watches.get(sid), {
                     sid,
                     frames: stats?.framesDecoded,
+                    received: stats?.framesReceived,
                     at
                 });
                 watches.set(sid, watch);
                 if (verdict === "resubscribe") {
+                    console.info("call: a shared screen is not decoding; taking it again", sid, {
+                        decoded: watch.frames,
+                        received: watch.received,
+                        tries: watch.tries
+                    });
                     const remote = publication as { setSubscribed?: (on: boolean) => void };
                     remote.setSubscribed?.(false);
                     setTimeout(() => {
