@@ -16,6 +16,7 @@ import { getSetting, setSetting } from "./setting-store";
 import { getHostLanIp, isLanAddress } from "./host-address";
 import { getPolarisPublicUrl } from "./polaris-tunnel-service";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
+import { activeCloudHostname } from "./polaris-cloud/state";
 import { polarisZoneHost, zoneReachable } from "./domain-zones";
 import { API_DOMAIN_KEY, apiHostname, syncApiHostRoute } from "./api-host-edge";
 import { dashboardHosts, publicHostname, syncDashboardRoute } from "./domain-edge";
@@ -229,9 +230,11 @@ export async function autoSubdomainUrl(name: string): Promise<string | null> {
 
 /**
  * The best address Polaris is actually reachable at from outside the LAN, or null
- * when none is known. In order: the operator's own Polaris zone, a running Polaris
- * Cloudflare tunnel (the NAT fallback, since a DuckDNS/auto name does not resolve
- * to a reachable box behind NAT), a DuckDNS subdomain, then a free auto subdomain.
+ * when none is known. In order: the operator's own Polaris zone, the Polaris Cloud
+ * name while the instance is linked (the edge serves it the moment the link is
+ * good, so it needs no DNS check of its own), a running Polaris Cloudflare tunnel
+ * (the NAT fallback, since a DuckDNS/auto name does not resolve to a reachable box
+ * behind NAT), a DuckDNS subdomain, then a free auto subdomain.
  *
  * `autoName` is the label the free subdomain is built from, so the app and the
  * sharing surface get distinguishable hostnames.
@@ -245,6 +248,9 @@ async function reachableBaseUrl(autoName: string): Promise<string | null> {
         const zone = await polarisZoneHost();
         if (zone) return `https://${zone}`;
     }
+
+    const cloud = await activeCloudHostname();
+    if (cloud) return `https://${cloud}`;
 
     const tunnel = normalizeUrl(await getPolarisPublicUrl());
     if (tunnel) return tunnel;

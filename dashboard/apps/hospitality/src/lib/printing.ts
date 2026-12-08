@@ -31,9 +31,9 @@ import { hospitalityT, type HospitalityTranslator } from "./i18n";
 import { readDiscount, readModifiers } from "./orders";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
-import { numberLocaleFor } from "@polaris/core";
 import { ticketDocumentSchema, ticketToPrint, type PrintBlock } from "@polaris/core/receipt-print";
 import { lineTotal } from "../model/pricing";
+import { venueLocale } from "../model/money-format";
 import { inDrawer, methodLabel, readTenders, readTipPercents, type Tender } from "../model/tenders";
 import { allergenList } from "../model/allergens";
 import { HospitalityRefusal } from "./outcome";
@@ -47,6 +47,7 @@ import { validZone, venueZone } from "../model/availability";
 import type { ShiftReport } from "../model/cash";
 import { ticketLabels, ticketWords } from "../model/ticket-words";
 import { applyTemplate, readTemplates, type TemplateKind } from "../model/ticket-templates";
+import { readLogoRasters } from "../model/logo-raster";
 import { kickWithReceipt, paymentPlan, readCashDrawer, type ReceiptChoice } from "../model/cash-drawer";
 import { voidTicket } from "../model/void-ticket";
 import { kitchenPapers } from "../model/kitchen-papers";
@@ -307,8 +308,11 @@ export async function setBackupPrinter(venueId: string, printerId: string, backu
 export type PrintOutcome = "printed" | "backup" | "noPrinter" | "busy" | "noDrawer";
 
 /** A paper with the venue's template for its kind applied; the waiter row is found by its printed label. */
-function templated(venue: { ticketTemplates?: unknown }, kind: TemplateKind, document: TicketDocumentInput, t: HospitalityTranslator): TicketDocumentInput {
-    return applyTemplate(document, readTemplates(venue.ticketTemplates)[kind], t("print.order.waiter"));
+function templated(venue: { ticketTemplates?: unknown; logoRaster?: unknown }, kind: TemplateKind, document: TicketDocumentInput, t: HospitalityTranslator): TicketDocumentInput {
+    const template = readTemplates(venue.ticketTemplates)[kind];
+    const applied = applyTemplate(document, template, t("print.order.waiter"));
+    const logo = kind === "receipt" && template.logo ? readLogoRasters(venue.logoRaster) : null;
+    return logo ? { ...applied, logo } : applied;
 }
 
 type Labels = ReturnType<typeof ticketLabels>;
@@ -385,7 +389,7 @@ export async function printRefund(refundId: string, actor: Actor, again: boolean
     if (actor.device && actor.venueId !== refund.order.venueId) throw new HospitalityRefusal("print.notFound");
     const venue = await prisma.hospitalityVenue.findUniqueOrThrow({
         where: { id: refund.order.venueId },
-        select: { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true, country: true }
+        select: { name: true, businessName: true, taxId: true, address: true, phone: true, currency: true, footer: true, printers: true, tenders: true, country: true }
     });
     const tenders = readTenders(venue.tenders);
     const till = printerMap(venue.printers).till;
@@ -455,19 +459,12 @@ export function slipWords(t: HospitalityTranslator, tenders: readonly Tender[] =
 }
 
 
-const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: true, currency: true, footer: true, printers: true, tenders: true, tipsEnabled: true, tipPercents: true, invoiceRequestDays: true, country: true, ticketTemplates: true, cashDrawer: true } as const;
+const VENUE_HEADER = { name: true, businessName: true, taxId: true, address: true, phone: true, logoRaster: true, currency: true, footer: true, printers: true, tenders: true, tipsEnabled: true, tipPercents: true, invoiceRequestDays: true, country: true, ticketTemplates: true, cashDrawer: true } as const;
 
-/**
- * The locale a venue's papers are printed with: the words stay in the language
- * of whoever pressed Print, but amounts, rates and dates are written the way the
- * venue's country writes them - a receipt in Madrid reads "12,50 €" even when
- * the till is in English, and never the region of whoever happens to reprint it.
- * A venue with no country yet follows the language, as it always did.
- */
+/** The locale a venue's papers are printed with: the words in the language of whoever pressed Print, the numbers of the venue's country (`venueLocale`), never the region of whoever reprints it. */
 export async function ticketLocale(country: string | null | undefined): Promise<string> {
     const language = await host.i18nRequest.getLocale();
-    // A venue's country may carry a subdivision ("ES-CN"); the country decides.
-    return numberLocaleFor(language, country ? country.slice(0, 2).toUpperCase() : null);
+    return venueLocale(language, country);
 }
 
 /** The venue's tip suggestions for the bill: none when it does not take tips. */

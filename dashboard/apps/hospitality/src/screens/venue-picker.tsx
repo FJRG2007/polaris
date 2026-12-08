@@ -19,7 +19,7 @@ import { Skeleton, dropAsyncOptions } from "@polaris/ui";
 import { onVenueSaved } from "./venue-events";
 import { useHospitalityT } from "./i18n";
 import { hostUi } from "@polaris/app-host/client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { chosenVenue, memoryKey, rememberVenue, venueHref } from "./venue-choice";
 import { venueOptionsAction, venuePickAction } from "../actions/venues";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -56,20 +56,38 @@ function readPick(storage: Storage, key: string | null): VenuePick | null {
     return raw ? (JSON.parse(raw) as VenuePick) : null;
 }
 
+/**
+ * Whether a kept answer may stand in for the server's: one about the venue asked
+ * for now, a device's (which never changes), or - when nothing names a venue - the
+ * last one shown, which is what the server will most likely answer again. The
+ * server's answer still replaces it if it differs.
+ */
+function fits(pick: VenuePick | null, wanted: string | null): pick is VenuePick {
+    return pick !== null && (pick.locked || wanted === null || pick.venue?.id === wanted);
+}
+
 function cachedPick(wanted: string | null): VenuePick | null {
     try {
-        // Only an answer about the venue asked for now - or a device's, which never changes.
-        const fits = (pick: VenuePick | null) => pick !== null && (pick.locked || (wanted !== null && pick.venue?.id === wanted));
         const tab = readPick(window.sessionStorage, PICK_CACHE);
-        if (fits(tab)) return tab;
+        if (fits(tab, wanted)) return tab;
         const browser = readPick(window.localStorage, accountPickKey());
-        return fits(browser) ? browser : null;
+        return fits(browser, wanted) ? browser : null;
     } catch {
         return null;
     }
 }
 
+/**
+ * The answer this tab last showed, held in memory. Every screen of the app is a
+ * new page to the router, so the picker mounts again on each one; starting from
+ * this instead of from nothing is what keeps the bar from flashing a skeleton on
+ * every move (BUG-0362). Only ever written in the browser, after a mount, so the
+ * first render of a full page load still matches the server's.
+ */
+let shown: VenuePick | null = null;
+
 function keepPick(pick: VenuePick): void {
+    shown = pick;
     try {
         window.sessionStorage.setItem(PICK_CACHE, JSON.stringify(pick));
         const key = accountPickKey();
@@ -99,12 +117,16 @@ function Picker({ manager }: { manager: boolean }) {
     const pathname = usePathname();
     const search = useSearchParams();
     const asked = venueIdOrNull(search.get(VENUE_PARAM));
-    const [pick, setPick] = useState<VenuePick | null>(null);
+    const [pick, setPick] = useState<VenuePick | null>(() => (typeof window !== "undefined" && fits(shown, chosenVenue()) ? shown : null));
+
+    // Before paint, so a full page load shows the kept name rather than a frame of skeleton.
+    useLayoutEffect(() => {
+        const cached = cachedPick(chosenVenue());
+        if (cached) setPick((before) => before ?? cached);
+    }, []);
 
     useEffect(() => {
         const wanted = chosenVenue();
-        const cached = cachedPick(wanted);
-        if (cached) setPick(cached);
         let live = true;
         venuePickAction({ venueId: wanted })
             .then((answer) => {
@@ -152,7 +174,9 @@ function Picker({ manager }: { manager: boolean }) {
         }
         if (id === pick?.venue?.id) return;
         rememberVenue(id);
-        setPick({ venue: { id, name: item?.name ?? "" }, locked: false });
+        const next: VenuePick = { venue: { id, name: item?.name ?? "" }, locked: false };
+        shown = next;
+        setPick(next);
         router.push(venueHref(pathname, search.toString(), id));
     }
 

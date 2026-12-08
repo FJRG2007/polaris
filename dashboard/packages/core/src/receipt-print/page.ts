@@ -57,7 +57,7 @@ export function escapeHtml(text: string): string {
 }
 
 /** A row-major 1-bit image as one SVG path, a rectangle per run of black dots. */
-function imageSvg(block: Extract<doc.PrintBlock, { type: "image" }>): string {
+export function imageSvg(block: Extract<doc.PrintBlock, { type: "image" }>): string {
     const bytesWide = block.width / 8;
     const data = escpos.decodeBits(block.bits);
     let path = "";
