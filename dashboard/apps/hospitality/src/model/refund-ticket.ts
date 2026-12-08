@@ -26,7 +26,7 @@ export interface RefundTicketWords {
 }
 
 export interface RefundTicketInput {
-    readonly venue: { readonly name: string; readonly businessName: string; readonly taxId: string; readonly address: string; readonly currency: string; readonly footer: string };
+    readonly venue: { readonly name: string; readonly businessName: string; readonly taxId: string; readonly address: string; readonly phone?: string; readonly currency: string; readonly footer: string };
     readonly order: { readonly ticketNo: string | null };
     readonly refund: {
         readonly method: string;
@@ -58,6 +58,7 @@ export function refundTicket(input: RefundTicketInput): TicketDocumentInput {
         ...(venue.businessName && venue.businessName !== venue.name ? [{ text: venue.name }] : []),
         ...(venue.taxId ? [{ text: venue.taxId }] : []),
         ...venue.address.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 4).map((text) => ({ text })),
+        ...(venue.phone?.trim() ? [{ text: venue.phone.trim() }] : []),
         { text: words.title, bold: true, large: true }
     ];
     const when = new Intl.DateTimeFormat(input.locale, { dateStyle: "short", timeStyle: "short" }).format(refund.createdAt);

@@ -21414,6 +21414,15 @@ model HospitalityVenue {
     businessName String   @default("")
     taxId        String   @default("")
     address      String   @default("")
+    // Printed under the address on its papers; "" = not given.
+    phone        String   @default("")
+    email        String   @default("")
+    website      String   @default("")
+    // The logo's picture URL (/api/hospitality/images?i=...); "" = none.
+    logo         String   @default("")
+    // The logo in printer dots per paper width: { "58": { width, height, bits }, "76": ..., "80": ... }.
+    // Made from `logo` when it is saved; null = none or not made.
+    logoRaster   Json?
     currency     String   @default("EUR")
     footer       String   @default("")
     // Series prefix of its simplified invoices ("T", "B"...).

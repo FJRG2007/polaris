@@ -36,4 +36,10 @@ describe("customer display", () => {
         expect(displayView({ venueName: "Bar", currency: "EUR", order: paid, amount: 350, link: "https://x/r", now })).toMatchObject({ state: "paid", total: 350, change: 150, link: "https://x/r" });
         expect(displayView({ venueName: "Bar", currency: "EUR", order: null, amount: null, link: null })).toEqual({ state: "idle", venueName: "Bar" });
     });
+
+    it("greets with the venue's logo and footer when idle, and leaves out the blank ones", () => {
+        expect(displayView({ venueName: "Bar", currency: "EUR", order: null, amount: null, link: null, logo: " /api/hospitality/images/x.webp ", footer: " Thanks " }))
+            .toEqual({ state: "idle", venueName: "Bar", logo: "/api/hospitality/images/x.webp", footer: "Thanks" });
+        expect(displayView({ venueName: "Bar", currency: "EUR", order: null, amount: null, link: null, logo: "  ", footer: "" })).toEqual({ state: "idle", venueName: "Bar" });
+    });
 });
