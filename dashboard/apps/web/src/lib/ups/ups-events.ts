@@ -177,6 +177,58 @@ export function commEvents(
     return { events: late ? ["NOCOMM"] : [], commLostAt };
 }
 
+/**
+ * How long a UPS may stay unreadable before anybody is told. Restarting the
+ * machine daemon (every update recreates it) or the UPS driver leaves the UPS
+ * unreadable for about a minute: the daemon comes up, starts the driver, and
+ * the driver needs its first reading; a driver that stalls is given 45 s and
+ * then 30 s before its first retry. Three minutes covers all of that with room
+ * to spare and still tells before COMMBAD becomes NOCOMM.
+ */
+export const COMMBAD_NOTIFY_AFTER_MS = 3 * 60_000;
+
+/** What one pass learned about a UPS: read, not read, or not asked because
+ *  the machine daemon itself is down or too old to say. */
+export type CommPass = "read" | "unread" | "daemonDown";
+
+/**
+ * Whether this pass tells anybody that the UPS was lost or is back, and when
+ * the loss is due to be told. Persisted beside `commLostAt`, so a restart in
+ * the middle neither drops a real outage nor tells it twice.
+ *
+ * `noticeAt` is set while an outage is held and cleared once it is told, so an
+ * outage with `commLostAt` and no `noticeAt` was told and its end is told too.
+ * A pass that could not ask the daemon says nothing about the UPS and pushes
+ * the notice back: a daemon being restarted is not the UPS failing.
+ */
+export function commNotice(input: {
+    commLostAt: Date | null;
+    noticeAt: Date | null;
+    pass: CommPass;
+    now: number;
+}): { noticeAt: Date | null; tellLost: boolean; tellBack: boolean } {
+    const { commLostAt, noticeAt, pass, now } = input;
+    if (pass === "read") {
+        const told = commLostAt !== null && noticeAt === null;
+        return { noticeAt: null, tellLost: false, tellBack: told };
+    }
+    if (pass === "daemonDown") {
+        if (commLostAt === null || noticeAt === null) {
+            return { noticeAt, tellLost: false, tellBack: false };
+        }
+        const later = Math.max(noticeAt.getTime(), now + COMMBAD_NOTIFY_AFTER_MS);
+        return { noticeAt: new Date(later), tellLost: false, tellBack: false };
+    }
+    if (commLostAt === null) {
+        const due = new Date(now + COMMBAD_NOTIFY_AFTER_MS);
+        return { noticeAt: due, tellLost: false, tellBack: false };
+    }
+    if (noticeAt !== null && now >= noticeAt.getTime()) {
+        return { noticeAt: null, tellLost: true, tellBack: false };
+    }
+    return { noticeAt, tellLost: false, tellBack: false };
+}
+
 /** The notification and automation event each kind is told as. */
 export const KIND_NOTICE = {
     ONLINE: "ups.online",

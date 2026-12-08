@@ -18407,6 +18407,9 @@ model Ups {
     // is one event; and since when the UPS has not answered.
     lastFlags               String?
     commLostAt              DateTime?
+    // When losing the UPS is due to be told, while that is held back; null once
+    // told (or with nothing lost), so a restart neither drops it nor repeats it.
+    commNoticeAt            DateTime?
     // Energy: the price of a kWh in `currency` (null: no cost shown), and the
     // UPS's real power rating for one that does not report it.
     currency                String      @default("EUR")
