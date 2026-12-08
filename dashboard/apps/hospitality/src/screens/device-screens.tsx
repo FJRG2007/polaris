@@ -25,6 +25,7 @@ import { CustomerDisplay } from "./customer-display";
 import { ReservationsScreen } from "./reservations-screen";
 import { ClockTerminal } from "./clock-screen";
 import { KioskScreen } from "./kiosk-screen";
+import { TillScreen } from "./till-screen";
 import { useEffect, useRef, useState } from "react";
 import { CopyValue } from "./copy-value";
 import { Button, Card, CardBody, CardHeader, Skeleton, ToastProvider } from "@polaris/ui";
@@ -213,8 +214,8 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                             {t(`tabs.${x}`)}
                         </Button>
                     )) : <span className="px-1 text-sm font-medium">{t(`tabs.${works[0]!}`)}</span>}
-                    <span className="ms-auto min-w-0 truncate text-xs text-muted-foreground" title={props.name}>
-                        {props.name}
+                    <span className="ms-auto min-w-0 truncate text-xs text-muted-foreground" title={`${props.name} · ${t(`devices.roles.${props.role}`)}`}>
+                        {props.name} · {t(`devices.roles.${props.role}`)}
                     </span>
                 </nav>
                 <ViewMenu hint={t(`hint.${work}`)} device />
@@ -223,7 +224,11 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                 <DegradedBanner />
                 <PrintAgent />
                 <WorkArea tab={work}>
-                    {work === "kitchen" ? (
+                    {work === "till" ? (
+                        <StaffGate>
+                            <TillScreen manager={false} device />
+                        </StaffGate>
+                    ) : work === "kitchen" ? (
                         <KitchenScreen />
                     ) : work === "pass" ? (
                         <ExpoScreen />

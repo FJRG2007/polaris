@@ -630,6 +630,8 @@
         "paceCount": "{count, plural, one {# made} other {# made}}"
     },
     "till": {
+        "zPinTitle": "A manager closes the day",
+        "zPinBody": "Closing the day (Z) needs a manager's PIN.",
         "openTitle": "Open the register",
         "float": "Float",
         "floatHint": "Cash left in the drawer to give change. Leave it empty if there is none.",
@@ -865,15 +867,15 @@
             "actions": "Actions"
         },
         "roles": {
-            "handheld": "Waiter handheld",
-            "pos": "POS terminal",
+            "handheld": "Handheld",
+            "pos": "Till",
             "kds": "Kitchen screen",
             "customer": "Customer screen",
             "kiosk": "Self-order kiosk"
         },
         "roleHints": {
-            "handheld": "Takes orders at the table and the payment. No kitchen, paid checks or bookings.",
-            "pos": "The bar or front desk: orders, payments, paid checks, pickup and bookings.",
+            "handheld": "Takes orders and payment at the table.",
+            "pos": "Takes payments, opens the cash drawer and prints receipts.",
             "kds": "A kitchen or bar station: its tickets and the pickup call. Takes no orders or payments.",
             "customer": "Faces the guest: shows the bill and the pickup numbers, nothing else.",
             "kiosk": "A screen at the counter where guests order to take away and pay at the till. Nothing else."
@@ -890,8 +892,8 @@
             "none": "No limit",
             "tablesShort": "{count, plural, one {Up to # table} other {Up to # tables}}",
             "discountShort": "Max {max}% off",
-            "openTablesReached": "This device already has {max} open tables. Close one or ask an admin to raise its limit.",
-            "discountOver": "This device can give at most {max}% off. Ask an admin to raise its limit."
+            "openTablesReached": "This device already has {max} open tables. Close one or ask a manager to raise its limit.",
+            "discountOver": "This device can give at most {max}% off. Ask a manager to raise its limit."
         }
     },
     "link": {
