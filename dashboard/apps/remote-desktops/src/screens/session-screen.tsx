@@ -74,8 +74,20 @@ type Phase =
           readonly manager: boolean;
           /** The user name of this person's saved sign-in, for Change and Forget. */
           readonly saved: string | null;
+          /** What the remote desktop client said went wrong, shown under the sentence. */
+          readonly detail?: string | null;
       }
+    /** A session that was open dropped (Polaris restarting for an update, a network blip): dialing again on its own. */
+    | { readonly kind: "reconnecting"; readonly name: string; readonly attempt: number }
     | { readonly kind: "error"; readonly message: string };
+
+/**
+ * Waits between tries to reopen a dropped session: quick at first, then every
+ * 15 s, about three minutes in all - longer than an update keeps Polaris away.
+ * Windows keeps the desktop signed in meanwhile, so the person lands back where
+ * they were.
+ */
+const RECONNECT_DELAYS = [1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000];
 
 /** A ticket is good for a minute; one older than this is renewed before use. */
 const TICKET_FRESH_MS = 45_000;
@@ -111,6 +123,27 @@ export function SessionScreen({ computerId }: { computerId: string }) {
     const [showOptions, setShowOptions] = useState(false);
     // What the next connection opens with; a ref so `open` never re-creates for it.
     const optionsRef = useRef<SessionOptions>(DEFAULT_SESSION_OPTIONS);
+    // Reopening a dropped session on its own: tries made, the pending one, and `begin` (declared below).
+    const retries = useRef(0);
+    const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const beginRef = useRef<(retrying?: boolean) => Promise<void>>(async () => {});
+    const stopRetrying = useCallback(() => {
+        if (retryTimer.current) clearTimeout(retryTimer.current);
+        retryTimer.current = null;
+        retries.current = RECONNECT_DELAYS.length;
+    }, []);
+    /** Schedules the next try; false once they are used up. */
+    const retryLater = useCallback((name: string): boolean => {
+        const delay = RECONNECT_DELAYS[retries.current];
+        if (delay === undefined) return false;
+        retries.current += 1;
+        setPhase({ kind: "reconnecting", name, attempt: retries.current });
+        retryTimer.current = setTimeout(() => {
+            retryTimer.current = null;
+            void beginRef.current(true);
+        }, delay);
+        return true;
+    }, []);
 
     /** This person's options for the computer; the defaults when they cannot be read. */
     const loadOptions = useCallback(async () => {
@@ -173,8 +206,12 @@ export function SessionScreen({ computerId }: { computerId: string }) {
             let saved = session.savedLogin;
             // One try from here per open, so a desktop neither side reaches ends instead of looping.
             let triedDirect = local;
+            // Set once the computer accepted the session: only a session that was open is reopened on its own.
+            let openedAt: number | null = null;
             const events = {
                 connected: () => {
+                    retries.current = 0;
+                    openedAt = Date.now();
                     setPhase({ kind: "open", start: session });
                     if (!remember) return;
                     // Remembered only now that the computer accepted it.
@@ -187,9 +224,13 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                         (caught: unknown) => toast.show({ title: caught instanceof Error ? caught.message : t("errors.generic") })
                     );
                 },
-                ended: (failure: Failure | null) => {
+                ended: (failure: Failure | null, detail: string | null = null) => {
+                    // A session that drops within seconds of opening is being turned away (a logon or license refusal), not cut: say why instead of dialing again.
+                    const wasOpen = openedAt !== null && Date.now() - openedAt > 10_000;
                     engine.current = null;
                     container.replaceChildren();
+                    // A session that was open and dropped, with a sign-in that needs nobody to type it, dials again on its own.
+                    if (failure === "lost" && wasOpen && !session.askSignIn && retryLater(session.name)) return;
                     if (direct.shouldTryDirect({ failure, hasBridge: direct.directBridge() !== null, local: triedDirect }) && target) {
                         void tryDirect(session, remember, target, failure);
                         return;
@@ -210,7 +251,8 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                         destination: session.destination,
                         reason: null,
                         ownPathId: null,
-                        manager: false
+                        manager: false,
+                        detail
                     };
                     setChecked(null);
                     setPhase(ended);
@@ -251,24 +293,36 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                 events.ended("lost");
             }
         },
-        [askAgain, computerId, t, toast]
+        [askAgain, computerId, retryLater, t, toast]
     );
 
-    const begin = useCallback(async () => {
-        setPhase({ kind: "starting" });
+    const begin = useCallback(async (retrying = false) => {
+        if (!retrying) {
+            stopRetrying();
+            retries.current = 0;
+        }
+        setPhase((current) => (retrying && current.kind === "reconnecting" ? current : { kind: "starting" }));
         const [session] = await Promise.all([start(), loadOptions()]);
-        if (!session) return;
+        // Polaris itself may still be coming back from an update: keep trying while tries remain.
+        if (!session) {
+            if (retrying && lastSession.current) retryLater(lastSession.current.name);
+            return;
+        }
         if (session.kind === "terminal") {
             router.replace(session.href);
             return;
         }
         if (session.askSignIn) setPhase({ kind: "signIn", start: session, mintedAt: Date.now(), saved: null, refusedSaved: false });
         else void open(session);
-    }, [loadOptions, open, router, start]);
+    }, [loadOptions, open, retryLater, router, start, stopRetrying]);
+    beginRef.current = begin;
 
     useEffect(() => {
         void begin();
-        return () => engine.current?.disconnect();
+        return () => {
+            stopRetrying();
+            engine.current?.disconnect();
+        };
         // Once per computer: a reconnect is the button's, not a re-render's.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [computerId]);
@@ -320,7 +374,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
         }
     };
 
-    const name = phase.kind === "signIn" || phase.kind === "connecting" || phase.kind === "open" ? phase.start.name : phase.kind === "ended" ? phase.name : "";
+    const name = phase.kind === "signIn" || phase.kind === "connecting" || phase.kind === "open" ? phase.start.name : phase.kind === "ended" || phase.kind === "reconnecting" ? phase.name : "";
     const live = phase.kind === "open";
     const send = useCallback((key: CapturedKey) => engine.current?.sendKey(key), []);
     const capture = useKeyboardCapture({ wanted: options.keyboardCapture, live, fullscreen, send });
@@ -339,13 +393,19 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                 <p className="min-w-0 flex-1 truncate text-sm font-medium" title={name}>
                     {name}
                 </p>
-                <CaptureButton status={capture.status} onResume={capture.resume} onFullscreen={toggleFullscreen} />
+                <CaptureButton status={capture.status} onResume={capture.resume} />
                 <VirtualKeyboard disabled={!live} onKey={send} onCtrlAltDel={() => engine.current?.ctrlAltDel()} />
                 <Button variant="ghost" size="sm" onClick={() => setShowOptions(true)} aria-label={t("session.options.open")}>
                     <Settings2 className="size-4 shrink-0" aria-hidden />
                     <span className="hidden md:inline">{t("session.options.open")}</span>
                 </Button>
-                <Button variant="ghost" size="sm" onClick={toggleFullscreen} aria-label={fullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={toggleFullscreen}
+                    aria-label={fullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}
+                    title={capture.status === "needsFullscreen" ? t("session.capture.needsFullscreenHint") : undefined}
+                >
                     {fullscreen ? <Shrink className="size-4 shrink-0" aria-hidden /> : <Expand className="size-4 shrink-0" aria-hidden />}
                     <span className="hidden md:inline">{fullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}</span>
                 </Button>
@@ -367,6 +427,23 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                     <Overlay>
                         <Loader2 className="size-6 shrink-0 animate-spin text-muted-foreground" aria-hidden />
                         <p className="text-sm text-muted-foreground">{t("session.connecting", { name: name || "..." })}</p>
+                    </Overlay>
+                ) : null}
+                {phase.kind === "reconnecting" ? (
+                    <Overlay>
+                        <Loader2 className="size-6 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+                        <p role="status" className="max-w-md text-center text-sm">
+                            {t("session.reconnecting", { name: phase.name })}
+                        </p>
+                        <Button
+                            variant="outline"
+                            onClick={() => {
+                                stopRetrying();
+                                setPhase({ kind: "ended", name: phase.name, failure: "lost", stored: true, saved: lastSession.current?.savedLogin ?? null, destination: lastSession.current?.destination ?? "", reason: null, ownPathId: null, manager: false });
+                            }}
+                        >
+                            {t("session.stopReconnecting")}
+                        </Button>
                     </Overlay>
                 ) : null}
                 {phase.kind === "signIn" ? (
@@ -397,6 +474,9 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                         ) : (
                             <p className="max-w-md text-center text-sm">{endedText(t, phase)}</p>
                         )}
+                        {phase.failure && phase.detail ? (
+                            <p className="max-w-md select-text break-words text-center font-mono text-xs text-muted-foreground">{t("session.clientSaid", { detail: phase.detail })}</p>
+                        ) : null}
                         <div className="flex flex-wrap justify-center gap-2">
                             <Button onClick={() => void begin()}>{phase.failure ? t("actions.retry") : t("session.reconnect")}</Button>
                             {direct.directBridge() && lastSession.current ? (
@@ -581,15 +661,16 @@ function SignInForm({
 
 /**
  * Whether the system shortcuts go to the remote computer: said when they do,
- * a button when one click makes them (full screen in a browser, or taking the
- * keyboard back after Ctrl+Alt+Home), nothing while there is no session.
+ * a button when one click takes the keyboard back (after Ctrl+Alt+Home),
+ * nothing while there is no session. Needing full screen is not a second
+ * button: the toolbar's own Full screen button carries that hint.
  */
-function CaptureButton({ status, onResume, onFullscreen }: { status: CaptureStatus; onResume: () => void; onFullscreen: () => void }) {
+function CaptureButton({ status, onResume }: { status: CaptureStatus; onResume: () => void }) {
     const t = useRemoteT();
-    if (status === "off") return null;
-    if (status === "released" || status === "needsFullscreen") {
+    if (status === "off" || status === "needsFullscreen") return null;
+    if (status === "released") {
         return (
-            <Button variant="ghost" size="sm" onClick={status === "released" ? onResume : onFullscreen} title={t(`session.capture.${status}Hint`)} aria-label={t(`session.capture.${status}`)}>
+            <Button variant="ghost" size="sm" onClick={onResume} title={t(`session.capture.${status}Hint`)} aria-label={t(`session.capture.${status}`)}>
                 <Command className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="hidden lg:inline">{t(`session.capture.${status}`)}</span>
             </Button>

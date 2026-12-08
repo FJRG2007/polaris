@@ -408,7 +408,9 @@ export async function undoMenuImport(changeId: string, actor: Actor): Promise<{ 
                     if ((await tx.hospitalityProduct.count({ where: { categoryId: id } })) === 0) await tx.hospitalityCategory.deleteMany({ where: { id } });
                 }
                 for (const id of payload.modifierSets) {
-                    if ((await tx.hospitalityProduct.count({ where: { modifierSets: { has: id } } })) === 0) await tx.hospitalityModifierSet.deleteMany({ where: { id } });
+                    // Kept while a product or a category still uses it.
+                    const used = (await tx.hospitalityProduct.count({ where: { modifierSets: { has: id } } })) + (await tx.hospitalityCategory.count({ where: { modifierSets: { has: id } } }));
+                    if (used === 0) await tx.hospitalityModifierSet.deleteMany({ where: { id } });
                 }
                 for (const step of payload.prices) {
                     if (step.from) {

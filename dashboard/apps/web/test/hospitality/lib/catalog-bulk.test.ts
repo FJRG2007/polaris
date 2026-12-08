@@ -12,6 +12,9 @@ const B = "0196f1d2-0000-7000-8000-0000000000b1";
 const TAPAS = "0196f1d2-0000-7000-8000-0000000000c1";
 const DRINKS = "0196f1d2-0000-7000-8000-0000000000c2";
 const VENUE = "0196f1d2-0000-7000-8000-0000000000d1";
+const SAUCES = "0196f1d2-0000-7000-8000-0000000000e1";
+const SIDES = "0196f1d2-0000-7000-8000-0000000000e2";
+const DONENESS = "0196f1d2-0000-7000-8000-0000000000e3";
 
 class Refusal extends Error {
     constructor(readonly key: string) {
@@ -25,10 +28,12 @@ interface Row {
     taxClass: string | null;
     schedule: unknown;
     station?: string | null;
+    modifierSets: string[];
 }
 
 const db = vi.hoisted(() => ({
-    products: new Map<string, { id: string; categoryId: string; taxClass: string | null; schedule: unknown; station?: string | null }>(),
+    products: new Map<string, { id: string; categoryId: string; taxClass: string | null; schedule: unknown; station?: string | null; modifierSets: string[] }>(),
+    sets: new Set<string>(),
     overrides: new Map<string, { venueId: string; productId: string; available: boolean }>(),
     trail: [] as Array<{ id: string; kind: string; payload: unknown; revertsId?: string }>,
     publish: vi.fn()
@@ -52,7 +57,14 @@ vi.mock("@polaris/db", () => {
                     db.products.set(id, { ...row, ...Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v === "DbNull" ? null : v])) });
                 }
                 return { count: ids.length };
+            }),
+            update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<Row> }) => {
+                db.products.set(where.id, { ...db.products.get(where.id)!, ...data });
             })
+        },
+        hospitalityModifierSet: {
+            count: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.filter((id) => db.sets.has(id)).length),
+            findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.filter((id) => db.sets.has(id)).map((id) => ({ id })))
         },
         hospitalityPriceOverride: {
             findMany: vi.fn(async ({ where }: { where: { venueId: string; productId: { in: string[] } } }) =>
@@ -98,9 +110,10 @@ const lunch = { days: [], from: 780, to: 960, channels: [], windows: [{ days: []
 
 beforeEach(() => {
     db.products = new Map([
-        [A, { id: A, categoryId: TAPAS, taxClass: "reduced", schedule: null, station: "bar" }],
-        [B, { id: B, categoryId: TAPAS, taxClass: null, schedule: null, station: null }]
+        [A, { id: A, categoryId: TAPAS, taxClass: "reduced", schedule: null, station: "bar", modifierSets: [SAUCES] }],
+        [B, { id: B, categoryId: TAPAS, taxClass: null, schedule: null, station: null, modifierSets: [] }]
     ]);
+    db.sets = new Set([SAUCES, SIDES, DONENESS]);
     db.overrides = new Map();
     db.trail = [];
     db.publish.mockReset();
@@ -168,5 +181,54 @@ describe("a bulk edit of products picked on the menu", () => {
         expect(bulkEditInput.safeParse({ ids: [A], available: false, venueId: VENUE }).success).toBe(true);
         expect(bulkEditInput.safeParse({ ids: [], categoryId: TAPAS }).success).toBe(false);
         expect(bulkEditInput.safeParse({ ids: [A], station: null }).success).toBe(true);
+    });
+});
+
+describe("shared option groups attached and taken off in bulk", () => {
+    it("adds a group to every picked product once, and Undo takes off only what it added", async () => {
+        await applyBulkEdit({ ids: [A, B], attachSets: [SAUCES, SIDES] }, actor);
+        expect(db.products.get(A)!.modifierSets).toEqual([SAUCES, SIDES]);
+        expect(db.products.get(B)!.modifierSets).toEqual([SAUCES, SIDES]);
+        expect(db.trail[0]).toMatchObject({ payload: { before: [{ id: A, modifierSets: [SAUCES] }, { id: B, modifierSets: [] }] } });
+        await undoBulkEdit("change-1", actor);
+        expect(db.products.get(A)!.modifierSets).toEqual([SAUCES]);
+        expect(db.products.get(B)!.modifierSets).toEqual([]);
+    });
+
+    it("takes a group off and puts it back on Undo", async () => {
+        await applyBulkEdit({ ids: [A, B], detachSets: [SAUCES] }, actor);
+        expect(db.products.get(A)!.modifierSets).toEqual([]);
+        await undoBulkEdit("change-1", actor);
+        expect(db.products.get(A)!.modifierSets).toEqual([SAUCES]);
+        expect(db.products.get(B)!.modifierSets).toEqual([]);
+    });
+
+    it("keeps a group attached since when the edit is undone", async () => {
+        await applyBulkEdit({ ids: [B], attachSets: [SIDES] }, actor);
+        db.products.set(B, { ...db.products.get(B)!, modifierSets: [SIDES, DONENESS] });
+        await undoBulkEdit("change-1", actor);
+        expect(db.products.get(B)!.modifierSets).toEqual([DONENESS]);
+    });
+
+    it("does not put back a group deleted since the edit", async () => {
+        await applyBulkEdit({ ids: [A], detachSets: [SAUCES] }, actor);
+        db.sets.delete(SAUCES);
+        await undoBulkEdit("change-1", actor);
+        expect(db.products.get(A)!.modifierSets).toEqual([]);
+    });
+
+    it("refuses a group that is gone and more than ten on a product, writing nothing", async () => {
+        await expect(applyBulkEdit({ ids: [A], attachSets: ["0196f1d2-0000-7000-8000-0000000000ef"] }, actor)).rejects.toMatchObject({ key: "bulkEdit.setGone" });
+        const many = Array.from({ length: 10 }, (_, i) => `0196f1d2-0000-7000-8000-0000000001${String(i).padStart(2, "0")}`);
+        for (const id of many) db.sets.add(id);
+        await expect(applyBulkEdit({ ids: [A], attachSets: many }, actor)).rejects.toMatchObject({ key: "bulkEdit.tooManySets" });
+        expect(db.products.get(A)!.modifierSets).toEqual([SAUCES]);
+        expect(db.trail).toHaveLength(0);
+    });
+
+    it("refuses the same group added and taken off at once", () => {
+        expect(bulkEditInput.safeParse({ ids: [A], attachSets: [SIDES], detachSets: [SIDES] }).success).toBe(false);
+        expect(bulkEditInput.safeParse({ ids: [A], attachSets: [], detachSets: [] }).success).toBe(false);
+        expect(bulkEditInput.safeParse({ ids: [A], attachSets: [SIDES] }).success).toBe(true);
     });
 });

@@ -78,10 +78,12 @@ const ROWS: Row[] = Array.from({ length: 23 }, (_, index) => ({
     createdById: index % 4 === 0 ? "me" : "other",
     // Sign-ins people saved for themselves: one of mine, one of someone else's.
     savedLogins: index === 3 ? [{ userId: "me" }] : index === 7 ? [{ userId: "other" }] : [],
-    lastUsedAt: index % 2 === 0 ? null : new Date(Date.UTC(2026, 0, 1 + (index % 4)))
+    lastUsedAt: index % 2 === 0 ? null : new Date(Date.UTC(2026, 0, 1 + (index % 4))),
+    // Every one personal, as every computer added before shelves existed.
+    orgId: null
 }));
 
-const MANAGER = { manager: true, userId: "me", sharedIds: [] as string[] };
+const MANAGER = { manager: true, userId: "me", orgId: null as string | null, sharedIds: [] as string[] };
 
 function walk(sort: (typeof COMPUTER_SORTS)[number], direction: "asc" | "desc", pageSize: number): string[] {
     const asked = computerQuerySchema.parse({ sort, direction });
@@ -146,7 +148,7 @@ describe("filtering the computer list", () => {
     });
 
     it("never searches the address for someone who cannot see it", () => {
-        const shared = { manager: false, userId: "u2", sharedIds: ROWS.map((row) => row.id as string) };
+        const shared = { manager: false, userId: "u2", orgId: null, sharedIds: ROWS.map((row) => row.id as string) };
         expect(ids({ search: "10.0.0.3" }, shared)).toEqual([]);
     });
 
@@ -165,11 +167,32 @@ describe("filtering the computer list", () => {
     });
 
     it("keeps someone who is not an administrator to what is shared with them", () => {
-        const scope = { manager: false, userId: "u2", sharedIds: [id(1), id(3)] };
+        const scope = { manager: false, userId: "u2", orgId: null, sharedIds: [id(1), id(3)] };
         const asked = query.effectiveQuery(computerQuerySchema.parse({ access: "mine", sort: "address" }), false);
         expect(asked.sort).toBe("name");
         expect(asked.access).toBe("all");
         expect(ids({}, scope)).toEqual([id(1), id(3)]);
+    });
+
+    it("lists only the open shelf's computers, legacy ones under personal", () => {
+        const ORG = "0190b9f6-0000-7000-8000-0000000000aa";
+        const OTHER = "0190b9f6-0000-7000-8000-0000000000bb";
+        const rows: Row[] = [
+            ...ROWS,
+            { ...ROWS[0]!, id: id(100), orgId: ORG },
+            { ...ROWS[1]!, id: id(101), orgId: ORG },
+            { ...ROWS[2]!, id: id(102), orgId: OTHER }
+        ];
+        const listed = (scope: typeof MANAGER, asked: Record<string, unknown> = {}) =>
+            findMany(rows, { where: query.computerWhere(computerQuerySchema.parse(asked), scope), orderBy: query.computerOrder("name", "asc"), take: 1000 })
+                .map((row) => row.id as string)
+                .sort();
+        expect(listed(MANAGER)).toEqual(expected(() => true));
+        expect(listed({ ...MANAGER, orgId: ORG })).toEqual([id(100), id(101)]);
+        expect(listed({ ...MANAGER, orgId: OTHER }, { search: ROWS[2]!.name as string })).toEqual([id(102)]);
+        // A share never carries a computer onto another shelf.
+        expect(listed({ manager: false, userId: "u2", orgId: null, sharedIds: [id(1), id(100)] })).toEqual([id(1)]);
+        expect(listed({ manager: false, userId: "u2", orgId: ORG, sharedIds: [id(1), id(100)] })).toEqual([id(100)]);
     });
 
     it("tells a narrowed list from an untouched one", () => {

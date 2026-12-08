@@ -63,6 +63,7 @@ vi.mock("@polaris/db", () => ({
 
 vi.mock("@polaris/app-host", () => ({
     host: {
+        workspaceScope: { currentShelf: vi.fn(async () => ({ orgId: null })), orgAccess: vi.fn(async () => null) },
         session: { sessionCan: vi.fn(async () => true) },
         i18nRequest: { getLocale: vi.fn(async () => "en-US"), getClient: vi.fn(async () => null) }
     }
@@ -193,7 +194,7 @@ describe("rows nobody closed", () => {
 
     it("are closed before the log is read, and the log carries the reason and the path", async () => {
         session({ requestedAt: new Date(Date.now() - 10 * 60_000), pathName: "Office jump" });
-        const page = await computers.listSessions(null);
+        const page = await computers.listSessions(USER, null);
         expect(page.rows[0]).toMatchObject({ outcome: "failed", reason: "abandoned", pathName: "Office jump" });
     });
 });

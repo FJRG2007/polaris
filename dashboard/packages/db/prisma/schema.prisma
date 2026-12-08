@@ -20869,6 +20869,9 @@ model HospitalityCategory {
     // True once a manager put its products in an order of their own: the order
     // screen then keeps that order instead of putting the best sellers first.
     handOrdered Boolean @default(false)
+    // Shared option group sets (HospitalityModifierSet ids) every product in it
+    // offers after its own groups and its own sets.
+    modifierSets String[] @default([])
     createdAt DateTime @default(now())
 
     products HospitalityProduct[]
@@ -21434,6 +21437,15 @@ model HospitalityVenue {
     businessName String   @default("")
     taxId        String   @default("")
     address      String   @default("")
+    // Printed under the address on its papers; "" = not given.
+    phone        String   @default("")
+    email        String   @default("")
+    website      String   @default("")
+    // The logo's picture URL (/api/hospitality/images?i=...); "" = none.
+    logo         String   @default("")
+    // The logo in printer dots per paper width: { "58": { width, height, bits }, "76": ..., "80": ... }.
+    // Made from `logo` when it is saved; null = none or not made.
+    logoRaster   Json?
     currency     String   @default("EUR")
     footer       String   @default("")
     // Series prefix of its simplified invoices ("T", "B"...).
@@ -22708,6 +22720,10 @@ model RemoteComputer {
     // (model/reach.ts REACH_PROBLEMS), and when.
     reachState   String?
     reachCheckedAt DateTime?
+    // The organization whose shelf it was added on, stamped once at creation
+    // and never moved; null is the creator's personal shelf (and every
+    // computer added before shelves existed).
+    orgId        String?   @db.Uuid
 
     sessions     RemoteDesktopSession[]
     routes       RemoteComputerRoute[]
@@ -22721,6 +22737,7 @@ model RemoteComputer {
     @@index([lastUsedAt, name])
     @@index([createdById])
     @@index([pathId])
+    @@index([orgId, name])
 }
 
 // How this Polaris reaches computers it cannot dial directly: an SSH jump host
@@ -22840,8 +22857,12 @@ model RemoteDesktopSession {
     signIn      String         @default("")
     bytesIn     BigInt         @default(0)
     bytesOut    BigInt         @default(0)
+    // The computer's organization when it was opened, so the log of one shelf
+    // stays its own after the computer is removed; null is personal.
+    orgId       String?        @db.Uuid
 
     @@index([computerId, requestedAt])
     @@index([userId, requestedAt])
     @@index([requestedAt])
+    @@index([orgId, requestedAt])
 }

@@ -44,7 +44,9 @@ export const ticketTemplateSchema = z.object({
     /** The QR that opens the receipt on the guest's phone (receipt). */
     qr: z.boolean().default(true),
     /** Beep on a printer with a buzzer (station and VOID papers). */
-    buzz: z.boolean().default(true)
+    buzz: z.boolean().default(true),
+    /** The venue's logo over the header (receipt), when it has one. */
+    logo: z.boolean().default(true)
 });
 export type TicketTemplate = z.infer<typeof ticketTemplateSchema>;
 
@@ -55,8 +57,8 @@ export type TicketTemplates = Record<TemplateKind, TicketTemplate>;
 export const DEFAULT_TEMPLATE: TicketTemplate = ticketTemplateSchema.parse({});
 
 /** Which switches mean something on which paper: the editor shows only these. */
-export const TEMPLATE_SWITCHES: Readonly<Record<TemplateKind, ReadonlyArray<"waiter" | "taxes" | "qr" | "buzz">>> = {
-    receipt: ["waiter", "taxes", "qr"],
+export const TEMPLATE_SWITCHES: Readonly<Record<TemplateKind, ReadonlyArray<"waiter" | "taxes" | "qr" | "buzz" | "logo">>> = {
+    receipt: ["logo", "waiter", "taxes", "qr"],
     kitchen: ["waiter", "buzz"],
     void: ["buzz"],
     report: []

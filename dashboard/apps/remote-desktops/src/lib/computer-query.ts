@@ -32,6 +32,8 @@ type CursorValues = (string | null)[];
 export interface ListScope {
     readonly manager: boolean;
     readonly userId: string;
+    /** The open shelf's organization; null is the caller's personal shelf. */
+    readonly orgId: string | null;
     /** The computers shared with this person, by id. */
     readonly sharedIds: readonly string[];
 }
@@ -44,7 +46,9 @@ export function effectiveQuery(query: ComputerQuery, manager: boolean): Computer
 
 /** The `where` of one page, before the keyset. */
 export function computerWhere(query: ComputerQuery, scope: ListScope): Where {
-    const and: Where[] = [];
+    // Only the open shelf's computers: null is personal, and every computer
+    // added before shelves existed.
+    const and: Where[] = [{ orgId: scope.orgId }];
     const search = query.search.trim();
     if (search) {
         const term = search.toLowerCase();

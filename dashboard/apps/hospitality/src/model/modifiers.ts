@@ -282,6 +282,20 @@ export function withShared<G extends { readonly id: string }>(own: readonly G[],
     return out;
 }
 
+/**
+ * The shared sets a product offers: its own refs first, then the ones its
+ * category lends every product in it, each once.
+ */
+export function setRefsOf(product: { readonly modifierSets?: readonly string[] | null; readonly category?: { readonly modifierSets?: readonly string[] | null } | null }): string[] {
+    return [...new Set([...(product.modifierSets ?? []), ...(product.category?.modifierSets ?? [])])];
+}
+
+/** What `current` becomes with `attach` added after it and `detach` taken off; order kept, no repeats. */
+export function nextSets(current: readonly string[], attach: readonly string[] = [], detach: readonly string[] = []): string[] {
+    const off = new Set(detach);
+    return [...new Set([...current, ...attach])].filter((id) => !off.has(id));
+}
+
 /** How a chosen option reads on a ticket or a screen: "2x Bacon", "No onion", "Other: extra crispy" (`without` words the removal). */
 export function modifierLabel(m: { readonly name: string; readonly count?: number; readonly remove?: boolean; readonly text?: string }, without: (name: string) => string): string {
     const base = m.remove ? without(m.name) : m.name;

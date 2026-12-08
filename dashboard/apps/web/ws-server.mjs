@@ -48,7 +48,7 @@ import {
 import { followConsole } from "./console-follow.mjs";
 import { RUNNER_LIMITS, RUNNER_SOCKET_PATH, createRunnerSidecar } from "./runner-sidecar.mjs";
 import { TERMINAL_CLOSE, TERMINAL_LIMITS, TERMINAL_SOCKET_PATH, createTerminalRelay } from "./terminal-relay.mjs";
-import { DESKTOP_RDP_PATH, DESKTOP_VNC_PATH, createDesktopGateway, ticketKey } from "./desktop-gateway.mjs";
+import { DESKTOP_RDP_PATH, DESKTOP_VNC_PATH, createDesktopGateway, desktopCallbacks, gatewaySecret, ticketKey } from "./desktop-gateway.mjs";
 import os from "node:os";
 
 const port = Number(process.env.POLARIS_WS_PORT || 3001);
@@ -170,31 +170,14 @@ const terminalWss = new WebSocketServer({
  * the dashboard signed a ticket for. Their sockets count as live terminals, so
  * an ended account's sessions are closed with the rest.
  */
+const desktopSecret = gatewaySecret();
 const desktops = createDesktopGateway({
-    key: ticketKey(internalKey),
+    key: ticketKey(desktopSecret),
     live: liveTerminals,
-    report: async (event) => {
-        const res = await fetch(`http://127.0.0.1:${appPort}/api/deploy/remote-desktop`, {
-            method: "POST",
-            headers: { "content-type": "application/json", "x-internal-key": internalKey },
-            body: JSON.stringify(event),
-            signal: AbortSignal.timeout(10_000)
-        });
-        if (!res.ok) throw new Error(`remote desktop log answered ${res.status}`);
-    },
-    // A network path's sign-in, for the session the dashboard recorded with it:
-    // asked by session id over loopback, never carried by the browser.
-    fetchVia: async (claims) => {
-        const res = await fetch(`http://127.0.0.1:${appPort}/api/deploy/remote-desktop/via`, {
-            method: "POST",
-            headers: { "content-type": "application/json", "x-internal-key": internalKey },
-            body: JSON.stringify({ sid: claims.sid, via: claims.via }),
-            signal: AbortSignal.timeout(10_000)
-        }).catch(() => null);
-        if (!res?.ok) return null;
-        const body = await res.json().catch(() => null);
-        return body?.via ?? null;
-    }
+    ...desktopCallbacks({
+        base: process.env.POLARIS_DESKTOP_CALLBACK_URL || `http://127.0.0.1:${appPort}`,
+        internalKey: desktopSecret
+    })
 });
 
 /** The Remote desktops app's Check: whether a computer answers, the same dial a session makes. */

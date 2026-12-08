@@ -13,7 +13,7 @@
 import { DIRECT_ROUTE, defaultRoute, type StationChoice } from "../model/stations";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowRightLeft, ArrowUpDown, BadgePercent, CopyCheck, Ban, Check, Clock, Copy, FolderInput, Square, SquareCheck, Landmark, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Printer, Trash2, Upload } from "lucide-react";
+import { ArrowRightLeft, ArrowUpDown, BadgePercent, CopyCheck, Ban, Check, Clock, Copy, FolderInput, Square, SquareCheck, Landmark, Layers, ListChecks, MoreHorizontal, Pencil, Percent, Plus, Printer, Trash2, Upload } from "lucide-react";
 import {
     Button,
     Checkbox,
@@ -160,10 +160,10 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
             return next;
         });
     /** Shows a bulk change on the menu at once; the returned function puts the products back as they were. */
-    const applyOptimistic = (ids: readonly string[], patch: BulkPatch) => {
+    const applyOptimistic = (ids: readonly string[], patch: BulkPatch | ((product: ProductView) => BulkPatch)) => {
         const touched = new Set(ids);
         const old = new Map((menu?.products ?? []).filter((p) => touched.has(p.id)).map((p) => [p.id, p]));
-        setMenu((m) => m && { ...m, products: m.products.map((p) => (touched.has(p.id) ? { ...p, ...patch } : p)) });
+        setMenu((m) => m && { ...m, products: m.products.map((p) => (touched.has(p.id) ? { ...p, ...(typeof patch === "function" ? patch(p) : patch) } : p)) });
         return () => {
             setMenu((m) => m && { ...m, products: m.products.map((p) => old.get(p.id) ?? p) });
         };
@@ -526,6 +526,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                             <Button variant="outline" className={TOUCH} onClick={() => setBulk("station")}><Printer aria-hidden /> {t("bulkEdit.station")}</Button>
                             <Button variant="outline" className={TOUCH} onClick={() => setBulk("tax")}><Landmark aria-hidden /> {t("bulkEdit.tax")}</Button>
                             <Button variant="outline" className={TOUCH} onClick={() => setBulk("hours")}><Clock aria-hidden /> {t("bulkEdit.hours")}</Button>
+                            <Button variant="outline" className={TOUCH} onClick={() => setBulk("sets")}><Layers aria-hidden /> {t("bulkEdit.sets")}</Button>
                         </>
                     ) : null}
                     <Button className={TOUCH} onClick={() => setPicked(null)}>{t("bulkEdit.done")}</Button>
@@ -567,6 +568,7 @@ export function HospitalityScreen({ manager }: { manager: boolean }) {
                 <CategoryDialog
                     category={editingCategory === "new" ? null : editingCategory}
                     stations={menu?.stations ?? []}
+                    sets={menu?.modifierSets ?? []}
                     onClose={() => setEditingCategory(null)}
                     onSaved={load}
                     onDelete={(c) => {
@@ -977,7 +979,14 @@ export function routeOptions(t: ReturnType<typeof useHospitalityT>, stations: re
     return current && !options.some((o) => o.value === current) ? [...options, { value: current, label: current }] : options;
 }
 
-function CategoryDialog(props: { category: CategoryView | null; stations: StationChoice[]; onClose: () => void; onSaved: () => void; onDelete: (category: CategoryView) => void }) {
+function CategoryDialog(props: {
+    category: CategoryView | null;
+    stations: StationChoice[];
+    sets: ModifierSetView[];
+    onClose: () => void;
+    onSaved: () => void;
+    onDelete: (category: CategoryView) => void;
+}) {
     const t = useHospitalityT();
     const c = props.category;
     const [name, setName] = useState(c?.name ?? "");
@@ -989,12 +998,15 @@ function CategoryDialog(props: { category: CategoryView | null; stations: Statio
     const [translations, setTranslations] = useState<MenuTranslations>(c?.translations ?? {});
     const [icon, setIcon] = useState<CategoryIconName>(c?.icon ?? "utensils");
     const [schedule, setSchedule] = useState<Schedule | null>(c?.schedule ?? null);
+    // The shared groups every product in the category offers: one set edited once reaches all of them.
+    const [sets, setSets] = useState<string[]>(c?.modifierSets ?? []);
     // A category from a cached menu that predates pictures and translations sends only what was changed here, so it keeps the rest.
     const extras = {
         ...(!c || c.imageUrl !== undefined || imageUrl ? { imageUrl: imageUrl || null } : {}),
         ...(!c || c.translations !== undefined || Object.keys(translations).length > 0 ? { translations } : {}),
         ...(!c || c.icon !== undefined || icon !== "utensils" ? { icon } : {}),
-        ...(!c || c.schedule !== undefined || schedule !== null ? { schedule } : {})
+        ...(!c || c.schedule !== undefined || schedule !== null ? { schedule } : {}),
+        ...(!c || c.modifierSets !== undefined || sets.length > 0 ? { modifierSets: sets } : {})
     };
     return (
         <FormDialog
@@ -1056,6 +1068,30 @@ function CategoryDialog(props: { category: CategoryView | null; stations: Statio
                 <span className="text-sm font-medium">{t("category.image")}</span>
                 <PictureField value={imageUrl} onChange={setImageUrl} query={name} />
             </div>
+            {props.sets.length > 0 ? (
+                <fieldset className="flex min-w-0 flex-col gap-2">
+                    <legend className="mb-1 text-sm font-medium">{t("extras.shared")}</legend>
+                    <p className="text-xs text-muted-foreground">{t("category.setsHint")}</p>
+                    <div className="flex min-w-0 flex-wrap gap-1.5">
+                        {props.sets.map((set) => {
+                            const on = sets.includes(set.id);
+                            return (
+                                <Button
+                                    key={set.id}
+                                    type="button"
+                                    size="sm"
+                                    variant={on ? "primary" : "outline"}
+                                    aria-pressed={on}
+                                    className={cn("min-w-0 max-w-full", TOUCH)}
+                                    onClick={() => setSets(on ? sets.filter((s) => s !== set.id) : [...sets, set.id].slice(0, 10))}
+                                >
+                                    <span className="truncate" title={set.name}>{set.name}</span>
+                                </Button>
+                            );
+                        })}
+                    </div>
+                </fieldset>
+            ) : null}
             <ScheduleField value={schedule} onChange={setSchedule} hint={t("schedule.categoryHint")} />
             <TranslationsField value={translations} onChange={setTranslations} />
         </FormDialog>
