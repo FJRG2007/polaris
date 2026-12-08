@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.41",
+            "notes": "Pages of your own: add, name, reorder, duplicate and delete up to ten pages, and set a button or knob press to the next page, the previous one or a page by number. The second page you had moves over as it was. Needs Polaris for desktop 0.1.196 or later."
+        },
+        {
             "version": "0.1.39",
             "notes": "Discord through its own local connection once you connect your Discord application in Polaris: mute and deafen on, off or toggled, push to talk, leave the voice channel, join a channel or play a soundboard sound. Without it, mute and deafen still press the keyboard shortcuts. Needs Polaris for desktop 0.1.188 or later."
         },

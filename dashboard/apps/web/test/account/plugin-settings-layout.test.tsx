@@ -76,7 +76,7 @@ afterEach(() => {
 describe("a plugin's settings", () => {
     it("are sectioned in the declared order, loose ones first", () => {
         const sections = pluginSettingSections(manifest);
-        expect(sections.map((section) => section.group?.key ?? null)).toEqual([null, "knobs", "buttons", "programs", "turning", "screen", "look", "page2", "deviceActions", "stream"]);
+        expect(sections.map((section) => section.group?.key ?? null)).toEqual([null, "knobs", "buttons", "programs", "turning", "screen", "look", "deviceActions", "stream"]);
         expect(sections[0]!.settings.map((setting) => setting.key)).toEqual(["enabled"]);
         expect(pluginSettingSections({ settings: manifest.settings, groups: [] })).toEqual([{ group: null, settings: manifest.settings }]);
     });
