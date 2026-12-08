@@ -64,6 +64,13 @@ export const pluginPageSchema = z.object({
     slots: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/)).refine((slots) => Object.keys(slots).length <= 32).optional()
 });
 
+/** A program its device can move, as the plugin's settings page lists it: the name, whether it plays audio now, and the category it counts in (null: none). */
+export const pluginProgramSchema = z.object({
+    name: z.string().min(1).max(80),
+    playing: z.boolean(),
+    category: z.enum(["music", "calls", "games", "browser", "system", "other"]).nullable()
+});
+
 export const pluginMessageSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("ready") }),
     z.object({ type: z.literal("log"), level: z.enum(["info", "warn", "error"]), text: z.string().max(2_000) }),
@@ -76,7 +83,9 @@ export const pluginMessageSchema = z.discriminatedUnion("type", [
         /** A status line under one of its settings groups (a connection it keeps, say), in the app's language. */
         notes: z.array(pluginNoteSchema).max(8).optional(),
         /** The page its controls are on, once there is more than one: `slots` names the setting each control runs from on it. */
-        page: pluginPageSchema.optional()
+        page: pluginPageSchema.optional(),
+        /** The programs it can move right now, for its settings page to sort into knobs and categories. */
+        programs: z.array(pluginProgramSchema).max(64).optional()
     }),
     /** What each channel plays now, 0-100 or null, sent only while a page watches (`watch`). */
     z.object({ type: z.literal("levels"), levels: z.array(z.number().int().min(0).max(100).nullable()).max(8) }),
@@ -124,4 +133,4 @@ export function judgeCall(granted: readonly PluginPermission[], method: string, 
 }
 
 /** A plugin's live values, as its newest `state` message carried them. */
-export type PluginLive = { readonly knobs: Extract<z.infer<typeof pluginMessageSchema>, { type: "state" }>["knobs"]; readonly notes?: readonly z.infer<typeof pluginNoteSchema>[]; readonly page?: z.infer<typeof pluginPageSchema> };
+export type PluginLive = { readonly knobs: Extract<z.infer<typeof pluginMessageSchema>, { type: "state" }>["knobs"]; readonly notes?: readonly z.infer<typeof pluginNoteSchema>[]; readonly page?: z.infer<typeof pluginPageSchema>; readonly programs?: readonly z.infer<typeof pluginProgramSchema>[] };

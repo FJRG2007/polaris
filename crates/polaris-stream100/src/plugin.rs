@@ -576,6 +576,7 @@ pub fn settings_from_plugin(values: &Map<String, Value>) -> Settings {
         preset_volume: number(values, "presetVolume")
             .unwrap_or(defaults.preset_volume)
             .min(100),
+        overrides: crate::audio::overrides(text_value(values, "programs").unwrap_or_default()),
     }
 }
 
@@ -719,6 +720,27 @@ mod tests {
                 category: Category::Music
             }
         );
+    }
+
+    #[test]
+    fn category_overrides_ride_on_the_programs_line() {
+        let values =
+            json!({ "knob2": "apps", "programs": "2: Spotify; games-: CurseForge; games+: javaw" });
+        let settings = settings_from_plugin(values.as_object().unwrap());
+        assert_eq!(
+            settings.knobs[1],
+            Target::Apps {
+                apps: vec!["Spotify".into()]
+            }
+        );
+        assert_eq!(
+            settings.overrides,
+            crate::audio::overrides("games-: CurseForge; games+: javaw")
+        );
+        assert_eq!(settings.overrides.exclude.len(), 1);
+        assert_eq!(settings.overrides.include.len(), 1);
+        let none = settings_from_plugin(json!({}).as_object().unwrap());
+        assert_eq!(none.overrides, crate::audio::Overrides::default());
     }
 
     #[test]

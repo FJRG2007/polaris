@@ -56,6 +56,9 @@ const BUTTONS = ["button1", "button2", "button3", "button4"];
 /** A renamed action shows its new name on the screen within this long. */
 const NAMES_EVERY_MS = 10_000;
 const MAX_NAMES = 256;
+/** How often the running programs are listed for the settings page: a program opened shows within this long. */
+const PROGRAMS_EVERY_MS = 2_000;
+const MAX_PROGRAMS = 64;
 
 /**
  * The names of the app's own actions in a `polaris.state` answer's `actions`
@@ -280,6 +283,21 @@ function systemStats() {
  * Runs the plugin against `port` (the utility process's parentPort) and the
  * native module. Everything it touches is passed in, so it is tested with fakes.
  */
+/** The programs playing through the mixer right now, each once with its category, for the settings page. */
+function readPrograms(controller) {
+    if (typeof controller?.programsJson !== "function") return [];
+    try {
+        const found = JSON.parse(controller.programsJson());
+        if (!Array.isArray(found)) return [];
+        return found
+            .filter((program) => typeof program?.name === "string" && program.name.length > 0)
+            .slice(0, MAX_PROGRAMS)
+            .map((program) => ({ name: program.name.slice(0, 80), playing: program.playing === true, category: typeof program.category === "string" ? program.category : null }));
+    } catch {
+        return [];
+    }
+}
+
 function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), exit = (code) => process.exit(code), every = (tick, ms) => setInterval(tick, ms), stopEvery = (timer) => clearInterval(timer), stats = null, clock = () => new Date(), streamControl = null, levelsFile = null }) {
     let values = {};
     let controller = null;
@@ -618,6 +636,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             if (message.live === true && typeof native.latestScreenJson === "function") {
                 let lastLive = "";
                 let lastRead = "null";
+                let programs = [];
+                let programsAt = -Infinity;
                 pushLive = () => {
                     if (!running) return;
                     let read = lastRead;
@@ -631,11 +651,16 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
                     // An app older than `notes` drops the field; the knobs still go.
                     const discordLine = discord.note(values, locale);
                     const notes = [...(streamNote ? [{ group: "stream", ...streamNote }] : []), ...(discordLine ? [discordLine] : [])];
-                    const next = `${read}|${JSON.stringify(notes)}`;
+                    // The running programs for the settings page; an app older than `programs` drops the field.
+                    if (now() - programsAt >= PROGRAMS_EVERY_MS) {
+                        programsAt = now();
+                        programs = readPrograms(controller);
+                    }
+                    const next = `${read}|${JSON.stringify(notes)}|${JSON.stringify(programs)}`;
                     if (next === lastLive) return;
                     lastLive = next;
                     try {
-                        send({ type: "state", ...JSON.parse(read), notes });
+                        send({ type: "state", ...JSON.parse(read), notes, programs });
                     } catch {
                         // A page that does not parse is skipped; the next one goes.
                     }
@@ -709,7 +734,7 @@ function levelsFileFor(dir, path = require("node:path")) {
     return path.join(plugin, ".state", "knob-levels.json");
 }
 
-module.exports = { run, levelsFileFor, describe, connectedStatus, systemLocale, gamesOf, actionNamesOf, holdsOwnAction, RENAMED, idleAfterMs, sameReport, parseNetDev, createStats, formatIdle };
+module.exports = { run, readPrograms, levelsFileFor, describe, connectedStatus, systemLocale, gamesOf, actionNamesOf, holdsOwnAction, RENAMED, idleAfterMs, sameReport, parseNetDev, createStats, formatIdle };
 
 /** Started by the plugin host: load the native module, or say plainly that it did not load. */
 function main(port) {

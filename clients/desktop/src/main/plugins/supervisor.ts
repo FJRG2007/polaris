@@ -112,7 +112,7 @@ export function createSupervisor(options: SupervisorOptions) {
                 slot.state = "running";
                 changed();
             } else if (message.type === "log") options.log?.(manifest.id, message.level, message.text);
-            else if (message.type === "state") options.onLive?.(manifest.id, { knobs: message.knobs, ...(message.notes ? { notes: message.notes } : {}), ...(message.page ? { page: message.page } : {}) });
+            else if (message.type === "state") options.onLive?.(manifest.id, { knobs: message.knobs, ...(message.notes ? { notes: message.notes } : {}), ...(message.page ? { page: message.page } : {}), ...(message.programs ? { programs: message.programs } : {}) });
             else if (message.type === "levels") options.onLevels?.(manifest.id, message.levels);
             else if (message.type === "frame") options.onFrame?.(manifest.id, message.png);
             else if (message.type === "status") {
