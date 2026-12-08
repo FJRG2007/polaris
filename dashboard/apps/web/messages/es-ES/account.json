@@ -128,6 +128,7 @@
         "downloads": "Descargas"
     },
     "errors": {
+        "checkProfile": "Elige un perfil de cliente de la lista.",
         "unsupportedChoice": "Opción no admitida.",
         "unsupportedSize": "Tamaño no disponible",
         "notAPresence": "No es un estado válido",
@@ -1099,7 +1100,7 @@
             "title": "Polar como API",
             "hint": "Tokens de URL y perfiles de cliente para los programas que llaman a Polar. Las claves son las de arriba: dale a una clave el permiso de Polar para usarla.",
             "keyProfile": {
-                "title": "Perfil de cliente de Polar",
+                "title": "Perfil de cliente Polar",
                 "hint": "Las reglas a las que se somete esta clave cuando un programa llama a Polar con ella. Los perfiles se crean al final de la página de claves."
             }
         }

@@ -43,12 +43,12 @@ async function polarProfileOf(
 ): Promise<{ profileId: string | null | undefined } | { error: string }> {
     const raw = (input as { polarProfileId?: unknown } | null)?.polarProfileId;
     const parsed = z.string().uuid().nullable().optional().safeParse(raw);
-    if (!parsed.success) return { error: (await getTranslations("account"))("errors.checkForm") };
+    if (!parsed.success) return { error: (await getTranslations("account"))("errors.checkProfile") };
     const profileId = parsed.data;
     if (profileId === undefined || !scopes.includes("polar.use")) return { profileId: undefined };
     if (!(await polarAccessFor(userId)).use) return { profileId: undefined };
     if (profileId !== null && !(await ownsProfile(userId, profileId))) {
-        return { error: (await getTranslations("account"))("errors.checkForm") };
+        return { error: (await getTranslations("account"))("errors.checkProfile") };
     }
     return { profileId };
 }
