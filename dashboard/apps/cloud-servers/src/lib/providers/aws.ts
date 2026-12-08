@@ -90,6 +90,23 @@ function machine(i: z.infer<typeof instanceSchema>): CloudMachine {
     };
 }
 
+/** Every instance in a DescribeInstances answer, across its reservations. */
+export function machinesOf(root: XmlNode): CloudMachine[] {
+    return items(root, "reservationSet").flatMap((reservation) =>
+        items(reservation, "instancesSet").map((node) => machine(readInstance(node)))
+    );
+}
+
+/** The DescribeInstances filter for the machines that can be switched on or off. */
+export const POWERABLE_FILTER: Readonly<Record<string, string>> = {
+    "Filter.1.Name": "instance-state-name",
+    "Filter.1.Value.1": "pending",
+    "Filter.1.Value.2": "running",
+    "Filter.1.Value.3": "stopping",
+    "Filter.1.Value.4": "stopped",
+    MaxResults: "200"
+};
+
 /** The form body of one action, parameters in the order given. */
 export function queryBody(action: string, params: Readonly<Record<string, string>>): string {
     return new URLSearchParams({ Action: action, Version: VERSION, ...params }).toString();
@@ -271,6 +288,9 @@ export function createAdapter(credentials: Credentials<"aws">): ProviderAdapter 
                     return null;
                 throw caught;
             }
+        },
+        async listMachines(region) {
+            return machinesOf(await call(region, "DescribeInstances", { ...POWERABLE_FILTER }));
         },
         async action(ref, action) {
             const verb =
