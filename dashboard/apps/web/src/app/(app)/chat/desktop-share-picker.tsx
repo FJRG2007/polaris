@@ -13,10 +13,13 @@
  *
  * It opens the moment it is asked for: listing what can be shared costs the
  * app most of a second on Windows, more with pictures. So it draws the last
- * list it saw (or placeholder tiles), asks for names first and pictures right
- * after, and takes the pictures again every few seconds while it is open - of
- * the tab on screen only, since every capture stalls the compositor on Windows
- * and filming forty windows to draw the screens tab froze the pointer.
+ * list it saw (or placeholder tiles), asks for the names and the pictures of
+ * the tab on screen at the same time - waiting for the names before asking for
+ * pictures kept the tiles blank for two seconds and more - and takes the
+ * pictures again every few seconds while it is open - of the tab on screen
+ * only, since every capture stalls the compositor on Windows and filming forty
+ * windows to draw the screens tab froze the pointer. The names are read once
+ * when the call's host mounts, so even the first opening has tiles to draw.
  *
  * A tile is the press: it shares at once. The bar under the tiles says how the
  * stream will go out - its mode, resolution and frame rate - with SD/HD and the
@@ -32,6 +35,7 @@
 import { AppWindow, Check, Monitor, Settings2, Video } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { desktopBridge } from "@/lib/desktop-bridge";
 import type { DesktopShareSources, PolarisDesktop } from "@/lib/desktop-bridge";
 import {
     STREAM_FRAME_RATES,
@@ -95,6 +99,8 @@ let open: Request | null = null;
 let opened = 0;
 /** The last list read, drawn at once the next time the picker opens. */
 let lastListed: DesktopShareSources | null = null;
+/** Whether the names were already read ahead of a first opening. */
+let warmed = false;
 const listeners = new Set<() => void>();
 
 function changed(): void {
@@ -196,7 +202,24 @@ export function captureDevices(devices: readonly MediaDeviceInfo[]): CaptureDevi
         }));
 }
 
+/**
+ * Read the names once, ahead of the first opening, so it draws tiles at once
+ * instead of placeholders. Names only: they cost the app no capture, so
+ * nothing stalls while nobody is sharing. macOS has no list to read.
+ */
+export function warmShareList(bridge: PolarisDesktop | null): void {
+    if (warmed || !bridge?.shareSources || bridge.platform === "darwin") return;
+    warmed = true;
+    bridge
+        .shareSources({ thumbnails: false })
+        .then((names) => {
+            if (names && !lastListed) lastListed = names;
+        })
+        .catch(() => undefined);
+}
+
 export function DesktopSharePickerHost() {
+    useEffect(() => warmShareList(desktopBridge()), []);
     const request = useSyncExternalStore(
         subscribe,
         () => open,
@@ -232,6 +255,9 @@ function Picker({ request }: { request: Request }) {
         let live = true;
         let busy = false;
         let again = false;
+        /** Whether any listing came back, so a missing names list is not
+         *  taken for an app that cannot list at all. */
+        let seen = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
         const pictures = async () => {
             if (timer) clearTimeout(timer);
@@ -251,6 +277,7 @@ function Picker({ request }: { request: Request }) {
                 if (!live) return;
                 // A refresh that fails keeps the pictures already on screen.
                 if (next) {
+                    seen = true;
                     setListed((previous) => {
                         const merged = mergeKind(next, previous, kind);
                         lastListed = merged;
@@ -266,23 +293,27 @@ function Picker({ request }: { request: Request }) {
             }
             timer = setTimeout(() => void pictures(), REFRESH_MS);
         };
+        // Names and pictures are asked for together; whichever lands first is
+        // drawn, and the other is merged into it.
+        picturesNow.current = () => void pictures();
+        const first = pictures();
         void (async () => {
             const names = await request.bridge
                 .shareSources?.({ thumbnails: false })
                 .catch(() => null);
             if (!live) return;
-            // No list at all: the app's own picker is the one to use.
-            if (!names) {
-                settle({ kind: "system" });
+            if (names) {
+                seen = true;
+                setListed((previous) => {
+                    const merged = keepPictures(names, previous);
+                    lastListed = merged;
+                    return merged;
+                });
                 return;
             }
-            setListed((previous) => {
-                const merged = keepPictures(names, previous);
-                lastListed = merged;
-                return merged;
-            });
-            picturesNow.current = () => void pictures();
-            void pictures();
+            await first;
+            // No list at all: the app's own picker is the one to use.
+            if (live && !seen) settle({ kind: "system" });
         })();
         return () => {
             live = false;
