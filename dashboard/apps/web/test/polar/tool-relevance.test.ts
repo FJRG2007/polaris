@@ -208,6 +208,15 @@ describe("read_current_view", () => {
         expect(output.text.length).toBeLessThan(relevance.VIEW_TEXT_MAX + 400);
     });
 
+    it("reads an open game server by its id, so Polar never asks which one", async () => {
+        const call = vi.fn(async () => ({ ok: true, text: "Survival: running. 2/20 playing." }));
+        const set = relevance.currentViewTool(context({ kind: "game server", id: "srv-1" }), call);
+        const output = (await run(set, relevance.READ_CURRENT_VIEW, {})) as { text: string };
+        expect(call).toHaveBeenCalledWith("games_server_status", { serverId: "srv-1" });
+        expect(output.text).toContain("open game server srv-1");
+        expect(output.text).toContain("2/20 playing");
+    });
+
     it("says so when the person cannot read it", async () => {
         const set = relevance.currentViewTool(
             context({ kind: "task", id: "T-1" }),

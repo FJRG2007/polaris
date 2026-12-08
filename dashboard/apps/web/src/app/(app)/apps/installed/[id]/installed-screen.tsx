@@ -166,7 +166,9 @@ export async function InstalledAppScreen({
     ]);
     return (
         <Messages namespaces={["installed", "catalog", "marketplace"]}>
-            <PolarRecord kind="installed app" id={app.id} name={app.name} />
+            {/* A game server is named as one, so Polar reaches for the game tools
+                with this id as their serverId instead of asking which server. */}
+            <PolarRecord kind={gameId ? "game server" : "installed app"} id={app.id} name={app.name} />
             {/* The rail's screens, from the grants this page was drawn with, so
                 they are in the same paint as the screen and never after it. */}
             <SeedRailNav installed={{ id, nav: installedNavOf(app.name, app.catalogId, held) }} />

@@ -350,7 +350,8 @@ const READERS: Readonly<Record<string, { tool: string; input: (id: string) => un
     note: { tool: "notes_get", input: (id) => ({ noteId: id }) },
     automation: { tool: "automations_get", input: (id) => ({ automation: id }) },
     "agent session": { tool: "agent_session_get", input: (id) => ({ sessionId: id }) },
-    "chat channel": { tool: "chat_messages", input: (id) => ({ conversationId: id }) }
+    "chat channel": { tool: "chat_messages", input: (id) => ({ conversationId: id }) },
+    "game server": { tool: "games_server_status", input: (id) => ({ serverId: id }) }
 };
 
 /** Kinds whose content is never read for the model, whatever tools exist. */

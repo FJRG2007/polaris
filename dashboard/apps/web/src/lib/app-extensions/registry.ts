@@ -588,12 +588,15 @@ async function installedWith(hook: keyof AppExtension): Promise<AppExtension[]> 
  * published catalog delivers, and any app that declares MCP tools or search
  * in one. Their shape and gate are checked before the bundle loads, so what a
  * bundle builds without declaring it is dropped (docs/addons-delivery.md).
- * Apps built into this image keep building theirs in code.
+ * Apps built into this image keep building theirs in code: the runnable list
+ * also holds the image's own entries, so those are taken back out here, or
+ * game servers, places and calendar lose every tool on a production image.
  */
 async function deliveredAppIds(): Promise<ReadonlySet<string>> {
-    const [core, { runnableIds }] = await Promise.all([import("@polaris/core"), import("@/lib/apps/runtime-catalog")]);
+    const [core, { runnableIds, carriedApps }] = await Promise.all([import("@polaris/core"), import("@/lib/apps/runtime-catalog")]);
+    const carried = carriedApps();
     return new Set([
-        ...runnableIds(),
+        ...runnableIds().filter((id) => !carried.has(id)),
         ...core.appMcpToolDefinitions().map((tool) => tool.app),
         ...core.appMcpSearchDefinitions().map((provider) => provider.app)
     ]);

@@ -16,7 +16,8 @@ vi.mock("@/lib/app-extensions/installed", () => ({ installedExtensions: () => st
 vi.mock("@/lib/apps/install-presence", () => ({ isAppInstalled: async () => true }));
 vi.mock("@/lib/apps/runtime-catalog", async (original) => ({
     ...(await original<typeof import("@/lib/apps/runtime-catalog")>()),
-    runnableIds: () => state.runnable
+    runnableIds: () => state.runnable,
+    carriedApps: () => new Set<string>()
 }));
 
 import * as core from "@polaris/core";
