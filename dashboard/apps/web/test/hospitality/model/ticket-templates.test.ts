@@ -41,9 +41,10 @@ const words: SampleWords = {
     items: { drink: "Beer", dish: "Squid", side: "Fries" },
     table: "Table 12",
     waiter: "Ana",
-    station: "Kitchen"
+    station: "Kitchen",
+    discounts: { line: "Happy hour", order: "Regular" }
 };
-const venue = { name: "Bar Sol", businessName: "", taxId: "B12345678", address: "Calle Feria 1", currency: "EUR", footer: "Thanks" };
+const venue = { name: "Bar Sol", businessName: "", taxId: "B12345678", address: "Calle Feria 1", phone: "+34 955 000 000", currency: "EUR", footer: "Thanks" };
 const at = new Date("2026-12-07T21:30:00Z");
 const ascii = (bytes: Uint8Array) => Buffer.from(bytes).toString("latin1");
 const count = (haystack: Uint8Array, needle: readonly number[]) => {
@@ -109,6 +110,28 @@ describe("hospitality ticket templates", () => {
         expect(previewText(samplePrint("receipt", DEFAULT_TEMPLATE, venue, words, labels, "es-ES", at), PROFILE).some((l) => l.includes("[QR]"))).toBe(true);
         const noQr = previewText(samplePrint("receipt", { ...DEFAULT_TEMPLATE, qr: false }, venue, words, labels, "es-ES", at), PROFILE);
         expect(noQr.some((l) => l.includes("[QR]"))).toBe(false);
+    });
+
+    it("shows the venue's phone, both kinds of discount with their reasons, and the paid total on the sample receipt", () => {
+        const lines = previewText(samplePrint("receipt", DEFAULT_TEMPLATE, venue, words, labels, "es-ES", at), PROFILE);
+        const text = lines.join("
+");
+        expect(text).toContain("+34 955 000 000");
+        expect(text).toContain("Happy hour");
+        expect(text).toContain("Regular");
+        const paper = ticketDocumentSchema.parse(samplePaper("receipt", venue, words, "es-ES", at));
+        expect(paper.totals?.total).toBeGreaterThan(0);
+        expect(text).toContain(new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2 }).format(paper.totals!.total / 100));
+    });
+
+    it("heads the receipt with the venue's logo only when the template keeps it on", () => {
+        const logo = { width: 8, height: 1, bits: "gA==" };
+        const withLogo = previewText(samplePrint("receipt", DEFAULT_TEMPLATE, venue, words, labels, "es-ES", at, undefined, logo), PROFILE);
+        expect(withLogo.some((l) => l.includes("[LOGO]"))).toBe(true);
+        const off = previewText(samplePrint("receipt", { ...DEFAULT_TEMPLATE, logo: false }, venue, words, labels, "es-ES", at, undefined, logo), PROFILE);
+        expect(off.some((l) => l.includes("[LOGO]"))).toBe(false);
+        const none = previewText(samplePrint("receipt", DEFAULT_TEMPLATE, venue, words, labels, "es-ES", at), PROFILE);
+        expect(none.some((l) => l.includes("[LOGO]"))).toBe(false);
     });
 });
 
