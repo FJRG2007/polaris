@@ -2,9 +2,13 @@
  * Remote desktops gateway: the browser's RDP and VNC sessions, carried over a
  * WebSocket to a computer this Polaris can reach (docs/remote-desktops.md).
  *
- * It runs inside the deploy WebSocket sidecar (ws-server.mjs), which every
- * edition starts and the edge already routes under `/api/deploy/ws`, so it needs
- * no new router, port or variable on an existing install.
+ * It runs in two places. The full edition starts it as a service of its own
+ * (desktop-gateway-service.mjs) that is not recreated when the dashboard
+ * updates, so an open session survives the Update button; the edge sends
+ * `/api/deploy/ws/desktop` there first. The deploy WebSocket sidecar
+ * (ws-server.mjs), which every edition starts, carries the same code as the
+ * fallback: while that service is missing or unhealthy, and on the limited
+ * edition, the edge's `/api/deploy/ws` router reaches it instead.
  *
  * It is never an open proxy. The browser names nothing: the computer, its
  * address and port come from a ticket the dashboard signed for one person and
@@ -38,7 +42,8 @@
 import net from "node:net";
 import { lookup } from "node:dns/promises";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { openTunnel, TunnelError } from "@polaris/ssh";
 import { CONNECT_TIMEOUT_MS, MAX_REQUEST_BYTES, RELAY_HIGH_WATER, RELAY_LOW_WATER, decodeRequest, encodeError, encodeResponse, pduLength, rdpHandshake, wsaCode } from "./rdcleanpath.mjs";
 
@@ -125,6 +130,53 @@ export function createSpentSet() {
             if (spent.has(claims.sid)) return false;
             spent.set(claims.sid, claims.exp);
             return true;
+        }
+    };
+}
+
+/**
+ * Spent tickets shared by every process that mounts `dir`: the standalone
+ * gateway's workers and the sidecar fallback all spend into the same folder, so
+ * a ticket used against one is refused by the others. A ticket is spent by
+ * creating `spent/<sid>` exclusively (`wx`), which the filesystem makes atomic
+ * across processes. When the folder cannot be written the set still refuses
+ * what this process has seen, as `createSpentSet` does. Expired entries are
+ * swept at most once a minute.
+ * @param {string} dir - the shared volume (`POLARIS_DESKTOP_GATEWAY_DIR`)
+ * @param {object} [fsImpl] - for tests
+ */
+export function createVolumeSpentSet(dir, fsImpl = { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync }) {
+    const local = createSpentSet();
+    const folder = join(dir, "spent");
+    let sweptAt = -Infinity;
+    const sweep = (now) => {
+        if (now - sweptAt < 60_000) return;
+        sweptAt = now;
+        try {
+            for (const name of fsImpl.readdirSync(folder)) {
+                const path = join(folder, name);
+                try {
+                    if (Number(fsImpl.readFileSync(path, "utf8")) <= now) fsImpl.unlinkSync(path);
+                } catch {
+                    // Another process swept it first.
+                }
+            }
+        } catch {
+            // No folder yet: nothing to sweep.
+        }
+    };
+    return {
+        spend(claims, now = Date.now()) {
+            if (!local.spend(claims, now)) return false;
+            sweep(now);
+            try {
+                fsImpl.mkdirSync(folder, { recursive: true, mode: 0o700 });
+                fsImpl.writeFileSync(join(folder, claims.sid), String(claims.exp), { flag: "wx", mode: 0o600 });
+                return true;
+            } catch (error) {
+                // Spent by another process; any other failure leaves this process's own record.
+                return error?.code !== "EEXIST";
+            }
         }
     };
 }
@@ -450,23 +502,83 @@ export function sharedTicketKey(file, read = (path) => readFileSync(path, "utf8"
 }
 
 /**
+ * The volume the dashboard and the standalone gateway share: the key file and
+ * the spent tickets live there. The default is the path both containers mount
+ * it at, so an install with no variable for it still finds it.
+ * @param {NodeJS.ProcessEnv} [env]
+ */
+export function gatewayDir(env = process.env) {
+    return env.POLARIS_DESKTOP_GATEWAY_DIR || "/desktop-gateway";
+}
+
+/**
+ * A Check request from the dashboard, read into what `probe` takes, or null
+ * when it is not one: a host name of at most 253 characters, a port in range,
+ * a network path that is an object when there is one.
+ * @param {unknown} body
+ * @returns {{ host: string, port: number, via: object|null, capture: boolean } | null}
+ */
+export function probeRequest(body) {
+    if (!body || typeof body !== "object") return null;
+    const port = Number(body.port);
+    if (typeof body.host !== "string" || body.host.length === 0 || body.host.length > 253) return null;
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+    const via = body.via && typeof body.via === "object" ? body.via : null;
+    return { host: body.host, port, via, capture: body.capture === true };
+}
+
+/**
+ * How long the session log is retried after a failed call. The dashboard is
+ * recreated by an update while the standalone gateway keeps its sessions open,
+ * so a report can meet no dashboard at all for a while; the log route is
+ * idempotent per session and event, so sending one again is safe.
+ */
+export const REPORT_RETRY_MS = [1_000, 5_000, 15_000, 30_000, 60_000];
+
+/** Whether a failed log call is worth sending again: no answer, or the dashboard's own failure. */
+export function retryableReport(error, status) {
+    if (error) return true;
+    return status === 429 || status >= 500;
+}
+
+/**
  * The gateway's two calls back into the dashboard: the session log and a
  * network path's sign-in. `base` is the dashboard's own address; inside the
- * sidecar that is loopback on the app's port, as it always was.
- * @param {{ base: string, internalKey: string, fetchImpl?: typeof fetch }} options
+ * sidecar that is loopback on the app's port, as it always was. `internalKey`
+ * may be a function, asked on every call, for a key the dashboard writes later.
+ * @param {{ base: string, internalKey: string | (() => string), fetchImpl?: typeof fetch, retryMs?: number[], sleep?: (ms: number) => Promise<void> }} options
  */
-export function desktopCallbacks({ base, internalKey, fetchImpl = fetch }) {
+export function desktopCallbacks({
+    base,
+    internalKey,
+    fetchImpl = fetch,
+    retryMs = REPORT_RETRY_MS,
+    sleep = (ms) => new Promise((done) => setTimeout(done, ms).unref?.())
+}) {
+    const keyOf = typeof internalKey === "function" ? internalKey : () => internalKey;
     const post = (path, body) =>
         fetchImpl(`${base}${path}`, {
             method: "POST",
-            headers: { "content-type": "application/json", "x-internal-key": internalKey },
+            headers: { "content-type": "application/json", "x-internal-key": keyOf() },
             body: JSON.stringify(body),
             signal: AbortSignal.timeout(10_000)
         });
     return {
         report: async (event) => {
-            const res = await post("/api/deploy/remote-desktop", event);
-            if (!res.ok) throw new Error(`remote desktop log answered ${res.status}`);
+            for (let attempt = 0; ; attempt++) {
+                let res = null;
+                let failure = null;
+                try {
+                    res = await post("/api/deploy/remote-desktop", event);
+                } catch (error) {
+                    failure = error;
+                }
+                if (res?.ok) return;
+                if (attempt >= retryMs.length || !retryableReport(failure, res?.status ?? 0)) {
+                    throw failure ?? new Error(`remote desktop log answered ${res.status}`);
+                }
+                await sleep(retryMs[attempt]);
+            }
         },
         // A network path's sign-in, for the session the dashboard recorded with it:
         // asked by session id, never carried by the browser.
@@ -493,6 +605,8 @@ export function desktopCallbacks({ base, internalKey, fetchImpl = fetch }) {
  * @param {(ip: string, port: number) => Promise<net.Socket>} [options.connect] - for tests
  * @param {(claims: object) => Promise<object|null>} [options.fetchVia] - a path's sign-in, by session
  * @param {Function} [options.tunnel] - for tests: `openTunnel`'s stand-in
+ * @param {{ spend: (claims: object) => boolean }} [options.spent] - spent tickets;
+ *   `createVolumeSpentSet` when several processes serve the same tickets
  */
 export function createDesktopGateway({
     key,
@@ -501,9 +615,9 @@ export function createDesktopGateway({
     resolve = resolveTarget,
     connect = dial,
     fetchVia = async () => null,
-    tunnel = openTunnel
+    tunnel = openTunnel,
+    spent = createSpentSet()
 }) {
-    const spent = createSpentSet();
 
     const tell = (event) => void report(event).catch(() => {});
     /** A failure is told before the socket closes, so the screen reads the reason back. */

@@ -5,7 +5,10 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import * as gateway from "../../desktop-gateway.mjs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 
 describe("gatewaySecret", () => {
     it("is POLARIS_AUTH_SECRET when no secret file is named", () => {
@@ -67,8 +70,31 @@ describe("desktopCallbacks", () => {
     });
 
     it("throws when the session log is refused", async () => {
-        const { report } = gateway.desktopCallbacks({ base: "http://x", internalKey: "k", fetchImpl: async () => answer(500) });
+        const { report } = gateway.desktopCallbacks({ base: "http://x", internalKey: "k", fetchImpl: async () => answer(500), retryMs: [] });
         await expect(report({})).rejects.toThrow("remote desktop log answered 500");
+    });
+
+    it("sends the log again while the dashboard is restarting, asking the key on every call", async () => {
+        const replies = [Promise.reject(new Error("ECONNREFUSED")), Promise.resolve(answer(502)), Promise.resolve(answer(200))];
+        const fetchImpl = vi.fn(() => replies.shift()!);
+        const keys = ["", "late", "late"];
+        const sleep = vi.fn(async () => {});
+        const { report } = gateway.desktopCallbacks({ base: "http://x", internalKey: () => keys.shift()!, fetchImpl, retryMs: [1, 2, 3], sleep });
+        await report({ sid: "s" });
+        expect(fetchImpl).toHaveBeenCalledTimes(3);
+        expect(sleep.mock.calls.map((c) => (c as unknown[])[0])).toEqual([1, 2]);
+        const headers = (fetchImpl.mock.calls[2] as unknown as [string, RequestInit])[1].headers as Record<string, string>;
+        expect(headers["x-internal-key"]).toBe("late");
+    });
+
+    it("gives up at once on a refusal, and after the last wait on an outage", async () => {
+        const refused = vi.fn(async () => answer(403));
+        const sleep = vi.fn(async () => {});
+        await expect(gateway.desktopCallbacks({ base: "http://x", internalKey: "k", fetchImpl: refused, retryMs: [1, 2], sleep }).report({})).rejects.toThrow("403");
+        expect(refused).toHaveBeenCalledTimes(1);
+        const down = vi.fn(async () => Promise.reject(new Error("ECONNREFUSED")));
+        await expect(gateway.desktopCallbacks({ base: "http://x", internalKey: "k", fetchImpl: down, retryMs: [1, 2], sleep }).report({})).rejects.toThrow("ECONNREFUSED");
+        expect(down).toHaveBeenCalledTimes(3);
     });
 
     it("asks for a network path's sign-in by session id, and answers null on any failure", async () => {
@@ -83,5 +109,81 @@ describe("desktopCallbacks", () => {
         expect(await refused.fetchVia({ sid: "s", via: "n" })).toBeNull();
         const down = gateway.desktopCallbacks({ base: "http://gw", internalKey: "k", fetchImpl: async () => Promise.reject(new Error("ECONNREFUSED")) });
         expect(await down.fetchVia({ sid: "s", via: "n" })).toBeNull();
+    });
+});
+
+describe("retryableReport", () => {
+    it("retries no answer, a busy or failing dashboard, and nothing else", () => {
+        expect(gateway.retryableReport(new Error("x"), 0)).toBe(true);
+        expect(gateway.retryableReport(null, 500)).toBe(true);
+        expect(gateway.retryableReport(null, 503)).toBe(true);
+        expect(gateway.retryableReport(null, 429)).toBe(true);
+        expect(gateway.retryableReport(null, 400)).toBe(false);
+        expect(gateway.retryableReport(null, 403)).toBe(false);
+    });
+});
+
+describe("gatewayDir", () => {
+    it("is the mount both containers share unless one is named", () => {
+        expect(gateway.gatewayDir({})).toBe("/desktop-gateway");
+        expect(gateway.gatewayDir({ POLARIS_DESKTOP_GATEWAY_DIR: "/elsewhere" })).toBe("/elsewhere");
+    });
+});
+
+describe("probeRequest", () => {
+    it("reads a Check request and refuses anything else", () => {
+        expect(gateway.probeRequest({ host: "pc.lan", port: 3389 })).toEqual({ host: "pc.lan", port: 3389, via: null, capture: false });
+        expect(gateway.probeRequest({ host: "pc", port: "5900", via: { id: "n" }, capture: true })).toEqual({ host: "pc", port: 5900, via: { id: "n" }, capture: true });
+        expect(gateway.probeRequest(null)).toBeNull();
+        expect(gateway.probeRequest({ host: "", port: 1 })).toBeNull();
+        expect(gateway.probeRequest({ host: "x".repeat(254), port: 1 })).toBeNull();
+        expect(gateway.probeRequest({ host: "pc", port: 0 })).toBeNull();
+        expect(gateway.probeRequest({ host: "pc", port: 65536 })).toBeNull();
+    });
+});
+
+describe("createVolumeSpentSet", () => {
+    const sid = "0b0e7d3c-5d0a-4a64-9a8e-3a1c2b4d5e6f";
+
+    it("refuses a ticket another process already spent on the same volume", () => {
+        const dir = mkdtempSync(join(tmpdir(), "spent-"));
+        try {
+            const now = 1_000;
+            const one = gateway.createVolumeSpentSet(dir);
+            const other = gateway.createVolumeSpentSet(dir);
+            expect(one.spend({ sid, exp: now + 60_000 }, now)).toBe(true);
+            expect(one.spend({ sid, exp: now + 60_000 }, now)).toBe(false);
+            expect(other.spend({ sid, exp: now + 60_000 }, now)).toBe(false);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it("still refuses what this process has seen when the volume cannot be written", () => {
+        const failing = {
+            mkdirSync: () => {
+                throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+            },
+            readdirSync: () => [],
+            readFileSync: () => "",
+            unlinkSync: () => {},
+            writeFileSync: () => {}
+        };
+        const set = gateway.createVolumeSpentSet("/nowhere", failing as never);
+        expect(set.spend({ sid, exp: 5_000 }, 1_000)).toBe(true);
+        expect(set.spend({ sid, exp: 5_000 }, 1_000)).toBe(false);
+    });
+
+    it("sweeps entries that have expired", () => {
+        const dir = mkdtempSync(join(tmpdir(), "spent-"));
+        try {
+            const set = gateway.createVolumeSpentSet(dir);
+            expect(set.spend({ sid, exp: 2_000 }, 1_000)).toBe(true);
+            const later = gateway.createVolumeSpentSet(dir);
+            expect(later.spend({ sid: "1b0e7d3c-5d0a-4a64-9a8e-3a1c2b4d5e6f", exp: 200_000 }, 100_000)).toBe(true);
+            expect(readdirSync(join(dir, "spent"))).toEqual(["1b0e7d3c-5d0a-4a64-9a8e-3a1c2b4d5e6f"]);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 });

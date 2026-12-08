@@ -41,14 +41,27 @@ import {
     attachServerShell,
     sendPaced,
     createSessionRegistry,
+    endedAccounts,
     positiveInt,
+    readBody,
     safeEqual,
     sessionsRequest
 } from "./terminal-sessions.mjs";
 import { followConsole } from "./console-follow.mjs";
 import { RUNNER_LIMITS, RUNNER_SOCKET_PATH, createRunnerSidecar } from "./runner-sidecar.mjs";
 import { TERMINAL_CLOSE, TERMINAL_LIMITS, TERMINAL_SOCKET_PATH, createTerminalRelay } from "./terminal-relay.mjs";
-import { DESKTOP_RDP_PATH, DESKTOP_VNC_PATH, createDesktopGateway, desktopCallbacks, gatewaySecret, sharedTicketKey, ticketKey } from "./desktop-gateway.mjs";
+import {
+    DESKTOP_RDP_PATH,
+    DESKTOP_VNC_PATH,
+    createDesktopGateway,
+    createVolumeSpentSet,
+    desktopCallbacks,
+    gatewayDir,
+    gatewaySecret,
+    probeRequest,
+    sharedTicketKey,
+    ticketKey
+} from "./desktop-gateway.mjs";
 import os from "node:os";
 
 const port = Number(process.env.POLARIS_WS_PORT || 3001);
@@ -109,21 +122,9 @@ setInterval(() => void checkStanding(), 60_000).unref();
 
 async function checkStanding() {
     const userIds = [...new Set([...sessions.userIds(), ...liveTerminals.values()])];
-    if (userIds.length === 0) return;
-    try {
-        const res = await fetch(`http://127.0.0.1:${appPort}/api/deploy/terminal/standing`, {
-            method: "POST",
-            headers: { "content-type": "application/json", "x-internal-key": internalKey },
-            body: JSON.stringify({ userIds }),
-            signal: AbortSignal.timeout(10_000)
-        });
-        if (!res.ok) return;
-        const body = await res.json();
-        const ended = Array.isArray(body?.ended) ? body.ended : [];
-        for (const userId of ended) if (typeof userId === "string") endUser(userId);
-    } catch {
-        // The web app is restarting or busy: asked again in a minute.
-    }
+    // The web app restarting or busy answers none: asked again in a minute.
+    const ended = await endedAccounts({ base: `http://127.0.0.1:${appPort}`, internalKey, userIds });
+    for (const userId of ended) endUser(userId);
 }
 
 // The same port also answers the web app's loopback calls that list, rename and
@@ -175,12 +176,13 @@ const desktopKey = ticketKey(desktopSecret);
 // The dashboard signs with the key on the volume it shares with the standalone
 // gateway whenever that volume is mounted, so the sidecar - the fallback while
 // that gateway is missing or down - accepts that key as well as its own.
-const desktopSharedKey = sharedTicketKey(
-    `${process.env.POLARIS_DESKTOP_GATEWAY_DIR || "/desktop-gateway"}/secret`
-);
+// Tickets are spent on the same volume, so one used against the standalone
+// gateway is refused here too.
+const desktopSharedKey = sharedTicketKey(`${gatewayDir()}/secret`);
 const desktops = createDesktopGateway({
     key: () => [desktopKey, desktopSharedKey()],
     live: liveTerminals,
+    spent: createVolumeSpentSet(gatewayDir()),
     ...desktopCallbacks({
         base: process.env.POLARIS_DESKTOP_CALLBACK_URL || `http://127.0.0.1:${appPort}`,
         internalKey: desktopSecret
@@ -189,18 +191,14 @@ const desktops = createDesktopGateway({
 
 /** The Remote desktops app's Check: whether a computer answers, the same dial a session makes. */
 async function desktopProbe(req) {
-    let body = null;
+    let input = null;
     try {
-        body = JSON.parse(await readBody(req, 32 * 1024));
+        input = probeRequest(JSON.parse(await readBody(req, 32 * 1024)));
     } catch {
-        return { status: 400, body: { error: "invalid body" } };
+        input = null;
     }
-    const port = Number(body?.port);
-    if (typeof body?.host !== "string" || body.host.length === 0 || body.host.length > 253 || !Number.isInteger(port) || port < 1 || port > 65535) {
-        return { status: 400, body: { error: "invalid body" } };
-    }
-    const via = body.via && typeof body.via === "object" ? body.via : null;
-    return { status: 200, body: await desktops.probe({ host: body.host, port, via, capture: body.capture === true }) };
+    if (!input) return { status: 400, body: { error: "invalid body" } };
+    return { status: 200, body: await desktops.probe(input) };
 }
 const desktopWss = new WebSocketServer({
     noServer: true,
@@ -396,24 +394,6 @@ async function handleInternal(req, res) {
     }, { endUser });
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(body));
-}
-
-function readBody(req, limit = 16 * 1024) {
-    return new Promise((resolve, reject) => {
-        let size = 0;
-        const parts = [];
-        req.on("data", (chunk) => {
-            size += chunk.length;
-            if (size > limit) {
-                reject(new Error("body too large"));
-                req.destroy();
-                return;
-            }
-            parts.push(chunk);
-        });
-        req.on("end", () => resolve(Buffer.concat(parts).toString("utf8")));
-        req.on("error", reject);
-    });
 }
 
 /**
