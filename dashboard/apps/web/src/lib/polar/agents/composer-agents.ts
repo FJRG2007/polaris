@@ -202,7 +202,10 @@ export async function codeComposerFor(
         ])
     );
     const polarWork = defaults.get(POLAR_ENGINE) ?? blankWork(POLAR_ENGINE);
-    const polarPolicy: EnginePolicy = { models: polarWork.models, modelPolicy: polarWork.modelPolicy };
+    const polarPolicy: EnginePolicy = {
+        models: polarWork.models,
+        modelPolicy: polarWork.modelPolicy
+    };
     const sources = withProviderModels(
         codeSourcesFor(options, catalogue, policies, native),
         chat,
@@ -211,27 +214,33 @@ export async function codeComposerFor(
     );
     // An agent only other agents start (OpenCode's "subagent" mode) is not
     // one to pick in the composer.
-    const personas: CodePersona[] = custom.filter((agent) => agent.mode !== "subagent").map((agent) => {
-        const first = agent.models[0];
-        let pick: CodePick | null = null;
-        if (agent.engine === POLAR_ENGINE) {
-            pick = first
-                ? { source: polarSourceKey(first.provider), provider: first.provider, model: first.model }
-                : null;
-        } else {
-            const source = sourceForWork(sources, agent.engine, agent.account);
-            pick = source
-                ? {
-                      source: source.key,
-                      provider: source.models[0]?.provider ?? "",
-                      model:
-                          first && source.models.some((entry) => entry.model === first.model)
-                              ? first.model
-                              : null
-                  }
-                : null;
-        }
-        return { id: agent.id, name: agent.name, description: agent.description, pick };
-    });
+    const personas: CodePersona[] = custom
+        .filter((agent) => agent.mode !== "subagent")
+        .map((agent) => {
+            const first = agent.models[0];
+            let pick: CodePick | null = null;
+            if (agent.engine === POLAR_ENGINE) {
+                pick = first
+                    ? {
+                          source: polarSourceKey(first.provider),
+                          provider: first.provider,
+                          model: first.model
+                      }
+                    : null;
+            } else {
+                const source = sourceForWork(sources, agent.engine, agent.account);
+                pick = source
+                    ? {
+                          source: source.key,
+                          provider: source.models[0]?.provider ?? "",
+                          model:
+                              first && source.models.some((entry) => entry.model === first.model)
+                                  ? first.model
+                                  : null
+                      }
+                    : null;
+            }
+            return { id: agent.id, name: agent.name, description: agent.description, pick };
+        });
     return { sources, personas, polarPolicy };
 }

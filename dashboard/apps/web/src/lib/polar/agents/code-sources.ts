@@ -50,40 +50,226 @@ export interface SourceRule {
  *   (`resolveCodeEngine`).
  */
 export const SOURCE_RULES: Readonly<Record<string, SourceRule>> = {
-    CLAUDE_CODE_OAUTH_TOKEN: { id: "claudePlan", kind: "subscription", vendor: "Anthropic", logo: "anthropic", engines: ["claude"] },
-    ANTHROPIC_API_KEY: { id: "anthropicKey", kind: "apiKey", vendor: "Anthropic", logo: "anthropic", engines: ["claude", POLAR_KEYS_ENGINE] },
-    CODEX_CHATGPT_AUTH: { id: "chatgptPlan", kind: "subscription", vendor: "OpenAI", logo: "openai", engines: ["codex"] },
-    OPENAI_API_KEY: { id: "openaiKey", kind: "apiKey", vendor: "OpenAI", logo: "openai", engines: ["codex", POLAR_KEYS_ENGINE] },
-    COPILOT_DEVICE_AUTH: { id: "copilotPlan", kind: "subscription", vendor: "GitHub", logo: "github", engines: ["copilot"] },
-    GH_TOKEN: { id: "githubToken", kind: "apiKey", vendor: "GitHub", logo: "github", engines: ["copilot"] },
-    GEMINI_GOOGLE_AUTH: { id: "googleAccount", kind: "subscription", vendor: "Google", logo: "google-ai", engines: ["gemini"] },
-    GEMINI_API_KEY: { id: "geminiKey", kind: "apiKey", vendor: "Google", logo: "google-ai", engines: ["gemini"] },
-    CURSOR_API_KEY: { id: "cursorKey", kind: "apiKey", vendor: "Cursor", logo: null, engines: ["cursor"] },
-    AUGGIE_ACCOUNT_AUTH: { id: "augmentAccount", kind: "subscription", vendor: "Augment Code", logo: null, engines: ["auggie"] },
+    CLAUDE_CODE_OAUTH_TOKEN: {
+        id: "claudePlan",
+        kind: "subscription",
+        vendor: "Anthropic",
+        logo: "anthropic",
+        engines: ["claude"]
+    },
+    ANTHROPIC_API_KEY: {
+        id: "anthropicKey",
+        kind: "apiKey",
+        vendor: "Anthropic",
+        logo: "anthropic",
+        engines: ["claude", POLAR_KEYS_ENGINE]
+    },
+    CODEX_CHATGPT_AUTH: {
+        id: "chatgptPlan",
+        kind: "subscription",
+        vendor: "OpenAI",
+        logo: "openai",
+        engines: ["codex"]
+    },
+    OPENAI_API_KEY: {
+        id: "openaiKey",
+        kind: "apiKey",
+        vendor: "OpenAI",
+        logo: "openai",
+        engines: ["codex", POLAR_KEYS_ENGINE]
+    },
+    COPILOT_DEVICE_AUTH: {
+        id: "copilotPlan",
+        kind: "subscription",
+        vendor: "GitHub",
+        logo: "github",
+        engines: ["copilot"]
+    },
+    GH_TOKEN: {
+        id: "githubToken",
+        kind: "apiKey",
+        vendor: "GitHub",
+        logo: "github",
+        engines: ["copilot"]
+    },
+    GEMINI_GOOGLE_AUTH: {
+        id: "googleAccount",
+        kind: "subscription",
+        vendor: "Google",
+        logo: "google-ai",
+        engines: ["gemini"]
+    },
+    GEMINI_API_KEY: {
+        id: "geminiKey",
+        kind: "apiKey",
+        vendor: "Google",
+        logo: "google-ai",
+        engines: ["gemini"]
+    },
+    CURSOR_API_KEY: {
+        id: "cursorKey",
+        kind: "apiKey",
+        vendor: "Cursor",
+        logo: null,
+        engines: ["cursor"]
+    },
+    AUGGIE_ACCOUNT_AUTH: {
+        id: "augmentAccount",
+        kind: "subscription",
+        vendor: "Augment Code",
+        logo: null,
+        engines: ["auggie"]
+    },
     AMP_API_KEY: { id: "ampKey", kind: "apiKey", vendor: "Amp", logo: null, engines: ["amp"] },
-    FACTORY_API_KEY: { id: "factoryKey", kind: "apiKey", vendor: "Factory", logo: null, engines: ["droid"] },
-    CLINE_API_KEY: { id: "clineKey", kind: "apiKey", vendor: "Cline", logo: null, engines: ["cline"] },
+    FACTORY_API_KEY: {
+        id: "factoryKey",
+        kind: "apiKey",
+        vendor: "Factory",
+        logo: null,
+        engines: ["droid"]
+    },
+    CLINE_API_KEY: {
+        id: "clineKey",
+        kind: "apiKey",
+        vendor: "Cline",
+        logo: null,
+        engines: ["cline"]
+    },
     XAI_API_KEY: { id: "xaiKey", kind: "apiKey", vendor: "xAI", logo: null, engines: ["grok"] },
-    KIMI_API_KEY: { id: "kimiKey", kind: "apiKey", vendor: "Moonshot AI", logo: null, engines: ["kimi"] },
-    DEVIN_API_KEY: { id: "devinKey", kind: "apiKey", vendor: "Cognition", logo: null, engines: ["devin"] },
-    DEVIN_ACCOUNT_AUTH: { id: "devinAccount", kind: "subscription", vendor: "Cognition", logo: null, engines: ["devin"] },
-    KIMI_ACCOUNT_HOME: { id: "kimiAccount", kind: "subscription", vendor: "Moonshot AI", logo: null, engines: ["kimi"] },
-    PI_ACCOUNT_HOME: { id: "piAccount", kind: "subscription", vendor: "Earendil", logo: null, engines: ["pi"] },
-    AUTOHAND_ACCOUNT_HOME: { id: "autohandAccount", kind: "subscription", vendor: "Autohand", logo: null, engines: ["autohand"] },
-    AI_GATEWAY_API_KEY: { id: "vercelGatewayKey", kind: "apiKey", vendor: "Vercel", logo: null, engines: ["fx"] },
-    KIRO_API_KEY: { id: "kiroKey", kind: "apiKey", vendor: "Amazon", logo: null, engines: ["kiro"] },
-    KILO_API_KEY: { id: "kiloKey", kind: "apiKey", vendor: "Kilo Code", logo: null, engines: ["kilocode"] },
-    MISTRAL_API_KEY: { id: "mistralKey", kind: "apiKey", vendor: "Mistral AI", logo: null, engines: ["vibe"] },
+    KIMI_API_KEY: {
+        id: "kimiKey",
+        kind: "apiKey",
+        vendor: "Moonshot AI",
+        logo: null,
+        engines: ["kimi"]
+    },
+    DEVIN_API_KEY: {
+        id: "devinKey",
+        kind: "apiKey",
+        vendor: "Cognition",
+        logo: null,
+        engines: ["devin"]
+    },
+    DEVIN_ACCOUNT_AUTH: {
+        id: "devinAccount",
+        kind: "subscription",
+        vendor: "Cognition",
+        logo: null,
+        engines: ["devin"]
+    },
+    KIMI_ACCOUNT_HOME: {
+        id: "kimiAccount",
+        kind: "subscription",
+        vendor: "Moonshot AI",
+        logo: null,
+        engines: ["kimi"]
+    },
+    PI_ACCOUNT_HOME: {
+        id: "piAccount",
+        kind: "subscription",
+        vendor: "Earendil",
+        logo: null,
+        engines: ["pi"]
+    },
+    AUTOHAND_ACCOUNT_HOME: {
+        id: "autohandAccount",
+        kind: "subscription",
+        vendor: "Autohand",
+        logo: null,
+        engines: ["autohand"]
+    },
+    AI_GATEWAY_API_KEY: {
+        id: "vercelGatewayKey",
+        kind: "apiKey",
+        vendor: "Vercel",
+        logo: null,
+        engines: ["fx"]
+    },
+    KIRO_API_KEY: {
+        id: "kiroKey",
+        kind: "apiKey",
+        vendor: "Amazon",
+        logo: null,
+        engines: ["kiro"]
+    },
+    KILO_API_KEY: {
+        id: "kiloKey",
+        kind: "apiKey",
+        vendor: "Kilo Code",
+        logo: null,
+        engines: ["kilocode"]
+    },
+    MISTRAL_API_KEY: {
+        id: "mistralKey",
+        kind: "apiKey",
+        vendor: "Mistral AI",
+        logo: null,
+        engines: ["vibe"]
+    },
     META_API_KEY: { id: "metaKey", kind: "apiKey", vendor: "Meta", logo: null, engines: ["muse"] },
-    AUTOHAND_API_KEY: { id: "autohandKey", kind: "apiKey", vendor: "Autohand", logo: null, engines: ["autohand"] },
-    KIMCHI_API_KEY: { id: "kimchiKey", kind: "apiKey", vendor: "Kimchi", logo: null, engines: ["kimchi"] },
-    PRIME_API_KEY: { id: "primeKey", kind: "apiKey", vendor: "Prime Intellect", logo: null, engines: ["prime-agent"] },
-    MINIMAX_API_KEY: { id: "minimaxKey", kind: "apiKey", vendor: "MiniMax", logo: null, engines: ["minimax-code"] },
-    DEEPSEEK_API_KEY: { id: "deepseekKey", kind: "apiKey", vendor: "DeepSeek", logo: null, engines: ["deepseek-harness"] },
-    MEMCODE_API_TOKEN: { id: "memcodeToken", kind: "apiKey", vendor: "memcode", logo: null, engines: ["memcode"] },
-    NOUS_API_KEY: { id: "nousKey", kind: "apiKey", vendor: "Nous Research", logo: null, engines: ["hermes"] },
-    OPENROUTER_API_KEY: { id: "openrouterKey", kind: "apiKey", vendor: "OpenRouter", logo: null, engines: ["hermes"] },
-    STAKPAK_API_KEY: { id: "stakpakKey", kind: "apiKey", vendor: "Stakpak", logo: null, engines: ["stakpak"] }
+    AUTOHAND_API_KEY: {
+        id: "autohandKey",
+        kind: "apiKey",
+        vendor: "Autohand",
+        logo: null,
+        engines: ["autohand"]
+    },
+    KIMCHI_API_KEY: {
+        id: "kimchiKey",
+        kind: "apiKey",
+        vendor: "Kimchi",
+        logo: null,
+        engines: ["kimchi"]
+    },
+    PRIME_API_KEY: {
+        id: "primeKey",
+        kind: "apiKey",
+        vendor: "Prime Intellect",
+        logo: null,
+        engines: ["prime-agent"]
+    },
+    MINIMAX_API_KEY: {
+        id: "minimaxKey",
+        kind: "apiKey",
+        vendor: "MiniMax",
+        logo: null,
+        engines: ["minimax-code"]
+    },
+    DEEPSEEK_API_KEY: {
+        id: "deepseekKey",
+        kind: "apiKey",
+        vendor: "DeepSeek",
+        logo: null,
+        engines: ["deepseek-harness"]
+    },
+    MEMCODE_API_TOKEN: {
+        id: "memcodeToken",
+        kind: "apiKey",
+        vendor: "memcode",
+        logo: null,
+        engines: ["memcode"]
+    },
+    NOUS_API_KEY: {
+        id: "nousKey",
+        kind: "apiKey",
+        vendor: "Nous Research",
+        logo: null,
+        engines: ["hermes"]
+    },
+    OPENROUTER_API_KEY: {
+        id: "openrouterKey",
+        kind: "apiKey",
+        vendor: "OpenRouter",
+        logo: null,
+        engines: ["hermes"]
+    },
+    STAKPAK_API_KEY: {
+        id: "stakpakKey",
+        kind: "apiKey",
+        vendor: "Stakpak",
+        logo: null,
+        engines: ["stakpak"]
+    }
 };
 
 /** The vendors whose own tool can run on a machine's sign-in, one each. */
@@ -162,7 +348,11 @@ export const isPolarSource = (key: string) => key.startsWith("polar:");
  */
 export function liveSourceFor(
     sources: readonly CodeSource[],
-    session: { readonly cli: string; readonly accountId: string | null; readonly useMachineLogin: boolean }
+    session: {
+        readonly cli: string;
+        readonly accountId: string | null;
+        readonly useMachineLogin: boolean;
+    }
 ): CodeSource | null {
     const keys = session.accountId
         ? [accountSourceKey(session.accountId)]
@@ -170,7 +360,9 @@ export function liveSourceFor(
           ? [machineSourceKey(session.cli)]
           : [machineSourceKey(session.cli), serverSourceKey(session.cli)];
     for (const key of keys) {
-        const found = sources.find((source) => source.key === key && source.engines.includes(session.cli));
+        const found = sources.find(
+            (source) => source.key === key && source.engines.includes(session.cli)
+        );
         if (found) return found;
     }
     return null;
@@ -190,7 +382,10 @@ function ordered(candidates: readonly string[], rule: SourceRule | null): string
 }
 
 /** What a tool itself reported it runs, by engine (`native-models.ts`). */
-export type NativeModelLists = ReadonlyMap<string, readonly { id: string; name: string; provider: string }[]>;
+export type NativeModelLists = ReadonlyMap<
+    string,
+    readonly { id: string; name: string; provider: string }[]
+>;
 
 /**
  * The models an engine serves, kept to its saved list when it must keep to it.
@@ -212,7 +407,8 @@ function modelsOf(
     if (!engine || !provider) return [fallback];
     const policy = policies.get(engine);
     const named = (model: string) =>
-        catalogue.find((entry) => entry.provider === provider && entry.model === model)?.name ?? model;
+        catalogue.find((entry) => entry.provider === provider && entry.model === model)?.name ??
+        model;
     const listed = (policy?.models ?? [])
         .filter((entry) => entry.provider === provider)
         .map((entry) => ({ provider, model: entry.model, name: named(entry.model) }));
@@ -339,7 +535,9 @@ export function polarSourcesFor(
     }[],
     sources: readonly CodeSource[]
 ): CodeSource[] {
-    const covered = new Set(sources.flatMap((source) => (source.polarProvider ? [source.polarProvider] : [])));
+    const covered = new Set(
+        sources.flatMap((source) => (source.polarProvider ? [source.polarProvider] : []))
+    );
     return providers
         .filter((provider) => !covered.has(provider.provider) && provider.models.length > 0)
         .map((provider) => {
@@ -382,15 +580,21 @@ export function polarSourcesFor(
  */
 export function withProviderModels(
     sources: readonly CodeSource[],
-    providers: readonly { provider: string; models: readonly { provider: string; model: string; name: string }[] }[],
+    providers: readonly {
+        provider: string;
+        models: readonly { provider: string; model: string; name: string }[];
+    }[],
     policies: ReadonlyMap<string, EnginePolicy> = new Map(),
     polarPolicy: EnginePolicy | null = null
 ): CodeSource[] {
     const keepsTo = (policy: EnginePolicy | null | undefined, provider: string) =>
-        policy?.modelPolicy === "required" && policy.models.some((entry) => entry.provider === provider);
+        policy?.modelPolicy === "required" &&
+        policy.models.some((entry) => entry.provider === provider);
     const polarKeeps = polarPolicy?.modelPolicy === "required" && polarPolicy.models.length > 0;
     return sources.map((source) => {
-        const own = source.polarProvider ? providers.find((entry) => entry.provider === source.polarProvider) : null;
+        const own = source.polarProvider
+            ? providers.find((entry) => entry.provider === source.polarProvider)
+            : null;
         const engine = source.engines[0];
         const provider = engine ? core.agentCliById(engine)?.model?.provider : undefined;
         if (!own || !engine || !provider || keepsTo(policies.get(engine), provider)) return source;
@@ -400,7 +604,9 @@ export function withProviderModels(
             .filter(
                 (model) =>
                     !polarKeeps ||
-                    polarPolicy.models.some((entry) => entry.provider === model.provider && entry.model === model.model)
+                    polarPolicy.models.some(
+                        (entry) => entry.provider === model.provider && entry.model === model.model
+                    )
             )
             .map((model) => ({ provider, model: model.model, name: model.name }));
         return extra.length > 0 ? { ...source, models: [...source.models, ...extra] } : source;
@@ -435,7 +641,11 @@ export interface ResolvedEngine {
     readonly accountId: string | null;
     readonly useMachineLogin: boolean;
     /** The model to hand it, or null for the account's default. */
-    readonly modelChoice: { provider: string; model: string; payer: "own" | "instance" | null } | null;
+    readonly modelChoice: {
+        provider: string;
+        model: string;
+        payer: "own" | "instance" | null;
+    } | null;
 }
 
 /**
@@ -446,7 +656,10 @@ export interface ResolvedEngine {
  * takes one. Null when nothing can run the pick.
  */
 export function resolveCodeEngine(
-    source: Pick<CodeSource, "key" | "engines" | "accountId" | "machine" | "payer" | "polarProvider">,
+    source: Pick<
+        CodeSource,
+        "key" | "engines" | "accountId" | "machine" | "payer" | "polarProvider"
+    >,
     model: { provider: string; model: string | null } | null,
     { needsSession }: { needsSession: boolean }
 ): ResolvedEngine | null {
@@ -459,7 +672,11 @@ export function resolveCodeEngine(
             accountId: null,
             useMachineLogin: false,
             modelChoice: model?.model
-                ? { provider: source.polarProvider ?? model.provider, model: model.model, payer: source.payer }
+                ? {
+                      provider: source.polarProvider ?? model.provider,
+                      model: model.model,
+                      payer: source.payer
+                  }
                 : null
         };
     }
@@ -487,7 +704,11 @@ export const codePickSchema = z.object({
 export type CodePick = z.infer<typeof codePickSchema>;
 
 /** Polar's Automatic: the chat picks the model per message. */
-export const AUTOMATIC_PICK: CodePick = { source: polarSourceKey("auto"), provider: "auto", model: null };
+export const AUTOMATIC_PICK: CodePick = {
+    source: polarSourceKey("auto"),
+    provider: "auto",
+    model: null
+};
 export const isAutomaticPick = (pick: CodePick | null) => pick?.source === AUTOMATIC_PICK.source;
 
 /** Where Code keeps the last pick, beside the old agent key. */
@@ -519,7 +740,8 @@ export function sourceForWork(
     engine: string,
     account: string | null
 ): CodeSource | null {
-    if (account === "machine") return sources.find((source) => source.key === machineSourceKey(engine)) ?? null;
+    if (account === "machine")
+        return sources.find((source) => source.key === machineSourceKey(engine)) ?? null;
     if (account) {
         const exact = sources.find((source) => source.key === accountSourceKey(account));
         if (exact) return exact;
@@ -544,15 +766,21 @@ export function migrateStoredAgent(
     sources: readonly CodeSource[],
     personas: readonly CodePersona[]
 ): { pick: CodePick | null; persona: string | null } {
-    if (!stored || stored === POLAR_RUNTIME) return { pick: stored ? AUTOMATIC_PICK : null, persona: null };
+    if (!stored || stored === POLAR_RUNTIME)
+        return { pick: stored ? AUTOMATIC_PICK : null, persona: null };
     if (stored.startsWith("agent:")) {
-        const persona = personas.find((entry) => entry.id === stored.slice("agent:".length)) ?? null;
+        const persona =
+            personas.find((entry) => entry.id === stored.slice("agent:".length)) ?? null;
         return { pick: persona?.pick ?? null, persona: persona?.id ?? null };
     }
-    const [engine = "", account = null] = (stored.startsWith("tool:") ? stored.slice("tool:".length) : stored).split(":");
+    const [engine = "", account = null] = (
+        stored.startsWith("tool:") ? stored.slice("tool:".length) : stored
+    ).split(":");
     const source = sourceForWork(sources, engine, account);
     return {
-        pick: source ? { source: source.key, provider: source.models[0]?.provider ?? "", model: null } : null,
+        pick: source
+            ? { source: source.key, provider: source.models[0]?.provider ?? "", model: null }
+            : null,
         persona: null
     };
 }

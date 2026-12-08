@@ -26,15 +26,18 @@ import { INDEX_MONOGRAMS, PROVIDER_LOGO_FILES } from "@/components/provider-logo
 
 describe("integration logos", () => {
     it("resolves the model makers a picker draws beside a model", () => {
-        for (const maker of ["anthropic", "openai", "google"]) expect(hasIntegrationLogo(maker)).toBe(true);
+        for (const maker of ["anthropic", "openai", "google"])
+            expect(hasIntegrationLogo(maker)).toBe(true);
     });
 
     it("covers every entry in the catalog", () => {
         const missing = INTEGRATIONS.filter(
-            (entry) => !hasIntegrationLogo(entry.slug, entry.category === "Models" ? entry.name : undefined)
-        ).map(
-            (entry) => entry.slug
-        );
+            (entry) =>
+                !hasIntegrationLogo(
+                    entry.slug,
+                    entry.category === "Models" ? entry.name : undefined
+                )
+        ).map((entry) => entry.slug);
         expect(missing).toEqual([]);
     });
 
@@ -79,10 +82,13 @@ function isMonogram(markup: string): boolean {
 }
 
 describe("provider and agent logos", () => {
-    it.each(MODEL_PROVIDER_SEEDS.map((seed) => [seed.slug, seed.name]))("provider %s", (slug, name) => {
-        const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name }));
-        expect(isMonogram(markup)).toBe(MONOGRAM_PROVIDERS.includes(slug));
-    });
+    it.each(MODEL_PROVIDER_SEEDS.map((seed) => [seed.slug, seed.name]))(
+        "provider %s",
+        (slug, name) => {
+            const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name }));
+            expect(isMonogram(markup)).toBe(MONOGRAM_PROVIDERS.includes(slug));
+        }
+    );
 
     it.each(AGENT_CLIS.map((cli) => [cli.id, cli.label]))("agent %s", (id, label) => {
         const markup = renderToStaticMarkup(createElement(AgentLogo, { id, label }));
@@ -98,16 +104,28 @@ describe("provider and agent logos", () => {
 
     it("points every image mark at a file that is in public/", () => {
         for (const cli of AGENT_CLIS) {
-            const markup = renderToStaticMarkup(createElement(AgentLogo, { id: cli.id, label: cli.label }));
+            const markup = renderToStaticMarkup(
+                createElement(AgentLogo, { id: cli.id, label: cli.label })
+            );
             for (const [, src] of markup.matchAll(/src="([^"]+)"/g)) {
-                expect(existsSync(join(process.cwd(), "public", src ?? "")), `${cli.id}: ${src}`).toBe(true);
+                expect(
+                    existsSync(join(process.cwd(), "public", src ?? "")),
+                    `${cli.id}: ${src}`
+                ).toBe(true);
             }
         }
         for (const seed of MODEL_PROVIDER_SEEDS) {
-            const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug: seed.slug, name: seed.name }));
-            const files = [...markup.matchAll(/src="(\/[^"]+)"|url\((\/[^)]+)\)/g)].map((match) => match[1] ?? match[2]);
+            const markup = renderToStaticMarkup(
+                createElement(IntegrationLogo, { slug: seed.slug, name: seed.name })
+            );
+            const files = [...markup.matchAll(/src="(\/[^"]+)"|url\((\/[^)]+)\)/g)].map(
+                (match) => match[1] ?? match[2]
+            );
             for (const src of files) {
-                expect(existsSync(join(process.cwd(), "public", src ?? "")), `${seed.slug}: ${src}`).toBe(true);
+                expect(
+                    existsSync(join(process.cwd(), "public", src ?? "")),
+                    `${seed.slug}: ${src}`
+                ).toBe(true);
             }
         }
     });
@@ -129,13 +147,17 @@ describe("provider and agent logos", () => {
             expect(isMonogram(markup), slug).toBe(false);
         }
         // One nothing is known of still draws its letters.
-        const unknown = renderToStaticMarkup(createElement(IntegrationLogo, { slug: "zzz-new", name: "Zzz" }));
+        const unknown = renderToStaticMarkup(
+            createElement(IntegrationLogo, { slug: "zzz-new", name: "Zzz" })
+        );
         expect(isMonogram(unknown)).toBe(true);
     });
 
     it("draws every speech provider's own mark", () => {
         for (const seed of SPEECH_PROVIDER_SEEDS) {
-            const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug: seed.slug }));
+            const markup = renderToStaticMarkup(
+                createElement(IntegrationLogo, { slug: seed.slug })
+            );
             expect(isMonogram(markup), seed.slug).toBe(false);
         }
     });
@@ -158,10 +180,15 @@ describe("index provider logos", () => {
 
     it("draws every provider that has a file, from a file that is in public/", () => {
         for (const [slug, file] of Object.entries(PROVIDER_LOGO_FILES)) {
-            const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name: slug }));
+            const markup = renderToStaticMarkup(
+                createElement(IntegrationLogo, { slug, name: slug })
+            );
             expect(isMonogram(markup), slug).toBe(false);
             expect(markup, slug).toContain(file.src);
-            expect(existsSync(join(process.cwd(), "public", file.src)), `${slug}: ${file.src}`).toBe(true);
+            expect(
+                existsSync(join(process.cwd(), "public", file.src)),
+                `${slug}: ${file.src}`
+            ).toBe(true);
         }
     });
 
@@ -169,8 +196,12 @@ describe("index provider logos", () => {
         const chips = Object.entries(PROVIDER_LOGO_FILES).filter(([, file]) => file.ink === "chip");
         expect(chips.map(([slug]) => slug)).toContain("302ai");
         for (const [slug, file] of chips) {
-            const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name: slug }));
-            expect(markup, slug).toMatch(/data-chip[^>]*bg-\[#171717\]|bg-\[#171717\][^>]*data-chip/);
+            const markup = renderToStaticMarkup(
+                createElement(IntegrationLogo, { slug, name: slug })
+            );
+            expect(markup, slug).toMatch(
+                /data-chip[^>]*bg-\[#171717\]|bg-\[#171717\][^>]*data-chip/
+            );
             expect(markup, slug).toContain(`<img src="${file.src}"`);
         }
     });
@@ -181,7 +212,9 @@ describe("index provider logos", () => {
         for (const slug of listed) {
             expect(INDEX_MONOGRAMS[slug]?.length ?? 0, slug).toBeGreaterThan(0);
             expect(slug in PROVIDER_LOGO_FILES, slug).toBe(false);
-            const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name: slug }));
+            const markup = renderToStaticMarkup(
+                createElement(IntegrationLogo, { slug, name: slug })
+            );
             expect(isMonogram(markup), slug).toBe(true);
         }
     });
